@@ -101,6 +101,7 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "z88dk-zx81bas", "z88dk-zx81bas\z88dk-zx81bas.vcxproj", "{C4E95586-ACF9-4F0F-88C7-6B2ED92DE5E2}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "z88dk-80cc", "80cc\z88dk-80cc.vcxproj", "{C804ADBF-1F1C-48A0-90BD-F60B8B9FC738}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "z88dk-z80asm2", "z88dk-z80asm2\z88dk-z80asm2.vcxproj", "{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -326,6 +327,14 @@ Global
 		{C4E95586-ACF9-4F0F-88C7-6B2ED92DE5E2}.Release|Win32.Build.0 = Release|Win32
 		{C4E95586-ACF9-4F0F-88C7-6B2ED92DE5E2}.Release|x64.ActiveCfg = Release|x64
 		{C4E95586-ACF9-4F0F-88C7-6B2ED92DE5E2}.Release|x64.Build.0 = Release|x64
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Debug|Win32.ActiveCfg = Debug|Win32
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Debug|Win32.Build.0 = Debug|Win32
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Debug|x64.ActiveCfg = Debug|x64
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Debug|x64.Build.0 = Debug|x64
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Release|Win32.ActiveCfg = Release|Win32
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Release|Win32.Build.0 = Release|Win32
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Release|x64.ActiveCfg = Release|x64
+		{BDB52F53-CB6A-49FF-AC78-B5F46F4F49AC}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
