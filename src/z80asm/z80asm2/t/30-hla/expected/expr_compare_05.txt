@@ -1,9 +1,9 @@
 % z88dk-z80asm -v -dump-after-hla t/30-hla//input/expr_compare_05.asm
 Assembling t/30-hla/input/expr_compare_05.asm...
 # file: t/30-hla/input/expr_compare_05.asm
-Identifier	"CP"	1:5	keyword=CP 
-Integer	"1"	1:8	int_value=1 
-EndOfLine	"\n"	1:9	
+Identifier	"CP"	1:9	keyword=CP 
+Integer	"1"	1:9	int_value=1 
+EndOfLine	"\n"	1:10	
 Identifier	"JR"	1:5	keyword=JR 
 Identifier	"LEU"	1:8	keyword=LEU 
 Comma	","	1:11	
