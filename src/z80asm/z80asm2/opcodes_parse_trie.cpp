@@ -5,7 +5,7 @@
 #include "parser.h"
 #include <cstdint>
 
-TrieNode opcodes_parse_trie_nodes[138088] = {
+const TrieNode opcodes_parse_trie_nodes[138088] = {
     /* node 0 */ { 0, 36, -1 }, // ,
     /* node 1 */ { 135106, 153, -1 }, // cpu_z80,
     /* node 2 */ { 134184, 67, -1 }, // cpu_z80_strict,
@@ -138096,7 +138096,7 @@ TrieNode opcodes_parse_trie_nodes[138088] = {
     /* node 138087 */ { 0, 0, 18 }, // cpu_z80 KW_ACI Expr, action 18
 };
 
-TrieTransition opcodes_parse_trie_transitions[138087] = {
+const TrieTransition opcodes_parse_trie_transitions[138087] = {
 
     // from node 0 ()
     /* trans 0 */ { TrieToken::cpu_z80, 1 },
@@ -411119,7 +411119,7 @@ TrieTransition opcodes_parse_trie_transitions[138087] = {
 };
 
 
-TrieAction opcodes_parse_trie_actions[52146] = {
+const TrieAction opcodes_parse_trie_actions[52146] = {
     /* action 0 */ { 0, 8 }, // i8080, aci %n => |CE %n|i8080
     /* action 1 */ { 8, 8 }, // i8080_strict, aci %n => |CE %n|i8080_strict
     /* action 2 */ { 16, 8 }, // i8085, aci %n => |CE %n|i8085
@@ -463268,7 +463268,7 @@ TrieAction opcodes_parse_trie_actions[52146] = {
     /* action 52145 */ { 357518, 3 }, // i8085_strict, xthl => |E3|i8085_strict
 };
 
-uint8_t opcodes_parse_trie_bytecode[357521] = {
+const uint8_t opcodes_parse_trie_bytecode[357521] = {
 
     /* i8080, aci %n => |CE %n|i8080 */
     /* bytecode 0 */ static_cast<uint8_t>(OpcodesOp::Bytes),
