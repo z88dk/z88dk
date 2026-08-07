@@ -2,7 +2,13 @@
 t/05-cli/input/at_files_05.lst:4:3: error: File not found: file_not_found.asm
     		file_not_found.asm
     		^
+t/05-cli/input/at_files_05.lst:4:3: note: Searched in: current directory
+    		file_not_found.asm
+    		^
 t/05-cli/input/at_files_05.lst:5:5: error: File not found: file_not_found.lst
+    	@ 	file_not_found.lst
+    	  	^
+t/05-cli/input/at_files_05.lst:5:5: note: Searched in: current directory
     	@ 	file_not_found.lst
     	  	^
 Define constant: __CPU_ZILOG__ = 1
