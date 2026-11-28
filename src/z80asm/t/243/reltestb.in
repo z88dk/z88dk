@@ -1,0 +1,34 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   reltestb
+        .Z80
+
+        DSEG                    ; Data Segment
+#endif
+        PUBLIC   PUBVAR
+
+PUBVAR:
+        DW      MESSAGE1
+        DW      MESSAGE1+7
+MESSAGE1:        
+        DB      'H'
+        DB      'E'
+        DB      'L'
+        DB      'L'
+        DB      'O'
+        DB      ' '
+        DB      0
+MESSAGE2:
+        DB      'W'
+        DB      'O'
+        DB      'R'
+        DB      'L'
+        DB      'D'
+        DB      '!'
+        DB      ' '
+        DB      0
+
+#ifdef M80
+        END
+#endif
+

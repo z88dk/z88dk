@@ -1,0 +1,18 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   relputch
+        .Z80
+
+        CSEG                    ; Code Segment
+#endif
+        PUBLIC   _putch
+
+_putch:
+        LD      E,A
+        LD      C,2
+        CALL    0005H
+        RET
+
+#ifdef M80
+        END
+#endif
