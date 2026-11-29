@@ -23,7 +23,7 @@ _tile_put_callee:
     ld      a,e                 ; a = id
 
 ; enter: a = id, c = x, b = y
-; uses:  af, de, hl and whatever generic_console_printc uses
+; uses:  af, de, hl and whatever the backend uses
 asm_tile_put:
     cp      255
     ret     z
@@ -49,4 +49,6 @@ ydone:
     cp      (hl)
     ret     z                   ; already on screen
     ld      (hl),a
+    ld      e,a                 ; the backend takes a 16 bit id in de
+    ld      d,0
     jp      __tile_vec

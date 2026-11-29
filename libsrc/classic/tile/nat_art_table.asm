@@ -2,9 +2,9 @@
 ; in the caller's memory, in the format the backend asked for in its caps.
 ; The backend's art slot loads a with its stride and jumps here.
 ;
-; enter: hl = table, c = first id, b = n, a = bytes per tile
+; enter: hl = table, de = first id, bc = n, a = bytes per tile
 ;
-; Ids first..first+n-1, with first+n <= 255 (255 is never drawn). Anything
+; Ids first..first+n-1; the top id is 0xFFFE, as 0xFFFF is never drawn. Anything
 ; else, or n = 0, leaves no art registered, and nothing is drawn.
 
     SECTION code_clib
@@ -18,19 +18,17 @@
 __tile_nat_art_table:
     ld      (__tile_nat_stride),a
     ld      (__tile_nat_art),hl
-    ld      a,c
-    add     a,b
-    jr      c,none              ; past 255
-    cp      255
-    jr      z,ok
-    jr      nc,none
-ok:
-    ld      a,c
-    ld      (__tile_nat_first),a
     ld      a,b
-    ld      (__tile_nat_n),a
+    or      c
+    jr      z,none
+    ld      h,d
+    ld      l,e
+    add     hl,bc               ; first + n
+    jr      c,none              ; past 0xFFFF
+    ld      (__tile_nat_first),de
+    ld      (__tile_nat_n),bc
     ret
 none:
-    xor     a
-    ld      (__tile_nat_n),a
+    ld      hl,0
+    ld      (__tile_nat_n),hl
     ret

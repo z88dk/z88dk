@@ -5,7 +5,7 @@
 ; and its attribute cell. On the SAM the screen is paged in around the copy,
 ; as the console does, so the art table has to be in low memory.
 ;
-; enter: a = id, c = x, b = y
+; enter: de = id, c = x, b = y
 
     MODULE  zx_tile_draw
 
@@ -25,20 +25,18 @@
   ENDIF
 
 __zx_tile_draw:
-    ld      d,a
-    ld      a,(__tile_nat_first)
-    ld      e,a
-    ld      a,d
-    sub     e
+    ld      hl,(__tile_nat_first)
+    ex      de,hl               ; hl = the id, de = the first registered
+    or      a
+    sbc     hl,de               ; hl = the index
     ret     c                   ; below the registered ids
-    ld      e,a                 ; e = index
-    ld      a,(__tile_nat_n)
-    cp      e
-    ret     z
-    ret     c                   ; index >= n: not defined, draw nothing
-    ld      l,e
-    ld      h,0
-    ld      d,h                 ; de = index
+    push    hl
+    ld      de,(__tile_nat_n)
+    sbc     hl,de               ; carry set when the index is below n
+    pop     hl
+    ret     nc                  ; not defined: draw nothing
+    ld      d,h
+    ld      e,l                 ; de = the index
     add     hl,hl
     add     hl,hl
     add     hl,hl               ; * 8

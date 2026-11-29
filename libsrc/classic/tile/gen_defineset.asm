@@ -3,7 +3,7 @@
 ; first..first+n-1. A range that is not inside the registered one, or no art
 ; registered, does nothing.
 ;
-; enter: c = first id, b = n, de = source art
+; enter: hl = source art, de = first id, bc = n (both must fit in a byte)
 
     SECTION code_clib
     PUBLIC  __tile_gen_defineset
@@ -14,6 +14,12 @@
     EXTERN  __tile_dirty
 
 __tile_gen_defineset:
+    ld      a,d
+    or      b
+    ret     nz                  ; ids above 255 are not console characters
+    ld      b,c                 ; b = n
+    ld      c,e                 ; c = first
+    ex      de,hl               ; de = source art
     ld      hl,(__tile_art)
     ld      a,h
     or      l

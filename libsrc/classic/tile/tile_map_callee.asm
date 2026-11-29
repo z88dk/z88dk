@@ -106,7 +106,9 @@ changed:
     ld      c,a                 ; c = x
     ld      a,(m_y)
     ld      b,a                 ; b = y
-    ld      a,(de)              ; a = id
+    ld      a,(de)              ; the id
+    ld      e,a
+    ld      d,0                 ; the backend takes a 16 bit id in de
     call    __tile_vec
     pop     bc
     pop     de

@@ -1,7 +1,7 @@
 ; Generic console backend, slot 0: draw one cell: set the ink and/or paper that differ from the last attribute
 ; given to the console, then call generic_console_printc.
 ;
-; enter: a = id, c = x, b = y
+; enter: de = id, c = x, b = y
 ; uses:  everything generic_console_printc and the console's set_ink and
 ;        set_paper use
 
@@ -18,6 +18,10 @@
     EXTERN  generic_console_printc
 
 __tile_gen_draw:
+    ld      a,d
+    and     a
+    ret     nz                  ; ids above 255 are not console characters
+    ld      a,e
     ld      hl,(__tile_attrs)
     ld      d,a                 ; d = id
     ld      a,h

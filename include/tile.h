@@ -4,13 +4,21 @@
 /*
  * Portable 8x8 tile engine for classic z88dk
  *
- * Draws a map of tile ids on a cell grid. A shadow map of what is on screen
- * means a cell that has not changed is never redrawn. The default backend
- * calls generic_console_printc directly, so any target with the generic
- * console works; other backends replace the cell draw at link time.
+ * Draws tiles on a cell grid. A shadow map of what is on screen means a cell
+ * that has not changed is never redrawn, so the program can say what every
+ * cell shows each frame and need keep no copy of the screen of its own. The
+ * default backend calls generic_console_printc directly, so any target with the
+ * generic console works; other backends replace the cell draw at link time.
  *
- * Coordinates are (x, y) in character cells. Id 255 is reserved: the shadow
- * uses it for "unknown" and in a map it means "leave this cell alone".
+ * There are two front ends to the one engine, and the same backends:
+ *
+ *   tile_*    ids are 8 bits (0..254, 255 is reserved), the shadow is a byte a
+ *             cell. For the small machines and the games with few tiles.
+ *   tile16_*  ids are 16 bits (0..0xFFFE, 0xFFFF is reserved), the shadow is a
+ *             word a cell, as it has to be to tell ids apart. For a game with
+ *             more tiles than 255 (SimCity has 345 or 471).
+ *
+ * Use one of the two in a program. Coordinates are (x, y) in character cells.
  * There is no clipping and the routines are not reentrant.
  */
 
@@ -40,6 +48,8 @@ struct tile_caps {
 
 extern struct tile_caps __LIB__ *tile_getcaps(void);
 
+/* ---- the 8 bit front end */
+
 /* Screen size in cells. shadow is cols*rows bytes owned by the caller. */
 extern void __LIB__ tile_init(uint8_t cols, uint8_t rows, uint8_t *shadow) __smallc;
 extern void __LIB__ tile_init_callee(uint8_t cols, uint8_t rows, uint8_t *shadow) __smallc __z88dk_callee;
@@ -55,13 +65,31 @@ extern void __LIB__ tile_map(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const u
 extern void __LIB__ tile_map_callee(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *map, uint16_t stride) __smallc __z88dk_callee;
 #define tile_map(a,b,c,d,e,f) tile_map_callee(a,b,c,d,e,f)
 
+/* Forget the shadow: the next draw repaints everything */
+extern void __LIB__ tile_invalidate(void);
+
+/* ---- the 16 bit front end */
+
+/* Screen size in cells. shadow is cols*rows words owned by the caller. */
+extern void __LIB__ tile16_init(uint8_t cols, uint8_t rows, uint16_t *shadow) __smallc;
+extern void __LIB__ tile16_init_callee(uint8_t cols, uint8_t rows, uint16_t *shadow) __smallc __z88dk_callee;
+#define tile16_init(a,b,c) tile16_init_callee(a,b,c)
+
+/* Draw one cell unless the shadow says that id is already there */
+extern void __LIB__ tile16_put(uint8_t x, uint8_t y, uint16_t id) __smallc;
+extern void __LIB__ tile16_put_callee(uint8_t x, uint8_t y, uint16_t id) __smallc __z88dk_callee;
+#define tile16_put(a,b,c) tile16_put_callee(a,b,c)
+
+/* Forget the shadow: the next draw repaints everything */
+extern void __LIB__ tile16_invalidate(void);
+
 /*
- * Art
+ * Art, for either front end
  *
  * tile_art_table(table, first, n) registers the caller's memory for n tiles for
- * ids first..first+n-1 (first+n <= 255), and tile_define / tile_defineset copy
- * tiles into it. What a tile is, and how many bytes, is the backend's: see
- * tile_getcaps() (format and bytes).
+ * ids first..first+n-1, and tile_define / tile_defineset copy tiles into it.
+ * What a tile is, and how many bytes, is the backend's: see tile_getcaps()
+ * (format and bytes).
  *
  * Generic console backend: a tile is 8 bytes, one per pixel row. Ids 32..254 can
  * be defined; they are the console font (32..127) and UDGs (128..255). A program
@@ -69,46 +97,46 @@ extern void __LIB__ tile_map_callee(uint8_t x, uint8_t y, uint8_t w, uint8_t h, 
  * console font alone. If the range reaches below 128 the console takes the whole
  * of the font (ids 32..127), so then define all of it; TILE_ART_SIZE is the table
  * for everything. tile_define / tile_defineset only fill the table; tile_flush
- * tells the console.
+ * tells the console. Ids above 255 are not drawn.
  *
- * Native backends (the ZX and SAM screens): the art is read straight from the
- * table, in the format caps names, and the colour is in it, so tile_attr_table
- * does nothing. An id outside the registered range is not drawn. On the SAM the
- * table has to be in low memory, as the screen is paged in over the high window
- * while a tile is drawn.
+ * Native backends (the ZX and SAM screens, TMS9918 graphics II): the art is read
+ * straight from the table, in the format caps names, and the colour is in it, so
+ * tile_attr_table does nothing. An id outside the registered range is not drawn.
+ * On the SAM the table has to be in low memory, as the screen is paged in over
+ * the high window while a tile is drawn. On the TMS9918 the table can be in ROM,
+ * if it is registered already filled in and tile_define is not used.
  *
- * TMS9918 graphics II: the art is uploaded to VRAM by tile_define, which keeps no
- * copy, so tile_art_table(0, first, n) only says which ids will be defined (the
- * table is not used) and a mode change loses the art. The console draws text in
- * this mode by rewriting the pattern for each cell, a pattern number equal to
- * the cell's number within its third of the screen, so ids must not be ones that
- * a cell the console prints to needs (high ids, or text rows at the bottom, are
- * safe).
+ * TMS9918 graphics II copies a tile's pattern and colours into the cell's own
+ * pattern slot, as the console does, leaving the name table one to one: the
+ * console can print text on the same screen, and there is no limit to the number
+ * of tiles. Each changed cell costs two uploads to VRAM, and what the VDP allows
+ * the CPU to do while the screen is drawn is the limit on how many a frame.
  */
 #define TILE_ART_SIZE  (224 * 8)
 
-extern void __LIB__ tile_art_table(void *table, uint8_t first, uint8_t n) __smallc;
-extern void __LIB__ tile_art_table_callee(void *table, uint8_t first, uint8_t n) __smallc __z88dk_callee;
+extern void __LIB__ tile_art_table(void *table, uint16_t first, uint16_t n) __smallc;
+extern void __LIB__ tile_art_table_callee(void *table, uint16_t first, uint16_t n) __smallc __z88dk_callee;
 #define tile_art_table(a,b,c) tile_art_table_callee(a,b,c)
 
-extern void __LIB__ tile_define(uint8_t id, const void *art) __smallc;
-extern void __LIB__ tile_define_callee(uint8_t id, const void *art) __smallc __z88dk_callee;
+extern void __LIB__ tile_define(uint16_t id, const void *art) __smallc;
+extern void __LIB__ tile_define_callee(uint16_t id, const void *art) __smallc __z88dk_callee;
 #define tile_define(a,b) tile_define_callee(a,b)
 
-extern void __LIB__ tile_defineset(uint8_t first, uint8_t n, const void *art) __smallc;
-extern void __LIB__ tile_defineset_callee(uint8_t first, uint8_t n, const void *art) __smallc __z88dk_callee;
+extern void __LIB__ tile_defineset(uint16_t first, uint16_t n, const void *art) __smallc;
+extern void __LIB__ tile_defineset_callee(uint16_t first, uint16_t n, const void *art) __smallc __z88dk_callee;
 #define tile_defineset(a,b,c) tile_defineset_callee(a,b,c)
 
 /*
  * Colour, on the generic console backend. table[id - first] = ink | paper << 4
- * (conio colour numbers) for ids first..first+n-1, n <= 255, owned by the
- * caller; the console's colour is set only when it differs from the last cell
- * drawn. An id outside the range, or no table (the default), leaves colour
- * alone. If a tile's colour depends on where it is drawn (a cursor, an
- * overlay), define a second id for it.
+ * (conio colour numbers) for ids first..first+n-1, owned by the caller; the
+ * console's colour is set only when it differs from the last cell drawn. An id
+ * outside the range, or no table (the default), leaves colour alone. The ids
+ * are characters, so a range that does not fit in a byte registers nothing. If
+ * a tile's colour depends on where it is drawn (a cursor, an overlay), define a
+ * second id for it.
  */
-extern void __LIB__ tile_attr_table(const uint8_t *table, uint8_t first, uint8_t n) __smallc;
-extern void __LIB__ tile_attr_table_callee(const uint8_t *table, uint8_t first, uint8_t n) __smallc __z88dk_callee;
+extern void __LIB__ tile_attr_table(const uint8_t *table, uint16_t first, uint16_t n) __smallc;
+extern void __LIB__ tile_attr_table_callee(const uint8_t *table, uint16_t first, uint16_t n) __smallc __z88dk_callee;
 #define tile_attr_table(a,b,c) tile_attr_table_callee(a,b,c)
 
 /* Call after anything else changes the console colour (cprintf, textcolor) */
@@ -121,22 +149,22 @@ extern int __LIB__ tile_flush(void);
  * Backends
  *
  * Everything that touches the screen is done by a backend, reached through a
- * table of six jps in RAM that tile_init fills. The one installed by default
- * is the generic console one described above. A target library with its own
- * (the SAM's mode 4, a TMS9918 name table) provides a tile_backend_select,
- * which tile_init calls, and which looks at the current screen mode and loads
- * hl with that mode's backend before jumping to asm_tile_backend_install.
- * tile_backend_install does the same from C.
+ * table of six jps in RAM that tile_init or tile16_init fills. The one
+ * installed by default is the generic console one described above. A target
+ * library with its own (the SAM's mode 4, TMS9918 graphics II) provides a
+ * tile_backend_select, which the init calls, and which looks at the current
+ * screen mode and loads hl with that mode's backend before jumping to
+ * asm_tile_backend_install. tile_backend_install does the same from C.
  *
  * A backend is six jp instructions, in this order (18 bytes, copied over the
- * table; nothing is relocated):
+ * table; nothing is relocated). Ids are 16 bits whichever front end is used:
  *
- *   +0   draw      a = id, c = x, b = y. May destroy every register.
- *   +3   art       hl = table, c = first id, b = n: register the caller's art
- *   +6   define    c = first id, b = n, de = art: define n tiles
+ *   +0   draw      de = id, c = x, b = y. May destroy every register.
+ *   +3   art       hl = table, de = first id, bc = n: register the caller's art
+ *   +6   define    hl = art, de = first id, bc = n: define n tiles
  *   +9   flush     hand the art over; return hl = 0, or -1 if it cannot
  *   +12  forget    forget any state kept between draws (the colour last set).
- *                  Called by tile_invalidate, tile_attr_table and
+ *                  Called by the invalidates, tile_attr_table and
  *                  tile_forget_colour
  *   +15  caps      return hl = struct tile_caps *
  *
@@ -144,8 +172,5 @@ extern int __LIB__ tile_flush(void);
  * the diff are the engine's and are the same for every backend.
  */
 extern void __LIB__ tile_backend_install(const void *backend) __z88dk_fastcall;
-
-/* Forget the shadow: the next draw repaints everything */
-extern void __LIB__ tile_invalidate(void);
 
 #endif

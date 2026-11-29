@@ -10,8 +10,8 @@
  *    p         scroll by itself, bouncing round the world (try it with t)
  *    t         switch between the tile engine and plain gotoxy + fputc_cons
  *    1 2 3 4   (SAM) change the screen mode; the engine picks that mode's backend
- *    1 2       (MSX, SVI, ColecoVision, ...) TMS9918 mode 1 or 2: mode 2 is a tilemap
- *              and gets the name table backend
+ *    1 2       (MSX, SVI, Adam, ...) TMS9918 mode 1 or 2: mode 2 gets the pattern
+ *              copy backend, mode 1 the generic console one
  *    q         quit
  *
  *  The status line shows the drawing method, a frame counter and, on the SAM and
@@ -42,11 +42,10 @@
  *  cannot take them shows the letters a..h instead; a console without colour
  *  shows the same in one colour.
  *
- *  The TMS9918 targets are built to start in mode 2 (-DTMS_MODE=2). The art goes
- *  to VRAM, so the engine keeps no copy: it is defined again whenever the mode is
- *  set. The console and the engine cannot share a mode 2 screen (the console draws
- *  text by rewriting the pattern of each cell and expects the name table to be one
- *  to one, the engine fills the name table with tile numbers), so t starts again.
+ *  The TMS9918 targets are built to start in mode 2 (-DTMS_MODE=2), where a tile
+ *  is copied into the cell's own pattern, as the console does, so the console and
+ *  the engine share the screen (the status line is printed by the console). The
+ *  art is the table the demo gives the engine, so it survives a mode change.
  *
  *  Memory: the screen is at most VIEW_W x VIEW_H cells (40 x 22), the world
  *  WORLD_W x WORLD_H (64 x 32); -D changes them. The engine needs a byte a cell
@@ -316,8 +315,7 @@ static void setup(void)
 #ifdef TMS_MODE
 static int tms_mode = TMS_MODE;
 
-/* Put the console in the mode (a TMS9918 mode 2 is a tilemap, mode 1 is not). Setting
-   the mode clears the screen and gives the console the name table it expects. */
+/* Put the console in the mode. Setting it clears the screen. */
 static void set_tms_mode(void)
 {
     int m = tms_mode;
@@ -411,13 +409,8 @@ int main(void)
             case 'p': autoscroll = !autoscroll; break;
             case 't':
                 engine = !engine;
-                tile_invalidate();      /* repaint whichever way is next */
-#ifdef TMS_MODE
-                /* In mode 2 the console prints by rewriting patterns, and the engine
-                   puts tile numbers in the name table: start again so that neither
-                   finds the other's changes */
-                init_view();
-#endif
+                tile_invalidate();      /* repaint whichever way is next: the plain way
+                                           draws over the tiles the shadow remembers */
                 break;
 #ifdef __SAM__
             case '1': case '2': case '3': case '4':

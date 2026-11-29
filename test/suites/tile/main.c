@@ -12,9 +12,9 @@ extern uint8_t  mock_raw;
 extern uint8_t  mock_attr[COLS * ROWS];
 extern uint8_t  mock_backend[];
 extern uint8_t  bk_calls[5];
-extern uint8_t  bk_draw_args[3];
-extern uint16_t bk_art_args[2];
-extern uint16_t bk_def_args[2];
+extern uint8_t  bk_draw_args[4];       /* the id (a word, low byte first), x, y */
+extern uint16_t bk_art_args[3];        /* table, first, n */
+extern uint16_t bk_def_args[3];        /* art, first, n */
 extern uint8_t  mock_ink, mock_paper;
 extern uint16_t mock_colour_calls;
 
@@ -508,8 +508,9 @@ static void test_backend_swap(void)
     tile_put(3, 2, 65);
     assertEqual(bk_calls[0], 1);
     assertEqual(bk_draw_args[0], 65);
-    assertEqual(bk_draw_args[1], 3);
-    assertEqual(bk_draw_args[2], 2);
+    assertEqual(bk_draw_args[1], 0);           /* the high byte of the id */
+    assertEqual(bk_draw_args[2], 3);
+    assertEqual(bk_draw_args[3], 2);
     assertEqual(mock_draws, 0);                /* the console was not touched */
     tile_put(3, 2, 65);
     assertEqual(bk_calls[0], 1);               /* the diff is the engine's */
@@ -519,7 +520,7 @@ static void test_backend_swap(void)
     tile_map(3, 2, 3, 1, row, 3);              /* the first is already there */
     assertEqual(bk_calls[0], 3);
     assertEqual(bk_draw_args[0], 71);
-    assertEqual(bk_draw_args[1], 5);
+    assertEqual(bk_draw_args[2], 5);
 }
 
 static void test_backend_slots(void)
@@ -533,19 +534,19 @@ static void test_backend_slots(void)
     tile_art_table(art, 130, 3);
     assertEqual(bk_calls[1], 1);
     assertEqual(bk_art_args[0], (uint16_t)art);
-    assertEqual(((uint8_t *)bk_art_args)[2], 130);
-    assertEqual(((uint8_t *)bk_art_args)[3], 3);
+    assertEqual(bk_art_args[1], 130);
+    assertEqual(bk_art_args[2], 3);
 
     tile_define(131, glyph_a);
     assertEqual(bk_calls[2], 1);
     assertEqual(bk_def_args[0], (uint16_t)glyph_a);
-    assertEqual(((uint8_t *)bk_def_args)[2], 131);
-    assertEqual(((uint8_t *)bk_def_args)[3], 1);
+    assertEqual(bk_def_args[1], 131);
+    assertEqual(bk_def_args[2], 1);
     tile_defineset(140, 5, glyph_b);
     assertEqual(bk_calls[2], 2);
     assertEqual(bk_def_args[0], (uint16_t)glyph_b);
-    assertEqual(((uint8_t *)bk_def_args)[2], 140);
-    assertEqual(((uint8_t *)bk_def_args)[3], 5);
+    assertEqual(bk_def_args[1], 140);
+    assertEqual(bk_def_args[2], 5);
 
     assertEqual(tile_flush(), 7);
     assertEqual(bk_calls[3], 1);
@@ -574,6 +575,139 @@ static void test_init_selects_generic(void)
     assertEqual(tile_getcaps()->format, TILE_FMT_1BPP);
 }
 
+/* ---- the 16 bit front end */
+
+static uint16_t shadow16[COLS * ROWS];
+
+static void reset16(void)
+{
+    tile16_init(COLS, ROWS, shadow16);         /* back to the default backend */
+    tile_attr_table(0, 0, 0);
+    memset(mock_screen, 0, sizeof(mock_screen));
+    mock_draws = 0;
+    mock_colour_calls = 0;
+    memset(bk_calls, 0, sizeof(bk_calls));
+}
+
+static void test16_init_marks_unknown(void)
+{
+    reset16();
+    assertEqual(shadow16[0], 0xFFFF);
+    assertEqual(shadow16[COLS * ROWS - 1], 0xFFFF);
+}
+
+static void test16_put_draws_once_and_says_the_id(void)
+{
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(3, 2, 65);
+    assertEqual(bk_calls[0], 1);
+    assertEqual(bk_draw_args[0], 65);
+    assertEqual(bk_draw_args[1], 0);
+    assertEqual(bk_draw_args[2], 3);
+    assertEqual(bk_draw_args[3], 2);
+    assertEqual(shadow16[2 * COLS + 3], 65);
+    tile16_put(3, 2, 65);
+    assertEqual(bk_calls[0], 1);               /* already there */
+}
+
+static void test16_the_diff_sees_the_top_byte(void)
+{
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(4, 1, 0x0141);
+    assertEqual(bk_calls[0], 1);
+    assertEqual(bk_draw_args[0], 0x41);
+    assertEqual(bk_draw_args[1], 0x01);
+    tile16_put(4, 1, 0x0241);                  /* the same low byte, another tile */
+    assertEqual(bk_calls[0], 2);
+    assertEqual(bk_draw_args[1], 0x02);
+    tile16_put(4, 1, 0x0242);                  /* the same high byte */
+    assertEqual(bk_calls[0], 3);
+    tile16_put(4, 1, 0x0242);
+    assertEqual(bk_calls[0], 3);
+    assertEqual(shadow16[1 * COLS + 4], 0x0242);
+}
+
+static void test16_0xffff_is_never_drawn(void)
+{
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(1, 1, 0xFFFF);
+    assertEqual(bk_calls[0], 0);
+    tile16_put(1, 1, 0xFFFE);                  /* the top id that can be drawn */
+    assertEqual(bk_calls[0], 1);
+}
+
+static void test16_invalidate(void)
+{
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(0, 0, 300);
+    tile16_invalidate();
+    assertEqual(shadow16[0], 0xFFFF);
+    assertEqual(shadow16[COLS * ROWS - 1], 0xFFFF);
+    assertEqual(bk_calls[4], 1);               /* the backend forgot its state */
+    tile16_put(0, 0, 300);
+    assertEqual(bk_calls[0], 2);
+}
+
+static void test16_corners(void)
+{
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(COLS - 1, ROWS - 1, 471);
+    assertEqual(bk_draw_args[0], 471 & 255);
+    assertEqual(bk_draw_args[1], 471 >> 8);
+    assertEqual(bk_draw_args[2], COLS - 1);
+    assertEqual(bk_draw_args[3], ROWS - 1);
+    assertEqual(shadow16[COLS * ROWS - 1], 471);
+}
+
+static void test16_generic_backend_ignores_ids_above_255(void)
+{
+    reset16();                                 /* the generic console backend */
+    tile16_put(1, 1, 300);
+    assertEqual(mock_draws, 0);                /* not a console character */
+    assertEqual(shadow16[1 * COLS + 1], 300);  /* but it is what the cell is said to show */
+    tile16_put(2, 1, 65);
+    assertEqual(mock_draws, 1);
+    assertEqual(mock_screen[1 * COLS + 2], 65);
+}
+
+static void test_art_ranges_are_16_bit(void)
+{
+    reset();
+    tile_backend_install(mock_backend);
+    tile_art_table(art, 300, 200);
+    assertEqual(bk_art_args[1], 300);
+    assertEqual(bk_art_args[2], 200);
+    tile_defineset(400, 3, glyph_b);
+    assertEqual(bk_def_args[1], 400);
+    assertEqual(bk_def_args[2], 3);
+    tile_define(471, glyph_a);
+    assertEqual(bk_def_args[1], 471);
+    assertEqual(bk_def_args[2], 1);
+}
+
+static void test_generic_art_refuses_ids_above_255(void)
+{
+    uint16_t i;
+    uint8_t sum = 0;
+
+    reset();                                   /* the default backend again */
+    art_reset();
+    tile_art_table(art, 300, 4);               /* not characters: nothing registered */
+    tile_defineset(300, 4, glyph_b);
+    tile_art_table(art, 250, 300);             /* n does not fit a byte either */
+    tile_define(250, glyph_a);
+    for (i = 0; i < TILE_ART_SIZE; ++i)
+        sum |= art[i];
+    assertEqual(sum, 0);
+    assertEqual(tile_flush(), 0);
+    assertEqual(ioctl_calls, 0);
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("tile");
@@ -591,6 +725,15 @@ int main(int argc, char *argv[])
     suite_add_test(test_backend_swap);
     suite_add_test(test_backend_slots);
     suite_add_test(test_init_selects_generic);
+    suite_add_test(test_art_ranges_are_16_bit);
+    suite_add_test(test_generic_art_refuses_ids_above_255);
+    suite_add_test(test16_init_marks_unknown);
+    suite_add_test(test16_put_draws_once_and_says_the_id);
+    suite_add_test(test16_the_diff_sees_the_top_byte);
+    suite_add_test(test16_0xffff_is_never_drawn);
+    suite_add_test(test16_invalidate);
+    suite_add_test(test16_corners);
+    suite_add_test(test16_generic_backend_ignores_ids_above_255);
     suite_add_test(test_define_places_art);
     suite_add_test(test_define_ignores_bad_ids);
     suite_add_test(test_defineset);

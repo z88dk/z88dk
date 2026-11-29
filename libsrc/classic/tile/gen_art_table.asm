@@ -1,6 +1,6 @@
 ; Generic console backend, slot 3: register the art.
 ;
-; enter: hl = table, c = first id, b = n
+; enter: hl = table, de = first id, bc = n (both must fit in a byte)
 ;
 ; Register the caller's art: n tiles of 8 bytes for ids first..first+n-1,
 ; with first >= 32 and first+n <= 255. Anything else disables art.
@@ -24,6 +24,11 @@
     EXTERN  __tile_dirty
 
 __tile_gen_art_table:
+    ld      a,d
+    or      b
+    jr      nz,disable          ; ids above 255 are not console characters
+    ld      b,c                 ; b = n
+    ld      c,e                 ; c = first
     ld      a,c
     cp      32
     jr      c,disable

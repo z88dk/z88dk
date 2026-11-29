@@ -13,6 +13,9 @@
     PUBLIC  __tile_nat_first
     PUBLIC  __tile_nat_n
     PUBLIC  __tile_nat_stride
+    PUBLIC  __tile16_shadow
+    PUBLIC  __tile16_cols
+    PUBLIC  __tile16_rows
     PUBLIC  __tile_first
     PUBLIC  __tile_end
     PUBLIC  __tile_attr_first
@@ -43,6 +46,11 @@ __tile_vec:     defs    18
 ; Art for the native backends, which keep it as the caller gave it: n tiles of
 ; stride bytes for ids first..first+n-1
 __tile_nat_art:     defw    0
-__tile_nat_first:   defb    0
-__tile_nat_n:       defb    0   ; 0 = no art registered
+__tile_nat_first:   defw    0
+__tile_nat_n:       defw    0   ; 0 = no art registered
 __tile_nat_stride:  defb    0
+
+; The 16 bit front end (tile16_*): its own shadow, of words
+__tile16_shadow:    defw    0      ; cols*rows words, owned by the caller
+__tile16_cols:      defb    0
+__tile16_rows:      defb    0

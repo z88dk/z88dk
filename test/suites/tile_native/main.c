@@ -18,6 +18,7 @@ extern uint8_t _zx_screenmode;       /* __zx_screenmode in assembler */
 extern uint8_t pagein_calls, pageout_calls;
 
 static uint8_t shadow[32 * 24];
+static uint16_t shadow16[32 * 24];
 static uint8_t table[8 * 32];          /* room for 8 tiles of the biggest format */
 
 static uint8_t *screen = (uint8_t *)SCR;
@@ -176,6 +177,44 @@ static void test_zx_map(void)
     assertEqual(zx_cell_is(6, 7, zxtile), 1);
 }
 
+static void test_zx_16bit_ids(void)
+{
+    use_mode(0);
+    tile16_init(32, 24, shadow16);
+    clear_screen();
+    tile_art_table(table, 300, 3);             /* 300, 301, 302 */
+    tile_define(301, zxtile);
+    tile_define(302, zxtile2);
+    tile16_put(5, 10, 301);
+    assertEqual(zx_cell_is(5, 10, zxtile), 1);
+    tile16_put(6, 10, 302);
+    assertEqual(zx_cell_is(6, 10, zxtile2), 1);
+    tile16_put(7, 10, 301 - 256);              /* the same low byte as a registered id: not that tile */
+    assertEqual(zx_cell_blank(7, 10), 1);
+    tile16_put(8, 10, 303);                    /* one past the end */
+    assertEqual(zx_cell_blank(8, 10), 1);
+    tile16_put(9, 10, 299);                    /* one before the start */
+    assertEqual(zx_cell_blank(9, 10), 1);
+}
+
+static void test_zx_16bit_range_is_checked(void)
+{
+    use_mode(0);
+    tile16_init(32, 24, shadow16);
+    clear_screen();
+    tile_art_table(table, 0xFFFF, 1);          /* would need id 0xFFFF, which is never drawn */
+    tile16_put(1, 1, 0xFFFF);
+    assertEqual(zx_cell_blank(1, 1), 1);
+    tile_art_table(table, 0xFFFE, 1);          /* the top id */
+    tile_define(0xFFFE, zxtile);
+    tile16_put(1, 1, 0xFFFE);
+    assertEqual(zx_cell_is(1, 1, zxtile), 1);
+    tile_art_table(table, 0xFFFE, 2);          /* runs past 0xFFFF: nothing registered */
+    tile_define(0xFFFE, zxtile2);
+    tile16_put(2, 1, 0xFFFE);
+    assertEqual(zx_cell_blank(2, 1), 1);
+}
+
 #ifdef FORsam
 
 /* ---- SAM mode 2: 32 bytes a pixel row, an attribute byte for each 8k up */
@@ -283,6 +322,35 @@ static void test_mode4(void)
     assertEqual(m4_cell_is(0, 0, m4tile), 1);
 }
 
+static void test_mode2_and_mode4_16bit_ids(void)
+{
+    static const uint8_t blank16[16] = { 0 };
+    static const uint8_t blank32[32] = { 0 };
+    uint8_t i;
+
+    use_mode(1);
+    tile16_init(32, 24, shadow16);
+    clear_screen();
+    tile_art_table(table, 400, 3);
+    tile_define(401, m2tile);
+    tile16_put(3, 7, 401);
+    assertEqual(m2_cell_is(3, 7, m2tile), 1);
+    tile16_put(4, 7, 401 - 256);               /* the low byte alone is not the tile */
+    assertEqual(m2_cell_is(4, 7, blank16), 1);
+
+    for (i = 0; i < 32; ++i)
+        m4tile[i] = (i << 3) | 1;
+    use_mode(3);
+    tile16_init(32, 24, shadow16);
+    clear_screen();
+    tile_art_table(table, 470, 2);
+    tile_define(471, m4tile);
+    tile16_put(5, 9, 471);
+    assertEqual(m4_cell_is(5, 9, m4tile), 1);
+    tile16_put(6, 9, 471 - 256);
+    assertEqual(m4_cell_is(6, 9, blank32), 1);
+}
+
 static void test_mode3_is_generic(void)
 {
     use_mode(2);                                       /* 512 wide: no native backend */
@@ -311,9 +379,12 @@ int main(int argc, char *argv[])
     suite_add_test(test_zx_bad_range_draws_nothing);
     suite_add_test(test_zx_diff_is_the_engines);
     suite_add_test(test_zx_map);
+    suite_add_test(test_zx_16bit_ids);
+    suite_add_test(test_zx_16bit_range_is_checked);
 #ifdef FORsam
     suite_add_test(test_mode2);
     suite_add_test(test_mode4);
+    suite_add_test(test_mode2_and_mode4_16bit_ids);
     suite_add_test(test_mode3_is_generic);
     suite_add_test(test_mode_follows_tile_init);
 #endif

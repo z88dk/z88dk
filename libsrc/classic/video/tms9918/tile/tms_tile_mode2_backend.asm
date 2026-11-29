@@ -7,12 +7,12 @@
     PUBLIC  __tms9918_tile_mode2_backend
 
     EXTERN  __tms9918_tile_mode2_draw
-    EXTERN  __tms9918_tile_mode2_define
     EXTERN  __tile_nat_art_table
+    EXTERN  __tile_nat_define
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
 
-; hl = table (not used: the art goes to VRAM), c = first id, b = n
+; hl = table, de = first id, bc = n
 mode2_art:
     ld      a,16
     jp      __tile_nat_art_table
@@ -26,7 +26,7 @@ mode2_caps:
 __tms9918_tile_mode2_backend:
     jp      __tms9918_tile_mode2_draw
     jp      mode2_art
-    jp      __tms9918_tile_mode2_define
+    jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      mode2_caps

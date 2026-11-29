@@ -82,32 +82,28 @@ _mock_backend:
     jp      bk_forget
     jp      bk_caps
 
-bk_draw:
-    ld      (_bk_draw_args),a
+bk_draw:                        ; de = id, c = x, b = y
+    ld      (_bk_draw_args),de
     ld      a,c
-    ld      (_bk_draw_args+1),a
-    ld      a,b
     ld      (_bk_draw_args+2),a
+    ld      a,b
+    ld      (_bk_draw_args+3),a
     ld      hl,_bk_calls
     inc     (hl)
     ret
 
-bk_art:
+bk_art:                         ; hl = table, de = first, bc = n
     ld      (_bk_art_args),hl
-    ld      a,c
-    ld      (_bk_art_args+2),a
-    ld      a,b
-    ld      (_bk_art_args+3),a
+    ld      (_bk_art_args+2),de
+    ld      (_bk_art_args+4),bc
     ld      hl,_bk_calls+1
     inc     (hl)
     ret
 
-bk_define:
-    ld      (_bk_def_args),de
-    ld      a,c
-    ld      (_bk_def_args+2),a
-    ld      a,b
-    ld      (_bk_def_args+3),a
+bk_define:                      ; hl = art, de = first, bc = n
+    ld      (_bk_def_args),hl
+    ld      (_bk_def_args+2),de
+    ld      (_bk_def_args+4),bc
     ld      hl,_bk_calls+2
     inc     (hl)
     ret
@@ -132,9 +128,9 @@ bk_caps_data:
 
     SECTION bss_user
 _bk_calls:      defs    5       ; draw, art, define, flush, forget
-_bk_draw_args:  defs    3       ; a, c, b
-_bk_art_args:   defs    4       ; hl, c, b
-_bk_def_args:   defs    4       ; de, c, b
+_bk_draw_args:  defs    4       ; id (a word), x, y
+_bk_art_args:   defs    6       ; table, first, n
+_bk_def_args:   defs    6       ; art, first, n
 _mock_screen:   defs    32*24
 _mock_draws:    defw    0
 _mock_raw:      defb    0
