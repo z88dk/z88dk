@@ -20,17 +20,13 @@ l_testzero_64_mhl:
 
 again:
 
-   or (hl)
-   inc hl
+   or (hl+)
    
-   or (hl)
-   inc hl
+   or (hl+)
    
-   or (hl)
-   inc hl
+   or (hl+)
    
-   or (hl)
-   inc hl
+   or (hl+)
    
    ret
  

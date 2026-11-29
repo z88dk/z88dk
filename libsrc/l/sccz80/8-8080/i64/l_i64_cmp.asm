@@ -17,16 +17,20 @@ EXTERN  l_sub_64_mde_mhl
 EXTERN  __i64_acc
 
 l_i64_cmp:
-    ld      hl,sp+4+7
+    ld      hl,sp+11
     ld      c,(hl)                  ;sign byte of the operand
     ld      a,(__i64_acc+7)
     xor     c
     ld      b,a                     ;bit 7 set if the signs differ
     ld      hl,sp+4
-    ex      de,hl
+    IF __CPU_GBZ80__
+        ld      de,hl
+    ELSE
+        ex      de,hl
+    ENDIF
     ld      hl,__i64_acc
     call    l_sub_64_mde_mhl        ;operand = operand - __i64_acc
-    ld      hl,sp+4+7
+    ld      hl,sp+11
     ld      a,b
     rla
     ld      a,(hl)

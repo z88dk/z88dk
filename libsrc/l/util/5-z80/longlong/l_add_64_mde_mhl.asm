@@ -18,37 +18,27 @@ l_add_64_mde_mhl:
    ; uses  : af, de, hl
    
    ld a,(de)
-   add a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   add a,(hl+)
+   ld (de+),a
    
    ld a,(de)
-   adc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   adc a,(hl+)
+   ld (de+),a
    
    call again
 
 again:
 
    ld a,(de)
-   adc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   adc a,(hl+)
+   ld (de+),a
    
    ld a,(de)
-   adc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   adc a,(hl+)
+   ld (de+),a
    
    ld a,(de)
-   adc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   adc a,(hl+)
+   ld (de+),a
    
    ret

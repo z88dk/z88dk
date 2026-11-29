@@ -16,9 +16,12 @@
 
 
 l_i64_ucmp:
-	ld	hl,4
-	add	hl,sp
+	ld	hl,sp+4
+	IF __CPU_GBZ80__
+	ld	de,hl
+	ELSE
 	ex	de,hl
+	ENDIF
 	ld	hl,__i64_acc
 	call	l_sub_64_mde_mhl
 
@@ -27,8 +30,7 @@ l_i64_ucmp:
 
 
 	; We could have equality here
-	ld	hl,4 
-	add	hl,sp
+	ld	hl,sp+4
 	call	l_testzero_64_mhl
 
 	; z/nz is set
@@ -52,8 +54,7 @@ secondary_bigger:
 	;Clean up stack
 	pop	bc
 	pop	de
-	ld	hl,8
-	add	hl,sp
+	ld	hl,sp+8
 	ld	sp,hl
 	push	de
 	push	bc
