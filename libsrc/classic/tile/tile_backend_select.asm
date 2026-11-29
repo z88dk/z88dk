@@ -25,5 +25,5 @@ tile_backend_select:
 
     ld      hl,__tile_backend_generic
     ld      de,__tile_vec
-    ld      bc,18
+    ld      bc,21
     ldir

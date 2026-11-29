@@ -11,6 +11,7 @@
     EXTERN  __tile_nat_define
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
+    EXTERN  __tile_run_draw
 
 ; hl = table, de = first id, bc = n
 copy_art:
@@ -30,6 +31,7 @@ __tms9918_tile_copy_backend:
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      copy_caps
+    jp      __tile_run_draw
 
 caps:
     defb    3                   ; level  = TILE_ATTR_ROWS

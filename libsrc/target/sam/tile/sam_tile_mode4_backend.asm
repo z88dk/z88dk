@@ -10,6 +10,7 @@
     EXTERN  __tile_nat_define
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
+    EXTERN  __tile_run_draw
 
 ; hl = table, c = first id, b = n
 mode4_art:
@@ -29,6 +30,7 @@ __sam_tile_mode4_backend:
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      mode4_caps
+    jp      __tile_run_draw
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

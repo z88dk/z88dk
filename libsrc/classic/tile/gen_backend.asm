@@ -9,6 +9,7 @@
     EXTERN  __tile_gen_flush
     EXTERN  __tile_gen_forget
     EXTERN  __tile_gen_getcaps
+    EXTERN  __tile_run_draw
 
 __tile_backend_generic:
     jp      __tile_gen_draw
@@ -17,3 +18,4 @@ __tile_backend_generic:
     jp      __tile_gen_flush
     jp      __tile_gen_forget
     jp      __tile_gen_getcaps
+    jp      __tile_run_draw

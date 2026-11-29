@@ -39,9 +39,9 @@ __tile_attr_n:  defb    0      ; entries
 __tile_curattr: defb    0      ; attribute the console was last given
 __tile_curvalid:defb    0      ; 0 = unknown, so the next draw sets it
 
-; The backend, as six jps (see tile.h for the slots). tile_backend_install
+; The backend, as seven jps (see tile.h for the slots). tile_backend_install
 ; copies a backend's block of jps over it.
-__tile_vec:     defs    18
+__tile_vec:     defs    21
 
 ; Art for the native backends, which keep it as the caller gave it: n tiles of
 ; stride bytes for ids first..first+n-1

@@ -6,7 +6,7 @@ include ../make.config
 SOURCES += $(wildcard *.c)
 SOURCES += $(wildcard *.asm)
 LIBTILE = $(wildcard ../../../libsrc/classic/tile/*.asm)
-CFLAGS += -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../../../include
+CFLAGS += -DMAX_TESTS=80 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../../../include
 
 # Z80 family only for now; 8080/8085/gbz80 need a port of the asm
 all:	test.bin test_z180.bin test_z80n.bin test_ez80_z80.bin

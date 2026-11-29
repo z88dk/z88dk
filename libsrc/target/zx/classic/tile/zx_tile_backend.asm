@@ -11,6 +11,7 @@
     EXTERN  __tile_nat_define
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
+    EXTERN  __tile_run_draw
 
 ; hl = table, c = first id, b = n
 zx_art:
@@ -30,6 +31,7 @@ __zx_tile_backend:
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      zx_caps
+    jp      __tile_run_draw
 
 caps:
     defb    1                   ; level  = TILE_ATTR1

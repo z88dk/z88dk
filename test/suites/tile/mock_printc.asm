@@ -15,6 +15,11 @@
     PUBLIC  _bk_draw_args
     PUBLIC  _bk_art_args
     PUBLIC  _bk_def_args
+    PUBLIC  _bk_run_count
+    PUBLIC  _bk_run_ptr
+    PUBLIC  _bk_run_log
+    PUBLIC  _mock_backend_rundraw
+    EXTERN  __tile_run_draw
     PUBLIC  generic_console_set_ink
     PUBLIC  generic_console_set_paper
 
@@ -81,6 +86,48 @@ _mock_backend:
     jp      bk_flush
     jp      bk_forget
     jp      bk_caps
+    jp      bk_run
+
+; The same, but the run slot is the engine's fallback, which calls draw
+_mock_backend_rundraw:
+    jp      bk_draw
+    jp      bk_art
+    jp      bk_define
+    jp      bk_flush
+    jp      bk_forget
+    jp      bk_caps
+    jp      __tile_run_draw
+
+; hl = ids, a = n, c = x, b = y. Logs 19 bytes: x, y, n, then up to 8 ids
+bk_run:
+    push    hl
+    ld      hl,_bk_run_count
+    inc     (hl)
+    ld      hl,(_bk_run_ptr)
+    ld      (hl),c
+    inc     hl
+    ld      (hl),b
+    inc     hl
+    ld      (hl),a
+    inc     hl
+    ex      de,hl               ; de = where the ids go
+    pop     hl                  ; hl = ids
+    cp      9
+    jr      c,run_n_ok
+    ld      a,8
+run_n_ok:
+    add     a,a
+    ld      c,a
+    ld      b,0
+    ldir
+    ld      hl,(_bk_run_ptr)
+    ld      de,19
+    add     hl,de
+    ld      (_bk_run_ptr),hl
+    ld      bc,0xdead           ; scribble
+    ld      de,0xbeef
+    ld      hl,0x1234
+    ret
 
 bk_draw:                        ; de = id, c = x, b = y
     ld      (_bk_draw_args),de
@@ -131,6 +178,9 @@ _bk_calls:      defs    5       ; draw, art, define, flush, forget
 _bk_draw_args:  defs    4       ; id (a word), x, y
 _bk_art_args:   defs    6       ; table, first, n
 _bk_def_args:   defs    6       ; art, first, n
+_bk_run_count:  defb    0
+_bk_run_ptr:    defw    0
+_bk_run_log:    defs    16*19
 _mock_screen:   defs    32*24
 _mock_draws:    defw    0
 _mock_raw:      defb    0

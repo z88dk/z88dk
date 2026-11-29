@@ -16,7 +16,8 @@
  *             cell. For the small machines and the games with few tiles.
  *   tile16_*  ids are 16 bits (0..0xFFFE, 0xFFFF is reserved), the shadow is a
  *             word a cell, as it has to be to tell ids apart. For a game with
- *             more tiles than 255 (SimCity has 345 or 471).
+ *             more tiles than 255 (SimCity has 345 or 471). Has tile16_put and
+ *             tile16_map.
  *
  * Use one of the two in a program. Coordinates are (x, y) in character cells.
  * There is no clipping and the routines are not reentrant.
@@ -79,6 +80,17 @@ extern void __LIB__ tile16_init_callee(uint8_t cols, uint8_t rows, uint16_t *sha
 extern void __LIB__ tile16_put(uint8_t x, uint8_t y, uint16_t id) __smallc;
 extern void __LIB__ tile16_put_callee(uint8_t x, uint8_t y, uint16_t id) __smallc __z88dk_callee;
 #define tile16_put(a,b,c) tile16_put_callee(a,b,c)
+
+/*
+ * Draw a w x h rectangle of ids at (x,y); map is the first id and stride the
+ * ids (not bytes) between rows. Id 0xFFFF leaves a cell alone. A run of changed
+ * cells in a row is one call to the backend, which can be cheaper than the same
+ * cells one at a time (the SAM pages the screen once, the TMS9918 sets its
+ * address once).
+ */
+extern void __LIB__ tile16_map(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint16_t *map, uint16_t stride) __smallc;
+extern void __LIB__ tile16_map_callee(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint16_t *map, uint16_t stride) __smallc __z88dk_callee;
+#define tile16_map(a,b,c,d,e,f) tile16_map_callee(a,b,c,d,e,f)
 
 /* Forget the shadow: the next draw repaints everything */
 extern void __LIB__ tile16_invalidate(void);
@@ -166,7 +178,7 @@ extern int __LIB__ tile_flush(void);
  * Backends
  *
  * Everything that touches the screen is done by a backend, reached through a
- * table of six jps in RAM that tile_init or tile16_init fills. The one
+ * table of seven jps in RAM that tile_init or tile16_init fills. The one
  * installed by default is the generic console one described above. A target
  * library with its own (the SAM's mode 4, TMS9918 graphics II) provides a
  * tile_backend_select, which the init calls with a = 0 (tile_init) or a = 1
@@ -175,7 +187,7 @@ extern int __LIB__ tile_flush(void);
  * that suits one front end better than the other can use a. tile_backend_install
  * does the same from C.
  *
- * A backend is six jp instructions, in this order (18 bytes, copied over the
+ * A backend is seven jp instructions, in this order (21 bytes, copied over the
  * table; nothing is relocated). Ids are 16 bits whichever front end is used:
  *
  *   +0   draw      de = id, c = x, b = y. May destroy every register.
@@ -186,6 +198,13 @@ extern int __LIB__ tile_flush(void);
  *                  Called by the invalidates, tile_attr_table and
  *                  tile_forget_colour
  *   +15  caps      return hl = struct tile_caps *
+ *   +18  run       hl = n 16 bit ids, a = n (1..255), c = x of the first,
+ *                  b = y: draw a run of cells along row y. May destroy every
+ *                  register. tile_map and tile16_map call it once for each run
+ *                  of changed cells in a row (tile_map splits runs at 80 and
+ *                  keeps the ids in a buffer that the next run overwrites); the
+ *                  put calls use draw. A backend with nothing to gain from a run
+ *                  jumps to __tile_run_draw, which calls draw for each cell.
  *
  * The art bytes are whatever tile_getcaps() says. The shadow map, clipping and
  * the diff are the engine's and are the same for every backend.

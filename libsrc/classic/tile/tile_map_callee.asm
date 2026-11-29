@@ -4,7 +4,8 @@
 ; Draw a w x h rectangle of ids at (x,y). map is the first id and stride the
 ; bytes between rows. Only cells that differ from the shadow are drawn, and id
 ; 255 leaves a cell alone. No clipping: the rectangle must be on screen.
-; Not reentrant.
+; Each run of changed cells in a row is handed to the backend's run slot as
+; one call (a long run is split at RUN_MAX). Not reentrant.
 
     SECTION code_clib
     PUBLIC  tile_map_callee
@@ -13,6 +14,8 @@
     EXTERN  __tile_shadow
     EXTERN  __tile_cols
     EXTERN  __tile_vec
+
+    defc    RUN_MAX = 80
 
 tile_map_callee:
 _tile_map_callee:
@@ -63,17 +66,17 @@ row_loop:
     ld      a,(m_w)
     and     a
     jr      z,next_row
-    ld      b,a
+    ld      b,a                 ; cells left on the row
     ld      hl,(m_sh)
     ld      de,(m_src)
-cell_loop:
+find:                           ; skip the cells that need no drawing
     ld      a,(de)
     cp      (hl)
-    jr      nz,changed
-next_cell:
+    jr      nz,diff
+skip:
     inc     hl
     inc     de
-    djnz    cell_loop
+    djnz    find
 next_row:
     ld      a,(__tile_cols)
     ld      e,a
@@ -91,29 +94,72 @@ next_row:
     dec     (hl)
     jr      row_loop
 
-changed:
+diff:
     cp      255
-    jr      z,next_cell
-    ld      (hl),a
-    push    hl
-    push    de
-    push    bc
+    jr      z,skip
+    ; a run starts here: hl = shadow, de = map, b = cells left (at least 1)
     ld      a,(m_w)
-    sub     b                   ; cells done on this row
+    sub     b
     ld      c,a
     ld      a,(m_x)
     add     a,c
-    ld      c,a                 ; c = x
+    ld      (r_x),a             ; x of the first cell
+    ld      (r_sh),hl
+    ld      (r_src),de
+    ld      c,0                 ; c = cells in the run
+count:
+    ld      a,(de)
+    cp      (hl)
+    jr      z,counted
+    cp      255
+    jr      z,counted
+    inc     c
+    inc     hl
+    inc     de
+    dec     b
+    jr      z,counted
+    ld      a,c
+    cp      RUN_MAX
+    jr      nz,count
+counted:
+    ld      (r_esh),hl          ; where the scan resumes
+    ld      (r_esrc),de
+    ld      a,b
+    ld      (r_left),a
+    ld      a,c
+    ld      (r_n),a
+    ; ids to words, in the run buffer
+    ld      hl,(r_src)
+    ld      de,run_buf
+    ld      b,c
+widen:
+    ld      a,(hl)
+    ld      (de),a
+    inc     de
+    xor     a
+    ld      (de),a
+    inc     de
+    inc     hl
+    djnz    widen
+    ; the shadow takes the new ids
+    ld      hl,(r_src)
+    ld      de,(r_sh)
+    ld      b,0
+    ldir
     ld      a,(m_y)
-    ld      b,a                 ; b = y
-    ld      a,(de)              ; the id
-    ld      e,a
-    ld      d,0                 ; the backend takes a 16 bit id in de
-    call    __tile_vec
-    pop     bc
-    pop     de
-    pop     hl
-    jr      next_cell
+    ld      b,a
+    ld      a,(r_x)
+    ld      c,a
+    ld      a,(r_n)
+    ld      hl,run_buf
+    call    __tile_vec+18       ; run
+    ld      hl,(r_esh)
+    ld      de,(r_esrc)
+    ld      a,(r_left)
+    ld      b,a
+    and     a
+    jp      nz,find
+    jp      next_row
 
     SECTION bss_clib
 
@@ -124,3 +170,11 @@ m_h:        defb    0
 m_sh:       defw    0
 m_src:      defw    0
 m_stride:   defw    0
+r_x:        defb    0
+r_n:        defb    0
+r_left:     defb    0
+r_sh:       defw    0
+r_src:      defw    0
+r_esh:      defw    0
+r_esrc:     defw    0
+run_buf:    defs    RUN_MAX * 2

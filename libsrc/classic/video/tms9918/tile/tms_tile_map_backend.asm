@@ -12,6 +12,7 @@
     EXTERN  __tile_nat_n
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
+    EXTERN  __tile_run_draw
 
 ; hl = table (not used: the art goes to VRAM), de = first id, bc = n
 ; Names are 8 bits, so ids 0 to 254 only: anything else registers nothing.
@@ -42,6 +43,7 @@ __tms9918_tile_map_backend:
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      map_caps
+    jp      __tile_run_draw
 
 caps:
     defb    3                   ; level  = TILE_ATTR_ROWS

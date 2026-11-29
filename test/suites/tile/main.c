@@ -12,6 +12,10 @@ extern uint8_t  mock_raw;
 extern uint8_t  mock_attr[COLS * ROWS];
 extern uint8_t  mock_backend[];
 extern uint8_t  bk_calls[5];
+extern uint8_t  bk_run_count;
+extern uint8_t *bk_run_ptr;
+extern uint8_t  bk_run_log[16 * 19];     /* x, y, n, then up to 8 ids (words) a run */
+extern uint8_t  mock_backend_rundraw[];
 extern uint8_t  bk_draw_args[4];       /* the id (a word, low byte first), x, y */
 extern uint16_t bk_art_args[3];        /* table, first, n */
 extern uint16_t bk_def_args[3];        /* art, first, n */
@@ -37,6 +41,12 @@ int console_ioctl(uint16_t cmd, void *arg) __smallc
     return ioctl_result;
 }
 static uint8_t map[8 * 4];
+
+static uint8_t run_x(uint8_t i);
+static uint8_t run_y(uint8_t i);
+static uint8_t run_n(uint8_t i);
+static uint16_t run_id(uint8_t i, uint8_t j);
+static void runs_reset(void);
 
 static void reset(void)
 {
@@ -517,10 +527,15 @@ static void test_backend_swap(void)
     assertEqual(shadow[2 * COLS + 3], 65);
 
     row[0] = 65; row[1] = 70; row[2] = 71;
+    runs_reset();
     tile_map(3, 2, 3, 1, row, 3);              /* the first is already there */
-    assertEqual(bk_calls[0], 3);
-    assertEqual(bk_draw_args[0], 71);
-    assertEqual(bk_draw_args[2], 5);
+    assertEqual(bk_calls[0], 0);               /* a map goes through the run slot */
+    assertEqual(bk_run_count, 1);
+    assertEqual(run_x(0), 4);
+    assertEqual(run_y(0), 2);
+    assertEqual(run_n(0), 2);
+    assertEqual(run_id(0, 0), 70);
+    assertEqual(run_id(0, 1), 71);
 }
 
 static void test_backend_slots(void)
@@ -708,6 +723,356 @@ static void test_generic_art_refuses_ids_above_255(void)
     assertEqual(ioctl_calls, 0);
 }
 
+/* ---- the run slot */
+
+static uint8_t run_x(uint8_t i) { return bk_run_log[i * 19]; }
+static uint8_t run_y(uint8_t i) { return bk_run_log[i * 19 + 1]; }
+static uint8_t run_n(uint8_t i) { return bk_run_log[i * 19 + 2]; }
+static uint16_t run_id(uint8_t i, uint8_t j)
+{
+    return *(uint16_t *)(bk_run_log + i * 19 + 3 + j * 2);
+}
+
+static void runs_reset(void)
+{
+    memset(bk_run_log, 0xAA, sizeof(bk_run_log));
+    bk_run_count = 0;
+    bk_run_ptr = bk_run_log;
+    memset(bk_calls, 0, sizeof(bk_calls));
+}
+
+static uint8_t wide_shadow[200 * 2];
+static uint16_t wide_shadow16[200 * 2];
+static uint8_t wide_map[200 * 2];
+static uint16_t wide_map16[200 * 2];
+
+static void test_run_one_per_row(void)
+{
+    static const uint8_t m[10] = {1, 2, 3, 4, 5,  6, 7, 8, 9, 10};
+
+    reset();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile_map(2, 5, 5, 2, m, 5);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 2);
+    assertEqual(run_y(0), 5);
+    assertEqual(run_n(0), 5);
+    assertEqual(run_id(0, 0), 1);
+    assertEqual(run_id(0, 4), 5);
+    assertEqual(run_x(1), 2);
+    assertEqual(run_y(1), 6);
+    assertEqual(run_n(1), 5);
+    assertEqual(run_id(1, 0), 6);
+    assertEqual(run_id(1, 4), 10);
+    assertEqual(shadow[5 * COLS + 2], 1);
+    assertEqual(shadow[6 * COLS + 6], 10);
+    assertEqual(bk_calls[0], 0);               /* draw was not used */
+}
+
+static void test_run_split_by_an_unchanged_cell(void)
+{
+    static const uint8_t m[5] = {10, 11, 12, 13, 14};
+
+    reset();
+    tile_backend_install(mock_backend);
+    tile_put(7, 3, 12);                        /* the middle cell is on screen */
+    runs_reset();
+    tile_map(5, 3, 5, 1, m, 5);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 5);
+    assertEqual(run_n(0), 2);
+    assertEqual(run_id(0, 1), 11);
+    assertEqual(run_x(1), 8);
+    assertEqual(run_n(1), 2);
+    assertEqual(run_id(1, 0), 13);
+    assertEqual(run_id(1, 1), 14);
+}
+
+static void test_run_split_by_255(void)
+{
+    static const uint8_t m[5] = {1, 255, 2, 3, 255};
+
+    reset();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile_map(0, 0, 5, 1, m, 5);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 0);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_id(0, 0), 1);
+    assertEqual(run_x(1), 2);
+    assertEqual(run_n(1), 2);
+    assertEqual(shadow[1], 255);               /* left alone */
+    assertEqual(shadow[4], 255);
+    assertEqual(shadow[3], 3);
+}
+
+static void test_run_ends_at_the_row_end_and_resumes(void)
+{
+    static const uint8_t m[8] = {1, 2, 3, 4,  5, 6, 7, 8};
+
+    reset();
+    tile_backend_install(mock_backend);
+    tile_put(1, 0, 2);                         /* row 0: the second cell is on screen */
+    tile_put(0, 1, 5);                         /* row 1: the first is */
+    runs_reset();
+    tile_map(0, 0, 4, 2, m, 4);
+    assertEqual(bk_run_count, 3);
+    assertEqual(run_x(0), 0);
+    assertEqual(run_y(0), 0);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_x(1), 2);
+    assertEqual(run_y(1), 0);
+    assertEqual(run_n(1), 2);                  /* to the end of the row */
+    assertEqual(run_x(2), 1);
+    assertEqual(run_y(2), 1);
+    assertEqual(run_n(2), 3);
+    assertEqual(run_id(2, 2), 8);
+}
+
+static void test_run_second_map_is_silent(void)
+{
+    static const uint8_t m[6] = {1, 2, 3, 4, 5, 6};
+
+    reset();
+    tile_backend_install(mock_backend);
+    tile_map(0, 0, 3, 2, m, 3);
+    runs_reset();
+    tile_map(0, 0, 3, 2, m, 3);
+    assertEqual(bk_run_count, 0);
+    assertEqual(bk_calls[0], 0);
+}
+
+static void test_run_stride(void)
+{
+    static const uint8_t m[12] = {1, 2, 3, 99,  4, 5, 6, 99,  7, 8, 9, 99};
+
+    reset();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile_map(4, 10, 3, 3, m, 4);
+    assertEqual(bk_run_count, 3);
+    assertEqual(run_y(2), 12);
+    assertEqual(run_id(2, 0), 7);
+    assertEqual(run_id(2, 2), 9);
+}
+
+static void test_run_long_row_is_split(void)
+{
+    uint16_t i;
+
+    memset(wide_shadow, 0, sizeof(wide_shadow));
+    tile_init(200, 2, wide_shadow);
+    tile_backend_install(mock_backend);
+    for (i = 0; i < 200; ++i)
+        wide_map[i] = (uint8_t)(i % 250 + 1);
+    runs_reset();
+    tile_map(0, 1, 200, 1, wide_map, 200);
+    assertEqual(bk_run_count, 3);
+    assertEqual(run_x(0), 0);
+    assertEqual(run_n(0), 80);
+    assertEqual(run_id(0, 0), 1);
+    assertEqual(run_x(1), 80);
+    assertEqual(run_n(1), 80);
+    assertEqual(run_id(1, 0), 81);
+    assertEqual(run_x(2), 160);
+    assertEqual(run_n(2), 40);
+    assertEqual(run_id(2, 0), 161);
+    assertEqual(wide_shadow[200 + 199], wide_map[199]);
+    assertEqual(wide_shadow[199], 255);        /* row 0 untouched */
+}
+
+static void test_run_draw_fallback(void)
+{
+    static const uint8_t m[6] = {20, 21, 22, 23, 24, 25};
+
+    reset();
+    tile_backend_install(mock_backend_rundraw);
+    runs_reset();
+    tile_map(3, 4, 6, 1, m, 6);
+    assertEqual(bk_calls[0], 6);               /* one draw each */
+    assertEqual(bk_draw_args[0], 25);
+    assertEqual(bk_draw_args[2], 8);
+    assertEqual(bk_draw_args[3], 4);
+    assertEqual(bk_run_count, 0);
+}
+
+static void test_run_fallback_on_the_generic_backend(void)
+{
+    static const uint8_t m[4] = {65, 66, 67, 68};
+
+    reset();
+    tile_map(10, 3, 4, 1, m, 4);
+    assertEqual(mock_draws, 4);
+    assertEqual(mock_screen[3 * COLS + 10], 65);
+    assertEqual(mock_screen[3 * COLS + 13], 68);
+}
+
+static void test_run_255_leaves_a_drawn_cell(void)
+{
+    static const uint8_t m[4] = {1, 255, 255, 4};
+
+    reset();
+    tile_backend_install(mock_backend);
+    tile_put(1, 0, 9);
+    tile_put(2, 0, 8);
+    runs_reset();
+    tile_map(0, 0, 4, 1, m, 4);
+    assertEqual(bk_run_count, 2);              /* the cells that show something stay */
+    assertEqual(run_n(0), 1);
+    assertEqual(run_n(1), 1);
+    assertEqual(run_x(1), 3);
+    assertEqual(shadow[1], 9);
+    assertEqual(shadow[2], 8);
+}
+
+/* ---- the 16 bit map */
+
+static void test16_map_runs(void)
+{
+    static const uint16_t m[6] = {0x101, 0x102, 0x203,  300, 301, 302};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile16_map(5, 8, 3, 2, m, 3);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 5);
+    assertEqual(run_y(0), 8);
+    assertEqual(run_n(0), 3);
+    assertEqual(run_id(0, 0), 0x101);
+    assertEqual(run_id(0, 2), 0x203);
+    assertEqual(run_y(1), 9);
+    assertEqual(run_id(1, 2), 302);
+    assertEqual(shadow16[8 * COLS + 7], 0x203);
+    assertEqual(shadow16[9 * COLS + 5], 300);
+    tile16_map(5, 8, 3, 2, m, 3);              /* again: nothing to do */
+    assertEqual(bk_run_count, 2);
+}
+
+static void test16_map_diff_sees_each_byte(void)
+{
+    static const uint16_t a[4] = {0x0141, 0x0241, 0x0142, 0x0142};
+    static const uint16_t b[4] = {0x0141, 0x0141, 0x0142, 0x0143};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_map(0, 0, 4, 1, a, 4);
+    runs_reset();
+    tile16_map(0, 0, 4, 1, b, 4);              /* only cells 1 and 3 differ */
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 1);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_id(0, 0), 0x0141);         /* the top byte alone changed */
+    assertEqual(run_x(1), 3);
+    assertEqual(run_n(1), 1);
+    assertEqual(run_id(1, 0), 0x0143);         /* the low byte alone changed */
+}
+
+static void test16_map_ffff_leaves_a_cell(void)
+{
+    static const uint16_t m[6] = {1, 0xFFFF, 2, 0xFFFF, 0xFFFF, 0xFFFE};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile16_map(0, 0, 6, 1, m, 6);
+    assertEqual(bk_run_count, 3);
+    assertEqual(run_x(0), 0);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_x(1), 2);
+    assertEqual(run_n(1), 1);
+    assertEqual(run_x(2), 5);
+    assertEqual(run_id(2, 0), 0xFFFE);
+    assertEqual(shadow16[1], 0xFFFF);
+}
+
+static void test16_map_ffff_leaves_a_drawn_cell(void)
+{
+    static const uint16_t m[4] = {1, 0xFFFF, 0xFFFF, 4};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(1, 0, 9);
+    tile16_put(2, 0, 0x108);
+    runs_reset();
+    tile16_map(0, 0, 4, 1, m, 4);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_n(1), 1);
+    assertEqual(run_x(1), 3);
+    assertEqual(shadow16[1], 9);
+    assertEqual(shadow16[2], 0x108);
+}
+
+static void test16_map_stride_is_in_ids(void)
+{
+    static const uint16_t m[8] = {1, 2, 0x777, 0x777,  3, 4, 0x777, 0x777};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile16_map(2, 2, 2, 2, m, 4);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_id(0, 1), 2);
+    assertEqual(run_id(1, 0), 3);
+    assertEqual(run_id(1, 1), 4);
+    assertEqual(shadow16[3 * COLS + 3], 4);
+    assertEqual(shadow16[2 * COLS + 4], 0xFFFF);
+}
+
+static void test16_map_split_and_resume(void)
+{
+    static const uint16_t m[8] = {1, 2, 3, 4,  5, 6, 7, 8};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    tile16_put(1, 0, 2);
+    tile16_put(0, 1, 5);
+    runs_reset();
+    tile16_map(0, 0, 4, 2, m, 4);
+    assertEqual(bk_run_count, 3);
+    assertEqual(run_n(0), 1);
+    assertEqual(run_x(1), 2);
+    assertEqual(run_n(1), 2);
+    assertEqual(run_x(2), 1);
+    assertEqual(run_y(2), 1);
+    assertEqual(run_n(2), 3);
+    assertEqual(run_id(2, 2), 8);
+}
+
+static void test16_map_long_row(void)
+{
+    uint16_t i;
+
+    for (i = 0; i < 200; ++i)
+        wide_map16[i] = i + 300;
+    tile16_init(200, 2, wide_shadow16);
+    tile_backend_install(mock_backend);
+    runs_reset();
+    tile16_map(0, 0, 200, 1, wide_map16, 200);
+    assertEqual(bk_run_count, 1);              /* no buffer: the run is the row */
+    assertEqual(run_n(0), 200);
+    assertEqual(run_id(0, 0), 300);
+    assertEqual(wide_shadow16[199], 499);
+    assertEqual(wide_shadow16[200], 0xFFFF);
+}
+
+static void test16_map_fallback_draws(void)
+{
+    static const uint16_t m[3] = {0x140, 0x141, 0x142};
+
+    reset16();
+    tile_backend_install(mock_backend_rundraw);
+    runs_reset();
+    tile16_map(1, 1, 3, 1, m, 3);
+    assertEqual(bk_calls[0], 3);
+    assertEqual(bk_draw_args[0], 0x42);
+    assertEqual(bk_draw_args[1], 0x01);
+    assertEqual(bk_draw_args[2], 3);
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("tile");
@@ -752,5 +1117,23 @@ int main(int argc, char *argv[])
     suite_add_test(test_invalidate_forgets_colour);
     suite_add_test(test_forget_colour);
     suite_add_test(test_attr_table_replaced);
+    suite_add_test(test_run_one_per_row);
+    suite_add_test(test_run_split_by_an_unchanged_cell);
+    suite_add_test(test_run_split_by_255);
+    suite_add_test(test_run_ends_at_the_row_end_and_resumes);
+    suite_add_test(test_run_second_map_is_silent);
+    suite_add_test(test_run_stride);
+    suite_add_test(test_run_long_row_is_split);
+    suite_add_test(test_run_draw_fallback);
+    suite_add_test(test_run_fallback_on_the_generic_backend);
+    suite_add_test(test16_map_runs);
+    suite_add_test(test16_map_diff_sees_each_byte);
+    suite_add_test(test16_map_ffff_leaves_a_cell);
+    suite_add_test(test16_map_stride_is_in_ids);
+    suite_add_test(test16_map_split_and_resume);
+    suite_add_test(test16_map_long_row);
+    suite_add_test(test16_map_fallback_draws);
+    suite_add_test(test_run_255_leaves_a_drawn_cell);
+    suite_add_test(test16_map_ffff_leaves_a_drawn_cell);
     return suite_run();
 }
