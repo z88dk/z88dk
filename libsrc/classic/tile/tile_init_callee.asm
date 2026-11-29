@@ -28,5 +28,6 @@ asm_tile_init:
     ld      (__tile_cols),a
     ld      a,e
     ld      (__tile_rows),a
+    xor     a                   ; 8 bit ids
     call    tile_backend_select
     jp      asm_tile_invalidate

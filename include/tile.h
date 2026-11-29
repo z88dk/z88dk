@@ -106,11 +106,28 @@ extern void __LIB__ tile16_invalidate(void);
  * the high window while a tile is drawn. On the TMS9918 the table can be in ROM,
  * if it is registered already filled in and tile_define is not used.
  *
- * TMS9918 graphics II copies a tile's pattern and colours into the cell's own
- * pattern slot, as the console does, leaving the name table one to one: the
- * console can print text on the same screen, and there is no limit to the number
- * of tiles. Each changed cell costs two uploads to VRAM, and what the VDP allows
- * the CPU to do while the screen is drawn is the limit on how many a frame.
+ * TMS9918 graphics II has two backends, chosen by the front end:
+ *
+ *   tile_init    a tilemap: a cell is one write to the name table, and the art
+ *                is uploaded to VRAM by tile_define (the backend keeps no copy,
+ *                so tile_art_table(0, first, n) only names the ids, 0 to 254, and
+ *                a mode change loses the art). A third of the screen holds 256
+ *                patterns and a name is 8 bits, so this is for games with 255
+ *                tiles or fewer, which is most of them. tile_init also gives the
+ *                console the mode 1 printer, so text goes through the name table
+ *                too and shares the screen with the tiles: the console font is the
+ *                tiles 32 to 127, uploaded with the colour the console has at that
+ *                moment (so text colour is fixed, as in mode 1), and your tiles
+ *                should be 128 up or below 32. Setting the screen mode again gives
+ *                the console that mode's printer back.
+ *   tile16_init  a pattern copy: a tile's pattern and colours are copied into the
+ *                cell's own pattern slot, as the console does, leaving the name
+ *                table one to one, so the console can print text on the same
+ *                screen and there is no limit to the number of tiles. The art is
+ *                the caller's table (in ROM if it is registered filled in).
+ *                Each changed cell is two uploads to VRAM, about two and a half
+ *                times what the tilemap costs, and what the VDP allows the CPU
+ *                to do while the screen is drawn is the limit on how many a frame.
  */
 #define TILE_ART_SIZE  (224 * 8)
 
@@ -152,9 +169,11 @@ extern int __LIB__ tile_flush(void);
  * table of six jps in RAM that tile_init or tile16_init fills. The one
  * installed by default is the generic console one described above. A target
  * library with its own (the SAM's mode 4, TMS9918 graphics II) provides a
- * tile_backend_select, which the init calls, and which looks at the current
- * screen mode and loads hl with that mode's backend before jumping to
- * asm_tile_backend_install. tile_backend_install does the same from C.
+ * tile_backend_select, which the init calls with a = 0 (tile_init) or a = 1
+ * (tile16_init), and which looks at the current screen mode and loads hl with
+ * that mode's backend before jumping to asm_tile_backend_install. A backend
+ * that suits one front end better than the other can use a. tile_backend_install
+ * does the same from C.
  *
  * A backend is six jp instructions, in this order (18 bytes, copied over the
  * table; nothing is relocated). Ids are 16 bits whichever front end is used:

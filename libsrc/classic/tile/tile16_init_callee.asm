@@ -28,5 +28,6 @@ _tile16_init_callee:
     ld      (__tile16_cols),a
     ld      a,e
     ld      (__tile16_rows),a
+    ld      a,1                 ; 16 bit ids
     call    tile_backend_select
     jp      asm_tile16_invalidate

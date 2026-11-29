@@ -28,8 +28,9 @@ sam.bin: $(COMMON) $(ZXTILE) $(SAMTILE)
 	@z88dk-ticks -w 30 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 	@echo "$(GREEN)" `date +%H:%M:%S` " Test completed $(RESET)"
 
+# the backend's vdp.inc comes from mock_vdp, whose VDPOUT stores into the VRAM array
 tms.bin: ../../framework/test.c main_tms.c mock_tms.asm $(ENGINE) $(TMSTILE)
-	zcc +test -vn -compiler=$(COMPILER) -I$(FRAMEWORK_DIR) $(CFLAGS) $^ -o $@ -m
+	zcc +test -vn -compiler=$(COMPILER) -I$(FRAMEWORK_DIR) $(CFLAGS) -Ca-Imock_vdp $^ -o $@ -m
 	@echo "$(GREEN)" `date +%H:%M:%S` " Starting TMS9918 tile test $(RESET)"
 	@z88dk-ticks -w 30 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 	@echo "$(GREEN)" `date +%H:%M:%S` " Test completed $(RESET)"

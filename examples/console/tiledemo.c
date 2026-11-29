@@ -10,8 +10,8 @@
  *    p         scroll by itself, bouncing round the world (try it with t)
  *    t         switch between the tile engine and plain gotoxy + fputc_cons
  *    1 2 3 4   (SAM) change the screen mode; the engine picks that mode's backend
- *    1 2       (MSX, SVI, Adam, ...) TMS9918 mode 1 or 2: mode 2 gets the pattern
- *              copy backend, mode 1 the generic console one
+ *    1 2       (MSX, SVI, Adam, ...) TMS9918 mode 1 or 2: mode 2 is a tilemap and
+ *              gets the name table backend, mode 1 the generic console one
  *    q         quit
  *
  *  The status line shows the drawing method, a frame counter and, on the SAM and
@@ -42,10 +42,16 @@
  *  cannot take them shows the letters a..h instead; a console without colour
  *  shows the same in one colour.
  *
- *  The TMS9918 targets are built to start in mode 2 (-DTMS_MODE=2), where a tile
- *  is copied into the cell's own pattern, as the console does, so the console and
- *  the engine share the screen (the status line is printed by the console). The
- *  art is the table the demo gives the engine, so it survives a mode change.
+ *  The TMS9918 targets are built to start in graphics II (-DTMS_MODE=2). The
+ *  demo uses the 8 bit engine, which there is a tilemap: a cell is one write to
+ *  the name table, and the art is uploaded to VRAM (the engine keeps no copy of
+ *  it, so it is defined again whenever the mode is set). tile_init also gives
+ *  the console the mode 1 printer, so text goes through the name table too: the
+ *  status line and plain console output share the screen with the tiles, and the
+ *  console font is the tiles 32 to 127 (these tiles are 128 up). The text keeps
+ *  the colour the console had when tile_init ran, as in mode 1. A game with over
+ *  255 tiles uses tile16_*, which copies each tile into the cell's pattern as the
+ *  console does in graphics II.
  *
  *  Memory: the screen is at most VIEW_W x VIEW_H cells (40 x 22), the world
  *  WORLD_W x WORLD_H (64 x 32); -D changes them. The engine needs a byte a cell
@@ -315,7 +321,8 @@ static void setup(void)
 #ifdef TMS_MODE
 static int tms_mode = TMS_MODE;
 
-/* Put the console in the mode. Setting it clears the screen. */
+/* Put the console in the mode. Setting it clears the screen and gives the console the
+   functions of that mode; tile_init then gives it the name table printer in graphics II. */
 static void set_tms_mode(void)
 {
     int m = tms_mode;

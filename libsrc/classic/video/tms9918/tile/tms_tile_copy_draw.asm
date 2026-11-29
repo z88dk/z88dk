@@ -9,23 +9,24 @@
 ;
 ; A tile is 16 bytes: 8 pattern rows, then a colour byte for each (ink in the
 ; high nibble, paper in the low). The art table is the caller's, and can be in
-; ROM.
+; ROM. A changed cell is two SETWRTs and 16 unrolled writes to the VDP.
 ;
 ; enter: de = id, c = x, b = y
 
-    MODULE  tms_tile_mode2_draw
+    MODULE  tms_tile_copy_draw
 
     SECTION code_video_vdp
-    PUBLIC  __tms9918_tile_mode2_draw
+    PUBLIC  __tms9918_tile_copy_draw
 
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
     EXTERN  __tile_nat_n
     EXTERN  __tms9918_pattern_generator
     EXTERN  __tms9918_colour_table
-    EXTERN  LDIRVM
+    EXTERN  SETWRT
+    EXTERN  __tms9918_tile_stream8
 
-__tms9918_tile_mode2_draw:
+__tms9918_tile_copy_draw:
     ld      hl,(__tile_nat_first)
     ex      de,hl               ; hl = the id, de = the first registered
     or      a
@@ -59,20 +60,16 @@ __tms9918_tile_mode2_draw:
     ld      (offset),hl
     ld      de,(__tms9918_pattern_generator)
     add     hl,de
-    ex      de,hl               ; de = the pattern's address in VRAM
+    call    SETWRT              ; the pattern's address in VRAM
     ld      hl,(src)
-    ld      bc,8
-    call    LDIRVM              ; the 8 pattern rows
-    ld      hl,(src)
-    ld      de,8
-    add     hl,de               ; the 8 colour bytes
+    call    __tms9918_tile_stream8      ; the 8 pattern rows
+    ld      (src),hl            ; and hl is the 8 colour bytes
+    ld      hl,(offset)
     ld      de,(__tms9918_colour_table)
-    ld      bc,(offset)
-    ex      de,hl
-    add     hl,bc
-    ex      de,hl               ; hl = the colours, de = their address in VRAM
-    ld      bc,8
-    jp      LDIRVM
+    add     hl,de
+    call    SETWRT              ; their address in VRAM
+    ld      hl,(src)
+    jp      __tms9918_tile_stream8
 
     SECTION bss_video_vdp
 
