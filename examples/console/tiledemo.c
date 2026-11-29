@@ -1,0 +1,415 @@
+/*
+ *  Tile engine demo
+ *
+ *  A landscape (water, sand, grass, trees, houses, roads) drawn with the
+ *  portable <tile.h> engine. Works on any classic target built with
+ *  --generic-console, through the generic console backend. The ZX Spectrum and
+ *  the SAM have native backends, which write the screen directly.
+ *
+ *    w a s d   scroll the map
+ *    p         scroll by itself, bouncing round the world (try it with t)
+ *    t         switch between the tile engine and plain gotoxy + fputc_cons
+ *    1 2 3 4   (SAM) change the screen mode; the engine picks that mode's backend
+ *    q         quit
+ *
+ *  The status line shows the drawing method, a frame counter and, on the SAM and
+ *  ZX Spectrum, how many frames a second it is managing.
+ *
+ *  The landscape is made once, as a world bigger than the screen, and the screen
+ *  is a window into it: tile_map is given the window's first cell and the
+ *  world's width as the stride. Scrolling therefore costs the engine and nothing
+ *  else, and the rate with p is the real rate of a scrolling map. Only the
+ *  water, which ripples every fourth frame, is changed between frames, so with
+ *  the engine and the map still only the water is redrawn: leave it alone and
+ *  watch the rate. Press t for plain console output, which draws every cell
+ *  every frame. Scrolling changes nearly every cell, so then the engine draws
+ *  the whole screen as well.
+ *
+ *  The status line is printed every 16 frames with the engine, as text costs the
+ *  console's glyph drawing for every character. All the water ripples; build
+ *  with -DRIPPLE_MASK=7 to ripple one cell in eight.
+ *
+ *  The art has to be in the format the backend asks for (tile_getcaps()). The
+ *  demo has one 1bpp picture and one colour for each tile, and builds the rest:
+ *  a ZX attribute byte for the ZX and SAM mode 1, an attribute for each pixel
+ *  row for SAM mode 2 (so trees get brown trunks and houses red roofs there
+ *  and in mode 4), and 4 bit pixels for SAM mode 4. The colours are the ZX ones
+ *  (a SAM's default palette follows them; I have not seen it on one).
+ *
+ *  The tiles are UDGs (ids 128..) on the generic console backend. A console that
+ *  cannot take them shows the letters a..h instead; a console without colour
+ *  shows the same in one colour.
+ *
+ *  Memory: the screen is at most VIEW_W x VIEW_H cells (40 x 22), the world
+ *  WORLD_W x WORLD_H (64 x 32); -D changes them. The engine needs a byte a cell
+ *  of the screen for what is on it, the world a byte a cell: about 3K at the
+ *  default, 0.9K for a 40 x 22 world with nothing to scroll.
+ *
+ *  Build for several targets with: make -C examples/console tiledemo
+ */
+
+#include <conio.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <ctype.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <tile.h>
+
+#if defined(__SAM__) || defined(__SPECTRUM)
+#include <time.h>
+#define HAVE_CLOCK              /* clock() counts the 50Hz frame interrupt */
+#define TICKS_PER_SECOND 50
+#endif
+
+#ifndef VIEW_W
+#define VIEW_W 40
+#endif
+#ifndef VIEW_H
+#define VIEW_H 22
+#endif
+#ifndef WORLD_W
+#define WORLD_W 64
+#endif
+#ifndef WORLD_H
+#define WORLD_H 32
+#endif
+#ifndef RIPPLE_MASK
+#define RIPPLE_MASK 0   /* every water cell ripples; 7 = one in eight, 15 = one in sixteen */
+#endif
+
+#if WORLD_W < VIEW_W || WORLD_H < VIEW_H
+#error the world must be at least as big as the screen
+#endif
+
+/* WATER does not move; a rippling cell is RIPPLE_A or RIPPLE_B and swaps */
+enum { WATER, RIPPLE_A, RIPPLE_B, SAND, GRASS, TREE, HOUSE, ROAD, NTILES };
+
+/* 8x8 art, one byte a pixel row, bit 7 on the left */
+static const uint8_t art[NTILES][8] = {
+    { 0x00, 0x66, 0x99, 0x00, 0x00, 0x66, 0x99, 0x00 },   /* water */
+    { 0x00, 0x66, 0x99, 0x00, 0x00, 0x66, 0x99, 0x00 },   /* rippling water */
+    { 0x00, 0xCC, 0x33, 0x00, 0x00, 0xCC, 0x33, 0x00 },   /* rippling water, other phase */
+    { 0x55, 0x00, 0xAA, 0x00, 0x55, 0x00, 0xAA, 0x00 },   /* sand */
+    { 0x00, 0x10, 0x00, 0x44, 0x00, 0x08, 0x20, 0x00 },   /* grass */
+    { 0x18, 0x3C, 0x7E, 0xFF, 0x7E, 0x18, 0x18, 0x18 },   /* tree */
+    { 0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0xC3, 0xDB, 0xFF },   /* house */
+    { 0xFF, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0xFF },   /* road */
+};
+
+/* ink | paper << 4, conio colours */
+static const uint8_t colour[NTILES] = {
+    CYAN  | (BLUE << 4),
+    CYAN  | (BLUE << 4),
+    CYAN  | (BLUE << 4),
+    BROWN | (BLACK << 4),
+    GREEN | (BLACK << 4),
+    GREEN | (BLACK << 4),
+    RED   | (BLACK << 4),
+    WHITE | (BLACK << 4),
+};
+
+#define UDG_FIRST    128                 /* the ids of the tiles as UDGs */
+#define LETTER_FIRST 'a'                 /* and as letters, if the console has none */
+
+static uint8_t shadow[VIEW_W * VIEW_H];  /* the engine's record of the screen */
+static uint8_t world[WORLD_W * WORLD_H]; /* the ids to draw */
+static uint8_t art_table[NTILES * 32];   /* the art in the backend's format (32 bytes a tile at most) */
+static uint8_t attrs[NTILES];            /* the colours, for the generic console, from id_first up */
+static uint8_t id_first;                 /* the id of the first tile */
+
+static unsigned int vw, vh;              /* the screen's size in cells */
+static unsigned int wx, wy;              /* where the screen is in the world */
+static unsigned int max_x, max_y;        /* how far it can go */
+static unsigned int frame;
+
+/* The first cell of the window the screen shows */
+#define WINDOW (world + wy * WORLD_W + wx)
+
+/* A cheap hash of a world position */
+static uint8_t hash(unsigned int x, unsigned int y)
+{
+    uint16_t h = (uint16_t)(x * 251u) ^ (uint16_t)(y * 113u);
+
+    h ^= h >> 5;
+    h *= 37;
+    h ^= h >> 7;
+    return (uint8_t)h;
+}
+
+/* The landscape: blocks of terrain with roads and some buildings */
+static uint8_t terrain(unsigned int x, unsigned int y)
+{
+    uint8_t land = hash(x >> 2, y >> 2) & 15;
+    uint8_t h = hash(x, y);
+
+    if (land < 4)
+        return (h & RIPPLE_MASK) ? WATER : ((h & 8) ? RIPPLE_B : RIPPLE_A);
+    if (land < 5)
+        return SAND;
+    if ((x & 15) == 0 || (y & 11) == 0)
+        return ROAD;
+    if (h < 40)
+        return TREE;
+    if (h < 60 && land > 9)
+        return HOUSE;
+    return GRASS;
+}
+
+/* Make the world, once (and again if the ids change) */
+static void make_world(void)
+{
+    unsigned int x, y;
+    uint8_t *p = world;
+
+    for (y = 0; y < WORLD_H; ++y)
+        for (x = 0; x < WORLD_W; ++x)
+            *p++ = id_first + terrain(x, y);
+}
+
+/* The water on the screen ripples: swap the two phases. Nothing else is touched. */
+static void ripple(void)
+{
+    uint8_t a = id_first + RIPPLE_A;
+    unsigned int sum = 2u * a + 1;       /* the two ids are a and a + 1 */
+    unsigned int x, y;
+    uint8_t *p;
+    uint8_t v;
+
+    for (y = 0; y < vh; ++y) {
+        p = WINDOW + y * WORLD_W;
+        for (x = vw; x; --x) {
+            v = *p;
+            if ((uint8_t)(v - a) < 2)
+                *p = sum - v;
+            ++p;
+        }
+    }
+}
+
+/* The old way: position the cursor and print every cell */
+static void draw_plain(unsigned int y)
+{
+    unsigned int x;
+    uint8_t id, a;
+    const uint8_t *p = WINDOW + y * WORLD_W;
+
+    for (x = 0; x < vw; ++x) {
+        id = *p++;
+        a = attrs[id - id_first];
+        textcolor(a & 15);
+        textbackground(a >> 4);
+        gotoxy(x, y);
+        fputc_cons(id);
+    }
+}
+
+/* conio colour (0..7) -> ZX / SAM colour */
+static const uint8_t zxcol[8] = { 0, 1, 4, 5, 2, 3, 6, 7 };
+
+/* ink | paper << 4 in conio colours -> a ZX attribute byte */
+static uint8_t cell_attr(uint8_t a)
+{
+    return (zxcol[(a >> 4) & 7] << 3) | zxcol[a & 7];
+}
+
+/* The colour of a pixel row of a tile, for the formats that have one for each */
+static uint8_t row_colour(unsigned int tile, unsigned int r)
+{
+    if (tile == TREE && r >= 5)
+        return BROWN | (BLACK << 4);            /* the trunk */
+    if (tile == HOUSE && r >= 3)
+        return LIGHTGRAY | (BLACK << 4);        /* the walls: the roof stays red */
+    return colour[tile];
+}
+
+/* One tile in the format a native backend wants */
+static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
+{
+    unsigned int r, k;
+    uint8_t a, ink, paper, bits;
+
+    switch (format) {
+    case TILE_FMT_ZXCELL:                       /* 8 pixel rows, an attribute */
+        memcpy(buf, art[t], 8);
+        buf[8] = cell_attr(colour[t]);
+        break;
+    case TILE_FMT_1BPP_ROWATTR:                 /* 8 pixel rows, an attribute for each */
+        memcpy(buf, art[t], 8);
+        for (r = 0; r < 8; ++r)
+            buf[8 + r] = cell_attr(row_colour(t, r));
+        break;
+    case TILE_FMT_CHUNKY4:                      /* 8 rows of 4 bytes, 2 pixels a byte */
+        for (r = 0; r < 8; ++r) {
+            a = row_colour(t, r);
+            ink = zxcol[a & 7];
+            paper = zxcol[(a >> 4) & 7];
+            bits = art[t][r];
+            for (k = 0; k < 4; ++k) {
+                buf[r * 4 + k] = (((bits & 0x80) ? ink : paper) << 4) | ((bits & 0x40) ? ink : paper);
+                bits <<= 2;
+            }
+        }
+        break;
+    }
+}
+
+/* Give the engine the art in the format its backend asks for (after tile_init) */
+static void setup(void)
+{
+    struct tile_caps *c = tile_getcaps();
+    void *udgs = (void *)art;
+    uint8_t buf[32];
+    unsigned int i;
+
+    /* the console's own copy of the art, for the plain way of drawing */
+    console_ioctl(IOCTL_GENCON_SET_UDGS, &udgs);
+
+    id_first = UDG_FIRST;
+    for (i = 0; i < NTILES; ++i)
+        attrs[i] = colour[i];
+
+    tile_art_table(art_table, UDG_FIRST, NTILES);
+    if (c->format == TILE_FMT_1BPP) {           /* the generic console backend */
+        for (i = 0; i < NTILES; ++i)
+            tile_define(UDG_FIRST + i, art[i]);
+        if (tile_flush() != 0)
+            id_first = LETTER_FIRST;            /* no UDGs: letters */
+        tile_attr_table(attrs, id_first, NTILES);
+    } else {                                    /* a native backend: the colour is in the art */
+        for (i = 0; i < NTILES; ++i) {
+            native_tile(c->format, i, buf);
+            tile_define(UDG_FIRST + i, buf);
+        }
+    }
+}
+
+/* Size the screen, start the engine on it, and make the world in its ids */
+static void init_view(void)
+{
+    unsigned int w, h;
+
+#ifdef __SPECTRUM
+    cputs("\x01 ");                     /* UDGs and 8x8 cells need the 32 column mode */
+#endif
+    clrscr();
+    screensize(&w, &h);
+    vw = w > VIEW_W ? VIEW_W : w;
+    vh = (h > VIEW_H + 1 ? VIEW_H + 1 : h) - 1;   /* the last row is the status line */
+    max_x = WORLD_W - vw;
+    max_y = WORLD_H - vh;
+    if (wx > max_x) wx = max_x;
+    if (wy > max_y) wy = max_y;
+
+    tile_init(vw, vh, shadow);          /* picks the backend for the screen as it is now */
+    setup();
+    make_world();
+}
+
+#ifdef HAVE_CLOCK
+static unsigned int fps;                /* frames a second, over the last second or so */
+static unsigned int fps_ticks, fps_frames;
+
+/* Called once a frame: every second of clock() works out the rate */
+static void measure(void)
+{
+    unsigned int now = (unsigned int)clock();
+    unsigned int dt = now - fps_ticks;
+
+    if (dt >= TICKS_PER_SECOND) {
+        fps = (unsigned int)((frame - fps_frames) * (unsigned long)TICKS_PER_SECOND / dt);
+        fps_ticks = now;
+        fps_frames = frame;
+    }
+}
+#endif
+
+static void status(uint8_t engine, uint8_t autoscroll)
+{
+    textcolor(WHITE);
+    textbackground(BLACK);
+    gotoxy(0, vh);
+#ifdef HAVE_CLOCK
+    cprintf("%s%s f%u %u fps %u,%u     ", engine ? "ENGINE" : "PLAIN ", autoscroll ? " >" : "  ",
+            frame, fps, wx, wy);
+#else
+    cprintf("%s%s frame %u at %u,%u  ", engine ? "ENGINE" : "PLAIN ", autoscroll ? " >" : "  ",
+            frame, wx, wy);
+#endif
+    tile_forget_colour();               /* cprintf changed the colour */
+}
+
+int main(void)
+{
+    unsigned int y;
+    uint8_t engine = 1;
+    uint8_t quit = 0;
+    uint8_t autoscroll = 0;
+    uint8_t changed = 1;                /* something besides the frame counter to show */
+    int dx = 1, dy = 1;                 /* the way autoscroll is going */
+    int key, mode;
+
+    init_view();
+#ifdef HAVE_CLOCK
+    fps_ticks = (unsigned int)clock();
+#endif
+
+    while (!quit) {
+        if (kbhit()) {
+            key = tolower(getch());
+            changed = 1;
+            switch (key) {
+            case 'w': if (wy) --wy; break;
+            case 's': if (wy < max_y) ++wy; break;
+            case 'a': if (wx) --wx; break;
+            case 'd': if (wx < max_x) ++wx; break;
+            case 'p': autoscroll = !autoscroll; break;
+            case 't':
+                engine = !engine;
+                tile_invalidate();      /* repaint whichever way is next */
+                break;
+#ifdef __SAM__
+            case '1': case '2': case '3': case '4':
+                mode = key - '0';
+                console_ioctl(IOCTL_GENCON_SET_MODE, &mode);
+                init_view();
+                break;
+#endif
+            case 'q': quit = 1; break;
+            }
+        }
+
+        if (autoscroll) {               /* a cell a frame, bouncing; down a cell every few */
+            if ((wx == 0 && dx < 0) || (wx >= max_x && dx > 0))
+                dx = -dx;
+            wx += dx;
+            if ((frame & 7) == 0) {
+                if ((wy == 0 && dy < 0) || (wy >= max_y && dy > 0))
+                    dy = -dy;
+                wy += dy;
+            }
+        }
+
+        if (frame && (frame & 3) == 0)
+            ripple();
+
+        if (engine) {
+            tile_map(0, 0, vw, vh, WINDOW, WORLD_W);
+        } else {
+            for (y = 0; y < vh; ++y)
+                draw_plain(y);
+        }
+
+#ifdef HAVE_CLOCK
+        measure();
+#endif
+        if (changed || !engine || (frame & 15) == 0) {
+            status(engine, autoscroll);
+            changed = 0;
+        }
+        ++frame;
+    }
+
+    clrscr();
+    return 0;
+}

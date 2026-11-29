@@ -74,5 +74,19 @@ CFLAGS_msx_adva = -subtype=rom
 
 $(eval $(call build_app, $(ADVA_TARGETS), adva.bin, adv_a.c) )
 
+## Tile engine demo (needs the Z80 family: the tile library is not built for 8080/8085/gbz80 yet)
+
+TILEDEMO_TARGETS = abc80 ace aquarius aqplus bee cpc coleco cpm fp1100 hector hectorhr hemc hgmc homelab homelab2 \
+	kramermc laser500 mc1000 nabu nascom ondra pps rx78 sam spc1000 srr super80 super80_vduem trs80 vg5k vz \
+	z1013 zx80 zx81 map1010 msx msx2_rom phc25 pv2000 sc3000 smc777 svi m5 mtx multi8 z9001 zx \
+	x1 mz800 mz2500 pc6001 pasopia7 cpm_einstein cpm_einstein256 cpm_x820
+
+# 80cc is the compiler the tile library is tested with
+CFLAGS_tiledemo = --generic-console -compiler=80cc
+LDFLAGS_tiledemo = -lndos
+
+OUTPUT_BINS += $(foreach target, $(TILEDEMO_TARGETS),  build/$(target)/tiledemo.bin )
+$(eval $(call build_app, $(TILEDEMO_TARGETS), tiledemo.bin, tiledemo.c) )
+
 binaries: $(OUTPUT_BINS)
 
