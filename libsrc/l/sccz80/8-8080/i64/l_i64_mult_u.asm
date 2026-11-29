@@ -1,7 +1,8 @@
 ; sccz80 crt0 library - 8080 version
 ; 64-bit multiply: __i64_acc = stacked operand * __i64_acc (low 64 bits)
 ; A product that must fit in 32 bits goes to l_long_mult. Otherwise shift
-; and add over the bytes of the operand with fewer significant bytes.
+; and add over the operand with fewer significant bytes. Equal counts use
+; the stacked operand.
 ;
 ; enter : stack = return address, operand (8 bytes)
 ; exit  : __i64_acc = product, operand removed from the stack

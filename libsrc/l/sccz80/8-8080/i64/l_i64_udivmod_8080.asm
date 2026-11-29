@@ -3,7 +3,8 @@
 ; behind l_i64_div, l_i64_div_u, l_i64_mod and l_i64_mod_u.
 ; Operands that both fit in 32 bits go to l_long_div_u and l_long_mod_u.
 ; Otherwise restoring, one bit per pass: only the significant bytes of the
-; dividend are shifted, and the remainder arithmetic is as wide as the divisor.
+; dividend are shifted. The remainder is one byte wider than the divisor,
+; or 8 bytes when the divisor already uses 8.
 ;
 ; enter : __i64_extra = dividend, __i64_acc = divisor
 ; exit  : l_i64_udiv_8080: __i64_extra = quotient
@@ -74,7 +75,7 @@ l_i64_udivmod_w:
 l_i64_udivmod_loop:
     ld      hl,sp+8
     ld      c,(hl)
-    ld      hl,__i64_extra          ;dividend <<= 1, quotient bit in at the bottom
+    ld      hl,__i64_extra          ;dividend <<= 1, zero into the low bit
     and     a
 l_i64_udivmod_q:
     ld      a,(hl)

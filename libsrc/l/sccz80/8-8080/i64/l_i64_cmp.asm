@@ -1,8 +1,9 @@
 ; sccz80 crt0 library - 8080 version
 ; Signed 64-bit compare of the stacked operand with __i64_acc
 ;
-; enter : stack = return address, operand (8 bytes); __i64_acc = right side
-; exit  : operand removed from the stack, hl = 1
+; enter : stack = return to the wrapper, return to the caller, operand (8 bytes)
+;         __i64_acc = right side
+; exit  : operand removed from the stack, both returns restored, hl = 1
 ;         carry set if operand < __i64_acc, z set if equal
 ;
 ; The sign of the difference is wrong when the subtraction overflows, so

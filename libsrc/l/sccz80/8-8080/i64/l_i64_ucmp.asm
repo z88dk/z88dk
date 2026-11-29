@@ -1,18 +1,19 @@
-;       Entry: secondary=acc
-;              onstack (under two return addresses) = primary
+; sccz80 crt0 library - 8080 version
+; Unsigned 64-bit compare of the stacked operand with __i64_acc
 ;
-;
-;       Exit:     z=number is zero
-;              (nz)=number is non-zero 
-;                 c=number is negative
-;                nc=number is positive
+; enter : stack = return to the wrapper, return to the caller, operand (8 bytes)
+;         __i64_acc = right side
+; exit  : operand removed from the stack, both returns restored, hl = 1
+;         carry set if operand < __i64_acc, z set if equal
 
+SECTION code_clib
+SECTION code_l_sccz80
 
-                SECTION   code_l_sccz80
-                PUBLIC    l_i64_ucmp
-		EXTERN	l_sub_64_mde_mhl
-		EXTERN	__i64_acc
-		EXTERN  l_testzero_64_mhl
+PUBLIC  l_i64_ucmp
+
+EXTERN  l_sub_64_mde_mhl
+EXTERN  __i64_acc
+EXTERN  l_testzero_64_mhl
 
 
 l_i64_ucmp:
@@ -40,14 +41,14 @@ l_i64_ucmp:
 	ld	sp,hl
 	push	de
 	push	bc
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
 	scf
 	ccf
 	ret
 	
 
 
-; Number is positive
+; operand < __i64_acc
 secondary_bigger:
 	;Clean up stack
 	pop	bc
@@ -57,7 +58,7 @@ secondary_bigger:
 	ld	sp,hl
 	push	de
 	push	bc
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
 	ld	a,1
 	and	a	;Sets nz
 	scf

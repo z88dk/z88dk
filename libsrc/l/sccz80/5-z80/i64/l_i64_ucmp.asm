@@ -1,11 +1,8 @@
 ;       Entry: secondary=acc
 ;              onstack (under two return addresses) = primary
 ;
-;
-;       Exit:     z=number is zero
-;              (nz)=number is non-zero 
-;                 c=number is negative
-;                nc=number is positive
+;       Exit:  primary removed, both returns restored, hl = 1
+;              z = equal, c = primary < secondary
 
 
                 SECTION   code_l_sccz80
@@ -42,14 +39,14 @@ l_i64_ucmp:
 	ld	sp,hl
 	push	de
 	push	bc
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
 	scf
 	ccf
 	ret
 	
 
 
-; Number is positive
+; operand < __i64_acc
 secondary_bigger:
 	;Clean up stack
 	pop	bc
@@ -58,7 +55,7 @@ secondary_bigger:
 	ld	sp,hl
 	push	de
 	push	bc
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
 	ld	a,1
 	and	a	;Sets nz
 	scf
