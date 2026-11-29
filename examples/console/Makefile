@@ -85,6 +85,8 @@ TILEDEMO_TARGETS = abc80 ace adam aquarius aqplus bee cpc cpm fp1100 hector hect
 CFLAGS_tiledemo = --generic-console -compiler=80cc
 # the TMS9918 machines start in graphics II, which is a tilemap
 CFLAGS_msx_tiledemo = -DTMS_MODE=2
+# all RAM: the planes are paged over $8000-$BFFF, so the program has to live below it
+CFLAGS_multi8_tiledemo = -subtype=64k -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
 CFLAGS_msx2_rom_tiledemo = -DTMS_MODE=2
 CFLAGS_svi_tiledemo = -DTMS_MODE=2
 CFLAGS_adam_tiledemo = -DTMS_MODE=2

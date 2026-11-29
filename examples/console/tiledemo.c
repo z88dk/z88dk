@@ -273,6 +273,16 @@ static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
             buf[8 + r] = (tmscol[a & 15] << 4) | tmscol[(a >> 4) & 15];
         }
         break;
+    case TILE_FMT_PLANAR3:                      /* 3 planes of 8 rows: plane k is bit k of the colour */
+        for (k = 0; k < 3; ++k)
+            for (r = 0; r < 8; ++r) {
+                a = row_colour(t, r);
+                ink = zxcol[a & 7];
+                paper = zxcol[(a >> 4) & 7];
+                bits = art[t][r];
+                buf[k * 8 + r] = ((ink >> k) & 1 ? bits : 0) | ((paper >> k) & 1 ? ~bits : 0);
+            }
+        break;
     case TILE_FMT_CHUNKY4:                      /* 8 rows of 4 bytes, 2 pixels a byte */
         for (r = 0; r < 8; ++r) {
             a = row_colour(t, r);
@@ -338,6 +348,13 @@ static void init_view(void)
 
 #ifdef TMS_MODE
     set_tms_mode();
+#endif
+#ifdef __MULTI8__
+    {
+        int m = 2;                      /* the colour planes: text mode has no tiles to draw */
+
+        console_ioctl(IOCTL_GENCON_SET_MODE, &m);
+    }
 #endif
 #ifdef __SPECTRUM
     cputs("\x01 ");                     /* UDGs and 8x8 cells need the 32 column mode */
