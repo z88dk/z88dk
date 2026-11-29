@@ -1,0 +1,144 @@
+; A stand-in for a target's generic_console_printc: records what was drawn
+; and, like a real one, is free to destroy every register.
+
+    SECTION code_user
+    PUBLIC  generic_console_printc
+    PUBLIC  _mock_screen
+    PUBLIC  _mock_draws
+    PUBLIC  _mock_raw
+    PUBLIC  _mock_attr
+    PUBLIC  _mock_ink
+    PUBLIC  _mock_paper
+    PUBLIC  _mock_colour_calls
+    PUBLIC  _mock_backend
+    PUBLIC  _bk_calls
+    PUBLIC  _bk_draw_args
+    PUBLIC  _bk_art_args
+    PUBLIC  _bk_def_args
+    PUBLIC  generic_console_set_ink
+    PUBLIC  generic_console_set_paper
+
+    defc    MOCK_COLS = 32
+
+; a = character, c = x, b = y, e = raw
+generic_console_printc:
+    push    af
+    ld      a,e
+    ld      (_mock_raw),a
+    ld      hl,(_mock_draws)
+    inc     hl
+    ld      (_mock_draws),hl
+    ld      l,b
+    ld      h,0
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl               ; y * 32
+    ld      e,c
+    ld      d,0
+    add     hl,de
+    ld      de,_mock_screen
+    add     hl,de
+    pop     af
+    ld      (hl),a
+    ld      de,_mock_attr - _mock_screen
+    add     hl,de
+    ld      a,(_mock_paper)
+    rlca
+    rlca
+    rlca
+    rlca
+    ld      e,a
+    ld      a,(_mock_ink)
+    or      e
+    ld      (hl),a              ; colour in force when the cell was drawn
+    ld      bc,0xdead           ; scribble
+    ld      de,0xbeef
+    ld      hl,0x1234
+    ret
+
+; a = conio colour. Both scribble on the registers as a real one may.
+generic_console_set_ink:
+    ld      (_mock_ink),a
+    jr      colour_done
+generic_console_set_paper:
+    ld      (_mock_paper),a
+colour_done:
+    ld      hl,(_mock_colour_calls)
+    inc     hl
+    ld      (_mock_colour_calls),hl
+    ld      bc,0xdead
+    ld      de,0xbeef
+    ld      hl,0x1234
+    ret
+
+; A backend that is not the console's: six jps, and each records its call
+_mock_backend:
+    jp      bk_draw
+    jp      bk_art
+    jp      bk_define
+    jp      bk_flush
+    jp      bk_forget
+    jp      bk_caps
+
+bk_draw:
+    ld      (_bk_draw_args),a
+    ld      a,c
+    ld      (_bk_draw_args+1),a
+    ld      a,b
+    ld      (_bk_draw_args+2),a
+    ld      hl,_bk_calls
+    inc     (hl)
+    ret
+
+bk_art:
+    ld      (_bk_art_args),hl
+    ld      a,c
+    ld      (_bk_art_args+2),a
+    ld      a,b
+    ld      (_bk_art_args+3),a
+    ld      hl,_bk_calls+1
+    inc     (hl)
+    ret
+
+bk_define:
+    ld      (_bk_def_args),de
+    ld      a,c
+    ld      (_bk_def_args+2),a
+    ld      a,b
+    ld      (_bk_def_args+3),a
+    ld      hl,_bk_calls+2
+    inc     (hl)
+    ret
+
+bk_flush:
+    ld      hl,_bk_calls+3
+    inc     (hl)
+    ld      hl,7
+    ret
+
+bk_forget:
+    ld      hl,_bk_calls+4
+    inc     (hl)
+    ret
+
+bk_caps:
+    ld      hl,bk_caps_data
+    ret
+
+bk_caps_data:
+    defb    2, 9, 16, 0
+
+    SECTION bss_user
+_bk_calls:      defs    5       ; draw, art, define, flush, forget
+_bk_draw_args:  defs    3       ; a, c, b
+_bk_art_args:   defs    4       ; hl, c, b
+_bk_def_args:   defs    4       ; de, c, b
+_mock_screen:   defs    32*24
+_mock_draws:    defw    0
+_mock_raw:      defb    0
+_mock_attr:     defs    32*24
+_mock_ink:      defb    0
+_mock_paper:    defb    0
+_mock_colour_calls: defw 0

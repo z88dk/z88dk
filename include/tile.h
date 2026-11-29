@@ -1,0 +1,142 @@
+#ifndef _TILE_H
+#define _TILE_H
+
+/*
+ * Portable 8x8 tile engine for classic z88dk
+ *
+ * Draws a map of tile ids on a cell grid. A shadow map of what is on screen
+ * means a cell that has not changed is never redrawn. The default backend
+ * calls generic_console_printc directly, so any target with the generic
+ * console works; other backends replace the cell draw at link time.
+ *
+ * Coordinates are (x, y) in character cells. Id 255 is reserved: the shadow
+ * uses it for "unknown" and in a map it means "leave this cell alone".
+ * There is no clipping and the routines are not reentrant.
+ */
+
+#include <sys/compiler.h>
+#include <stdint.h>
+
+/* What a backend can do and which art format it wants */
+
+#define TILE_MONO     0     /* one global ink/paper */
+#define TILE_ATTR1    1     /* 1bpp art, one attribute per cell */
+#define TILE_COLOUR   2     /* per-pixel colour, format says how */
+#define TILE_ATTR_ROWS 3    /* 1bpp art, an attribute for each pixel row of a tile */
+
+#define TILE_FMT_CONSOLE  0 /* ids are console character codes; art is whatever the console already has */
+#define TILE_FMT_1BPP     1 /* 8 bytes, one per pixel row, bit 7 on the left */
+#define TILE_FMT_ZXCELL   2 /* 9 bytes: 8 pixel rows, then the ZX attribute byte (flash, bright, paper, ink) */
+#define TILE_FMT_1BPP_ROWATTR 3 /* 16 bytes: 8 pixel rows, then a ZX attribute byte for each of them */
+#define TILE_FMT_CHUNKY4  4 /* 32 bytes: 8 pixel rows of 4 bytes, two 4 bit pixels a byte, left pixel in the high nibble */
+
+struct tile_caps {
+    uint8_t level;          /* TILE_MONO, TILE_ATTR1, TILE_COLOUR */
+    uint8_t format;         /* TILE_FMT_... */
+    uint8_t bytes;          /* bytes per tile for tile_define, 0 if art is not passed in */
+    uint8_t flags;
+};
+
+extern struct tile_caps __LIB__ *tile_getcaps(void);
+
+/* Screen size in cells. shadow is cols*rows bytes owned by the caller. */
+extern void __LIB__ tile_init(uint8_t cols, uint8_t rows, uint8_t *shadow) __smallc;
+extern void __LIB__ tile_init_callee(uint8_t cols, uint8_t rows, uint8_t *shadow) __smallc __z88dk_callee;
+#define tile_init(a,b,c) tile_init_callee(a,b,c)
+
+/* Draw one cell unless the shadow says it is already there */
+extern void __LIB__ tile_put(uint8_t x, uint8_t y, uint8_t id) __smallc;
+extern void __LIB__ tile_put_callee(uint8_t x, uint8_t y, uint8_t id) __smallc __z88dk_callee;
+#define tile_put(a,b,c) tile_put_callee(a,b,c)
+
+/* Draw a w x h rectangle of ids at (x,y); map is the first id, stride the bytes between rows */
+extern void __LIB__ tile_map(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *map, uint16_t stride) __smallc;
+extern void __LIB__ tile_map_callee(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *map, uint16_t stride) __smallc __z88dk_callee;
+#define tile_map(a,b,c,d,e,f) tile_map_callee(a,b,c,d,e,f)
+
+/*
+ * Art
+ *
+ * tile_art_table(table, first, n) registers the caller's memory for n tiles for
+ * ids first..first+n-1 (first+n <= 255), and tile_define / tile_defineset copy
+ * tiles into it. What a tile is, and how many bytes, is the backend's: see
+ * tile_getcaps() (format and bytes).
+ *
+ * Generic console backend: a tile is 8 bytes, one per pixel row. Ids 32..254 can
+ * be defined; they are the console font (32..127) and UDGs (128..255). A program
+ * with a few tiles registers only those: ids 128.. need n*8 bytes and leave the
+ * console font alone. If the range reaches below 128 the console takes the whole
+ * of the font (ids 32..127), so then define all of it; TILE_ART_SIZE is the table
+ * for everything. tile_define / tile_defineset only fill the table; tile_flush
+ * tells the console.
+ *
+ * Native backends (the ZX and SAM screens): the art is read straight from the
+ * table, in the format caps names, and the colour is in it, so tile_attr_table
+ * does nothing. An id outside the registered range is not drawn. On the SAM the
+ * table has to be in low memory, as the screen is paged in over the high window
+ * while a tile is drawn.
+ */
+#define TILE_ART_SIZE  (224 * 8)
+
+extern void __LIB__ tile_art_table(void *table, uint8_t first, uint8_t n) __smallc;
+extern void __LIB__ tile_art_table_callee(void *table, uint8_t first, uint8_t n) __smallc __z88dk_callee;
+#define tile_art_table(a,b,c) tile_art_table_callee(a,b,c)
+
+extern void __LIB__ tile_define(uint8_t id, const void *art) __smallc;
+extern void __LIB__ tile_define_callee(uint8_t id, const void *art) __smallc __z88dk_callee;
+#define tile_define(a,b) tile_define_callee(a,b)
+
+extern void __LIB__ tile_defineset(uint8_t first, uint8_t n, const void *art) __smallc;
+extern void __LIB__ tile_defineset_callee(uint8_t first, uint8_t n, const void *art) __smallc __z88dk_callee;
+#define tile_defineset(a,b,c) tile_defineset_callee(a,b,c)
+
+/*
+ * Colour, on the generic console backend. table[id - first] = ink | paper << 4
+ * (conio colour numbers) for ids first..first+n-1, n <= 255, owned by the
+ * caller; the console's colour is set only when it differs from the last cell
+ * drawn. An id outside the range, or no table (the default), leaves colour
+ * alone. If a tile's colour depends on where it is drawn (a cursor, an
+ * overlay), define a second id for it.
+ */
+extern void __LIB__ tile_attr_table(const uint8_t *table, uint8_t first, uint8_t n) __smallc;
+extern void __LIB__ tile_attr_table_callee(const uint8_t *table, uint8_t first, uint8_t n) __smallc __z88dk_callee;
+#define tile_attr_table(a,b,c) tile_attr_table_callee(a,b,c)
+
+/* Call after anything else changes the console colour (cprintf, textcolor) */
+extern void __LIB__ tile_forget_colour(void);
+
+/* 0 if the console took the art, -1 if it cannot (art stays pending) */
+extern int __LIB__ tile_flush(void);
+
+/*
+ * Backends
+ *
+ * Everything that touches the screen is done by a backend, reached through a
+ * table of six jps in RAM that tile_init fills. The one installed by default
+ * is the generic console one described above. A target library with its own
+ * (the SAM's mode 4, a TMS9918 name table) provides a tile_backend_select,
+ * which tile_init calls, and which looks at the current screen mode and loads
+ * hl with that mode's backend before jumping to asm_tile_backend_install.
+ * tile_backend_install does the same from C.
+ *
+ * A backend is six jp instructions, in this order (18 bytes, copied over the
+ * table; nothing is relocated):
+ *
+ *   +0   draw      a = id, c = x, b = y. May destroy every register.
+ *   +3   art       hl = table, c = first id, b = n: register the caller's art
+ *   +6   define    c = first id, b = n, de = art: define n tiles
+ *   +9   flush     hand the art over; return hl = 0, or -1 if it cannot
+ *   +12  forget    forget any state kept between draws (the colour last set).
+ *                  Called by tile_invalidate, tile_attr_table and
+ *                  tile_forget_colour
+ *   +15  caps      return hl = struct tile_caps *
+ *
+ * The art bytes are whatever tile_getcaps() says. The shadow map, clipping and
+ * the diff are the engine's and are the same for every backend.
+ */
+extern void __LIB__ tile_backend_install(const void *backend) __z88dk_fastcall;
+
+/* Forget the shadow: the next draw repaints everything */
+extern void __LIB__ tile_invalidate(void);
+
+#endif
