@@ -14,6 +14,7 @@ PUBLIC  l_i64_asl
 PUBLIC  l_i64_aslo
 
 EXTERN  __i64_acc
+EXTERN  l_i64_load
 
 l_i64_asl:
     ld      a,(__i64_acc+0)
@@ -23,20 +24,8 @@ l_i64_aslo:
     jp      nc,l_i64_asl_sat
 
     ld      de,sp+2
-    ld      hl,(de)
-    ld      (__i64_acc+0),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+2),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+4),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+6),hl
+    ex      de,hl
+    call    l_i64_load
     ld      c,a
     and     7
     ld      b,a

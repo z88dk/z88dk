@@ -54,31 +54,18 @@ l_i64_cmp:
     jp      nz,l_i64_cmp_greater
 
 l_i64_cmp_equal:
-    pop     bc
-    pop     hl
-    ld      de,sp+8
-    ex      de,hl
-    ld      sp,hl
-    push    de
-    push    bc
     xor     a
-    ld      hl,1
-    ret
+    jp      l_i64_cmp_out
 
 l_i64_cmp_less:
-    pop     bc
-    pop     hl
-    ld      de,sp+8
-    ex      de,hl
-    ld      sp,hl
-    push    de
-    push    bc
     or      1
     scf
-    ld      hl,1
-    ret
+    jp      l_i64_cmp_out
 
 l_i64_cmp_greater:
+    or      1
+
+l_i64_cmp_out:
     pop     bc
     pop     hl
     ld      de,sp+8
@@ -86,6 +73,5 @@ l_i64_cmp_greater:
     ld      sp,hl
     push    de
     push    bc
-    or      1
     ld      hl,1
     ret

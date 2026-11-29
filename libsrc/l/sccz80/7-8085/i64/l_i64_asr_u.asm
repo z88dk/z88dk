@@ -14,6 +14,7 @@ PUBLIC  l_i64_asr_u
 PUBLIC  l_i64_asr_uo
 
 EXTERN  __i64_acc
+EXTERN  l_i64_load
 
 l_i64_asr_u:
     ld      a,(__i64_acc+0)
@@ -23,20 +24,8 @@ l_i64_asr_uo:
     jp      nc,l_i64_asr_u_sat
 
     ld      de,sp+2
-    ld      hl,(de)
-    ld      (__i64_acc+0),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+2),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+4),hl
-    inc     de
-    inc     de
-    ld      hl,(de)
-    ld      (__i64_acc+6),hl
+    ex      de,hl
+    call    l_i64_load
     ld      c,a
     and     7
     ld      b,a
