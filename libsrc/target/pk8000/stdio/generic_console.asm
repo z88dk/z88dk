@@ -19,8 +19,11 @@
 ; Memory layout (video registers are programmed in __pk8000_set_mode):
 ;   $0000  Text table (underneath the ROM: CPU writes go to the RAM, reads
 ;          return the ROM so when we need to read it we page the RAM in)
-;   $3800  Font (copied out of the ROM at start up, same address as it's in
-;          the ROM). The graphics mode keeps its tables below this
+;   $3800  Font, 256 characters of 8 bytes. It is copied out of the ROM at
+;          start up (same address as it's in the ROM), then CRT_FONT replaces
+;          characters 32 to 127. All the modes use it, so a font or UDGs set
+;          with the ioctls show in the text modes and in the graphics mode.
+;          The graphics mode keeps its tables below this
 
     SECTION code_clib
 
@@ -46,11 +49,13 @@
 
     EXTERN  __console_w
     EXTERN  __console_h
+    EXTERN  generic_console_font32
+    EXTERN  generic_console_udg32
 
 
     INCLUDE "ioctl.def"
     PUBLIC  CLIB_GENCON_CAPS
-    defc    CLIB_GENCON_CAPS=CAP_GENCON_UNDERLINE | CAP_GENCON_FG_COLOUR | CAP_GENCON_BG_COLOUR
+    defc    CLIB_GENCON_CAPS=CAP_GENCON_UNDERLINE | CAP_GENCON_FG_COLOUR | CAP_GENCON_BG_COLOUR | CAP_GENCON_CUSTOM_FONT | CAP_GENCON_UDGS
 
 ; Paging the RAM into slot 0 is done through port $80 (2 bits per 16k slot,
 ; 0 = ROM, 3 = RAM). Interrupts are disabled around that: the IRQ vector is in
@@ -61,15 +66,52 @@
     defc    PK8000_FONT = $3800
 
 ; Entry: a = ioctl, de = arg
+; The mode is held in a byte, 0 = 40 column, 1 = 32 column, 2 = 256x192 graphics
+; The font is the 96 characters from 32 up, the UDGs are the 128 characters
+; from 128 up, both with 8 bytes for each character
 generic_console_ioctl:
+    ex      de, hl
+    ld      e, (hl)                 ; de = what the argument points to
+    inc     hl
+    ld      d, (hl)
+    cp      IOCTL_GENCON_SET_UDGS
+    jp      z, ioctl_udgs
+    cp      IOCTL_GENCON_SET_FONT32
+    jp      z, ioctl_font
     cp      IOCTL_GENCON_SET_MODE
     jp      nz, ioctl_failure
-    ex      de, hl
-    ld      a, (hl)
+    ld      a, e
     call    __pk8000_set_mode
     ret     c
     call    generic_console_cls
     and     a
+    ret
+
+ioctl_udgs:
+    ld      (generic_console_udg32), de
+    ld      hl, PK8000_FONT + 128 * 8
+    ld      bc, 128 * 8
+    jp      copy_font
+
+ioctl_font:
+    ld      (generic_console_font32), de
+    ld      hl, PK8000_FONT + 32 * 8
+    ld      bc, 96 * 8
+    call    copy_font
+    and     a
+    ret
+
+; Entry: hl = destination, de = source, bc = number of bytes
+; Exit:  nc
+copy_font:
+    ld      a, (de)
+    ld      (hl), a
+    inc     de
+    inc     hl
+    dec     bc
+    ld      a, b
+    or      c
+    jp      nz, copy_font
     ret
 
 ioctl_failure:
@@ -259,8 +301,8 @@ generic_console_vpeek:
     ld      e, (hl)
     ld      a, PK8000_BANK_ROM
     out     ($80), a
-    ld      a, e
-    and     127
+    ld      a, e                    ; All 8 bits, there are UDGs from 128
+    and     a                       ; nc
     ret
 
 
@@ -374,19 +416,20 @@ __pk8000_mode:
 
     SECTION code_crt_init
 
+    EXTERN  CRT_FONT
+
     ; The video chip only reads RAM, so copy the 8x8 font out of the ROM
-    ; into RAM, then select the default mode
+    ; into RAM. This gives us the characters outside 32 to 127 too
     ld      hl, PK8000_FONT
     ld      de, PK8000_FONT
     ld      bc, $0800
-font_copy:
-    ld      a, (hl)
-    ld      (de), a
-    inc     hl
-    inc     de
-    dec     bc
-    ld      a, b
-    or      c
-    jp      nz, font_copy
+    call    copy_font
+    ; CRT_FONT replaces characters 32 to 127, 0 keeps the ROM font
+    ld      de, CRT_FONT
+    ld      a, d
+    or      e
+    ld      hl, PK8000_FONT + 32 * 8
+    ld      bc, 96 * 8
+    call    nz, copy_font
     xor     a
     call    __pk8000_set_mode
