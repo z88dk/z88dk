@@ -2,10 +2,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef __8080
-  #ifndef __GBZ80
 /* Runtime so the constant folder cannot answer. 2^32 does not fit in the
-   16-bit remainder shortcut. 2LL minus an int does not fit in 16 bits. */
+   16-bit remainder shortcut. 2LL minus an int does not fit in 16 bits.
+   gbz80 long long remainder is the divisor, so this case stays off. */
+#ifndef __GBZ80
 static long long ll_mod;
 static unsigned long long ull_mod;
 static int ll_sub_i;
@@ -43,6 +43,7 @@ void test_llong_narrow(void)
     Assert((-2147483647LL - 1) / -1LL == 2147483648LL, "INT32_MIN / -1");
     Assert((-2147483647LL - 1) % -1LL == 0, "INT32_MIN % -1");
 }
+#endif
 
 void test_ullong_division()
 {
@@ -59,8 +60,6 @@ void test_ullong_division()
      Assert( val / 512         == 0x00400000, "val / 512");
      Assert( 0x80000000UL / 512 == 0x400000, "0x80000000 / 512");
 }
-  #endif
-#endif
 
 void test_ulong_division()
 {
@@ -162,12 +161,10 @@ int suite_division()
 {
     suite_setup("Division Tests");
 
-#ifndef __8080
-  #ifndef __GBZ80
+#ifndef __GBZ80
     suite_add_test(test_llong_narrow);
-    suite_add_test(test_ullong_division);
-  #endif
 #endif
+    suite_add_test(test_ullong_division);
 
     suite_add_test(test_char_division);
     suite_add_test(test_ulong_division);

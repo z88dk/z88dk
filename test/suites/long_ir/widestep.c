@@ -74,7 +74,6 @@ static void run32(void)
     Assert(l_slotdec(0L) == -1L,               "slot dec borrows through");
 }
 
-#if !defined(__GBZ80) && !defined(__8080)
 static long long gll;
 
 static long long ll_preinc(long long x)  { return ++x; }
@@ -113,15 +112,12 @@ static void run64(void)
         Assert(a == 0xffffffffffffLL,  "ll pointee dec");
     }
 }
-#endif
 
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
     suite_setup("32/64-bit ++ and --");
     suite_add_test(run32);
-#if !defined(__GBZ80) && !defined(__8080)
     suite_add_test(run64);
-#endif
     return suite_run();
 }

@@ -2,11 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef __8080
-  #ifndef __GBZ80
-    #define ENABLE_LLTESTS 1
-  #endif
-#endif
+#define ENABLE_LLTESTS 1
 
 
 void test_uint_boundaries() 
