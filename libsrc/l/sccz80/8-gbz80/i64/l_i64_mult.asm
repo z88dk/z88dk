@@ -27,14 +27,14 @@ l_i64_mult:
     ld      hl,__i64_acc+2
     ld      b,6
     call    l_i64_mult_eq
-    jp      nz,l_i64_mult_32
+    jr      nz,l_i64_mult_32
     ld      hl,sp+3                 ;operand byte 1, its own sign
     ld      a,(hl+)
     rlca
     sbc     a,a
     ld      b,6
     call    l_i64_mult_eq
-    jp      nz,l_i64_mult_32
+    jr      nz,l_i64_mult_32
     ld      a,(__i64_acc+0)
     ld      l,a
     ld      a,(__i64_acc+1)
@@ -77,19 +77,19 @@ l_i64_mult:
     pop     bc                      ;c = sb, b = sa
     ld      a,b
     or      a
-    jp      z,l_i64_mult_16b
+    jr      z,l_i64_mult_16b
     ld      hl,sp+4
     call    l_i64_mult_sub16
 l_i64_mult_16b:
     ld      a,c
     or      a
-    jp      z,l_i64_mult_16c
+    jr      z,l_i64_mult_16c
     ld      hl,sp+0
     call    l_i64_mult_sub16
 l_i64_mult_16c:
     ld      a,b
     and     c
-    jp      z,l_i64_mult_16d
+    jr      z,l_i64_mult_16d
     call    l_i64_mult_inc4
 l_i64_mult_16d:
     pop     hl
@@ -172,14 +172,14 @@ l_i64_mult_32:
     ld      hl,sp+3
     ld      a,(hl)
     rlca
-    jp      nc,l_i64_mult_apos
+    jr      nc,l_i64_mult_apos
     ld      hl,sp+6
     call    l_i64_mult_subh         ;acc was negative: subtract the operand
 l_i64_mult_apos:
     ld      hl,sp+9
     ld      a,(hl)
     rlca
-    jp      nc,l_i64_mult_done
+    jr      nc,l_i64_mult_done
     ld      hl,sp+0
     call    l_i64_mult_subh         ;operand was negative: subtract the acc
 l_i64_mult_done:
@@ -195,10 +195,10 @@ l_i64_mult_add:
     push    af
     ld      a,d
     or      e
-    jp      z,l_i64_mult_add_0
+    jr      z,l_i64_mult_add_0
     ld      a,b
     or      c
-    jp      z,l_i64_mult_add_0
+    jr      z,l_i64_mult_add_0
     call    l_mult_ulong_0
     pop     af
     push    de
@@ -228,11 +228,11 @@ l_i64_mult_add:
     ld      a,(hl)
     adc     a,d
     ld      (hl+),a
-    jp      nc,l_i64_mult_add_ret
+    jr      nc,l_i64_mult_add_ret
 l_i64_mult_add_ripple:
     inc     b
     dec     b
-    jp      z,l_i64_mult_add_ret
+    jr      z,l_i64_mult_add_ret
     dec     b
     ld      a,(hl)
     adc     a,0
@@ -254,7 +254,7 @@ l_i64_mult_sub16:
     ld      a,(__i64_acc+3)
     sbc     a,(hl)
     ld      (__i64_acc+3),a
-    jp      nc,l_i64_mult_sub16_r
+    jr      nc,l_i64_mult_sub16_r
     ld      hl,__i64_acc+4
     ld      a,(hl)
     sbc     a,0

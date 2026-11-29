@@ -31,10 +31,10 @@ l_i64_mult_u:
     ld      a,b
     add     a,c
     cp      5
-    jp      c,l_i64_mult_u_32       ;at most four bytes of product
+    jr      c,l_i64_mult_u_32       ;at most four bytes of product
     ld      a,b
     cp      c
-    jp      nc,l_i64_mult_u_keep
+    jr      nc,l_i64_mult_u_keep
     ld      c,b                     ;acc is the smaller one: swap
     ld      hl,__i64_extra
     ld      de,__i64_acc
@@ -51,14 +51,14 @@ l_i64_mult_u_swap:
 l_i64_mult_u_keep:
     ld      a,c
     or      a
-    jp      nz,l_i64_mult_u_go
+    jr      nz,l_i64_mult_u_go
     ld      hl,__i64_acc            ;multiplier is zero
     ld      b,8
 l_i64_mult_u_zero:
     ld      (hl+),a
     dec     b
     jr      nz,l_i64_mult_u_zero
-    jp      l_i64_mult_u_done
+    jr      l_i64_mult_u_done
 l_i64_mult_u_go:
     add     a,a
     add     a,a
@@ -73,7 +73,7 @@ l_i64_mult_u_go:
 l_i64_mult_u_loop:
     ld      a,(__i64_extra)
     rra
-    jp      nc,l_i64_mult_u_skip
+    jr      nc,l_i64_mult_u_skip
     ld      hl,sp+0
     ld      de,hl
     ld      hl,__i64_acc
@@ -151,4 +151,4 @@ l_i64_mult_u_32:
     ld      (__i64_acc+5),a
     ld      (__i64_acc+6),a
     ld      (__i64_acc+7),a
-    jp      l_i64_mult_u_done
+    jr      l_i64_mult_u_done

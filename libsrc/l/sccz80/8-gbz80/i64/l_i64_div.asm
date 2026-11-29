@@ -29,13 +29,13 @@ l_i64_div:
     push    bc                      ;b = dividend sign, c = quotient sign
     ld      a,b
     rla
-    jp      nc,l_i64_div_x
+    jr      nc,l_i64_div_x
     ld      hl,__i64_extra
     call    l_neg_64_mhl
 l_i64_div_x:
     ld      a,(__i64_acc+7)
     rla
-    jp      nc,l_i64_div_d
+    jr      nc,l_i64_div_d
     ld      hl,__i64_acc
     call    l_neg_64_mhl
 l_i64_div_d:
@@ -45,7 +45,7 @@ l_i64_div_d:
     call    l_i64_load
     ld      a,c
     rla
-    jp      nc,l_i64_div_done
+    jr      nc,l_i64_div_done
     ld      hl,__i64_acc
     call    l_neg_64_mhl
 l_i64_div_done:

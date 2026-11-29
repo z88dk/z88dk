@@ -27,7 +27,7 @@ EXTERN  l_long_mod_u
 
 l_i64_udiv_8080:
     ld      e,1
-    jp      l_i64_udivmod_go8
+    jr      l_i64_udivmod_go8
 l_i64_umod_8080:
     ld      e,2
 l_i64_udivmod_go8:
@@ -35,14 +35,14 @@ l_i64_udivmod_go8:
     call    l_i64_sig_8080
     ld      a,b
     or      a
-    jp      nz,l_i64_udivmod_go
+    jr      nz,l_i64_udivmod_go
     ld      hl,__i64_acc            ;dividend is zero: so is the remainder
     ld      b,8
 l_i64_udivmod_zero:
     ld      (hl),a
     inc     hl
     dec     b
-    jp      nz,l_i64_udivmod_zero
+    jr      nz,l_i64_udivmod_zero
     ret
 l_i64_udivmod_go:
     ld      c,b                     ;c = bytes in the dividend
@@ -50,14 +50,14 @@ l_i64_udivmod_go:
     call    l_i64_sig_8080
     ld      a,c
     cp      5
-    jp      nc,l_i64_udivmod_wide
+    jr      nc,l_i64_udivmod_wide
     ld      a,b
     cp      5
-    jp      c,l_i64_udivmod_32
+    jr      c,l_i64_udivmod_32
 l_i64_udivmod_wide:
     ld      a,b
     cp      8
-    jp      z,l_i64_udivmod_w
+    jr      z,l_i64_udivmod_w
     inc     a                       ;one more byte than the divisor
 l_i64_udivmod_w:
     ld      b,a                     ;b = remainder width
@@ -82,7 +82,7 @@ l_i64_udivmod_q:
     rla
     ld      (hl+),a
     dec     c
-    jp      nz,l_i64_udivmod_q
+    jr      nz,l_i64_udivmod_q
     sbc     a,a                     ;keep the bit shifted out
     ld      hl,sp+9
     ld      c,(hl)
@@ -93,12 +93,12 @@ l_i64_udivmod_r:
     rla
     ld      (hl+),a
     dec     c
-    jp      nz,l_i64_udivmod_r
-    jp      c,l_i64_udivmod_sub     ;bit out of a full width: always >= divisor
+    jr      nz,l_i64_udivmod_r
+    jr      c,l_i64_udivmod_sub     ;bit out of a full width: always >= divisor
     call    l_i64_udivmod_dosub
-    jp      nc,l_i64_udivmod_bit
+    jr      nc,l_i64_udivmod_bit
     call    l_i64_udivmod_doadd     ;too far, put it back
-    jp      l_i64_udivmod_next
+    jr      l_i64_udivmod_next
 l_i64_udivmod_sub:
     call    l_i64_udivmod_dosub
 l_i64_udivmod_bit:
@@ -106,7 +106,7 @@ l_i64_udivmod_bit:
     inc     (hl)
 l_i64_udivmod_next:
     dec     b
-    jp      nz,l_i64_udivmod_loop
+    jr      nz,l_i64_udivmod_loop
     ld      hl,sp+0
     call    l_i64_load
     ld      hl,sp+10
@@ -126,7 +126,7 @@ l_i64_udivmod_s:
     sbc     a,(hl+)
     ld      (de+),a
     dec     c
-    jp      nz,l_i64_udivmod_s
+    jr      nz,l_i64_udivmod_s
     ret
 
 ; remainder += divisor over the remainder width
@@ -142,7 +142,7 @@ l_i64_udivmod_a:
     adc     a,(hl+)
     ld      (de+),a
     dec     c
-    jp      nz,l_i64_udivmod_a
+    jr      nz,l_i64_udivmod_a
     ret
 
 ; both operands fit in 32 bits, e = 1 for the quotient, 2 for the remainder
@@ -170,7 +170,7 @@ l_i64_udivmod_32:
     ld      h,a
     ld      a,c
     or      a
-    jp      z,l_i64_udivmod_32q
+    jr      z,l_i64_udivmod_32q
     call    l_long_mod_u
     ld      a,l
     ld      (__i64_acc+0),a
