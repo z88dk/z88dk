@@ -3,7 +3,7 @@
 TMS9918_VIDEO_SUBDIRS := graphics stdio/ansi stdio/generic_console tile
 UPD7220_VIDEO_SUBDIRS := gencon
 KRT_VIDEO_SUBDIRS := stdio graphics
-MC6847_VIDEO_SUBDIRS := stdio graphics
+MC6847_VIDEO_SUBDIRS := stdio graphics tile
 
 video_asm_sources = $(wildcard classic/video/$(2)/*.asm $(addsuffix /*.asm,$(addprefix classic/video/$(2)/,$($(1)_VIDEO_SUBDIRS))))
 video_c_sources = $(wildcard classic/video/$(2)/*.c $(addsuffix /*.c,$(addprefix classic/video/$(2)/,$($(1)_VIDEO_SUBDIRS))))

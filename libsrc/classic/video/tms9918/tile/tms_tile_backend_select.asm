@@ -28,9 +28,22 @@
     EXTERN  __tms9918_tile_copy_backend
     EXTERN  __tms9918_tile_map_console
     EXTERN  __tile_backend_generic
+  IF FORspc1000
+    EXTERN  __mc6847_mode
+    EXTERN  __mc6847_tile_backend
+  ENDIF
 
 tile_backend_select:
     ld      b,a
+  IF FORspc1000
+    ; the SPC-1000 has an MC6847 as well: its hires mode (1) has its own backend
+    ld      a,(__mc6847_mode)
+    cp      1
+    jr      nz,tms
+    ld      hl,__mc6847_tile_backend
+    jp      asm_tile_backend_install
+tms:
+  ENDIF
     ld      a,(__tms9918_screen_mode)
     cp      2
     jr      nz,generic

@@ -87,6 +87,12 @@ CFLAGS_tiledemo = --generic-console -compiler=80cc
 CFLAGS_msx_tiledemo = -DTMS_MODE=2
 # all RAM: the planes are paged over $8000-$BFFF, so the program has to live below it
 CFLAGS_multi8_tiledemo = -subtype=64k -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
+# a ROM image is the easiest to run in an emulator
+CFLAGS_pc6001_tiledemo = -subtype=rom -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
+# the MC6847 library has no font (CRT_FONT is 0), so the status line needs one
+CFLAGS_phc25_tiledemo = -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
+CFLAGS_mc1000_tiledemo = -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
+CFLAGS_spc1000_tiledemo = -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
 CFLAGS_msx2_rom_tiledemo = -DTMS_MODE=2
 CFLAGS_svi_tiledemo = -DTMS_MODE=2
 CFLAGS_adam_tiledemo = -DTMS_MODE=2

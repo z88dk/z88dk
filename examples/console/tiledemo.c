@@ -356,6 +356,13 @@ static void init_view(void)
         console_ioctl(IOCTL_GENCON_SET_MODE, &m);
     }
 #endif
+#if defined(__PHC25__) || defined(__MC1000__) || defined(__PC6001__) || defined(__SPC1000__) || defined(__SV8000__)
+    {
+        int m = 1;                      /* the MC6847's 256 pixel mode: text mode has no tiles to draw */
+
+        console_ioctl(IOCTL_GENCON_SET_MODE, &m);
+    }
+#endif
 #ifdef __SPECTRUM
     cputs("\x01 ");                     /* UDGs and 8x8 cells need the 32 column mode */
 #endif
