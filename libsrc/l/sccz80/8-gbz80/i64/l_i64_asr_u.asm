@@ -21,7 +21,7 @@ l_i64_asr_u:
 l_i64_asr_uo:
     push    af
     cp      64
-    jp      nc,l_i64_asr_u_sat
+    jr      nc,l_i64_asr_u_sat
     ld      hl,sp+4
     call    l_i64_load
     pop     af
@@ -36,7 +36,7 @@ l_i64_asr_uo:
     push    af
     ld      a,b
     or      a
-    jp      z,l_i64_asr_u_bytes
+    jr      z,l_i64_asr_u_bytes
     ld      c,b
 l_i64_asr_u_loop:
     ld      hl,__i64_acc+7
@@ -53,7 +53,7 @@ l_i64_asr_u_1:
 l_i64_asr_u_bytes:
     pop     af
     or      a
-    jp      z,l_i64_asr_u_done
+    jr      z,l_i64_asr_u_done
     ld      c,a
     ld      hl,__i64_acc
     ld      de,hl
@@ -76,18 +76,16 @@ l_i64_asr_u_bzero:
     ld      (hl+),a
     dec     c
     jr      nz,l_i64_asr_u_bzero
-    jp      l_i64_asr_u_done
+    jr      l_i64_asr_u_done
 l_i64_asr_u_sat:
     pop     af
     xor     a
-    ld      (__i64_acc+0),a
-    ld      (__i64_acc+1),a
-    ld      (__i64_acc+2),a
-    ld      (__i64_acc+3),a
-    ld      (__i64_acc+4),a
-    ld      (__i64_acc+5),a
-    ld      (__i64_acc+6),a
-    ld      (__i64_acc+7),a
+    ld      hl,__i64_acc
+    ld      b,8
+l_i64_asr_u_sat1:
+    ld      (hl+),a
+    dec     b
+    jr      nz,l_i64_asr_u_sat1
 l_i64_asr_u_done:
     pop     hl
     add     sp,8
