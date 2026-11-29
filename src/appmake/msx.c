@@ -23,6 +23,7 @@ static char              fmsx         = 0;
 static char              disk         = 0;
 static char              audio        = 0;
 static char              fast         = 0;
+static char              slow         = 0;
 static char              khz_22       = 0;
 static char              dumb         = 0;
 static char              loud         = 0;
@@ -47,6 +48,7 @@ option_t msx_options[] = {
     {  0,  "fmsx",     "fMSX CAS format",  OPT_BOOL,  &fmsx },
     {  0,  "audio",    "Create also a WAV file",     OPT_BOOL,  &audio },
     {  0,  "fast",     "Tweak the audio tones to run a bit faster",  OPT_BOOL,  &fast },
+    {  0,  "slow",     "Tweak the audio tones to run slower (about 2200/1100Hz, for the PK-8000)",  OPT_BOOL,  &slow },
     {  0,  "22",       "22050hz bitrate option",     OPT_BOOL,  &khz_22 },
     {  0,  "dumb",     "Just convert to WAV a tape file",  OPT_BOOL,  &dumb },
     {  0,  "loud",     "Louder audio volume",        OPT_BOOL,  &loud },
@@ -65,6 +67,9 @@ void msx_bit(FILE* fpout, unsigned char bit)
     if (fast) {
         period1 = 6;
         period0 = 12;
+    } else if (slow) {
+        period1 = 10;
+        period0 = 20;
     } else {
         period1 = 8;
         period0 = 16;
@@ -128,6 +133,10 @@ int msx_exec(char* target)
 
     if (help)
         return -1;
+
+    if (fast && slow) {
+        exit_log(1, "Options --fast and --slow cannot be used together\n");
+    }
 
     if (binname == NULL) {
         return -1;
@@ -244,7 +253,7 @@ int msx_exec(char* target)
     /* ***************************************** */
     /*  Now, if requested, create the audio file */
     /* ***************************************** */
-    if ((audio) || (fast) || (khz_22) || (loud)) {
+    if ((audio) || (fast) || (slow) || (khz_22) || (loud)) {
         if ((fpin = fopen(filename, "rb")) == NULL) {
             exit_log(1,  "Can't open file %s for wave conversion\n", filename);
         }
