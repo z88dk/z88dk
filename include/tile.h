@@ -29,6 +29,7 @@
 #define TILE_FMT_ZXCELL   2 /* 9 bytes: 8 pixel rows, then the ZX attribute byte (flash, bright, paper, ink) */
 #define TILE_FMT_1BPP_ROWATTR 3 /* 16 bytes: 8 pixel rows, then a ZX attribute byte for each of them */
 #define TILE_FMT_CHUNKY4  4 /* 32 bytes: 8 pixel rows of 4 bytes, two 4 bit pixels a byte, left pixel in the high nibble */
+#define TILE_FMT_1BPP_ROWCOL 5 /* 16 bytes: 8 pixel rows, then a TMS9918 colour byte for each (ink in the high nibble, paper in the low) */
 
 struct tile_caps {
     uint8_t level;          /* TILE_MONO, TILE_ATTR1, TILE_COLOUR */
@@ -75,6 +76,14 @@ extern void __LIB__ tile_map_callee(uint8_t x, uint8_t y, uint8_t w, uint8_t h, 
  * does nothing. An id outside the registered range is not drawn. On the SAM the
  * table has to be in low memory, as the screen is paged in over the high window
  * while a tile is drawn.
+ *
+ * TMS9918 graphics II: the art is uploaded to VRAM by tile_define, which keeps no
+ * copy, so tile_art_table(0, first, n) only says which ids will be defined (the
+ * table is not used) and a mode change loses the art. The console draws text in
+ * this mode by rewriting the pattern for each cell, a pattern number equal to
+ * the cell's number within its third of the screen, so ids must not be ones that
+ * a cell the console prints to needs (high ids, or text rows at the bottom, are
+ * safe).
  */
 #define TILE_ART_SIZE  (224 * 8)
 

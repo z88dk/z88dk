@@ -10,6 +10,8 @@
  *    p         scroll by itself, bouncing round the world (try it with t)
  *    t         switch between the tile engine and plain gotoxy + fputc_cons
  *    1 2 3 4   (SAM) change the screen mode; the engine picks that mode's backend
+ *    1 2       (MSX, SVI, ColecoVision, ...) TMS9918 mode 1 or 2: mode 2 is a tilemap
+ *              and gets the name table backend
  *    q         quit
  *
  *  The status line shows the drawing method, a frame counter and, on the SAM and
@@ -40,10 +42,22 @@
  *  cannot take them shows the letters a..h instead; a console without colour
  *  shows the same in one colour.
  *
+ *  The TMS9918 targets are built to start in mode 2 (-DTMS_MODE=2). The art goes
+ *  to VRAM, so the engine keeps no copy: it is defined again whenever the mode is
+ *  set. The console and the engine cannot share a mode 2 screen (the console draws
+ *  text by rewriting the pattern of each cell and expects the name table to be one
+ *  to one, the engine fills the name table with tile numbers), so t starts again.
+ *
  *  Memory: the screen is at most VIEW_W x VIEW_H cells (40 x 22), the world
  *  WORLD_W x WORLD_H (64 x 32); -D changes them. The engine needs a byte a cell
  *  of the screen for what is on it, the world a byte a cell: about 3K at the
- *  default, 0.9K for a 40 x 22 world with nothing to scroll.
+ *  default, 0.9K for a 40 x 22 world with nothing to scroll. That does not fit a
+ *  machine with 4K of RAM once the machine's own use and the stack are taken
+ *  out, so the Makefile gives the PV-2000 and the Sord M5 (4K each) a 32 x 22
+ *  screen and a 36 or 40 x 24 world: 2.1K of data, leaving the PV-2000 about
+ *  475 bytes of stack. A ColecoVision cartridge has 1K of RAM in all, which
+ *  cannot hold the demo (the engine's record of the screen alone is 0.5K or
+ *  more), so Coleco is built for the Adam, which has 64K.
  *
  *  Build for several targets with: make -C examples/console tiledemo
  */
@@ -114,7 +128,12 @@ static const uint8_t colour[NTILES] = {
 
 static uint8_t shadow[VIEW_W * VIEW_H];  /* the engine's record of the screen */
 static uint8_t world[WORLD_W * WORLD_H]; /* the ids to draw */
-static uint8_t art_table[NTILES * 32];   /* the art in the backend's format (32 bytes a tile at most) */
+#ifdef TMS_MODE
+#define ART_BYTES 16                     /* graphics II keeps the art in VRAM; the 8 byte generic tiles fit too */
+#else
+#define ART_BYTES 32                     /* the biggest format, SAM mode 4 */
+#endif
+static uint8_t art_table[NTILES * ART_BYTES];   /* the art, in the backend's format */
 static uint8_t attrs[NTILES];            /* the colours, for the generic console, from id_first up */
 static uint8_t id_first;                 /* the id of the first tile */
 
@@ -213,6 +232,9 @@ static uint8_t cell_attr(uint8_t a)
     return (zxcol[(a >> 4) & 7] << 3) | zxcol[a & 7];
 }
 
+/* conio colour -> TMS9918 colour (1 is black; 0 would be transparent) */
+static const uint8_t tmscol[16] = { 1, 4, 12, 7, 6, 13, 10, 14, 14, 5, 3, 7, 9, 13, 11, 15 };
+
 /* The colour of a pixel row of a tile, for the formats that have one for each */
 static uint8_t row_colour(unsigned int tile, unsigned int r)
 {
@@ -238,6 +260,13 @@ static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
         memcpy(buf, art[t], 8);
         for (r = 0; r < 8; ++r)
             buf[8 + r] = cell_attr(row_colour(t, r));
+        break;
+    case TILE_FMT_1BPP_ROWCOL:                  /* 8 pixel rows, a TMS9918 colour byte for each */
+        memcpy(buf, art[t], 8);
+        for (r = 0; r < 8; ++r) {
+            a = row_colour(t, r);
+            buf[8 + r] = (tmscol[a & 15] << 4) | tmscol[(a >> 4) & 15];
+        }
         break;
     case TILE_FMT_CHUNKY4:                      /* 8 rows of 4 bytes, 2 pixels a byte */
         for (r = 0; r < 8; ++r) {
@@ -284,11 +313,27 @@ static void setup(void)
     }
 }
 
+#ifdef TMS_MODE
+static int tms_mode = TMS_MODE;
+
+/* Put the console in the mode (a TMS9918 mode 2 is a tilemap, mode 1 is not). Setting
+   the mode clears the screen and gives the console the name table it expects. */
+static void set_tms_mode(void)
+{
+    int m = tms_mode;
+
+    console_ioctl(IOCTL_GENCON_SET_MODE, &m);
+}
+#endif
+
 /* Size the screen, start the engine on it, and make the world in its ids */
 static void init_view(void)
 {
     unsigned int w, h;
 
+#ifdef TMS_MODE
+    set_tms_mode();
+#endif
 #ifdef __SPECTRUM
     cputs("\x01 ");                     /* UDGs and 8x8 cells need the 32 column mode */
 #endif
@@ -367,11 +412,23 @@ int main(void)
             case 't':
                 engine = !engine;
                 tile_invalidate();      /* repaint whichever way is next */
+#ifdef TMS_MODE
+                /* In mode 2 the console prints by rewriting patterns, and the engine
+                   puts tile numbers in the name table: start again so that neither
+                   finds the other's changes */
+                init_view();
+#endif
                 break;
 #ifdef __SAM__
             case '1': case '2': case '3': case '4':
                 mode = key - '0';
                 console_ioctl(IOCTL_GENCON_SET_MODE, &mode);
+                init_view();
+                break;
+#endif
+#ifdef TMS_MODE
+            case '1': case '2':
+                tms_mode = key - '0';
                 init_view();
                 break;
 #endif

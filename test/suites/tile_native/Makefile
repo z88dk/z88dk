@@ -12,8 +12,9 @@ ENGINE = $(filter-out %/tile_backend_select.asm,$(wildcard ../../../libsrc/class
 ZXTILE = $(wildcard ../../../libsrc/target/zx/classic/tile/*.asm)
 SAMTILE = $(wildcard ../../../libsrc/target/sam/tile/*.asm)
 COMMON = ../../framework/test.c main.c mock_native.asm $(ENGINE)
+TMSTILE = $(wildcard ../../../libsrc/classic/video/tms9918/tile/*.asm)
 
-all: zx.bin sam.bin
+all: zx.bin sam.bin tms.bin
 
 zx.bin: $(COMMON) $(ZXTILE)
 	zcc +test -vn -compiler=$(COMPILER) -I$(FRAMEWORK_DIR) $(CFLAGS) -Ca-DFORzx $^ -o $@ -m
@@ -24,6 +25,12 @@ zx.bin: $(COMMON) $(ZXTILE)
 sam.bin: $(COMMON) $(ZXTILE) $(SAMTILE)
 	zcc +test -vn -compiler=$(COMPILER) -I$(FRAMEWORK_DIR) $(CFLAGS) -DFORsam -Ca-DFORsam $^ -o $@ -m
 	@echo "$(GREEN)" `date +%H:%M:%S` " Starting SAM native tile test $(RESET)"
+	@z88dk-ticks -w 30 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+	@echo "$(GREEN)" `date +%H:%M:%S` " Test completed $(RESET)"
+
+tms.bin: ../../framework/test.c main_tms.c mock_tms.asm $(ENGINE) $(TMSTILE)
+	zcc +test -vn -compiler=$(COMPILER) -I$(FRAMEWORK_DIR) $(CFLAGS) $^ -o $@ -m
+	@echo "$(GREEN)" `date +%H:%M:%S` " Starting TMS9918 tile test $(RESET)"
 	@z88dk-ticks -w 30 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 	@echo "$(GREEN)" `date +%H:%M:%S` " Test completed $(RESET)"
 

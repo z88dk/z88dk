@@ -1,6 +1,6 @@
 # Classic video objects, built directly into libsrc's dependency graph.
 
-TMS9918_VIDEO_SUBDIRS := graphics stdio/ansi stdio/generic_console
+TMS9918_VIDEO_SUBDIRS := graphics stdio/ansi stdio/generic_console tile
 UPD7220_VIDEO_SUBDIRS := gencon
 KRT_VIDEO_SUBDIRS := stdio graphics
 MC6847_VIDEO_SUBDIRS := stdio graphics
