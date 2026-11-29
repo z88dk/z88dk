@@ -53,8 +53,6 @@ static int plain_callee(int a, int b) __z88dk_callee
 }
 
 #ifndef __80CC
-#ifndef __8080
-#ifndef __GBZ80
 static long long longlong_fc(long long a) __z88dk_fastcall __z88dk_callee
 {
     return a + 1;
@@ -64,8 +62,6 @@ static long long longlong_ret(int a, int b) __z88dk_fastcall __z88dk_callee
 {
     return (long long)a + b;
 }
-#endif
-#endif
 #endif
 
 /* canary is the local nearest the caller's return address. pad[] keeps that
@@ -200,8 +196,6 @@ void test_plain_callee(void)
 }
 
 #ifndef __80CC
-#ifndef __8080
-#ifndef __GBZ80
 void test_longlong_fastcall_callee(void)
 {
     volatile int canary;
@@ -228,8 +222,6 @@ void test_longlong_ret_fastcall_callee(void)
     check_words(canary, pad[0], 0x4444);
 }
 #endif
-#endif
-#endif
 
 int suite_fastcall_callee(void)
 {
@@ -250,12 +242,8 @@ int suite_fastcall_callee(void)
     suite_add_test(test_double2_fastcall_callee);
 #endif
 #ifndef __80CC
-#ifndef __8080
-#ifndef __GBZ80
     suite_add_test(test_longlong_fastcall_callee);
     suite_add_test(test_longlong_ret_fastcall_callee);
-#endif
-#endif
 #endif
     return suite_run();
 }

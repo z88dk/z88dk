@@ -121,8 +121,6 @@ void test_lshift32_var(void)
 }
 
 
-#ifndef __8080
-  #ifndef __GBZ80
 void test_lshift64_var(void)
 {
      long long val = 1;
@@ -329,8 +327,6 @@ void test_lshift64_const(void)
      Assert( val << 62 == 1LL << 62, "<<62");
      Assert( val << 63 == 1LL << 63, "<<63");    
 }
-  #endif
-#endif
 
 
 void test_lshift16_const(void)
@@ -402,12 +398,8 @@ void test_lshift32_const(void)
 int suite_lshift()
 {
     suite_setup("Left shift Tests");
-#ifndef __8080
-  #ifndef __GBZ80
     suite_add_test(test_lshift64_const);
     suite_add_test(test_lshift64_var);
-  #endif
-#endif
     suite_add_test(test_lshift32_const);
     suite_add_test(test_lshift32_var);
     suite_add_test(test_lshift16_const);

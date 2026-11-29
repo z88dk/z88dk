@@ -90,14 +90,10 @@ void test_addconst64(void)
 int suite_decrement()
 {
     suite_setup("Increment/Decrement Tests");
-#ifndef __8080
-  #ifndef __GBZ80
     suite_add_test(test_predec64);
     suite_add_test(test_postdec64);
     suite_add_test(test_preinc64);
     suite_add_test(test_addconst64);
-  #endif
-#endif
 
     return suite_run();
 }

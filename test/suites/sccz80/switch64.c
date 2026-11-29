@@ -14,7 +14,7 @@ int small(int x)
 }
 
 /* 80cc still rounds these labels through double. */
-#if !defined(__80CC) && !defined(__8080) && !defined(__8085) && !defined(__GBZ80)
+#if !defined(__80CC)
 long long wide(long long x)
 {
     switch (x) {
@@ -35,7 +35,7 @@ void test_small(void)
     assertEqual(small(7), 5);
 }
 
-#if !defined(__80CC) && !defined(__8080) && !defined(__8085) && !defined(__GBZ80)
+#if !defined(__80CC)
 long wrapped(long x)
 {
     switch (x) {
@@ -70,7 +70,7 @@ int suite_switch64(void)
 {
     suite_setup("64-bit case labels");
     suite_add_test(test_small);
-#if !defined(__80CC) && !defined(__8080) && !defined(__8085) && !defined(__GBZ80)
+#if !defined(__80CC)
     suite_add_test(test_wide);
 #endif
     return suite_run();

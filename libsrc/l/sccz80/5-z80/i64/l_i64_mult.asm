@@ -6,8 +6,8 @@
     EXTERN  l_muls_64_64x64
     EXTERN  l_store_64_dehldehl_mbc
 
-; Entry: acc = RHS (divisor)
-;        sp+2 = LHS (dividend)
+; Entry: acc = RHS
+;        sp+2 = LHS
 ; Exit:  acc = LHS * RHS
 l_i64_mult:
     ld      hl,2
@@ -18,7 +18,7 @@ l_i64_mult:
     push    ix
     ld      ix,__i64_extra
     call	l_muls_64_64x64
-    ;dehl'dehl = remainder, copy it into fac
+    ;dehl'dehl = product, copy it into __i64_acc
     ld      bc,__i64_acc
     call	l_store_64_dehldehl_mbc
     pop     ix

@@ -12,20 +12,13 @@ l_i64_ulong2i64:
     ld      c,l
     ld      b,h
     ld      hl,__i64_acc
-    ld      (hl),c
-    inc     hl
-    ld      (hl),b
-    inc     hl
-    ld      (hl),e
-    inc     hl
-    ld      (hl),d
-    inc     hl
+    ld      (hl+),c
+    ld      (hl+),b
+    ld      (hl+),e
+    ld      (hl+),d
     xor     a
-    ld      (hl),a
-    inc     hl
-    ld      (hl),a
-    inc     hl
-    ld      (hl),a
-    inc     hl
+    ld      (hl+),a
+    ld      (hl+),a
+    ld      (hl+),a
     ld      (hl),a
     ret

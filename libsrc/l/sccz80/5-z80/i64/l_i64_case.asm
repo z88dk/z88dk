@@ -11,10 +11,8 @@ l_i64_case:
 
 loop:
 
-   ld a,(hl)
-   inc hl
-   or (hl)
-   inc hl
+   ld a,(hl+)
+   or (hl+)
    jr z, end                   ; if end of table
    
    ld de,__i64_acc
@@ -22,16 +20,13 @@ loop:
    push hl
    ld b,8
 continue:
-   ld a,(de)
-   inc de
-   cp (hl)
-   inc hl
+   ld a,(de+)
+   cp (hl+)
    jr nz,nomatch
    djnz continue
    pop hl
    dec hl
-   ld a,(hl)
-   dec hl
+   ld a,(hl-)
    ld l,(hl)
    ld h,a
 end:

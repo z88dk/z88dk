@@ -43,7 +43,7 @@ PUBLIC l_long_cmp
     sbc     a,d
     ld      d,a
 
-; ATP we have done the comparision and are left with debc = result of
+; ATP we have done the comparison and are left with debc = result of
 ; primary - secondary, if we have a negative sign then secondary > primary
     add     a,a
     jp      C,l_long_cmp1
@@ -74,5 +74,5 @@ PUBLIC l_long_cmp
     push    de          ;save returns
     push    bc
 
-    ld      hl,1        ;saves some mem in comparision functions
+    ld      hl,1        ;saves some mem in comparison functions
     ret

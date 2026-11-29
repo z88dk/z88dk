@@ -49,7 +49,7 @@ PUBLIC l_long_ucmp
     sbc     a,b
 ;   ld      b,a
 
-; ATP we have done the comparision and are left with bchl = result of
+; ATP we have done the comparison and are left with bchl = result of
 ; primary - secondary, if we have a carry then secondary > primary
 
     jp      C,l_long_ucmp1
@@ -80,5 +80,5 @@ PUBLIC l_long_ucmp
     push    de          ;save returns
     push    bc
 
-    ld      hl,1        ;saves some mem in comparision functions
+    ld      hl,1        ;saves some mem in comparison functions
     ret
