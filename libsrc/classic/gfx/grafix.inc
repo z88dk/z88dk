@@ -481,6 +481,13 @@ IF FORphc20
     defc    _GFX_TEXT_BLANK_CHAR    = 32
 ENDIF
 
+IF FORpk8000
+    defc    _GFX_MAXX    = 256
+    defc    _GFX_MAXY    = 192
+    defc    _GFX_TEXT_BLANK_CHAR    = 32
+    defc    _GFX_PAGE_VRAM = 1
+ENDIF
+
 IF FORpmd85
     defc    _GFX_MAXX = 288
     defc    _GFX_MAXY = 256
