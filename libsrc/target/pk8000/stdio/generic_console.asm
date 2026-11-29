@@ -433,3 +433,20 @@ __pk8000_mode:
     call    nz, copy_font
     xor     a
     call    __pk8000_set_mode
+
+
+    SECTION code_crt_exit
+
+    ; Put the screen back as BASIC has it: 40 column text at $0000 with its
+    ; own copy of the font at $0800, white on black. Make sure the ROM is
+    ; paged in
+    ld      a, PK8000_BANK_ROM
+    out     ($80), a
+    ld      a, $20
+    out     ($84), a
+    xor     a
+    out     ($90), a
+    ld      a, $0800 / 1024
+    out     ($91), a
+    ld      a, $0f
+    out     ($88), a
