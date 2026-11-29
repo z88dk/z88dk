@@ -40,11 +40,15 @@
 #define TILE_FMT_CHUNKY4  4 /* 32 bytes: 8 pixel rows of 4 bytes, two 4 bit pixels a byte, left pixel in the high nibble */
 #define TILE_FMT_1BPP_ROWCOL 5 /* 16 bytes: 8 pixel rows, then a TMS9918 colour byte for each (ink in the high nibble, paper in the low) */
 
+#define TILE_FMT_PLANAR3  6 /* 24 bytes: the 8 pixel rows of plane 0, then of plane 1, then of plane 2; plane k is bit k of the colour (blue, red, green) */
+
+#define TILE_FLAG_X2      1 /* each art pixel is shown twice across: a tile is 16 hardware pixels wide (Multi 8) */
+
 struct tile_caps {
     uint8_t level;          /* TILE_MONO, TILE_ATTR1, TILE_COLOUR */
     uint8_t format;         /* TILE_FMT_... */
     uint8_t bytes;          /* bytes per tile for tile_define, 0 if art is not passed in */
-    uint8_t flags;
+    uint8_t flags;          /* TILE_FLAG_... */
 };
 
 extern struct tile_caps __LIB__ *tile_getcaps(void);
