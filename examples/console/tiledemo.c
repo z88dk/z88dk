@@ -74,6 +74,9 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <tile.h>
+#ifdef __AQUARIUSPLUS__
+#include <arch/aqplus.h>
+#endif
 
 #if defined(__SAM__) || defined(__SPECTRUM) || defined(__ZXNEXT)
 #include <time.h>
@@ -142,7 +145,8 @@ static uint8_t art_table[NTILES * ART_BYTES];   /* the art, in the backend's for
 static uint8_t attrs[NTILES];            /* the colours, for the generic console, from id_first up */
 static uint8_t id_first;                 /* the id of the first tile */
 
-static unsigned int vw, vh;              /* the screen's size in cells */
+static unsigned int vw, vh;              /* the tiles' size in cells */
+static unsigned int status_row;          /* where the status line is */
 static unsigned int wx, wy;              /* where the screen is in the world */
 static unsigned int max_x, max_y;        /* how far it can go */
 static unsigned int frame;
@@ -292,6 +296,10 @@ static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
             ink = (a & 7) + 1;                  /* the console's tilemap palette: conio colour + 1 */
             paper = ((a >> 4) & 7) + 1;
 #endif
+#ifdef __AQUARIUSPLUS__
+            ink = a & 7;                        /* the tile palette set in setup(): conio colours */
+            paper = (a >> 4) & 7;
+#endif
             bits = art[t][r];
             for (k = 0; k < 4; ++k) {
                 buf[r * 4 + k] = (((bits & 0x80) ? ink : paper) << 4) | ((bits & 0x40) ? ink : paper);
@@ -317,6 +325,19 @@ static void setup(void)
     for (i = 0; i < NTILES; ++i)
         attrs[i] = colour[i];
 
+#ifdef __AQUARIUSPLUS__
+    {
+        /* the tile palette: entry n is a 12 bit 0RGB word at 2n, 2n + 1; the first 8 are the conio colours */
+        static const uint16_t rgb[8] = { 0x000, 0x00A, 0x0A0, 0x0AA, 0xA00, 0xA0A, 0xA50, 0xAAA };
+
+        for (i = 0; i < 8; ++i) {
+            IO_VPALSEL = 2 * i;
+            IO_VPALDATA = rgb[i] & 255;
+            IO_VPALSEL = 2 * i + 1;
+            IO_VPALDATA = rgb[i] >> 8;
+        }
+    }
+#endif
     tile_art_table(art_table, UDG_FIRST, NTILES);
     if (c->format == TILE_FMT_1BPP) {           /* the generic console backend */
         for (i = 0; i < NTILES; ++i)
@@ -367,7 +388,13 @@ static void init_view(void)
         console_ioctl(IOCTL_GENCON_SET_MODE, &m);
     }
 #endif
-#if defined(__ZXNEXT)
+#if defined(__AQUARIUSPLUS__)
+    {
+        int m = 3;                      /* tilemap, with the text layer over it */
+
+        console_ioctl(IOCTL_GENCON_SET_MODE, &m);
+    }
+#elif defined(__ZXNEXT)
     {
         int m = 64;                     /* the hardware tilemap, 40 columns, a word a cell */
 
@@ -380,6 +407,13 @@ static void init_view(void)
     screensize(&w, &h);
     vw = w > VIEW_W ? VIEW_W : w;
     vh = (h > VIEW_H + 1 ? VIEW_H + 1 : h) - 1;   /* the last row is the status line */
+    status_row = vh;
+#ifdef __AQUARIUSPLUS__
+    /* the tile map is not cleared by the console, so cover the whole screen with tiles
+       and let the text layer, which is over them, carry the status line */
+    vh = h > VIEW_H ? VIEW_H : h;
+    status_row = vh - 1;
+#endif
     max_x = WORLD_W - vw;
     max_y = WORLD_H - vh;
     if (wx > max_x) wx = max_x;
@@ -412,7 +446,7 @@ static void status(uint8_t engine, uint8_t autoscroll)
 {
     textcolor(WHITE);
     textbackground(BLACK);
-    gotoxy(0, vh);
+    gotoxy(0, status_row);
 #ifdef HAVE_CLOCK
     cprintf("%s%s f%u %u fps %u,%u     ", engine ? "ENGINE" : "PLAIN ", autoscroll ? " >" : "  ",
             frame, fps, wx, wy);
