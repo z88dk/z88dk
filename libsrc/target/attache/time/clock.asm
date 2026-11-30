@@ -55,8 +55,8 @@ _clock:
     pop     bc          ; get seconds + mins back
     push    de
     push    hl
-    ld      l,c
-    ld      h,b
+    ld      hl,bc       ; seconds + mins, zero-extended
+    ld      de,0
     call    l_long_add
     ret
 
