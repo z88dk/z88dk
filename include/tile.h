@@ -138,6 +138,17 @@ extern void __LIB__ tile16_invalidate(void);
  * the high window while a tile is drawn. On the TMS9918 the table can be in ROM,
  * if it is registered already filled in and tile_define is not used.
  *
+ * ZX Next hardware tilemap (a tilemap console mode, 64 to 67): the art is the
+ * hardware's own 4bpp tile, 32 bytes (TILE_FMT_CHUNKY4), copied into the tile
+ * definitions by tile_define (tile_art_table's table is not used), with the colours
+ * in the tilemap palette and palette offset 0. Tiles are 0 to 255: the 512 tile mode
+ * is not supported, its definitions would fill the whole 16K bank that the ULA
+ * screen and the map share. The layout (40 or 80 columns, a byte or a word a cell,
+ * where the map and definitions are) is read from $6B, $6E and $6F when the engine
+ * starts and by tile_invalidate; only bank 5 is understood, not bank 7. The console's
+ * text is the tiles 32 to 127, so use 128 and up. tile_set_origin places the map by
+ * cell; the clip window and scroll registers are the program's.
+ *
  * TMS9918 graphics II has two backends, chosen by the front end:
  *
  *   tile_init    a tilemap: a cell is one write to the name table, and the art

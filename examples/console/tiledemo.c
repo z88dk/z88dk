@@ -75,7 +75,7 @@
 #include <sys/ioctl.h>
 #include <tile.h>
 
-#if defined(__SAM__) || defined(__SPECTRUM)
+#if defined(__SAM__) || defined(__SPECTRUM) || defined(__ZXNEXT)
 #include <time.h>
 #define HAVE_CLOCK              /* clock() counts the 50Hz frame interrupt */
 #define TICKS_PER_SECOND 50
@@ -288,6 +288,10 @@ static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
             a = row_colour(t, r);
             ink = zxcol[a & 7];
             paper = zxcol[(a >> 4) & 7];
+#ifdef __ZXNEXT
+            ink = (a & 7) + 1;                  /* the console's tilemap palette: conio colour + 1 */
+            paper = ((a >> 4) & 7) + 1;
+#endif
             bits = art[t][r];
             for (k = 0; k < 4; ++k) {
                 buf[r * 4 + k] = (((bits & 0x80) ? ink : paper) << 4) | ((bits & 0x40) ? ink : paper);
@@ -363,7 +367,13 @@ static void init_view(void)
         console_ioctl(IOCTL_GENCON_SET_MODE, &m);
     }
 #endif
-#ifdef __SPECTRUM
+#if defined(__ZXNEXT)
+    {
+        int m = 64;                     /* the hardware tilemap, 40 columns, a word a cell */
+
+        console_ioctl(IOCTL_GENCON_SET_MODE, &m);
+    }
+#elif defined(__SPECTRUM)
     cputs("\x01 ");                     /* UDGs and 8x8 cells need the 32 column mode */
 #endif
     clrscr();

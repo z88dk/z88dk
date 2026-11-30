@@ -79,13 +79,15 @@ $(eval $(call build_app, $(ADVA_TARGETS), adva.bin, adv_a.c) )
 TILEDEMO_TARGETS = abc80 ace adam aquarius aqplus bee cpc cpm fp1100 hector hectorhr hemc hgmc homelab homelab2 \
 	kramermc laser500 mc1000 nabu nascom ondra pps rx78 sam spc1000 srr super80 super80_vduem trs80 vg5k vz \
 	z1013 zx80 zx81 map1010 msx msx2_rom phc25 pv2000 sc3000 smc777 svi m5 mtx multi8 z9001 zx \
-	x1 mz800 mz2500 pc6001 pasopia7 cpm_einstein cpm_einstein256 cpm_x820
+	x1 mz800 mz2500 pc6001 pasopia7 cpm_einstein cpm_einstein256 cpm_x820 zxn
 
 # 80cc is the compiler the tile library is tested with
 CFLAGS_tiledemo = --generic-console -compiler=80cc
 # the TMS9918 machines start in graphics II, which is a tilemap
 CFLAGS_msx_tiledemo = -DTMS_MODE=2
 # all RAM: the planes are paged over $8000-$BFFF, so the program has to live below it
+# the Next's hardware tilemap, with the classic library
+CFLAGS_zxn_tiledemo = -clib=classic -subtype=nex
 CFLAGS_multi8_tiledemo = -subtype=64k -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
 # a ROM image is the easiest to run in an emulator
 CFLAGS_pc6001_tiledemo = -subtype=rom -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
