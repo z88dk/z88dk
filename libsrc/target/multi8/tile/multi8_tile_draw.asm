@@ -8,8 +8,8 @@
 ; A tile is 24 bytes: the 8 pixel rows of plane 0 (blue), then of plane 1
 ; (red), then of plane 2 (green); bit 7 is the left pixel. Nothing in
 ; $8000-$BFFF can be read while a plane is paged in, so the routines here keep
-; their variables in the code (low RAM) and copy a tile to a buffer there with
-; the planes paged out: the art table, the run's ids and the tile engine's own
+; their variables in the code (low RAM) and copy a tile that is in the window to a
+; buffer there with the planes paged out (art outside the window is read in place): the art table, the run's ids and the tile engine's own
 ; variables can be anywhere (above $8000 included). Interrupts are off for the
 ; draw.
 ;
@@ -134,10 +134,18 @@ cell:
     ld      de,(r_art)
     add     hl,de
 copy:
+    ld      a,h                 ; art inside the window ($8000-$BFFF) is hidden while a plane is in: copy it to the buffer;
+    sub     $80                 ; art outside it (a cell made up in the RAM below, say) is read where it is
+    cp      $40
+    jr      nc,inplace
     ld      de,tile_buf
     ld      bc,24
     ldir                        ; the tile, where it can be read with a plane in
     ld      de,tile_buf
+    jr      planes
+inplace:
+    ex      de,hl
+planes:
     ld      a,(r_page)
     ld      b,a
     ld      a,(r_in)
@@ -162,7 +170,7 @@ next:
     ld      (r_dest),hl
     ld      hl,r_n
     dec     (hl)
-    jr      nz,cell
+    jp      nz,cell
     ld      a,(r_out)
     out     (PORT_MEM),a
     call    l_pop_ei
