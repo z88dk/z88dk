@@ -260,6 +260,22 @@ static uint8_t row_colour(unsigned int tile, unsigned int r)
     return colour[tile];
 }
 
+/* conio colour -> the MZ-800 console's pen (0 black, 1 red, 2 green, 3 white: its own table) */
+static const uint8_t mzpen[16] = { 0, 1, 2, 2, 1, 1, 2, 3, 0, 1, 2, 3, 1, 1, 3, 3 };
+
+static uint8_t reverse_bits(uint8_t b)
+{
+    uint8_t r = 0, i;
+
+    for (i = 0; i < 8; ++i) {
+        r = (r << 1) | (b & 1);
+        b >>= 1;
+    }
+    return r;
+}
+
+static uint8_t lsb_left;                 /* the backend's art has the left pixel in bit 0 */
+
 /* One tile in the format a native backend wants */
 static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
 {
@@ -282,6 +298,17 @@ static void native_tile(uint8_t format, unsigned int t, uint8_t *buf)
             a = row_colour(t, r);
             buf[8 + r] = (tmscol[a & 15] << 4) | tmscol[(a >> 4) & 15];
         }
+        break;
+    case TILE_FMT_PLANAR2:                      /* 2 planes of 8 rows: plane k is bit k of the pen */
+        for (k = 0; k < 2; ++k)
+            for (r = 0; r < 8; ++r) {
+                a = row_colour(t, r);
+                ink = mzpen[a & 15];
+                paper = mzpen[(a >> 4) & 15];
+                bits = art[t][r];
+                bits = ((ink >> k) & 1 ? bits : 0) | ((paper >> k) & 1 ? ~bits : 0);
+                buf[k * 8 + r] = lsb_left ? reverse_bits(bits) : bits;
+            }
         break;
     case TILE_FMT_PLANAR3:                      /* 3 planes of 8 rows: plane k is bit k of the colour */
         for (k = 0; k < 3; ++k)
@@ -344,6 +371,7 @@ static void setup(void)
         }
     }
 #endif
+    lsb_left = (c->flags & TILE_FLAG_LSB_LEFT) != 0;
     tile_art_table(art_table, UDG_FIRST, NTILES);
     if (c->format == TILE_FMT_1BPP) {           /* the generic console backend */
         for (i = 0; i < NTILES; ++i)

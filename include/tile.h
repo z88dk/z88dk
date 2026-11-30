@@ -43,7 +43,10 @@
 
 #define TILE_FMT_PLANAR3  6 /* 24 bytes: the 8 pixel rows of plane 0, then of plane 1, then of plane 2; plane k is bit k of the colour (blue, red, green) */
 
+#define TILE_FMT_PLANAR2  7 /* 16 bytes: the 8 pixel rows of plane 0, then of plane 1; the pen is plane 0 + 2 * plane 1 (MZ-800) */
+
 #define TILE_FLAG_X2      1 /* each art pixel is shown twice across: a tile is 16 hardware pixels wide (Multi 8) */
+#define TILE_FLAG_LSB_LEFT 2 /* in the art bytes the leftmost pixel is bit 0, not bit 7 (MZ-800) */
 
 struct tile_caps {
     uint8_t level;          /* TILE_MONO, TILE_ATTR1, TILE_COLOUR */

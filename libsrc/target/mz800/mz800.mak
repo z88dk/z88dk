@@ -3,14 +3,16 @@ MZ800_GLOBS := \
 	"target/mz800/graphics/*.asm" \
 	"target/mz800/mz800/*.asm" \
 	"target/mz800/input/*.asm" \
-	"target/mz800/stdio/*.asm"
+	"target/mz800/stdio/*.asm" \
+	"target/mz800/tile/*.asm"
 
 MZ800_GLOBS_ex := \
 	target/mz800/games/*.asm \
 	target/mz800/graphics/*.asm \
 	target/mz800/mz800/*.asm \
 	target/mz800/input/*.asm \
-	target/mz800/stdio/*.asm
+	target/mz800/stdio/*.asm \
+	target/mz800/tile/*.asm
 
 MZ800_TARGETS := target/mz800/obj/target-mz800-mz800 \
 	classic/games/obj/.stamp-mz800 classic/gfx/obj/.stamp-mz800
