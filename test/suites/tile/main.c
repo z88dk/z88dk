@@ -5,6 +5,7 @@
 
 #define COLS 32
 #define ROWS 24
+#define FIRST_ID 70
 
 extern uint8_t  mock_screen[COLS * ROWS];
 extern uint16_t mock_draws;
@@ -1073,6 +1074,100 @@ static void test16_map_fallback_draws(void)
     assertEqual(bk_draw_args[2], 3);
 }
 
+/* ---- the origin */
+
+static void test_origin_moves_put(void)
+{
+    reset();
+    tile_backend_install(mock_backend);
+    tile_set_origin(5, 7);
+    tile_put(3, 2, 65);
+    assertEqual(bk_draw_args[2], 8);
+    assertEqual(bk_draw_args[3], 9);
+    assertEqual(shadow[2 * COLS + 3], 65);     /* the shadow is relative */
+    tile_put(3, 2, 65);
+    assertEqual(bk_calls[0], 1);               /* the diff is as before */
+}
+
+static void test_origin_moves_map(void)
+{
+    static const uint8_t m[6] = {FIRST_ID, FIRST_ID + 1, FIRST_ID + 2, FIRST_ID + 3, FIRST_ID + 4, FIRST_ID + 5};
+
+    reset();
+    tile_backend_install(mock_backend);
+    tile_set_origin(10, 4);
+    runs_reset();
+    tile_map(2, 1, 3, 2, m, 3);
+    assertEqual(bk_run_count, 2);
+    assertEqual(run_x(0), 12);
+    assertEqual(run_y(0), 5);
+    assertEqual(run_x(1), 12);
+    assertEqual(run_y(1), 6);
+    assertEqual(shadow[1 * COLS + 2], FIRST_ID);
+}
+
+static void test_origin_set_forgets_the_screen(void)
+{
+    reset();
+    tile_backend_install(mock_backend);
+    tile_put(1, 1, 66);
+    assertEqual(bk_calls[0], 1);
+    tile_set_origin(0, 3);
+    assertEqual(shadow[1 * COLS + 1], 255);
+    tile_put(1, 1, 66);                        /* the same cell, a new place */
+    assertEqual(bk_calls[0], 2);
+    assertEqual(bk_draw_args[3], 4);
+    assertEqual(bk_calls[4] > 0, 1);           /* and the backend forgot its state */
+}
+
+static void test_init_resets_the_origin(void)
+{
+    reset();
+    tile_backend_install(mock_backend);
+    tile_set_origin(9, 9);
+    tile_init(COLS, ROWS, shadow);
+    tile_backend_install(mock_backend);
+    tile_put(1, 2, 66);
+    assertEqual(bk_draw_args[2], 1);
+    assertEqual(bk_draw_args[3], 2);
+}
+
+static void test_origin_on_the_generic_console(void)
+{
+    static const uint8_t m[2] = {65, 66};
+
+    reset();
+    tile_set_origin(4, 6);
+    tile_put(1, 1, 67);
+    assertEqual(mock_screen[7 * COLS + 5], 67);
+    tile_map(0, 0, 2, 1, m, 2);
+    assertEqual(mock_screen[6 * COLS + 4], 65);
+    assertEqual(mock_screen[6 * COLS + 5], 66);
+}
+
+static void test16_origin(void)
+{
+    static const uint16_t m[2] = {0x140, 0x141};
+
+    reset16();
+    tile_backend_install(mock_backend);
+    tile_set_origin(3, 5);
+    tile16_put(2, 1, 0x150);
+    assertEqual(bk_draw_args[2], 5);
+    assertEqual(bk_draw_args[3], 6);
+    assertEqual(shadow16[1 * COLS + 2], 0x150);
+    runs_reset();
+    tile16_map(0, 0, 2, 1, m, 2);
+    assertEqual(run_x(0), 3);
+    assertEqual(run_y(0), 5);
+    assertEqual(run_n(0), 2);
+    tile16_init(COLS, ROWS, shadow16);         /* back to the top left */
+    tile_backend_install(mock_backend);
+    tile16_put(2, 1, 0x150);
+    assertEqual(bk_draw_args[2], 2);
+    assertEqual(bk_draw_args[3], 1);
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("tile");
@@ -1135,5 +1230,11 @@ int main(int argc, char *argv[])
     suite_add_test(test16_map_fallback_draws);
     suite_add_test(test_run_255_leaves_a_drawn_cell);
     suite_add_test(test16_map_ffff_leaves_a_drawn_cell);
+    suite_add_test(test_origin_moves_put);
+    suite_add_test(test_origin_moves_map);
+    suite_add_test(test_origin_set_forgets_the_screen);
+    suite_add_test(test_init_resets_the_origin);
+    suite_add_test(test_origin_on_the_generic_console);
+    suite_add_test(test16_origin);
     return suite_run();
 }

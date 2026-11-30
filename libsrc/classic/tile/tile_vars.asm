@@ -16,6 +16,8 @@
     PUBLIC  __tile16_shadow
     PUBLIC  __tile16_cols
     PUBLIC  __tile16_rows
+    PUBLIC  __tile_ox
+    PUBLIC  __tile_oy
     PUBLIC  __tile_first
     PUBLIC  __tile_end
     PUBLIC  __tile_attr_first
@@ -54,3 +56,8 @@ __tile_nat_stride:  defb    0
 __tile16_shadow:    defw    0      ; cols*rows words, owned by the caller
 __tile16_cols:      defb    0
 __tile16_rows:      defb    0
+
+; Where the engine's top left cell is on the screen (tile_set_origin): added to
+; every cell the backend is asked to draw. The shadow does not see it.
+__tile_ox:          defb    0
+__tile_oy:          defb    0

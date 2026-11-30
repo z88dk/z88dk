@@ -14,6 +14,8 @@
     EXTERN  __tile16_shadow
     EXTERN  __tile16_cols
     EXTERN  __tile_vec
+    EXTERN  __tile_ox
+    EXTERN  __tile_oy
 
 tile16_map_callee:
 _tile16_map_callee:
@@ -174,9 +176,13 @@ counted:
     ld      hl,(r_src)
     ld      de,(r_sh)
     ldir
+    ld      hl,__tile_oy        ; the cells on the screen
     ld      a,(m_y)
+    add     a,(hl)
     ld      b,a
+    ld      hl,__tile_ox
     ld      a,(r_x)
+    add     a,(hl)
     ld      c,a
     ld      a,(r_n)
     ld      hl,(r_src)          ; the ids are already words

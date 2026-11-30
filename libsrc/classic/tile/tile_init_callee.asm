@@ -12,6 +12,8 @@
     EXTERN  __tile_rows
     EXTERN  asm_tile_invalidate
     EXTERN  tile_backend_select
+    EXTERN  __tile_ox
+    EXTERN  __tile_oy
 
 tile_init_callee:
 _tile_init_callee:
@@ -28,6 +30,9 @@ asm_tile_init:
     ld      (__tile_cols),a
     ld      a,e
     ld      (__tile_rows),a
-    xor     a                   ; 8 bit ids
+    xor     a
+    ld      (__tile_ox),a       ; the screen's top left
+    ld      (__tile_oy),a
+                                ; a = 0: 8 bit ids
     call    tile_backend_select
     jp      asm_tile_invalidate

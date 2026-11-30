@@ -19,8 +19,9 @@
  *             more tiles than 255 (SimCity has 345 or 471). Has tile16_put and
  *             tile16_map.
  *
- * Use one of the two in a program. Coordinates are (x, y) in character cells.
- * There is no clipping and the routines are not reentrant.
+ * Use one of the two in a program. Coordinates are (x, y) in character cells,
+ * from the origin (see tile_set_origin). There is no clipping and the routines
+ * are not reentrant.
  */
 
 #include <sys/compiler.h>
@@ -52,6 +53,21 @@ struct tile_caps {
 };
 
 extern struct tile_caps __LIB__ *tile_getcaps(void);
+
+/*
+ * Where the tiles are on the screen. Coordinates in every call here are relative
+ * to the engine's top left cell, which is the screen's top left unless
+ * tile_set_origin says otherwise: a game that scrolls a 32 x 16 map below a status
+ * area has tile_init(32, 16, ...) and tile_set_origin(0, 8). It works with every
+ * backend, as the engine adds the origin to each cell it asks the backend to draw.
+ * The shadow is relative, so setting the origin forgets what is on the screen (the
+ * next draws repaint at the new place; nothing is erased at the old one). The
+ * origin is in cells and is not clipped. tile_init and tile16_init reset it to
+ * (0, 0). Either front end.
+ */
+extern void __LIB__ tile_set_origin(uint8_t x, uint8_t y) __smallc;
+extern void __LIB__ tile_set_origin_callee(uint8_t x, uint8_t y) __smallc __z88dk_callee;
+#define tile_set_origin(a,b) tile_set_origin_callee(a,b)
 
 /* ---- the 8 bit front end */
 

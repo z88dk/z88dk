@@ -11,6 +11,8 @@
     EXTERN  __tile_shadow
     EXTERN  __tile_cols
     EXTERN  __tile_vec
+    EXTERN  __tile_ox
+    EXTERN  __tile_oy
 
 tile_put_callee:
 _tile_put_callee:
@@ -51,4 +53,10 @@ ydone:
     ld      (hl),a
     ld      e,a                 ; the backend takes a 16 bit id in de
     ld      d,0
+    ld      a,(__tile_ox)       ; and the cell on the screen
+    add     a,c
+    ld      c,a
+    ld      a,(__tile_oy)
+    add     a,b
+    ld      b,a
     jp      __tile_vec

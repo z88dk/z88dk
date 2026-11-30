@@ -11,6 +11,8 @@
     EXTERN  __tile16_shadow
     EXTERN  __tile16_cols
     EXTERN  __tile_vec
+    EXTERN  __tile_ox
+    EXTERN  __tile_oy
 
 tile16_put_callee:
 _tile16_put_callee:
@@ -59,4 +61,10 @@ changed:
     ld      (hl),e
     inc     hl
     ld      (hl),d
+    ld      a,(__tile_ox)       ; the cell on the screen
+    add     a,c
+    ld      c,a
+    ld      a,(__tile_oy)
+    add     a,b
+    ld      b,a
     jp      __tile_vec

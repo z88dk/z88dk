@@ -14,6 +14,8 @@
     EXTERN  __tile_shadow
     EXTERN  __tile_cols
     EXTERN  __tile_vec
+    EXTERN  __tile_ox
+    EXTERN  __tile_oy
 
     defc    RUN_MAX = 80
 
@@ -146,9 +148,13 @@ widen:
     ld      de,(r_sh)
     ld      b,0
     ldir
+    ld      hl,__tile_oy        ; the cells on the screen
     ld      a,(m_y)
+    add     a,(hl)
     ld      b,a
+    ld      hl,__tile_ox
     ld      a,(r_x)
+    add     a,(hl)
     ld      c,a
     ld      a,(r_n)
     ld      hl,run_buf
