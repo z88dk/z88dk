@@ -294,6 +294,15 @@ extern int __LIB__ tile_flush(void);
  *                  cell's shadow). A backend that cannot jumps to
  *                  __tile_draw_art_none, which does nothing.
  *
+ * The row multiply: tile_put, tile16_put and tile_draw_art find a cell's place in the
+ * shadow with asm_tile_rowmul (b = y, a = the columns: hl = y * columns, in the same
+ * time for any row for 32, 40, 64 and 80 columns; any other width adds the
+ * columns y times). A backend whose width is fixed exports its own as a defc alias
+ * to a shorter one, as the Multi 8's, the PC-8801's doubled and the Pasopia 7's
+ * do for 40 columns, and the generic one is then not linked; that routine has to
+ * be for the width the program gives tile_init, and two backends that export it
+ * must not be linked into one program.
+ *
  * The art bytes are whatever tile_getcaps() says. The shadow map, clipping and
  * the diff are the engine's and are the same for every backend.
  */

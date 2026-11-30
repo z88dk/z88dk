@@ -8,6 +8,7 @@
     PUBLIC  _tile16_put_callee
     PUBLIC  asm_tile16_put
 
+    EXTERN  asm_tile_rowmul
     EXTERN  __tile16_shadow
     EXTERN  __tile16_cols
     EXTERN  __tile_vec
@@ -31,17 +32,7 @@ asm_tile16_put:
     ret     z                   ; 0xFFFF
     push    de
     ld      a,(__tile16_cols)
-    ld      e,a
-    ld      d,0
-    ld      hl,0
-    ld      a,b
-    and     a
-    jr      z,ydone
-ymul:
-    add     hl,de               ; hl = y * cols
-    dec     a
-    jr      nz,ymul
-ydone:
+    call    asm_tile_rowmul     ; hl = y * cols
     ld      e,c
     ld      d,0
     add     hl,de               ; + x

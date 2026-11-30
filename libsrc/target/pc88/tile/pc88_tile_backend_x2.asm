@@ -23,6 +23,24 @@ pc88_caps:
     ret
 
 
+; The tile engine's row multiply for this backend's width: hl = b * 40 (a = the columns, which the program gives as 40: a rectangle of another width
+; must not use this backend). Exported as asm_tile_rowmul, which is what the engine calls, so the generic routine (tile_rowmul.asm) is not linked.
+pc88_rowmul40:
+    ld      l,b
+    ld      h,0
+    ld      d,h
+    ld      e,l
+    add     hl,hl
+    add     hl,hl
+    add     hl,de               ; y * 5
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl               ; * 8
+    ret
+
+    PUBLIC  asm_tile_rowmul
+    defc    asm_tile_rowmul = pc88_rowmul40
+
     SECTION rodata_tile
 
 __pc88_tile_backend_x2:

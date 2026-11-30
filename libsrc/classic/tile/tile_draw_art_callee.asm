@@ -13,6 +13,7 @@
     PUBLIC  _tile_draw_art_callee
     PUBLIC  asm_tile_draw_art
 
+    EXTERN  asm_tile_rowmul
     EXTERN  __tile_vec
     EXTERN  __tile_ox
     EXTERN  __tile_oy
@@ -83,16 +84,8 @@ cell:
     ld      a,c
     cp      d
     jr      nc,outside
-    ld      hl,0
-    ld      a,b
-    and     a
-    jr      z,addx
-    ld      e,d
-    ld      d,0
-rows:
-    add     hl,de               ; + cols, y times
-    djnz    rows
-addx:
+    ld      a,d                 ; the columns
+    call    asm_tile_rowmul     ; hl = y * cols
     ld      e,c
     ld      d,0
     add     hl,de
