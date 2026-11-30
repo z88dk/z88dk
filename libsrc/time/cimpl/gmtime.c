@@ -57,7 +57,7 @@ static int is_leap( int year )
 int __days_per_month[] = {31,28,31,30,31,30,31,31,30,31,30,31};
 
 
-struct tm *gmtime (time_t *tp) __z88dk_saveframe_ix
+struct tm *gmtime (time_t *tp)
 {
 	static struct tm tm2;
 	time_t t,secs_this_year;

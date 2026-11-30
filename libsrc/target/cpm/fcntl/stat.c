@@ -26,7 +26,7 @@ time_t doepoch(int days, int hours, int minutes)
 }
 
 
-int stat(char *filename, struct stat *buf) __z88dk_saveframe_ix
+int stat(char *filename, struct stat *buf)
 {
 
     int inode;

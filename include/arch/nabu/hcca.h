@@ -65,12 +65,12 @@ extern int16_t __LIB__ hcca_readInt16(void);
 /// <summary>
 /// Read an unsigned 32-bit integer from the HCCA
 /// </summary>
-extern uint32_t __LIB__ hcca_readUInt32(void);
+extern uint32_t __LIB__ hcca_readUInt32(void) __z88dk_saveframe_ix;
 
 /// <summary>
 /// Read an signed 32-bit integer from the HCCA
 /// </summary>
-extern int32_t __LIB__ hcca_readInt32(void);
+extern int32_t __LIB__ hcca_readInt32(void) __z88dk_saveframe_ix;
 
 /// <summary>
 /// Read bufferLen into buffer, starting at the offset

@@ -14,7 +14,7 @@ int16_t hcca_readInt16() {
     ((int16_t)hcca_readByte() << 8);
 }
 
-uint32_t hcca_readUInt32() __z88dk_saveframe_ix {
+uint32_t hcca_readUInt32() {
 
   return (uint32_t)hcca_readByte() +
     ((uint32_t)hcca_readByte() << 8) +
@@ -22,7 +22,7 @@ uint32_t hcca_readUInt32() __z88dk_saveframe_ix {
     ((uint32_t)hcca_readByte() << 24);
 }
 
-int32_t hcca_readInt32() __z88dk_saveframe_ix {
+int32_t hcca_readInt32() {
 
   return (int32_t)hcca_readByte() +
     ((int32_t)hcca_readByte() << 8) +

@@ -2,6 +2,7 @@
 #define ARCH_NABU_RETRONET_H
 
 #include <stdint.h>
+#include <sys/compiler.h>
 
 // **************************************************************************
 // RetroNET
@@ -170,7 +171,7 @@ extern int32_t __LIB__ rn_fileHandleSize(uint8_t fileHandle) __smallc;
 /// The FileDetailStruct is populated with details about the file. If the file does not exist,
 /// the FileDetailStruct->Exists will reflect that.
 /// </summary>
-extern void __LIB__ rn_fileDetails(uint8_t filenameLen, char *filename, FileDetailsStruct* s) __smallc;
+extern void __LIB__ rn_fileDetails(uint8_t filenameLen, char *filename, FileDetailsStruct* s) __smallc __z88dk_saveframe_ix;
 
 /// <summary>
 /// Get the file details by file handle.
@@ -178,7 +179,7 @@ extern void __LIB__ rn_fileDetails(uint8_t filenameLen, char *filename, FileDeta
 /// The FileDetailStruct is populated with details about the file. If the file does not exist,
 /// the FileDetailStruct->Exists will reflect that.
 /// </summary>
-extern void __LIB__ rn_fileHandleDetails(int8_t fileHandle, FileDetailsStruct* s) __smallc;
+extern void __LIB__ rn_fileHandleDetails(int8_t fileHandle, FileDetailsStruct* s) __smallc __z88dk_saveframe_ix;
 
 /// <summary>
 /// Read data from the specified filename.
@@ -313,7 +314,7 @@ extern uint16_t __LIB__ rn_fileList(uint8_t pathLen, char *path, uint8_t wildcar
 /// Populates buffer with the size, created datetime, modified datetime, 
 /// filename length, and filename of the file at the fileItemIndex.
 /// </summary>
-extern void __LIB__ rn_fileListItem(uint16_t fileItemIndex, FileDetailsStruct* s) __smallc;
+extern void __LIB__ rn_fileListItem(uint16_t fileItemIndex, FileDetailsStruct* s) __smallc __z88dk_saveframe_ix;
 
 /// <summary>
 /// Sequentially read data from the specified filename. That means continue reading from the

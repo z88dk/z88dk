@@ -261,7 +261,7 @@ extern int __LIB__ dir_move_first(void);
 extern int __LIB__ dir_move_next(void);
 extern int __LIB__ dir_get_entry_type(void);  // 0=normal, 1=directory
 extern char __LIB__ *dir_get_entry_name(void);
-extern unsigned long __LIB__ dir_get_entry_size(void);
+extern unsigned long __LIB__ dir_get_entry_size(void) __z88dk_saveframe_ix;
 extern int __LIB__ get_dir_name(void);
 
 

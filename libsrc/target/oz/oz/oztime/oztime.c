@@ -20,9 +20,9 @@
 #define years_to_days(yr) ( yr * 365L + yr / 4 - yr / 100 + yr / 400 )
 
 
-static unsigned long time0(void);
+static unsigned long time0(void) __z88dk_saveframe_ix;
 
-static unsigned long time0(void) __z88dk_saveframe_ix
+static unsigned long time0(void)
 {
    static unsigned long scalar;
    static unsigned long yr;
@@ -41,7 +41,7 @@ static unsigned long time0(void) __z88dk_saveframe_ix
 
 
 
-unsigned long oztime(void) __z88dk_saveframe_ix
+unsigned long oztime(void)
 {
     static unsigned long t0;
     t0=time0(); 

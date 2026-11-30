@@ -72,13 +72,15 @@
 
 #endif
 
-/* l_long_* returns through IX except on the 8080, the 8085, the gbz80,
-   and the vm1. One save per function. SDCC's __SAVEFRAME__ is empty.
-   +cpm -clib=8085 defines __8085 and not __8080. */
-#if !(defined(__8080) || defined(__8085) || defined(__VM1) || defined(__GBZ80))
-#define __z88dk_saveframe_ix __SAVEFRAME__
-#else
+/* Post-annotation. The long helpers return through IX except on the
+   8080, the 8085, the gbz80, and the vm1. One save per function.
+   +cpm -clib=8085 defines __8085 and not __8080.
+   SDCC has no __z88dk_saveframe keyword. */
+#if defined(__SDCC) || defined(__clang__) || defined(__XCC) \
+    || defined(__8080) || defined(__8085) || defined(__VM1) || defined(__GBZ80)
 #define __z88dk_saveframe_ix
+#else
+#define __z88dk_saveframe_ix __z88dk_saveframe
 #endif
 
 #ifdef __8080

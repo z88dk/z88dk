@@ -30,7 +30,7 @@ struct stat {
 	int	st_rdev;	/* ? */
 };
 
-extern int __LIB__ __z88dk_saveframe_ix stat(char *filename, struct stat *buf) __smallc;
+extern int __LIB__ stat(char *filename, struct stat *buf) __smallc __z88dk_saveframe_ix;
 
 extern int __LIB__  mkdir(char *dirname);
 #define mkdir(a,b) mkdir(a)

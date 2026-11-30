@@ -150,14 +150,14 @@ extern void __LIB__ setpixvdc(int X, int Y) __smallc;
 extern void __LIB__ linevdc(int X1, int Y1, int X2, int Y2) __smallc;
 //#define linevdc(x1,y1,x2,y2) draw(x1,y1,x2,y2)
 
-extern void __LIB__ ellipsevdc(int XC, int YC, int A, int B) __smallc;
+extern void __LIB__ ellipsevdc(int XC, int YC, int A, int B) __smallc __z88dk_saveframe_ix;
 extern void __LIB__ printbmvdc(ushort X, ushort Y, ushort Attr, char *TextStr) __smallc;
 
 extern void __LIB__ set80x50textvdc(void);
 extern void __LIB__ setbitmapintvdc(ushort DispMem, ushort AttrMem, ushort F, ushort B) __smallc;
 extern void __LIB__ setpixivdc(int X, int Y) __smallc;
 extern void __LIB__ lineivdc(int X1, int Y1, int X2, int Y2) __smallc;
-extern void __LIB__ ellipseivdc(int XC, int YC, int A, int B) __smallc;
+extern void __LIB__ ellipseivdc(int XC, int YC, int A, int B) __smallc __z88dk_saveframe_ix;
 extern void __LIB__ printbmivdc(ushort X, ushort Y, char *TextStr) __smallc;
 
 #endif

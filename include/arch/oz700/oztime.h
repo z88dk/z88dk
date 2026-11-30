@@ -8,6 +8,8 @@
 #ifndef _OZTIME_H
 #define _OZTIME_H
 
+#include <sys/compiler.h>
+
 #ifndef _OZ_BYTE
 typedef unsigned char byte;
 #define _OZ_BYTE
@@ -20,6 +22,6 @@ extern unsigned __LIB__ ozweekday(void);
 extern unsigned __LIB__ ozmonth(void);
 extern unsigned __LIB__ ozday(void);
 extern unsigned __LIB__ ozyear(void);
-extern unsigned long __LIB__ oztime(void);
+extern unsigned long __LIB__ oztime(void) __z88dk_saveframe_ix;
 
 #endif

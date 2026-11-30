@@ -93,9 +93,9 @@ struct tm {
  * of timezones
  */
 
-extern struct tm __LIB__ __z88dk_saveframe_ix *gmtime(const time_t *t);
+extern struct tm __LIB__ *gmtime(const time_t *t) __z88dk_saveframe_ix;
 extern struct tm __LIB__  __SAVEFRAME__*localtime(const time_t *t);
-extern time_t __LIB__  __z88dk_saveframe_ix mktime(struct tm *tp);
+extern time_t __LIB__ mktime(struct tm *tp) __z88dk_saveframe_ix;
 extern char __LIB__  __SAVEFRAME__ *asctime(struct tm *tp);
 extern char __LIB__  __SAVEFRAME__*ctime(const time_t *t);
 

@@ -13,7 +13,7 @@ $Id: ellipsevdc.c,v 1.1 2008-06-23 17:34:33 stefano Exp $
 Draw ellipse using digital differential analyzer (DDA) method.
 */
 
-void ellipsevdc(int XC, int YC, int A, int B) __z88dk_saveframe_ix
+void ellipsevdc(int XC, int YC, int A, int B)
 {
   long AA = (long) A*A; /* a^2 */
   long BB = (long) B*B; /* b^2 */

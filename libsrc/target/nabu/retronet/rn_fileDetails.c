@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-void rn_fileDetails(uint8_t filenameLen, char *filename, FileDetailsStruct* s) __z88dk_saveframe_ix {
+void rn_fileDetails(uint8_t filenameLen, char *filename, FileDetailsStruct* s) {
 
     // 0xb3
     hcca_reset_write();

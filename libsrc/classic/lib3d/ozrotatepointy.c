@@ -9,7 +9,7 @@ Copyright 2002, Mark Hamilton
 
 #include <lib3d.h>
 
-void ozrotatepointy(vector_t *v, int rot) __z88dk_saveframe_ix
+void ozrotatepointy(vector_t *v, int rot)
 {
     static long x, z;
     x = v->x;
