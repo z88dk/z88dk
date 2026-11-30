@@ -2,7 +2,7 @@
 ;
 ; What the installed backend can do and the art it wants (slot 15).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_getcaps
     PUBLIC  _tile_getcaps
 

@@ -3,9 +3,10 @@
 
     MODULE  zx_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __zx_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __zx_tile_draw
     EXTERN  __tile_nat_art_table
     EXTERN  __tile_nat_define
@@ -22,7 +23,7 @@ zx_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __zx_tile_backend:
     jp      __zx_tile_draw
@@ -32,6 +33,7 @@ __zx_tile_backend:
     jp      __tile_nat_forget
     jp      zx_caps
     jp      __tile_run_draw
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    1                   ; level  = TILE_ATTR1

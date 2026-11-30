@@ -3,9 +3,10 @@
 
     MODULE  multi8_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __multi8_tile_backend
 
+    EXTERN  __multi8_tile_draw_art
     EXTERN  __multi8_tile_draw
     EXTERN  __multi8_tile_run
     EXTERN  __tile_nat_art_table
@@ -22,7 +23,7 @@ multi8_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __multi8_tile_backend:
     jp      __multi8_tile_draw
@@ -32,6 +33,7 @@ __multi8_tile_backend:
     jp      __tile_nat_forget
     jp      multi8_caps
     jp      __multi8_tile_run
+    jp      __multi8_tile_draw_art            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

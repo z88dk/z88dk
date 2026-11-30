@@ -3,7 +3,7 @@
 ; Forget what is on screen: every shadow cell becomes 255 ("unknown"),
 ; so the next tile_put / tile_map repaints, and forget the colour last set.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_invalidate
     PUBLIC  _tile_invalidate
     PUBLIC  asm_tile_invalidate

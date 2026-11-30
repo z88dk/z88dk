@@ -2,7 +2,7 @@
 ;
 ; The caller owns the shadow: cols*rows bytes, no malloc.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_init_callee
     PUBLIC  _tile_init_callee
     PUBLIC  asm_tile_init

@@ -13,7 +13,7 @@
 ; the whole of 32..127, since the console takes it all.
 ; The console is told by tile_flush().
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_art_table
 
     EXTERN  __tile_art

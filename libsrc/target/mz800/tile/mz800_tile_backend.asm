@@ -3,9 +3,10 @@
 
     MODULE  mz800_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __mz800_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __mz800_tile_draw
     EXTERN  __mz800_tile_run
     EXTERN  __tile_nat_art_table
@@ -22,7 +23,7 @@ mz800_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __mz800_tile_backend:
     jp      __mz800_tile_draw
@@ -32,6 +33,7 @@ __mz800_tile_backend:
     jp      __tile_nat_forget
     jp      mz800_caps
     jp      __mz800_tile_run
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

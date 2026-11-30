@@ -3,9 +3,10 @@
 
     MODULE  pasopia7_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __pasopia7_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __pasopia7_tile_draw
     EXTERN  __pasopia7_tile_run
     EXTERN  __tile_nat_art_table
@@ -22,7 +23,7 @@ pasopia7_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __pasopia7_tile_backend:
     jp      __pasopia7_tile_draw
@@ -32,6 +33,7 @@ __pasopia7_tile_backend:
     jp      __tile_nat_forget
     jp      pasopia7_caps
     jp      __pasopia7_tile_run
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

@@ -7,7 +7,7 @@
 ; Ids first..first+n-1; the top id is 0xFFFE, as 0xFFFF is never drawn. Anything
 ; else, or n = 0, leaves no art registered, and nothing is drawn.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_nat_art_table
 
     EXTERN  __tile_nat_art

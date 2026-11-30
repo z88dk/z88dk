@@ -11,7 +11,7 @@
 
     MODULE  zxn_tile_define
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __zxn_tile_define
 
     EXTERN  __tile_nat_first

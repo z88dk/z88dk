@@ -9,7 +9,7 @@
 
     MODULE  zx_tile_draw
 
-    SECTION code_driver
+    SECTION code_tile
     PUBLIC  __zx_tile_draw
 
     EXTERN  __tile_nat_art

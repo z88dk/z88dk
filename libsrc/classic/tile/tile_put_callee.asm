@@ -3,7 +3,7 @@
 ; Draw one cell unless the shadow says it is already there.
 ; Id 255 is never drawn.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_put_callee
     PUBLIC  _tile_put_callee
     PUBLIC  asm_tile_put

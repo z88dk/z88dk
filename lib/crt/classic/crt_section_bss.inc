@@ -34,6 +34,7 @@ ENDIF
     SECTION bss_driver
     SECTION bss_arch
     SECTION bss_clib
+    SECTION bss_tile
     SECTION bss_input
     SECTION bss_string
     SECTION bss_alloc_balloc

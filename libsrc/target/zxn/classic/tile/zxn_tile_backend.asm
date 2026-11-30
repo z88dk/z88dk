@@ -3,9 +3,10 @@
 
     MODULE  zxn_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __zxn_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __zxn_tile_draw
     EXTERN  __zxn_tile_run
     EXTERN  __zxn_tile_define
@@ -47,7 +48,7 @@ tilemap_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __zxn_tile_backend:
     jp      __zxn_tile_draw
@@ -57,6 +58,7 @@ __zxn_tile_backend:
     jp      tilemap_forget
     jp      tilemap_caps
     jp      __zxn_tile_run
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

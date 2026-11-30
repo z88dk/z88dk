@@ -3,7 +3,7 @@
 ;
 ; Define n tiles from art. What that means is up to the backend (slot 6).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_defineset_callee
     PUBLIC  _tile_defineset_callee
     PUBLIC  tile_define_callee

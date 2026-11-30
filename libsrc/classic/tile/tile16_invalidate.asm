@@ -3,7 +3,7 @@
 ; Forget what is on screen: every shadow word becomes 0xFFFF ("unknown"), so
 ; the next tile16_put repaints, and the backend forgets its own state.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile16_invalidate
     PUBLIC  _tile16_invalidate
     PUBLIC  asm_tile16_invalidate

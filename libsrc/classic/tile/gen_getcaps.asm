@@ -5,14 +5,14 @@
 ; called. Colour is one ink and paper per id (tile_attr_table), set through
 ; the console's set_ink and set_paper.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_getcaps
 
 __tile_gen_getcaps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 caps:
     defb    1                   ; level  = TILE_ATTR1 (tile_attr_table)

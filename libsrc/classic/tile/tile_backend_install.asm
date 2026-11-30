@@ -4,7 +4,7 @@
 ; calls through. Nothing is moved or relocated. The backend's state is
 ; forgotten by the caller's next tile_init or tile_invalidate.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_backend_install
     PUBLIC  _tile_backend_install
     PUBLIC  asm_tile_backend_install
@@ -15,6 +15,6 @@ tile_backend_install:
 _tile_backend_install:
 asm_tile_backend_install:
     ld      de,__tile_vec
-    ld      bc,21
+    ld      bc,24
     ldir
     ret

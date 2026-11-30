@@ -3,7 +3,7 @@
 ; Register the caller's art, n tiles for ids first..first+n-1. What that means,
 ; and what is checked, is up to the backend (slot 3).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_art_table_callee
     PUBLIC  _tile_art_table_callee
 

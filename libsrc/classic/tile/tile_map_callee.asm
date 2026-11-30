@@ -7,7 +7,7 @@
 ; Each run of changed cells in a row is handed to the backend's run slot as
 ; one call (a long run is split at RUN_MAX). Not reentrant.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_map_callee
     PUBLIC  _tile_map_callee
 
@@ -167,7 +167,7 @@ widen:
     jp      nz,find
     jp      next_row
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 m_x:        defb    0
 m_y:        defb    0

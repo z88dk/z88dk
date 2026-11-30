@@ -10,7 +10,7 @@
 ; before tile_init (registering tables first is a natural order). A target
 ; version should do the same from its own code_crt_init.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_backend_select
 
     EXTERN  asm_tile_backend_install
@@ -25,5 +25,5 @@ tile_backend_select:
 
     ld      hl,__tile_backend_generic
     ld      de,__tile_vec
-    ld      bc,21
+    ld      bc,24
     ldir

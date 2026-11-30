@@ -2,9 +2,10 @@
 
     MODULE  sam_tile_mode4_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __sam_tile_mode4_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __sam_tile_mode4_draw
     EXTERN  __tile_nat_art_table
     EXTERN  __tile_nat_define
@@ -21,7 +22,7 @@ mode4_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __sam_tile_mode4_backend:
     jp      __sam_tile_mode4_draw
@@ -31,6 +32,7 @@ __sam_tile_mode4_backend:
     jp      __tile_nat_forget
     jp      mode4_caps
     jp      __tile_run_draw
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

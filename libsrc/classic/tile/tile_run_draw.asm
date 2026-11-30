@@ -4,7 +4,7 @@
 ; enter: hl = n 16 bit ids, a = n (1..255), c = x of the first, b = y
 ; May destroy every register, as the slot allows.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_run_draw
 
     EXTERN  __tile_vec

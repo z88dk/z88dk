@@ -3,7 +3,7 @@
 ; Draw one cell unless the shadow says that id is already there. Id 0xFFFF is
 ; never drawn.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile16_put_callee
     PUBLIC  _tile16_put_callee
     PUBLIC  asm_tile16_put

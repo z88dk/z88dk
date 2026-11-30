@@ -6,7 +6,7 @@
 ;
 ; This and tile_init are the two front ends of one engine; use one of them.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile16_init_callee
     PUBLIC  _tile16_init_callee
 

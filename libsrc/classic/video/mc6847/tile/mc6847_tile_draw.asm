@@ -17,7 +17,7 @@
 
 IF MC6847_HAS_HIRES & !MC6847_IOSPACE
 
-    SECTION code_driver
+    SECTION code_tile
     PUBLIC  __mc6847_tile_draw
     PUBLIC  __mc6847_tile_run
 
@@ -122,7 +122,7 @@ next:
   ENDIF
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 r_ids:      defw    0
 r_dest:     defw    0

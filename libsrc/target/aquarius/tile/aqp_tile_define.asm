@@ -11,7 +11,7 @@
 
     MODULE  aqp_tile_define
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __aqp_tile_define
 
     EXTERN  __tile_nat_first
@@ -73,6 +73,6 @@ leave:
     pop     hl
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 src:        defw    0

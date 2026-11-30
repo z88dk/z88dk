@@ -6,27 +6,36 @@
 ; eight rows, 40 columns by 25 rows, at $8000 + y * 640 + x * 2.
 ;
 ; A tile is 24 bytes: the 8 pixel rows of plane 0 (blue), then of plane 1
-; (red), then of plane 2 (green); bit 7 is the left pixel. The art table, the
-; run's ids and the variables here have to be below $8000 while a plane is
-; paged in, as nothing in $8000-$BFFF can be read then. Interrupts are off for
-; the draw.
+; (red), then of plane 2 (green); bit 7 is the left pixel. Nothing in
+; $8000-$BFFF can be read while a plane is paged in, so the routines here keep
+; their variables in the code (low RAM) and copy a tile to a buffer there with
+; the planes paged out: the art table, the run's ids and the tile engine's own
+; variables can be anywhere (above $8000 included). Interrupts are off for the
+; draw.
 ;
-; The doubling is a table of 512 bytes, built when the backend is selected, on
-; a 256 byte boundary: the left byte for each art byte, then the right.
+; The doubling is a table of 512 bytes on a 256 byte boundary, built when the
+; backend is selected: the left byte for each art byte, then the right. It is
+; read while a plane is paged in, so it has to be below $8000 or above $BFFF.
+; Its place is __tile_double_table (multi8_tile_double_table.asm): by
+; default 767 bytes of bss_clib, and a program that has its own address for it
+; says so with -pragma-export:__tile_double_table=0xF800 (256 byte
+; aligned, 512 bytes), which keeps the library's area out of the program.
 ;
 ; run:  hl = n ids (words), a = n (1..255), c = x of the first, b = y
 ; draw: de = id, c = x, b = y
 
     MODULE  multi8_tile_draw
 
-    SECTION code_driver
+    SECTION code_tile
     PUBLIC  __multi8_tile_draw
     PUBLIC  __multi8_tile_run
+    PUBLIC  __multi8_tile_draw_art
     PUBLIC  __multi8_tile_dbl_init
 
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
     EXTERN  __tile_nat_n
+    EXTERN  __tile_double_table
     EXTERN  __vram_in
     EXTERN  __vram_out
     EXTERN  l_push_di
@@ -43,6 +52,34 @@ __multi8_tile_draw:
 __multi8_tile_run:
     ld      (r_ids),hl
     ld      (r_n),a
+    xor     a
+    ld      (r_raw),a
+    ; the registered ids and their art, copied while the RAM is in: they may be
+    ; above $8000, which is not readable once a plane is paged in
+    ld      hl,(__tile_nat_first)
+    ld      (r_first),hl
+    ld      hl,(__tile_nat_n)
+    ld      (r_count),hl
+    ld      hl,(__tile_nat_art)
+    ld      (r_art),hl
+    jr      setup
+
+; Draw a tile from its art now, with no id and nothing remembered: hl = the 24
+; bytes (the three planes), c = x, b = y. For what the program makes up as it
+; goes (a cursor, an icon, a character in a colour), which is not one of the
+; registered tiles; the same drawing as the others, with the same limits (a
+; tile engine's shadow, if there is one, is the caller's to forget).
+__multi8_tile_draw_art:
+    ld      (r_art),hl
+    ld      a,1
+    ld      (r_raw),a
+    ld      (r_n),a
+setup:
+    ; the paging ports, which may be above $8000 as well
+    ld      a,(__vram_in)
+    ld      (r_in),a
+    ld      a,(__vram_out)
+    ld      (r_out),a
     ; dest = DISPLAY + y * 640 + x * 2
     ld      a,b
     ld      e,a
@@ -65,19 +102,25 @@ __multi8_tile_run:
     ld      (r_page),a
     call    l_push_di
 cell:
+    ld      a,(r_out)           ; the previous cell left a plane paged in
+    out     (PORT_MEM),a
+    ld      a,(r_raw)
+    and     a
+    ld      hl,(r_art)
+    jr      nz,copy             ; the art is where it was given
     ld      hl,(r_ids)
     ld      e,(hl)
     inc     hl
     ld      d,(hl)
     inc     hl
     ld      (r_ids),hl
-    ld      hl,(__tile_nat_first)
+    ld      hl,(r_first)
     ex      de,hl               ; hl = the id, de = the first registered
     or      a
     sbc     hl,de               ; hl = the index
     jr      c,next              ; below the registered ids
     push    hl
-    ld      de,(__tile_nat_n)
+    ld      de,(r_count)
     sbc     hl,de               ; carry set when the index is below n
     pop     hl
     jr      nc,next             ; not defined: draw nothing
@@ -88,22 +131,26 @@ cell:
     add     hl,hl
     add     hl,hl
     add     hl,hl               ; * 24
-    ld      de,(__tile_nat_art)
+    ld      de,(r_art)
     add     hl,de
-    ex      de,hl               ; de = the tile
+copy:
+    ld      de,tile_buf
+    ld      bc,24
+    ldir                        ; the tile, where it can be read with a plane in
+    ld      de,tile_buf
     ld      a,(r_page)
     ld      b,a
-    ld      a,(__vram_in)
+    ld      a,(r_in)
     or      @00000110           ; blue
     out     (PORT_MEM),a
     ld      hl,(r_dest)
     call    plane
-    ld      a,(__vram_in)
+    ld      a,(r_in)
     or      @00000101           ; red
     out     (PORT_MEM),a
     ld      hl,(r_dest)
     call    plane
-    ld      a,(__vram_in)
+    ld      a,(r_in)
     or      @00000011           ; green
     out     (PORT_MEM),a
     ld      hl,(r_dest)
@@ -116,7 +163,7 @@ next:
     ld      hl,r_n
     dec     (hl)
     jr      nz,cell
-    ld      a,(__vram_out)
+    ld      a,(r_out)
     out     (PORT_MEM),a
     call    l_pop_ei
     ret
@@ -275,7 +322,7 @@ __multi8_tile_dbl_init:
     ld      a,(dbl_page)
     and     a
     ret     nz                  ; already built
-    ld      hl,dbl_area + 255
+    ld      hl,__tile_double_table + 255
     ld      l,0                 ; the first 256 byte boundary in the area
     ld      a,h
     ld      (dbl_page),a
@@ -300,12 +347,17 @@ dbl_build:
     jr      nz,dbl_build
     ret
 
-    SECTION bss_clib
-
+    ; the variables are in the code (low RAM), as the planes hide $8000-$BFFF
 dbl_page:   defb    0           ; the table's page, 0 until it is built
-dbl_area:   defs    512 + 255
 r_ids:      defw    0
 r_dest:     defw    0
 r_n:        defb    0
+r_raw:      defb    0           ; 1: draw the art at r_art, not the tile of an id
 r_page:     defb    0
+r_in:       defb    0           ; __vram_in and __vram_out, as they were when the run started
+r_out:      defb    0
+r_first:    defw    0           ; the registered ids and their art
+r_count:    defw    0
+r_art:      defw    0
 one_id:     defw    0
+tile_buf:   defs    24          ; the tile being drawn

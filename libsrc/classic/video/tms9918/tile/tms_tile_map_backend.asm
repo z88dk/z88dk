@@ -6,6 +6,7 @@
     SECTION code_video_vdp
     PUBLIC  __tms9918_tile_map_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __tms9918_tile_map_draw
     EXTERN  __tms9918_tile_map_define
     EXTERN  __tile_nat_art_table
@@ -44,6 +45,7 @@ __tms9918_tile_map_backend:
     jp      __tile_nat_forget
     jp      map_caps
     jp      __tile_run_draw
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    3                   ; level  = TILE_ATTR_ROWS

@@ -8,7 +8,7 @@
 
     MODULE  pasopia7_tile_backend_select
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_backend_select
 
     EXTERN  asm_tile_backend_install

@@ -5,7 +5,7 @@
 ; uses:  everything generic_console_printc and the console's set_ink and
 ;        set_paper use
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_draw
 
     EXTERN  __tile_attrs

@@ -3,7 +3,7 @@
 ; Call after anything else changes the console colour (cprintf, textcolor):
 ; the backend forgets what colour it last set (slot 12).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_forget_colour
     PUBLIC  _tile_forget_colour
 

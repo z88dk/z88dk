@@ -9,7 +9,7 @@
 
     MODULE  sam_tile_mode4_draw
 
-    SECTION code_driver
+    SECTION code_tile
     PUBLIC  __sam_tile_mode4_draw
 
     EXTERN  __tile_nat_art

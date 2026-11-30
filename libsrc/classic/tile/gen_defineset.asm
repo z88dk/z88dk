@@ -5,7 +5,7 @@
 ;
 ; enter: hl = source art, de = first id, bc = n (both must fit in a byte)
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_defineset
 
     EXTERN  __tile_art

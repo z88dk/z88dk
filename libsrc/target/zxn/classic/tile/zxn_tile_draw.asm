@@ -14,7 +14,7 @@
 
     MODULE  zxn_tile_draw
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __zxn_tile_draw
     PUBLIC  __zxn_tile_run
 
@@ -86,7 +86,7 @@ next:
     jr      nz,cell
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 r_ids:      defw    0
 r_dest:     defw    0

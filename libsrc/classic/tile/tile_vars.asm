@@ -1,6 +1,6 @@
 ; Tile engine state, shared by the tile_* routines
 
-    SECTION bss_clib
+    SECTION bss_tile
     PUBLIC  __tile_shadow
     PUBLIC  __tile_cols
     PUBLIC  __tile_rows
@@ -44,7 +44,7 @@ __tile_curvalid:defb    0      ; 0 = unknown, so the next draw sets it
 
 ; The backend, as seven jps (see tile.h for the slots). tile_backend_install
 ; copies a backend's block of jps over it.
-__tile_vec:     defs    21
+__tile_vec:     defs    24
 
 ; Art for the native backends, which keep it as the caller gave it: n tiles of
 ; stride bytes for ids first..first+n-1

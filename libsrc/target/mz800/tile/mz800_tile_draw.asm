@@ -16,7 +16,7 @@
 
     MODULE  mz800_tile_draw
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __mz800_tile_draw
     PUBLIC  __mz800_tile_run
 
@@ -160,7 +160,7 @@ next:
     call    l_pop_ei
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 r_ids:      defw    0
 r_dest:     defw    0

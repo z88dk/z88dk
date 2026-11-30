@@ -6,7 +6,7 @@
 ; Whichever front end was started last, and at the origin tile_set_origin gave.
 ; An id the front end cannot draw (above 254 for tile_init, 0xFFFF) does nothing.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_clear_callee
     PUBLIC  _tile_clear_callee
     PUBLIC  asm_tile_clear
@@ -84,7 +84,7 @@ next_row:
     inc     (hl)
     jr      y_loop
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 c_id:       defw    0
 c_cols:     defb    0

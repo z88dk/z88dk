@@ -3,9 +3,10 @@
 
     MODULE  aqp_tile_backend
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __aqp_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __aqp_tile_draw
     EXTERN  __aqp_tile_run
     EXTERN  __aqp_tile_define
@@ -50,7 +51,7 @@ tile_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __aqp_tile_backend:
     jp      __aqp_tile_draw
@@ -60,6 +61,7 @@ __aqp_tile_backend:
     jp      __tile_nat_forget
     jp      tile_caps
     jp      __aqp_tile_run
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

@@ -83,6 +83,23 @@ extern void __LIB__ tile_clear(uint16_t id) __smallc;
 extern void __LIB__ tile_clear_callee(uint16_t id) __smallc __z88dk_callee;
 #define tile_clear(a) tile_clear_callee(a)
 
+/*
+ * Draw a tile from its art, wherever the art is, now: no id, no diff against the
+ * shadow, and nothing registered with tile_art_table. For the cells a program
+ * makes up as it goes (a cursor, an icon in a colour that depends on the state,
+ * a character in a colour) so they go through the same drawing as the rest. The
+ * art is in the format tile_getcaps() names (caps.bytes of it), as tile_define
+ * takes. The cell is drawn every time; if it is inside the rectangle given to
+ * tile_init or tile16_init its shadow is forgotten, so that a later tile_put of
+ * the same id draws it again, and a cell outside the rectangle is just drawn
+ * (x and y are from the origin as for the other calls and wrap, so a row above
+ * the origin is a large y). Either front end. A backend that cannot do it
+ * draws nothing (the draw_art slot, below).
+ */
+extern void __LIB__ tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc;
+extern void __LIB__ tile_draw_art_callee(uint8_t x, uint8_t y, const void *art) __smallc __z88dk_callee;
+#define tile_draw_art(a,b,c) tile_draw_art_callee(a,b,c)
+
 /* ---- the 8 bit front end */
 
 /* Screen size in cells. shadow is cols*rows bytes owned by the caller. */
@@ -223,7 +240,7 @@ extern int __LIB__ tile_flush(void);
  * Backends
  *
  * Everything that touches the screen is done by a backend, reached through a
- * table of seven jps in RAM that tile_init or tile16_init fills. The one
+ * table of eight jps in RAM that tile_init or tile16_init fills. The one
  * installed by default is the generic console one described above. A target
  * library with its own (the SAM's mode 4, TMS9918 graphics II) provides a
  * tile_backend_select, which the init calls with a = 0 (tile_init) or a = 1
@@ -232,7 +249,7 @@ extern int __LIB__ tile_flush(void);
  * that suits one front end better than the other can use a. tile_backend_install
  * does the same from C.
  *
- * A backend is seven jp instructions, in this order (21 bytes, copied over the
+ * A backend is eight jp instructions, in this order (24 bytes, copied over the
  * table; nothing is relocated). Ids are 16 bits whichever front end is used:
  *
  *   +0   draw      de = id, c = x, b = y. May destroy every register.
@@ -250,6 +267,11 @@ extern int __LIB__ tile_flush(void);
  *                  keeps the ids in a buffer that the next run overwrites); the
  *                  put calls use draw. A backend with nothing to gain from a run
  *                  jumps to __tile_run_draw, which calls draw for each cell.
+ *   +21  draw_art  hl = the art (caps.bytes of it, in the caps format), c = x,
+ *                  b = y: draw it now, as draw does an id's tile, without the
+ *                  registered art (tile_draw_art calls it, after forgetting the
+ *                  cell's shadow). A backend that cannot jumps to
+ *                  __tile_draw_art_none, which does nothing.
  *
  * The art bytes are whatever tile_getcaps() says. The shadow map, clipping and
  * the diff are the engine's and are the same for every backend.

@@ -1,7 +1,7 @@
 ; Generic console backend, slot 12: forget the colour last given to the
 ; console, so the next cell drawn sets ink and paper again.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_forget
 
     EXTERN  __tile_curvalid

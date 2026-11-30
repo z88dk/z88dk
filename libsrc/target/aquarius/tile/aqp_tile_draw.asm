@@ -14,7 +14,7 @@
 
     MODULE  aqp_tile_draw
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __aqp_tile_draw
     PUBLIC  __aqp_tile_run
 
@@ -81,7 +81,7 @@ next:
     call    __aquarius_video_pageout
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 r_ids:      defw    0
 r_dest:     defw    0

@@ -6,7 +6,7 @@
 ; repaints at the new place (what was drawn at the old one is not erased).
 ; tile_init and tile16_init put the origin back at (0, 0).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_set_origin_callee
     PUBLIC  _tile_set_origin_callee
     PUBLIC  asm_tile_set_origin

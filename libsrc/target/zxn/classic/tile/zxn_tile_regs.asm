@@ -12,7 +12,7 @@
 
     MODULE  zxn_tile_regs
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __zxn_tile_regs
     PUBLIC  __zxn_tile_cols
     PUBLIC  __zxn_tile_attr
@@ -61,7 +61,7 @@ bytes:
     ld      (__zxn_tile_defs),a
     ret
 
-    SECTION bss_clib
+    SECTION bss_tile
 
 __zxn_tile_cols:    defb    0   ; 40 or 80
 __zxn_tile_attr:    defb    0   ; 1 if a cell is a word (tile, attribute), 0 for a byte

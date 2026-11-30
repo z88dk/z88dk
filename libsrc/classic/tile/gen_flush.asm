@@ -5,7 +5,7 @@
 ; Returns 0, or -1 if the console cannot take it; the art then stays marked as
 ; changed.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_gen_flush
 
     EXTERN  _console_ioctl

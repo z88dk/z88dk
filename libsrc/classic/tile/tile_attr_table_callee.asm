@@ -6,7 +6,7 @@
 ; (the default), leaves the colour alone. The generic console backend's ids
 ; are characters, so a range that does not fit in a byte registers nothing.
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_attr_table_callee
     PUBLIC  _tile_attr_table_callee
     PUBLIC  asm_tile_attr_table

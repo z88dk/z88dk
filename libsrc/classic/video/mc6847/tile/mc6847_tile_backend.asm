@@ -7,9 +7,10 @@
 
 IF MC6847_HAS_HIRES
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __mc6847_tile_backend
 
+    EXTERN  __tile_draw_art_none
     EXTERN  __mc6847_tile_draw
     EXTERN  __mc6847_tile_run
     EXTERN  __tile_nat_art_table
@@ -26,7 +27,7 @@ mono_caps:
     ld      hl,caps
     ret
 
-    SECTION rodata_clib
+    SECTION rodata_tile
 
 __mc6847_tile_backend:
     jp      __mc6847_tile_draw
@@ -36,6 +37,7 @@ __mc6847_tile_backend:
     jp      __tile_nat_forget
     jp      mono_caps
     jp      __mc6847_tile_run
+    jp      __tile_draw_art_none            ; draw_art
 
 caps:
     defb    0                   ; level  = TILE_MONO: one ink and paper for the screen

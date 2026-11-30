@@ -2,7 +2,7 @@
 ;
 ; Hand the art to wherever the backend keeps it. 0, or -1 if it cannot (slot 9).
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  tile_flush
     PUBLIC  _tile_flush
 

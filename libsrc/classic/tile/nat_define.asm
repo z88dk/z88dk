@@ -6,7 +6,7 @@
 ;
 ; enter: hl = source, de = first id, bc = n
 
-    SECTION code_clib
+    SECTION code_tile
     PUBLIC  __tile_nat_define
 
     EXTERN  __tile_nat_art
