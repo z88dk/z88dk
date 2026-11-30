@@ -170,6 +170,16 @@ extern void __LIB__ tile16_invalidate(void);
  * the high window while a tile is drawn. On the TMS9918 the table can be in ROM,
  * if it is registered already filled in and tile_define is not used.
  *
+ * PC-8801: two backends for the three plane graphics mode (planes are paged over
+ * $C000-$FFFF one at a time, so the art table, the doubling table and the code's
+ * variables are below $C000). The console's own mode 2 is 80 columns of one byte,
+ * and tile_backend_select installs that one (__pc88_tile_backend). A program that
+ * wants 40 columns with every pixel shown twice across (TILE_FMT_PLANAR3 with
+ * TILE_FLAG_X2, as the Multi 8's) builds the doubling table with
+ * __pc88_tile_dbl_init and installs __pc88_tile_backend_x2 with
+ * tile_backend_install; -pragma-export:__tile_double_table=<address> puts the table
+ * where the program wants it (256 byte aligned, 512 bytes, below $C000).
+ *
  * Art in the video RAM (the Pasopia 7; caps.flags has TILE_FLAG_VRAM_ART): a
  * backend whose screen is memory the CPU reaches through a window can keep the art
  * in the part of that memory the screen does not show, and draw a cell by copying
