@@ -1168,6 +1168,87 @@ static void test16_origin(void)
     assertEqual(bk_draw_args[3], 1);
 }
 
+/* ---- tile_clear */
+
+static void test_clear_fills_the_rectangle(void)
+{
+    uint8_t i, bad = 0;
+
+    reset();
+    tile_init(8, 5, shadow);
+    tile_backend_install(mock_backend);
+    memset(bk_calls, 0, sizeof(bk_calls));
+    tile_clear(70);
+    assertEqual(bk_calls[0], 40);
+    for (i = 0; i < 40; ++i)
+        if (shadow[i] != 70)
+            ++bad;
+    assertEqual(bad, 0);
+    assertEqual(bk_draw_args[2], 7);               /* the last cell drawn */
+    assertEqual(bk_draw_args[3], 4);
+    tile_clear(70);                                /* it forgets the screen first */
+    assertEqual(bk_calls[0], 80);
+}
+
+static void test_clear_follows_the_origin(void)
+{
+    reset();
+    tile_init(3, 2, shadow);
+    tile_backend_install(mock_backend);
+    tile_set_origin(10, 20);
+    memset(bk_calls, 0, sizeof(bk_calls));
+    tile_clear(71);
+    assertEqual(bk_calls[0], 6);
+    assertEqual(bk_draw_args[2], 12);
+    assertEqual(bk_draw_args[3], 21);
+}
+
+static void test_clear_refuses_what_it_cannot_draw(void)
+{
+    reset();
+    tile_init(4, 4, shadow);
+    tile_backend_install(mock_backend);
+    memset(bk_calls, 0, sizeof(bk_calls));
+    tile_clear(300);                               /* not an 8 bit id */
+    assertEqual(bk_calls[0], 0);
+    tile_clear(255);                               /* the reserved one */
+    assertEqual(bk_calls[0], 0);
+}
+
+static void test_clear_on_the_generic_console(void)
+{
+    reset();
+    tile_init(4, 3, shadow);
+    tile_clear(66);
+    assertEqual(mock_draws, 12);
+    assertEqual(mock_screen[2 * COLS + 3], 66);
+    assertEqual(mock_screen[3 * COLS], 0);         /* below the rectangle: untouched */
+}
+
+static void test16_clear(void)
+{
+    uint8_t i, bad = 0;
+
+    reset16();
+    tile16_init(6, 4, shadow16);
+    tile_backend_install(mock_backend);
+    memset(bk_calls, 0, sizeof(bk_calls));
+    tile_clear(0x140);
+    assertEqual(bk_calls[0], 24);
+    for (i = 0; i < 24; ++i)
+        if (shadow16[i] != 0x140)
+            ++bad;
+    assertEqual(bad, 0);
+    assertEqual(bk_draw_args[0], 0x40);
+    assertEqual(bk_draw_args[1], 0x01);
+    assertEqual(bk_draw_args[2], 5);
+    assertEqual(bk_draw_args[3], 3);
+    tile_clear(0x140);                             /* the screen is forgotten first */
+    assertEqual(bk_calls[0], 48);
+    tile_clear(0xFFFF);                            /* the reserved id */
+    assertEqual(bk_calls[0], 48);
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("tile");
@@ -1236,5 +1317,10 @@ int main(int argc, char *argv[])
     suite_add_test(test_init_resets_the_origin);
     suite_add_test(test_origin_on_the_generic_console);
     suite_add_test(test16_origin);
+    suite_add_test(test_clear_fills_the_rectangle);
+    suite_add_test(test_clear_follows_the_origin);
+    suite_add_test(test_clear_refuses_what_it_cannot_draw);
+    suite_add_test(test_clear_on_the_generic_console);
+    suite_add_test(test16_clear);
     return suite_run();
 }

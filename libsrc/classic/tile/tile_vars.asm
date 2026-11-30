@@ -16,6 +16,7 @@
     PUBLIC  __tile16_shadow
     PUBLIC  __tile16_cols
     PUBLIC  __tile16_rows
+    PUBLIC  __tile_wide
     PUBLIC  __tile_ox
     PUBLIC  __tile_oy
     PUBLIC  __tile_first
@@ -61,3 +62,4 @@ __tile16_rows:      defb    0
 ; every cell the backend is asked to draw. The shadow does not see it.
 __tile_ox:          defb    0
 __tile_oy:          defb    0
+__tile_wide:        defb    0       ; 1 once tile16_init has been called, 0 for tile_init

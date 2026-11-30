@@ -17,6 +17,7 @@
     EXTERN  tile_backend_select
     EXTERN  __tile_ox
     EXTERN  __tile_oy
+    EXTERN  __tile_wide
 
 tile16_init_callee:
 _tile16_init_callee:
@@ -34,5 +35,6 @@ _tile16_init_callee:
     ld      (__tile_ox),a       ; the screen's top left
     ld      (__tile_oy),a
     inc     a                   ; a = 1: 16 bit ids
+    ld      (__tile_wide),a
     call    tile_backend_select
     jp      asm_tile16_invalidate

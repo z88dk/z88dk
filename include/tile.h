@@ -69,6 +69,17 @@ extern void __LIB__ tile_set_origin(uint8_t x, uint8_t y) __smallc;
 extern void __LIB__ tile_set_origin_callee(uint8_t x, uint8_t y) __smallc __z88dk_callee;
 #define tile_set_origin(a,b) tile_set_origin_callee(a,b)
 
+/*
+ * Forget the screen and fill the engine's whole rectangle with the tile id, for
+ * whichever front end was started last. A hardware tilemap is not cleared by the
+ * console or the engine, so the program says what the cells it does not draw
+ * show: tile_init(...), then tile_clear(blank). The id is drawn like any other, so
+ * it must be a tile the backend has (and for tile_init an 8 bit one).
+ */
+extern void __LIB__ tile_clear(uint16_t id) __smallc;
+extern void __LIB__ tile_clear_callee(uint16_t id) __smallc __z88dk_callee;
+#define tile_clear(a) tile_clear_callee(a)
+
 /* ---- the 8 bit front end */
 
 /* Screen size in cells. shadow is cols*rows bytes owned by the caller. */

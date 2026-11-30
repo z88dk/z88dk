@@ -105,7 +105,7 @@
 #endif
 
 /* WATER does not move; a rippling cell is RIPPLE_A or RIPPLE_B and swaps */
-enum { WATER, RIPPLE_A, RIPPLE_B, SAND, GRASS, TREE, HOUSE, ROAD, NTILES };
+enum { WATER, RIPPLE_A, RIPPLE_B, SAND, GRASS, TREE, HOUSE, ROAD, BLANK, NTILES };
 
 /* 8x8 art, one byte a pixel row, bit 7 on the left */
 static const uint8_t art[NTILES][8] = {
@@ -117,6 +117,7 @@ static const uint8_t art[NTILES][8] = {
     { 0x18, 0x3C, 0x7E, 0xFF, 0x7E, 0x18, 0x18, 0x18 },   /* tree */
     { 0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0xC3, 0xDB, 0xFF },   /* house */
     { 0xFF, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0xFF },   /* road */
+    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },   /* nothing: for the cells the landscape does not cover */
 };
 
 /* ink | paper << 4, conio colours */
@@ -129,12 +130,16 @@ static const uint8_t colour[NTILES] = {
     GREEN | (BLACK << 4),
     RED   | (BLACK << 4),
     WHITE | (BLACK << 4),
+    BLACK | (BLACK << 4),
 };
 
 #define UDG_FIRST    128                 /* the ids of the tiles as UDGs */
 #define LETTER_FIRST 'a'                 /* and as letters, if the console has none */
 
-static uint8_t shadow[VIEW_W * VIEW_H];  /* the engine's record of the screen */
+#ifndef SHADOW_H
+#define SHADOW_H VIEW_H
+#endif
+static uint8_t shadow[VIEW_W * SHADOW_H];  /* the engine's record of the screen */
 static uint8_t world[WORLD_W * WORLD_H]; /* the ids to draw */
 #ifdef TMS_MODE
 #define ART_BYTES 16                     /* graphics II keeps the art in VRAM; the 8 byte generic tiles fit too */
@@ -147,6 +152,7 @@ static uint8_t id_first;                 /* the id of the first tile */
 
 static unsigned int vw, vh;              /* the tiles' size in cells */
 static unsigned int status_row;          /* where the status line is */
+static unsigned int engine_rows;         /* the rows the engine owns: the tiles' and any rows below them */
 static unsigned int wx, wy;              /* where the screen is in the world */
 static unsigned int max_x, max_y;        /* how far it can go */
 static unsigned int frame;
@@ -408,19 +414,22 @@ static void init_view(void)
     vw = w > VIEW_W ? VIEW_W : w;
     vh = (h > VIEW_H + 1 ? VIEW_H + 1 : h) - 1;   /* the last row is the status line */
     status_row = vh;
+    engine_rows = vh;
 #ifdef __AQUARIUSPLUS__
-    /* the tile map is not cleared by the console, so cover the whole screen with tiles
-       and let the text layer, which is over them, carry the status line */
-    vh = h > VIEW_H ? VIEW_H : h;
-    status_row = vh - 1;
+    engine_rows = h > SHADOW_H ? SHADOW_H : h;   /* the engine covers the whole screen: see clear_screen() */
 #endif
     max_x = WORLD_W - vw;
     max_y = WORLD_H - vh;
     if (wx > max_x) wx = max_x;
     if (wy > max_y) wy = max_y;
 
-    tile_init(vw, vh, shadow);          /* picks the backend for the screen as it is now */
+    tile_init(vw, engine_rows, shadow); /* picks the backend for the screen as it is now */
     setup();
+#ifdef __AQUARIUSPLUS__
+    /* a hardware tile map is not cleared by anything, so what the rows below the
+       landscape show is whatever the video RAM held: say what it is */
+    tile_clear(id_first + BLANK);
+#endif
     make_world();
 }
 

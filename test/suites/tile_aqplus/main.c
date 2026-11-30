@@ -197,6 +197,24 @@ static void test_define_outside_the_range_is_ignored(void)
     assertEqual(vram_get((FIRST + 30) * 32), 0xEE);
 }
 
+static void test_clear_then_draw(void)
+{
+    static const uint8_t m[6] = {FIRST, FIRST + 1, FIRST + 2, FIRST + 2, FIRST, FIRST + 3};
+
+    start();
+    tile_init(6, 5, shadow);
+    tile_art_table(0, FIRST, 32);
+    tile_clear(FIRST);                              /* everything is tile 128 */
+    assertEqual(cell_byte(0, 4, 0), FIRST);         /* including the rows below the picture */
+    assertEqual(cell_byte(5, 4, 0), FIRST);
+    tile_map(0, 0, 3, 2, m, 3);                     /* a picture of other tiles over the top */
+    assertEqual(cell_byte(1, 0, 0), FIRST + 1);
+    assertEqual(cell_byte(2, 0, 0), FIRST + 2);
+    assertEqual(cell_byte(0, 1, 0), FIRST + 2);     /* (the same tile as the clear is not redrawn) */
+    assertEqual(cell_byte(2, 1, 0), FIRST + 3);
+    assertEqual(cell_byte(0, 2, 0), FIRST);         /* below the picture: still the clear tile */
+}
+
 static void test_origin_works(void)
 {
     start();
@@ -218,6 +236,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_the_first_4k_is_the_map);
     suite_add_test(test_define_copies_to_the_tile_data);
     suite_add_test(test_define_outside_the_range_is_ignored);
+    suite_add_test(test_clear_then_draw);
     suite_add_test(test_origin_works);
     return suite_run();
 }

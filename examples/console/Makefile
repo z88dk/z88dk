@@ -88,8 +88,8 @@ CFLAGS_msx_tiledemo = -DTMS_MODE=2
 # all RAM: the planes are paged over $8000-$BFFF, so the program has to live below it
 # the Next's hardware tilemap, with the classic library
 CFLAGS_zxn_tiledemo = -clib=classic -subtype=nex
-# the Aquarius+ tile map shows whatever is in the video RAM, so the tiles fill all 25 rows
-CFLAGS_aqplus_tiledemo = -DVIEW_H=25
+# the Aquarius+ tile map shows whatever is in the video RAM: the engine covers all 25 rows
+CFLAGS_aqplus_tiledemo = -DSHADOW_H=25
 CFLAGS_multi8_tiledemo = -subtype=64k -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
 # a ROM image is the easiest to run in an emulator
 CFLAGS_pc6001_tiledemo = -subtype=rom -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
