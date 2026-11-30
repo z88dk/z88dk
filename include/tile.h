@@ -47,6 +47,7 @@
 
 #define TILE_FLAG_X2      1 /* each art pixel is shown twice across: a tile is 16 hardware pixels wide (Multi 8) */
 #define TILE_FLAG_LSB_LEFT 2 /* in the art bytes the leftmost pixel is bit 0, not bit 7 (MZ-800) */
+#define TILE_FLAG_VRAM_ART 4 /* art can be kept in the video RAM: see "Art in the video RAM" below (Pasopia 7) */
 
 struct tile_caps {
     uint8_t level;          /* TILE_MONO, TILE_ATTR1, TILE_COLOUR */
@@ -168,6 +169,16 @@ extern void __LIB__ tile16_invalidate(void);
  * On the SAM the table has to be in low memory, as the screen is paged in over
  * the high window while a tile is drawn. On the TMS9918 the table can be in ROM,
  * if it is registered already filled in and tile_define is not used.
+ *
+ * Art in the video RAM (the Pasopia 7; caps.flags has TILE_FLAG_VRAM_ART): a
+ * backend whose screen is memory the CPU reaches through a window can keep the art
+ * in the part of that memory the screen does not show, and draw a cell by copying
+ * inside it, with no copy of the art in the RAM. The Pasopia 7's table is
+ * registered as an address in its window ($8000-$BFFF; a table outside it is in the
+ * RAM, 24 bytes a tile): tile_art_table(table, first, n) names the video RAM
+ * address of the art, 8 bytes a plane a tile, the same address in each plane. A
+ * program that loads the art there itself registers it and does not define it;
+ * tile_define uploads a tile's 24 bytes (from RAM outside the window) to it.
  *
  * ZX Next hardware tilemap (a tilemap console mode, 64 to 67): the art is the
  * hardware's own 4bpp tile, 32 bytes (TILE_FMT_CHUNKY4), copied into the tile

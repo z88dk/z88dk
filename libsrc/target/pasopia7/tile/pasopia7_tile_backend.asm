@@ -6,17 +6,24 @@
     SECTION code_tile
     PUBLIC  __pasopia7_tile_backend
 
-    EXTERN  __tile_draw_art_none
     EXTERN  __pasopia7_tile_draw
     EXTERN  __pasopia7_tile_run
+    EXTERN  __pasopia7_tile_draw_art
+    EXTERN  __pasopia7_tile_define
     EXTERN  __tile_nat_art_table
-    EXTERN  __tile_nat_define
     EXTERN  __tile_nat_flush
     EXTERN  __tile_nat_forget
 
 ; hl = table, de = first id, bc = n
+; hl = table, de = first id, bc = n: a table inside the window is the video RAM's (8 bytes a plane a tile), else the RAM's (24 bytes a tile)
 pasopia7_art:
+    ld      a,h
+    sub     $80
+    cp      $40
     ld      a,24
+    jr      nc,ram_art
+    ld      a,8
+ram_art:
     jp      __tile_nat_art_table
 
 pasopia7_caps:
@@ -28,15 +35,15 @@ pasopia7_caps:
 __pasopia7_tile_backend:
     jp      __pasopia7_tile_draw
     jp      pasopia7_art
-    jp      __tile_nat_define
+    jp      __pasopia7_tile_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
     jp      pasopia7_caps
     jp      __pasopia7_tile_run
-    jp      __tile_draw_art_none            ; draw_art
+    jp      __pasopia7_tile_draw_art        ; draw_art
 
 caps:
     defb    2                   ; level  = TILE_COLOUR
     defb    6                   ; format = TILE_FMT_PLANAR3
     defb    24                  ; three planes of 8 pixel rows
-    defb    0
+    defb    4                   ; flags  = TILE_FLAG_VRAM_ART: a table in the window is in the video RAM
