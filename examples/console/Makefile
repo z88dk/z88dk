@@ -88,6 +88,8 @@ CFLAGS_msx_tiledemo = -DTMS_MODE=2
 # all RAM: the planes are paged over $8000-$BFFF, so the program has to live below it
 # the PC-8801's planes are paged over $C000-$FFFF: the program has to live below it
 CFLAGS_pc88_tiledemo = -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
+# the Pasopia 7's planes are mapped over $8000-$BFFF: the program has to live outside it
+CFLAGS_pasopia7_tiledemo = -pragma-redirect:CRT_FONT=_font_8x8_bbc_system
 # the Next's hardware tilemap, with the classic library
 CFLAGS_zxn_tiledemo = -clib=classic -subtype=nex
 # the Aquarius+ tile map shows whatever is in the video RAM: the engine covers all 25 rows

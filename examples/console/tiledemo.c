@@ -380,7 +380,7 @@ static void init_view(void)
 #ifdef TMS_MODE
     set_tms_mode();
 #endif
-#if defined(__MULTI8__) || defined(__PC88__)
+#if defined(__MULTI8__) || defined(__PC88__) || defined(__PASOPIA7__)
     {
         int m = 2;                      /* the colour planes: text mode has no tiles to draw */
 
