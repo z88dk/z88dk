@@ -5609,11 +5609,10 @@ void gen_pop_frame(void)
         if ( currfn->flags & SAVEFRAME ) {
             if ( !IS_808x() && !IS_GBZ80() ) {
                 ol("pop\tix");
-            } else if (CPU_POP_AF_IS_SAFE()) {
-                ol("pop\taf");
             } else {
-                ol("inc\tsp");           /* VM1: AF would take MF with it */
-                ol("inc\tsp");
+                /* Guaranteed to be the AF gen_push_frame pushed. On the
+                   VM1 that restores MF. An unknown word must not come here. */
+                ol("pop\taf");
             }
         } else if (c_debug_entry_points) {
             callrts("l_debug_pop_frame");
