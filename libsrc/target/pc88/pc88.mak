@@ -5,6 +5,7 @@ PC88_GLOBS := \
 	"target/pc88/interrupt/*.asm" \
 	"target/pc88/psg/*.asm" \
 	"target/pc88/stdio/*.asm" \
+	"target/pc88/tile/*.asm" \
 	"target/pc88/time/*.asm" 
 
 PC88_GLOBS_ex := \
@@ -14,6 +15,7 @@ PC88_GLOBS_ex := \
 	target/pc88/interrupt/*.asm \
 	target/pc88/psg/*.asm \
 	target/pc88/stdio/*.asm \
+	target/pc88/tile/*.asm \
 	target/pc88/time/*.asm 
 
 
