@@ -16,7 +16,7 @@
 
 long gtoy();
 
-time_t time(time_t *store)
+time_t time(time_t *store) __z88dk_saveframe_ix
 {
 	long    days;
 	time_t	tim;

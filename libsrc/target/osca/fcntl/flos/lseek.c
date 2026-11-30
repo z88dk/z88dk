@@ -16,7 +16,7 @@
 #include <flos.h>
 
 
-long lseek(int myfile, long posn, int whence)
+long lseek(int myfile, long posn, int whence) __z88dk_saveframe_ix
 {
 	long	position;
 	struct flos_file *flosfile;

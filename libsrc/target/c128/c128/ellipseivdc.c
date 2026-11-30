@@ -14,7 +14,7 @@ Draw ellipse in 640 X 480 interlace using digital differential analyzer (DDA)
 method.
 */
 
-void ellipseivdc(int XC, int YC, int A, int B)
+void ellipseivdc(int XC, int YC, int A, int B) __z88dk_saveframe_ix
 {
   long AA = (long) A*A; /* a^2 */
   long BB = (long) B*B; /* b^2 */

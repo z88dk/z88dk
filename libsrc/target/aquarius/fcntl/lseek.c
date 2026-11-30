@@ -24,7 +24,7 @@ static int aq_seek(int fd, long posn) __smallc __naked
 
 
 
-long  lseek(int fd,long posn, int whence) __smallc
+long  lseek(int fd,long posn, int whence) __smallc __z88dk_saveframe_ix
 {
     switch ( (uint8_t)whence ) {
     case SEEK_SET:

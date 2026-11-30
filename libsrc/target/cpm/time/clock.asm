@@ -49,6 +49,7 @@ ELSE
     ld      de,hl
     ret     C           ; return if earlier than MP/M II (i.e. CP/M 2.2)
 
+    push    ix
     ld    hl,(__cpm_base_address+1)
 
     push hl
@@ -135,6 +136,7 @@ nompmii:
     ld      hl,bc       ; seconds + mins, zero-extended
     ld      de,0
     call    l_long_add
+    pop     ix
     ret
 
 

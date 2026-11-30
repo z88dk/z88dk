@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <arch/oz.h>
+#include <sys/compiler.h>
 
 #define isleap(yr) ( yr % 400 == 0 || (yr % 4 == 0 && yr % 100 != 0) )
 
@@ -19,7 +20,9 @@
 #define years_to_days(yr) ( yr * 365L + yr / 4 - yr / 100 + yr / 400 )
 
 
-static unsigned long time0(void)
+static unsigned long time0(void);
+
+static unsigned long time0(void) __z88dk_saveframe_ix
 {
    static unsigned long scalar;
    static unsigned long yr;
@@ -38,7 +41,7 @@ static unsigned long time0(void)
 
 
 
-unsigned long oztime(void)
+unsigned long oztime(void) __z88dk_saveframe_ix
 {
     static unsigned long t0;
     t0=time0(); 

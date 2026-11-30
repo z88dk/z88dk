@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <flos.h>
 
-ssize_t write(int myfile, void *buf, size_t len)
+ssize_t write(int myfile, void *buf, size_t len) __z88dk_saveframe_ix
 {
 	struct flos_file *flosfile;
 

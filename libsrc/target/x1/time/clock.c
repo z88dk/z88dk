@@ -27,7 +27,7 @@ unsigned int unbcd(unsigned int value) {
 	return ( (value >> 4) * 10 + (value & 15) );
 }
 
-clock_t clock()
+clock_t clock() __z88dk_saveframe_ix
 {
 	subcpu_command(SUBCPU_GET_CLOCK);
 	return( ((clock_t)unbcd(subcpu_get())*3600) + ((clock_t)unbcd(subcpu_get())*60) + (clock_t)unbcd(subcpu_get()) );

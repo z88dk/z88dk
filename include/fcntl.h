@@ -42,7 +42,7 @@ __ZPROTO3(ssize_t,,read,int,fd,void *,ptr,size_t,len)
 __ZPROTO3(ssize_t,,write,int,fd,void *,ptr,size_t,len)
 
 #ifndef __STDC_ABI_ONLY
-extern long __LIB__ __SAVEFRAME__ lseek(int fd,long posn, int whence) __smallc;
+extern long __LIB__ lseek(int fd,long posn, int whence) __smallc;
 #else
 __ZPROTO3(long,,lseek,int,fd,long,posn,int,whence)
 #endif

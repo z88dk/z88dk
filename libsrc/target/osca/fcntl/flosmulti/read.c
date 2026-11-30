@@ -15,7 +15,7 @@
 #include <flos.h>
 
 
-ssize_t read(int myfile, void *ptr, size_t len)
+ssize_t read(int myfile, void *ptr, size_t len) __z88dk_saveframe_ix
 {
 	struct flos_file *flosfile;
 	

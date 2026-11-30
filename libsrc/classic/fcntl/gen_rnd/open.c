@@ -29,7 +29,7 @@
 #include <malloc.h>
 
 
-int open(char *name, int flags, mode_t mode)
+int open(char *name, int flags, mode_t mode) __z88dk_saveframe_ix
 {
 struct RND_FILE *myfile;
 int myfile_missing;

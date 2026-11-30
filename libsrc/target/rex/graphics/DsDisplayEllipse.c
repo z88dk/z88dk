@@ -9,12 +9,16 @@
   $Id: DsDisplayEllipse.c,v 1.3 2015-01-21 17:51:52 stefano Exp $
  */
  
+#include <sys/compiler.h>
+
 #asm
 	EXTERN	ellset4pix
 	
 .DsDisplayEllipse
 #endasm
- 
+
+extern void DsDisplayEllipse(int xc, int yc, int a0, int b0) __z88dk_saveframe_ix;
+
 void DsDisplayEllipse(xc, yc, a0, b0)
 int xc, yc, a0, b0;
 {

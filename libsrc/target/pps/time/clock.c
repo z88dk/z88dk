@@ -21,7 +21,7 @@
 /*
  * Get the current time
  */
-clock_t clock()
+clock_t clock() __z88dk_saveframe_ix
 {
 #asm
         ld      c,$21   ;SYSTIME

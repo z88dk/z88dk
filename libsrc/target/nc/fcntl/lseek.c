@@ -6,7 +6,7 @@ extern unsigned int __LIB__ __FASTCALL__ nc_ltell(unsigned int handle);
 extern unsigned int __LIB__ nc_lseek(unsigned int handle, unsigned int pos);
 
 
-long lseek(int fd, long posn, int whence)
+long lseek(int fd, long posn, int whence) __z88dk_saveframe_ix
 {
   switch(whence) {
     case 1:

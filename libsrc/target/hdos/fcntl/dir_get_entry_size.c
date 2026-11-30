@@ -11,7 +11,7 @@
 #include <arch/hdos.h>
 #include <stdint.h>
 
-unsigned long dir_get_entry_size(void)
+unsigned long dir_get_entry_size(void) __z88dk_saveframe_ix
 {
     uint8_t clusfac = hdos_dir_buf[13];
     uint8_t fgn     = hdos_dir_buf[16];

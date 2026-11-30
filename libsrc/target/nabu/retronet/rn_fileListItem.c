@@ -6,7 +6,7 @@
 #include <stdio.h>
 
 
-void rn_fileListItem(uint16_t fileItemIndex, FileDetailsStruct* s) {
+void rn_fileListItem(uint16_t fileItemIndex, FileDetailsStruct* s) __z88dk_saveframe_ix {
 
     // 0xb2
     // 

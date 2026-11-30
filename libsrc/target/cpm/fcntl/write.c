@@ -14,7 +14,7 @@
 #include <cpm.h>
 
 
-ssize_t write(int fd, void *buf, size_t len) __z88dk_saveframe
+ssize_t write(int fd, void *buf, size_t len) __z88dk_saveframe_ix
 {
     unsigned char uid;
     size_t cnt,size,offset;

@@ -10,7 +10,7 @@
  */
 
 
-void ftoa(x,f,str)
+void ftoa(x,f,str) __z88dk_saveframe_ix
 double x;       /* the number to be converted */
 int f;          /* number of digits to follow decimal point */
 char *str;      /* output string */

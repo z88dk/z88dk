@@ -13,8 +13,12 @@
 // "stdio.h" contains definition for EOF
 //#include <stdio.h>
 #include <flos.h>
+#include <sys/compiler.h>
+#include <sys/types.h>
 
-ssize_t write(int myfile, void *buf, size_t len)
+extern ssize_t write(int myfile, void *buf, size_t len);
+
+ssize_t write(int myfile, void *buf, size_t len) __z88dk_saveframe_ix
 {
 	struct flos_file *flosfile;
 

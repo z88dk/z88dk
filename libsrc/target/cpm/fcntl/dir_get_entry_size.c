@@ -11,7 +11,7 @@
 
 unsigned char *szptr;
 
-unsigned long dir_get_entry_size()
+unsigned long dir_get_entry_size() __z88dk_saveframe_ix
 {
 	bdos(CPM_CFS,fc_dirbuf + fc_dirpos * 32);
 	

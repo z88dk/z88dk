@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-void rn_fileHandleDetails(int8_t fileHandle, FileDetailsStruct* s) {
+void rn_fileHandleDetails(int8_t fileHandle, FileDetailsStruct* s) __z88dk_saveframe_ix {
 
     // 0xb4
 
