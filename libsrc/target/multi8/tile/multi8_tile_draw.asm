@@ -30,8 +30,10 @@
     PUBLIC  __multi8_tile_draw
     PUBLIC  __multi8_tile_run
     PUBLIC  __multi8_tile_draw_art
+    PUBLIC  __multi8_tile_glyph
     PUBLIC  __multi8_tile_dbl_init
 
+    EXTERN  asm_tile_compose_planar3
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
     EXTERN  __tile_nat_n
@@ -303,6 +305,16 @@ plane:
     dec     b
     ld      (hl),a
     ret
+
+; A character: hl = its 8 bytes of font, c = x, b = y, a = the attribute (ink in bits 0-2, paper bits 3-5): made into the three planes in tile_buf
+; (low RAM, where the draw reads it with a plane paged in), and drawn as any other art.
+__multi8_tile_glyph:
+    push    bc                  ; x and y
+    ld      de,tile_buf
+    call    asm_tile_compose_planar3
+    pop     bc
+    ld      hl,tile_buf
+    jp      __multi8_tile_draw_art
 
 ; Build the doubling table, once.
 ; a nibble n (0..15) in a, out: its bits each doubled, so 1010 -> 11001100

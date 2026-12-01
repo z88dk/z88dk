@@ -7,6 +7,7 @@
     PUBLIC  __pasopia7_tile_backend
 
     EXTERN  __pasopia7_tile_draw
+    EXTERN  __pasopia7_tile_glyph
     EXTERN  __pasopia7_tile_run
     EXTERN  __pasopia7_tile_draw_art
     EXTERN  __pasopia7_tile_define
@@ -60,6 +61,7 @@ __pasopia7_tile_backend:
     jp      pasopia7_caps
     jp      __pasopia7_tile_run
     jp      __pasopia7_tile_draw_art        ; draw_art
+    jp      __pasopia7_tile_glyph           ; glyph
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

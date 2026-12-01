@@ -7,6 +7,7 @@
     PUBLIC  __zxn_tile_backend
 
     EXTERN  __tile_draw_art_none
+    EXTERN  __tile_glyph_none
     EXTERN  __zxn_tile_draw
     EXTERN  __zxn_tile_run
     EXTERN  __zxn_tile_define
@@ -59,6 +60,7 @@ __zxn_tile_backend:
     jp      tilemap_caps
     jp      __zxn_tile_run
     jp      __tile_draw_art_none            ; draw_art
+    jp      __tile_glyph_none               ; glyph
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

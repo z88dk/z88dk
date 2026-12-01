@@ -1,4 +1,5 @@
 ; void tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc
+; void tile_draw_art_attr(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc   (tile_draw_art_attr_callee.asm)
 ;
 ; Draw a tile from its art now, wherever the art is: the backend's draw_art slot,
 ; with the origin added. There is no id and no diff: the cell is drawn every
@@ -12,6 +13,7 @@
     PUBLIC  tile_draw_art_callee
     PUBLIC  _tile_draw_art_callee
     PUBLIC  asm_tile_draw_art
+    PUBLIC  asm_tile_draw_art_attr
 
     EXTERN  asm_tile_rowmul
     EXTERN  __tile_vec
@@ -36,6 +38,11 @@ _tile_draw_art_callee:
 
 ; hl = art, c = x, b = y
 asm_tile_draw_art:
+    xor     a                   ; no attribute
+
+; hl = art, c = x, b = y, a = the attribute: for a backend whose cells have one (TILE_ATTR1, with the attribute apart from the art), which reads it in a
+asm_tile_draw_art_attr:
+    push    af                  ; the attribute
     push    hl
     push    bc
     ld      a,(__tile_wide)
@@ -73,6 +80,7 @@ draw:
     ld      a,(__tile_oy)
     add     a,b
     ld      b,a
+    pop     af                  ; the attribute
     jp      __tile_vec + 21
 
 ; hl = the index of cell (c = x, b = y) in a shadow of d columns and e rows, or

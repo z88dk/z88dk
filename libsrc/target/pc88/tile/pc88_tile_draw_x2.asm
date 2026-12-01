@@ -34,6 +34,11 @@
     PUBLIC  __pc88_tile_run_x2
     PUBLIC  __pc88_tile_draw_art_x2
     PUBLIC  __pc88_tile_dbl_init
+    PUBLIC  __pc88_tile_glyph_x2
+    PUBLIC  __pc88_tile_glyph_doubled
+    PUBLIC  __pc88_tile_alu
+    PUBLIC  __pc88_tile_double
+    PUBLIC  __pc88_tile_rows_copy
 
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
@@ -46,6 +51,9 @@
     defc    PORT_RED = $5D
     defc    PORT_GREEN = $5E
     defc    PORT_RAM = $5F
+    defc    PORT_MODE = $32
+    defc    PORT_ALU = $34
+    defc    PORT_GAM = $35
     defc    DISPLAY = $C000
 
 __pc88_tile_draw_x2:
@@ -284,6 +292,203 @@ plane:
     ld      (hl),a
     ret
 
+; A character: hl = its 8 bytes of font (below $C000), c = x, b = y, a = the attribute (ink in bits 0-2, paper in bits 3-5). The pixels are doubled
+; across with the table, then drawn by __pc88_tile_glyph_doubled. __pc88_tile_glyph_doubled takes hl = the 16 bytes already doubled (two a row,
+; below $C000: what a program that has read them back from the screen has), the rest the same.
+;
+; With the V2's ALU (__pc88_tile_alu not 0) a cell is two passes over the rows, each a store to all three planes: the ALU register says which planes get
+; the ones of the glyph, so the pixels are set to the ink and then the others cleared to the paper (one pass for a cell of one colour). Without it each plane
+; is drawn in turn, as ((g xor x) and m) or o with x = paper and not ink, m = ink xor paper, o = both.
+__pc88_tile_glyph_x2:
+    ld      (g_attr),a
+    push    bc
+    ld      de,g_x2
+    call    __pc88_tile_double
+    pop     bc
+    ld      hl,g_x2
+    jr      g_go
+
+; hl = 8 bytes of art, de = where the 16 bytes go: each doubled across (two a row)
+__pc88_tile_double:
+    ld      a,(dbl_page)
+    ld      b,a
+    REPT    8
+    ld      a,(hl)
+    inc     hl
+    ld      c,a
+    ld      a,(bc)
+    ld      (de),a
+    inc     de
+    inc     b
+    ld      a,(bc)
+    dec     b
+    ld      (de),a
+    inc     de
+    ENDR
+    ret
+
+__pc88_tile_glyph_doubled:
+    ld      (g_attr),a
+g_go:
+    ld      (g_src),hl
+    ; dest = DISPLAY + y * 640 + x * 2
+    ld      a,b
+    ld      e,a
+    add     a,a
+    add     a,a
+    add     a,e                 ; y * 5
+    ld      h,a
+    ld      l,0
+    srl     h
+    rr      l                   ; * 128
+    ld      a,c
+    add     a,a
+    ld      c,a
+    ld      b,0
+    add     hl,bc
+    ld      bc,DISPLAY
+    add     hl,bc
+    ld      (g_dest),hl
+    call    l_push_di
+    ld      a,(__pc88_tile_alu)
+    and     a
+    jr      z,g_v1
+    ld      a,(g_attr)
+    ld      c,a
+    rrca
+    rrca
+    rrca
+    and     7
+    ld      b,a                 ; the paper
+    ld      a,c
+    and     7                   ; the ink
+    ld      c,a
+    ld      a,(__pc88_tile_alu)
+    or      $40
+    out     (PORT_MODE),a       ; the ALU on
+    ld      a,$80
+    out     (PORT_GAM),a        ; and the screen paged in
+    ld      a,c
+    cp      b
+    jr      z,g_solid
+    out     (PORT_ALU),a        ; the glyph's pixels to the ink
+    ld      a,b
+    ld      (g_paper),a
+    ld      hl,(g_dest)
+    ld      de,(g_src)
+    ld      bc,79
+    call    g_copy
+    ld      a,(g_paper)
+    out     (PORT_ALU),a        ; the others to the paper
+    ld      hl,(g_dest)
+    ld      de,(g_src)
+    ld      bc,79
+    call    g_cpl
+    jr      g_alu_off
+g_solid:
+    out     (PORT_ALU),a
+    ld      hl,(g_dest)
+    ld      bc,79
+    call    g_ones
+g_alu_off:
+    xor     a
+    out     (PORT_GAM),a
+    ld      a,(__pc88_tile_alu)
+    out     (PORT_MODE),a
+    jp      l_pop_ei
+
+g_v1:
+    ld      a,PORT_BLUE
+    ld      (g_port),a
+g_plane:
+    ld      a,(g_attr)
+    ld      b,a
+    and     1                   ; the ink bit of this plane
+    ld      c,a
+    ld      a,b
+    rrca
+    rrca
+    and     2                   ; the paper bit (bit 3 of the attribute)
+    or      c                   ; how this plane is drawn: 0 zeros, 1 the glyph, 2 its complement, 3 ones
+    add     a,a
+    ld      e,a
+    ld      d,0
+    ld      hl,g_ways
+    add     hl,de
+    ld      e,(hl)
+    inc     hl
+    ld      h,(hl)
+    ld      l,e                 ; hl = the routine
+    ld      de,g_back
+    push    de                  ; where it returns to
+    push    hl
+    ld      a,(g_attr)
+    rrca                        ; the next plane's colour bits
+    ld      (g_attr),a
+    ld      a,(g_port)
+    ld      c,a
+    out     (c),a               ; the plane
+    ld      hl,(g_dest)
+    ld      de,(g_src)
+    ld      bc,79
+    ret                         ; into the routine
+g_back:
+    ld      a,(g_port)
+    inc     a
+    ld      (g_port),a
+    cp      PORT_BLUE + 3
+    jr      nz,g_plane
+    out     (PORT_RAM),a
+    jp      l_pop_ei
+
+g_ways:
+    defw    g_zero, g_copy, g_cpl, g_ones
+g_zero:
+    REPT    8
+    ld      (hl),0
+    inc     hl
+    ld      (hl),0
+    add     hl,bc
+    ENDR
+    ret
+
+; The rows of a cell with the ALU on: hl = the screen, de = the 16 bytes, bc = 79
+g_copy:
+__pc88_tile_rows_copy:
+    REPT    8
+    ld      a,(de)
+    ld      (hl),a
+    inc     de
+    inc     hl
+    ld      a,(de)
+    ld      (hl),a
+    inc     de
+    add     hl,bc
+    ENDR
+    ret
+g_cpl:
+    REPT    8
+    ld      a,(de)
+    cpl
+    ld      (hl),a
+    inc     de
+    inc     hl
+    ld      a,(de)
+    cpl
+    ld      (hl),a
+    inc     de
+    add     hl,bc
+    ENDR
+    ret
+g_ones:
+    REPT    8
+    ld      (hl),$FF
+    inc     hl
+    ld      (hl),$FF
+    add     hl,bc
+    ENDR
+    ret
+
 ; Build the doubling table, once.
 ; a nibble n (0..15) in a, out: its bits each doubled, so 1010 -> 11001100
 dbl4:
@@ -346,3 +551,10 @@ r_first:    defw    0           ; the registered ids and their art
 r_count:    defw    0
 r_art:      defw    0
 one_id:     defw    0
+__pc88_tile_alu: defb   0           ; set by the program for the V2: port $32 as it is with the ALU off (the glyph turns the ALU on and back); 0 for the V1
+g_attr:     defb    0
+g_paper:    defb    0
+g_port:     defb    0
+g_src:      defw    0
+g_dest:     defw    0
+g_x2:       defs    16

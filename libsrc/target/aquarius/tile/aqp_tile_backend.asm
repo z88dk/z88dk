@@ -7,6 +7,7 @@
     PUBLIC  __aqp_tile_backend
 
     EXTERN  __tile_draw_art_none
+    EXTERN  __tile_glyph_none
     EXTERN  __aqp_tile_draw
     EXTERN  __aqp_tile_run
     EXTERN  __aqp_tile_define
@@ -62,6 +63,7 @@ __aqp_tile_backend:
     jp      tile_caps
     jp      __aqp_tile_run
     jp      __tile_draw_art_none            ; draw_art
+    jp      __tile_glyph_none               ; glyph
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

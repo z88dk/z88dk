@@ -7,6 +7,7 @@
     PUBLIC  __multi8_tile_backend
 
     EXTERN  __multi8_tile_draw_art
+    EXTERN  __multi8_tile_glyph
     EXTERN  __multi8_tile_draw
     EXTERN  __multi8_tile_run
     EXTERN  __tile_nat_art_table
@@ -53,6 +54,7 @@ __multi8_tile_backend:
     jp      multi8_caps
     jp      __multi8_tile_run
     jp      __multi8_tile_draw_art            ; draw_art
+    jp      __multi8_tile_glyph             ; glyph
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

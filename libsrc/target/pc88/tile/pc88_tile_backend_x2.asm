@@ -7,6 +7,7 @@
     PUBLIC  __pc88_tile_backend_x2
 
     EXTERN  __pc88_tile_draw_x2
+    EXTERN  __pc88_tile_glyph_x2
     EXTERN  __pc88_tile_run_x2
     EXTERN  __pc88_tile_draw_art_x2
     EXTERN  __tile_nat_art_table
@@ -52,6 +53,7 @@ __pc88_tile_backend_x2:
     jp      pc88_caps
     jp      __pc88_tile_run_x2
     jp      __pc88_tile_draw_art_x2         ; draw_art
+    jp      __pc88_tile_glyph_x2            ; glyph
 
 caps:
     defb    2                   ; level  = TILE_COLOUR

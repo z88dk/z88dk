@@ -6,6 +6,7 @@
     PUBLIC  __tile_rows
     PUBLIC  __tile_art
     PUBLIC  __tile_fontptr
+    PUBLIC  __tile_glyphs
     PUBLIC  __tile_udgptr
     PUBLIC  __tile_dirty
     PUBLIC  __tile_vec
@@ -34,6 +35,7 @@ __tile_art:     defw    0      ; art for id 32, as if the table held ids 32..255
 __tile_first:   defb    0      ; first id the caller's table holds
 __tile_end:     defb    0      ; one past the last
 __tile_fontptr: defw    0      ; art table -> ids 32..127, as the console wants it
+__tile_glyphs:   defw    0      ; tile_glyph_font: the address glyph 0 would have (8 bytes a glyph)
 __tile_udgptr:  defw    0      ; art table + 96*8 -> ids 128..255
 __tile_dirty:   defb    0      ; art changed since the console was told
 __tile_attrs:   defw    0      ; attribute table, or 0 for none
@@ -42,9 +44,9 @@ __tile_attr_n:  defb    0      ; entries
 __tile_curattr: defb    0      ; attribute the console was last given
 __tile_curvalid:defb    0      ; 0 = unknown, so the next draw sets it
 
-; The backend, as seven jps (see tile.h for the slots). tile_backend_install
+; The backend, as nine jps (see tile.h for the slots). tile_backend_install
 ; copies a backend's block of jps over it.
-__tile_vec:     defs    24
+__tile_vec:     defs    27
 
 ; Art for the native backends, which keep it as the caller gave it: n tiles of
 ; stride bytes for ids first..first+n-1

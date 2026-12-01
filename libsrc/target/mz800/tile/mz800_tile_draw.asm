@@ -11,14 +11,16 @@
 ; ids and the variables here have to be outside $8000-$9FFF while the video RAM is
 ; paged in, as the console assumes. Interrupts are off for the draw.
 ;
-; run:  hl = n ids (words), a = n (1..255), c = x of the first, b = y
-; draw: de = id, c = x, b = y
+; run:      hl = n ids (words), a = n (1..255), c = x of the first, b = y
+; draw:     de = id, c = x, b = y
+; draw_art: hl = 16 bytes of art (outside $8000-$9FFF, in the same format), c = x, b = y: any tile
 
     MODULE  mz800_tile_draw
 
     SECTION code_tile
     PUBLIC  __mz800_tile_draw
     PUBLIC  __mz800_tile_run
+    PUBLIC  __mz800_tile_draw_art
 
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
@@ -38,6 +40,18 @@ __mz800_tile_draw:
 __mz800_tile_run:
     ld      (r_ids),hl
     ld      (r_n),a
+    xor     a
+    ld      (r_raw),a
+    jr      setup
+
+; Draw a tile from its art now, with no id: hl = the 16 bytes (plane I's eight rows, then plane II's, the left pixel in bit 0), c = x, b = y.
+; For what the program makes up as it goes (a cell in a colour, an icon).
+__mz800_tile_draw_art:
+    ld      (r_art),hl
+    ld      a,1
+    ld      (r_raw),a
+    ld      (r_n),a
+setup:
     ; dest = $8000 + y * 320 + x
     ld      l,b
     ld      h,0
@@ -57,6 +71,10 @@ __mz800_tile_run:
     call    l_push_di
     in      a,(PORT_VRAM_IN)    ; the video RAM in
 cell:
+    ld      a,(r_raw)
+    and     a
+    ld      de,(r_art)
+    jr      nz,have             ; the art is where it was given
     ld      hl,(r_ids)
     ld      e,(hl)
     inc     hl
@@ -80,6 +98,7 @@ cell:
     ld      de,(__tile_nat_art)
     add     hl,de
     ex      de,hl               ; de = the tile
+have:
     ld      bc,40               ; from a pixel row to the next
     ld      a,1
     out     (PORT_WF),a         ; plane I
@@ -165,4 +184,6 @@ next:
 r_ids:      defw    0
 r_dest:     defw    0
 r_n:        defb    0
+r_raw:      defb    0           ; 1: draw the art at r_art, not the tile of an id
+r_art:      defw    0
 one_id:     defw    0

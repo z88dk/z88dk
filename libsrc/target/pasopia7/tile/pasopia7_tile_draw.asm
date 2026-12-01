@@ -44,8 +44,9 @@
     PUBLIC  __pasopia7_tile_draw
     PUBLIC  __pasopia7_tile_run
     PUBLIC  __pasopia7_tile_draw_art
-    PUBLIC  __pasopia7_tile_define
+    PUBLIC  __pasopia7_tile_glyph
 
+    EXTERN  asm_tile_compose_planar3
     EXTERN  __tile_nat_art
     EXTERN  __tile_nat_first
     EXTERN  __tile_nat_n
@@ -227,84 +228,15 @@ next:
     call    l_pop_ei
     ret
 
-; Define tiles. Art in the RAM: the generic copy into the table. Art in the video RAM: each tile's three planes are uploaded to the
-; atlas.
-__pasopia7_tile_define:
-    ld      a,(__tile_nat_stride)
-    cp      24
-    jp      z,__tile_nat_define
-    ld      a,b
-    or      c
-    ret     z
-    ld      (d_id),de
-    ld      (d_n),bc
-    ld      a,(__pasopia_page)
-    ld      (r_page),a
-    ld      de,(__tile_nat_first)
-    ld      (r_first),de
-    ld      de,(__tile_nat_n)
-    ld      (r_count),de
-    ld      de,(__tile_nat_art)
-    ld      (r_art),de
-    call    l_push_di
-d_loop:
-    push    hl                  ; the tile's art
-    ld      hl,(d_id)
-    ld      de,(r_first)
-    or      a
-    sbc     hl,de               ; the index
-    jr      c,d_skip
-    push    hl
-    ld      de,(r_count)
-    sbc     hl,de
-    pop     hl
-    jr      nc,d_skip
-    add     hl,hl
-    add     hl,hl
-    add     hl,hl               ; * 8
-    ld      de,(r_art)
-    add     hl,de
-    ld      (d_dest),hl
-    pop     hl
-    ld      a,(r_page)
-    or      4
-    out     (MEM_MODE),a
-    ld      a,DOT_MODE
-    out     (DISP_CTRL),a
-    ld      de,(d_dest)
-    ld      a,PL_B
-    out     (VRAM_PLANE),a
-    ld      bc,8
-    ldir
-    ld      de,(d_dest)
-    ld      a,PL_R
-    out     (VRAM_PLANE),a
-    ld      bc,8
-    ldir
-    ld      de,(d_dest)
-    ld      a,PL_G
-    out     (VRAM_PLANE),a
-    ld      bc,8
-    ldir
-    ld      a,(r_page)
-    out     (MEM_MODE),a
-    jr      d_next
-d_skip:
-    pop     hl
-    ld      de,24
-    add     hl,de
-d_next:
-    ld      de,(d_id)
-    inc     de
-    ld      (d_id),de
-    ld      de,(d_n)
-    dec     de
-    ld      (d_n),de
-    ld      a,d
-    or      e
-    jr      nz,d_loop
-    call    l_pop_ei
-    ret
+; A character: hl = its 8 bytes of font (in the RAM, outside the window), c = x, b = y, a = the attribute (ink in bits 0-2, paper in bits 3-5): made
+; into the three planes in glyph_buf (low RAM) and drawn as any other art.
+__pasopia7_tile_glyph:
+    push    bc
+    ld      de,glyph_buf
+    call    asm_tile_compose_planar3
+    pop     bc
+    ld      hl,glyph_buf
+    jp      __pasopia7_tile_draw_art
 
     ; the variables are in the code (low RAM), as the window hides $8000-$BFFF
 r_ids:      defw    0
@@ -318,6 +250,4 @@ r_first:    defw    0           ; the registered ids and their art
 r_count:    defw    0
 r_art:      defw    0
 one_id:     defw    0
-d_id:       defw    0
-d_n:        defw    0
-d_dest:     defw    0
+glyph_buf:  defs    24          ; a character made up as three planes

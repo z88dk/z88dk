@@ -7,6 +7,7 @@
     PUBLIC  __zx_tile_backend
 
     EXTERN  __tile_draw_art_none
+    EXTERN  __tile_glyph_none
     EXTERN  __zx_tile_draw
     EXTERN  __tile_nat_art_table
     EXTERN  __tile_nat_define
@@ -34,6 +35,7 @@ __zx_tile_backend:
     jp      zx_caps
     jp      __tile_run_draw
     jp      __tile_draw_art_none            ; draw_art
+    jp      __tile_glyph_none               ; glyph
 
 caps:
     defb    1                   ; level  = TILE_ATTR1

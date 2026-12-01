@@ -11,6 +11,7 @@ IF MC6847_HAS_HIRES
     PUBLIC  __mc6847_tile_backend
 
     EXTERN  __tile_draw_art_none
+    EXTERN  __tile_glyph_none
     EXTERN  __mc6847_tile_draw
     EXTERN  __mc6847_tile_run
     EXTERN  __tile_nat_art_table
@@ -38,6 +39,7 @@ __mc6847_tile_backend:
     jp      mono_caps
     jp      __mc6847_tile_run
     jp      __tile_draw_art_none            ; draw_art
+    jp      __tile_glyph_none               ; glyph
 
 caps:
     defb    0                   ; level  = TILE_MONO: one ink and paper for the screen

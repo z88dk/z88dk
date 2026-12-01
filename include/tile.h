@@ -45,6 +45,8 @@
 
 #define TILE_FMT_PLANAR2  7 /* 16 bytes: the 8 pixel rows of plane 0, then of plane 1; the pen is plane 0 + 2 * plane 1 (MZ-800) */
 
+#define TILE_FMT_1BPP_ATTRS 8 /* 8 bytes a tile, one per pixel row, bit 7 on the left, as in tile_art_table's table: 8 * n bytes of art, then n attribute bytes (MZ-800) */
+
 #define TILE_FLAG_X2      1 /* each art pixel is shown twice across: a tile is 16 hardware pixels wide (Multi 8) */
 #define TILE_FLAG_LSB_LEFT 2 /* in the art bytes the leftmost pixel is bit 0, not bit 7 (MZ-800) */
 #define TILE_FLAG_VRAM_ART 4 /* art can be kept in the video RAM: see "Art in the video RAM" below (Pasopia 7) */
@@ -100,6 +102,29 @@ extern void __LIB__ tile_clear_callee(uint16_t id) __smallc __z88dk_callee;
 extern void __LIB__ tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc;
 extern void __LIB__ tile_draw_art_callee(uint8_t x, uint8_t y, const void *art) __smallc __z88dk_callee;
 #define tile_draw_art(a,b,c) tile_draw_art_callee(a,b,c)
+
+/*
+ * tile_draw_art for a backend whose cells have an attribute that is not part of the art
+ * (caps level TILE_ATTR1 with format TILE_FMT_1BPP_ATTRS: the MZ-800's): attr is what
+ * the backend takes for the cell's colours, and the backend reads it in a. Any other
+ * backend ignores it, and tile_draw_art does the same without it.
+ */
+extern void __LIB__ tile_draw_art_attr(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc;
+extern void __LIB__ tile_draw_art_attr_callee(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc __z88dk_callee;
+#define tile_draw_art_attr(a,b,c,d) tile_draw_art_attr_callee(a,b,c,d)
+
+/*
+ * Draw a character now: the backend's glyph slot, which writes the 8x8 pixels of a font character in the backend's own format. x and y are
+ * the screen's cells: the origin is not added and the shadow is not touched (a character is not a tile of the map; a program that draws one
+ * over the map forgets those cells itself). attr is tile_draw_art_attr's (ink in bits 0-2, paper in bits 3-5 for
+ * a backend with colour cells; the others draw the glyph their own way). A backend with no glyph slot draws nothing.
+ * tile_glyph_font gives the font: 8 bytes a character, character n at font + n * 8 (a table from character 32 is passed as its address
+ * minus 256), bit 7 the left pixel.
+ */
+extern void __LIB__ tile_glyph(uint8_t x, uint8_t y, uint8_t ch, uint8_t attr) __smallc;
+extern void __LIB__ tile_glyph_callee(uint8_t x, uint8_t y, uint8_t ch, uint8_t attr) __smallc __z88dk_callee;
+#define tile_glyph(a,b,c,d) tile_glyph_callee(a,b,c,d)
+extern void __LIB__ tile_glyph_font(const void *font) __z88dk_fastcall;
 
 /* ---- the 8 bit front end */
 
@@ -270,7 +295,7 @@ extern int __LIB__ tile_flush(void);
  * that suits one front end better than the other can use a. tile_backend_install
  * does the same from C.
  *
- * A backend is eight jp instructions, in this order (24 bytes, copied over the
+ * A backend is nine jp instructions, in this order (27 bytes, copied over the
  * table; nothing is relocated). Ids are 16 bits whichever front end is used:
  *
  *   +0   draw      de = id, c = x, b = y. May destroy every register.
@@ -289,10 +314,16 @@ extern int __LIB__ tile_flush(void);
  *                  put calls use draw. A backend with nothing to gain from a run
  *                  jumps to __tile_run_draw, which calls draw for each cell.
  *   +21  draw_art  hl = the art (caps.bytes of it, in the caps format), c = x,
- *                  b = y: draw it now, as draw does an id's tile, without the
+ *                  b = y, a = the attribute for a backend whose cells have one
+ *                  (TILE_ATTR1, tile_draw_art_attr; the others ignore it): draw it now, as draw does an id's tile, without the
  *                  registered art (tile_draw_art calls it, after forgetting the
  *                  cell's shadow). A backend that cannot jumps to
  *                  __tile_draw_art_none, which does nothing.
+ *   +24  glyph     hl = the glyph (8 bytes, the font's, bit 7 the left pixel), c = x,
+ *                  b = y (screen cells, with no origin), a = the attribute as for draw_art:
+ *                  draw the character now, written the way the backend does it
+ *                  best (tile_glyph calls it as it is). A backend that
+ *                  has none jumps to __tile_glyph_none, which does nothing.
  *
  * The row multiply: tile_put, tile16_put and tile_draw_art find a cell's place in the
  * shadow with asm_tile_rowmul (b = y, a = the columns: hl = y * columns, in the same
