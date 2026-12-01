@@ -1,0 +1,157 @@
+//-----------------------------------------------------------------------------
+// z80asm
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+struct segment_t;
+
+// type of fixup
+typedef enum {
+    FIXUP_INTERNAL,
+    FIXUP_EXTERNAL
+} FixupType;
+
+// one fixup in a rel module
+typedef struct fixup_t {
+    FixupType type;
+
+    // where to apply the fixup
+    struct segment_t* location_segment;
+    int location_offset;
+
+    // what to write there
+    union {
+        // FIXUP_INTERNAL
+        struct {
+            struct segment_t* target_segment;
+            int target_offset;
+        } internal;
+
+        // FIXUP_EXTERNAL
+        struct {
+            char* name;
+            int addend;
+        } external;
+    };
+
+    struct fixup_t* next, * prev;
+} Fixup;
+
+Fixup* fixup_new(FixupType type);
+Fixup* fixup_new_internal(struct segment_t* location_segment, int location_offset,
+    struct segment_t* target_segment, int target_offset);
+Fixup* fixup_new_external(struct segment_t* location_segment, int location_offset,
+    const char* name, int addend);
+void fixup_free(Fixup* fixup);
+
+
+// list of public symbols declared in a rel module
+typedef struct decl_symbol_t {
+    char* name;             // name of symbol
+    struct decl_symbol_t* next, * prev; // linked list
+} DeclSymbol;
+
+DeclSymbol* decl_symbol_new(const char* name);
+void decl_symbol_free(DeclSymbol* symbols);
+
+
+// list of defined symbols
+typedef struct symbol_t {
+    char* name;                 // defined symbol name
+    struct segment_t* segment;  // segment where symbol is defined
+    int offset;                 // offset into segment of symbol value
+    struct symbol_t* next, * prev; // linked list
+} Symbol;
+
+Symbol* symbol_new(const char* name, struct segment_t* segment, int offset);
+void symbol_free(Symbol* symbol);
+
+
+// one segment of a rel module (code or data)
+typedef enum {
+    SEG_CODE,
+    SEG_DATA
+} SegmentType;
+
+typedef struct segment_t {
+    SegmentType type;       // segment type (code or data)
+    uint8_t* bytes;         // data bytes
+    int size;               // size
+    int location;           // current location
+} Segment;
+
+Segment* segment_new(SegmentType type);
+void segment_free(Segment* segment);
+
+
+// list of internal chain records to apply at the end of the rel module
+typedef struct chain_t {
+    Segment* segment;       // segment where the chain lives
+    int head;               // offset into segment of first chain record
+    int location;           // location into segment to write the fixup
+    struct chain_t* next, * prev;   // linked list
+} Chain;
+
+Chain* chain_new(Segment* segment, int head, int location);
+void chain_free(Chain* chain);
+
+
+// list of chain external records to apply at the end of the rel module
+typedef struct ext_chain_t {
+    Segment* segment;       // segment where the chain lives
+    int head;               // offset into segment of first chain record
+    char* name;             // name of external symbol to apply to the chain
+    struct ext_chain_t* next, * prev;   // linked list
+} ExtChain;
+
+ExtChain* ext_chain_new(Segment* segment, int head, const char* name);
+void ext_chain_free(ExtChain* chain);
+
+
+// list of addend symbols to apply at the end of the rel module
+typedef struct addend_t {
+    Segment* segment;       // segment where the addend lives
+    int offset;             // offset into segment of addend
+    int addend;             // addend value
+    struct addend_t* next, * prev;   // linked list
+} Addend;
+
+Addend* addend_new(Segment* segment, int offset, int addend);
+void addend_free(Addend* addend);
+
+
+// one rel module read from a file
+typedef struct rel_module_t {
+    char* filename;         // file name for error messages
+    char* module_name;      // module name
+
+    uint8_t* bytes;         // data read from file
+    int size;               // size of the data from file
+    int cur_byte;           // point to current byte
+    int cur_bit;            // bit mask of next bit
+
+    Segment* code;          // code segment
+    Segment* data;          // data segment
+    Segment* cur_segment;   // point to current segment
+
+    Fixup* fixups;          // list of fixups in the module
+    Symbol* symbols;        // list of defined symbols in the module
+    DeclSymbol* decl_symbols; // list of symbols declared in the module
+
+    Chain* chains;          // list of chain internal records to apply at the end
+    ExtChain* ext_chains;   // list of chain external records to apply at the end
+    Addend* addends;        // list of addend symbols to apply at the end
+
+} RelModule;
+
+RelModule* rel_module_new(void);
+void rel_module_free(RelModule* rel);
+
+// parse REL file
+bool rel_module_parse(RelModule* rel, const char* filename);

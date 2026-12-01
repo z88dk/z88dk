@@ -1,0 +1,25 @@
+rel_dump begin
+  filename=msg09.rel
+  module_name=test
+  size=0x0080 cur_byte=0x0023 cur_bit=1
+  code: size=0x0000 location=0x0000
+  data: size=0x0005 location=0x0005
+    0x0000  0x39  '9'
+    0x0001  0x20  ' '
+    0x0002  0x6f  'o'
+    0x0003  0x6b  'k'
+    0x0004  0x0a  '.'
+  cur_segment=data
+  fixups:
+    (empty)
+  symbols:
+    [0] name=MSG09 segment=data offset=0x0000
+  decl_symbols:
+    [0] name=MSG09
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end

@@ -1,0 +1,37 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST06
+		
+        ; program name
+        ; do not call externals
+TEST06:
+        LD 	E, '6'
+        LD      C, 2
+        CALL    0005H
+		
+        LD 	E, ' '
+        LD      C, 2
+        CALL    0005H
+		
+        LD 	E, 'o'
+        LD      C, 2
+        CALL    0005H
+		
+        LD 	E, 'k'
+        LD      C, 2
+        CALL    0005H
+		
+        LD 	E, 10
+        LD      C, 2
+        CALL    0005H
+		
+	RET
+
+#ifdef M80
+        END
+#endif

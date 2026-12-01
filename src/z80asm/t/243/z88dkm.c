@@ -5,14 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-extern void putch();
 extern void PUBFN();
 
-void putch (int c) {
-	fputc_cons (c);
-}
-
 void main () {
-	PUBFN();
 	PUBFN();
 }

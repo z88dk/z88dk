@@ -1,5 +1,7 @@
 #!/usr/bin/env perl
 
+# need these small helpers to have the Makefile work on Windows
+
 use Modern::Perl;
 use Path::Tiny;
 

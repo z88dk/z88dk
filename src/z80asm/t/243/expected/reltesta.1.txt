@@ -1,0 +1,69 @@
+program_name 'reltes'
+entry_symbol '_PUBFN'
+entry_symbol 'PUBPRT'
+entry_symbol 'CODSYM'
+entry_symbol 'DATSYM'
+define_data_size ABS 0x0001
+define_program_size PREL 0x0038
+set_location_counter PREL 0x0000
+byte 0xcd '.'
+program_relative 0x0037
+byte 0xcd '.'
+data_relative 0x0000
+byte 0x21 '!'
+byte 0x00 '.'
+byte 0x00 '.'
+byte 0x5e '^'
+byte 0x23 '#'
+byte 0x56 'V'
+byte 0xeb '.'
+byte 0xcd '.'
+program_relative 0x002e
+byte 0x21 '!'
+external_plus_offset ABS 0x000b
+program_relative 0x0007
+byte 0xcd '.'
+program_relative 0x002e
+byte 0x21 '!'
+program_relative 0x0011
+byte 0x5e '^'
+byte 0x23 '#'
+byte 0x56 'V'
+byte 0x23 '#'
+byte 0x4e 'N'
+byte 0x23 '#'
+byte 0x46 'F'
+byte 0x60 '`'
+byte 0x69 'i'
+byte 0xa7 '.'
+byte 0xed '.'
+byte 0x52 'R'
+byte 0x45 'E'
+byte 0x3e '>'
+byte 0x2e '.'
+byte 0xcd '.'
+byte 0x00 '.'
+byte 0x00 '.'
+byte 0x10 '.'
+byte 0xfb '.'
+byte 0xc9 '.'
+byte 0x7e '~'
+byte 0x23 '#'
+byte 0xa7 '.'
+byte 0xc8 '.'
+byte 0xcd '.'
+program_relative 0x0029
+byte 0x18 '.'
+byte 0xf7 '.'
+set_location_counter PREL 0x0037
+byte 0xc9 '.'
+set_location_counter DREL 0x0000
+byte 0xc9 '.'
+entry_point PREL 0x0000 '_PUBFN'
+entry_point PREL 0x0037 'CODSYM'
+entry_point DREL 0x0000 'DATSYM'
+entry_point PREL 0x002e 'PUBPRT'
+chain_external PREL 0x0017 'PUBVAR'
+chain_external PREL 0x0033 'PUTCH'
+end_module ABS 0x0000
+end_file

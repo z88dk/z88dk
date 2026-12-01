@@ -1,0 +1,39 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        ; To build:
+        ; m80 test=test
+        ; m80 ...=...
+
+        ; To link the REL file
+        ; l80 relmain,test,...,relmain/n/e
+
+        TITLE   reltesta
+        .Z80
+
+        CSEG                    ; Code Segment
+#endif
+        PUBLIC  _PUBFN
+        EXTERN	PUTCH, PUTSTR, MSG
+	EXTERN 	TEST01, TEST02, TEST03, TEST04
+	EXTERN 	TEST05, TEST06, TEST07, TEST08
+        EXTERN  TEST09, TEST10
+
+_PUBFN:
+        CALL 	TEST01
+        CALL 	TEST02
+        CALL 	TEST03
+        CALL 	TEST04
+        CALL 	TEST05
+        CALL    TEST06
+        CALL    TEST07
+        CALL    TEST08
+        CALL    TEST09
+        CALL    TEST10
+
+        LD      HL, MSG
+        CALL    PUTSTR
+        RET
+
+#ifdef M80
+        END
+#endif

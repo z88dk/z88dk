@@ -1,0 +1,25 @@
+rel_dump begin
+  filename=exit.rel
+  module_name=exit
+  size=0x0080 cur_byte=0x0025 cur_bit=1
+  code: size=0x0005 location=0x0005
+    0x0000  0x0e  '.'
+    0x0001  0x00  '.'
+    0x0002  0xcd  '.'
+    0x0003  0x05  '.'
+    0x0004  0x00  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    (empty)
+  symbols:
+    [0] name=EXIT segment=code offset=0x0000
+  decl_symbols:
+    [0] name=EXIT
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end

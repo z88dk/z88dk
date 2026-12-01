@@ -1,18 +1,30 @@
         ; example by Stefano Bodrato
 #ifdef M80
-        TITLE   relputch
+        TITLE   putch
         .Z80
 
         CSEG                    ; Code Segment
 #endif
-        PUBLIC   _putch
 
-_putch:
+        PUBLIC   PUTCH
+
+		; print char in A
+PUTCH:
+		PUSH 	BC
+		PUSH 	DE
+		PUSH 	HL
+		PUSH 	AF
+		
         LD      E,A
         LD      C,2
         CALL    0005H
+		
+		POP 	AF
+		POP 	HL
+		POP 	DE
+		POP 	BC
         RET
-
+		
 #ifdef M80
         END
 #endif

@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="relmodule.vcxproj" Id="0ff44411-a372-4f38-830d-2ab4046104cf" />
+</Solution>

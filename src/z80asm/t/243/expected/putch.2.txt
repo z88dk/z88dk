@@ -1,0 +1,35 @@
+rel_dump begin
+  filename=putch.rel
+  module_name=putch
+  size=0x0080 cur_byte=0x0033 cur_bit=1
+  code: size=0x000f location=0x000f
+    0x0000  0xc5  '.'
+    0x0001  0xd5  '.'
+    0x0002  0xe5  '.'
+    0x0003  0xf5  '.'
+    0x0004  0x5f  '_'
+    0x0005  0x0e  '.'
+    0x0006  0x02  '.'
+    0x0007  0xcd  '.'
+    0x0008  0x05  '.'
+    0x0009  0x00  '.'
+    0x000a  0xf1  '.'
+    0x000b  0xe1  '.'
+    0x000c  0xd1  '.'
+    0x000d  0xc1  '.'
+    0x000e  0xc9  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    (empty)
+  symbols:
+    [0] name=PUTCH segment=code offset=0x0000
+  decl_symbols:
+    [0] name=PUTCH
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end

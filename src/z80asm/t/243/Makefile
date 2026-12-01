@@ -5,14 +5,20 @@
 # License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
 #------------------------------------------------------------------------------
 
-ifeq ($(OS),Windows_NT)
-  EXESUFFIX := .exe
+ifeq ($(shell perl -e 'print $$^O'),MSWin32)
   EXEPREFIX := 
 else
-  EXESUFFIX ?=
   EXEPREFIX := ./
 endif
 
+ifeq ($(OS),Windows_NT)
+  EXESUFFIX := .exe
+else
+  EXESUFFIX ?=
+endif
+
+CC      = gcc
+CFLAGS  = -MMD -Wall -D_DEBUG
 PERL 	= perl
 Z80ASM 	= z88dk-z80asm
 ZCC 	= zcc
@@ -58,103 +64,141 @@ clean::
 	$(RM) m80.com l80.com
 
 #------------------------------------------------------------------------------
+# generate .asm and .mac files from .in files
+#------------------------------------------------------------------------------
+RELTEST_SRCS = $(wildcard input/*.in)
+RELTEST_MACS = $(patsubst input/%.in,%.mac,$(RELTEST_SRCS))
+RELTEST_ASMS = $(patsubst input/%.in,%.asm,$(RELTEST_SRCS))
+
+all: $(RELTEST_MACS) $(RELTEST_ASMS)
+
+%.mac: input/%.in
+	$(FILEPP) -DM80 -DEXTERN=EXTRN $< > $@
+	unix2dos $@
+
+%.asm: input/%.in
+	$(FILEPP) $< > $@
+	dos2unix $@
+
+clean::
+	$(RM) $(RELTEST_MACS) $(RELTEST_ASMS)
+
+#------------------------------------------------------------------------------
 # build and run example CPM program with M80 and L80
 #------------------------------------------------------------------------------
 M80 = $(CPM_EXE) m80
 L80 = $(CPM_EXE) l80
+RELTEST_RELS = $(patsubst input/%.in,%.rel,$(RELTEST_SRCS))
+RELTEST_STEM = $(patsubst input/%.in,%,$(RELTEST_SRCS))
 
-all: m80.com l80.com relmain.out
+all: m80.com l80.com relmain.com relmain.out
 
-relmain.com: relmain.rel reltesta.rel reltestb.rel relputch.rel
-	$(L80) relmain,reltesta,reltestb,relputch,relmain/n/e
+# need to break the 64 chars limit of the command line for L88
+link.in: $(RELTEST_RELS) Makefile
+	echo l80 > $@
+	echo relmain, >> $@
+	for x in $(RELTEST_STEM); do \
+		echo $$x, >> $@; \
+	done
+	echo relmain/n/e >> $@
+	echo bye >> $@
 
-relmain.rel: relmain.mac
-	$(M80) relmain=relmain
+relmain.com: relmain.rel link.in $(RELTEST_RELS)
+	$(CPM_EXE) < link.in
 
-reltesta.rel: reltesta.mac
-	$(M80) reltesta=reltesta
+%.rel: %.mac
+	$(M80) $*=$*
 
-reltestb.rel: reltestb.mac
-	$(M80) reltestb=reltestb
-
-relputch.rel: relputch.mac
-	$(M80) relputch=relputch
-
-relmain.out: relmain.com filter_cpm.pl test_file.pl
+relmain.out: relmain.com tools/filter_cpm.pl $(CPM_EXE)
 	$(CPM_EXE) relmain > relmain.out1
-	$(PERL) filter_cpm.pl relmain.out1 relmain.out
-	$(RM) relmain.out1
-	$(PERL) test_file.pl relmain.out "HELLO WORLD! .......HELLO WORLD! ......."
-
-reltesta.mac: reltesta.in
-	$(FILEPP) -DM80 $< > $@
-	unix2dos $@
-
-reltestb.mac: reltestb.in
-	$(FILEPP) -DM80 $< > $@
-	unix2dos $@
-
-relputch.mac: relputch.in
-	$(FILEPP) -DM80 $< > $@
-	unix2dos $@
+	$(PERL) tools/filter_cpm.pl relmain.out1 relmain.out2
+	$(DOS2UNIX) relmain.out2
+	diff expected/result.txt relmain.out2
+	touch relmain.out
 
 clean::
-	$(RM) relmain.out relmain.com relmain.rel
-	$(RM) reltesta.rel reltesta.mac
-	$(RM) reltestb.rel reltestb.mac
-	$(RM) relputch.rel relputch.mac
+	$(RM) $(RELTEST_RELS) relmain.out relmain.out1 relmain.out2 relmain.com relmain.rel link.in
 
 #------------------------------------------------------------------------------
-# build the same example CPM program with z80asm/zcc
+# build the same example CPM program with z80asm & zcc
 #------------------------------------------------------------------------------
-all: z88dkm.out
+RELTEST_OBJS = $(patsubst input/%.in,%.o,$(RELTEST_SRCS))
 
-reltesta.o: reltesta.asm
+all: z88dkm.com z88dkm.out
+	
+z88dkm.com: z88dkm.c $(RELTEST_OBJS)
+	$(ZCC) +cpm -lndos -create-app -oZ88DKM.COM z88dkm.c $(RELTEST_OBJS)
+	mv Z88DKM.COM z88dkm.com
+
+%.o: %.asm
 	$(Z80ASM) $<
 
-reltestb.o: reltestb.asm
-	$(Z80ASM) $<
-
-reltesta.asm: reltesta.in
-	$(FILEPP) $< > $@
-	dos2unix $@
-
-reltestb.asm: reltestb.in
-	$(FILEPP) $< > $@
-	dos2unix $@
-
-Z88DKM.COM: z88dkm.c reltesta.o reltestb.o
-	$(ZCC) +cpm -lndos -create-app -oZ88DKM.COM z88dkm.c reltesta.o reltestb.o
-
-z88dkm.out: Z88DKM.COM filter_cpm.pl test_file.pl
-	$(CPM_EXE) Z88DKM > z88dkm.out1
-	$(PERL) filter_cpm.pl z88dkm.out1 z88dkm.out
-	$(RM) z88dkm.out1
-	$(PERL) test_file.pl z88dkm.out "HELLO WORLD! .......HELLO WORLD! ......."
+z88dkm.out: z88dkm.com tools/filter_cpm.pl $(CPM_EXE)
+	$(CPM_EXE) z88dkm > z88dkm.out1
+	$(PERL) tools/filter_cpm.pl z88dkm.out1 z88dkm.out2
+	$(DOS2UNIX) z88dkm.out2
+	diff expected/result.txt z88dkm.out2
+	touch z88dkm.out
 
 clean::
-	$(RM) z88dkm.out Z88DKM.COM reltesta.o reltestb.o reltesta.asm reltestb.asm
+	$(RM) $(RELTEST_OBJS) z88dkm.out z88dkm.out1 z88dkm.out2 z88dkm.o z88dkm.com
+
+#------------------------------------------------------------------------------
+# build the REL parser
+#------------------------------------------------------------------------------
+RELMODULE_SRCS	= $(wildcard relmodule_src/*.c)
+RELMODULE_OBJS	= $(RELMODULE_SRCS:.c=.o)
+RELMODULE_DEPS	= $(RELMODULE_SRCS:.c=.d)
+
+all: relmodule$(EXESUFFIX)
+
+relmodule$(EXESUFFIX): $(RELMODULE_OBJS)
+	$(CC) -o $@ $(RELMODULE_OBJS)
+
+relmodule_src/%.o: relmodule/%.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:: 
+	$(RM) relmodule$(EXESUFFIX) $(RELMODULE_OBJS) $(RELMODULE_DEPS)
+
+-include $(RELMODULE_DEPS)
 
 #------------------------------------------------------------------------------
 # dump the .rel files
 #------------------------------------------------------------------------------
-all: relmain.txt reltesta.txt reltestb.txt relputch.txt
+RELTEST_DUMP1 = $(patsubst %.rel,%.1.txt,$(RELTEST_RELS) relmain.rel)
+RELTEST_GOLD1 = $(patsubst %,expected/%,$(RELTEST_DUMP1))
+RELTEST_DIFF1 = $(patsubst %.1.txt,%.1.out,$(RELTEST_DUMP1))
 
-relmain.txt: relmain.rel
+all: $(RELTEST_DUMP1) $(RELTEST_GOLD1) $(RELTEST_DIFF1)
+
+%.1.txt: %.rel
 	$(DUMP_REL) $< > $@
 	$(DOS2UNIX) $@
 
-reltesta.txt: reltesta.rel
-	$(DUMP_REL) $< > $@
-	$(DOS2UNIX) $@
-
-reltestb.txt: reltestb.rel
-	$(DUMP_REL) $< > $@
-	$(DOS2UNIX) $@
-
-relputch.txt: relputch.rel
-	$(DUMP_REL) $< > $@
-	$(DOS2UNIX) $@
+%.1.out: expected/%.1.txt %.1.txt
+	diff expected/$*.1.txt $*.1.txt
+	touch $*.1.out
 
 clean::
-	$(RM) relmain.txt reltesta.txt reltestb.txt relputch.txt
+	$(RM) $(RELTEST_DUMP1) $(RELTEST_DIFF1)
+
+#------------------------------------------------------------------------------
+# parse the .rel files
+#------------------------------------------------------------------------------
+RELTEST_DUMP2 = $(patsubst %.rel,%.2.txt,$(RELTEST_RELS) relmain.rel)
+RELTEST_GOLD2 = $(patsubst %,expected/%,$(RELTEST_DUMP2))
+RELTEST_DIFF2 = $(patsubst %.2.txt,%.2.out,$(RELTEST_DUMP2))
+
+all: relmodule$(EXESUFFIX) $(RELTEST_DUMP2) $(RELTEST_GOLD2) $(RELTEST_DIFF2)
+
+%.2.txt: %.rel relmodule$(EXESUFFIX)
+	$(EXEPREFIX)relmodule$(EXESUFFIX) $< > $@
+	$(DOS2UNIX) $@
+
+%.2.out: expected/%.2.txt %.2.txt
+	diff expected/$*.2.txt $*.2.txt
+	touch $*.2.out
+
+clean::
+	$(RM) $(RELTEST_DUMP2) $(RELTEST_DIFF2)

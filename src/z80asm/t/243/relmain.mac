@@ -4,12 +4,9 @@
         .Z80
 
         CSEG                    ; Code Segment
-        EXTRN   _PUBFN
+        EXTRN	_PUBFN, EXIT
 MAIN:
         CALL    _PUBFN
-        CALL    _PUBFN
-            
-        LD      C,0             ; BDOS function 0
-        CALL    0005H           ; Return to CP/M
-        
+        CALL 	EXIT
+
         END     MAIN

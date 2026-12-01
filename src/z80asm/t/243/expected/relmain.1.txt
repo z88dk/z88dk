@@ -1,0 +1,14 @@
+program_name 'relmai'
+define_data_size ABS 0x0000
+define_program_size PREL 0x0006
+set_location_counter PREL 0x0000
+byte 0x0000 0xcd '.'
+byte 0x0001 0x00 '.'
+byte 0x0002 0x00 '.'
+byte 0x0003 0xcd '.'
+byte 0x0004 0x00 '.'
+byte 0x0005 0x00 '.'
+chain_external PREL 0x0001 '_PUBFN'
+chain_external PREL 0x0004 'EXIT'
+end_module PREL 0x0000
+end_file
