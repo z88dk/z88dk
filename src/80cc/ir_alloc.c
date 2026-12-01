@@ -6060,6 +6060,7 @@ void ir_alloc(Func *f)
                                 pred_list[pred_off[t] + fill[t]++] = i;
                         }
                     }
+                    int drop_h[64], drop_p[64], ndrop = 0;
                     /* One natural loop per back-edge p->h. */
                     for (int p = 0; p < f->n_bbs; p++) {
                         int ns = alloc_bb_succ(&f->bbs[p], scratch,
@@ -6078,14 +6079,90 @@ void ir_alloc(Func *f)
                                     if (!inloop[y]) { inloop[y] = 1; wl[wn++] = y; }
                                 }
                             }
+                            /* A closure that reaches the entry block without h being
+                               the entry is not a loop: h does not dominate p. It is a
+                               lower-numbered forward edge, and it would mark every block
+                               up to p as in-loop. */
+                            if (h != 0 && inloop[0] && !opt_disabled("loop-escape")
+                                && ndrop < 64) {
+                                drop_h[ndrop] = h; drop_p[ndrop] = p; ndrop++;
+                                continue;
+                            }
+                            /* The span is the body's own id range: a block of the
+                               body may be numbered past the latch. */
+                            int blo = h, bhi = p;
+                            for (int b = 0; b < f->n_bbs; b++)
+                                if (inloop[b]) {
+                                    if (b < blo) blo = b;
+                                    if (b > bhi) bhi = b;
+                                }
                             for (int b = 0; b < f->n_bbs; b++) {
                                 if (!inloop[b]) continue;
                                 bb_in_loop[b] = 1;
                                 bb_loop_depth[b]++;
-                                if (h < bb_loop_lo[b]) bb_loop_lo[b] = h;
-                                if (p > bb_loop_hi[b]) bb_loop_hi[b] = p;
+                                if (blo < bb_loop_lo[b]) bb_loop_lo[b] = blo;
+                                if (bhi > bb_loop_hi[b]) bb_loop_hi[b] = bhi;
                             }
                         }
+                    }
+                    /* A dropped edge stays dropped only if every block on a cycle
+                       through it already belongs to a loop found from a dominating
+                       header. Otherwise (a goto into a loop) restore the old marking:
+                       an interval must still span the whole cycle. */
+                    for (int e = 0; e < ndrop; e++) {
+                        int h = drop_h[e], p = drop_p[e];
+                        char *fw = calloc((size_t)f->n_bbs, 1), *bw = calloc((size_t)f->n_bbs, 1);
+                        int ok = fw && bw, wn = 0;
+                        if (ok) {
+                            fw[h] = 1; wl[wn++] = h;
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                int ns = alloc_bb_succ(&f->bbs[x], scratch,
+                                            (int)(sizeof scratch / sizeof scratch[0]));
+                                for (int s2 = 0; s2 < ns; s2++) {
+                                    int t = scratch[s2];
+                                    if (t >= 0 && t < f->n_bbs && !fw[t]) { fw[t] = 1; wl[wn++] = t; }
+                                }
+                            }
+                            bw[p] = 1; wl[wn++] = p;
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                for (int k = pred_off[x]; k < pred_off[x + 1]; k++) {
+                                    int y = pred_list[k];
+                                    if (!bw[y]) { bw[y] = 1; wl[wn++] = y; }
+                                }
+                            }
+                            for (int b = 0; b < f->n_bbs && ok; b++)
+                                if (fw[b] && bw[b] && !bb_in_loop[b]) ok = 0;
+                        }
+                        if (!ok) {
+                            memset(inloop, 0, (size_t)f->n_bbs * sizeof(int));
+                            wn = 0; inloop[h] = 1;
+                            if (!inloop[p]) { inloop[p] = 1; wl[wn++] = p; }
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                for (int k = pred_off[x]; k < pred_off[x + 1]; k++) {
+                                    int y = pred_list[k];
+                                    if (!inloop[y]) { inloop[y] = 1; wl[wn++] = y; }
+                                }
+                            }
+                            /* The span is the body's own id range: a block of the
+                               body may be numbered past the latch. */
+                            int blo = h, bhi = p;
+                            for (int b = 0; b < f->n_bbs; b++)
+                                if (inloop[b]) {
+                                    if (b < blo) blo = b;
+                                    if (b > bhi) bhi = b;
+                                }
+                            for (int b = 0; b < f->n_bbs; b++) {
+                                if (!inloop[b]) continue;
+                                bb_in_loop[b] = 1;
+                                bb_loop_depth[b]++;
+                                if (blo < bb_loop_lo[b]) bb_loop_lo[b] = blo;
+                                if (bhi > bb_loop_hi[b]) bb_loop_hi[b] = bhi;
+                            }
+                        }
+                        free(fw); free(bw);
                     }
 
                     /* [mwbc] Recompute bb_loop_depth ONLY — real loops, from

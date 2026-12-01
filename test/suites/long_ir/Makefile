@@ -31,7 +31,7 @@ spflipticks_r800_fp.bin: CFLAGS += -lm
 
 # fnptr-dispatch thunks (l_jpix/l_jpiy), linked explicitly until they live in
 # the lib — needed by fastcall AND __sdcccall(1) function-pointer calls.
-all:	triploops.bin triploops_fp.bin triploops_trips.bin chaseflip_ez80_fp.bin sumloop.bin sumloop_fp.bin sumloop_8080.bin sumloop_8085.bin sumloop_gbz80.bin sumloop_r2ka.bin sumloop_r4k.bin sumloop_r6k.bin sumloop_kc160.bin sumloop_z180.bin sumloop_ez80.bin sumloop_z80n.bin cntloop.bin cntloop_fp.bin cntloop_8080.bin cntloop_8085.bin cntloop_gbz80.bin cntloop_r2ka.bin cntloop_r4k.bin cntloop_r6k.bin cntloop_kc160.bin cntloop_z180.bin cntloop_ez80.bin cntloop_z80n.bin
+all:	triploops.bin triploops_fp.bin triploops_trips.bin chaseflip_ez80_fp.bin sumloop.bin sumloop_fp.bin sumloop_8080.bin sumloop_8085.bin sumloop_gbz80.bin sumloop_r2ka.bin sumloop_r4k.bin sumloop_r6k.bin sumloop_kc160.bin sumloop_z180.bin sumloop_ez80.bin sumloop_z80n.bin cntloop.bin cntloop_fp.bin cntloop_8080.bin cntloop_8085.bin cntloop_gbz80.bin cntloop_r2ka.bin cntloop_r4k.bin cntloop_r6k.bin cntloop_kc160.bin cntloop_z180.bin cntloop_ez80.bin cntloop_z80n.bin seqloops.bin seqloops_fp.bin seqloops_8080.bin seqloops_8085.bin seqloops_gbz80.bin seqloops_r2ka.bin seqloops_r4k.bin seqloops_r6k.bin seqloops_kc160.bin seqloops_z180.bin seqloops_ez80.bin seqloops_z80n.bin
 all:	rabsub.bin rabsub_r2ka.bin rabsub_r4k.bin rabsub_asm.bin jrtight.bin jrtight_r2ka.bin jrtight_ez80.bin jrtight_kc160.bin jrtight_asm.bin
 all:	smod.bin smod_8080.bin smod_gbz80.bin smod_r2ka.bin smod_ez80.bin smod_kc160.bin smod_8085.bin smod_fp.bin
 all:	blockfn.bin blockfn_8080.bin blockfn_gbz80.bin blockfn_r2ka.bin blockfn_ez80.bin blockfn_8085.bin blockfn_fp.bin
@@ -2515,6 +2515,54 @@ cntloop_z80n.bin: $(SOURCES) cntloop.c
 	@$(MACHINE) -mz80n $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
 cntloop_r6k.bin: $(SOURCES) cntloop.c
+	$(compile_r6k)
+	$(runtest_r6k)
+
+seqloops.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER))  -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_fp.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -fframe-pointer -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_8080.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=8080 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -m8080 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_8085.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=8085 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -m8085 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_gbz80.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -mgbz80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_r2ka.bin: $(SOURCES) seqloops.c
+	$(compile_r2ka)
+	$(runtest_r2ka)
+
+seqloops_r4k.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=rabbit4k -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -mr4k $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_kc160.bin: $(SOURCES) seqloops.c
+	$(compile_kc160)
+	$(runtest_kc160)
+
+seqloops_z180.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=z180 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -mz180 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_ez80.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=ez80_z80 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -mez80_z80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_z80n.bin: $(SOURCES) seqloops.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=z80n -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -mz80n $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+
+seqloops_r6k.bin: $(SOURCES) seqloops.c
 	$(compile_r6k)
 	$(runtest_r6k)
 
