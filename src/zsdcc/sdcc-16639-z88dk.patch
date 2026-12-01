@@ -163,6 +163,33 @@ Index: src/SDCCopt.c
        goto convert;
      }
  
+Index: src/z80/gen.c
+===================================================================
+--- src/z80/gen.c	(revision 16639)
++++ src/z80/gen.c	(working copy)
+@@ -20145,16 +20145,17 @@
+       _push (PAIR_HL);
+       saved_HL = true;
+     }
+-  if (!isPairDead (PAIR_DE, ic))
+-    {
+-      _push (PAIR_DE);
+-      saved_DE = true;
+-    }
++  /* Push BC before DE: restoreRegs () pops DE, then BC, then HL. */
+   if (!isPairDead (PAIR_BC, ic))
+     {
+       _push (PAIR_BC);
+       saved_BC = true;
+     }
++  if (!isPairDead (PAIR_DE, ic))
++    {
++      _push (PAIR_DE);
++      saved_DE = true;
++    }
+ 
+   setupForMemcpy (ic, s1, s2, 0);
+ 
 Index: src/z80/main.c
 ===================================================================
 --- src/z80/main.c	(revision 16639)
