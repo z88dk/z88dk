@@ -9,7 +9,6 @@
     PUBLIC  tile_glyph_callee
     PUBLIC  _tile_glyph_callee
 
-    PUBLIC  asm_tile_glyph
     EXTERN  __tile_vec
     EXTERN  __tile_glyphs
 
@@ -36,5 +35,4 @@ _tile_glyph_callee:
     exx
 
 ; hl = the glyph (8 bytes), c = x, b = y, a = the attribute
-asm_tile_glyph:
     jp      __tile_vec + 24

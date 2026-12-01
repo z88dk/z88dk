@@ -65,3 +65,7 @@ __tile16_rows:      defb    0
 __tile_ox:          defb    0
 __tile_oy:          defb    0
 __tile_wide:        defb    0       ; 1 once tile16_init has been called, 0 for tile_init
+
+; The glyph slot, for a program that calls it directly (asm_tile_glyph; tile_glyph_callee.asm is the C wrapper)
+    PUBLIC  asm_tile_glyph
+    defc    asm_tile_glyph = __tile_vec + 24

@@ -2,13 +2,9 @@
 ;
 ; Call after anything else changes the console colour (cprintf, textcolor):
 ; the backend forgets what colour it last set (slot 12).
-
-    SECTION code_tile
+; An alias of the backend's slot in the table of jps (no code of its own).
     PUBLIC  tile_forget_colour
     PUBLIC  _tile_forget_colour
-
     EXTERN  __tile_vec
-
-tile_forget_colour:
-_tile_forget_colour:
-    jp      __tile_vec+12
+    defc    tile_forget_colour = __tile_vec + 12
+    defc    _tile_forget_colour = __tile_vec + 12
