@@ -1,4 +1,4 @@
-; void tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc
+; void tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc   (the 8 bit shadow of tile_init; tile16_draw_art is the 16 bit one's)
 ; void tile_draw_art_attr(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc   (tile_draw_art_attr_callee.asm)
 ;
 ; Draw a tile from its art now, wherever the art is: the backend's draw_art slot,
@@ -19,13 +19,9 @@
     EXTERN  __tile_vec
     EXTERN  __tile_ox
     EXTERN  __tile_oy
-    EXTERN  __tile_wide
     EXTERN  __tile_shadow
     EXTERN  __tile_cols
     EXTERN  __tile_rows
-    EXTERN  __tile16_shadow
-    EXTERN  __tile16_cols
-    EXTERN  __tile16_rows
 
 tile_draw_art_callee:
 _tile_draw_art_callee:
@@ -45,9 +41,6 @@ asm_tile_draw_art_attr:
     push    af                  ; the attribute
     push    hl
     push    bc
-    ld      a,(__tile_wide)
-    and     a
-    jr      nz,wide
     ld      a,(__tile_cols)
     ld      d,a
     ld      a,(__tile_rows)
@@ -56,20 +49,6 @@ asm_tile_draw_art_attr:
     jr      c,draw
     ld      de,(__tile_shadow)
     add     hl,de
-    ld      (hl),255
-    jr      draw
-wide:
-    ld      a,(__tile16_cols)
-    ld      d,a
-    ld      a,(__tile16_rows)
-    ld      e,a
-    call    cell
-    jr      c,draw
-    add     hl,hl               ; two bytes a cell
-    ld      de,(__tile16_shadow)
-    add     hl,de
-    ld      (hl),255
-    inc     hl
     ld      (hl),255
 draw:
     pop     bc

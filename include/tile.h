@@ -96,8 +96,9 @@ extern void __LIB__ tile_clear_callee(uint16_t id) __smallc __z88dk_callee;
  * tile_init or tile16_init its shadow is forgotten, so that a later tile_put of
  * the same id draws it again, and a cell outside the rectangle is just drawn
  * (x and y are from the origin as for the other calls and wrap, so a row above
- * the origin is a large y). Either front end. A backend that cannot do it
- * draws nothing (the draw_art slot, below).
+ * the origin is a large y). tile_draw_art goes with tile_init's 8 bit shadow, and
+ * tile16_draw_art (below) with tile16_init's; a program has one of them, and links
+ * only that one. A backend that cannot do it draws nothing (the draw_art slot, below).
  */
 extern void __LIB__ tile_draw_art(uint8_t x, uint8_t y, const void *art) __smallc;
 extern void __LIB__ tile_draw_art_callee(uint8_t x, uint8_t y, const void *art) __smallc __z88dk_callee;
@@ -157,6 +158,16 @@ extern void __LIB__ tile16_init_callee(uint8_t cols, uint8_t rows, uint16_t *sha
 extern void __LIB__ tile16_put(uint8_t x, uint8_t y, uint16_t id) __smallc;
 extern void __LIB__ tile16_put_callee(uint8_t x, uint8_t y, uint16_t id) __smallc __z88dk_callee;
 #define tile16_put(a,b,c) tile16_put_callee(a,b,c)
+
+/* tile_draw_art (above) for the 16 bit shadow: the cell is drawn now, and forgotten in the shadow */
+extern void __LIB__ tile16_draw_art(uint8_t x, uint8_t y, const void *art) __smallc;
+extern void __LIB__ tile16_draw_art_callee(uint8_t x, uint8_t y, const void *art) __smallc __z88dk_callee;
+#define tile16_draw_art(a,b,c) tile16_draw_art_callee(a,b,c)
+
+/* tile_draw_art_attr (above) for the 16 bit shadow */
+extern void __LIB__ tile16_draw_art_attr(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc;
+extern void __LIB__ tile16_draw_art_attr_callee(uint8_t x, uint8_t y, const void *art, uint8_t attr) __smallc __z88dk_callee;
+#define tile16_draw_art_attr(a,b,c,d) tile16_draw_art_attr_callee(a,b,c,d)
 
 /*
  * Draw a w x h rectangle of ids at (x,y); map is the first id and stride the
