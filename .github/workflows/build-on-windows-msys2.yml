@@ -159,4 +159,13 @@ jobs:
         export PATH=/mingw64/bin:/usr/bin:/bin:/c/Strawberry/perl/bin
         export PERL5LIB="/mingw64/lib/perl5/site_perl:/c/Strawberry/perl/site/lib:/c/Strawberry/perl/vendor/lib"
         hash -r
-        MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t
+        # Intentionally disable parallel make.
+        #
+        # The time savings are modest on most platforms and interleaved
+        # output makes CI failures significantly harder to diagnose.
+        # Keeping builds sequential improves readability of logs and
+        # reduces debugging time when a platform-specific failure occurs.
+        #
+        # See issue #243.
+        # MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t
+        ./build.sh -v -b -l -t

@@ -191,4 +191,14 @@ jobs:
         # would need building. msys2 runs both in full -- it produces the mingw
         # binaries people actually download, so it is the representative
         # Windows target; cygwin stays a POSIX-emulation smoke test.
-        MAKE_CONCURRENCY=-j8 ./build.sh -v -b -l -t -f -z
+        #
+        # Intentionally disable parallel make.
+        #
+        # The time savings are modest on most platforms and interleaved
+        # output makes CI failures significantly harder to diagnose.
+        # Keeping builds sequential improves readability of logs and
+        # reduces debugging time when a platform-specific failure occurs.
+        #
+        # See issue #243.
+        # MAKE_CONCURRENCY=-j8 ./build.sh -v -b -l -t -f -z
+        ./build.sh -v -b -l -t -f -z
