@@ -6549,6 +6549,9 @@ static int gen_add(FILE *out, Func *f, const Op *op)
                    `ld de,k; add iy,de`, and leaves DE alone. */
                 for (int k = 0; k < (op->imm < 0 ? -op->imm : op->imm); k++)
                     emit(out, "%s\t%s", op->imm < 0 ? "dec" : "inc", ir);
+            } else if (other >= 0 && f->vregs[other].width == 2
+                       && vreg_in_pr_bc(f, other) && !opt_disabled("idx-add-bc")) {
+                emit(out, "add\t%s,bc", ir);             /* the addend is already in BC */
             } else {
                 if (other < 0) emit(out, "ld\tde,%lld", (long long)op->imm);
                 else           load_to_de(out, f, other);  /* HL scratch; reg preserved */

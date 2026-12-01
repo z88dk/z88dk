@@ -3011,7 +3011,8 @@ static int lra_iy_available(const Func *f)
     /* CPU must have IY + `add iy,de` (excludes gbz80/8080/8085). z180/ez80/rabbit
        support the full-word add iy,rr (only the index-HALF ops trap on z180). */
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
-          || IS_EZ80() || IS_RABBIT())) return 0;
+          || IS_EZ80() || IS_RABBIT() || IS_KC160())) return 0;
+    if (IS_KC160() && opt_disabled("kc160-iy")) return 0;
     /* fp soundness: the fp epilogue frame fix + IY-occupancy arbitration (below)
        + the FULL-live-range IY-clean check (rejects an accumulator live across an
        IY-clobbering call — the remat.c fp miscompile, now fixed). */

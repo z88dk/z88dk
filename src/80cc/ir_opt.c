@@ -3985,6 +3985,77 @@ static int niv_down_exit_ok(Func *f, int h, int c)
 static int cs_is_signed_cmp(OpKind k);
 static OpKind cs_unsigned_of(OpKind k);
 
+/* A counter that feeds a word ADD/SUB is zero-extended through DE at every
+   use once it is a byte, which takes DE from the accumulator. Only a counter
+   whose every other use is its own step or its loop test qualifies: an index
+   use keeps it a byte, and so does any call in the function: a word counter
+   across a call is split or spilled. */
+static int niv_widened_use(Func *f, int c)
+{
+    int widened = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *q = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(q, u, 16), used = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == c) used = 1;
+            if (q->kind == IR_CALL || q->kind == IR_HCALL) return 0;
+            if (!used && q->dst != c) continue;
+            if ((q->kind == IR_INC || q->kind == IR_DEC) && q->dst == c) continue;
+            if (q->kind == IR_LD_IMM && q->dst == c) continue;
+            if ((q->kind >= IR_CMP_EQ && q->kind <= IR_CMP_UGE) && q->src[0] == c
+                && q->src[1] == -1 && q->dst != c) continue;
+            if (q->kind == IR_BR_ZERO || q->kind == IR_BR_COND) continue;
+            if ((q->kind == IR_ADD || q->kind == IR_SUB) && q->dst != c
+                && q->dst >= 0 && f->vregs[q->dst].width == 2
+                && (q->src[0] == c || q->src[1] == c)) { widened = 1; continue; }
+            return 0;
+        }
+    return widened;
+}
+
+/* The loop body is a pure reduction: arithmetic, compares and branches only.
+   With no memory traffic or call in it, BC is free for the counter, which is
+   what makes keeping it a word pay; anywhere else the byte home is as good
+   and the late narrowing back would lose the byte-op narrowing that follows. */
+static int niv_loop_pure(Func *f, int h, int latch, int c)
+{
+    if (latch < h) return 0;
+    int nv = f->n_vregs > 0 ? f->n_vregs : 1;
+    int *defd = calloc((size_t)nv, sizeof(int));
+    int *defs = calloc((size_t)nv, sizeof(int));
+    int *carried = calloc((size_t)nv, sizeof(int));
+    if (!defd || !defs || !carried) { free(defd); free(defs); free(carried); return 0; }
+    int ok = 1;
+    for (int b = h; b <= latch && b < f->n_bbs && ok; b++)
+        for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+            const Op *q = &f->bbs[b].ops[j];
+            switch (q->kind) {
+            case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC: case IR_MOV:
+            case IR_LD_IMM: case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+            case IR_AND: case IR_OR: case IR_XOR:
+                break;
+            default:
+                if (q->kind >= IR_CMP_EQ && q->kind <= IR_CMP_UGE) break;
+                ok = 0;
+                continue;
+            }
+            int u[16], nu = ir_op_uses(q, u, 16);
+            for (int k = 0; k < nu; k++) {
+                int v = u[k];
+                if (v >= 0 && v < f->n_vregs && !defd[v]) carried[v] = 1;
+            }
+            if (q->dst >= 0 && q->dst < f->n_vregs) { defd[q->dst] = 1; defs[q->dst] = 1; }
+        }
+    /* Word values read before they are written in the body and written in it:
+       the counter and the accumulator. A third competes for BC. */
+    int n_word = 0;
+    if (ok)
+        for (int v = 0; v < f->n_vregs; v++)
+            if (v != c && carried[v] && defs[v] && f->vregs[v].width == 2) n_word++;
+    free(defd); free(defs); free(carried);
+    return ok && n_word <= 1;
+}
+
 int ir_opt_narrow_iv(Func *f)
 {
     if (!f || f->n_bbs <= 0 || opt_disabled("iv-narrow")) return 0;
@@ -4101,6 +4172,23 @@ int ir_opt_narrow_iv(Func *f)
                 ok = niv_down_exit_ok(f, h, c) && cl[c].initval <= 255;
             }
             if (!ok) continue;
+            /* Kept a word so it can bid for BC; ir_alloc narrows it if it
+               spills or wins another home. */
+            if (!opt_disabled("iv-widen-use") && !pass && niv_loop_pure(f, h, latch, c)
+                && niv_widened_use(f, c)) {
+                f->vregs[c].flags |= IR_VREG_CD_COUNTER;
+                f->vregs[c].hi_zero = 1;
+                if (!opt_disabled("iv-narrow-unsigned"))
+                    for (int b2 = 0; b2 < f->n_bbs; b2++)
+                        for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                            Op *q = &f->bbs[b2].ops[j2];
+                            if (cs_is_signed_cmp(q->kind) && q->src[0] == c
+                                && q->src[1] == -1 && q->imm_sym == NULL
+                                && q->imm >= 0 && q->imm <= 255)
+                                q->kind = cs_unsigned_of(q->kind);
+                        }
+                continue;
+            }
             f->vregs[c].width = 1;
             f->vregs[c].kind  = KIND_CHAR;
             narrowed++;

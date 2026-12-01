@@ -3590,6 +3590,11 @@ static int op_de_clean(const Func *f, const Op *o)
     if (g_hc.home_is_word) {
         if (is_word_accumulate(f, o)) return 1;
         if (o->kind == IR_LD_IMM && o->dst == g_hc.func_whome) return 1;
+        /* A constant into a BC-homed word (`ld bc,K`) never touches DE. */
+        if (o->kind == IR_LD_IMM && dw == 2 && o->dst != g_hc.func_whome
+            && vreg_in_pr_bc(f, o->dst) && !opt_disabled("declean-ldimm")
+            && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+            return 1;
         /* Step of the home itself (`i++`): `inc de` / `dec de` in place. */
         if ((o->kind == IR_INC || o->kind == IR_DEC) && o->dst == g_hc.func_whome
             && o->src[0] == o->dst && dw == 2 && !opt_disabled("de-home-step"))

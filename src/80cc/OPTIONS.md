@@ -439,6 +439,11 @@ exists (ADR 0010).
 | `gbz80-tos-read` | GBZ80 word reads at the top frame slot use direct SP-relative loads instead of the POP/PUSH path |
 | `tos-store` | GBZ80 eligible nonvolatile top-of-stack word stores keep the register-preserving path instead of using the POP/PUSH selector |
 | `ld-direct` | a byte read from `(hl)`, `(ix+d)` or `(iy+d)` into a register pair half goes through A (`ld a,(ix+4); ld e,a`) even where A is dead afterwards |
+| `iv-widen-use` | a word counter whose only wide use is a word add into one carried accumulator is not kept as a word with a zero high byte; it narrows or stays a full word |
+| `declean-ldimm` | a constant load into a BC-resident word is not treated as keeping a DE home clean |
+| `cmp-hi-zero` | an unsigned compare of a word known to be 0..255 against a byte constant is done as a 16-bit compare, not a byte compare of the low half |
+| `idx-add-bc` | an add of a BC-resident word into an index-register home goes through DE instead of `add iy,bc` |
+| `kc160-iy` | kc160 does not use IY as a reduction-chain home |
 
 ## Text layer (ADR 0013, ADR 0025)
 
