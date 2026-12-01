@@ -533,6 +533,24 @@ void ir_alloc_veto_reset(void) { alloc_nveto = 0; }
 static int de_class_veto;
 void ir_alloc_de_veto(int on) { de_class_veto = on; }
 
+/* A parameter whose DE-home pick the lowerer rejected: never offered a DE home
+   again for this function, so the re-allocation can give it BC as before. */
+static const Func *de_pveto_f;
+static int de_pveto[16], de_npveto;
+void ir_alloc_de_param_veto(const Func *f, int v)
+{
+    if (de_pveto_f != f) { de_pveto_f = f; de_npveto = 0; }
+    for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return;
+    if (de_npveto < (int)(sizeof de_pveto / sizeof de_pveto[0]))
+        de_pveto[de_npveto++] = v;
+}
+static int de_param_vetoed(const Func *f, int v)
+{
+    if (de_pveto_f != f) return 0;
+    for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return 1;
+    return 0;
+}
+
 void ir_alloc_veto_add(int v)
 {
     if (v < 0) return;
@@ -1143,7 +1161,10 @@ static void scan_wd_props(const Func *f, const int *bb_in_loop,
             }
             if (o->kind == IR_POSTSTEP && o->src[0] >= 0
                 && o->src[0] < f->n_vregs) {
-                if (wd_base) wd_base[o->src[0]] = 1;
+                int vk = f->vregs[o->src[0]].kind;
+                if (wd_base && (vk == KIND_PTR || vk == KIND_CPTR
+                                || opt_disabled("poststep-count")))
+                    wd_base[o->src[0]] = 1;
                 if (wd_ldef && bb_in_loop[i]) wd_ldef[o->src[0]] = 1;
             }
             if (o->kind == IR_COPY_STEP_BRZ)
@@ -1200,14 +1221,18 @@ static int de_general_realizable(const Func *f, int v,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 2) return 0;
-    if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
-        return 0;
+    if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    /* A parameter arrives in the caller's slot, which the home is loaded from
+       at the loop entry; its incoming value counts as one write. */
+    int is_param = (vr->flags & IR_VREG_PARAM) != 0;
+    if (is_param && (opt_disabled("de-param") || de_param_vetoed(f, v))) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (wd_base[v]) return 0;                         /* not a deref base */
     if (wd_acc[v]) return 0;                          /* accumulators → (1) */
     if (!wd_ldef[v]) return 0;                        /* must be loop-carried */
     if (use_count[v] < 4) return 0;
-    if (write_count[v] < 2) return 0;
+    if (write_count[v] + is_param < 2) return 0;
+    if (is_param) return 1;
     DefUseIdx du = vreg_def_first(f, v);
     if (du.first_def >= f->bbs[0].n_ops) return 0;    /* init def in entry bb0 */
     if (du.first_def >= du.first_read) return 0;      /* def-first */
@@ -2866,6 +2891,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             int v = c->vreg;
             int ph = f->vreg_to_phys[v];
             if (ph != IR_PR_SPILL && ph != IR_PR_BC) continue;  /* promotable only */
+            /* A parameter already in BC stays there: if its DE region does not
+               form, the fall-back render is worse than the BC home. */
+            if (ph == IR_PR_BC && (f->vregs[v].flags & IR_VREG_PARAM)) continue;
             if (gbest < 0) { gbest = i; continue; }
             /* Loop-regalloc (CF_DE_PTR): with two walking-pointer candidates —
                one already in BC, one spilled — prefer promoting the SPILLED one

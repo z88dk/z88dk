@@ -9907,7 +9907,23 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
         /* No region formed: the render cannot keep the promise the pick
            made, so reject it. The allocator reverts its own plan. */
         if (wlo < 0) {
+            int hv = f->word_home_vreg;
             ir_alloc_word_home_reject(f);
+            /* A rejected parameter home: re-allocate without offering it DE, so
+               it keeps the home it had before the pick. */
+            static int pdepth;
+            if (hv >= 0 && (f->vregs[hv].flags & IR_VREG_PARAM) && pdepth < 4
+                && !opt_disabled("de-param-retry")) {
+                ir_alloc_word_home_done();
+                ir_alloc_de_param_veto(f, hv);
+                pdepth++;
+                ir_alloc(f);
+                confirm_word_home_pick(f, bb_alias);
+                pdepth--;
+                ir_assign_slots(f);
+                L.cur_frameless = frameless_ok(f);
+                return;
+            }
             whome_rejected = 1;
             /* The restore can put a tenant back in a pair a later home now
                holds. Recover as [home-rearb] does: demote, veto, re-arbitrate. */

@@ -3721,6 +3721,20 @@ static int op_de_clean(const Func *f, const Op *o)
                     if (w0 <= 1 && w1 <= 1) return 1;
                 }
             }
+            /* Post-stepped byte store of a spilled value through a BC pointer
+               (`ld a,<slot>; ld (bc),a; inc bc`): A and HL only, so DE survives.
+               A plain store may stage the byte through E, so it stays dirty. */
+            if (o->kind == IR_ST_MEM && o->mem.kind == IR_MEM_VREG
+                && o->mem.offset == 0
+                && o->mem.post_step == 1       /* `ld (bc),a; inc bc`: always via A */
+                && mem_bank_fn(&o->mem) == NULL
+                && o->mem.base >= 0 && o->mem.base < f->n_vregs
+                && vreg_in_pr_bc(f, o->mem.base)
+                && o->src[0] >= 0 && o->src[0] < f->n_vregs
+                && f->vregs[o->src[0]].width == 1
+                && f->vreg_to_phys && f->vreg_to_phys[o->src[0]] == IR_PR_SPILL
+                && !opt_disabled("de-bcstore"))
+                return 1;
             /* Branch-fused int compare lowered by try_cmp_ixd_fold: reads both
                operands in place through A, never staging one into DE. */
             if (g_hc.branch_test_kind != 0 && cmp_ixd_fold_de_clean_ok(f, o))
@@ -3762,12 +3776,25 @@ static int op_de_clean(const Func *f, const Op *o)
     case IR_NOP: case IR_BR:
         return 1;
     case IR_POSTSTEP:                 /* pointer self-step: inc bc / inc hl */
+        /* With a word DE home, a slot-resident operand is stepped through DE
+           (`ld e,(hl); ld d,(hl); dec de`), which destroys the home: only the
+           home itself or a BC/index-resident operand is clean. */
+        if (g_hc.home_is_word && !opt_disabled("de-poststep")) {
+            int x = o->src[0];
+            return x >= 0 && (x == g_hc.func_whome || vreg_in_pr_bc(f, x)
+                              || vreg_in_idx2(f, x));
+        }
         return 1;
     case IR_BR_ZERO: case IR_BR_COND: {
         int s  = o->src[0];
         int sw = (s >= 0 && s < f->n_vregs) ? f->vregs[s].width : 2;
         if (sw <= 1) return 1;        /* byte → `or a`, DE-clean on all CPUs */
         if (opt_disabled("word-ztest")) return 0;   /* opt-out → baseline */
+        /* The tested word already rides HL (a POSTSTEP result): `ld a,h; or l`
+           reads nothing from a slot, so DE survives in sp mode too. */
+        if (sw == 2 && g_hc.de_home >= 0 && f->vreg_to_phys
+            && f->vreg_to_phys[s] == IR_PR_HL && !opt_disabled("de-poststep"))
+            return 1;
         /* word → emit_test_zero's `load_to_hl; ld a,h; or l` (or Rabbit4k
            `test`) — HL+A only, DE untouched. This lets a pointer-chase loop
            (`while (p) { acc += p->f; p = p->next; }`) keep its accumulator in
@@ -3946,6 +3973,14 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
             && prv->dst == o->src[0] && op_de_clean(f, prv))
             return 1;
     }
+    /* Word zero test of the value a POSTSTEP just left in HL (`while (n--)`):
+       `ld a,h; or l` touches HL and A only. */
+    if (g_hc.de_home >= 0 && j > 0 && !opt_disabled("de-poststep")
+        && (o->kind == IR_BR_ZERO || o->kind == IR_BR_COND)
+        && bb->ops[j - 1].kind == IR_POSTSTEP
+        && bb->ops[j - 1].dst == o->src[0]
+        && !(f->vregs[o->src[0]].flags & IR_VREG_CALL_SPLIT))
+        return 1;
     /* General DE-home: a branch-fused int compare lowered by try_cmp_ixd_fold
        (recognised structurally — the compare feeds the next branch). */
     if ((g_hc.de_home >= 0 || g_hc.home_is_word) && j + 1 < bb->n_ops

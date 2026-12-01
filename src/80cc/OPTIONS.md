@@ -444,6 +444,12 @@ exists (ADR 0010).
 | `cmp-hi-zero` | an unsigned compare of a word known to be 0..255 against a byte constant is done as a 16-bit compare, not a byte compare of the low half |
 | `idx-add-bc` | an add of a BC-resident word into an index-register home goes through DE instead of `add iy,bc` |
 | `kc160-iy` | kc160 does not use IY as a reduction-chain home |
+| `poststep-count` | an integer count stepped by `n--` in a loop test is treated as a deref base, so it never gets a DE home |
+| `de-param` | a parameter is never offered a general DE home |
+| `de-param-retry` | a parameter whose DE home the lowerer rejected is not re-allocated without DE, and keeps the fall-back render |
+| `de-poststep` | a word DE home is stepped by `n--` through its slot, not in place (`ld hl,de / dec de`) |
+| `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
+| `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
 
 ## Text layer (ADR 0013, ADR 0025)
 

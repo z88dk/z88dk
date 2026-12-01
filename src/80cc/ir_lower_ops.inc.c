@@ -1396,6 +1396,19 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
        src[0] to a slot). Leaves HL = the OLD value, dst cached. */
     int x  = op->src[0];
     int up = (op->imm > 0);
+    /* The stepped var is the word DE home: HL = old, then step DE in place. */
+    if (g_hc.home_is_word && x >= 0 && x == g_hc.func_whome
+        && f->vregs[x].width == 2 && byte_home_holds(x)
+        && !opt_disabled("de-poststep")) {
+        emit(out, "ld\thl,de");
+        emit(out, up ? "inc\tde" : "dec\tde");
+        invalidate_hl_cache();
+        cache_de(x);
+        byte_home_note(x);
+        L.cur_de_byte_home_dirty = 1;
+        commit_hl_word(out, f, op->dst);
+        return 0;
+    }
     if (fp_active(f)
         && fp_offset_fits(slot_ix_off(f, x))
         && fp_offset_fits(slot_ix_off(f, x) + 1)) {
@@ -3796,6 +3809,16 @@ static void emit_pair_add_de_clean(FILE *out, const char *pair, const char *lo,
     /* A not free and past the inc range: a stack-scratched `add pair,de` is
        O(1) bytes and preserves DE, BC and A — vastly better than an inc/dec
        chain of length |k| (a +40 struct-field offset was 40 `inc hl`). */
+    if ((k > 4 || k < -4) && !strcmp(pair, "bc")) {
+        /* No `add bc,de`: go through HL, which is saved, leaving DE alone. */
+        emit(out, "push\thl");
+        emit(out, "ld\thl,%d", k);
+        emit(out, "add\thl,bc");
+        emit(out, "ld\tc,l");
+        emit(out, "ld\tb,h");
+        emit(out, "pop\thl");
+        return;
+    }
     if (k > 4 || k < -4) {
         emit(out, "push\tde");
         emit(out, "ld\tde,%d", k);
