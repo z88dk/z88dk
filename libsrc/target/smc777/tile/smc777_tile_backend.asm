@@ -1,0 +1,57 @@
+; The backend for the SMC-777's 320 x 200 mode, as a block of jps for tile_backend_install
+
+    MODULE  smc777_tile_backend
+
+    SECTION code_tile
+    PUBLIC  __smc777_tile_backend
+
+    EXTERN  __smc777_tile_draw
+    EXTERN  __smc777_tile_draw_art
+    EXTERN  __smc777_tile_glyph
+    EXTERN  __tile_nat_art_table
+    EXTERN  __tile_nat_define
+    EXTERN  __tile_nat_flush
+    EXTERN  __tile_nat_forget
+    EXTERN  __tile_run_draw
+
+; hl = table, de = first id, bc = n
+smc777_art:
+    ld      a,32
+    jp      __tile_nat_art_table
+
+; The tile engine's row multiply for this backend's width: hl = b * 40 (the program gives the columns as 40: a rectangle of another width
+; must not use this backend). Exported as asm_tile_rowmul, which is what the engine calls, so the generic routine (tile_rowmul.asm) is not
+; linked. Keeps b and c.
+smc777_rowmul40:
+    ld      l,b
+    ld      h,0
+    ld      d,h
+    ld      e,l
+    add     hl,hl
+    add     hl,hl
+    add     hl,de               ; y * 5
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl               ; * 8
+    ret
+
+    PUBLIC  asm_tile_rowmul
+    defc    asm_tile_rowmul = smc777_rowmul40
+
+    SECTION rodata_tile
+
+__smc777_tile_backend:
+    jp      __smc777_tile_draw
+    jp      smc777_art
+    jp      __tile_nat_define
+    jp      __tile_nat_flush
+    jp      __tile_nat_forget
+    jp      __tile_run_draw
+    jp      __smc777_tile_draw_art          ; draw_art
+    jp      __smc777_tile_glyph             ; glyph
+
+caps:
+    defb    2                   ; level  = TILE_COLOUR
+    defb    4                   ; format = TILE_FMT_CHUNKY4
+    defb    32                  ; 8 pixel rows of 4 bytes
+    defb    0

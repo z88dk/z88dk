@@ -29,6 +29,8 @@ target/smc777/obj/${TARGET}/x/target/smc777/games/joystick.o
 target/smc777/obj/${TARGET}/x/target/smc777/disk/smc777_disk_run.o
 target/smc777/obj/${TARGET}/x/target/smc777/disk/smc777_disk_read.o
 target/smc777/obj/${TARGET}/x/target/smc777/disk/smc777_disk_write.o
+target/smc777/obj/${TARGET}/x/target/smc777/tile/smc777_tile_backend.o
+target/smc777/obj/${TARGET}/x/target/smc777/tile/smc777_tile_draw.o
 
 sound/sn76489/obj/${TYPE}_16bit/**/*.o
 @classic/games/games.lst

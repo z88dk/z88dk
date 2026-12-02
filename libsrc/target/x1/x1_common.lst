@@ -48,6 +48,8 @@ target/x1/obj/${TARGET}/x/target/x1/x1/x1_set_text_40_hs.o
 target/x1/obj/${TARGET}/x/target/x1/x1/asm_set_palette.o
 target/x1/obj/${TARGET}/x/target/x1/x1/x1_set_palette.o
 target/x1/obj/${TARGET}/x/target/x1/x1/x1_load_pcg.o
+target/x1/obj/${TARGET}/x/target/x1/tile/x1_tile_backend.o
+target/x1/obj/${TARGET}/x/target/x1/tile/x1_tile_draw.o
 target/x1/obj/${TARGET}/x/target/x1/x1/asm_load_pcg.o
 target/x1/obj/${TARGET}/x/target/x1/x1/asm_x1_keyboard_handler.o
 target/x1/obj/${TARGET}/x/target/x1/x1/x1_disk_run.o
