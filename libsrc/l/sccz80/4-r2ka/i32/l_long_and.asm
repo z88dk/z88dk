@@ -9,7 +9,7 @@ PUBLIC    l_long_and
 ; "and" primary and secondary into dehl
 ; dehl = primary
 ; stack = secondary, ret
-; Return address in BC'. The low result is parked in DE'. IX stays.
+; Return address in BC'. The low result is parked in DE'. IX preserved.
 
 .l_long_and
 
