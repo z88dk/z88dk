@@ -12,8 +12,10 @@ l_long_or:
    ; dehl = primary
    ; stack = secondary, ret
 
-   pop ix
-   
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
    pop bc
    
    ld a,c
@@ -34,4 +36,7 @@ l_long_or:
    or d
    ld d,a
    
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret

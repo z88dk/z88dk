@@ -14,8 +14,10 @@ l_long_eq:
    ; dehl  = primary
    ; stack = secondary, ret
    
-   pop ix
-   
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
    pop bc
    
    ld a,c
@@ -39,8 +41,11 @@ l_long_eq:
 equal:
 
    scf
-	ld hl,1
-   jp (ix)
+   ld hl,1
+   exx
+   push bc
+   exx
+   ret
 
 notequal_0:
 
@@ -49,6 +54,9 @@ notequal_0:
 notequal_1:
 
    xor a
-	ld l,a
-	ld h,a
-   jp (ix)
+   ld l,a
+   ld h,a
+   exx
+   push bc
+   exx
+   ret

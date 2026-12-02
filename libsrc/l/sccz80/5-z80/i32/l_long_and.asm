@@ -11,10 +11,11 @@ l_long_and:
 
    ; primary = dehl
    ; stack = secondary, ret
-   ; 90 cycles
 
-   pop ix
-   
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
    pop bc
    ld a,c
    and l
@@ -31,4 +32,7 @@ l_long_and:
    and d
    ld d,a
    
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret
