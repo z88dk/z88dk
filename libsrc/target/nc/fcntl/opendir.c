@@ -54,7 +54,7 @@ struct dirent *readdir(DIR *dp)
   return &d;
 }
 
-int seekdir(DIR *dp, long pos) __z88dk_saveframe_ix
+int seekdir(DIR *dp, long pos)
 {
   if (d_pos == pos)
     return;

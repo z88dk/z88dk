@@ -15,7 +15,7 @@
 #include <stdio.h>
 
 
-long lseek(int handle, long posn, int whence) __z88dk_saveframe_ix
+long lseek(int handle, long posn, int whence)
 {
 	long	position;
 	

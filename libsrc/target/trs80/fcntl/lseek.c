@@ -15,7 +15,7 @@
 #include <trsdos.h>
 
 
-long lseek(int fd, long posn, int whence) __z88dk_saveframe_ix
+long lseek(int fd, long posn, int whence)
 {
 	long	position;
 	struct TRSDOS_FILE *trs80_file;

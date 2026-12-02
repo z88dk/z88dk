@@ -285,7 +285,7 @@ __ZPROTO2(int,,fgetpos,FILE *,fp,fpos_t *, pos)
 
 
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ fseek(FILE *fp, fpos_t offset, int whence) __smallc __z88dk_saveframe_ix;
+extern int __LIB__ __SAVEFRAME__ fseek(FILE *fp, fpos_t offset, int whence) __smallc;
 #else
 __ZPROTO3(int,,fseek,FILE *,fp,fpos_t,offset,int,whence)
 #endif

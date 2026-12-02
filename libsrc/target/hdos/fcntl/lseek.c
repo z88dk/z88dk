@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <arch/hdos.h>
 
-long lseek(int fd,long posn, int whence) __z88dk_saveframe_ix
+long lseek(int fd,long posn, int whence)
 {
     struct fcb *fc = (struct fcb *)fd;
     unsigned long    pos;

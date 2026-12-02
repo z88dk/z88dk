@@ -356,7 +356,7 @@ extern void   __LIB__    t_delay(unsigned int tstates) __z88dk_fastcall;   // at
 
 extern int __LIB__ __SAVEFRAME__     sleep (int secs);
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__     sleep_fastcall (int secs) __z88dk_fastcall __z88dk_saveframe_ix;
+extern int __LIB__ __SAVEFRAME__     sleep_fastcall (int secs) __z88dk_fastcall;
 #define sleep(x) sleep_fastcall(x)
 #endif
 

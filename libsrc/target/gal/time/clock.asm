@@ -27,9 +27,6 @@
 
 clock:
 _clock:
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        push    ix
-    ENDIF
     ld      a, 128                      ; clock enable flag
     ld      (02bafh), a
     ld      a, (02a80h)
@@ -69,9 +66,6 @@ _clock:
     ld      hl, $7E40                   ; DEHL=3600*100=$57E40     ; seconds in hours (de=5)
     call    l_long_mult
     call    l_long_add
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        pop     ix
-    ENDIF
     ret
 
 

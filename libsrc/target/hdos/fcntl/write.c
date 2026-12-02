@@ -13,7 +13,7 @@
 #include <arch/hdos.h>
 
 
-ssize_t write(int fd, void *buf, size_t len) __z88dk_saveframe_ix
+ssize_t write(int fd, void *buf, size_t len)
 {
     size_t cnt,size,offset;
     struct fcb *fc;

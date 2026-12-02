@@ -44,13 +44,7 @@ _lseek:
   IF    !idedos
     ld      d, 0
   ENDIF
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        push    ix
-    ENDIF
     call    l_long_sub
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        pop     ix
-    ENDIF
     jr      do_seek
 
 relative:
@@ -69,13 +63,7 @@ relative:
     ld      h, (ix+3)
     ld      e, (ix+4)
     ld      d, (ix+5)
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        push    ix
-    ENDIF
     call    l_long_add
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        pop     ix
-    ENDIF
     jr      do_seek
 
 set_posn:

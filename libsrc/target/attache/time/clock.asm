@@ -26,10 +26,6 @@ EXTERN  l_mult, l_long_mult, l_long_add, __bdos
 
 clock:
 _clock:
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        push    ix
-    ENDIF
-
     ld      c,2
     ld      e,27        ; ESC
     call    __bdos
@@ -61,9 +57,6 @@ _clock:
     ld      hl,bc       ; seconds + mins, zero-extended
     ld      de,0
     call    l_long_add
-    IF !__CPU_INTEL__ && !__CPU_GBZ80__
-        pop     ix
-    ENDIF
     ret
 
 

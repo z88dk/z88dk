@@ -16,7 +16,7 @@
 #include <arch/zx/zxinterface1.h>
 
 
-long lseek(int handle, long posn, int whence) __z88dk_saveframe_ix
+long lseek(int handle, long posn, int whence)
 {
 	
 	struct	M_CHAN *if1_file;

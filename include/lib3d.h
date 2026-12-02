@@ -203,9 +203,9 @@ typedef struct matrix_s // homogeneous coordinate system
 
 
 /* protos */
-extern void __LIB__ ozrotatepointx(vector_t *v, int rot) __smallc __z88dk_saveframe_ix;
-extern void __LIB__ ozrotatepointy(vector_t *v, int rot) __smallc __z88dk_saveframe_ix;
-extern void __LIB__ ozrotatepointz(vector_t *v, int rot) __smallc __z88dk_saveframe_ix;
+extern void __LIB__ ozrotatepointx(vector_t *v, int rot) __smallc;
+extern void __LIB__ ozrotatepointy(vector_t *v, int rot) __smallc;
+extern void __LIB__ ozrotatepointz(vector_t *v, int rot) __smallc;
 extern void __LIB__ ozplotpointcam(vector_t *v, cam_t *c, point_t *p) __smallc;
 extern void __LIB__ ozplotpoint(vector_t *v, point_t *p) __smallc;
 extern void __LIB__ ozcopyvector(vector_t *dest, vector_t *src) __smallc;

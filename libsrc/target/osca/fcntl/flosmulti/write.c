@@ -13,10 +13,6 @@
 // "stdio.h" contains definition for EOF
 //#include <stdio.h>
 #include <flos.h>
-#include <sys/compiler.h>
-#include <sys/types.h>
-
-extern ssize_t write(int myfile, void *buf, size_t len) __z88dk_saveframe_ix;
 
 ssize_t write(int myfile, void *buf, size_t len)
 {
