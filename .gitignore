@@ -4,6 +4,7 @@
 **/*.bin
 **/*.c.asm
 **/*.c.sym
+**/*.com
 **/*.d
 **/*.dSYM/
 **/*.err
@@ -15,7 +16,9 @@
 **/*.map
 **/*.o
 **/*.orig
+**/*.out
 **/*.output
+**/*.rel
 **/*.tap
 **/*.vcxproj.user
 **/.prove*

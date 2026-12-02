@@ -85,15 +85,15 @@ say $aux_h <<END;
 				add_opcode_##suffix((opcode), expr); \\
 			} while(0)
 
-#define DO_stmt_jr( opcode)		_DO_stmt_(jr,		opcode)
-#define DO_stmt_jre( opcode)	_DO_stmt_(jre,		opcode)
-#define DO_stmt_n(  opcode)		_DO_stmt_(n,		opcode)
-#define DO_stmt_h(  opcode)		_DO_stmt_(h,		opcode)
-#define DO_stmt_n_0(opcode)		_DO_stmt_(n_0,		opcode)
-#define DO_stmt_n_0_0(	opcode)	_DO_stmt_(n_0_0,	opcode)
-#define DO_stmt_d_0(opcode)		_DO_stmt_(s_0,		opcode)
+#define DO_stmt_jr(   opcode)	_DO_stmt_(jr,		opcode)
+#define DO_stmt_jre(  opcode)	_DO_stmt_(jre,		opcode)
+#define DO_stmt_n(    opcode)	_DO_stmt_(n,		opcode)
+#define DO_stmt_h(    opcode)	_DO_stmt_(h,		opcode)
+#define DO_stmt_n_0(  opcode)	_DO_stmt_(n_0,		opcode)
+#define DO_stmt_n_0_0(opcode)	_DO_stmt_(n_0_0,	opcode)
+#define DO_stmt_d_0(  opcode)	_DO_stmt_(s_0,		opcode)
 #define DO_stmt_d_0_0(opcode)	_DO_stmt_(s_0_0,	opcode)
-#define DO_stmt_d(  opcode)		_DO_stmt_(d,		opcode)
+#define DO_stmt_d(    opcode)	_DO_stmt_(d,		opcode)
 
 #define DO_stmt_nn( opcode) \\
 			do { \\
@@ -109,10 +109,9 @@ say $aux_h <<END;
 				add_opcode_nnn((opcode), expr, 0); \\
 			} while(0)
 
-
-#define DO_stmt_nnnn( opcode)	_DO_stmt_(nnnn,		opcode)
-#define DO_stmt_NN( opcode)		_DO_stmt_(NN,		opcode)
-#define DO_stmt_idx(opcode)		_DO_stmt_(idx,		opcode)
+#define DO_stmt_nnnn(opcode)	_DO_stmt_(nnnn,		opcode)
+#define DO_stmt_NN(  opcode)	_DO_stmt_(NN,		opcode)
+#define DO_stmt_idx( opcode)	_DO_stmt_(idx,		opcode)
 
 #define DO_stmt_idx_n(opcode) \\
 			do { \\
@@ -173,7 +172,6 @@ say $aux_h <<END;
 				DO_STMT_LABEL(); \\
 				add_opcode_xx_nn((opcode), xx_expr, nn_expr); \\
 			} while(0)
-
 
 END
 

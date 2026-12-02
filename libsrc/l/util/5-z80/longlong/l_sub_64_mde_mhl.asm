@@ -18,37 +18,27 @@ l_sub_64_mde_mhl:
    ; uses  : af, de, hl
    
    ld a,(de)
-   sub (hl)
-   inc hl
-   ld (de),a
-   inc de
+   sub (hl+)
+   ld (de+),a
    
    ld a,(de)
-   sbc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   sbc a,(hl+)
+   ld (de+),a
    
    call again
 
 again:
 
    ld a,(de)
-   sbc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   sbc a,(hl+)
+   ld (de+),a
    
    ld a,(de)
-   sbc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   sbc a,(hl+)
+   ld (de+),a
    
    ld a,(de)
-   sbc a,(hl)
-   inc hl
-   ld (de),a
-   inc de
+   sbc a,(hl+)
+   ld (de+),a
    
    ret

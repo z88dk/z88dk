@@ -8,10 +8,8 @@
    Makefile until they live in the lib. */
 #include "test.h"
 
-/* gbz80/8080/8085 have no 64-bit lib, so the long-long tests are gated off. */
-#if !defined(__GBZ80) && !defined(__8080) && !defined(__8085)
+/* long long fastcall uses l_i64_*. The helpers exist on gbz80, 8080, and 8085. */
 #define HAVE_I64 1
-#endif
 
 static int  gi;
 static long gl;

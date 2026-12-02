@@ -270,8 +270,6 @@ void test_rshift32_const_unsigned(void)
 }
 
 
-#ifndef __8080
-  #ifndef __GBZ80
 void test_rshift64_var(void)
 {
      long long val = 0x8000000000000000LL;
@@ -549,20 +547,14 @@ void test_rshift64_const_unsigned(void)
      Assert( val >> 62 ==  0x8000000000000000ULL >> 62, ">>62");
      Assert( val >> 63 ==  0x8000000000000000ULL >> 63, ">>63");    
 }
-  #endif
-#endif
 
 int suite_rshift()
 {
     suite_setup("Right shift Tests");
 
-#ifndef __8080
-  #ifndef __GBZ80
     suite_add_test(test_rshift64_const);
     suite_add_test(test_rshift64_const_unsigned);
     suite_add_test(test_rshift64_var);
-  #endif
-#endif
 
     suite_add_test(test_rshift32_const);
     suite_add_test(test_rshift32_const_unsigned);

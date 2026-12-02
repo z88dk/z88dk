@@ -16,9 +16,11 @@ l_long_addu_stack:
    ; exit  : dehl  = a + b, max $ ffff ffff
    ;         carry set on overflow
    ;
-   ; uses  : f, bc, de, hl, ix
+   ; uses  : f, bc, de, hl, bc'
    
-   pop ix
+   exx
+   pop bc                      ; bc' = return address
+   exx
    
    pop bc
    add hl,bc
@@ -29,4 +31,7 @@ l_long_addu_stack:
    ex de,hl
    
    call c, error_lmc
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret

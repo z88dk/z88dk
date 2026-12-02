@@ -7,7 +7,7 @@
 ;       26/2/99 djm
 
 ;
-;       I've realised that all the old long comparision functions were
+;       I've realised that all the old long comparison functions were
 ;       (to be polite) fubarred, so I'm endeavouring to rewrite
 ;       the core so that we get some decent answers out - this is
 ;       helped no end by having a l_long_sub function which works

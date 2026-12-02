@@ -72,7 +72,7 @@ ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_sint2i64
 ${NEWLIB_ROOT}l/sccz80/8-8080/i64/l_i64_store
 ${NEWLIB_ROOT}l/sccz80/8-8080/i64/l_i64_sub
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_u64_toi32
-${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_ucmp
+${NEWLIB_ROOT}l/sccz80/8-8080/i64/l_i64_ucmp
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_uge
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_ugt
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_uint2i64

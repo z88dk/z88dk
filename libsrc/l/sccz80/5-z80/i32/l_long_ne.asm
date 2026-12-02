@@ -12,8 +12,10 @@ l_long_ne:
    ; DEHL != secondary, carry set if true
    ; stack = secondary, ret
 
-   pop ix
-   
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
    pop bc
    
    ld a,c
@@ -37,7 +39,10 @@ l_long_ne:
 equal:
 
    ld hl,0
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret
 
 notequal_0:
 
@@ -47,4 +52,7 @@ notequal_1:
 
    scf
    ld hl,1
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret

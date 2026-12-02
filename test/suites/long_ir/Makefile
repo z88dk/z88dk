@@ -118,8 +118,8 @@ test.bin: $(SOURCES) long_ir.c
 	$(compile)
 	$(runtest)
 
-# Non-z80 IR coverage. gbz80/8080/8085 have no 64-bit and no math16 maths
-# (the suite gates those tests off via __GBZ80/__8080/__8085). They link -lm.
+# Non-z80 IR coverage. gbz80/8080/8085 run the long long tests. math16
+# stays off on those CPUs. They link -lm.
 # ticks runs them with the CPU flag and no -b (their crt0 sets the origin).
 test_gbz80.bin: $(SOURCES) long_ir.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

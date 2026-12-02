@@ -25,7 +25,6 @@
 
 clock:
 _clock:
-
     ld      a, (948Eh)                  ; seconds
     call    unbcd
     ld      de, 50
@@ -59,7 +58,6 @@ _clock:
     ld      hl, $BF20                   ; DEHL=3600*50=$2BF20     ; seconds in hours (de=2)
     call    l_long_mult
     call    l_long_add
-
     ret
 
 

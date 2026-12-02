@@ -46,7 +46,9 @@ label:  nop
 label:  nop
 END
 
-run_nok("z88dk-z80asm -b $test.asm");
+run_nok("z88dk-z80asm -b $test.asm 2>$test.err");
+like slurp("$test.err"), qr/duplicate definition: label/,
+  "UNDEFINE of PUBLIC label fails";
 
 unlink_testfiles;
 done_testing;

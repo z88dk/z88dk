@@ -38,7 +38,7 @@ sign_ok:
 	ld	sp,hl
 	push	de
 	push	bc
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
 	scf
 	ret
 positive:
@@ -56,5 +56,5 @@ loop1:
 	push	de
 	push	bc
 	and	a	;Reflect equality + clear carry
-        ld      hl,1    ; Saves some mem in comparision unfunctions
+        ld      hl,1    ; Saves some mem in comparison functions
         ret

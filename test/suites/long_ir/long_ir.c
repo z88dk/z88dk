@@ -25,13 +25,12 @@
 #  define HAVE_CRITICAL 1
 #endif
 
-/* 64-bit `long long` uses the l_i64_* helpers and `_Float16` the math16
-   l_f16_* helpers — neither exists on gbz80 or 8080/8085 (no 64-bit and no
-   16-bit float maths). Gate those tests off so the suite links there; the
-   integer/long/double IR coverage still runs. __8080 is defined for both
+/* 64-bit `long long` uses the l_i64_* helpers. Those helpers exist on
+   gbz80, 8080, 8085, and Z80. `_Float16` still needs math16, which these
+   builds do not link on gbz80 or 8080/8085. __8080 is defined for both
    8080 and 8085. */
+#define HAVE_LONGLONG 1
 #if !defined(__GBZ80) && !defined(__8080)
-#  define HAVE_LONGLONG 1
 #  define HAVE_FLOAT16 1
 #endif
 

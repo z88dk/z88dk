@@ -5,12 +5,9 @@
 ;
 ;       Hopefully this routine does work!
 ;
-;       I think the use of ix is unavoidable in this case..unless you know
-;       otherwise!
+;       IX is not used.
 ;
 ;       This is for unsigned quantities..separate routine for signed..
-;
-;       Replaced use of ix with bcbc'
 
 SECTION code_clib
 SECTION code_l_sccz80

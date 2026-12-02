@@ -18,7 +18,7 @@ l_i64_mod:
     push    ix
     ld      ix,__i64_extra
     call	l_divs_64_64x64
-    ;dehl'dehl = remainder, copy it into fac
+    ;dehl'dehl = remainder, copy it into __i64_acc
     ld      bc,__i64_acc
     call    l_store_64_dehldehl_mbc
     pop     ix
