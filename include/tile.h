@@ -47,6 +47,8 @@
 
 #define TILE_FMT_1BPP_ATTRS 8 /* 8 bytes a tile, one per pixel row, bit 7 on the left, as in tile_art_table's table: 8 * n bytes of art, then n attribute bytes (MZ-800) */
 
+#define TILE_FMT_CHUNKY2  9 /* 16 bytes: 8 pixel rows of 2 bytes, four 2 bit pixels a byte (the pen 0 to 3), the left pixel in the top bits (PC-8001mkII) */
+
 #define TILE_FLAG_X2      1 /* each art pixel is shown twice across: a tile is 16 hardware pixels wide (Multi 8) */
 #define TILE_FLAG_LSB_LEFT 2 /* in the art bytes the leftmost pixel is bit 0, not bit 7 (MZ-800) */
 #define TILE_FLAG_VRAM_ART 4 /* art can be kept in the video RAM: see "Art in the video RAM" below (Pasopia 7) */
@@ -215,6 +217,15 @@ extern void __LIB__ tile16_invalidate(void);
  * __pc88_tile_dbl_init and installs __pc88_tile_backend_x2 with
  * tile_backend_install; -pragma-export:__tile_double_table=<address> puts the table
  * where the program wants it (256 byte aligned, 512 bytes, below $C000).
+ *
+ * PC-8001mkII (+pc8001): the 320 x 200 mode, 2 bits a pixel, in one plane that is
+ * paged over $8000-$BFFF (port $5C in, $5F out): a cell is 8 rows of 2 bytes, 80
+ * bytes apart (TILE_FMT_CHUNKY2, 16 bytes), 40 columns by 25 rows. __pc8001_tile_backend
+ * is installed with tile_backend_install (the mode is the program's: it is not
+ * chosen by tile_backend_select). The art can be anywhere: a tile is copied to
+ * a buffer in code_driver (below $8000, with the routine that pages the plane)
+ * before the plane goes in. The attribute of a glyph is the pens, ink in bits 0-1
+ * and paper in bits 2-3, as the pixels hold them.
  *
  * Art in the video RAM (the Pasopia 7; caps.flags has TILE_FLAG_VRAM_ART): a
  * backend whose screen is memory the CPU reaches through a window can keep the art
