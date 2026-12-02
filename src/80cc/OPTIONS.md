@@ -462,6 +462,7 @@ exists (ADR 0010).
 | `de-remat-clean` | a rematerialised address def nobody in its block reads emits nothing, so it does not count as a DE clobber |
 | `de-zx-c` | widening a byte held in C or B into HL goes through A and leaves DE intact |
 | `de-home-step-in-place` | a DE home stepped by a small constant is `inc de`/`dec de` instead of a trip through HL |
+| `de-ptr-calls` | a function with calls may still keep its one walking pointer in DE, when no call falls inside the pointer's live range |
 
 ## Text layer (ADR 0013, ADR 0025)
 

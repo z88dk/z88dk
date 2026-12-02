@@ -9917,7 +9917,10 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
             if (hv >= 0 && ((f->vregs[hv].flags & IR_VREG_PARAM) || was_ptr) && pdepth < 4
                 && !opt_disabled("de-param-retry")) {
                 ir_alloc_word_home_done();
-                ir_alloc_de_param_veto(f, hv);
+                if (was_ptr && !(f->vregs[hv].flags & IR_VREG_PARAM))
+                    ir_alloc_de_localptr_veto_all(f);   /* back to the baseline in one step */
+                else
+                    ir_alloc_de_param_veto(f, hv);
                 pdepth++;
                 ir_alloc(f);
                 confirm_word_home_pick(f, bb_alias);

@@ -12,6 +12,9 @@
  *  twice       two loops one after the other
  *  with_call   a call inside the loop
  *  local_arr   a walk over a local array, the pointer a frame address
+ *  call_before a call before the loop; the pointer still rides DE
+ *  call_inside a call in every iteration; the pointer stays out of DE
+ *  call_after  the pointer read after a call that follows the loop
  *  crc_len     the pointer read after the loop, which may not run
  *  crc_stop    the same with an early exit
  */
@@ -25,6 +28,8 @@
 #define COUNT_DOWN 84
 #define NEST 496
 #define TWICE 4128
+#define CALL_INSIDE 1816
+#define CALL_AFTER 5616
 #define LOCAL_ARR 0x0303u
 #define CRC_LEN0 0
 #define CRC_LEN7 22023u
@@ -183,6 +188,42 @@ static unsigned local_arr(void)
     return (plus << 8) | minus;
 }
 
+/* a call before the loop: the pointer still rides DE */
+static int call_before(void)
+{
+    unsigned char crc = 0;
+    touch();
+    for (int i = 0; i < 64; i++) {
+        crc ^= buf[i];
+        for (unsigned char b = 0; b < 8; b++) {
+            if (crc & 0x80)
+                crc = (unsigned char)((crc << 1) ^ 0x07);
+            else
+                crc = (unsigned char)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+/* a call in every iteration: the pointer cannot live in DE */
+static int call_inside(void)
+{
+    const unsigned char *p = buf;
+    int s = 0;
+    while (p < buf + 16) { s += *p; touch(); p++; }
+    return s + (int)(p - buf);
+}
+
+/* the pointer is read after a call that follows the loop */
+static int call_after(void)
+{
+    const unsigned char *p = buf;
+    int s = 0;
+    while (p < buf + 16) { s += *p & 7; p++; }
+    touch();
+    return s * 100 + (int)(p - buf);
+}
+
 static void check(void)
 {
     fill_buf();
@@ -202,6 +243,9 @@ static void check(void)
     assertEqual(crc_len(64), CRC_LEN64);
     assertEqual(crc_stop(11 + 37 * 20), CRC_STOP20);
     assertEqual(crc_stop(2), CRC_STOP_NONE);
+    assertEqual(call_before(), CRC8);
+    assertEqual(call_inside(), CALL_INSIDE);
+    assertEqual(call_after(), CALL_AFTER);
     assertEqual(local_arr(), LOCAL_ARR);
     assertEqual(fill_ramp(), FILL_RAMP);
 }

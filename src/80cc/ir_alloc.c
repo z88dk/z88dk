@@ -537,6 +537,9 @@ void ir_alloc_de_veto(int on) { de_class_veto = on; }
    again for this function, so the re-allocation can give it BC as before. */
 static const Func *de_pveto_f;
 static int de_pveto[16], de_npveto;
+static const Func *de_lveto_f;   /* every local pointer is barred from DE for this function */
+void ir_alloc_de_localptr_veto_all(const Func *f) { de_lveto_f = f; }
+static int de_localptr_vetoed(const Func *f) { return de_lveto_f == f; }
 void ir_alloc_de_param_veto(const Func *f, int v)
 {
     if (de_pveto_f != f) { de_pveto_f = f; de_npveto = 0; }
@@ -1254,7 +1257,8 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
         if (!(vr->kind == KIND_PTR || vr->kind == KIND_CPTR)) return 0;
     } else {
         /* A local walker: strength reduction types it as an int. */
-        if (opt_disabled("de-localptr") || de_param_vetoed(f, v)) return 0;
+        if (opt_disabled("de-localptr") || de_param_vetoed(f, v)
+            || de_localptr_vetoed(f)) return 0;
         DefUseIdx du = vreg_def_first(f, v);
         if (du.first_def >= f->bbs[0].n_ops) return 0;   /* init def in entry bb0 */
         if (du.first_def >= du.first_read) return 0;     /* def-first */
@@ -1797,13 +1801,17 @@ static int idx3_home_available(const Func *f)
     if (!func_is_call_free(f) && (func_call_clobbers(f) & CLOB_IY)) return 0;
     return 1;
 }
-static int de_home_available(const Func *f)
+static int de_low_half_free(const Func *f)
 {
-    if (!func_is_call_free(f)) return 0;
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vreg_to_phys[v] == IR_PR_E || f->vreg_to_phys[v] == IR_PR_D)
             return 0;   /* DE low half already a byte E/D home */
     return 1;
+}
+static int de_home_available(const Func *f)
+{
+    if (!func_is_call_free(f)) return 0;
+    return de_low_half_free(f);
 }
 
 
@@ -1978,14 +1986,27 @@ static int collect_home_candidates(const Func *f,
                          ((vreg_single_bb(f, v) >= 0) ? CF_BYTE_SINGLE_BB : 0)
                          | (bhr == 2 ? CF_BYTE_NONENTRY : 0)); }
     /* (5) DE-class — three sub-shapes in pool order: acc, general, ptr. */
-    if (de_home_available(f) && !de_class_veto) {
-        if (c_word_resident && !opt_disabled("word-resident"))
+    /* A function with calls may still give a pointer DE for a live range no
+       call falls inside. */
+    int de_calls_ok = !func_is_call_free(f) && !opt_disabled("de-ptr-calls")
+                      && de_low_half_free(f);
+    if ((de_home_available(f) || de_calls_ok) && !de_class_veto) {
+        int de_whole = de_home_available(f);
+        /* Around calls, only a lone pointer: with several, the rejected picks
+           leave the allocation worse than the baseline. */
+        int n_ptr_cands = 0;
+        if (!de_whole)
+            for (int v = 0; v < f->n_vregs; v++)
+                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef)
+                    && span_call_free(f, first_use[v], last_use[v]))
+                    n_ptr_cands++;
+        if (de_whole && c_word_resident && !opt_disabled("word-resident"))
             for (int v = 0; v < f->n_vregs; v++)
                 if (de_acc_realizable(f, v, use_count, write_count,
                                       wd_base, wd_acc))
                     add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v],
                              last_use[v], RC_DE_ACC, 0);
-        if (!opt_disabled("de-home"))
+        if (de_whole && !opt_disabled("de-home"))
             for (int v = 0; v < f->n_vregs; v++)
                 if (de_general_realizable(f, v, use_count, write_count,
                                           wd_base, wd_acc, wd_ldef))
@@ -1993,7 +2014,9 @@ static int collect_home_candidates(const Func *f,
                              last_use[v], RC_DE_ACC, CF_DE_GENERAL);
         if (!opt_disabled("de-home") && !opt_disabled("loop-ra"))
             for (int v = 0; v < f->n_vregs; v++)
-                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef))
+                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef)
+                    && (de_whole || (n_ptr_cands == 1
+                                     && span_call_free(f, first_use[v], last_use[v]))))
                     add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v],
                              last_use[v], RC_DE_ACC, CF_DE_GENERAL | CF_DE_PTR);
     }
@@ -3022,6 +3045,7 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             }
         if (gbest >= 0 && !e_taken) {
             int v = pool[gbest].vreg;
+    
             free(word_home_prepick);
             free(late_pair_home); late_pair_home = NULL;
             word_home_prepick = malloc((size_t)f->n_vregs * sizeof(int));
