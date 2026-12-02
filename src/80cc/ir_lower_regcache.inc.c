@@ -3628,7 +3628,10 @@ static int op_de_clean(const Func *f, const Op *o)
             && f->vregs[o->src[0]].width == 1
             && f->vreg_to_phys[o->dst] == IR_PR_HL
             && (byte_home_phys(f, o->src[0]) == IR_PR_C
-                || byte_home_phys(f, o->src[0]) == IR_PR_B)
+                || byte_home_phys(f, o->src[0]) == IR_PR_B
+                || (f->vreg_to_phys[o->src[0]] == IR_PR_SPILL
+                    && byte_home_phys(f, o->src[0]) == IR_PR_NONE
+                    && !(f->vregs[o->src[0]].flags & IR_VREG_NO_SLOT)))
             && !opt_disabled("de-zx-c"))
             return 1;
         /* Step of the home itself (`i++`): `inc de` / `dec de` in place. */

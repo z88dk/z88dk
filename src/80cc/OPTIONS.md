@@ -453,6 +453,7 @@ exists (ADR 0010).
 | `loop-escape` | an edge to a lower-numbered block whose target does not dominate it counts as a loop, so every block from the entry to the edge's source is treated as in-loop and its values are held live to the end |
 | `bc-split` | a reversed-loop counter that lives in B alone leaves C free: a byte (the `crc` of a bitwise CRC) takes C beside it, on every CPU rather than only the Z80 family |
 | `byte-home-calls` | a byte home in B or C may sit in a function with calls, provided none falls inside the byte's live range and a B-only counter leaves C free (CPUs outside the Z80 family) |
+| `byte-home-calls-z80` | on the Z80 family the byte home beside a call is allowed only when no single-block word temporary competes for the BC that `ir_bc_pack` would use |
 | `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
 | `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
 | `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |

@@ -1562,6 +1562,36 @@ static int span_call_free(const Func *f, int lo, int hi)
     return 1;
 }
 
+/* A byte home in B/C switches off ir_bc_pack for the whole function. Is there a
+   single-block word temporary it would have packed into BC? */
+static int bc_pack_contended(const Func *f, const int *write_count)
+{
+    int n = f->n_vregs, hit = 0;
+    int *dk = malloc((size_t)(n > 0 ? n : 1) * sizeof *dk);
+    int *nuse = calloc((size_t)(n > 0 ? n : 1), sizeof *nuse);
+    if (!dk || !nuse) { free(dk); free(nuse); return 1; }
+    for (int v = 0; v < n; v++) dk[v] = -1;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++) nuse[u[k]]++;
+            if (o->dst >= 0 && dk[o->dst] < 0) dk[o->dst] = o->kind;
+        }
+    for (int v = 0; v < n && !hit; v++) {
+        const VReg *vr = &f->vregs[v];
+        if (vr->width != 2 || f->vreg_to_phys[v] != IR_PR_SPILL) continue;
+        if (vr->flags & (IR_VREG_PARAM | IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) continue;
+        if (write_count[v] != 1 || nuse[v] < 1 || dk[v] < 0) continue;
+        if (nuse[v] < 2 && (dk[v] == IR_LD_IMM || dk[v] == IR_LD_SYM
+                            || dk[v] == IR_LD_STR || dk[v] == IR_LEA)) continue;
+        if (!bc_safe_producer_singledef(dk[v]) || dk[v] == IR_CALL) continue;
+        if (vreg_single_bb(f, v) >= 0) hit = 1;
+    }
+    free(dk); free(nuse);
+    return hit;
+}
+
 static int func_has_cd_b(const Func *f)
 {
     for (int v = 0; v < f->n_vregs; v++)
@@ -1581,7 +1611,9 @@ static int byte_home_realizable(const Func *f, int v,
     if (write_count[v] < 1) return 0;
     if (!func_is_call_free(f)
         && (opt_disabled("byte-home-calls") || lo < 0 || !span_call_free(f, lo, hi)
-            || !func_has_cd_b(f) || ir_bcbyte_homes_enabled()))
+            || !func_has_cd_b(f)
+            || (ir_bcbyte_homes_enabled()
+                && (opt_disabled("byte-home-calls-z80") || bc_pack_contended(f, write_count)))))
         return 0;                                     /* BC/DE must survive */
     DefUseIdx du = vreg_def_first(f, v);
     int nonentry = du.first_def >= f->bbs[0].n_ops;   /* defined after the entry block */
