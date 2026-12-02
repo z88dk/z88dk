@@ -1424,6 +1424,57 @@ static int exx_home_realizable(const Func *f, int v, const int *use_count,
 }
 
 
+/* The IR shape of a reversed-loop counter that lives in B alone: only `ld K`
+   (1..255), its own `dec` and the latch test touch it. */
+int ir_cd_b_shape(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || opt_disabled("countdown-b")) return 0;
+    if (!(f->vregs[v].flags & IR_VREG_CD_COUNTER) || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & IR_VREG_CALL_SPLIT) return 0;
+    int n_ld = 0, n_dec = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16), used = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) used = 1;
+            if (o->dst == v) {
+                if (o->kind == IR_LD_IMM && o->imm >= 1 && o->imm <= 255) n_ld++;
+                else if (o->kind == IR_DEC && o->src[0] == v) n_dec++;
+                else return 0;
+            }
+            if (used && o->kind != IR_DEC && o->kind != IR_BR_COND
+                && !(o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM)) return 0;
+        }
+    return n_ld == 1 && n_dec == 1;
+}
+
+/* Is BC held by B-only counters, so that C stays free for a byte? */
+int ir_bc_split_c_free(const Func *f)
+{
+    if (!f || !f->vreg_to_phys || opt_disabled("bc-split")) return 0;
+    int cd = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        if (f->vreg_to_phys[v] != IR_PR_BC) continue;
+        if (!ir_cd_b_shape(f, v)) return 0;
+        cd = 1;
+    }
+    return cd;
+}
+
+/* The slotless B/C byte-home protocol applies to this function. */
+int ir_bcbyte_homes_enabled_f(const Func *f)
+{
+    if (ir_bcbyte_homes_enabled()) return 1;
+    if (!f || !f->vreg_to_phys || opt_disabled("bc-split")) return 0;
+    int cd = 0, byte = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        PhysReg p = f->vreg_to_phys[v];
+        if (p == IR_PR_BC) { if (!ir_cd_b_shape(f, v)) return 0; cd = 1; }
+        else if (p == IR_PR_C) byte = 1;
+    }
+    return cd && byte;
+}
+
 int ir_bcbyte_homes_enabled(void)
 {
     /* The CPUs where a frame slot is dear. Elsewhere a register home does not
@@ -1476,8 +1527,31 @@ static int byte_def_dominates_reads(const Func *f, int v, int gdef)
    written, and its def dominates its reads (first def in entry bb0, before
    first read). The CF_BYTE_SINGLE_BB discriminator (slotless-C eligibility)
    stays in the proposer — it's a tag, not a realizability gate. */
+/* No call, helper call or inline asm among the ops numbered lo..hi. */
+static int span_call_free(const Func *f, int lo, int hi)
+{
+    int g = 0;
+    for (int i = 0; i < f->n_bbs; i++)
+        for (int j = 0; j < f->bbs[i].n_ops; j++, g++) {
+            if (g < lo || g > hi) continue;
+            OpKind k = f->bbs[i].ops[j].kind;
+            if (k == IR_CALL || k == IR_HCALL || k == IR_ASM) return 0;
+            if ((k == IR_CRITICAL_ENTER || k == IR_CRITICAL_LEAVE)
+                && CPU_HAS_DI_SAVE()) return 0;
+        }
+    return 1;
+}
+
+static int func_has_cd_b(const Func *f)
+{
+    for (int v = 0; v < f->n_vregs; v++)
+        if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && ir_cd_b_shape(f, v)) return 1;
+    return 0;
+}
+
 static int byte_home_realizable(const Func *f, int v,
-                                const int *use_count, const int *write_count)
+                                const int *use_count, const int *write_count,
+                                int lo, int hi)
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 1) return 0;
@@ -1485,7 +1559,10 @@ static int byte_home_realizable(const Func *f, int v,
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (use_count[v] < 8) return 0;
     if (write_count[v] < 1) return 0;
-    if (!func_is_call_free(f)) return 0;              /* BC/DE must survive */
+    if (!func_is_call_free(f)
+        && (opt_disabled("byte-home-calls") || lo < 0 || !span_call_free(f, lo, hi)
+            || !func_has_cd_b(f) || ir_bcbyte_homes_enabled()))
+        return 0;                                     /* BC/DE must survive */
     DefUseIdx du = vreg_def_first(f, v);
     int nonentry = du.first_def >= f->bbs[0].n_ops;   /* defined after the entry block */
     if (nonentry && !(ir_bcbyte_homes_enabled() && byte_def_dominates_reads(f, v, du.first_def))) return 0;
@@ -1878,7 +1955,7 @@ static int collect_home_candidates(const Func *f,
     /* (4) byte home (C slotless if single-BB, else E slot-backed). */
     if (c_byte_resident && !opt_disabled("byte-resident"))
         for (int v = 0; v < f->n_vregs; v++)
-            { int bhr = byte_home_realizable(f, v, use_count, write_count);
+            { int bhr = byte_home_realizable(f, v, use_count, write_count, first_use[v], last_use[v]);
               if (bhr)
                 add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v], last_use[v],
                          RC_BYTE,
@@ -2661,8 +2738,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                 int bc_used = 0;
                 for (int j = 0; j < f->n_vregs; j++)
                     if (f->vreg_to_phys[j] == IR_PR_BC) { bc_used = 1; break; }
-                if (single_bb && !bc_used) { f->vreg_to_phys[v] = IR_PR_C; byte_reg = 'C'; }
-                else if (de_acc_vreg < 0)  { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
+                if ((single_bb && !bc_used) || ir_bc_split_c_free(f))
+                    { f->vreg_to_phys[v] = IR_PR_C; byte_reg = 'C'; have_c = 1; }
+                else if (de_acc_vreg < 0 && func_is_call_free(f)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
                 /* else: no byte register free (DE reserved) → slot fallback */
                 continue;
             }
@@ -2671,25 +2749,28 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             for (int j = 0; j < f->n_vregs; j++)
                 if (f->vreg_to_phys[j] == IR_PR_BC) {
                     bc_used = 1;
-                    if (!(f->vregs[j].width == 2 && vreg_single_bb(f, j) >= 0)) bc_long = 1;
+                    if (ir_cd_b_shape(f, j)) have_b = 1;       /* its B is taken, C is not */
+                    else if (!(f->vregs[j].width == 2 && vreg_single_bb(f, j) >= 0)) bc_long = 1;
                 }
+            if (have_c && have_b) continue;
             /* BC held only by single-block temporaries: give C to the counter and
                let them go elsewhere. */
             if (bc_used && !bc_long)
                 for (int j = 0; j < f->n_vregs; j++)
-                    if (f->vreg_to_phys[j] == IR_PR_BC) f->vreg_to_phys[j] = IR_PR_SPILL;
+                    if (f->vreg_to_phys[j] == IR_PR_BC && !ir_cd_b_shape(f, j))
+                        f->vreg_to_phys[j] = IR_PR_SPILL;
             if (!bc_long) {
                 if (!have_c) { f->vreg_to_phys[v] = IR_PR_C; have_c = 1; }
                 else         { f->vreg_to_phys[v] = IR_PR_B; have_b = 1; }
                 byte_reg = 'C';
             }
-            else if (de_acc_vreg < 0 && !byte_reg && !(c->flags & CF_BYTE_NONENTRY)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
+            else if (de_acc_vreg < 0 && !byte_reg && !(c->flags & CF_BYTE_NONENTRY) && func_is_call_free(f)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
             /* else: no byte register free (DE reserved) → slot fallback */
             continue;
         }
 
         if (c->allowed & RC_BC) {
-            if (byte_reg == 'C') continue;          /* C owned by a byte */
+            if (byte_reg == 'C' && !(ir_cd_b_shape(f, v) && have_c && !have_b)) continue;  /* C owned by a byte */
             /* [IR_BCCALLCOST] The home must out-earn the saves it forces. */
             if (bccallcost_on() && bb_loop_depth) {
                 long chg = bc_call_save_charge(f, v, bb_loop_depth, bb_cond_shift);
@@ -5238,13 +5319,13 @@ static void bytepack_verify(const Func *f)
    afterwards, and a reversed-loop counter that spills is narrowed back to a byte). */
 static void reconcile_bc_byte_homes(Func *f)
 {
-    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled()) return;
+    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled_f(f)) return;
     int have = 0;
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vreg_to_phys[v] == IR_PR_C || f->vreg_to_phys[v] == IR_PR_B) { have = 1; break; }
     if (!have) return;
     for (int v = 0; v < f->n_vregs; v++)
-        if (f->vreg_to_phys[v] == IR_PR_BC) f->vreg_to_phys[v] = IR_PR_SPILL;
+        if (f->vreg_to_phys[v] == IR_PR_BC && !ir_cd_b_shape(f, v)) f->vreg_to_phys[v] = IR_PR_SPILL;
 }
 
 static int bytepack_on(void)
@@ -6644,7 +6725,7 @@ void ir_alloc(Func *f)
         int byte_bc_home = 0;                  /* a byte lives in B or C all through */
         for (int j = 0; j < f->n_vregs; j++)
             if (f->vreg_to_phys[j] == IR_PR_C || f->vreg_to_phys[j] == IR_PR_B) byte_bc_home = 1;
-        if (!(ir_bcbyte_homes_enabled() && byte_bc_home) && (bc_region_ok || bcpercand_on()))
+        if (!(ir_bcbyte_homes_enabled_f(f) && byte_bc_home) && (bc_region_ok || bcpercand_on()))
         ir_bc_pack(f, first_use, last_use, bb_first_op, def_kind,
                    write_count, use_count, cost_benefit, !bc_region_ok, bb_loop_depth, bb_cond_shift);
         /* LRA Phase 2c (default on, IR_NO_LRA opts out): home a DE-dirty

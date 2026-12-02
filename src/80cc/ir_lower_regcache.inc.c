@@ -2955,7 +2955,7 @@ static int byte_home_is_de_lane(int v)
    scratch counter must then save BC, whichever of the homes was written last. */
 static int func_has_bc_byte_home(const Func *f)
 {
-    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled()) return 0;
+    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled_f(f)) return 0;
     for (int v = 0; v < f->n_vregs; v++) {
         PhysReg p = f->vreg_to_phys[v];
         if (p == IR_PR_B || p == IR_PR_C) return 1;
@@ -2971,7 +2971,7 @@ static int byte_home_holds(int v)
     { PhysReg bp = byte_home_phys(cur_lazy_func, v);
       /* ...unless its definition is rematerialised at the use and so never
          writes the register. */
-      if (ir_bcbyte_homes_enabled() && (bp == IR_PR_B || bp == IR_PR_C)
+      if (ir_bcbyte_homes_enabled_f(cur_lazy_func) && (bp == IR_PR_B || bp == IR_PR_C)
           && !byte_remat_of(cur_lazy_func, v)) return 1; }
     return byte_home_is_de_lane(v)
         ? L.cur_de_byte_home_vreg == v

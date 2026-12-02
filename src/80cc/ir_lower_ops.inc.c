@@ -32,24 +32,8 @@ static int gen_nop(FILE *out, Func *f, const Op *op)
    byte, 0, in B) leaves it a plain BC word. */
 static int cd_b_counter(const Func *f, int v)
 {
-    if (v < 0 || v >= f->n_vregs || opt_disabled("countdown-b")) return 0;
-    if (!(f->vregs[v].flags & IR_VREG_CD_COUNTER) || f->vregs[v].width != 2) return 0;
-    if (!vreg_in_pr_bc(f, v) || (f->vregs[v].flags & IR_VREG_CALL_SPLIT)) return 0;
-    int n_ld = 0, n_dec = 0;
-    for (int b = 0; b < f->n_bbs; b++)
-        for (int j = 0; j < f->bbs[b].n_ops; j++) {
-            const Op *o = &f->bbs[b].ops[j];
-            int u[16], nu = ir_op_uses(o, u, 16), used = 0;
-            for (int k = 0; k < nu; k++) if (u[k] == v) used = 1;
-            if (o->dst == v) {
-                if (o->kind == IR_LD_IMM && o->imm >= 1 && o->imm <= 255) n_ld++;
-                else if (o->kind == IR_DEC && o->src[0] == v) n_dec++;
-                else return 0;
-            }
-            if (used && o->kind != IR_DEC && o->kind != IR_BR_COND
-                && !(o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM)) return 0;
-        }
-    return n_ld == 1 && n_dec == 1;
+    if (!vreg_in_pr_bc(f, v)) return 0;
+    return ir_cd_b_shape(f, v);
 }
 
 /* The `dec b` of a counter loop, marked where relax can fuse it with the

@@ -53,6 +53,9 @@ int ir_home_requires_slot(const Func *f, int v);
 /* A byte may be homed in B or C across blocks, two at once, on the Z80 family.
    `--opt-disable=byte-bc-home` restores the one single-block C home. */
 int ir_bcbyte_homes_enabled(void);
+int ir_bcbyte_homes_enabled_f(const Func *f);
+int ir_cd_b_shape(const Func *f, int v);
+int ir_bc_split_c_free(const Func *f);
 
 /* Where is v homed at flat op index g? Pass g < 0 for no ambient point. This
    is the POINT query and the only one that honours the home interval. */

@@ -451,6 +451,8 @@ exists (ADR 0010).
 | `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
 | `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
 | `loop-escape` | an edge to a lower-numbered block whose target does not dominate it counts as a loop, so every block from the entry to the edge's source is treated as in-loop and its values are held live to the end |
+| `bc-split` | a reversed-loop counter that lives in B alone leaves C free: a byte (the `crc` of a bitwise CRC) takes C beside it, on every CPU rather than only the Z80 family |
+| `byte-home-calls` | a byte home in B or C may sit in a function with calls, provided none falls inside the byte's live range and a B-only counter leaves C free (CPUs outside the Z80 family) |
 
 ## Text layer (ADR 0013, ADR 0025)
 
