@@ -56,3 +56,4 @@ win32/.github/copilot-instructions.md
 .vs/
 *.tidy-stamp
 *.dump
+src/._sdcc-build
