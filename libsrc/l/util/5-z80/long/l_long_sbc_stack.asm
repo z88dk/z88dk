@@ -14,9 +14,11 @@ l_long_sbc_stack:
    ; exit  : dehl = a - b - carry
    ;         carry set on overflow
    ;
-   ; uses  : f, bc, de, hl, ix
+   ; uses  : f, bc, de, hl, bc'
    
-   pop ix
+   exx
+   pop bc                      ; bc' = return address
+   exx
    
    pop bc
    sbc hl,bc
@@ -26,4 +28,7 @@ l_long_sbc_stack:
    sbc hl,bc
    ex de,hl
    
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret

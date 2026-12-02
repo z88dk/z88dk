@@ -21,19 +21,19 @@ PUBLIC    l_long_asr_u
 
 .l_long_asr_u
 
-        pop ix
-        ld      a,l     ;temporary store for counter
-        pop     hl
-        pop     de
-        and	31
-        jr z, done
-        
+        ld a,l                  ; counter
+        pop hl                  ; return address
+        pop de                  ; primary.LSW
+        ex (sp),hl              ; hl = primary.MSW
+        ex de,hl                ; dehl = primary
+        and 31
+        ret z
+
         ld b,a
 .loop
-	and	a
-	rr	de
-	rr	hl
+        and a
+        rr de
+        rr hl
         djnz loop
-.done
-        jp (ix)
+        ret
      
