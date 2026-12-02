@@ -26,6 +26,11 @@ PUBLIC  l_long_add
     pop     de              ;de = secondary high
     ex      (sp),hl         ;hl = primary high
 
+IF __CPU_VM1__
+    adc     hl,de           ;hl = result high
+    pop     de              ;de = result low
+    ex      de,hl
+ELSE
     ld      a,l
     adc     a,e
     ld      e,a
@@ -34,5 +39,6 @@ PUBLIC  l_long_add
     ld      d,a
 
     pop     hl              ;hl = result low
+ENDIF
     push    bc
     ret
