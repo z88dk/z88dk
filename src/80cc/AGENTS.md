@@ -38,7 +38,7 @@ frontend (ir_build.c) → IR
 
 ## Correctness gates specific to 80cc
 
-- `long_ir` 400/400 **sp AND fp** (`FP=1`) — run both; some bugs are fp-only (IX frame)
+- `long_ir`: one `make -j` builds every test in sp and, where there is an IX frame, `_fp` — some bugs are fp-only
   or sp-only.
 - The suite `make` only checks the **z80 exit code**; other CPUs pass-through even on
   failure. To validate another CPU, run its `.bin` through `z88dk-ticks -m<cpu>`
@@ -192,7 +192,7 @@ levers that generalise over ones that fit one benchmark.
 ## Fast reference
 
 - Rebuild: `make -C src/80cc && cp src/80cc/z88dk-80cc bin/`
-- long_ir: `make -C test/suites/long_ir COMPILER=80cc [FP=1]` → 400/400
+- long_ir: `make -C test/suites/long_ir -j8 COMPILER=80cc` (sp and fp in one pass)
 - emu.c size (compile-only to a scratch `.o`, read the section size):
   `zcc +test -clib=z80n -compiler=80cc -O2 -c support/magnetic/zxnext_magnetic/test/emu.c -o e.o && z88dk-z80nm e.o | grep -m1 'Section code_compiler:'`
 - sdcc baseline: same but `-compiler=sdcc` (default max-allocs)
