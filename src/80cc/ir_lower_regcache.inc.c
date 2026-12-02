@@ -3579,6 +3579,23 @@ static int sp_dehome_loop_cmp_ok(const Func *f, const Op *o)
    branch, plain branches, byte-wise loop test. Everything else (16/32-bit
    ops, stores, calls, switches, wide conversions) is a clobber. */
 static int cmpk_imm_shape_ok(const Func *f, const Op *o);
+static int cd_b_counter(const Func *f, int v);
+
+/* The walking-pointer DE home tested against a word bound: the bound reaches
+   HL (a slot read or a BC copy), and `ld a,e; sub l; ld a,d; sbc a,h` leaves
+   CF = the unsigned borrow. A, HL and flags only, so DE keeps the pointer. */
+static int ptr_home_cmp_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-ptr-cmp")) return 0;
+    if (g_hc.de_home < 0 || !f->de_home_is_ptr) return 0;
+    if (o->kind != IR_CMP_ULT && o->kind != IR_CMP_UGE) return 0;
+    int s0 = o->src[0], s1 = o->src[1];
+    if (s0 < 0 || s0 != g_hc.func_whome) return 0;
+    if (s1 < 0 || s1 >= f->n_vregs || s1 == s0) return 0;
+    if (f->vregs[s1].width != 2) return 0;
+    if (f->vregs[s1].flags & IR_VREG_CALL_SPLIT) return 0;
+    return f->vreg_to_phys[s1] == IR_PR_SPILL || vreg_in_pr_bc(f, s1);
+}
 
 static int op_de_clean(const Func *f, const Op *o)
 {
@@ -3590,10 +3607,29 @@ static int op_de_clean(const Func *f, const Op *o)
     if (g_hc.home_is_word) {
         if (is_word_accumulate(f, o)) return 1;
         if (o->kind == IR_LD_IMM && o->dst == g_hc.func_whome) return 1;
+        if (o->kind == IR_LD_SYM && o->dst == g_hc.func_whome && f->de_home_is_ptr
+            && !opt_disabled("de-ptr-init"))
+            return 1;
         /* A constant into a BC-homed word (`ld bc,K`) never touches DE. */
         if (o->kind == IR_LD_IMM && dw == 2 && o->dst != g_hc.func_whome
             && vreg_in_pr_bc(f, o->dst) && !opt_disabled("declean-ldimm")
             && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+            return 1;
+        /* A counter that lives in B alone: `dec b` and the latch test read B
+           and A only. */
+        if (o->kind == IR_DEC && o->dst >= 0 && o->src[0] == o->dst
+            && cd_b_counter(f, o->dst))
+            return 1;
+        if ((o->kind == IR_BR_COND || o->kind == IR_BR_ZERO)
+            && o->src[0] >= 0 && cd_b_counter(f, o->src[0]))
+            return 1;
+        /* A byte held in C or B widened into HL: `ld a,c; ld l,a; ld h,0`. */
+        if (o->kind == IR_CONV_ZX && dw == 2 && o->src[0] >= 0
+            && f->vregs[o->src[0]].width == 1
+            && f->vreg_to_phys[o->dst] == IR_PR_HL
+            && (byte_home_phys(f, o->src[0]) == IR_PR_C
+                || byte_home_phys(f, o->src[0]) == IR_PR_B)
+            && !opt_disabled("de-zx-c"))
             return 1;
         /* Step of the home itself (`i++`): `inc de` / `dec de` in place. */
         if ((o->kind == IR_INC || o->kind == IR_DEC) && o->dst == g_hc.func_whome
@@ -3677,6 +3713,8 @@ static int op_de_clean(const Func *f, const Op *o)
                all DE-clean via the gp (de) lowering. A byte deref of ANOTHER
                pointer stays clean via the general switch below (dw==1 → A). */
             if (f->de_home_is_ptr) {
+                if (g_hc.branch_test_kind != 0 && ptr_home_cmp_ok(f, o))
+                    return 1;
                 if ((o->kind == IR_LD_MEM || o->kind == IR_ST_MEM)
                     && o->mem.kind == IR_MEM_VREG
                     && o->mem.base == g_hc.func_whome
@@ -3914,6 +3952,12 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
             && (cmp_bytewise_shape_ok(f, o) || cmp_bytewise_mem_shape_ok(f, o)))
             return 1;
     }
+    if (ptr_home_cmp_ok(f, o) && j + 1 < bb->n_ops) {
+        const Op *nxt = &bb->ops[j + 1];
+        if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)
+            && nxt->src[0] == o->dst)
+            return 1;
+    }
     /* Word DE-home signed loop test (CMP_LT/GE + the branch on its result):
        both lower to the A/HL-only DE-clean form. cur_branch_test_kind is unset
        here, so match structurally via the shape predicate. */
@@ -3941,6 +3985,8 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
         if ((prv->kind == IR_CMP_ULT || prv->kind == IR_CMP_UGE)
             && prv->dst == o->src[0]
             && (cmp_bytewise_shape_ok(f, prv) || cmp_bytewise_mem_shape_ok(f, prv)))
+            return 1;
+        if (prv->dst == o->src[0] && ptr_home_cmp_ok(f, prv))
             return 1;
         if ((prv->kind == IR_CMP_LT || prv->kind == IR_CMP_GE)
             && prv->dst == o->src[0]

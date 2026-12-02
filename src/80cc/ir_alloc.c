@@ -1249,9 +1249,25 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 2) return 0;
-    if (!(vr->kind == KIND_PTR || vr->kind == KIND_CPTR)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
-    if (!(vr->flags & IR_VREG_PARAM)) return 0;       /* PARAM only (first cut) */
+    if (vr->flags & IR_VREG_PARAM) {
+        if (!(vr->kind == KIND_PTR || vr->kind == KIND_CPTR)) return 0;
+    } else {
+        /* A local walker: strength reduction types it as an int. */
+        if (opt_disabled("de-localptr") || de_param_vetoed(f, v)) return 0;
+        DefUseIdx du = vreg_def_first(f, v);
+        if (du.first_def >= f->bbs[0].n_ops) return 0;   /* init def in entry bb0 */
+        if (du.first_def >= du.first_read) return 0;     /* def-first */
+        /* The lowerer writes DE directly (and marks it resident) only for
+           these init shapes; any other leaves the slot as the sole copy. */
+        const Op *init = &f->bbs[0].ops[du.first_def];
+        int ok = init->kind == IR_LD_SYM || init->kind == IR_LD_IMM
+              || init->kind == IR_MOV
+              || ((init->kind == IR_ADD || init->kind == IR_SUB)
+                  && init->src[0] >= 0 && init->src[1] < 0
+                  && init->imm >= 0 && init->imm <= 4);
+        if (!ok) return 0;
+    }
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (!wd_base[v]) return 0;                        /* MUST be a deref base */
     if (!wd_ldef[v]) return 0;                        /* stepped inside the loop */
@@ -2974,7 +2990,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             if (ph != IR_PR_SPILL && ph != IR_PR_BC) continue;  /* promotable only */
             /* A parameter already in BC stays there: if its DE region does not
                form, the fall-back render is worse than the BC home. */
-            if (ph == IR_PR_BC && (f->vregs[v].flags & IR_VREG_PARAM)) continue;
+            if (ph == IR_PR_BC && ((f->vregs[v].flags & IR_VREG_PARAM)
+                                  || (c->flags & CF_DE_PTR)))
+                continue;
             if (gbest < 0) { gbest = i; continue; }
             /* Loop-regalloc (CF_DE_PTR): with two walking-pointer candidates —
                one already in BC, one spilled — prefer promoting the SPILLED one

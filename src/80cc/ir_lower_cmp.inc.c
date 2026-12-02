@@ -322,6 +322,21 @@ static int try_cmp_byte_rr(FILE *out, const Func *f, const Op *op)
 static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
 {
     if (try_cmp_byte_rr(out, f, op)) return 0;
+    if (g_hc.branch_test_kind != 0 && ptr_home_cmp_ok(f, op)) {
+        /* Pointer in DE against a word bound: bound -> HL, subtract byte-wise. */
+        load_to_hl(out, f, op->src[1]);
+        emit(out, "ld\ta,e");
+        emit(out, "sub\tl");
+        emit(out, "ld\ta,d");
+        emit(out, "sbc\ta,h");
+        int br_true = (g_hc.branch_test_kind == IR_BR_COND);
+        int want_carry = ((op->kind == IR_CMP_ULT) == br_true);
+        emit(out, "jp\t%s,L_f%d_bb_%d", want_carry ? "c" : "nc",
+             L.func_emit_idx, L.la.cur_branch_test_label);
+        L.rs.a = -1;                      /* A clobbered; DE keeps the pointer */
+        L.la.cur_skip_next_op = 1;
+        return 0;
+    }
     if (try_sp_dehome_loop_cmp(out, f, op)) return 0;
     if (try_cmp_ixd_fold(out, f, op)) return 0;
     if (try_exx_compare(out, f, op)) return 0;

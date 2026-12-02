@@ -172,6 +172,7 @@ typedef struct {
        (step 3a). cur_home_region_lo/hi is the proven BB span it stays resident. */
     int cur_home_region_lo, cur_home_region_hi, cur_home_exit_flush_bb;
     int cur_home_exit_lazy;   /* word home's exit block returns: its flush is deferred */
+    int cur_home_exit_dead;   /* the home is dead at the region's sole exit block */
     int *bb_byte_out;
     /* Per-BB A-cache exit tenant: the vreg A holds at BB exit, or -1. Set only
        when a byte compare (cp/or a) left the tested byte in A — word compares
@@ -9908,11 +9909,12 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
            made, so reject it. The allocator reverts its own plan. */
         if (wlo < 0) {
             int hv = f->word_home_vreg;
+            int was_ptr = f->de_home_is_ptr;
             ir_alloc_word_home_reject(f);
             /* A rejected parameter home: re-allocate without offering it DE, so
                it keeps the home it had before the pick. */
             static int pdepth;
-            if (hv >= 0 && (f->vregs[hv].flags & IR_VREG_PARAM) && pdepth < 4
+            if (hv >= 0 && ((f->vregs[hv].flags & IR_VREG_PARAM) || was_ptr) && pdepth < 4
                 && !opt_disabled("de-param-retry")) {
                 ir_alloc_word_home_done();
                 ir_alloc_de_param_veto(f, hv);
@@ -12185,6 +12187,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
        or sp via HL, flush the one byte). IR_NO_WH_EXIT_HOIST opts out. */
     L.cur_home_exit_flush_bb = -1;
     L.cur_home_exit_lazy = 0;
+    L.cur_home_exit_dead = 0;
     if (L.cur_func_ehome >= 0
         && L.cur_home_region_lo >= 0 && !opt_disabled("wh-exit-hoist")) {
         int tgt = -1, ok = 1;
@@ -12236,6 +12239,26 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     && !opt_disabled("home-exit-de");
             }
         }
+    }
+    /* A pointer home no edge out of the region reads again: its slot stays unwritten. */
+    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0 && g_hc.home_is_word
+        && f->de_home_is_ptr) {
+        int dead = 1;
+        for (int b = L.cur_home_region_lo; b <= L.cur_home_region_hi && dead; b++) {
+            const BB *sb = &f->bbs[b];
+            int ns = ir_bb_n_succ(sb);
+            for (int s = 0; s < ns; s++) {
+                int sid = ir_bb_succ_at(sb, s);
+                if (sid < 0 || sid >= f->n_bbs) continue;
+                if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
+                if (sid >= L.cur_home_region_lo && sid <= L.cur_home_region_hi) continue;
+                if (!f->bbs[sid].live_in
+                    || ir_bitset_get((const BitSet *)f->bbs[sid].live_in, L.cur_func_ehome)) {
+                    dead = 0; break;
+                }
+            }
+        }
+        L.cur_home_exit_dead = dead;
     }
     L.cur_func_uses_params = func_uses_params(f);   /* frame-pointer elision */
     if (L.bb_byte_out)
@@ -12430,6 +12453,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         L.pending_spill_v = -1;
         int hl_clobbered_at_entry = 0;
         int exit_de_belief = -1;   /* word home DE still holds after its exit flush */
+        int exit_keep_dirty_hv = -1;   /* lazy exit: DE holds the only copy of the home */
         /* Word DE-home exit-flush hoist: this block is the region's sole,
            dedicated exit — physical DE still holds the final accumulator (the
            region proof; nothing has emitted since the exit branch). Flush it to
@@ -12453,6 +12477,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             int keep_dirty = home_live && L.cur_home_exit_lazy;
             if (keep_dirty) {
                 exit_de_belief = hv;
+                if (g_hc.home_is_word && f->de_home_is_ptr
+                    && !opt_disabled("de-ptr-exit-dirty"))
+                    exit_keep_dirty_hv = hv;
             } else if (home_live) {
                 if (g_hc.home_is_word && !opt_disabled("home-exit-de")) exit_de_belief = hv;
                 if (g_hc.home_is_word) word_home_exit_flush(out, f);
@@ -12659,6 +12686,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             /* In-region: the region assertion (below) re-establishes the belief. */
             L.cur_de_byte_home_vreg = -1;
         }
+        /* The predecessor carry cannot see through an aliased exit edge: the
+           region proof says DE holds the home, and only DE does. */
+        if (exit_keep_dirty_hv >= 0) {
+            L.cur_de_byte_home_vreg = exit_keep_dirty_hv;
+            L.cur_de_byte_home_dirty = 1;
+        }
         /* A preheader of the resident region: outside it, but with an edge
            (alias-resolved) into the header. Its exit re-homes the slot-backed
            home into E so the header can assert residency. */
@@ -12670,6 +12703,22 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 if (sid < 0 || sid >= f->n_bbs) continue;
                 if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
                 if (sid == L.cur_home_region_lo) { is_region_preheader = 1; break; }
+            }
+        }
+        /* A dead-at-exit pointer home needs no slot write at the preheader when
+           no other edge out of it can read the slot. */
+        int pre_skip_flush = 0;
+        if (is_region_preheader && L.cur_home_exit_dead && !opt_disabled("de-ptr-lazy")) {
+            pre_skip_flush = 1;
+            int ns = ir_bb_n_succ(bb);
+            for (int s = 0; s < ns; s++) {
+                int sid = ir_bb_succ_at(bb, s);
+                if (sid < 0 || sid >= f->n_bbs) continue;
+                if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
+                if (sid == L.cur_home_region_lo) continue;
+                if (!f->bbs[sid].live_in
+                    || ir_bitset_get((const BitSet *)f->bbs[sid].live_in, L.cur_func_ehome))
+                    pre_skip_flush = 0;
             }
         }
         /* Resident-loop header: the forward pass can't carry E in over the
@@ -13474,7 +13523,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (L.cur_func_ehome >= 0 && bb_exit_flush_needed
                         && L.cur_de_byte_home_dirty && L.cur_de_byte_home_vreg >= 0
                         && home_is_slotbacked(f, L.cur_de_byte_home_vreg)
-                        && !(is_region_preheader && L.cur_home_exit_lazy
+                        && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                              && L.cur_de_byte_home_vreg == L.cur_func_ehome))
                         home_flush(out, f);
                     continue;
@@ -13527,12 +13576,16 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 home_rehome(out, f);
             if (L.cur_de_byte_home_vreg >= 0
                 && home_is_slotbacked(f, L.cur_de_byte_home_vreg)) {
-                if (!op_de_clean(f, op)) {
+                /* A remat address def nobody in this block reads emits nothing. */
+                int remat_skipped = op->kind == IR_LD_SYM && L.la.cur_remat_def_dead
+                                 && vreg_is_remat(f, op->dst)
+                                 && !opt_disabled("de-remat-clean");
+                if (!op_de_clean(f, op) && !remat_skipped) {
                     home_clobber(out, f);
                 } else if (L.cur_de_byte_home_dirty && bb_exit_flush_needed
                            && (op->kind == IR_BR || op->kind == IR_BR_COND
                                || op->kind == IR_BR_ZERO)
-                           && !(is_region_preheader && L.cur_home_exit_lazy
+                           && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
                     home_flush(out, f);   /* keep belief */
                 }
@@ -13613,7 +13666,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         if (L.cur_func_ehome >= 0 && bb_exit_flush_needed && L.cur_de_byte_home_dirty
             && L.cur_de_byte_home_vreg >= 0
             && home_is_slotbacked(f, L.cur_de_byte_home_vreg)
-            && !(is_region_preheader && L.cur_home_exit_lazy
+            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                  && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
             int lastk = bb->n_ops ? bb->ops[bb->n_ops - 1].kind : IR_NOP;
             if (lastk != IR_BR && lastk != IR_BR_COND

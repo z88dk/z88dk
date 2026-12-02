@@ -453,6 +453,15 @@ exists (ADR 0010).
 | `loop-escape` | an edge to a lower-numbered block whose target does not dominate it counts as a loop, so every block from the entry to the edge's source is treated as in-loop and its values are held live to the end |
 | `bc-split` | a reversed-loop counter that lives in B alone leaves C free: a byte (the `crc` of a bitwise CRC) takes C beside it, on every CPU rather than only the Z80 family |
 | `byte-home-calls` | a byte home in B or C may sit in a function with calls, provided none falls inside the byte's live range and a B-only counter leaves C free (CPUs outside the Z80 family) |
+| `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
+| `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
+| `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |
+| `de-ptr-deref` | a byte read through the resident pointer home is `ld a,(de)` without needing the register cache to name it |
+| `de-ptr-lazy` | a pointer home dead on every edge out of its region is not written to its slot at the loop entry |
+| `de-ptr-exit-dirty` | in a returning exit block the home is marked as held only in DE, so the first op that clobbers DE writes it back |
+| `de-remat-clean` | a rematerialised address def nobody in its block reads emits nothing, so it does not count as a DE clobber |
+| `de-zx-c` | widening a byte held in C or B into HL goes through A and leaves DE intact |
+| `de-home-step-in-place` | a DE home stepped by a small constant is `inc de`/`dec de` instead of a trip through HL |
 
 ## Text layer (ADR 0013, ADR 0025)
 

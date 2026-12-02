@@ -181,6 +181,19 @@ static int gen_ld_sym(FILE *out, Func *f, const Op *op)
        (classic lib symbols are unprefixed); ordinary globals (incl. arrays/
        structs) keep the `_`. ir_sym_prefix encodes that rule. */
     const char *pfx = ir_sym_prefix(op->mem.sym);
+    /* DE-resident pointer home: load the address straight into DE and mark the
+       home resident, its slot stale. */
+    if (vreg_in_pr_de(f, op->dst) && g_hc.home_is_word && op->dst == g_hc.func_whome
+        && !opt_disabled("de-ptr-init")) {
+        if (op->mem.offset)
+            emit(out, "ld\tde,%s%s+%d", pfx, ir_sym_name(op->mem.sym), op->mem.offset);
+        else
+            emit(out, "ld\tde,%s%s", pfx, ir_sym_name(op->mem.sym));
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 0;
+    }
     /* Only when the very next op is a constant store through this address:
        an address nothing reads is deleted by a later peephole, which an
        inc/dec would defeat. */
@@ -4670,7 +4683,11 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                 commit_a_byte(out, f, op->dst);
                 return 0;
             }
-            if (de_has(op->mem.base)) {
+            if (de_has(op->mem.base)
+                || (g_hc.home_is_word && g_hc.de_home >= 0 && f->de_home_is_ptr
+                    && op->mem.base == g_hc.func_whome
+                    && byte_home_holds(op->mem.base)
+                    && !opt_disabled("de-ptr-deref"))) {
                 emit(out, "ld\ta,(de)");
                 commit_a_byte(out, f, op->dst);
                 return 0;
@@ -6312,6 +6329,16 @@ static int try_de_home_def(FILE *out, Func *f, const Op *op)
     if (op->kind != IR_ADD && op->kind != IR_SUB) return 0;
     if (op->src[0] < 0 || op->src[1] >= 0) return 0;   /* src0 vreg + const imm */
     if (op->imm < 0 || op->imm > 4) return 0;
+    /* The home stepped in place while DE holds it: `inc de` / `dec de`. */
+    if (op->src[0] == op->dst && op->imm >= 1 && byte_home_holds(op->dst)
+        && !opt_disabled("de-home-step-in-place")) {
+        for (long i = 0; i < op->imm; i++)
+            emit(out, op->kind == IR_ADD ? "inc\tde" : "dec\tde");
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 1;
+    }
     load_to_hl(out, f, op->src[0]);                    /* HL = src0 (DE-clean) */
     for (long i = 0; i < op->imm; i++)
         emit(out, op->kind == IR_ADD ? "inc\thl" : "dec\thl");
