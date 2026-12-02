@@ -17,38 +17,27 @@ PUBLIC  l_long_or
 ;exit with result in dehl
 
 .l_long_or
-    ld      bc,hl       ;get the lower 16 into bc
-    ld      hl,sp+2     ;points to i32 on stack
+    pop     bc              ;return
+    ex      de,hl           ;de = secondary low
+    ex      (sp),hl         ;hl = primary low
 
-    ld      a,(hl)
-    or      a,c
-    ld      c,a
+    ld      a,l
+    or      a,e
+    ld      l,a
+    ld      a,h
+    or      a,d
+    ld      h,a
 
-    inc     hl
+    pop     de              ;de = secondary high
+    ex      (sp),hl         ;hl = primary high
 
-    ld      a,(hl)
-    or      a,b
-    ld      b,a
-
-    inc     hl
-
-    ld      a,(hl)
+    ld      a,l
     or      a,e
     ld      e,a
-
-    inc     hl
-
-    ld      a,(hl)
+    ld      a,h
     or      a,d
     ld      d,a
 
-    ld      hl,bc       ;get the lower 16 back into hl
-
-    pop     bc          ;get return
-    inc     sp
-    inc     sp
-    inc     sp
-    inc     sp
-    push    bc          ;save return
-
+    pop     hl              ;hl = result low
+    push    bc
     ret
