@@ -45,10 +45,6 @@ none:
 tilemap_forget:
     jp      __zxn_tile_regs
 
-tilemap_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __zxn_tile_backend:
@@ -57,7 +53,6 @@ __zxn_tile_backend:
     jp      __zxn_tile_define
     jp      __tile_nat_flush
     jp      tilemap_forget
-    jp      tilemap_caps
     jp      __zxn_tile_run
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

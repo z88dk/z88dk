@@ -19,10 +19,6 @@ mode2_art:
     ld      a,16
     jp      __tile_nat_art_table
 
-mode2_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __sam_tile_mode2_backend:
@@ -31,7 +27,6 @@ __sam_tile_mode2_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      mode2_caps
     jp      __tile_run_draw
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

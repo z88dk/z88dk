@@ -20,10 +20,6 @@ spc1500_art:
     ld      a,24
     jp      __tile_nat_art_table
 
-spc1500_caps:
-    ld      hl,caps
-    ret
-
 ; The tile engine's row multiply for this backend's width: hl = b * 40 (the
 ; program gives the columns as 40: a rectangle of another width
 ; must not use this backend). Exported as asm_tile_rowmul, which is what the
@@ -53,7 +49,6 @@ __spc1500_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      spc1500_caps
     jp      __tile_run_draw
     jp      __spc1500_tile_draw_art              ; draw_art
     jp      __spc1500_tile_glyph                 ; glyph

@@ -1,9 +1,13 @@
 ; const struct tile_caps *tile_getcaps(void)
 ;
 ; What the installed backend can do and the art it wants (slot 15).
-; An alias of the backend's slot in the table of jps (no code of its own).
+; hl = the four bytes after the table of jps (the backend's caps are copied there)
+    SECTION code_tile
     PUBLIC  tile_getcaps
     PUBLIC  _tile_getcaps
     EXTERN  __tile_vec
-    defc    tile_getcaps = __tile_vec + 15
-    defc    _tile_getcaps = __tile_vec + 15
+
+tile_getcaps:
+_tile_getcaps:
+    ld      hl,__tile_vec + 24
+    ret

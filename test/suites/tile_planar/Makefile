@@ -8,7 +8,7 @@ include ../make.config
 
 CFLAGS += -DMAX_TESTS=80 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../../../include
 # the target's tile_backend_select replaces the generic one, as it does in a library link
-ENGINE = $(filter-out %/tile_backend_select.asm,$(wildcard ../../../libsrc/classic/tile/*.asm))
+ENGINE = $(filter-out %/tile_backend_select.asm %/tile_rowmul.asm,$(wildcard ../../../libsrc/classic/tile/*.asm))
 M8TILE = $(wildcard ../../../libsrc/target/multi8/tile/*.asm)
 
 all: multi8.bin

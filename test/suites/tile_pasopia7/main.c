@@ -78,7 +78,7 @@ static void test_caps(void)
     assertEqual(c->level, TILE_COLOUR);
     assertEqual(c->format, TILE_FMT_PLANAR3);
     assertEqual(c->bytes, 24);
-    assertEqual(c->flags, 0);
+    assertEqual(c->flags, TILE_FLAG_VRAM_ART);      /* the art can be kept in the video RAM */
 }
 
 static void test_other_modes_keep_the_console(void)

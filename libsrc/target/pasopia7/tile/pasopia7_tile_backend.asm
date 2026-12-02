@@ -27,10 +27,6 @@ pasopia7_art:
 ram_art:
     jp      __tile_nat_art_table
 
-pasopia7_caps:
-    ld      hl,caps
-    ret
-
 
 ; The tile engine's row multiply for this backend's width: hl = b * 40 (a = the columns, which the program gives as 40: a rectangle of another width
 ; must not use this backend). Exported as asm_tile_rowmul, which is what the engine calls, so the generic routine (tile_rowmul.asm) is not linked.
@@ -58,7 +54,6 @@ __pasopia7_tile_backend:
     jp      __pasopia7_tile_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      pasopia7_caps
     jp      __pasopia7_tile_run
     jp      __pasopia7_tile_draw_art        ; draw_art
     jp      __pasopia7_tile_glyph           ; glyph

@@ -48,10 +48,6 @@ none:
     ld      (__tile_nat_n),hl
     ret
 
-tile_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __aqp_tile_backend:
@@ -60,7 +56,6 @@ __aqp_tile_backend:
     jp      __aqp_tile_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      tile_caps
     jp      __aqp_tile_run
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

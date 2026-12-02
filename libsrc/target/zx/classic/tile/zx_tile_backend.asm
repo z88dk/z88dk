@@ -20,10 +20,6 @@ zx_art:
     ld      a,9
     jp      __tile_nat_art_table
 
-zx_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __zx_tile_backend:
@@ -32,7 +28,6 @@ __zx_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      zx_caps
     jp      __tile_run_draw
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

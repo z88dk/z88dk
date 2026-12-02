@@ -20,10 +20,6 @@ pc88_art:
     ld      a,24
     jp      __tile_nat_art_table
 
-pc88_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __pc88_tile_backend:
@@ -32,7 +28,6 @@ __pc88_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      pc88_caps
     jp      __pc88_tile_run
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

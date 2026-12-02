@@ -78,15 +78,20 @@ colour_done:
     ld      hl,0x1234
     ret
 
-; A backend that is not the console's: six jps, and each records its call
+; A backend that is not the console's: eight jps, each recording its call (the
+; draw_art and glyph slots do nothing), and then its four bytes of caps
+    EXTERN  __tile_draw_art_none
+    EXTERN  __tile_glyph_none
 _mock_backend:
     jp      bk_draw
     jp      bk_art
     jp      bk_define
     jp      bk_flush
     jp      bk_forget
-    jp      bk_caps
     jp      bk_run
+    jp      __tile_draw_art_none
+    jp      __tile_glyph_none
+    defb    2, 9, 16, 0
 
 ; The same, but the run slot is the engine's fallback, which calls draw
 _mock_backend_rundraw:
@@ -95,8 +100,10 @@ _mock_backend_rundraw:
     jp      bk_define
     jp      bk_flush
     jp      bk_forget
-    jp      bk_caps
     jp      __tile_run_draw
+    jp      __tile_draw_art_none
+    jp      __tile_glyph_none
+    defb    2, 9, 16, 0
 
 ; hl = ids, a = n, c = x, b = y. Logs 19 bytes: x, y, n, then up to 8 ids
 bk_run:
@@ -165,13 +172,6 @@ bk_forget:
     ld      hl,_bk_calls+4
     inc     (hl)
     ret
-
-bk_caps:
-    ld      hl,bk_caps_data
-    ret
-
-bk_caps_data:
-    defb    2, 9, 16, 0
 
     SECTION bss_user
 _bk_calls:      defs    5       ; draw, art, define, flush, forget

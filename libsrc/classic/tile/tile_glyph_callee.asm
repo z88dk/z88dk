@@ -35,4 +35,4 @@ _tile_glyph_callee:
     exx
 
 ; hl = the glyph (8 bytes), c = x, b = y, a = the attribute
-    jp      __tile_vec + 24
+    jp      __tile_vec + 21

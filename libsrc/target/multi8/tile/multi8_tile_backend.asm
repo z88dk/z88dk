@@ -20,10 +20,6 @@ multi8_art:
     ld      a,24
     jp      __tile_nat_art_table
 
-multi8_caps:
-    ld      hl,caps
-    ret
-
 
 ; The tile engine's row multiply for this backend's width: hl = b * 40 (a = the columns, which the program gives as 40: a rectangle of another width
 ; must not use this backend). Exported as asm_tile_rowmul, which is what the engine calls, so the generic routine (tile_rowmul.asm) is not linked.
@@ -51,7 +47,6 @@ __multi8_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      multi8_caps
     jp      __multi8_tile_run
     jp      __multi8_tile_draw_art            ; draw_art
     jp      __multi8_tile_glyph             ; glyph

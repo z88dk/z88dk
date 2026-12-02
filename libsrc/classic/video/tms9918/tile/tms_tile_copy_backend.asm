@@ -20,10 +20,6 @@ copy_art:
     ld      a,16
     jp      __tile_nat_art_table
 
-copy_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_video_vdp
 
 __tms9918_tile_copy_backend:
@@ -32,7 +28,6 @@ __tms9918_tile_copy_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      copy_caps
     jp      __tile_run_draw
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

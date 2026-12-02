@@ -20,10 +20,6 @@ mz800_art:
     ld      a,16
     jp      __tile_nat_art_table
 
-mz800_caps:
-    ld      hl,caps
-    ret
-
 
 ; The tile engine's row multiply for this backend's width: hl = b * 40 (a = the columns, which the program gives as 40: a rectangle of another width
 ; must not use this backend). Exported as asm_tile_rowmul, which is what the engine calls, so the generic routine (tile_rowmul.asm) is not linked.
@@ -51,7 +47,6 @@ __mz800_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      mz800_caps
     jp      __mz800_tile_run
     jp      __mz800_tile_draw_art           ; draw_art
     jp      __tile_glyph_none               ; glyph

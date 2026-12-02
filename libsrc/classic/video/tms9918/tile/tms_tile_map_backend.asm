@@ -32,10 +32,6 @@ none:
     ld      (__tile_nat_n),hl
     ret
 
-map_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_video_vdp
 
 __tms9918_tile_map_backend:
@@ -44,7 +40,6 @@ __tms9918_tile_map_backend:
     jp      __tms9918_tile_map_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      map_caps
     jp      __tile_run_draw
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

@@ -8,7 +8,7 @@ include ../make.config
 
 CFLAGS += -DMAX_TESTS=80 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../../../include
 # the target's tile_backend_select replaces the generic one, as it does in a library link
-ENGINE = $(filter-out %/tile_backend_select.asm,$(wildcard ../../../libsrc/classic/tile/*.asm))
+ENGINE = $(filter-out %/tile_backend_select.asm %/tile_rowmul.asm,$(wildcard ../../../libsrc/classic/tile/*.asm))
 P7TILE = $(wildcard ../../../libsrc/target/pasopia7/tile/*.asm)
 
 all: pasopia7.bin

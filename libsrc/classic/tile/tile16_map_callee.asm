@@ -186,7 +186,7 @@ counted:
     ld      c,a
     ld      a,(r_n)
     ld      hl,(r_src)          ; the ids are already words
-    call    __tile_vec+18       ; run
+    call    __tile_vec+15       ; run
     ld      hl,(r_esh)
     ld      de,(r_esrc)
     ld      a,(r_left)

@@ -24,10 +24,6 @@ mono_art:
     ld      a,8
     jp      __tile_nat_art_table
 
-mono_caps:
-    ld      hl,caps
-    ret
-
     SECTION rodata_tile
 
 __mc6847_tile_backend:
@@ -36,7 +32,6 @@ __mc6847_tile_backend:
     jp      __tile_nat_define
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      mono_caps
     jp      __mc6847_tile_run
     jp      __tile_draw_art_none            ; draw_art
     jp      __tile_glyph_none               ; glyph

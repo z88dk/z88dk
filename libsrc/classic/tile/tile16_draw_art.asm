@@ -50,7 +50,7 @@ draw:
     add     a,b
     ld      b,a
     pop     af                  ; the attribute
-    jp      __tile_vec + 21
+    jp      __tile_vec + 18
 
 ; hl = the index of cell (c = x, b = y) in a shadow of d columns and e rows, or carry set if it is outside it. Destroys a, b, de.
 cell:

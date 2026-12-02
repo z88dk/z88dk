@@ -19,10 +19,6 @@ mz800_art:
     ld      a,8
     jp      __tile_nat_art_table
 
-mz800_caps:
-    ld      hl,caps
-    ret
-
 mz800_nodefine:
     ret
 
@@ -52,7 +48,6 @@ __mz800_tile_backend_1bpp:
     jp      mz800_nodefine
     jp      __tile_nat_flush
     jp      __tile_nat_forget
-    jp      mz800_caps
     jp      __mz800_tile_run_1bpp
     jp      __mz800_tile_draw_art_1bpp      ; draw_art
     jp      __mz800_tile_draw_art_1bpp      ; glyph: a character is 8 bytes of 1bpp art with the pens

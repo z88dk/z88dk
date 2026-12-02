@@ -306,8 +306,10 @@ extern int __LIB__ tile_flush(void);
  * that suits one front end better than the other can use a. tile_backend_install
  * does the same from C.
  *
- * A backend is nine jp instructions, in this order (27 bytes, copied over the
- * table; nothing is relocated). Ids are 16 bits whichever front end is used:
+ * A backend is eight jp instructions, in this order, and then its four bytes of
+ * caps (struct tile_caps: 28 bytes, copied over the table; nothing is relocated).
+ * tile_getcaps returns a pointer to the caps in the table. Ids are 16 bits
+ * whichever front end is used:
  *
  *   +0   draw      de = id, c = x, b = y. May destroy every register.
  *   +3   art       hl = table, de = first id, bc = n: register the caller's art
@@ -316,25 +318,27 @@ extern int __LIB__ tile_flush(void);
  *   +12  forget    forget any state kept between draws (the colour last set).
  *                  Called by the invalidates, tile_attr_table and
  *                  tile_forget_colour
- *   +15  caps      return hl = struct tile_caps *
- *   +18  run       hl = n 16 bit ids, a = n (1..255), c = x of the first,
+ *   +15  run       hl = n 16 bit ids, a = n (1..255), c = x of the first,
  *                  b = y: draw a run of cells along row y. May destroy every
  *                  register. tile_map and tile16_map call it once for each run
  *                  of changed cells in a row (tile_map splits runs at 80 and
  *                  keeps the ids in a buffer that the next run overwrites); the
  *                  put calls use draw. A backend with nothing to gain from a run
  *                  jumps to __tile_run_draw, which calls draw for each cell.
- *   +21  draw_art  hl = the art (caps.bytes of it, in the caps format), c = x,
+ *   +18  draw_art  hl = the art (caps.bytes of it, in the caps format), c = x,
  *                  b = y, a = the attribute for a backend whose cells have one
  *                  (TILE_ATTR1, tile_draw_art_attr; the others ignore it): draw it now, as draw does an id's tile, without the
  *                  registered art (tile_draw_art calls it, after forgetting the
  *                  cell's shadow). A backend that cannot jumps to
  *                  __tile_draw_art_none, which does nothing.
- *   +24  glyph     hl = the glyph (8 bytes, the font's, bit 7 the left pixel), c = x,
+ *   +21  glyph     hl = the glyph (8 bytes, the font's, bit 7 the left pixel), c = x,
  *                  b = y (screen cells, with no origin), a = the attribute as for draw_art:
  *                  draw the character now, written the way the backend does it
  *                  best (tile_glyph calls it as it is). A backend that
  *                  has none jumps to __tile_glyph_none, which does nothing.
+ *   +24  caps      level, format, bytes, flags (struct tile_caps), as data: not
+ *                  a jp. A backend whose caps depend on an option can change
+ *                  them in the table.
  *
  * The row multiply: tile_put, tile16_put and tile_draw_art find a cell's place in the
  * shadow with asm_tile_rowmul (b = y, a = the columns: hl = y * columns, in the same

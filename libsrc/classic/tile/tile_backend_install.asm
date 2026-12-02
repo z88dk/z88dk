@@ -15,6 +15,6 @@ tile_backend_install:
 _tile_backend_install:
 asm_tile_backend_install:
     ld      de,__tile_vec
-    ld      bc,27
+    ld      bc,28
     ldir
     ret

@@ -46,7 +46,7 @@ __tile_curvalid:defb    0      ; 0 = unknown, so the next draw sets it
 
 ; The backend, as nine jps (see tile.h for the slots). tile_backend_install
 ; copies a backend's block of jps over it.
-__tile_vec:     defs    27
+__tile_vec:     defs    28
 
 ; Art for the native backends, which keep it as the caller gave it: n tiles of
 ; stride bytes for ids first..first+n-1
@@ -68,4 +68,4 @@ __tile_wide:        defb    0       ; 1 once tile16_init has been called, 0 for 
 
 ; The glyph slot, for a program that calls it directly (asm_tile_glyph; tile_glyph_callee.asm is the C wrapper)
     PUBLIC  asm_tile_glyph
-    defc    asm_tile_glyph = __tile_vec + 24
+    defc    asm_tile_glyph = __tile_vec + 21
