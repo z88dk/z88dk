@@ -5,10 +5,7 @@
 ;
 ;       Hopefully this routine does work!
 ;
-;       I think the use of ix is unavoidable in this case..unless you know
-;       otherwise!
-;
-;       Replaced use of ix with bcbc'
+;       IX is not used.
 
 SECTION code_clib
 SECTION code_l_sccz80
