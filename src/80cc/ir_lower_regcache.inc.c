@@ -1216,6 +1216,26 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
                 return;
             }
         }
+        /* sp mode, a plain frame-slot byte: read it into E through the slot
+           address and zero D, not into L and across with `ex de,hl`. HL ends
+           up holding the address, as it does after the read into L. */
+        if (!fp_active(f) && !opt_disabled("byte-de-slot")
+            && byte_home_phys(f, vreg_id) == IR_PR_NONE
+            && L.rs.hl != vreg_id && !a_has(vreg_id)
+            && !vreg_is_pr_stack(f, vreg_id) && !byte_remat_of(f, vreg_id)
+            && !(g_hc.remat_def && g_hc.remat_def[vreg_id])
+            && !(f->vregs[vreg_id].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL))
+            && f->vreg_to_phys[vreg_id] == IR_PR_SPILL
+            && slot_off(f, vreg_id) >= 0) {
+            ss_note_reload(f, vreg_id);
+            require_slot(f, vreg_id);
+            pending_spill_resolve();
+            emit_byte_slot_addr(out, f, vreg_id);
+            emit(out, "ld\te,(hl)%s", vol_stamp(f, vreg_id));
+            emit(out, "ld\td,0");
+            cache_de(vreg_id);
+            return;
+        }
     }
     load_to_hl(out, f, vreg_id);
     emit_ex_de_hl(out);
