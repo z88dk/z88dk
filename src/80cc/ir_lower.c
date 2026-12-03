@@ -6804,6 +6804,9 @@ static int slot_off(const Func *f, int vreg_id)
    header); any other loop is assumed to run LOOP_TRIPS, a guess: a loop whose bound is
    data-driven usually runs long enough that its per-iteration cost outweighs the prologue. */
 #define LOOP_TRIPS 32
+static long rt_unknown_trips = LOOP_TRIPS;   /* trips of a loop with no known bound */
+static long rt_wcap = 100000;                /* a line's weight stops growing past this */
+static int rt_callees;                       /* add each known callee's cost at a call */
 /* Loop weights of a rendered function, from its control-flow graph rather than from the order of
    the text: the body of a loop need not lie between its label and its back edge, because the
    renderer can place a loop after the return. Each retreating edge of a depth-first search ends
@@ -6896,7 +6899,7 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
                 if (!mark[q]) { mark[q] = 1; work[nw++] = q; }
             }
         }
-        long trips = LOOP_TRIPS;
+        long trips = rt_unknown_trips;
         /* The header label may be one the tail merger made (`tm_`): the block it heads then
            falls through into the original header, so take the first block label reached
            before any control transfer. */
@@ -6910,10 +6913,44 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
             if (src[j] && parse_control(src[j], &ck, &cc, &ind, tgt, sizeof tgt, c, sizeof c)) break;
         }
         for (int j = 0; j < n; j++)
-            if (mark[j] && w[j] < 100000) w[j] *= trips;
+            if (mark[j] && w[j] < rt_wcap) w[j] *= trips;
     }
     free(s1); free(s2); free(color); free(stk); free(pos); free(mark); free(work);
     free(pcnt); free(pst); free(plist); free(eh); free(et);
+}
+
+/* Estimated cost of each function rendered so far in this module, so a call in a loop counts what
+   the callee runs, not only the call itself. A callee not seen yet (or outside the module) adds nothing. */
+static struct { char *name; long cost; } *callee_cost;
+static int n_callee_cost, cap_callee_cost;
+
+static void callee_cost_put(const char *name, long cost)
+{
+    if (!name) return;
+    char key[256];
+    snprintf(key, sizeof key, "_%s", name);
+    for (int i = 0; i < n_callee_cost; i++)
+        if (!strcmp(callee_cost[i].name, key)) { callee_cost[i].cost = cost; return; }
+    if (n_callee_cost == cap_callee_cost) {
+        cap_callee_cost = cap_callee_cost ? cap_callee_cost * 2 : 64;
+        callee_cost = realloc(callee_cost, (size_t)cap_callee_cost * sizeof *callee_cost);
+        if (!callee_cost) { n_callee_cost = cap_callee_cost = 0; return; }
+    }
+    callee_cost[n_callee_cost].name = strdup(key);
+    callee_cost[n_callee_cost++].cost = cost;
+}
+
+static long callee_cost_of(const char *ins)
+{
+    if (!rt_callees) return 0;
+    if (strncmp(ins, "call", 4) || (ins[4] != '\t' && ins[4] != ' ')) return 0;
+    const char *p = ins + 5;
+    while (*p == '\t' || *p == ' ') p++;
+    size_t k = strcspn(p, " \t\n,;");
+    for (int i = 0; i < n_callee_cost; i++)
+        if (strlen(callee_cost[i].name) == k && !strncmp(callee_cost[i].name, p, k))
+            return callee_cost[i].cost;
+    return 0;
 }
 
 static long render_ticks(FILE *fp, const Func *f)
@@ -6958,7 +6995,7 @@ static long render_ticks(FILE *fp, const Func *f)
     for (int i = 0; i < n; i++) {
         if (src[i]) {
             int fb = 0;
-            total += (long)ticks_for_src(kind, src[i], 0, &fb) * w[i];
+            total += ((long)ticks_for_src(kind, src[i], 0, &fb) + callee_cost_of(src[i])) * w[i];
         }
         free(src[i]); free(lab[i]);
     }
@@ -11919,6 +11956,29 @@ static long rearb_render(Func *g, int veto, FILE **fp, int *rc)
     return render_size(*fp) + rearb_bias;
 }
 
+static long slot0_ticks(FILE *render, const Func *f)
+{
+    /* Score the text as it will be emitted: the caller folds every render with ir_lower_fold_mulchain_de. */
+    FILE *fo = tmpfile();
+    if (!fo) return render_ticks(render, f);
+    rewind(render);
+    ir_lower_fold_mulchain_de(fo, render);
+    long t = render_ticks(fo, f);
+    fclose(fo);
+    return t;
+}
+
+/* Estimates for the seeded and the unseeded render, with a loop of unknown bound counted as long
+   (a list walk or a scan runs far past the default) and with the cost of each callee at its call. */
+static void slot0_estimate(FILE *seeded, FILE *unseeded, const Func *f, long *ts, long *tu)
+{
+    long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
+    rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
+    *ts = slot0_ticks(seeded, f);
+    *tu = slot0_ticks(unseeded, f);
+    rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
+}
+
 /* [cse-alias-pick] CSE by alias shares values the allocator may then have
    to keep alive across more code. When it fired in this function, lower a
    pristine clone again without it and keep the alias render only when it is
@@ -11989,7 +12049,16 @@ int ir_lower_func(FILE *out, Func *f)
                seeded layout buys, so the unseeded render must save more than a
                small margin; with it, any saving wins. */
             long s0m = c_opt_code_size ? 0 : 6;
-            if (rcs == 0 && sv + s0m < so) {
+            int unseed = rcs == 0 && sv + s0m < so;
+            if (rcs == 0 && IS_808x() && !c_opt_code_size && !opt_disabled("slot0-808x")) {
+                /* No IX frame here, so the size rule above never judges the seed, and it
+                   can lose a loop to first-fit. Drop it when the unseeded render is much faster by
+                   estimate; a few percent is within what the estimate gets wrong. */
+                long ts, tu;
+                slot0_estimate(src, bs, f, &ts, &tu);
+                unseed = ts > 0 && tu * 100 <= ts * 92;
+            }
+            if (unseed) {
                 src = bs; s0buf = bs; s0fin = cs; so = sv;     /* veto stays on */
                 f->frame_size = cs->frame_size;
                 if (cs->n_vregs == f->n_vregs && cs->vreg_spill_slot && f->vreg_spill_slot)
@@ -12044,6 +12113,12 @@ int ir_lower_func(FILE *out, Func *f)
     char ch[4096]; size_t n;
     while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
     ir_slot0_veto = 0;
+    if (rc == 0 && IS_808x() && f->fn && !opt_disabled("slot0-808x")) {
+        long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
+        rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
+        callee_cost_put(ir_sym_name(f->fn), slot0_ticks(src, f));
+        rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
+    }
     if (src != buf) fclose(src);
     if (s0buf && s0buf != src) fclose(s0buf);
     fclose(buf);

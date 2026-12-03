@@ -53,7 +53,8 @@ static int sp0_fastpath_possible(const Func *f)
                   && !f->uses_acc;
     /* In an IX frame the offset-0 slot pays only where `ld hl,(ix+d)` is the
        two-instruction synthetic: not on ez80, which has it natively. */
-    if (fp_active && (opt_disabled("slot0-fp") || IS_EZ80() || ir_slot0_veto)) return 0;
+    if (ir_slot0_veto) return 0;
+    if (fp_active && (opt_disabled("slot0-fp") || IS_EZ80())) return 0;
     return tos_pushpop_ok(f);
 }
 
@@ -325,7 +326,8 @@ void ir_assign_slots(Func *f)
         free(use_cnt);
     }
 
-    if (hot >= 0 && c_framepointer_is_ix != -1 && !f->is_naked && !f->uses_acc)
+    if (hot >= 0 && (c_framepointer_is_ix != -1 || (IS_808x() && !opt_disabled("slot0-808x")))
+        && !f->is_naked && !f->uses_acc)
         ir_slot0_fired = 1;
 
     /* Greedy slot allocator. slot_members[s] = bitmap of vregs in slot s.
