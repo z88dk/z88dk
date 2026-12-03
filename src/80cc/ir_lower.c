@@ -5404,6 +5404,7 @@ static int bl_is_uncond_term(const char *l)
     return tm_is_uncond_term(l);
 }
 
+static int rearb_line_bytes(const char *l);
 static void filter_block_layout(FILE *out, FILE *src)
 {
     char buf[1024];
@@ -5502,12 +5503,126 @@ static void filter_block_layout(FILE *out, FILE *src)
         for (long j = li; j <= end; j++) claimed[j] = 1;
     }
 
+    /* A jump over a trace nothing falls into: `jp T; <trace>; T:`. Move the trace
+       out of the way, behind the next unconditional terminator after T, and the
+       jump lands on its own target. */
+    long *hop_dst = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_dst);  /* by jump */
+    long *hop_end = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_end);
+    long *hop_at  = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_at);   /* by dest */
+    long *hop_ato = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_ato);
+    long *hop_pos = malloc((size_t)(n + 1) * sizeof *hop_pos);     /* byte offset of each line */
+    if (hop_pos) {
+        hop_pos[0] = 0;
+        for (long i = 0; i < n; i++) {
+            int b = rearb_line_bytes(L[i]);
+            const char *jt; size_t jn;
+            if (bl_uncond_jump(L[i], &jt, &jn) || (!strncmp(L[i], "\tjp\t", 4))) b = 3;
+            hop_pos[i + 1] = hop_pos[i] + b;
+        }
+    }
+    long hop_nlab = 0;
+    long *hop_labln = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_labln);
+    const char **hop_labnm = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_labnm);
+    size_t *hop_lablen = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_lablen);
+    if (hop_labln && hop_labnm && hop_lablen) {
+        for (long i = 0; i < n; i++) {
+            const char *nm; size_t nl = bl_label_name(L[i], &nm);
+            if (nl) { hop_labln[hop_nlab] = i; hop_labnm[hop_nlab] = nm; hop_lablen[hop_nlab] = nl; hop_nlab++; }
+        }
+    }
+    if (hop_dst && hop_end && hop_at && hop_ato) {
+        for (long i = 0; i < n; i++) { hop_dst[i] = -1; hop_at[i] = -1; hop_end[i] = -1; hop_ato[i] = -1; }
+        if (!opt_disabled("block-layout-hop"))
+        for (long i = 0; i < n; i++) {
+            const char *tp; size_t tn;
+            if (claimed[i] || !bl_uncond_jump(L[i], &tp, &tn)) continue;
+            long ts = i + 1;                                  /* trace head */
+            while (ts < n && (L[ts][0] == '\n' || L[ts][0] == '\r')) ts++;
+            const char *np;
+            if (ts >= n || !bl_label_name(L[ts], &np)) continue;
+            long te = -1, k = ts;                             /* trace end */
+            for (; k < n; k++) {
+                if (tm_is_barrier(L[k]) && !bl_label_name(L[k], &np)) break;
+                if (!tm_is_insn(L[k])) continue;
+                if (bl_is_uncond_term(L[k])) { te = k; break; }
+            }
+            if (te < 0) continue;
+            long ls = te + 1;                                 /* the target's run */
+            while (ls < n && (L[ls][0] == '\n' || L[ls][0] == '\r')) ls++;
+            int hit = 0;
+            for (long q = ls; q < n && bl_label_name(L[q], &np); q++) {
+                size_t nl = bl_label_name(L[q], &np);
+                if (nl == tn && !strncmp(np, tp, tn)) { hit = 1; break; }
+            }
+            if (!hit) continue;
+            int busy = 0;
+            for (long j = i; j <= te && !busy; j++) busy = claimed[j];
+            if (busy) continue;
+            /* destination: behind the first unconditional terminator at or after the target */
+            long d = -1;
+            for (long j = ls; j < n; j++) {
+                if (tm_is_barrier(L[j]) && !bl_label_name(L[j], &np)) break;
+                if (!tm_is_insn(L[j])) continue;
+                if (bl_is_uncond_term(L[j])) { d = j; break; }
+            }
+            if (d < 0) continue;
+            /* instructions straight after it carry no label: dead code, which the
+               trace must stay behind so a later sweep still sees it follow a jump */
+            while (d + 1 < n && tm_is_insn(L[d + 1]) && !bl_label_name(L[d + 1], &np)) d++;
+            if (claimed[d] || hop_at[d] >= 0) continue;
+            /* A short `jr` must stay short. Moving the trace changes the distance of
+               every branch whose span crosses the old or the new place of the trace
+               (and of the branches to the trace itself); one pushed out of jr reach
+               is relaxed to a `jp cc`, which costs more on every iteration of a loop
+               test than the jump removed saves. Estimate bytes before and after for
+               every branch. */
+            if (hop_pos && hop_nlab > 0) {
+                long szT = hop_pos[te + 1] - hop_pos[ts];
+                long szJ = hop_pos[i + 1] - hop_pos[i];
+                long newTpos = hop_pos[d + 1] - szT - szJ;
+                int far_ref = 0;
+                #define HOP_NEWPOS(x) ((x) < i ? hop_pos[x] \
+                    : ((x) >= ts && (x) <= te) ? newTpos + (hop_pos[x] - hop_pos[ts]) \
+                    : ((x) <= d) ? hop_pos[x] - szT - szJ : hop_pos[x] - szJ)
+                for (long r = 0; r < n && !far_ref; r++) {
+                    if (r == i || !tm_is_insn(L[r])) continue;
+                    if (strncmp(L[r], "\tjp\t", 4) && strncmp(L[r], "\tjr\t", 4)
+                        && strncmp(L[r], "\tdjnz\t", 7)) continue;
+                    const char *cp = strrchr(L[r], ',');
+                    const char *op = cp ? cp + 1 : strchr(L[r] + 1, '\t');
+                    if (!op) continue;
+                    if (!cp) op++;
+                    char tn[128]; size_t tl = 0;
+                    while (op[tl] && op[tl] != '\n' && op[tl] != '\r' && op[tl] != ' '
+                           && op[tl] != '\t' && op[tl] != ';' && tl + 1 < sizeof tn) { tn[tl] = op[tl]; tl++; }
+                    tn[tl] = '\0';
+                    long t = -1;
+                    for (long k = 0; k < hop_nlab; k++)
+                        if (hop_lablen[k] == tl && !strncmp(hop_labnm[k], tn, tl)) { t = hop_labln[k]; break; }
+                    if (t < 0) continue;
+                    long oldd = hop_pos[t] - hop_pos[r]; if (oldd < 0) oldd = -oldd;
+                    long nr = HOP_NEWPOS(r), nt = HOP_NEWPOS(t);
+                    long newd = nt - nr; if (newd < 0) newd = -newd;
+                    if (oldd <= 64 && newd > 64) far_ref = 1;
+                }
+                #undef HOP_NEWPOS
+                if (far_ref) continue;
+            }
+            hop_dst[i] = d; hop_end[i] = te;
+            hop_at[d] = ts; hop_ato[d] = te;
+            for (long j = i; j <= te; j++) claimed[j] = 1;
+            claimed[d] = 1;
+        }
+    }
     /* emit: a moved trace replaces its jump, and is skipped where it was */
     int *skip = calloc((size_t)(n > 0 ? n : 1), sizeof *skip);
     if (skip) {
-        for (long i = 0; i < n; i++)
+        for (long i = 0; i < n; i++) {
             if (jmp_to[i] >= 0)
                 for (long j = jmp_to[i]; j <= jmp_end[i]; j++) skip[j] = 1;
+            if (hop_dst && hop_dst[i] >= 0)
+                for (long j = i; j <= hop_end[i]; j++) skip[j] = 1;
+        }
         for (long i = 0; i < n; i++) {
             if (skip[i]) continue;
             if (jmp_to[i] >= 0) {
@@ -5515,11 +5630,14 @@ static void filter_block_layout(FILE *out, FILE *src)
                 continue;
             }
             fputs(L[i], out);
+            if (hop_at && hop_at[i] >= 0)
+                for (long j = hop_at[i]; j <= hop_ato[i]; j++) fputs(L[j], out);
         }
         free(skip);
     } else {
         for (long i = 0; i < n; i++) fputs(L[i], out);
     }
+    free(hop_dst); free(hop_end); free(hop_at); free(hop_ato); free(hop_pos); free(hop_labln); free(hop_labnm); free(hop_lablen);
     free(jmp_to); free(jmp_end); free(claimed);
     for (long i = 0; i < n; i++) free(L[i]);
     free(L);
