@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#ifdef _DEBUG
+#ifdef UNIT_TESTS
 #define LOG(...) fprintf(stdout, __VA_ARGS__)
 #else
 #define LOG(...)
@@ -23,9 +23,6 @@
 #define ADDR_PROG_RELATIVE      1
 #define ADDR_DATA_RELATIVE      2
 #define ADDR_COMMON_RELATIVE    3
-
-#define MIN(a, b) ((a) < (b) ? (a) : (b))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 //-----------------------------------------------------------------------------
 // Fixup
@@ -70,7 +67,7 @@ void fixup_free(Fixup* fixup) {
 }
 
 //-----------------------------------------------------------------------------
-// Symbol
+// DefSymbol
 //-----------------------------------------------------------------------------
 DeclSymbol* decl_symbol_new(const char* name) {
     DeclSymbol* symbol = xnew(DeclSymbol);
@@ -83,15 +80,15 @@ void decl_symbol_free(DeclSymbol* symbol) {
     xfree(symbol);
 }
 
-Symbol* symbol_new(const char* name, struct segment_t* segment, int offset) {
-    Symbol* symbol = xnew(Symbol);
+DefSymbol* def_symbol_new(const char* name, struct segment_t* segment, int offset) {
+    DefSymbol* symbol = xnew(DefSymbol);
     symbol->name = xstrdup(name);
     symbol->segment = segment;
     symbol->offset = offset;
     return symbol;
 }
 
-void symbol_free(Symbol* symbol) {
+void def_symbol_free(DefSymbol* symbol) {
     xfree(symbol->name);
     xfree(symbol);
 }
@@ -175,10 +172,10 @@ void rel_module_free(RelModule* rel) {
         }
     }
     {
-        Symbol* elem, * tmp;
+        DefSymbol* elem, * tmp;
         DL_FOREACH_SAFE(rel->symbols, elem, tmp) {
             DL_DELETE(rel->symbols, elem);
-            symbol_free(elem);
+            def_symbol_free(elem);
         }
     }
     {
@@ -404,12 +401,12 @@ static bool rel_parse_item(RelModule* rel, ParsePass pass) {
                         die("invalid address type %d in rel file %s\n", addr_type, rel->filename);
                         break;
                     case ADDR_PROG_RELATIVE: {
-                        Symbol* symbol = symbol_new(name, rel->code, addr);
+                        DefSymbol* symbol = def_symbol_new(name, rel->code, addr);
                         DL_APPEND(rel->symbols, symbol);
                         break;
                     }
                     case ADDR_DATA_RELATIVE: {
-                        Symbol* symbol = symbol_new(name, rel->data, addr);
+                        DefSymbol* symbol = def_symbol_new(name, rel->data, addr);
                         DL_APPEND(rel->symbols, symbol);
                         break;
                     }
@@ -678,7 +675,7 @@ static void apply_addends(RelModule* rel) {
     }
 }
 
-#ifdef _DEBUG
+#ifdef UNIT_TESTS
 static const char* rel_state_name(RelModuleState state) {
     switch (state) {
     case REL_EMPTY: return "REL_EMPTY";
@@ -756,7 +753,7 @@ static void rel_dump(const RelModule* rel) {
 
     {
         int index = 0;
-        Symbol* symbol;
+        DefSymbol* symbol;
         LOG("  symbols:\n");
         DL_FOREACH(rel->symbols, symbol) {
             LOG("    [%d] name=%s segment=%s offset=0x%04x\n",
@@ -844,7 +841,7 @@ void rel_module_scan(RelModule* rel) {
 
     rel->state = REL_SCANNED;
 
-#ifdef _DEBUG
+#ifdef UNIT_TESTS
     rel_dump(rel);
 #endif
 }
@@ -865,7 +862,29 @@ void rel_module_parse(RelModule* rel) {
     apply_addends(rel);
     rel->state = REL_PARSED;
 
-#ifdef _DEBUG
+#ifdef UNIT_TESTS
     rel_dump(rel);
 #endif
 }
+
+#ifdef UNIT_TESTS
+int main(int argc, char* argv[]) {
+    if (argc != 2) {
+        fprintf(stderr, "Usage: %s file.rel\n", argv[0]);
+        exit(EXIT_FAILURE);
+    }
+
+    const char* rel_file = argv[1];
+    RelModule* rel = rel_module_new();
+    if (!rel_module_load(rel, rel_file)) {
+        rel_module_free(rel);
+        return EXIT_FAILURE;
+    }
+
+    rel_module_scan(rel);
+    rel_module_parse(rel);
+    rel_module_free(rel);
+
+    return EXIT_SUCCESS;
+}
+#endif

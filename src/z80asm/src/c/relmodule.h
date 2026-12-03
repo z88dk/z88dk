@@ -62,15 +62,15 @@ void decl_symbol_free(DeclSymbol* symbols);
 
 
 // list of defined symbols
-typedef struct symbol_t {
+typedef struct def_symbol_t {
     char* name;                 // defined symbol name
     struct segment_t* segment;  // segment where symbol is defined
     int offset;                 // offset into segment of symbol value
-    struct symbol_t* next, * prev; // linked list
-} Symbol;
+    struct def_symbol_t* next, * prev; // linked list
+} DefSymbol;
 
-Symbol* symbol_new(const char* name, struct segment_t* segment, int offset);
-void symbol_free(Symbol* symbol);
+DefSymbol* def_symbol_new(const char* name, struct segment_t* segment, int offset);
+void def_symbol_free(DefSymbol* symbol);
 
 
 // one segment of a rel module (code or data)
@@ -150,7 +150,7 @@ typedef struct rel_module_t {
     Segment* cur_segment;   // point to current segment
 
     Fixup* fixups;          // list of fixups in the module
-    Symbol* symbols;        // list of defined symbols in the module
+    DefSymbol* symbols;       // list of defined symbols in the module
     DeclSymbol* decl_symbols; // list of symbols declared in the module
 
     Chain* chains;          // list of chain internal records to apply at the end

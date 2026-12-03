@@ -17,8 +17,17 @@ else
   EXESUFFIX ?=
 endif
 
+COMMON_DIR = ../../../common
+UTHASH_DIR = ../../../../ext/uthash/src
+UNIXEM_DIR = ../../../../ext/UNIXem/include
+Z80ASM_DIR = ../../src/c
+
 CC      = gcc
-CFLAGS  = -MMD -Wall -D_DEBUG
+CFLAGS  = -MMD -Wall -DUNIT_TESTS \
+		  -I$(Z80ASM_DIR) \
+		  -I$(COMMON_DIR) \
+		  -I$(UTHASH_DIR) \
+		  -I$(UNIXEM_DIR)
 PERL 	= perl
 Z80ASM 	= z88dk-z80asm
 ZCC 	= zcc
@@ -144,22 +153,55 @@ clean::
 	$(RM) $(RELTEST_OBJS) z88dkm.out z88dkm.out1 z88dkm.out2 z88dkm.o z88dkm.com
 
 #------------------------------------------------------------------------------
+# build the same example CPM program with zcc and rel files
+#------------------------------------------------------------------------------
+all2: z88dkm2.com z88dkm2.out
+	
+z88dkm2.com: z88dkm.c $(RELTEST_RELS)
+	$(ZCC) +cpm -lndos -create-app -oZ88DKM2.COM z88dkm.c $(RELTEST_RELS)
+	mv Z88DKM2.COM z88dkm2.com
+
+z88dkm2.out: z88dkm2.com tools/filter_cpm.pl $(CPM_EXE)
+	$(CPM_EXE) z88dkm2 > z88dkm2.out1
+	$(PERL) tools/filter_cpm.pl z88dkm2.out1 z88dkm2.out2
+	$(DOS2UNIX) z88dkm2.out2
+	diff expected/result.txt z88dkm2.out2
+	touch z88dkm2.out
+
+clean::
+	$(RM) $(RELTEST_OBJS) z88dkm2.out z88dkm2.out1 z88dkm2.out2 z88dkm2.o z88dkm2.com
+
+#------------------------------------------------------------------------------
 # build the REL parser
 #------------------------------------------------------------------------------
-RELMODULE_SRCS	= $(wildcard relmodule_src/*.c)
-RELMODULE_OBJS	= $(RELMODULE_SRCS:.c=.o)
-RELMODULE_DEPS	= $(RELMODULE_SRCS:.c=.d)
+Z80ASM_SRCS 	= $(Z80ASM_DIR)/relmodule.c
+Z80ASM_OBJS		= $(patsubst $(Z80ASM_DIR)/%.c,build/%.o,$(Z80ASM_SRCS))
+Z80ASM_DEPS 	= $(Z80ASM_OBJS:.o=.d)
+
+COMMON_SRCS 	= $(COMMON_DIR)/die.c $(COMMON_DIR)/xassert.c $(COMMON_DIR)/xmalloc.c
+COMMON_OBJS		= $(patsubst $(COMMON_DIR)/%.c,build/%.o,$(COMMON_SRCS))
+COMMON_DEPS 	= $(COMMON_OBJS:.o=.d)
+
+RELMODULE_OBJS 	= $(Z80ASM_OBJS) $(COMMON_OBJS)
+RELMODULE_DEPS 	= $(Z80ASM_DEPS) $(COMMON_DEPS)
 
 all: relmodule$(EXESUFFIX)
 
 relmodule$(EXESUFFIX): $(RELMODULE_OBJS)
 	$(CC) -o $@ $(RELMODULE_OBJS)
 
-relmodule_src/%.o: relmodule/%.c
+build/%.o: $(Z80ASM_DIR)/%.c | build
 	$(CC) $(CFLAGS) -c $< -o $@
+
+build/%.o: $(COMMON_DIR)/%.c | build
+	$(CC) $(CFLAGS) -c $< -o $@
+
+build:
+	mkdir build
 
 clean:: 
 	$(RM) relmodule$(EXESUFFIX) $(RELMODULE_OBJS) $(RELMODULE_DEPS)
+	$(RM) -r build
 
 -include $(RELMODULE_DEPS)
 
