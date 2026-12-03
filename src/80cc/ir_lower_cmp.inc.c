@@ -323,12 +323,30 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
 {
     if (try_cmp_byte_rr(out, f, op)) return 0;
     if (g_hc.branch_test_kind != 0 && ptr_home_cmp_ok(f, op)) {
-        /* Pointer in DE against a word bound: bound -> HL, subtract byte-wise. */
-        load_to_hl(out, f, op->src[1]);
-        emit(out, "ld\ta,e");
-        emit(out, "sub\tl");
-        emit(out, "ld\ta,d");
-        emit(out, "sbc\ta,h");
+        /* Pointer in DE against a word bound: subtract byte-wise. A constant or
+           symbol bound is an immediate; any other bound goes through HL. */
+        const Op *rd = (g_hc.remat_def && vreg_is_remat(f, op->src[1])
+                        && !opt_disabled("cmp-imm-bound"))
+                     ? g_hc.remat_def[op->src[1]] : NULL;
+        if (rd && rd->kind == IR_LD_SYM && rd->mem.sym) {
+            emit(out, "ld\ta,e");
+            const char *pfx = ir_sym_prefix(rd->mem.sym), *nm = ir_sym_name(rd->mem.sym);
+            emit(out, "sub\t+((%s%s+%d) & 255)", pfx, nm, rd->mem.offset);
+            emit(out, "ld\ta,d");
+            emit(out, "sbc\ta,+(((%s%s+%d) >> 8) & 255)", pfx, nm, rd->mem.offset);
+        } else if (rd && rd->kind == IR_LD_IMM) {
+            unsigned k = (unsigned)rd->imm & 0xffff;
+            emit(out, "ld\ta,e");
+            emit(out, "sub\t%u", k & 0xff);
+            emit(out, "ld\ta,d");
+            emit(out, "sbc\ta,%u", k >> 8);
+        } else {
+            load_to_hl(out, f, op->src[1]);
+            emit(out, "ld\ta,e");
+            emit(out, "sub\tl");
+            emit(out, "ld\ta,d");
+            emit(out, "sbc\ta,h");
+        }
         int br_true = (g_hc.branch_test_kind == IR_BR_COND);
         int want_carry = ((op->kind == IR_CMP_ULT) == br_true);
         emit(out, "jp\t%s,L_f%d_bb_%d", want_carry ? "c" : "nc",

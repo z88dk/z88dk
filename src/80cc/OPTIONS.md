@@ -457,6 +457,7 @@ exists (ADR 0010).
 | `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
 | `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
 | `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |
+| `cmp-imm-bound` | the pointer-home loop test against a constant or symbol bound subtracts it as an immediate (`sub lo; sbc hi`), not through HL |
 | `de-ptr-deref` | a byte read through the resident pointer home is `ld a,(de)` without needing the register cache to name it |
 | `de-ptr-lazy` | a pointer home dead on every edge out of its region is not written to its slot at the loop entry |
 | `de-ptr-exit-dirty` | in a returning exit block the home is marked as held only in DE, so the first op that clobbers DE writes it back |
