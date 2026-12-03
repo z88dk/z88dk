@@ -274,6 +274,8 @@ $(call longir,stchain,std fp r2ka z180 r2ka_fp z180_fp)
 $(call longir,stchain,8080 gbz80,-lm)
 $(call longir,treewalk,std fp r2ka z180 r2ka_fp z180_fp)
 $(call longir,treewalk,8080 gbz80,-lm)
+$(call longir,slot0veto,std fp r2ka z180 r2ka_fp z180_fp)
+$(call longir,slot0veto,8080 8085 gbz80,-lm)
 $(call longir,homeexitdead,gbz80,-lm)
 all:	homeexitdead_gbz80_keep.bin
 all:	derefcmp_bcstep.bin derefcmp_bcstep_8080.bin
