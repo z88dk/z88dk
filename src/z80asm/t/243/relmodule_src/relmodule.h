@@ -126,8 +126,17 @@ Addend* addend_new(Segment* segment, int offset, int addend);
 void addend_free(Addend* addend);
 
 
+typedef enum {
+    REL_EMPTY,
+    REL_LOADED,
+    REL_SCANNED,
+    REL_PARSED
+} RelModuleState;
+
 // one rel module read from a file
 typedef struct rel_module_t {
+    RelModuleState state;   // current state of the rel module
+
     char* filename;         // file name for error messages
     char* module_name;      // module name
 
@@ -150,8 +159,15 @@ typedef struct rel_module_t {
 
 } RelModule;
 
+// create and free a rel module
 RelModule* rel_module_new(void);
 void rel_module_free(RelModule* rel);
 
-// parse REL file
-bool rel_module_parse(RelModule* rel, const char* filename);
+// load the rel file into memory
+bool rel_module_load(RelModule* rel, const char* filename);
+
+// scan the REL file, populate only decl_symbols names
+void rel_module_scan(RelModule* rel);
+
+// parse the REL file, populate all data structures
+void rel_module_parse(RelModule* rel);

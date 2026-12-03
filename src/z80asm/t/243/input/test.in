@@ -16,7 +16,7 @@
         EXTERN	PUTCH, PUTSTR, MSG
 	EXTERN 	TEST01, TEST02, TEST03, TEST04
 	EXTERN 	TEST05, TEST06, TEST07, TEST08
-        EXTERN  TEST09, TEST10
+        EXTERN  TEST09, TEST10, TEST11
 
 _PUBFN:
         CALL 	TEST01
@@ -29,7 +29,8 @@ _PUBFN:
         CALL    TEST08
         CALL    TEST09
         CALL    TEST10
-
+        CALL    TEST11
+        
         LD      HL, MSG
         CALL    PUTSTR
         RET

@@ -24,6 +24,9 @@
 #define ADDR_DATA_RELATIVE      2
 #define ADDR_COMMON_RELATIVE    3
 
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
 //-----------------------------------------------------------------------------
 // Fixup
 //-----------------------------------------------------------------------------
@@ -293,16 +296,18 @@ static void check_addr_type(RelModule* rel, int addr_type) {
 }
 
 // parse each item in the rel file, returning true if there are more items to parse
-// pass 1: establish sizes
-// pass 2: load data structures
-static bool rel_parse_item(RelModule* rel, int pass) {
+// pass PASS_SCAN: establish sizes, load decl_symbols names
+// pass PASS_PARSE: load data structures
+typedef enum { PASS_SCAN, PASS_PARSE } ParsePass;
+
+static bool rel_parse_item(RelModule* rel, ParsePass pass) {
     char* name = NULL;
     int addr_type = 0, addr = 0;
 
     if (rel_get_bit(rel) == 0) {
         // data byte
         uint8_t byte = rel_get_bits(rel, 8) & 0xff;
-        if (pass == 2) {
+        if (pass == PASS_PARSE) {
             if (rel->cur_segment->location >= rel->cur_segment->size) {
                 die("invalid rel file %s writing beyond end of data\n", rel->filename);
             }
@@ -320,7 +325,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
             case 0:
                 // entry symbol
                 rel_get_name(rel, &name);
-                if (pass == 2) {
+                if (pass == PASS_SCAN) {
                     DeclSymbol* symbol = decl_symbol_new(name);
                     DL_APPEND(rel->decl_symbols, symbol);
                 }
@@ -335,7 +340,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
             case 2:
                 // program name
                 rel_get_name(rel, &name);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     xfree(rel->module_name);
                     rel->module_name = xstrdup(name);
                 }
@@ -360,7 +365,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
                 // chain external
                 rel_get_addr(rel, &addr_type, &addr);
                 rel_get_name(rel, &name);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     switch (addr_type) {
                     case ADDR_ABSOLUTE:
                         if (addr != 0) {
@@ -393,7 +398,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
                 // entry point
                 rel_get_addr(rel, &addr_type, &addr);
                 rel_get_name(rel, &name);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     switch (addr_type) {
                     case ADDR_ABSOLUTE:
                         die("invalid address type %d in rel file %s\n", addr_type, rel->filename);
@@ -420,7 +425,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
             case 9:
                 // external plus offset
                 rel_get_addr(rel, &addr_type, &addr);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     Addend* addend = addend_new(rel->cur_segment, rel->cur_segment->location, addr);
                     DL_APPEND(rel->addends, addend);
                 }
@@ -429,16 +434,17 @@ static bool rel_parse_item(RelModule* rel, int pass) {
             case 10:
                 // define data size
                 rel_get_addr(rel, &addr_type, &addr);
-                if (pass == 1) {
+                if (pass == PASS_SCAN) {
                     rel->data->size = addr;
-                    rel->data->bytes = xrealloc(rel->data->bytes, rel->data->size < 1 ? 1 : rel->data->size);
+                    xfree(rel->data->bytes);
+                    rel->data->bytes = xcalloc(1, MAX(1, rel->data->size));
                 }
                 break;
 
             case 11:
                 // set location counter
                 rel_get_addr(rel, &addr_type, &addr);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     switch (addr_type) {
                     case ADDR_ABSOLUTE:
                         die("invalid address type %d in rel file %s\n", addr_type, rel->filename);
@@ -465,7 +471,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
                 // note: never saw one in the wild, test data does not cover it, so there may be bugs
                 rel_get_addr(rel, &addr_type, &addr);
                 check_addr_type(rel, addr_type);
-                if (pass == 2) {
+                if (pass == PASS_PARSE) {
                     Chain* chain = chain_new(rel->cur_segment, addr, rel->cur_segment->location);
                     DL_APPEND(rel->chains, chain);
                 }
@@ -474,9 +480,10 @@ static bool rel_parse_item(RelModule* rel, int pass) {
             case 13:
                 // define program size
                 rel_get_addr(rel, &addr_type, &addr);
-                if (pass == 1) {
+                if (pass == PASS_SCAN) {
                     rel->code->size = addr;
-                    rel->code->bytes = xrealloc(rel->code->bytes, rel->code->size < 1 ? 1 : rel->code->size);
+                    xfree(rel->code->bytes);
+                    rel->code->bytes = xcalloc(1, MAX(1, rel->code->size));
                 }
                 break;
 
@@ -502,7 +509,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
         case 1:
             // program relative
             addr = rel_get_bits(rel, 16);
-            if (pass == 2) {
+            if (pass == PASS_PARSE) {
                 Fixup* fixup = fixup_new_internal(rel->cur_segment, rel->cur_segment->location,
                     rel->code, addr);
                 DL_APPEND(rel->fixups, fixup);
@@ -514,7 +521,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
         case 2:
             // data relative
             addr = rel_get_bits(rel, 16);
-            if (pass == 2) {
+            if (pass == PASS_PARSE) {
                 Fixup* fixup = fixup_new_internal(rel->cur_segment, rel->cur_segment->location,
                     rel->data, addr);
                 DL_APPEND(rel->fixups, fixup);
@@ -539,7 +546,7 @@ static bool rel_parse_item(RelModule* rel, int pass) {
     return true;
 }
 
-static bool rel_read_file(RelModule* rel, const char* filename) {
+bool rel_module_load(RelModule* rel, const char* filename) {
     // open file
     FILE* fp = fopen(filename, "rb");
     if (fp == NULL) {
@@ -560,7 +567,8 @@ static bool rel_read_file(RelModule* rel, const char* filename) {
     }
 
     // read file data
-    rel->bytes = xrealloc(rel->bytes, rel->size);
+    xfree(rel->bytes);
+    rel->bytes = xcalloc(1, MAX(1, rel->size));
     size_t count = fread(rel->bytes, 1, rel->size, fp);
     if (count != rel->size) {
         die("error reading from file %s\n", filename);
@@ -568,6 +576,8 @@ static bool rel_read_file(RelModule* rel, const char* filename) {
     fclose(fp);
     
     rel_rewind(rel);
+    rel->state = REL_LOADED;
+
     return true;
 }
 
@@ -669,6 +679,16 @@ static void apply_addends(RelModule* rel) {
 }
 
 #ifdef _DEBUG
+static const char* rel_state_name(RelModuleState state) {
+    switch (state) {
+    case REL_EMPTY: return "REL_EMPTY";
+    case REL_LOADED: return "REL_LOADED";
+    case REL_SCANNED: return "REL_SCANNED";
+    case REL_PARSED: return "REL_PARSED";
+    default: return "REL_UNKNOWN";
+    }
+}
+
 static const char* rel_segment_name(const RelModule* rel, const Segment* segment) {
     if (segment == NULL) {
         return "null";
@@ -684,6 +704,7 @@ static const char* rel_segment_name(const RelModule* rel, const Segment* segment
 
 static void rel_dump(const RelModule* rel) {
     LOG("rel_dump begin\n");
+    LOG("  state=%s (%d)\n", rel_state_name(rel->state), rel->state);
     LOG("  filename=%s\n", rel->filename ? rel->filename : "(null)");
     LOG("  module_name=%s\n", rel->module_name ? rel->module_name : "(null)");
     LOG("  size=0x%04x cur_byte=0x%04x cur_bit=%d\n", rel->size, rel->cur_byte, rel->cur_bit);
@@ -813,11 +834,26 @@ static void rel_dump(const RelModule* rel) {
 }
 #endif
 
-bool rel_module_parse(RelModule* rel, const char* filename) {
-    if (!rel_read_file(rel, filename))
-        return false;
+void rel_module_scan(RelModule* rel) {
+    xassert(rel->state == REL_LOADED);
 
-    for (int pass = 1; pass <= 2; pass++) {
+    rel_rewind(rel);
+    while (rel_parse_item(rel, PASS_SCAN)) {
+        // process all items
+    }
+
+    rel->state = REL_SCANNED;
+
+#ifdef _DEBUG
+    rel_dump(rel);
+#endif
+}
+
+void rel_module_parse(RelModule* rel) {
+    xassert(rel->state == REL_LOADED || rel->state == REL_SCANNED);
+
+    ParsePass start_pass = (rel->state == REL_SCANNED) ? PASS_PARSE : PASS_SCAN;
+    for (ParsePass pass = start_pass; pass <= PASS_PARSE; pass++) {
         rel_rewind(rel);
         while (rel_parse_item(rel, pass)) {
             // process all items
@@ -827,10 +863,9 @@ bool rel_module_parse(RelModule* rel, const char* filename) {
     apply_chains(rel);
     apply_ext_chains(rel);
     apply_addends(rel);
+    rel->state = REL_PARSED;
 
 #ifdef _DEBUG
     rel_dump(rel);
 #endif
-
-    return true;
 }
