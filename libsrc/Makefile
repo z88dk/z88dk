@@ -73,6 +73,7 @@ include classic/interrupts/im1/im1.mak
 include classic/interrupts/im2/im2.mak
 include classic/interrupts/nmi/nmi.mak
 include classic/lib3d/lib3d.mak
+include classic/tile/tile.mak
 include inttypes/inttypes.mak
 include libgen/libgen.mak
 include locale/locale.mak

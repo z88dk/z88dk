@@ -4,7 +4,8 @@ PC8001_GLOBS := \
 	"target/pc8001/graphics/*.asm" \
 	"target/pc8001/hires/*.asm" \
 	"target/pc8001/input/*.asm" \
-	"target/pc8001/stdio/*.asm"
+	"target/pc8001/stdio/*.asm" \
+	"target/pc8001/tile/*.asm"
 
 PC8001_GLOBS_ex := \
 	target/pc8001/*.asm \
@@ -12,7 +13,8 @@ PC8001_GLOBS_ex := \
 	target/pc8001/graphics/*.asm \
 	target/pc8001/hires/*.asm \
 	target/pc8001/input/*.asm \
-	target/pc8001/stdio/*.asm
+	target/pc8001/stdio/*.asm \
+	target/pc8001/tile/*.asm
 
 
 PC8001_TARGETS := target/pc8001/obj/target-pc8001-pc8001 classic/gfx/obj/.stamp-pc8001 classic/games/obj/.stamp-pc8001

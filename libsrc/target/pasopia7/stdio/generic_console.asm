@@ -11,6 +11,13 @@
     PUBLIC  generic_console_set_ink
     PUBLIC  generic_console_set_paper
     PUBLIC  generic_console_set_attribute
+    PUBLIC  __pasopia7_attr
+    PUBLIC  __pasopia7_paper
+    PUBLIC  __pasopia7_mode
+    EXTERN  printc_MODE2
+    EXTERN  cls_MODE2
+    EXTERN  scrollup_MODE2
+    EXTERN  vpeek_MODE2
 
     EXTERN  generic_console_flags
     EXTERN  CONSOLE_COLUMNS
@@ -47,9 +54,15 @@ generic_console_set_ink:
 
 
 generic_console_set_paper:
+    call    conio_map_colour            ; (the graphics mode has a paper; the text has none)
+    and     7
+    ld      (__pasopia7_paper), a
     ret
 
 generic_console_cls:
+    ld      a, (__pasopia7_mode)
+    cp      2
+    jp      z, cls_MODE2
     ld      a, (__pasopia_page)
     or      4                           ; Page VRAM in
     out     (MEM_MODE), a
@@ -79,6 +92,11 @@ cls_loop:
 ; a = character to print
 ; e = raw
 generic_console_printc:
+    ld      d, a
+    ld      a, (__pasopia7_mode)
+    cp      2
+    ld      a, d
+    jp      z, printc_MODE2
     call    xypos
     ld      d, a                        ;Save attribute
     ld      a, (__pasopia_page)
@@ -100,6 +118,9 @@ generic_console_printc:
 ;        a = character,
 ;        c = failure
 generic_console_vpeek:
+    ld      a, (__pasopia7_mode)
+    cp      2
+    jp      z, vpeek_MODE2
     call    xypos
     ld      a, (__pasopia_page)
     or      4                           ; Page VRAM in
@@ -138,6 +159,9 @@ generic_console_printc_3:
 
 
 generic_console_scrollup:
+    ld      a, (__pasopia7_mode)
+    cp      2
+    jp      z, scrollup_MODE2
     push    de
     push    bc
     ld      a, (__pasopia_page)
@@ -201,6 +225,10 @@ scroll_1:
 
 __pasopia7_attr:
     defb    7
+__pasopia7_paper:
+    defb    0
+__pasopia7_mode:
+    defb    0                           ; 0 = 40 column text, 1 = 80 column text, 2 = graphics
 
     SECTION code_crt_init
     EXTERN  asm_set_cursor_state

@@ -14,7 +14,7 @@
 	
 .DsDisplayEllipse
 #endasm
- 
+
 void DsDisplayEllipse(xc, yc, a0, b0)
 int xc, yc, a0, b0;
 {

@@ -64,7 +64,7 @@ Timer-bounded classic +test. Full archive: z88dk-classic/readme.txt.
 Compiler | CPU  | Ticks
 ---------|------|----------------
 sccz80   | z80  | 1_992_348_390  (Aug 19, 2026)
-sccz80   | 8085 | 1_922_636_057  (Aug 19, 2026)
+sccz80   | 8085 | 1_911_098_657  (Dec 2, 2026)
 80cc     | z80  | 1_968_985_581  (Oct 15, 2026)
 80cc     | 8085 | 1_911_764_319  (Oct 15, 2026)
 zsdcc    | z80  | 4_012_863_322  (Aug 16, 2026)
@@ -154,12 +154,12 @@ time @ 4MHz  = 8762223085 / 4*10^6 = 36 min 31 sec
 It looks like IAR implements its 32-bit math in C.
 
 11.
-Z88DK August 19, 2026
+Z88DK December 2, 2026
 sccz80 / classic c library / 8085 CPU
-7390 bytes less page zero
+7379 bytes less page zero
 
-cycle count  = 1922636057
-time @ 4MHz  = 1922636057 / 4*10^6 =  8 min  1 sec
+cycle count  = 1911098657
+time @ 4MHz  = 1911098657 / 4*10^6 =  7 min 58 sec
 
 Z88DK October 15, 2026
 80cc / classic c library

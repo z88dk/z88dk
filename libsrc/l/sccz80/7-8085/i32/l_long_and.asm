@@ -17,38 +17,27 @@ PUBLIC  l_long_and
 ;exit with result in dehl
 
 .l_long_and
-    ld      bc,de       ;get the upper 16 into bc
-    ld      de,sp+2     ;points to i32 on stack
+    pop     bc              ;return
+    ex      de,hl           ;de = secondary low
+    ex      (sp),hl         ;hl = primary low
 
-    ld      a,(de)
-    and     a,l
+    ld      a,l
+    and     a,e
     ld      l,a
-
-    inc     de
-
-    ld      a,(de)
-    and     a,h
+    ld      a,h
+    and     a,d
     ld      h,a
 
-    inc     de
+    pop     de              ;de = secondary high
+    ex      (sp),hl         ;hl = primary high
 
-    ld      a,(de)
-    and     a,c
-    ld      c,a
+    ld      a,l
+    and     a,e
+    ld      e,a
+    ld      a,h
+    and     a,d
+    ld      d,a
 
-    inc     de
-
-    ld      a,(de)
-    and     a,b
-    ld      b,a
-
-    ld      de,bc       ;get the upper 16 back into de
-
-    pop     bc          ;get return
-    inc     sp
-    inc     sp
-    inc     sp
-    inc     sp
-    push    bc          ;save return
-
+    pop     hl              ;hl = result low
+    push    bc
     ret
