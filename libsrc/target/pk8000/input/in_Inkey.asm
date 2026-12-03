@@ -15,12 +15,20 @@
 in_Inkey:
 _in_Inkey:
     ld      c, 0
-    ld      b, 1
+    ld      b, 0
 port_loop:
     ld      a, b
     out     ($82), a
     in      a, ($81)
     cpl
+    ld      d, a
+    ld      a, b
+    cp      6
+    ld      a, d
+    jp      nz, not_modrow
+    and     @11111100                   ;Ignore shift/ctrl on their own row
+not_modrow:
+    and     a                           ;cpl/in don't set flags
     jp      nz, gotkey
     ld      a, c
     add     8
