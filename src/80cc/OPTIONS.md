@@ -174,6 +174,7 @@ exists (ADR 0010).
 | `de-home` | no general DE home for a loop-carried word |
 | `deref-width` | a word dereference through BC/DE is priced as a byte `ld a,(bc)` rather than as a base read into HL |
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
+| `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
 | `loop-ra` | no loop-scoped DE allocation on top of `de-home` |
 | `iv-resident` | no home for a hot write-many induction variable |
 | `iv-acc` | no induction-variable accumulator home |

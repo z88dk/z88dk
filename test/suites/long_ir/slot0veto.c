@@ -4,7 +4,8 @@
  * counter of the set-up loops. The walks that run REPS times then read their
  * pointer from a frame slot. On 8080, 8085 and VM1 the lowerer re-renders the
  * function without the seed when the estimate says that is much faster, and the
- * two renders must agree on the result.
+ * two renders must agree on the result. On the eZ80 the same function checks the
+ * render kept after a rejected DE home.
  */
 #include <stdlib.h>
 #include "test.h"

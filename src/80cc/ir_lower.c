@@ -12087,7 +12087,16 @@ int ir_lower_func(FILE *out, Func *f)
             if (rcp) so = -1;
         }
         long sn = rearb_render(c, 1, &b2, &rc2);
-        if (rc2 == 0 && so >= 0 && sn + so / 33 < so) {
+        int take = rc2 == 0 && so >= 0 && sn + so / 33 < so;
+        /* The size rule alone throws away a render that is far faster for a few bytes.
+           Take the vetoed render too when its estimate is much lower and it is not much
+           larger; a few percent of estimate is within what the static sum gets wrong. */
+        if (!take && rc2 == 0 && so >= 0 && !c_opt_code_size && !opt_disabled("rearb-ticks")
+            && sn <= so + so / 20) {
+            long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
+            take = t1 > 0 && t2 * 100 <= t1 * 92;
+        }
+        if (take) {
             /* The veto render wins: render it for real, frame forms on. */
             FILE *b3 = NULL; int rc3 = -1;
             if (c3 && (b3 = tmpfile())) {
