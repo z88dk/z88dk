@@ -533,6 +533,27 @@ void ir_alloc_veto_reset(void) { alloc_nveto = 0; }
 static int de_class_veto;
 void ir_alloc_de_veto(int on) { de_class_veto = on; }
 
+/* A parameter whose DE-home pick the lowerer rejected: never offered a DE home
+   again for this function, so the re-allocation can give it BC as before. */
+static const Func *de_pveto_f;
+static int de_pveto[16], de_npveto;
+static const Func *de_lveto_f;   /* every local pointer is barred from DE for this function */
+void ir_alloc_de_localptr_veto_all(const Func *f) { de_lveto_f = f; }
+static int de_localptr_vetoed(const Func *f) { return de_lveto_f == f; }
+void ir_alloc_de_param_veto(const Func *f, int v)
+{
+    if (de_pveto_f != f) { de_pveto_f = f; de_npveto = 0; }
+    for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return;
+    if (de_npveto < (int)(sizeof de_pveto / sizeof de_pveto[0]))
+        de_pveto[de_npveto++] = v;
+}
+static int de_param_vetoed(const Func *f, int v)
+{
+    if (de_pveto_f != f) return 0;
+    for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return 1;
+    return 0;
+}
+
 void ir_alloc_veto_add(int v)
 {
     if (v < 0) return;
@@ -1143,7 +1164,10 @@ static void scan_wd_props(const Func *f, const int *bb_in_loop,
             }
             if (o->kind == IR_POSTSTEP && o->src[0] >= 0
                 && o->src[0] < f->n_vregs) {
-                if (wd_base) wd_base[o->src[0]] = 1;
+                int vk = f->vregs[o->src[0]].kind;
+                if (wd_base && (vk == KIND_PTR || vk == KIND_CPTR
+                                || opt_disabled("poststep-count")))
+                    wd_base[o->src[0]] = 1;
                 if (wd_ldef && bb_in_loop[i]) wd_ldef[o->src[0]] = 1;
             }
             if (o->kind == IR_COPY_STEP_BRZ)
@@ -1200,14 +1224,18 @@ static int de_general_realizable(const Func *f, int v,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 2) return 0;
-    if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
-        return 0;
+    if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    /* A parameter arrives in the caller's slot, which the home is loaded from
+       at the loop entry; its incoming value counts as one write. */
+    int is_param = (vr->flags & IR_VREG_PARAM) != 0;
+    if (is_param && (opt_disabled("de-param") || de_param_vetoed(f, v))) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (wd_base[v]) return 0;                         /* not a deref base */
     if (wd_acc[v]) return 0;                          /* accumulators → (1) */
     if (!wd_ldef[v]) return 0;                        /* must be loop-carried */
     if (use_count[v] < 4) return 0;
-    if (write_count[v] < 2) return 0;
+    if (write_count[v] + is_param < 2) return 0;
+    if (is_param) return 1;
     DefUseIdx du = vreg_def_first(f, v);
     if (du.first_def >= f->bbs[0].n_ops) return 0;    /* init def in entry bb0 */
     if (du.first_def >= du.first_read) return 0;      /* def-first */
@@ -1224,9 +1252,26 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 2) return 0;
-    if (!(vr->kind == KIND_PTR || vr->kind == KIND_CPTR)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
-    if (!(vr->flags & IR_VREG_PARAM)) return 0;       /* PARAM only (first cut) */
+    if (vr->flags & IR_VREG_PARAM) {
+        if (!(vr->kind == KIND_PTR || vr->kind == KIND_CPTR)) return 0;
+    } else {
+        /* A local walker: strength reduction types it as an int. */
+        if (opt_disabled("de-localptr") || de_param_vetoed(f, v)
+            || de_localptr_vetoed(f)) return 0;
+        DefUseIdx du = vreg_def_first(f, v);
+        if (du.first_def >= f->bbs[0].n_ops) return 0;   /* init def in entry bb0 */
+        if (du.first_def >= du.first_read) return 0;     /* def-first */
+        /* The lowerer writes DE directly (and marks it resident) only for
+           these init shapes; any other leaves the slot as the sole copy. */
+        const Op *init = &f->bbs[0].ops[du.first_def];
+        int ok = init->kind == IR_LD_SYM || init->kind == IR_LD_IMM
+              || init->kind == IR_MOV
+              || ((init->kind == IR_ADD || init->kind == IR_SUB)
+                  && init->src[0] >= 0 && init->src[1] < 0
+                  && init->imm >= 0 && init->imm <= 4);
+        if (!ok) return 0;
+    }
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (!wd_base[v]) return 0;                        /* MUST be a deref base */
     if (!wd_ldef[v]) return 0;                        /* stepped inside the loop */
@@ -1399,6 +1444,57 @@ static int exx_home_realizable(const Func *f, int v, const int *use_count,
 }
 
 
+/* The IR shape of a reversed-loop counter that lives in B alone: only `ld K`
+   (1..255), its own `dec` and the latch test touch it. */
+int ir_cd_b_shape(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || opt_disabled("countdown-b")) return 0;
+    if (!(f->vregs[v].flags & IR_VREG_CD_COUNTER) || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & IR_VREG_CALL_SPLIT) return 0;
+    int n_ld = 0, n_dec = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16), used = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) used = 1;
+            if (o->dst == v) {
+                if (o->kind == IR_LD_IMM && o->imm >= 1 && o->imm <= 255) n_ld++;
+                else if (o->kind == IR_DEC && o->src[0] == v) n_dec++;
+                else return 0;
+            }
+            if (used && o->kind != IR_DEC && o->kind != IR_BR_COND
+                && !(o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM)) return 0;
+        }
+    return n_ld == 1 && n_dec == 1;
+}
+
+/* Is BC held by B-only counters, so that C stays free for a byte? */
+int ir_bc_split_c_free(const Func *f)
+{
+    if (!f || !f->vreg_to_phys || opt_disabled("bc-split")) return 0;
+    int cd = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        if (f->vreg_to_phys[v] != IR_PR_BC) continue;
+        if (!ir_cd_b_shape(f, v)) return 0;
+        cd = 1;
+    }
+    return cd;
+}
+
+/* The slotless B/C byte-home protocol applies to this function. */
+int ir_bcbyte_homes_enabled_f(const Func *f)
+{
+    if (ir_bcbyte_homes_enabled()) return 1;
+    if (!f || !f->vreg_to_phys || opt_disabled("bc-split")) return 0;
+    int cd = 0, byte = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        PhysReg p = f->vreg_to_phys[v];
+        if (p == IR_PR_BC) { if (!ir_cd_b_shape(f, v)) return 0; cd = 1; }
+        else if (p == IR_PR_C) byte = 1;
+    }
+    return cd && byte;
+}
+
 int ir_bcbyte_homes_enabled(void)
 {
     /* The CPUs where a frame slot is dear. Elsewhere a register home does not
@@ -1451,8 +1547,61 @@ static int byte_def_dominates_reads(const Func *f, int v, int gdef)
    written, and its def dominates its reads (first def in entry bb0, before
    first read). The CF_BYTE_SINGLE_BB discriminator (slotless-C eligibility)
    stays in the proposer — it's a tag, not a realizability gate. */
+/* No call, helper call or inline asm among the ops numbered lo..hi. */
+static int span_call_free(const Func *f, int lo, int hi)
+{
+    int g = 0;
+    for (int i = 0; i < f->n_bbs; i++)
+        for (int j = 0; j < f->bbs[i].n_ops; j++, g++) {
+            if (g < lo || g > hi) continue;
+            OpKind k = f->bbs[i].ops[j].kind;
+            if (k == IR_CALL || k == IR_HCALL || k == IR_ASM) return 0;
+            if ((k == IR_CRITICAL_ENTER || k == IR_CRITICAL_LEAVE)
+                && CPU_HAS_DI_SAVE()) return 0;
+        }
+    return 1;
+}
+
+/* A byte home in B/C switches off ir_bc_pack for the whole function. Is there a
+   single-block word temporary it would have packed into BC? */
+static int bc_pack_contended(const Func *f, const int *write_count)
+{
+    int n = f->n_vregs, hit = 0;
+    int *dk = malloc((size_t)(n > 0 ? n : 1) * sizeof *dk);
+    int *nuse = calloc((size_t)(n > 0 ? n : 1), sizeof *nuse);
+    if (!dk || !nuse) { free(dk); free(nuse); return 1; }
+    for (int v = 0; v < n; v++) dk[v] = -1;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++) nuse[u[k]]++;
+            if (o->dst >= 0 && dk[o->dst] < 0) dk[o->dst] = o->kind;
+        }
+    for (int v = 0; v < n && !hit; v++) {
+        const VReg *vr = &f->vregs[v];
+        if (vr->width != 2 || f->vreg_to_phys[v] != IR_PR_SPILL) continue;
+        if (vr->flags & (IR_VREG_PARAM | IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) continue;
+        if (write_count[v] != 1 || nuse[v] < 1 || dk[v] < 0) continue;
+        if (nuse[v] < 2 && (dk[v] == IR_LD_IMM || dk[v] == IR_LD_SYM
+                            || dk[v] == IR_LD_STR || dk[v] == IR_LEA)) continue;
+        if (!bc_safe_producer_singledef(dk[v]) || dk[v] == IR_CALL) continue;
+        if (vreg_single_bb(f, v) >= 0) hit = 1;
+    }
+    free(dk); free(nuse);
+    return hit;
+}
+
+static int func_has_cd_b(const Func *f)
+{
+    for (int v = 0; v < f->n_vregs; v++)
+        if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && ir_cd_b_shape(f, v)) return 1;
+    return 0;
+}
+
 static int byte_home_realizable(const Func *f, int v,
-                                const int *use_count, const int *write_count)
+                                const int *use_count, const int *write_count,
+                                int lo, int hi)
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 1) return 0;
@@ -1460,7 +1609,12 @@ static int byte_home_realizable(const Func *f, int v,
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (use_count[v] < 8) return 0;
     if (write_count[v] < 1) return 0;
-    if (!func_is_call_free(f)) return 0;              /* BC/DE must survive */
+    if (!func_is_call_free(f)
+        && (opt_disabled("byte-home-calls") || lo < 0 || !span_call_free(f, lo, hi)
+            || !func_has_cd_b(f)
+            || (ir_bcbyte_homes_enabled()
+                && (opt_disabled("byte-home-calls-z80") || bc_pack_contended(f, write_count)))))
+        return 0;                                     /* BC/DE must survive */
     DefUseIdx du = vreg_def_first(f, v);
     int nonentry = du.first_def >= f->bbs[0].n_ops;   /* defined after the entry block */
     if (nonentry && !(ir_bcbyte_homes_enabled() && byte_def_dominates_reads(f, v, du.first_def))) return 0;
@@ -1679,13 +1833,17 @@ static int idx3_home_available(const Func *f)
     if (!func_is_call_free(f) && (func_call_clobbers(f) & CLOB_IY)) return 0;
     return 1;
 }
-static int de_home_available(const Func *f)
+static int de_low_half_free(const Func *f)
 {
-    if (!func_is_call_free(f)) return 0;
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vreg_to_phys[v] == IR_PR_E || f->vreg_to_phys[v] == IR_PR_D)
             return 0;   /* DE low half already a byte E/D home */
     return 1;
+}
+static int de_home_available(const Func *f)
+{
+    if (!func_is_call_free(f)) return 0;
+    return de_low_half_free(f);
 }
 
 
@@ -1853,21 +2011,34 @@ static int collect_home_candidates(const Func *f,
     /* (4) byte home (C slotless if single-BB, else E slot-backed). */
     if (c_byte_resident && !opt_disabled("byte-resident"))
         for (int v = 0; v < f->n_vregs; v++)
-            { int bhr = byte_home_realizable(f, v, use_count, write_count);
+            { int bhr = byte_home_realizable(f, v, use_count, write_count, first_use[v], last_use[v]);
               if (bhr)
                 add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v], last_use[v],
                          RC_BYTE,
                          ((vreg_single_bb(f, v) >= 0) ? CF_BYTE_SINGLE_BB : 0)
                          | (bhr == 2 ? CF_BYTE_NONENTRY : 0)); }
     /* (5) DE-class — three sub-shapes in pool order: acc, general, ptr. */
-    if (de_home_available(f) && !de_class_veto) {
-        if (c_word_resident && !opt_disabled("word-resident"))
+    /* A function with calls may still give a pointer DE for a live range no
+       call falls inside. */
+    int de_calls_ok = !func_is_call_free(f) && !opt_disabled("de-ptr-calls")
+                      && de_low_half_free(f);
+    if ((de_home_available(f) || de_calls_ok) && !de_class_veto) {
+        int de_whole = de_home_available(f);
+        /* Around calls, only a lone pointer: with several, the rejected picks
+           leave the allocation worse than the baseline. */
+        int n_ptr_cands = 0;
+        if (!de_whole)
+            for (int v = 0; v < f->n_vregs; v++)
+                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef)
+                    && span_call_free(f, first_use[v], last_use[v]))
+                    n_ptr_cands++;
+        if (de_whole && c_word_resident && !opt_disabled("word-resident"))
             for (int v = 0; v < f->n_vregs; v++)
                 if (de_acc_realizable(f, v, use_count, write_count,
                                       wd_base, wd_acc))
                     add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v],
                              last_use[v], RC_DE_ACC, 0);
-        if (!opt_disabled("de-home"))
+        if (de_whole && !opt_disabled("de-home"))
             for (int v = 0; v < f->n_vregs; v++)
                 if (de_general_realizable(f, v, use_count, write_count,
                                           wd_base, wd_acc, wd_ldef))
@@ -1875,7 +2046,9 @@ static int collect_home_candidates(const Func *f,
                              last_use[v], RC_DE_ACC, CF_DE_GENERAL);
         if (!opt_disabled("de-home") && !opt_disabled("loop-ra"))
             for (int v = 0; v < f->n_vregs; v++)
-                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef))
+                if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef)
+                    && (de_whole || (n_ptr_cands == 1
+                                     && span_call_free(f, first_use[v], last_use[v]))))
                     add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v],
                              last_use[v], RC_DE_ACC, CF_DE_GENERAL | CF_DE_PTR);
     }
@@ -2636,8 +2809,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                 int bc_used = 0;
                 for (int j = 0; j < f->n_vregs; j++)
                     if (f->vreg_to_phys[j] == IR_PR_BC) { bc_used = 1; break; }
-                if (single_bb && !bc_used) { f->vreg_to_phys[v] = IR_PR_C; byte_reg = 'C'; }
-                else if (de_acc_vreg < 0)  { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
+                if ((single_bb && !bc_used) || ir_bc_split_c_free(f))
+                    { f->vreg_to_phys[v] = IR_PR_C; byte_reg = 'C'; have_c = 1; }
+                else if (de_acc_vreg < 0 && func_is_call_free(f)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
                 /* else: no byte register free (DE reserved) → slot fallback */
                 continue;
             }
@@ -2646,25 +2820,28 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             for (int j = 0; j < f->n_vregs; j++)
                 if (f->vreg_to_phys[j] == IR_PR_BC) {
                     bc_used = 1;
-                    if (!(f->vregs[j].width == 2 && vreg_single_bb(f, j) >= 0)) bc_long = 1;
+                    if (ir_cd_b_shape(f, j)) have_b = 1;       /* its B is taken, C is not */
+                    else if (!(f->vregs[j].width == 2 && vreg_single_bb(f, j) >= 0)) bc_long = 1;
                 }
+            if (have_c && have_b) continue;
             /* BC held only by single-block temporaries: give C to the counter and
                let them go elsewhere. */
             if (bc_used && !bc_long)
                 for (int j = 0; j < f->n_vregs; j++)
-                    if (f->vreg_to_phys[j] == IR_PR_BC) f->vreg_to_phys[j] = IR_PR_SPILL;
+                    if (f->vreg_to_phys[j] == IR_PR_BC && !ir_cd_b_shape(f, j))
+                        f->vreg_to_phys[j] = IR_PR_SPILL;
             if (!bc_long) {
                 if (!have_c) { f->vreg_to_phys[v] = IR_PR_C; have_c = 1; }
                 else         { f->vreg_to_phys[v] = IR_PR_B; have_b = 1; }
                 byte_reg = 'C';
             }
-            else if (de_acc_vreg < 0 && !byte_reg && !(c->flags & CF_BYTE_NONENTRY)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
+            else if (de_acc_vreg < 0 && !byte_reg && !(c->flags & CF_BYTE_NONENTRY) && func_is_call_free(f)) { f->vreg_to_phys[v] = IR_PR_E; byte_reg = 'E'; }
             /* else: no byte register free (DE reserved) → slot fallback */
             continue;
         }
 
         if (c->allowed & RC_BC) {
-            if (byte_reg == 'C') continue;          /* C owned by a byte */
+            if (byte_reg == 'C' && !(ir_cd_b_shape(f, v) && have_c && !have_b)) continue;  /* C owned by a byte */
             /* [IR_BCCALLCOST] The home must out-earn the saves it forces. */
             if (bccallcost_on() && bb_loop_depth) {
                 long chg = bc_call_save_charge(f, v, bb_loop_depth, bb_cond_shift);
@@ -2866,6 +3043,11 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             int v = c->vreg;
             int ph = f->vreg_to_phys[v];
             if (ph != IR_PR_SPILL && ph != IR_PR_BC) continue;  /* promotable only */
+            /* A parameter already in BC stays there: if its DE region does not
+               form, the fall-back render is worse than the BC home. */
+            if (ph == IR_PR_BC && ((f->vregs[v].flags & IR_VREG_PARAM)
+                                  || (c->flags & CF_DE_PTR)))
+                continue;
             if (gbest < 0) { gbest = i; continue; }
             /* Loop-regalloc (CF_DE_PTR): with two walking-pointer candidates —
                one already in BC, one spilled — prefer promoting the SPILLED one
@@ -2895,6 +3077,7 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
             }
         if (gbest >= 0 && !e_taken) {
             int v = pool[gbest].vreg;
+    
             free(word_home_prepick);
             free(late_pair_home); late_pair_home = NULL;
             word_home_prepick = malloc((size_t)f->n_vregs * sizeof(int));
@@ -3011,7 +3194,8 @@ static int lra_iy_available(const Func *f)
     /* CPU must have IY + `add iy,de` (excludes gbz80/8080/8085). z180/ez80/rabbit
        support the full-word add iy,rr (only the index-HALF ops trap on z180). */
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
-          || IS_EZ80() || IS_RABBIT())) return 0;
+          || IS_EZ80() || IS_RABBIT() || IS_KC160())) return 0;
+    if (IS_KC160() && opt_disabled("kc160-iy")) return 0;
     /* fp soundness: the fp epilogue frame fix + IY-occupancy arbitration (below)
        + the FULL-live-range IY-clean check (rejects an accumulator live across an
        IY-clobbering call — the remat.c fp miscompile, now fixed). */
@@ -5209,13 +5393,13 @@ static void bytepack_verify(const Func *f)
    afterwards, and a reversed-loop counter that spills is narrowed back to a byte). */
 static void reconcile_bc_byte_homes(Func *f)
 {
-    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled()) return;
+    if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled_f(f)) return;
     int have = 0;
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vreg_to_phys[v] == IR_PR_C || f->vreg_to_phys[v] == IR_PR_B) { have = 1; break; }
     if (!have) return;
     for (int v = 0; v < f->n_vregs; v++)
-        if (f->vreg_to_phys[v] == IR_PR_BC) f->vreg_to_phys[v] = IR_PR_SPILL;
+        if (f->vreg_to_phys[v] == IR_PR_BC && !ir_cd_b_shape(f, v)) f->vreg_to_phys[v] = IR_PR_SPILL;
 }
 
 static int bytepack_on(void)
@@ -6031,6 +6215,7 @@ void ir_alloc(Func *f)
                                 pred_list[pred_off[t] + fill[t]++] = i;
                         }
                     }
+                    int drop_h[64], drop_p[64], ndrop = 0;
                     /* One natural loop per back-edge p->h. */
                     for (int p = 0; p < f->n_bbs; p++) {
                         int ns = alloc_bb_succ(&f->bbs[p], scratch,
@@ -6049,14 +6234,90 @@ void ir_alloc(Func *f)
                                     if (!inloop[y]) { inloop[y] = 1; wl[wn++] = y; }
                                 }
                             }
+                            /* A closure that reaches the entry block without h being
+                               the entry is not a loop: h does not dominate p. It is a
+                               lower-numbered forward edge, and it would mark every block
+                               up to p as in-loop. */
+                            if (h != 0 && inloop[0] && !opt_disabled("loop-escape")
+                                && ndrop < 64) {
+                                drop_h[ndrop] = h; drop_p[ndrop] = p; ndrop++;
+                                continue;
+                            }
+                            /* The span is the body's own id range: a block of the
+                               body may be numbered past the latch. */
+                            int blo = h, bhi = p;
+                            for (int b = 0; b < f->n_bbs; b++)
+                                if (inloop[b]) {
+                                    if (b < blo) blo = b;
+                                    if (b > bhi) bhi = b;
+                                }
                             for (int b = 0; b < f->n_bbs; b++) {
                                 if (!inloop[b]) continue;
                                 bb_in_loop[b] = 1;
                                 bb_loop_depth[b]++;
-                                if (h < bb_loop_lo[b]) bb_loop_lo[b] = h;
-                                if (p > bb_loop_hi[b]) bb_loop_hi[b] = p;
+                                if (blo < bb_loop_lo[b]) bb_loop_lo[b] = blo;
+                                if (bhi > bb_loop_hi[b]) bb_loop_hi[b] = bhi;
                             }
                         }
+                    }
+                    /* A dropped edge stays dropped only if every block on a cycle
+                       through it already belongs to a loop found from a dominating
+                       header. Otherwise (a goto into a loop) restore the old marking:
+                       an interval must still span the whole cycle. */
+                    for (int e = 0; e < ndrop; e++) {
+                        int h = drop_h[e], p = drop_p[e];
+                        char *fw = calloc((size_t)f->n_bbs, 1), *bw = calloc((size_t)f->n_bbs, 1);
+                        int ok = fw && bw, wn = 0;
+                        if (ok) {
+                            fw[h] = 1; wl[wn++] = h;
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                int ns = alloc_bb_succ(&f->bbs[x], scratch,
+                                            (int)(sizeof scratch / sizeof scratch[0]));
+                                for (int s2 = 0; s2 < ns; s2++) {
+                                    int t = scratch[s2];
+                                    if (t >= 0 && t < f->n_bbs && !fw[t]) { fw[t] = 1; wl[wn++] = t; }
+                                }
+                            }
+                            bw[p] = 1; wl[wn++] = p;
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                for (int k = pred_off[x]; k < pred_off[x + 1]; k++) {
+                                    int y = pred_list[k];
+                                    if (!bw[y]) { bw[y] = 1; wl[wn++] = y; }
+                                }
+                            }
+                            for (int b = 0; b < f->n_bbs && ok; b++)
+                                if (fw[b] && bw[b] && !bb_in_loop[b]) ok = 0;
+                        }
+                        if (!ok) {
+                            memset(inloop, 0, (size_t)f->n_bbs * sizeof(int));
+                            wn = 0; inloop[h] = 1;
+                            if (!inloop[p]) { inloop[p] = 1; wl[wn++] = p; }
+                            while (wn > 0) {
+                                int x = wl[--wn];
+                                for (int k = pred_off[x]; k < pred_off[x + 1]; k++) {
+                                    int y = pred_list[k];
+                                    if (!inloop[y]) { inloop[y] = 1; wl[wn++] = y; }
+                                }
+                            }
+                            /* The span is the body's own id range: a block of the
+                               body may be numbered past the latch. */
+                            int blo = h, bhi = p;
+                            for (int b = 0; b < f->n_bbs; b++)
+                                if (inloop[b]) {
+                                    if (b < blo) blo = b;
+                                    if (b > bhi) bhi = b;
+                                }
+                            for (int b = 0; b < f->n_bbs; b++) {
+                                if (!inloop[b]) continue;
+                                bb_in_loop[b] = 1;
+                                bb_loop_depth[b]++;
+                                if (blo < bb_loop_lo[b]) bb_loop_lo[b] = blo;
+                                if (bhi > bb_loop_hi[b]) bb_loop_hi[b] = bhi;
+                            }
+                        }
+                        free(fw); free(bw);
                     }
 
                     /* [mwbc] Recompute bb_loop_depth ONLY — real loops, from
@@ -6538,7 +6799,7 @@ void ir_alloc(Func *f)
         int byte_bc_home = 0;                  /* a byte lives in B or C all through */
         for (int j = 0; j < f->n_vregs; j++)
             if (f->vreg_to_phys[j] == IR_PR_C || f->vreg_to_phys[j] == IR_PR_B) byte_bc_home = 1;
-        if (!(ir_bcbyte_homes_enabled() && byte_bc_home) && (bc_region_ok || bcpercand_on()))
+        if (!(ir_bcbyte_homes_enabled_f(f) && byte_bc_home) && (bc_region_ok || bcpercand_on()))
         ir_bc_pack(f, first_use, last_use, bb_first_op, def_kind,
                    write_count, use_count, cost_benefit, !bc_region_ok, bb_loop_depth, bb_cond_shift);
         /* LRA Phase 2c (default on, IR_NO_LRA opts out): home a DE-dirty

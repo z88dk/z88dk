@@ -172,6 +172,7 @@ typedef struct {
        (step 3a). cur_home_region_lo/hi is the proven BB span it stays resident. */
     int cur_home_region_lo, cur_home_region_hi, cur_home_exit_flush_bb;
     int cur_home_exit_lazy;   /* word home's exit block returns: its flush is deferred */
+    int cur_home_exit_dead;   /* the home is dead at the region's sole exit block */
     int *bb_byte_out;
     /* Per-BB A-cache exit tenant: the vreg A holds at BB exit, or -1. Set only
        when a byte compare (cp/or a) left the tested byte in A — word compares
@@ -5403,6 +5404,7 @@ static int bl_is_uncond_term(const char *l)
     return tm_is_uncond_term(l);
 }
 
+static int rearb_line_bytes(const char *l);
 static void filter_block_layout(FILE *out, FILE *src)
 {
     char buf[1024];
@@ -5501,12 +5503,126 @@ static void filter_block_layout(FILE *out, FILE *src)
         for (long j = li; j <= end; j++) claimed[j] = 1;
     }
 
+    /* A jump over a trace nothing falls into: `jp T; <trace>; T:`. Move the trace
+       out of the way, behind the next unconditional terminator after T, and the
+       jump lands on its own target. */
+    long *hop_dst = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_dst);  /* by jump */
+    long *hop_end = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_end);
+    long *hop_at  = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_at);   /* by dest */
+    long *hop_ato = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_ato);
+    long *hop_pos = malloc((size_t)(n + 1) * sizeof *hop_pos);     /* byte offset of each line */
+    if (hop_pos) {
+        hop_pos[0] = 0;
+        for (long i = 0; i < n; i++) {
+            int b = rearb_line_bytes(L[i]);
+            const char *jt; size_t jn;
+            if (bl_uncond_jump(L[i], &jt, &jn) || (!strncmp(L[i], "\tjp\t", 4))) b = 3;
+            hop_pos[i + 1] = hop_pos[i] + b;
+        }
+    }
+    long hop_nlab = 0;
+    long *hop_labln = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_labln);
+    const char **hop_labnm = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_labnm);
+    size_t *hop_lablen = malloc((size_t)(n > 0 ? n : 1) * sizeof *hop_lablen);
+    if (hop_labln && hop_labnm && hop_lablen) {
+        for (long i = 0; i < n; i++) {
+            const char *nm; size_t nl = bl_label_name(L[i], &nm);
+            if (nl) { hop_labln[hop_nlab] = i; hop_labnm[hop_nlab] = nm; hop_lablen[hop_nlab] = nl; hop_nlab++; }
+        }
+    }
+    if (hop_dst && hop_end && hop_at && hop_ato) {
+        for (long i = 0; i < n; i++) { hop_dst[i] = -1; hop_at[i] = -1; hop_end[i] = -1; hop_ato[i] = -1; }
+        if (!opt_disabled("block-layout-hop"))
+        for (long i = 0; i < n; i++) {
+            const char *tp; size_t tn;
+            if (claimed[i] || !bl_uncond_jump(L[i], &tp, &tn)) continue;
+            long ts = i + 1;                                  /* trace head */
+            while (ts < n && (L[ts][0] == '\n' || L[ts][0] == '\r')) ts++;
+            const char *np;
+            if (ts >= n || !bl_label_name(L[ts], &np)) continue;
+            long te = -1, k = ts;                             /* trace end */
+            for (; k < n; k++) {
+                if (tm_is_barrier(L[k]) && !bl_label_name(L[k], &np)) break;
+                if (!tm_is_insn(L[k])) continue;
+                if (bl_is_uncond_term(L[k])) { te = k; break; }
+            }
+            if (te < 0) continue;
+            long ls = te + 1;                                 /* the target's run */
+            while (ls < n && (L[ls][0] == '\n' || L[ls][0] == '\r')) ls++;
+            int hit = 0;
+            for (long q = ls; q < n && bl_label_name(L[q], &np); q++) {
+                size_t nl = bl_label_name(L[q], &np);
+                if (nl == tn && !strncmp(np, tp, tn)) { hit = 1; break; }
+            }
+            if (!hit) continue;
+            int busy = 0;
+            for (long j = i; j <= te && !busy; j++) busy = claimed[j];
+            if (busy) continue;
+            /* destination: behind the first unconditional terminator at or after the target */
+            long d = -1;
+            for (long j = ls; j < n; j++) {
+                if (tm_is_barrier(L[j]) && !bl_label_name(L[j], &np)) break;
+                if (!tm_is_insn(L[j])) continue;
+                if (bl_is_uncond_term(L[j])) { d = j; break; }
+            }
+            if (d < 0) continue;
+            /* instructions straight after it carry no label: dead code, which the
+               trace must stay behind so a later sweep still sees it follow a jump */
+            while (d + 1 < n && tm_is_insn(L[d + 1]) && !bl_label_name(L[d + 1], &np)) d++;
+            if (claimed[d] || hop_at[d] >= 0) continue;
+            /* A short `jr` must stay short. Moving the trace changes the distance of
+               every branch whose span crosses the old or the new place of the trace
+               (and of the branches to the trace itself); one pushed out of jr reach
+               is relaxed to a `jp cc`, which costs more on every iteration of a loop
+               test than the jump removed saves. Estimate bytes before and after for
+               every branch. */
+            if (hop_pos && hop_nlab > 0) {
+                long szT = hop_pos[te + 1] - hop_pos[ts];
+                long szJ = hop_pos[i + 1] - hop_pos[i];
+                long newTpos = hop_pos[d + 1] - szT - szJ;
+                int far_ref = 0;
+                #define HOP_NEWPOS(x) ((x) < i ? hop_pos[x] \
+                    : ((x) >= ts && (x) <= te) ? newTpos + (hop_pos[x] - hop_pos[ts]) \
+                    : ((x) <= d) ? hop_pos[x] - szT - szJ : hop_pos[x] - szJ)
+                for (long r = 0; r < n && !far_ref; r++) {
+                    if (r == i || !tm_is_insn(L[r])) continue;
+                    if (strncmp(L[r], "\tjp\t", 4) && strncmp(L[r], "\tjr\t", 4)
+                        && strncmp(L[r], "\tdjnz\t", 7)) continue;
+                    const char *cp = strrchr(L[r], ',');
+                    const char *op = cp ? cp + 1 : strchr(L[r] + 1, '\t');
+                    if (!op) continue;
+                    if (!cp) op++;
+                    char tn[128]; size_t tl = 0;
+                    while (op[tl] && op[tl] != '\n' && op[tl] != '\r' && op[tl] != ' '
+                           && op[tl] != '\t' && op[tl] != ';' && tl + 1 < sizeof tn) { tn[tl] = op[tl]; tl++; }
+                    tn[tl] = '\0';
+                    long t = -1;
+                    for (long k = 0; k < hop_nlab; k++)
+                        if (hop_lablen[k] == tl && !strncmp(hop_labnm[k], tn, tl)) { t = hop_labln[k]; break; }
+                    if (t < 0) continue;
+                    long oldd = hop_pos[t] - hop_pos[r]; if (oldd < 0) oldd = -oldd;
+                    long nr = HOP_NEWPOS(r), nt = HOP_NEWPOS(t);
+                    long newd = nt - nr; if (newd < 0) newd = -newd;
+                    if (oldd <= 64 && newd > 64) far_ref = 1;
+                }
+                #undef HOP_NEWPOS
+                if (far_ref) continue;
+            }
+            hop_dst[i] = d; hop_end[i] = te;
+            hop_at[d] = ts; hop_ato[d] = te;
+            for (long j = i; j <= te; j++) claimed[j] = 1;
+            claimed[d] = 1;
+        }
+    }
     /* emit: a moved trace replaces its jump, and is skipped where it was */
     int *skip = calloc((size_t)(n > 0 ? n : 1), sizeof *skip);
     if (skip) {
-        for (long i = 0; i < n; i++)
+        for (long i = 0; i < n; i++) {
             if (jmp_to[i] >= 0)
                 for (long j = jmp_to[i]; j <= jmp_end[i]; j++) skip[j] = 1;
+            if (hop_dst && hop_dst[i] >= 0)
+                for (long j = i; j <= hop_end[i]; j++) skip[j] = 1;
+        }
         for (long i = 0; i < n; i++) {
             if (skip[i]) continue;
             if (jmp_to[i] >= 0) {
@@ -5514,11 +5630,14 @@ static void filter_block_layout(FILE *out, FILE *src)
                 continue;
             }
             fputs(L[i], out);
+            if (hop_at && hop_at[i] >= 0)
+                for (long j = hop_at[i]; j <= hop_ato[i]; j++) fputs(L[j], out);
         }
         free(skip);
     } else {
         for (long i = 0; i < n; i++) fputs(L[i], out);
     }
+    free(hop_dst); free(hop_end); free(hop_at); free(hop_ato); free(hop_pos); free(hop_labln); free(hop_labnm); free(hop_lablen);
     free(jmp_to); free(jmp_end); free(claimed);
     for (long i = 0; i < n; i++) free(L[i]);
     free(L);
@@ -6685,6 +6804,9 @@ static int slot_off(const Func *f, int vreg_id)
    header); any other loop is assumed to run LOOP_TRIPS, a guess: a loop whose bound is
    data-driven usually runs long enough that its per-iteration cost outweighs the prologue. */
 #define LOOP_TRIPS 32
+static long rt_unknown_trips = LOOP_TRIPS;   /* trips of a loop with no known bound */
+static long rt_wcap = 100000;                /* a line's weight stops growing past this */
+static int rt_callees;                       /* add each known callee's cost at a call */
 /* Loop weights of a rendered function, from its control-flow graph rather than from the order of
    the text: the body of a loop need not lie between its label and its back edge, because the
    renderer can place a loop after the return. Each retreating edge of a depth-first search ends
@@ -6777,7 +6899,7 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
                 if (!mark[q]) { mark[q] = 1; work[nw++] = q; }
             }
         }
-        long trips = LOOP_TRIPS;
+        long trips = rt_unknown_trips;
         /* The header label may be one the tail merger made (`tm_`): the block it heads then
            falls through into the original header, so take the first block label reached
            before any control transfer. */
@@ -6791,10 +6913,44 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
             if (src[j] && parse_control(src[j], &ck, &cc, &ind, tgt, sizeof tgt, c, sizeof c)) break;
         }
         for (int j = 0; j < n; j++)
-            if (mark[j] && w[j] < 100000) w[j] *= trips;
+            if (mark[j] && w[j] < rt_wcap) w[j] *= trips;
     }
     free(s1); free(s2); free(color); free(stk); free(pos); free(mark); free(work);
     free(pcnt); free(pst); free(plist); free(eh); free(et);
+}
+
+/* Estimated cost of each function rendered so far in this module, so a call in a loop counts what
+   the callee runs, not only the call itself. A callee not seen yet (or outside the module) adds nothing. */
+static struct { char *name; long cost; } *callee_cost;
+static int n_callee_cost, cap_callee_cost;
+
+static void callee_cost_put(const char *name, long cost)
+{
+    if (!name) return;
+    char key[256];
+    snprintf(key, sizeof key, "_%s", name);
+    for (int i = 0; i < n_callee_cost; i++)
+        if (!strcmp(callee_cost[i].name, key)) { callee_cost[i].cost = cost; return; }
+    if (n_callee_cost == cap_callee_cost) {
+        cap_callee_cost = cap_callee_cost ? cap_callee_cost * 2 : 64;
+        callee_cost = realloc(callee_cost, (size_t)cap_callee_cost * sizeof *callee_cost);
+        if (!callee_cost) { n_callee_cost = cap_callee_cost = 0; return; }
+    }
+    callee_cost[n_callee_cost].name = strdup(key);
+    callee_cost[n_callee_cost++].cost = cost;
+}
+
+static long callee_cost_of(const char *ins)
+{
+    if (!rt_callees) return 0;
+    if (strncmp(ins, "call", 4) || (ins[4] != '\t' && ins[4] != ' ')) return 0;
+    const char *p = ins + 5;
+    while (*p == '\t' || *p == ' ') p++;
+    size_t k = strcspn(p, " \t\n,;");
+    for (int i = 0; i < n_callee_cost; i++)
+        if (strlen(callee_cost[i].name) == k && !strncmp(callee_cost[i].name, p, k))
+            return callee_cost[i].cost;
+    return 0;
 }
 
 static long render_ticks(FILE *fp, const Func *f)
@@ -6839,7 +6995,7 @@ static long render_ticks(FILE *fp, const Func *f)
     for (int i = 0; i < n; i++) {
         if (src[i]) {
             int fb = 0;
-            total += (long)ticks_for_src(kind, src[i], 0, &fb) * w[i];
+            total += ((long)ticks_for_src(kind, src[i], 0, &fb) + callee_cost_of(src[i])) * w[i];
         }
         free(src[i]); free(lab[i]);
     }
@@ -9907,7 +10063,27 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
         /* No region formed: the render cannot keep the promise the pick
            made, so reject it. The allocator reverts its own plan. */
         if (wlo < 0) {
+            int hv = f->word_home_vreg;
+            int was_ptr = f->de_home_is_ptr;
             ir_alloc_word_home_reject(f);
+            /* A rejected parameter home: re-allocate without offering it DE, so
+               it keeps the home it had before the pick. */
+            static int pdepth;
+            if (hv >= 0 && ((f->vregs[hv].flags & IR_VREG_PARAM) || was_ptr) && pdepth < 4
+                && !opt_disabled("de-param-retry")) {
+                ir_alloc_word_home_done();
+                if (was_ptr && !(f->vregs[hv].flags & IR_VREG_PARAM))
+                    ir_alloc_de_localptr_veto_all(f);   /* back to the baseline in one step */
+                else
+                    ir_alloc_de_param_veto(f, hv);
+                pdepth++;
+                ir_alloc(f);
+                confirm_word_home_pick(f, bb_alias);
+                pdepth--;
+                ir_assign_slots(f);
+                L.cur_frameless = frameless_ok(f);
+                return;
+            }
             whome_rejected = 1;
             /* The restore can put a tenant back in a pair a later home now
                holds. Recover as [home-rearb] does: demote, veto, re-arbitrate. */
@@ -11780,6 +11956,29 @@ static long rearb_render(Func *g, int veto, FILE **fp, int *rc)
     return render_size(*fp) + rearb_bias;
 }
 
+static long slot0_ticks(FILE *render, const Func *f)
+{
+    /* Score the text as it will be emitted: the caller folds every render with ir_lower_fold_mulchain_de. */
+    FILE *fo = tmpfile();
+    if (!fo) return render_ticks(render, f);
+    rewind(render);
+    ir_lower_fold_mulchain_de(fo, render);
+    long t = render_ticks(fo, f);
+    fclose(fo);
+    return t;
+}
+
+/* Estimates for the seeded and the unseeded render, with a loop of unknown bound counted as long
+   (a list walk or a scan runs far past the default) and with the cost of each callee at its call. */
+static void slot0_estimate(FILE *seeded, FILE *unseeded, const Func *f, long *ts, long *tu)
+{
+    long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
+    rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
+    *ts = slot0_ticks(seeded, f);
+    *tu = slot0_ticks(unseeded, f);
+    rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
+}
+
 /* [cse-alias-pick] CSE by alias shares values the allocator may then have
    to keep alive across more code. When it fired in this function, lower a
    pristine clone again without it and keep the alias render only when it is
@@ -11850,7 +12049,16 @@ int ir_lower_func(FILE *out, Func *f)
                seeded layout buys, so the unseeded render must save more than a
                small margin; with it, any saving wins. */
             long s0m = c_opt_code_size ? 0 : 6;
-            if (rcs == 0 && sv + s0m < so) {
+            int unseed = rcs == 0 && sv + s0m < so;
+            if (rcs == 0 && IS_808x() && !c_opt_code_size && !opt_disabled("slot0-808x")) {
+                /* No IX frame here, so the size rule above never judges the seed, and it
+                   can lose a loop to first-fit. Drop it when the unseeded render is much faster by
+                   estimate; a few percent is within what the estimate gets wrong. */
+                long ts, tu;
+                slot0_estimate(src, bs, f, &ts, &tu);
+                unseed = ts > 0 && tu * 100 <= ts * 92;
+            }
+            if (unseed) {
                 src = bs; s0buf = bs; s0fin = cs; so = sv;     /* veto stays on */
                 f->frame_size = cs->frame_size;
                 if (cs->n_vregs == f->n_vregs && cs->vreg_spill_slot && f->vreg_spill_slot)
@@ -11879,7 +12087,16 @@ int ir_lower_func(FILE *out, Func *f)
             if (rcp) so = -1;
         }
         long sn = rearb_render(c, 1, &b2, &rc2);
-        if (rc2 == 0 && so >= 0 && sn + so / 33 < so) {
+        int take = rc2 == 0 && so >= 0 && sn + so / 33 < so;
+        /* The size rule alone throws away a render that is far faster for a few bytes.
+           Take the vetoed render too when its estimate is much lower and it is not much
+           larger; a few percent of estimate is within what the static sum gets wrong. */
+        if (!take && rc2 == 0 && so >= 0 && !c_opt_code_size && !opt_disabled("rearb-ticks")
+            && sn <= so + so / 20) {
+            long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
+            take = t1 > 0 && t2 * 100 <= t1 * 92;
+        }
+        if (take) {
             /* The veto render wins: render it for real, frame forms on. */
             FILE *b3 = NULL; int rc3 = -1;
             if (c3 && (b3 = tmpfile())) {
@@ -11905,6 +12122,12 @@ int ir_lower_func(FILE *out, Func *f)
     char ch[4096]; size_t n;
     while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
     ir_slot0_veto = 0;
+    if (rc == 0 && IS_808x() && f->fn && !opt_disabled("slot0-808x")) {
+        long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
+        rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
+        callee_cost_put(ir_sym_name(f->fn), slot0_ticks(src, f));
+        rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
+    }
     if (src != buf) fclose(src);
     if (s0buf && s0buf != src) fclose(s0buf);
     fclose(buf);
@@ -12169,6 +12392,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
        or sp via HL, flush the one byte). IR_NO_WH_EXIT_HOIST opts out. */
     L.cur_home_exit_flush_bb = -1;
     L.cur_home_exit_lazy = 0;
+    L.cur_home_exit_dead = 0;
     if (L.cur_func_ehome >= 0
         && L.cur_home_region_lo >= 0 && !opt_disabled("wh-exit-hoist")) {
         int tgt = -1, ok = 1;
@@ -12220,6 +12444,26 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     && !opt_disabled("home-exit-de");
             }
         }
+    }
+    /* A pointer home no edge out of the region reads again: its slot stays unwritten. */
+    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0 && g_hc.home_is_word
+        && f->de_home_is_ptr) {
+        int dead = 1;
+        for (int b = L.cur_home_region_lo; b <= L.cur_home_region_hi && dead; b++) {
+            const BB *sb = &f->bbs[b];
+            int ns = ir_bb_n_succ(sb);
+            for (int s = 0; s < ns; s++) {
+                int sid = ir_bb_succ_at(sb, s);
+                if (sid < 0 || sid >= f->n_bbs) continue;
+                if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
+                if (sid >= L.cur_home_region_lo && sid <= L.cur_home_region_hi) continue;
+                if (!f->bbs[sid].live_in
+                    || ir_bitset_get((const BitSet *)f->bbs[sid].live_in, L.cur_func_ehome)) {
+                    dead = 0; break;
+                }
+            }
+        }
+        L.cur_home_exit_dead = dead;
     }
     L.cur_func_uses_params = func_uses_params(f);   /* frame-pointer elision */
     if (L.bb_byte_out)
@@ -12414,6 +12658,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         L.pending_spill_v = -1;
         int hl_clobbered_at_entry = 0;
         int exit_de_belief = -1;   /* word home DE still holds after its exit flush */
+        int exit_keep_dirty_hv = -1;   /* lazy exit: DE holds the only copy of the home */
         /* Word DE-home exit-flush hoist: this block is the region's sole,
            dedicated exit — physical DE still holds the final accumulator (the
            region proof; nothing has emitted since the exit branch). Flush it to
@@ -12437,6 +12682,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             int keep_dirty = home_live && L.cur_home_exit_lazy;
             if (keep_dirty) {
                 exit_de_belief = hv;
+                if (g_hc.home_is_word && f->de_home_is_ptr
+                    && !opt_disabled("de-ptr-exit-dirty"))
+                    exit_keep_dirty_hv = hv;
             } else if (home_live) {
                 if (g_hc.home_is_word && !opt_disabled("home-exit-de")) exit_de_belief = hv;
                 if (g_hc.home_is_word) word_home_exit_flush(out, f);
@@ -12643,6 +12891,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             /* In-region: the region assertion (below) re-establishes the belief. */
             L.cur_de_byte_home_vreg = -1;
         }
+        /* The predecessor carry cannot see through an aliased exit edge: the
+           region proof says DE holds the home, and only DE does. */
+        if (exit_keep_dirty_hv >= 0) {
+            L.cur_de_byte_home_vreg = exit_keep_dirty_hv;
+            L.cur_de_byte_home_dirty = 1;
+        }
         /* A preheader of the resident region: outside it, but with an edge
            (alias-resolved) into the header. Its exit re-homes the slot-backed
            home into E so the header can assert residency. */
@@ -12654,6 +12908,22 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 if (sid < 0 || sid >= f->n_bbs) continue;
                 if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
                 if (sid == L.cur_home_region_lo) { is_region_preheader = 1; break; }
+            }
+        }
+        /* A dead-at-exit pointer home needs no slot write at the preheader when
+           no other edge out of it can read the slot. */
+        int pre_skip_flush = 0;
+        if (is_region_preheader && L.cur_home_exit_dead && !opt_disabled("de-ptr-lazy")) {
+            pre_skip_flush = 1;
+            int ns = ir_bb_n_succ(bb);
+            for (int s = 0; s < ns; s++) {
+                int sid = ir_bb_succ_at(bb, s);
+                if (sid < 0 || sid >= f->n_bbs) continue;
+                if (bb_alias && bb_alias[sid] >= 0) sid = bb_alias[sid];
+                if (sid == L.cur_home_region_lo) continue;
+                if (!f->bbs[sid].live_in
+                    || ir_bitset_get((const BitSet *)f->bbs[sid].live_in, L.cur_func_ehome))
+                    pre_skip_flush = 0;
             }
         }
         /* Resident-loop header: the forward pass can't carry E in over the
@@ -13458,7 +13728,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (L.cur_func_ehome >= 0 && bb_exit_flush_needed
                         && L.cur_de_byte_home_dirty && L.cur_de_byte_home_vreg >= 0
                         && home_is_slotbacked(f, L.cur_de_byte_home_vreg)
-                        && !(is_region_preheader && L.cur_home_exit_lazy
+                        && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                              && L.cur_de_byte_home_vreg == L.cur_func_ehome))
                         home_flush(out, f);
                     continue;
@@ -13511,12 +13781,16 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 home_rehome(out, f);
             if (L.cur_de_byte_home_vreg >= 0
                 && home_is_slotbacked(f, L.cur_de_byte_home_vreg)) {
-                if (!op_de_clean(f, op)) {
+                /* A remat address def nobody in this block reads emits nothing. */
+                int remat_skipped = op->kind == IR_LD_SYM && L.la.cur_remat_def_dead
+                                 && vreg_is_remat(f, op->dst)
+                                 && !opt_disabled("de-remat-clean");
+                if (!op_de_clean(f, op) && !remat_skipped) {
                     home_clobber(out, f);
                 } else if (L.cur_de_byte_home_dirty && bb_exit_flush_needed
                            && (op->kind == IR_BR || op->kind == IR_BR_COND
                                || op->kind == IR_BR_ZERO)
-                           && !(is_region_preheader && L.cur_home_exit_lazy
+                           && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
                     home_flush(out, f);   /* keep belief */
                 }
@@ -13597,7 +13871,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         if (L.cur_func_ehome >= 0 && bb_exit_flush_needed && L.cur_de_byte_home_dirty
             && L.cur_de_byte_home_vreg >= 0
             && home_is_slotbacked(f, L.cur_de_byte_home_vreg)
-            && !(is_region_preheader && L.cur_home_exit_lazy
+            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                  && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
             int lastk = bb->n_ops ? bb->ops[bb->n_ops - 1].kind : IR_NOP;
             if (lastk != IR_BR && lastk != IR_BR_COND

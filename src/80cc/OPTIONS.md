@@ -174,6 +174,7 @@ exists (ADR 0010).
 | `de-home` | no general DE home for a loop-carried word |
 | `deref-width` | a word dereference through BC/DE is priced as a byte `ld a,(bc)` rather than as a base read into HL |
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
+| `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
 | `loop-ra` | no loop-scoped DE allocation on top of `de-home` |
 | `iv-resident` | no home for a hot write-many induction variable |
 | `iv-acc` | no induction-variable accumulator home |
@@ -388,6 +389,7 @@ exists (ADR 0010).
 | `st-byte-keep-hl` | with an IX frame, the address of a byte store `p[n] = k` is parked on the stack around the load of `k` instead of riding HL into the store |
 | `slot0-fp` | in an IX frame (not ez80) the hottest word local is not placed at the top-of-stack slot, so a first-fit slot class takes offset 0 by chance |
 | `slot0-pick` | when the top-of-stack seeding fired, the function is not also rendered without it, so the seeded layout is kept even where the unseeded one is smaller (the unseeded render is kept when it saves more than 6 bytes, or any bytes with `--opt-code-size`) |
+| `slot0-808x` | on 8080, 8085 and VM1 the top-of-stack seeding is not re-rendered without it, so a seed that makes a loop much slower is kept; the callee-cost and unknown-loop-trip scoring that judges it is off too |
 | `cmp-unsign-sign` | a signed compare is made unsigned only when each operand fits a byte or is bounded by the loop, not when a dominating compare proves it non-negative |
 | `countdown-word` | a reversed-loop counter (phantom zero guard) is narrowed to a byte up front, so it cannot bid for BC |
 | `countdown-fp` | with an IX frame, a reversed-loop counter that won BC keeps it even when the function needs the frame for other values, instead of narrowing to a byte slot |
@@ -439,6 +441,32 @@ exists (ADR 0010).
 | `gbz80-tos-read` | GBZ80 word reads at the top frame slot use direct SP-relative loads instead of the POP/PUSH path |
 | `tos-store` | GBZ80 eligible nonvolatile top-of-stack word stores keep the register-preserving path instead of using the POP/PUSH selector |
 | `ld-direct` | a byte read from `(hl)`, `(ix+d)` or `(iy+d)` into a register pair half goes through A (`ld a,(ix+4); ld e,a`) even where A is dead afterwards |
+| `iv-widen-use` | a word counter whose only wide use is a word add into one carried accumulator is not kept as a word with a zero high byte; it narrows or stays a full word |
+| `declean-ldimm` | a constant load into a BC-resident word is not treated as keeping a DE home clean |
+| `cmp-hi-zero` | an unsigned compare of a word known to be 0..255 against a byte constant is done as a 16-bit compare, not a byte compare of the low half |
+| `idx-add-bc` | an add of a BC-resident word into an index-register home goes through DE instead of `add iy,bc` |
+| `kc160-iy` | kc160 does not use IY as a reduction-chain home |
+| `poststep-count` | an integer count stepped by `n--` in a loop test is treated as a deref base, so it never gets a DE home |
+| `de-param` | a parameter is never offered a general DE home |
+| `de-param-retry` | a parameter whose DE home the lowerer rejected is not re-allocated without DE, and keeps the fall-back render |
+| `de-poststep` | a word DE home is stepped by `n--` through its slot, not in place (`ld hl,de / dec de`) |
+| `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
+| `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
+| `loop-escape` | an edge to a lower-numbered block whose target does not dominate it counts as a loop, so every block from the entry to the edge's source is treated as in-loop and its values are held live to the end |
+| `bc-split` | a reversed-loop counter that lives in B alone leaves C free: a byte (the `crc` of a bitwise CRC) takes C beside it, on every CPU rather than only the Z80 family |
+| `byte-home-calls` | a byte home in B or C may sit in a function with calls, provided none falls inside the byte's live range and a B-only counter leaves C free (CPUs outside the Z80 family) |
+| `byte-home-calls-z80` | on the Z80 family the byte home beside a call is allowed only when no single-block word temporary competes for the BC that `ir_bc_pack` would use |
+| `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
+| `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
+| `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |
+| `cmp-imm-bound` | the pointer-home loop test against a constant or symbol bound subtracts it as an immediate (`sub lo; sbc hi`), not through HL |
+| `de-ptr-deref` | a byte read through the resident pointer home is `ld a,(de)` without needing the register cache to name it |
+| `de-ptr-lazy` | a pointer home dead on every edge out of its region is not written to its slot at the loop entry |
+| `de-ptr-exit-dirty` | in a returning exit block the home is marked as held only in DE, so the first op that clobbers DE writes it back |
+| `de-remat-clean` | a rematerialised address def nobody in its block reads emits nothing, so it does not count as a DE clobber |
+| `de-zx-c` | widening a byte held in C or B into HL goes through A and leaves DE intact |
+| `de-home-step-in-place` | a DE home stepped by a small constant is `inc de`/`dec de` instead of a trip through HL |
+| `de-ptr-calls` | a function with calls may still keep its one walking pointer in DE, when no call falls inside the pointer's live range |
 
 ## Text layer (ADR 0013, ADR 0025)
 
@@ -451,6 +479,12 @@ exists (ADR 0010).
 | `tm-thread` | a jump to a label whose block is a lone `jp` is not sent straight to that target after tail merging |
 | `block-layout` | no trace movement to delete a jump |
 | `block-layout-rounds` | block layout runs once, so a trace ending in a jump that another move replaced stays put |
+| `block-layout-hop` | a jump over a trace nothing falls into, to a label right behind it, stays: the trace is not moved out behind the next unconditional terminator |
+| `ld-sym-bc` | the address of a symbol bound for a BC home goes through HL and `ld bc,hl`, not straight into BC |
+| `st-imm-gp` | a constant byte stored through a BC or DE pointer goes through HL (`ld hl,bc; ld (hl),K`), not `ld a,K; ld (bc),a` |
+| `byte-de-slot` | a byte read from an sp-mode frame slot into DE goes through L and `ex de,hl`, not straight into E with D zeroed |
+| `st-word-de` | a word stored through a slot-backed, BC or rematerialised pointer takes its value through HL and `ex de,hl`, not straight into DE |
+| `ld-mem-hl-cmp` | a word load whose DE-homed result is only read by the next swapped compare lands in DE, so the compare moves it into HL with `ex de,hl` |
 | `jr-relax` | `jp` is never relaxed to `jr` (with `--opt-jr-uncond` or `--opt-code-size`, an unconditional `jp` is relaxed on every CPU that has `jr`, not only where `jr` is no slower) |
 | `label-elide` | dead basic-block labels are kept in the output |
 | `ret-thread` | a jump to a `ret` is not threaded |

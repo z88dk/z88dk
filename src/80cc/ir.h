@@ -160,6 +160,7 @@ typedef struct {
                            (int16_t fits arrays up to ~32KB). */
     SYMBOL  *sym;       /* backing sym (NULL = compiler temp) */
     uint16_t flags;     /* VRegFlags bitset (>8 bits: IR_VREG_DE_PACK=1<<8) */
+    uint8_t  hi_zero;   /* a width-2 value proven in [0,255]: its high byte is always 0 */
 } VReg;
 
 /* ----- Memory operand --------------------------------------------------- */
