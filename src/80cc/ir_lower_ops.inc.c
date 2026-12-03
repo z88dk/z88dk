@@ -194,6 +194,19 @@ static int gen_ld_sym(FILE *out, Func *f, const Op *op)
         L.cur_de_byte_home_dirty = 1;
         return 0;
     }
+    /* BC home: the address goes straight into BC, HL untouched. A call-split
+       value keeps its slot coherent, so it takes the HL route below. */
+    if (vreg_in_pr_bc(f, op->dst) && !(f->vregs[op->dst].flags & IR_VREG_CALL_SPLIT)
+        && !cd_b_counter(f, op->dst) && !opt_disabled("ld-sym-bc")) {
+        if (op->mem.offset)
+            emit(out, "ld\tbc,%s%s+%d", pfx, ir_sym_name(op->mem.sym), op->mem.offset);
+        else
+            emit(out, "ld\tbc,%s%s", pfx, ir_sym_name(op->mem.sym));
+        if (L.rs.hl == op->dst) invalidate_hl_cache();     /* the old value */
+        if (L.rs.de == op->dst) invalidate_de_cache();
+        cache_bc(op->dst);
+        return 0;
+    }
     /* Only when the very next op is a constant store through this address:
        an address nothing reads is deleted by a later peephole, which an
        inc/dec would defeat. */
@@ -4878,7 +4891,23 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
         } else {
             /* PR_DE dst: same byte sequence but writes E/D, no
                spill. HL becomes scratch (slot+1, untracked). */
-            if (vreg_in_pr_de(f, op->dst)) {
+            /* A DE-homed temp whose one reader is the very next swapped compare
+               (`a > b` subtracts a from b: b must sit in HL) is loaded into HL and
+               left there; the compare's swap loader takes it from HL. Landing it in
+               DE costs an `ex de,hl` to get it back. */
+            int hl_for_cmp = 0;
+            if (vreg_in_pr_de(f, op->dst) && !opt_disabled("ld-mem-hl-cmp")
+                && !(g_hc.home_is_word && op->dst == g_hc.func_whome)
+                && !de_has(op->dst) && cur_bb && cur_op_idx >= 0
+                && cur_op_idx + 1 < cur_bb->n_ops
+                && vreg_use_count_fn(f, op->dst) == 1) {
+                const Op *nx = &cur_bb->ops[cur_op_idx + 1];
+                hl_for_cmp = (nx->kind == IR_CMP_GT || nx->kind == IR_CMP_LE
+                              || nx->kind == IR_CMP_UGT || nx->kind == IR_CMP_ULE)
+                          && nx->src[1] == op->dst && nx->src[0] != op->dst
+                          && nx->src[0] >= 0 && f->vregs[op->dst].width == 2;
+            }
+            if (vreg_in_pr_de(f, op->dst) && !hl_for_cmp) {
                 if (rab_ind) {
                     emit(out, "ld\thl,(hl%+d)", mem_off);
                     emit_ex_de_hl(out);          /* DE = the word */
@@ -4908,7 +4937,12 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
             }
             /* HL holds loaded value. Use spill_and_swap_unless_dead
                to optionally skip the frame write. */
-            commit_hl_word(out, f, op->dst);
+            if (hl_for_cmp) {
+                cache_hl(op->dst);
+                g_def_vreg = op->dst; g_def_epoch = g_de_epoch;
+            } else {
+                commit_hl_word(out, f, op->dst);
+            }
         }
         return 0;
     }
@@ -5491,6 +5525,19 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                     return 0;
                 }
             }
+            /* A constant byte through a BC/DE-resident pointer: `ld a,K; ld (bc),a`
+               (3 bytes) beats copying the pointer into HL for `ld (hl),K` (4). It
+               leaves the pointer pair and HL alone. Not when HL already holds it. */
+            if (w == 1 && op->mem.offset == 0 && !op->mem.post_step
+                && !op->mem.volatile_ && !hl_has(op->mem.base)
+                && !opt_disabled("gpderef") && !opt_disabled("st-imm-gp")
+                && (vreg_in_pr_bc(f, op->mem.base) || vreg_in_pr_de(f, op->mem.base))) {
+                int in_bc = vreg_in_pr_bc(f, op->mem.base);
+                emit(out, "ld\ta,%d", (int)((uint32_t)op->imm & 0xff));
+                invalidate_a_cache();
+                emit(out, in_bc ? "ld\t(bc),a" : "ld\t(de),a");
+                return 0;
+            }
             load_to_hl(out, f, op->mem.base);
             emit_hl_add_offset(out, op->mem.offset, 1, 1);  /* use BC scratch → keep DE */
             emit_folded_imm_store(out, w, (uint32_t)op->imm);
@@ -5742,6 +5789,17 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                         && stack_parked(op->src[0])))) {
                 load_to_de(out, f, op->src[0]);        /* DE = value; base kept in HL */
                 load_to_hl(out, f, op->mem.base);      /* elided if HL still = base */
+            } else if (!hl_has(op->mem.base) && !de_has(op->mem.base)
+                       && !hl_has(op->src[0]) && !vreg_is_pr_stack(f, op->src[0])
+                       && L.pending_spill_v < 0 && !opt_disabled("st-word-de")
+                       && (hlde_belief_droppable(op->mem.base)
+                           || vreg_in_pr_bc(f, op->mem.base) || bc_has(op->mem.base)
+                           || vreg_is_remat(f, op->mem.base))) {
+                /* The base needs nothing in DE to reach HL, so the value goes
+                   straight to DE (a native `ld de,(sp+n)` where there is one)
+                   and the base follows into HL: no load into HL and `ex de,hl`. */
+                load_to_de(out, f, op->src[0]);
+                load_to_hl(out, f, op->mem.base);
             } else {
                 load_to_hl(out, f, op->src[0]);
                 emit_ex_de_hl(out);         /* DE = value */

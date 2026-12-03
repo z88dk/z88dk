@@ -478,7 +478,11 @@ exists (ADR 0010).
 | `block-layout` | no trace movement to delete a jump |
 | `block-layout-rounds` | block layout runs once, so a trace ending in a jump that another move replaced stays put |
 | `block-layout-hop` | a jump over a trace nothing falls into, to a label right behind it, stays: the trace is not moved out behind the next unconditional terminator |
+| `ld-sym-bc` | the address of a symbol bound for a BC home goes through HL and `ld bc,hl`, not straight into BC |
+| `st-imm-gp` | a constant byte stored through a BC or DE pointer goes through HL (`ld hl,bc; ld (hl),K`), not `ld a,K; ld (bc),a` |
 | `byte-de-slot` | a byte read from an sp-mode frame slot into DE goes through L and `ex de,hl`, not straight into E with D zeroed |
+| `st-word-de` | a word stored through a slot-backed, BC or rematerialised pointer takes its value through HL and `ex de,hl`, not straight into DE |
+| `ld-mem-hl-cmp` | a word load whose DE-homed result is only read by the next swapped compare lands in DE, so the compare moves it into HL with `ex de,hl` |
 | `jr-relax` | `jp` is never relaxed to `jr` (with `--opt-jr-uncond` or `--opt-code-size`, an unconditional `jp` is relaxed on every CPU that has `jr`, not only where `jr` is no slower) |
 | `label-elide` | dead basic-block labels are kept in the output |
 | `ret-thread` | a jump to a `ret` is not threaded |

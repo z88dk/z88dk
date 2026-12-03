@@ -158,6 +158,8 @@ $(call longir,bytecrc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,bytecrc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,ptrloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,ptrloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,directld,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,directld,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,rabsub,std,-lm)
 $(call longir,rabsub,r2ka r4k r2ka_fp r4k_fp)
 all:	rabsub_asm.bin
