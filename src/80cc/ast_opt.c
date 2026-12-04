@@ -6296,3 +6296,37 @@ Node *ast_const_propagate(Node *root)
     sym_set_free(&prop_escaped);
     return r;
 }
+
+
+/* True if the expression reads a local or parameter, or calls something: the
+   values an initialiser for an automatic object may use but a static one may
+   not. Used to tell a runtime initialiser from a constant one. */
+static void ast_runtime_visit(const AstSlot *slot, void *ctx)
+{
+    Node *n = ast_slot_get(slot);
+    int  *found = ctx;
+
+    if (!n || *found) return;
+    switch (n->ast_type) {
+    case AST_LOCAL_VAR:
+    case AST_FUNC_CALL:
+    case AST_FUNCPTR_CALL:
+        *found = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, ast_runtime_visit, ctx);
+}
+
+int ast_needs_runtime(Node *n)
+{
+    int found = 0;
+
+    if (!n) return 0;
+    if (n->ast_type == AST_LOCAL_VAR || n->ast_type == AST_FUNC_CALL
+        || n->ast_type == AST_FUNCPTR_CALL)
+        return 1;
+    ast_for_each_child(n, ast_runtime_visit, &found);
+    return found;
+}

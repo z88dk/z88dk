@@ -23,6 +23,7 @@ static int        heir7(LVALUE *lval);
 static int        heir8(LVALUE *lval);
 static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
+static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
 
 
@@ -453,6 +454,24 @@ int heira(LVALUE *lval)
         lptr++;
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
             needchar(')');
+            if ( rcmatch('{') ) {
+                /* C99 compound literal: (type){ initialiser } */
+                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY ) {
+                    complit_sym = declare_compound_literal(ctype);
+                    if ( complit_sym == NULL )
+                        return 0;
+                    return heirb(lval);
+                }
+                /* A scalar: (int){5} is just 5 */
+                needchar('{');
+                k = heir1(lval);
+                if ( k ) rvalue(lval);
+                cmatch(',');
+                needchar('}');
+                cast_lval.cast_type = ctype;
+                docast(&cast_lval, lval);
+                return 0;
+            }
             cast_lval.cast_type = ctype;
             k = heira(lval);
             if ( k == 1 && lval->cast_type ) {
@@ -588,7 +607,12 @@ int heirb(LVALUE* lval)
     SYMBOL* ptr = NULL;
 
 
-    k = primary(lval);
+    if ( complit_sym ) {
+        k = primary_complit(lval, complit_sym);
+        complit_sym = NULL;
+    } else {
+        k = primary(lval);
+    }
     ptr = lval->symbol;
     /* Phase L3c-8e: postfix dispatcher. TK_ARROW is its own kind
        (not TK_MINUS+TK_GT), so the legacy `ch() == '-' && nch() ==

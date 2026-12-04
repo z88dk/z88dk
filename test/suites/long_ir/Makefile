@@ -2001,3 +2001,22 @@ $(call longir,llops,std fp 8080 8085 vm1 gbz80)
 
 
 
+
+$(call longir,c23,std fp 8080 gbz80,-lm)
+
+# The attribute spellings must compile to exactly the keyword spellings
+all:	c23attr_asm.bin
+c23attr_asm.bin: c23attr_kw.c c23attr_at.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S c23attr_kw.c -o c23attr_kw.asm
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S c23attr_at.c -o c23attr_at.asm
+	@grep -v 'compile time\|c23attr' c23attr_kw.asm > c23attr_kw.cmp; grep -v 'compile time\|c23attr' c23attr_at.asm > c23attr_at.cmp; if ! diff c23attr_kw.cmp c23attr_at.cmp >/dev/null; then echo "$(RED)" `date +%H:%M:%S` " Test failure: attribute spelling differs from keyword spelling $(RESET)" ; exit 1; fi
+	@rm -f c23attr_kw.asm c23attr_at.asm c23attr_kw.cmp c23attr_at.cmp
+
+# --no-c23 gives old code its identifiers back; a typedef bool also works by default
+all:	c23off.bin
+c23off.bin: c23off.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--no-c23 -S c23off.c -o c23off.asm
+	@rm -f c23off.asm
+$(call longir,c99ext,std fp 8080 gbz80,-lm)
+$(call longir,designated,std fp 8080 gbz80 r2ka z180,-lm)
+$(call longir,complit,std fp 8080 gbz80 r2ka z180,-lm)

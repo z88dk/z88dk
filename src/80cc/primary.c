@@ -36,6 +36,30 @@ static int choose_expr(LVALUE *lval)
     return k;
 }
 
+/* A compound literal is a hidden local: yield it as the lvalue a plain
+   reference to that local would give. */
+int primary_complit(LVALUE *lval, SYMBOL *ptr)
+{
+    memset(lval, 0, sizeof(LVALUE));
+    lval->offset = 0;
+    lval->symbol = ptr;
+    lval->ltype = ptr->ctype;
+    lval->val_type = lval->indirect_kind = ptr->type;
+    lval->flags = ptr->flags;
+    lval->ptr_type = KIND_NONE;
+    lval->node = ast_local_var(ptr, ptr->name);
+    if ( ispointer(lval->ltype) ) {
+        lval->ptr_type = ptr->ctype->ptr->kind;
+        lval->indirect_kind = lval->val_type = lval->ltype->kind;
+    }
+    if ( lval->ltype->kind == KIND_ARRAY || lval->ltype->kind == KIND_STRUCT ) {
+        lval->ptr_type = lval->ltype->kind == KIND_ARRAY ? lval->ltype->ptr->kind : ptr->type;
+        lval->val_type = KIND_PTR;
+        return (0);
+    }
+    return (1);
+}
+
 int primary(LVALUE* lval)
 {
     char sname[NAMESIZE];
@@ -75,6 +99,13 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Alignof") == 0 || strcmp(sname, "__alignof__") == 0 ||
+                    strcmp(sname, "__alignof") == 0 || (c_c23 && strcmp(sname, "alignof") == 0) ) {
+            /* Nothing is padded for alignment, so every type has alignment 1 */
+            size_of(lval);
+            lval->const_val = 1;
+            lval->node = ast_literal(lval->ltype, 1);
+            return (0);
         } else if ( strcmp(sname, "__builtin_offsetof") == 0 ) {
             offset_of(lval);
             return(0);
@@ -83,6 +114,26 @@ int primary(LVALUE* lval)
             return (0);
         } else if ( strcmp(sname, "__builtin_choose_expr") == 0 ) {
             return choose_expr(lval);
+        } else if ( c_c23 &&
+                    (strcmp(sname, "true") == 0 || strcmp(sname, "false") == 0 ||
+                     strcmp(sname, "nullptr") == 0) &&
+                    !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
+            /* C23 keyword constants. true/false are int (bool is a byte
+               type here); nullptr is a null void pointer. */
+            int isnull = sname[0] == 'n';
+            lval->const_val = (sname[0] == 't');
+            lval->is_const = 1;
+            lval->flags = FLAGS_NONE;
+            if ( isnull ) {
+                lval->ltype = make_pointer(type_void);
+                lval->ptr_type = KIND_VOID;
+                lval->val_type = KIND_INT;
+            } else {
+                lval->ltype = type_int;
+                lval->val_type = KIND_INT;
+            }
+            lval->node = ast_literal(lval->ltype, lval->const_val);
+            return 0;
         } else if ( strcmp(sname, "__func__") == 0 ) {
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
@@ -128,6 +179,18 @@ int primary(LVALUE* lval)
                 if (ptr->ident == ID_ENUM)
                     errorfmt("Unknown symbol: %s", 1, sname);
                 lval->node = ast_global_var(ptr, sname);
+                if (ptr->constexpr_valid) {
+                    /* constexpr integer object: usable in constant expressions */
+                    lval->symbol = NULL;
+                    lval->ltype = ptr->ctype;
+                    lval->val_type = ptr->ctype->kind;
+                    lval->indirect_kind = KIND_NONE;
+                    lval->is_const = 1;
+                    lval->const_val = (double)ptr->constexpr_val;
+                    lval->flags = FLAGS_NONE;
+                    lval->node = ast_literal(ptr->ctype, (zdouble)ptr->constexpr_val);
+                    return (0);
+                }
                 if (ptr->ctype->kind == KIND_ENUM) {
                     lval->symbol = NULL;
                     lval->ltype = type_int;

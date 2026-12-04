@@ -25,3 +25,8 @@ extern void outdec(long number);
 extern void outd2(long n);
 extern void queuelabel(int);
 
+typedef struct OutCapture OutCapture;
+extern OutCapture *outcapture_start(void);
+extern size_t outcapture_len(OutCapture *c);
+extern char *outcapture_finish(OutCapture *c, size_t *len);
+extern void outbytes(const char *s, size_t len);

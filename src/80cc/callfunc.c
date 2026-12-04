@@ -17,7 +17,7 @@
  */
 
 static int SetWatch(char* sym, int* isscanf);
-static int SetMiniFunc(unsigned char* arg, uint32_t* format_option_ptr);
+static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr);
 
 
 /*
@@ -120,12 +120,12 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
            printf/scanf variant and the non-literal call rides it. */
         if (argnumber == watcharg
             && pair->node && pair->node->ast_type == AST_STR_LIT) {
-            uint32_t format_option = 0;
+            uint64_t format_option = 0;
             if (ptr)
                 debug(DBG_ARG1, "Caughtarg!! %s", litq + (int)val + 1);
             minifunc = SetMiniFunc(litq + (int)val + 1, &format_option);
             if (isscanf)
-                scanf_format_option |= format_option;
+                scanf_format_option |= (uint32_t)format_option;
             else
                 printf_format_option |= format_option;
         }
@@ -255,36 +255,37 @@ struct printf_format_s {
     char complex;
     uint32_t val;
     uint32_t lval;
+    uint32_t llval;     /* %ll<conv>: kept in the upper 32 bits of the mask */
 } printf_formats[] = {
-    { 'd', 1, 0x01, 0x1000 },
-    { 'u', 1, 0x02, 0x2000 },
-    { 'x', 2, 0x04, 0x4000 },
-    { 'X', 2, 0x08, 0x8000 },
-    { 'o', 2, 0x10, 0x10000 },
-    { 'n', 2, 0x20, 0x20000 },
-    { 'i', 2, 0x40, 0x40000 },
-    { 'p', 2, 0x80, 0x80000 },
-    { 'B', 2, 0x100, 0x100000 },
-    { 's', 1, 0x200, 0x0 },
-    { 'S', 3, 0x2000200, 0x00 },
-    { 'c', 1, 0x400, 0x0 },
-    { '[', 0, 0x200000, 0x0 },
-    { 'a', 0, 0x400000, 0x0 },
-    { 'A', 0, 0x800000, 0x0 },
-    { 'e', 3, 0x1000000, 0x1000000 },
-    { 'E', 3, 0x2000000, 0x2000000 },
-    { 'f', 3, 0x4000000, 0x4000000 },
-    { 'F', 3, 0x8000000, 0x8000000 },
-    { 'g', 3, 0x10000000, 0x10000000 },
-    { 'G', 3, 0x20000000, 0x20000000 },
-    { 0, 0, 0, 0 }
+    { 'd', 1, 0x01, 0x1000, 0x01 },
+    { 'u', 1, 0x02, 0x2000, 0x02 },
+    { 'x', 2, 0x04, 0x4000, 0x04 },
+    { 'X', 2, 0x08, 0x8000, 0x08 },
+    { 'o', 2, 0x10, 0x10000, 0x10 },
+    { 'n', 2, 0x20, 0x20000, 0 },
+    { 'i', 2, 0x40, 0x40000, 0 },
+    { 'p', 2, 0x80, 0x80000, 0 },
+    { 'B', 2, 0x100, 0x100000, 0x100 },
+    { 's', 1, 0x200, 0x0, 0 },
+    { 'S', 3, 0x2000200, 0x00, 0 },
+    { 'c', 1, 0x400, 0x0, 0 },
+    { '[', 0, 0x200000, 0x0, 0 },
+    { 'a', 0, 0x400000, 0x0, 0 },
+    { 'A', 0, 0x800000, 0x0, 0 },
+    { 'e', 3, 0x1000000, 0x1000000, 0 },
+    { 'E', 3, 0x2000000, 0x2000000, 0 },
+    { 'f', 3, 0x4000000, 0x4000000, 0 },
+    { 'F', 3, 0x8000000, 0x8000000, 0 },
+    { 'g', 3, 0x10000000, 0x10000000, 0 },
+    { 'G', 3, 0x20000000, 0x20000000, 0 },
+    { 0, 0, 0, 0, 0 }
 };
 
-static int SetMiniFunc(unsigned char* arg, uint32_t* format_option_ptr)
+static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr)
 {
     char c;
     int complex, islong;
-    uint32_t format_option = 0;
+    uint64_t format_option = 0;
     struct printf_format_s* fmt;
 
     complex = 1; /* mini printf */
@@ -292,7 +293,7 @@ static int SetMiniFunc(unsigned char* arg, uint32_t* format_option_ptr)
         if (c != '%')
             continue;
 
-        if (*arg == '-' || *arg == '0' || *arg == '+' || *arg == ' ' || *arg == '*' || *arg == '.') {
+        if (*arg == '-' || *arg == '0' || *arg == '+' || *arg == ' ' || *arg == '*' || *arg == '.' || *arg == '#') {
             if (complex < 2)
                 complex = 2; /* Switch to standard */
             format_option |= 0x40000000;
@@ -313,6 +314,10 @@ static int SetMiniFunc(unsigned char* arg, uint32_t* format_option_ptr)
                 complex = 2;
             arg++;
             islong = 1;
+            if (*arg == 'l') {
+                arg++;
+                islong = 2;     /* %ll: the 64-bit conversions */
+            }
         } else if ( *arg == 'h' ) {
             arg++;
             if ( *arg == 'h' ) arg++;
@@ -324,7 +329,10 @@ static int SetMiniFunc(unsigned char* arg, uint32_t* format_option_ptr)
             if (fmt->fmt == *arg) {
                 if (complex < fmt->complex)
                     complex = fmt->complex;
-                format_option |= islong ? fmt->lval : fmt->val;
+                if (islong == 2)
+                    format_option |= (uint64_t)fmt->llval << 32;
+                else
+                    format_option |= islong ? fmt->lval : fmt->val;
                 if ( *arg == '[') {
                     while (*arg && *arg != ']') arg++;
                 }

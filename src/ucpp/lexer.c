@@ -245,6 +245,7 @@ static struct machine_state {
 	{ S_NUMBER,	{ ANY },	FRZ(STO(NUMBER))	},
 	{ S_NUMBER,	{ ALP, NUM },	PUT(S_NUMBER)		},
 	{ S_NUMBER,	{ '.' },	PUT(S_NUMBER)		},
+	{ S_NUMBER,	{ '\'' },	PUT(S_NUMBER)		},
 	{ S_NUMBER,	{ 'E', 'e' },	PUT(S_NUMBER2)		},
 	{ S_NUMBER,	{ 'P', 'p' },	PUT(S_NUMBER2)		},
 

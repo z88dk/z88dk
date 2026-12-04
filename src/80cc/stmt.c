@@ -26,7 +26,7 @@ static Node *dodefault(void);
 static Node *doreturn(char);
 static Node *dobreak(void);
 static Node *docont(void);
-static Node *dostaticassert(void);
+Node *dostaticassert(void);
 
 /*
  *      Some variables for goto and cleaning up after compound 
@@ -53,7 +53,25 @@ static int swdefault = 0; /* default label number, else 0 */
  * this routine performs that statement
  * and returns a number telling which one
  */
+static struct nodepair *statement_inner(void);
+
+/* Compound literals used by a statement are declared just before it */
 struct nodepair *statement(void)
+{
+    array *outer = hoist_take();
+    struct nodepair *pair = statement_inner();
+    array *mine = hoist_take();
+
+    if (mine && array_len(mine)) {
+        if (pair->node)
+            array_add(mine, pair->node);
+        pair->node = ast_compound(mine);
+    }
+    hoist_set(outer);
+    return pair;
+}
+
+static struct nodepair *statement_inner(void)
 {
     int st = 0;
     int locstatic; /* have we had the static keyword */
@@ -72,6 +90,7 @@ struct nodepair *statement(void)
         return pair;
     } else {
 
+        attr_parse_pending();
         if (swallow(KW_EXTERN)) {
             dodeclare(EXTERNAL);
             lastst = st;
@@ -92,6 +111,7 @@ struct nodepair *statement(void)
             return pair;
         }        
         /* not a definition */
+        attr_clear_pending();
         if (declared >= 0) {
             declared = 0;
         }
@@ -1082,7 +1102,7 @@ void dopragma(void)
     }
 }
 
-static Node *dostaticassert(void)
+Node *dostaticassert(void)
 {
     Kind   valtype;
     double val;
@@ -1092,14 +1112,21 @@ static Node *dostaticassert(void)
     if (constexpr(&val,&valtype, 1) == 0) {
         val = 0;
     }
-    needchar(',');
-    qstr(&global_start);
-    needchar(')');
-    if ( val == 0 ) {
-        errorfmt("_Static_assert failed: '%s'",1,&glbq[(int)global_start]);
+    if ( cmatch(',') ) {
+        qstr(&global_start);
+        needchar(')');
+        if ( val == 0 ) {
+            errorfmt("_Static_assert failed: '%s'",1,&glbq[(int)global_start]);
+        }
+        // Restore literal queue
+        gltptr = global_start;
+    } else {
+        /* C23: the message is optional */
+        needchar(')');
+        if ( val == 0 ) {
+            errorfmt("static_assert failed",1);
+        }
     }
-    // Restore literal queue
-    gltptr = global_start;
 
     return NULL;
 }

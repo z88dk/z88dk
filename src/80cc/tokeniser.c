@@ -50,6 +50,14 @@ static const KeywordEntry tk_keywords[] = {
     {"goto",        KW_GOTO},     {"return",      KW_RETURN},
     /* A3 */
     {"_Static_assert", KW_STATIC_ASSERT},
+    {"static_assert",  KW_STATIC_ASSERT},
+    {"constexpr",   KW_CONSTEXPR},
+    {"inline",      KW_INLINE},   {"__inline",    KW_INLINE},
+    {"__inline__",  KW_INLINE},   {"_Noreturn",   KW_NORETURN},
+    {"_Alignof",    KW_ALIGNOF},  {"alignof",     KW_ALIGNOF},
+    {"__alignof__", KW_ALIGNOF},  {"__alignof",   KW_ALIGNOF},
+    {"_Alignas",    KW_ALIGNAS},  {"alignas",     KW_ALIGNAS},
+    {"bool",        KW_BOOL},     {"_Bool",       KW_BOOL},
     {"_Accum",      KW_ACCUM},    {"_Float16",    KW_FLOAT16},
     /* A4 */
     {"__addressmod",     KW_ADDRESSMOD},
@@ -61,6 +69,8 @@ static const KeywordEntry tk_keywords[] = {
     {"__interrupt",      KW_INTERRUPT},
     {"__naked",          KW_NAKED},
     {"__preserves_regs", KW_PRESERVES_REGS},
+    {"__attribute__",    KW_ATTRIBUTE},
+    {"__attribute",      KW_ATTRIBUTE},
     {"__sfr",            KW_SFR},
     {"near",             KW_NEAR},
     {"far",              KW_FAR},
@@ -87,10 +97,25 @@ static const KeywordEntry tk_keywords[] = {
     {NULL, 0}
 };
 
+/* Cleared by --no-c23. */
+int c_c23 = 1;
+
+/* C23 spellings that collide with ordinary identifiers in older code:
+   bool, static_assert, constexpr, alignof and alignas. --no-c23 makes them identifiers again. */
+static int keyword_hidden_by_std(const KeywordEntry *e)
+{
+    if (c_c23) return 0;
+    return e->kw_id == KW_CONSTEXPR
+        || (e->kw_id == KW_BOOL && e->name[0] == 'b')
+        || (e->kw_id == KW_STATIC_ASSERT && e->name[0] == 's')
+        || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a');
+}
+
 int tk_lookup_keyword(const char *name)
 {
     for (const KeywordEntry *e = tk_keywords; e->name; e++) {
-        if (strcmp(name, e->name) == 0) return e->kw_id;
+        if (strcmp(name, e->name) == 0)
+            return keyword_hidden_by_std(e) ? KW_NONE : e->kw_id;
     }
     return KW_NONE;
 }
@@ -387,9 +412,9 @@ static int lex_float_suffix(Tokeniser *t)
         tk_ungetc(t, c);
         return KIND_DOUBLE;
     }
-    if (c == 'l') {
+    if (c == 'l' || c == 'L') {
         if (tk_peekc(t) == 'k') { tk_getc(t); return KIND_ACCUM32; }
-        tk_ungetc(t, c);
+        /* 1.5L: a long double literal, which is a double here */
         return KIND_DOUBLE;
     }
     if (c == 'k') return KIND_ACCUM16;
@@ -517,6 +542,14 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
     /* Read the digit body. `c` holds the next char to inspect. */
     while (c >= 0) {
         int d = -1;
+        /* C23 digit separator: 1'000'000. Only between digits. */
+        if (c == '\'' && digit_len > 0 && c_c23) {
+            int n = tk_peekc(t);
+            if (n >= 0 && (base == 16 ? isxdigit(n) : isdigit(n))) {
+                c = tk_getc(t);
+                continue;
+            }
+        }
         if (base == 16) {
             if (isdigit(c)) d = c - '0';
             else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;

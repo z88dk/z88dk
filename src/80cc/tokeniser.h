@@ -53,6 +53,12 @@ typedef enum {
     KW_STATIC_ASSERT,    /* _Static_assert */
     KW_ACCUM,            /* _Accum (Embedded-C fixed-point) */
     KW_FLOAT16,          /* _Float16 */
+    KW_CONSTEXPR,        /* constexpr (C23) */
+    KW_BOOL,             /* bool / _Bool (C23) */
+    KW_INLINE,           /* inline / __inline / __inline__ */
+    KW_NORETURN,         /* _Noreturn */
+    KW_ALIGNOF,          /* _Alignof / alignof (C23) */
+    KW_ALIGNAS,          /* _Alignas / alignas (C23) */
 
     /* A4 — sccz80 storage / placement / qualifier extensions. */
     KW_ADDRESSMOD,       /* __addressmod */
@@ -90,11 +96,15 @@ typedef enum {
     KW_RETURN_NC,               /* return_nc */
     KW_IFERROR,                 /* iferror */
 
+    /* A7 — attributes. */
+    KW_ATTRIBUTE,               /* __attribute__ / __attribute */
+
     KW_LAST
 } KeywordId;
 
 /* Look up `name` in the keyword table. Returns KW_NONE if not a
    keyword. Used by lex_ident, exposed for the dump driver. */
+extern int c_c23;   /* C23 keywords and literals enabled (--no-c23 clears) */
 int tk_lookup_keyword(const char *name);
 const char *tk_keyword_name(int kw_id);
 

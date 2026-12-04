@@ -132,8 +132,60 @@ void tofile(void)
     saveout = 0;
 }
 
+/* Output capture: while a capture is open, outbyte() appends to its buffer
+   instead of the asm file. Initialisers use this to emit elements in
+   offset order when a designated initialiser names them out of order. */
+struct OutCapture {
+    char       *buf;
+    size_t      len, cap;
+    OutCapture *prev;
+};
+static OutCapture *capture_top;
+
+OutCapture *outcapture_start(void)
+{
+    OutCapture *c = calloc(1, sizeof(*c));
+    c->prev = capture_top;
+    capture_top = c;
+    return c;
+}
+
+size_t outcapture_len(OutCapture *c)
+{
+    return c->len;
+}
+
+/* Close the capture; returns the text (NUL terminated, caller frees) */
+char *outcapture_finish(OutCapture *c, size_t *len)
+{
+    char *s;
+    capture_top = c->prev;
+    if (c->buf == NULL) c->buf = calloc(1, 1);
+    c->buf[c->len] = 0;
+    s = c->buf;
+    if (len) *len = c->len;
+    free(c);
+    return s;
+}
+
+/* Write bytes to the current sink (an enclosing capture, or the asm file) */
+void outbytes(const char *s, size_t len)
+{
+    while (len--)
+        outbyte(*s++);
+}
+
 int outbyte(char c)
 {
+    if (c && capture_top != NULL) {
+        OutCapture *cap = capture_top;
+        if (cap->len + 2 > cap->cap) {
+            cap->cap = cap->cap ? cap->cap * 2 : 256;
+            cap->buf = realloc(cap->buf, cap->cap);
+        }
+        cap->buf[cap->len++] = c;
+        return c;
+    }
     if (c) {
         if (output != NULL) {
             if ((putc(c, output)) == EOF)

@@ -86,6 +86,7 @@ struct type_s {
     char      isconst;
     char      isfar;  // Valid for pointers/array
     char      isvolatile;
+    char      isconstexpr;  // declared constexpr (C23)
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 
@@ -169,6 +170,7 @@ enum symbol_flags {
         ASSIGNED_ADDR = 0x80000, /* Symbol has been assigned an address */
         NONBANKED = 0x100000,       /* Symbol is in HOME section */
         SDCCCALL1 = 0x200000,    /* __sdcccall(1): SDCC register calling convention */
+        NORETURN = 0x400000,     /* [[noreturn]]: function never returns */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to
@@ -216,6 +218,8 @@ struct symbol_s {
         char isassigned;     /* Set if we have assigned to it once */
         char initialised;    /* Initialised at compile time */
         char func_defined;   /* The function has been defined */
+        char constexpr_valid;/* constexpr integer object with a known value */
+        int64_t constexpr_val;
         enum symbol_flags flags ;         /* djm, various flags:
                                 bit 0 = unsigned
                                 bit 1 = far data/pointer
