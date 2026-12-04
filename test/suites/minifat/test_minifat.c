@@ -231,6 +231,22 @@ static void put_gpt(uint32_t vol_lba, uint8_t nent)
     put_vbr_at((uint16_t)vol_lba, 1, 16, 1, 43);
 }
 
+/* Protective MBR and a GPT header with the entry array at LBA 2. Plants no
+ * volume boot record. Entry 0 carries a non-zero type GUID and points at
+ * first_lba. Hostile tests set an out-of-card or VBR-like target this way. */
+static void put_gpt_hdr(uint32_t first_lba, uint8_t nent)
+{
+    put_mbr(0xEE, 1);
+    disk_write(512, "EFI PART", 8);
+    disk_set(512 + 12, 92);
+    disk_put_le32(512 + 72, 2);          /* entry array at LBA 2 */
+    disk_put_le32(512 + 80, nent);
+    disk_put_le32(512 + 84, 128);
+    disk_set(2 * 512, 0x28);
+    disk_set(2 * 512 + 1, 0x73);
+    disk_put_le32(2 * 512 + 32, first_lba);
+}
+
 #ifdef MINIFAT_API
 static FATFS api_fs;
 static FIL api_fil;
@@ -1366,6 +1382,91 @@ int main(void)
     disk_put_le32(2 * 512 + 36, 1);          /* start LBA high dword set */
     rc = fat_mount();
     expect("mount_gpt_hi", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* Hostile layouts. Every GPT miss reports 13, even when the miss is
+     * a failed sector read (stored 1) or a refused cluster size (19). */
+
+    /* Entry 0 starts at the card end. The sector read fails and stores
+     * 1. The GPT miss exit clears it. The mount ends at 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(DISK_NSECTS, 1);
+    rc = fat_mount();
+    expect("mount_gpt_oob_end", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* Entry 0 starts at the last readable sector. The sector is zeros,
+     * so it is not a volume boot record. The mount ends at 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(DISK_NSECTS - 1, 1);
+    rc = fat_mount();
+    expect("mount_gpt_edge", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* Entry 0 starts at the 28-bit maximum. The read is past the host
+     * card and fails. The mount ends at 13, not 1. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(0x0FFFFFFF, 1);
+    rc = fat_mount();
+    expect("mount_gpt_max28", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* Entry 0 points at a VBR-like sector with SecPerClus 128. The
+     * format check stores 19. The GPT miss exit clears it. 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(40, 1);
+    put_vbr_at(40, 128, 16, 1, 43);
+    rc = fat_mount();
+    expect("mount_gpt_bigclus", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* A primary entry records a sector error, then the GPT entry array
+     * is unreadable. The GPT miss overrides the stored 1. The mount
+     * ends at 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_mbr(0xEE, 100);                     /* primary start 100 fails, stores 1 */
+    disk_write(512, "EFI PART", 8);
+    disk_set(512 + 12, 92);
+    disk_put_le32(512 + 72, DISK_NSECTS);   /* entry array at 48 is unreadable */
+    disk_put_le32(512 + 80, 1);
+    disk_put_le32(512 + 84, 128);
+    rc = fat_mount();
+    expect("mount_gpt_array_err", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* A dead 0x0C primary leads and the protective entry sits in the
+     * second slot. Any primary type byte opens the pass. Entry 0 wins. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt(32, 2);
+    disk_set(450, 0x0C);                     /* slot 0 leads, dead start */
+    disk_put_le32(454, 8);
+    disk_set(466, 0xEE);                     /* slot 1 is protective */
+    disk_put_le32(470, 9);
+    rc = fat_mount();
+    expect("mount_gpt_ee_slot2", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* The header claims 256 entries. The high count byte clamps the
+     * scan to sixteen. The low byte alone no longer decides. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt(32, 2);
+    disk_put_le32(512 + 80, 256);
+    rc = fat_mount();
+    expect("mount_gpt_count256", rc == 0 && cpm_fat_vol.fs_type == 1);
 
     /* Lead signature 52 61 41 41 is not an info sector. 52 52 61 41 is. */
     disk_zero();
