@@ -87,10 +87,25 @@ struct BfZero { unsigned a : 2; char : 0; unsigned b : 2; };
 static struct BfOnly g_bf = { 1, 2, 3 };
 static struct BfZero g_bz = { 1, 2 };
 
+struct BfMix { int x; unsigned a : 2; unsigned b : 3; int y; };
+
 static void bitfield_lists(void)
 {
+    struct BfOnly l = { 3, 1, 5 };
+    struct BfOnly part = { 2 };
+    struct BfMix m = { 7, 1, 5, 9 };
+    struct BfZero z = { 2, 1 };
+    struct BfMix md = { .a = 3, .y = 4 };
+    int guard = 0x1234;
+    assertEqual(l.a, 3); assertEqual(l.b, 1); assertEqual(l.c, 5);
+    assertEqual(part.a, 2); assertEqual(part.b, 0); assertEqual(part.c, 0);
+    assertEqual(m.x, 7); assertEqual(m.a, 1); assertEqual(m.b, 5); assertEqual(m.y, 9);
+    assertEqual(md.x, 0); assertEqual(md.a, 3); assertEqual(md.b, 0); assertEqual(md.y, 4);
+    assertEqual(guard, 0x1234);
     assertEqual(g_bf.a, 1); assertEqual(g_bf.b, 2); assertEqual(g_bf.c, 3);
-    assertEqual(g_bz.a, 1);        /* b sits after a zero-width field: parse only */
+    assertEqual(g_bz.a, 1); assertEqual(g_bz.b, 2);
+    assertEqual((int)sizeof(struct BfZero), 2);     /* `: 0` takes no space of its own */
+    assertEqual(z.a, 2); assertEqual(z.b, 1);
 }
 
 int main(int argc, char *argv[])

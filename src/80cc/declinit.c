@@ -100,7 +100,7 @@ int initials(const char *dropname, Type *type, Node **out_init)
     return (desize);
 }
 
-static int add_bitfield(Type *bitfield, int *value)
+static int add_bitfield(Type *bitfield, int *value, Node **node)
 {
     Kind valtype;
     double cvalue;
@@ -112,6 +112,8 @@ static int add_bitfield(Type *bitfield, int *value)
         int ival = ((int)cvalue & (( 1 << bitfield->bit_size) - 1)) << bitfield->bit_offset;
         check_assign_range(bitfield, cvalue);
         *value |= ival;
+        if (node)
+            *node = ast_literal(type_int, (zdouble)(int)cvalue);
     } else {
         errorfmt("Expected a constant value for bitfield assignment", 1);
     }
@@ -235,7 +237,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         Type *f = array_get_byindex(tag->fields, i);
         if ( f && f->bit_size > 0 ) { has_bf = 1; break; }
     }
-    if ( out_list && !has_bf && num_fields > 0 )
+    if ( out_list && num_fields > 0 )
         slot = calloc(num_fields, sizeof(Node *));
     cap = outcapture_start();
 
@@ -262,7 +264,9 @@ static int str_init2(Type *tag, array **out_list, int implied)
 
         if ( ptr && ptr->offset == last_offset ) {
             had_bitfield = ptr->bit_offset + ptr->bit_size;
-            if ( add_bitfield(ptr, &bitfield_value) ) {
+            Node *bfnode = NULL;
+            if ( add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL) ) {
+                if ( slot ) slot[i] = bfnode;
                 nelem++;
                 continue;
             }
@@ -344,7 +348,11 @@ static int str_init2(Type *tag, array **out_list, int implied)
             last_offset = ptr->offset;
             if (had_bitfield == 0) bitfield_first_idx = i;
             had_bitfield = ptr->bit_offset + ptr->bit_size;
-            add_bitfield(ptr, &bitfield_value);
+            {
+                Node *bfnode = NULL;
+                add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL);
+                if ( slot ) slot[i] = bfnode;
+            }
             nelem++;
             continue;
         }
@@ -426,10 +434,6 @@ static int str_init2(Type *tag, array **out_list, int implied)
         /* AST: collapse the bit-packed run to a single literal of the
            assembled value. The Type used is rough — int is fine for
            narrow packs, the consumer will see a `(?bf 0xVAL)` shape. */
-        if (out_list) {
-            ensure_list(out_list);
-            array_add(*out_list, ast_literal(type_int, (zdouble)bitfield_value));
-        }
         (void)bitfield_first_idx;
     }
 
@@ -465,12 +469,13 @@ static int str_init2(Type *tag, array **out_list, int implied)
     }
     free(capbuf);
 
-    if ( designated && slot && out_list ) {
-        /* The AST list is positional by field: place each value, zero the rest */
+    if ( (designated || has_bf) && slot && out_list ) {
+        /* The AST list is positional by field: place each value, zero the rest.
+           A bitfield gets its own constant, not one for the whole packed run. */
         array *na = array_init(NULL);
         for ( int k = 0; k < num_fields; k++ ) {
             ElemRec *r = recs_find(&recs, k);
-            Node    *n = r ? r->node : NULL;
+            Node    *n = r ? r->node : slot[k];
             array_add(na, n ? n : init_placeholder(array_get_byindex(tag->fields, k)));
         }
         *out_list = na;

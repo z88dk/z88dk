@@ -65,6 +65,10 @@ static void parse_bitfield(Type *type)
                errorfmt("Cannot define a bitfield on non-integer type",1);
            } else {
                type->bit_size = val;
+               /* `: 0` takes no space; it only ends the current run of bits
+                  (align_struct removes the member) */
+               if ( val == 0 )
+                   type->bit_offset = -1;
            }
         }
     }
@@ -399,6 +403,17 @@ int align_struct(Type *str)
     // Go through the members in a struct and align bitfields
     for ( i = 0; i < array_len(str->fields); i++ ) {
         Type *elem = array_get_byindex(str->fields, i);
+
+        if ( elem->bit_size == 0 && elem->bit_offset == -1 ) {
+            /* zero-width bitfield: the next member starts a new unit */
+            if ( bitoffs ) {
+                offset += ((bitoffs - 1) / 8) + 1;
+                bitoffs = 0;
+            }
+            array_del_byindex(str->fields, i);
+            i--;
+            continue;
+        }
 
         if ( elem->bit_size == 0 ) {
             if ( bitoffs ) {
