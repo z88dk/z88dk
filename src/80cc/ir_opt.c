@@ -1631,7 +1631,7 @@ static int ivsr_same_base(const Func *f, int a, int b)
 
 /* Strength-reduce one natural loop (header h, single latch, pre-header
    ph; body = contiguous range [h, latch]). Returns derived IVs reduced. */
-static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval);
+static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval, const char *body);
 
 static int ivsr_process_loop(Func *f, int h, int latch, int ph)
 {
@@ -1709,7 +1709,7 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                            in a slot, so its recompute is not cheap. */
                         int64_t maxv;
                         int byte_iv = K >= 0 && K <= 255
-                                   && niv_up_bound_ok(f, h, iv, &maxv) && maxv <= 255;
+                                   && niv_up_bound_ok(f, h, iv, &maxv, NULL) && maxv <= 255;
                         /* ez80 steps a slot pointer natively (`ld hl,(ix+d)`),
                            so against a slot counter that must also be scaled
                            the pointer wins there. At scale 1 the rebuild is a
@@ -3911,7 +3911,7 @@ int ir_opt_step_cmp(Func *f)
 /* Classify every vreg's defs in one function-wide scan (mirrors the idx2
    counter scan in ir_alloc.c). */
 typedef struct {
-    int n_ldimm, n_inc, n_dec, n_other, is_base;
+    int n_ldimm, n_inc, n_dec, n_other, is_base, is_stored;
     int64_t initval;
 } IvClass;
 
@@ -3928,6 +3928,9 @@ static int niv_classify(Func *f, IvClass *cl)
             if (o->kind == IR_POSTSTEP && o->src[0] >= 0
                 && o->src[0] < f->n_vregs)
                 cl[o->src[0]].is_base = 1;
+            /* A store writes the width of its value vreg, not an int's. */
+            if (o->kind == IR_ST_MEM && o->src[0] >= 0 && o->src[0] < f->n_vregs)
+                cl[o->src[0]].is_stored = 1;
             int d = o->dst;
             if (d < 0 || d >= f->n_vregs) continue;
             if (o->kind == IR_LD_IMM)              { cl[d].n_ldimm++; cl[d].initval = o->imm; }
@@ -3947,23 +3950,110 @@ static int niv_counter_ok(Func *f, const IvClass *cl, int v, int *is_down)
     if (vr->width != 2 || !kind_is_integer((int)vr->kind)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     const IvClass *c = &cl[v];
-    if (c->is_base || c->n_other != 0 || c->n_ldimm != 1) return 0;
+    if (c->is_base || c->is_stored || c->n_other != 0 || c->n_ldimm != 1) return 0;
     if (c->initval < 0 || c->initval > 255) return 0;
     if (c->n_inc == 1 && c->n_dec == 0) { *is_down = 0; return 1; }
     if (c->n_dec == 1 && c->n_inc == 0) { *is_down = 1; return 1; }
     return 0;
 }
 
+/* Blocks of the natural loop headed at h with back-edge source `latch`: h plus
+   everything that reaches the latch without passing through h. */
+static char *niv_loop_body(Func *f, int h, int latch)
+{
+    int n = f->n_bbs;
+    char *body = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!body || !stk) { free(body); free(stk); return NULL; }
+    int sp = 0;
+    body[h] = 1;
+    if (latch != h) { body[latch] = 1; stk[sp++] = latch; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        for (int p = 0; p < n; p++) {
+            if (body[p]) continue;
+            BB *pb = &f->bbs[p];
+            int ns = ir_bb_n_succ(pb);
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(pb, s) == x) { body[p] = 1; stk[sp++] = p; break; }
+        }
+    }
+    free(stk);
+    return body;
+}
+
+/* The test at op j of block b (a compare of c, or a branch on c itself) ends in
+   a branch whose "test false" edge leaves the loop. Without that, a compare that
+   merely sits in the header bounds nothing: the counter can run past it. */
+static int niv_test_exits(Func *f, int b, int j, const char *body)
+{
+    BB *bb = &f->bbs[b];
+    const Op *o = &bb->ops[j];
+    int k = j;
+    if (o->kind >= IR_CMP_EQ && o->kind <= IR_CMP_UGE) {
+        for (k = j + 1; k < bb->n_ops; k++)
+            if ((bb->ops[k].kind == IR_BR_ZERO || bb->ops[k].kind == IR_BR_COND)
+                && bb->ops[k].src[0] == o->dst) break;
+        if (k >= bb->n_ops) return 0;
+        for (int m = 0; m < bb->n_ops; m++) {      /* the flag feeds that branch only */
+            if (m == k) continue;
+            int u[16], nu = ir_op_uses(&bb->ops[m], u, 16);
+            for (int q = 0; q < nu; q++) if (u[q] == o->dst) return 0;
+        }
+    }
+    const Op *br = &bb->ops[k];
+    int tgt;
+    if (br->kind == IR_BR_ZERO) tgt = br->label;
+    else if (br->kind == IR_BR_COND) {
+        const Op *t = &bb->ops[bb->n_ops - 1];
+        if (t->kind != IR_BR) return 0;
+        tgt = t->label;
+    } else return 0;
+    return tgt >= 0 && tgt < f->n_bbs && !body[tgt];
+}
+
+/* The step of c runs at most once per pass over the loop: its block is not in
+   a cycle that avoids the header. */
+static int niv_step_once(Func *f, int c, int h, int *step_bb)
+{
+    int n = f->n_bbs, sb = -1;
+    for (int b = 0; b < n; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if ((o->kind == IR_INC || o->kind == IR_DEC) && o->dst == c) sb = b;
+        }
+    if (sb < 0) return 0;
+    *step_bb = sb;
+    char *seen = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!seen || !stk) { free(seen); free(stk); return 0; }
+    int sp = 0, again = 0;
+    stk[sp++] = sb;
+    while (sp > 0 && !again) {
+        BB *cb = &f->bbs[stk[--sp]];
+        int ns = ir_bb_n_succ(cb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(cb, s);
+            if (t < 0 || t >= n || t == h) continue;
+            if (t == sb) { again = 1; break; }
+            if (!seen[t]) { seen[t] = 1; stk[sp++] = t; }
+        }
+    }
+    free(seen); free(stk);
+    return !again;
+}
+
 /* Header-guard bound: find a CMP in header `h` that tests counter `c`
    against a constant and bounds it. Returns 1 and sets *maxval (the largest
    value c can hold) for the up-counter; for a down-counter it only checks
    the exit test stops at >= 0 (range [0,c0], caller uses initval). */
-static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval)
+static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval, const char *body)
 {
     BB *hb = &f->bbs[h];
     for (int j = 0; j < hb->n_ops; j++) {
         const Op *o = &hb->ops[j];
         if (o->src[0] != c || o->src[1] != -1) continue;
+        if (body && !niv_test_exits(f, h, j, body)) continue;
         /* c < B: max value c reaches is B; c <= B: max is B+1. */
         if (o->kind == IR_CMP_LT || o->kind == IR_CMP_ULT) {
             if (o->imm >= 0 && o->imm <= 255) { *maxval = o->imm; return 1; }
@@ -3974,19 +4064,21 @@ static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval)
     return 0;
 }
 
-static int niv_down_exit_ok(Func *f, int h, int c)
+static int niv_down_exit_ok(Func *f, int h, int c, const char *body)
 {
     BB *hb = &f->bbs[h];
     for (int j = 0; j < hb->n_ops; j++) {
         const Op *o = &hb->ops[j];
         /* while (c) / while (c != 0) / while (c > 0): stops at 0, never neg. */
-        if (o->kind == IR_BR_ZERO && o->src[0] == c) return 1;
+        if (o->kind == IR_BR_ZERO && o->src[0] == c)
+            { if (niv_test_exits(f, h, j, body)) return 1; continue; }
         if (o->kind == IR_BR_COND && o->src[0] == c && o->imm != IR_BRCOND_KTRIP)
-            return 1;                  /* loops while c is non-zero */
+            { if (niv_test_exits(f, h, j, body)) return 1; continue; }
         if (o->src[0] != c || o->src[1] != -1) continue;
-        if ((o->kind == IR_CMP_NE || o->kind == IR_CMP_GT
-             || o->kind == IR_CMP_UGT) && o->imm == 0) return 1;
-        if ((o->kind == IR_CMP_GE || o->kind == IR_CMP_UGE) && o->imm == 1) return 1;
+        if (((o->kind == IR_CMP_NE || o->kind == IR_CMP_GT
+              || o->kind == IR_CMP_UGT) && o->imm == 0)
+            || ((o->kind == IR_CMP_GE || o->kind == IR_CMP_UGE) && o->imm == 1))
+            if (niv_test_exits(f, h, j, body)) return 1;
     }
     return 0;
 }
@@ -4103,6 +4195,8 @@ int ir_opt_narrow_iv(Func *f)
             else if (b >= h && reach[b] && licm_reaches(f, h, b)) { n_back++; latch = b; }
         }
         if (n_entry != 1 || n_back != 1) continue;
+        char *body = niv_loop_body(f, h, latch);
+        if (!body) continue;
 
         /* Look in the header for a counter-vs-constant guard; a down-counter
            may instead be tested in the latch, after its own decrement. */
@@ -4121,6 +4215,8 @@ int ir_opt_narrow_iv(Func *f)
             if (c < 0 || c >= f->n_vregs) continue;
             int is_down = 0;
             if (!niv_counter_ok(f, cl, c, &is_down)) continue;
+            int step_bb = -1;
+            if (!niv_step_once(f, c, h, &step_bb) || (!pass && step_bb == h)) continue;
             /* A counter whose latch tests the 8085 K flag is 16 bits wide: only
                DEC rr sets K, and its seed is already shifted by one. */
             int ktrip_latch = 0;
@@ -4152,12 +4248,12 @@ int ir_opt_narrow_iv(Func *f)
                             if (hb->ops[k].kind == IR_DEC && hb->ops[k].src[0] == c
                                 && hb->ops[k].dst == c) dec_first = 1;
                         ok_cd = is_down && dec_first && cl[c].initval >= 1
-                                && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c);
+                                && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c, body);
                     } else if (!is_down) {
                         int64_t maxv = 0;
-                        ok_cd = niv_up_bound_ok(f, h, c, &maxv) && maxv <= 255;
+                        ok_cd = niv_up_bound_ok(f, h, c, &maxv, body) && maxv <= 255;
                     } else {
-                        ok_cd = niv_down_exit_ok(f, h, c) && cl[c].initval <= 255;
+                        ok_cd = niv_down_exit_ok(f, h, c, body) && cl[c].initval <= 255;
                     }
                     if (ok_cd) f->vregs[c].flags |= IR_VREG_CD_COUNTER;
                     continue;
@@ -4173,12 +4269,12 @@ int ir_opt_narrow_iv(Func *f)
                     if (hb->ops[k].kind == IR_DEC && hb->ops[k].src[0] == c
                         && hb->ops[k].dst == c) dec_first = 1;
                 ok = is_down && dec_first && cl[c].initval >= 1
-                     && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c);
+                     && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c, body);
             } else if (!is_down) {
                 int64_t maxv = 0;
-                ok = niv_up_bound_ok(f, h, c, &maxv) && maxv <= 255;
+                ok = niv_up_bound_ok(f, h, c, &maxv, body) && maxv <= 255;
             } else {
-                ok = niv_down_exit_ok(f, h, c) && cl[c].initval <= 255;
+                ok = niv_down_exit_ok(f, h, c, body) && cl[c].initval <= 255;
             }
             if (!ok) continue;
             /* Kept a word so it can bid for BC; ir_alloc narrows it if it
@@ -4215,6 +4311,7 @@ int ir_opt_narrow_iv(Func *f)
                     }
         }
         }
+        free(body);
     }
     free(reach);
     free(cl);

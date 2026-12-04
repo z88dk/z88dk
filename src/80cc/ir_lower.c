@@ -13789,7 +13789,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     home_clobber(out, f);
                 } else if (L.cur_de_byte_home_dirty && bb_exit_flush_needed
                            && (op->kind == IR_BR || op->kind == IR_BR_COND
-                               || op->kind == IR_BR_ZERO)
+                               || op->kind == IR_BR_ZERO
+                               || (op->kind >= IR_CMP_EQ && op->kind <= IR_CMP_UGE
+                                   && (j + 2 == bb->n_ops
+                                       || (j + 3 == bb->n_ops
+                                           && bb->ops[j + 2].kind == IR_BR))
+                                   && (bb->ops[j + 1].kind == IR_BR_ZERO
+                                       || bb->ops[j + 1].kind == IR_BR_COND)
+                                   && bb->ops[j + 1].src[0] == op->dst))
                            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
                     home_flush(out, f);   /* keep belief */
