@@ -1524,6 +1524,15 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
     int s_ni, s_ib, s_ii, s_no, s_ob, s_oi;
     ivsr_def_sites(f, iv, lo, hi, &s_ni, &s_ib, &s_ii, &s_no, &s_ob, &s_oi);
     if (s_ni != 1 || s_no != 1 || s_ob != ph) return 0;
+    /* The compare must read iv before its step in the same iteration: that is
+       what `p < p_end` tests. A compare after the step (a do-while test) sees
+       iv+1, so the pointer compare would be one element late. A compare that
+       is not in the header and not in the step's block cannot be ordered. */
+    if (s_ib == cmp_bb) {
+        if (s_ii < cmp_idx) return 0;
+    } else if (cmp_bb != lo) {
+        return 0;
+    }
 
     int64_t scale = cand[c].scale;
     int base = cand[c].base, p = cand[c].p;

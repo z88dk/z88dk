@@ -150,6 +150,8 @@ all:	triploops_trips.bin
 all:	chaseflip_ez80_fp.bin
 $(call longir,sumloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,sumloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,ivsr_poststep,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,ivsr_poststep,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,cntloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,cntloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,seqloops,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
