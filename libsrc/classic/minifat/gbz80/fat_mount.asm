@@ -51,6 +51,17 @@ DEFC    BS_55AA         = 510
 DEFC    MBR_PTE         = 446
 DEFC    SZ_PTE          = 16
 DEFC    PTE_StLba       = 8
+DEFC    PTE_Type        = 4
+DEFC    GPT_HDR_LBA     = 1
+DEFC    GPT_SIG         = 0
+DEFC    GPT_HSIZE       = 12
+DEFC    GPT_PTE_LBA     = 72
+DEFC    GPT_PTE_CNT     = 80
+DEFC    GPT_PTE_SZ      = 84
+DEFC    GPT_ENT_LBA     = 32
+DEFC    SZ_GPT_ENT      = 128
+DEFC    GPT_ENTS_SEC    = 4
+DEFC    GPT_MAX         = 16
 
 ; Check the sector in fatwin.
 ; 55 AA is required at offset 510.
@@ -154,8 +165,10 @@ fat_ide_br1:
 ; Otherwise the code tries four primary MBR partitions.
 ; The partition entry is 16 bytes at offset 446.
 ; The start LBA is at byte 8 of that entry.
-; There is no partition-type check.
-; GPT and extended partitions fail the volume boot record check.
+; A primary partition needs no type byte.
+; When no primary mounts, a type $EE protective entry adds one bounded
+; GPT pass: the header at LBA 1, then at most sixteen partition entries.
+; An extended partition still fails the volume boot record check.
 ; Call. fat_mount has no arguments.
 ; Return. Success leaves L at 0, H at 0, and carry set.
 ; Return. Failure leaves H at 0 and carry clear.
@@ -285,8 +298,8 @@ fat_mount_nextpt:
     pop     bc
     dec     b
     jr      NZ,fat_mount_trypt              ; more primary PTEs
-    jp      fat_mount_fail
-; GPT and an extended partition fail the check above.
+    jp      fat_mount_gpt
+; An extended partition fails the check above.
 fat_mount_gotpt:
     pop     hl
     pop     bc
@@ -958,6 +971,228 @@ fat_mount_code:
     ld      h,0
     or      a                               ; carry is clear
     ret
+
+; GPT fallback. No MBR primary produced a volume boot record.
+; Read LBA 0 again. The last tried partition sector sits in the window.
+; A protective entry is the only signal that points at GPT. The MBR
+; type byte is read here for the first time. Type $EE is a protective
+; entry. When none is present the failure code is unchanged.
+; fat_work holds the walk state. The saved start LBAs are dead here.
+; fat_work+0 is the entry-array sector LBA. The low byte is first.
+; fat_work+4 is the entry index in the sector. It runs 0 to 3.
+; fat_work+5 is the number of entries left to scan.
+; A corrupt header or array fails the same way as before. Every read
+; is bounded. A first LBA that passes the volume boot record check
+; wins, so an EFI System Partition is a valid result.
+; Call. The MBR scan is finished and the stack is balanced.
+; Return. Success is an exit into fat_parse_bpb.
+; Return. Failure is an exit to fat_mount_fail.
+; The Game Boy core has no 16-bit (nn) load or store except HL. The
+; walk keeps the LBA in byte slots and the entry index in one byte.
+fat_mount_gpt:
+    ld      bc,0                            ; LBA 0
+    ld      de,0
+    call    fat_move_window                 ; read LBA 0 again
+    jp      NC,fat_mount_fail               ; the MBR is not readable
+    ld      a,(fatwin+MBR_PTE+PTE_Type)
+    cp      $EE                             ; protective entry type
+    jp      NZ,fat_mount_fail               ; no protective entry. Same failure as before.
+; Read the GPT header at LBA 1.
+fat_mount_gpth:
+    ld      bc,0                            ; LBA 1
+    ld      de,GPT_HDR_LBA
+    call    fat_move_window                 ; read the GPT header
+    jp      NC,fat_mount_fail               ; the header is not readable
+; The signature check folds the eight bytes of EFI PART to zero.
+    ld      a,(fatwin+GPT_SIG)
+    xor     $45                             ; 'E'
+    ld      c,a                             ; difference byte 0
+    ld      a,(fatwin+GPT_SIG+1)
+    xor     $46                             ; 'F'
+    or      c                               ; merge
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+2)
+    xor     $49                             ; 'I'
+    or      c
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+3)
+    xor     $20                             ; space
+    or      c
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+4)
+    xor     $50                             ; 'P'
+    or      c
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+5)
+    xor     $41                             ; 'A'
+    or      c
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+6)
+    xor     $52                             ; 'R'
+    or      c
+    ld      c,a
+    ld      a,(fatwin+GPT_SIG+7)
+    xor     $54                             ; 'T'
+    or      c
+    jp      NZ,fat_mount_fail               ; the header signature is not EFI PART
+; HeaderSize at offset 12 must be 92.
+    ld      a,(fatwin+GPT_HSIZE)
+    cp      92                              ; header size low byte
+    jp      NZ,fat_mount_fail
+    ld      hl,fatwin+GPT_HSIZE+1
+    ld      a,(hl)
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    jp      NZ,fat_mount_fail               ; header size is not 92
+; The entry-array LBA at offset 72 needs a zero high dword.
+    ld      hl,fatwin+GPT_PTE_LBA+4
+    ld      a,(hl)
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    jp      NZ,fat_mount_fail               ; the entry array is at or past $100000000
+    ld      a,(fatwin+GPT_PTE_LBA+3)
+    cp      (MAX_LBA28>>24)+1               ; high byte at or past $10
+    jp      NC,fat_mount_fail               ; the entry array is at or past $10000000
+; Copy the four LBA bytes to the walk slot and keep the OR in B.
+    ld      hl,fatwin+GPT_PTE_LBA
+    ld      a,(hl)
+    ld      (fat_work),a
+    ld      b,a
+    inc     hl
+    ld      a,(hl)
+    ld      (fat_work+1),a
+    or      b
+    ld      b,a
+    inc     hl
+    ld      a,(hl)
+    ld      (fat_work+2),a
+    or      b
+    ld      b,a
+    inc     hl
+    ld      a,(hl)
+    ld      (fat_work+3),a
+    or      b
+    jp      Z,fat_mount_fail                ; an entry-array LBA of zero is invalid
+; The entry count at offset 80. The scan covers at most sixteen.
+; A corrupt count above 255 still clamps. A low count byte is trusted.
+    ld      a,(fatwin+GPT_PTE_CNT)
+    or      a
+    jp      Z,fat_mount_fail                ; the header claims no entries
+    cp      GPT_MAX+1                       ; more than sixteen
+    jr      NC,fat_mount_gclamp
+    ld      (fat_work+5),a                  ; one to sixteen entries
+    jr      fat_mount_gesz
+fat_mount_gclamp:
+    ld      a,GPT_MAX
+    ld      (fat_work+5),a                  ; sixteen entries is enough
+fat_mount_gesz:
+; The entry size at offset 84 must be 128.
+    ld      a,(fatwin+GPT_PTE_SZ)
+    cp      SZ_GPT_ENT                      ; 128
+    jp      NZ,fat_mount_fail
+    ld      hl,fatwin+GPT_PTE_SZ+1
+    ld      a,(hl)
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    jp      NZ,fat_mount_fail               ; the entry size is not 128
+    xor     a
+    ld      (fat_work+4),a                  ; the first entry index is zero
+; Walk one entry. The window may hold a partition sector from the
+; last try. fat_move_window reloads the array sector only then.
+fat_mount_gwalk:
+    ld      a,(fat_work+5)
+    or      a
+    jp      Z,fat_mount_fail                ; no entry left. Same failure as before.
+    dec     a
+    ld      (fat_work+5),a                  ; one entry is consumed
+    ld      hl,fat_work                     ; the entry-array sector LBA
+    ld      e,(hl+)
+    ld      d,(hl+)
+    ld      c,(hl+)
+    ld      b,(hl)
+    call    fat_move_window                 ; a window hit does not read
+    jp      NC,fat_mount_fail               ; the entry array is not readable
+    ld      a,(fat_work+4)                  ; entry index times 128
+    ld      l,a
+    ld      h,0
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    add     hl,hl
+    ld      de,fatwin+GPT_ENT_LBA           ; FirstLBA of the entry
+    add     hl,de
+    ld      e,(hl)
+    inc     hl
+    ld      d,(hl)
+    inc     hl
+    ld      c,(hl)
+    inc     hl
+    ld      b,(hl)                          ; BCDE is the partition start LBA
+    inc     hl
+    ld      a,(hl)                          ; start LBA high dword
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    inc     hl
+    or      (hl)
+    jp      NZ,fat_mount_gnext              ; the start is at or past $100000000
+    ld      a,b
+    cp      (MAX_LBA28>>24)+1               ; high byte at or past $10
+    jp      NC,fat_mount_gnext              ; the start is at or past $10000000
+    ld      a,b
+    or      c
+    or      d
+    or      e
+    jp      Z,fat_mount_gnext               ; an unused entry has a zero start
+    call    fat_move_window                 ; read the partition sector
+    jr      C,fat_mount_gchk
+    ld      a,1                             ; 1 is a sector error
+    ld      (_cpm_fat_vol+27),a
+    jr      fat_mount_gnext
+; The partition sector was read.
+fat_mount_gchk:
+    xor     a
+    ld      (_cpm_fat_vol+27),a             ; this read is not a sector error
+    call    fat_check_vbr                   ; carry means a volume boot record
+    jp      C,fat_parse_bpb                 ; first VBR wins. The volume is in the window.
+fat_mount_gnext:
+    ld      a,(fat_work+4)                  ; step to the next entry index
+    inc     a
+    cp      GPT_ENTS_SEC                    ; four entries per sector
+    jr      NZ,fat_mount_gidx               ; the next entry stays in this sector
+    xor     a
+fat_mount_gidx:
+    ld      (fat_work+4),a                  ; the next entry index
+    jr      Z,fat_mount_gsec                ; the sector changed
+    jp      fat_mount_gwalk
+fat_mount_gsec:
+    ld      hl,fat_work                     ; advance the walk LBA byte 0
+    inc     (hl)
+    jp      NZ,fat_mount_gwalk
+    ld      hl,fat_work+1
+    inc     (hl)
+    jp      NZ,fat_mount_gwalk
+    inc     hl
+    inc     (hl)
+    jp      NZ,fat_mount_gwalk
+    inc     hl
+    inc     (hl)                            ; byte 3. Bound-check it
+    ld      a,(fat_work+3)
+    cp      (MAX_LBA28>>24)+1               ; the array LBA stayed under $10000000
+    jp      NC,fat_mount_fail               ; a past-limit array ends the scan
+    jp      fat_mount_gwalk
 
 ; Read the FAT32 info sector. The volume boot record is still in fatwin.
 ; Offset 48 holds the info-sector number.

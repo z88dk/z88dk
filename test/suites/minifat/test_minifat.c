@@ -135,7 +135,8 @@ static void put_le32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)(v >> 24);
 }
 
-static void put_vbr(uint8_t csize, uint16_t n_rootent, uint16_t fatsz, uint16_t tot)
+static void put_vbr_at(uint16_t lba, uint8_t csize, uint16_t n_rootent,
+                       uint16_t fatsz, uint16_t tot)
 {
     uint8_t s[512];
 
@@ -152,7 +153,12 @@ static void put_vbr(uint8_t csize, uint16_t n_rootent, uint16_t fatsz, uint16_t 
     put_le16(s + 22, fatsz);
     s[510] = 0x55;
     s[511] = 0xAA;
-    disk_put_sector(0, s);
+    disk_put_sector(lba, s);
+}
+
+static void put_vbr(uint8_t csize, uint16_t n_rootent, uint16_t fatsz, uint16_t tot)
+{
+    put_vbr_at(0, csize, n_rootent, fatsz, tot);
 }
 
 /* FAT32 SFD. fatsz 512 covers nclst 65526. RootEntCnt and FSVer are the cases under test. */
@@ -193,6 +199,36 @@ static void plant_fsinfo(uint8_t b1, uint8_t b2)
     disk_set(6 * 512 + 487, 0x61);
     disk_set(6 * 512 + 510, 0x55);
     disk_set(6 * 512 + 511, 0xAA);
+}
+
+/* MBR with one primary. The type byte sits at 450 and the start LBA at 454. */
+static void put_mbr(uint8_t type, uint32_t start)
+{
+    uint8_t s[512];
+
+    memset(s, 0, 512);
+    s[450] = type;
+    put_le32(s + 454, start);
+    s[510] = 0x55;
+    s[511] = 0xAA;
+    disk_put_sector(0, s);
+}
+
+/* Protective MBR, GPT header at LBA 1, and the entry array at LBA 2.
+ * Entry 0 carries a non-zero type GUID and points at vol_lba. The mount
+ * code checks the first LBA fields. GUID bytes stay display values. */
+static void put_gpt(uint32_t vol_lba, uint8_t nent)
+{
+    put_mbr(0xEE, 1);
+    disk_write(512, "EFI PART", 8);
+    disk_set(512 + 12, 92);
+    disk_put_le32(512 + 72, 2);
+    disk_put_le32(512 + 80, nent);
+    disk_put_le32(512 + 84, 128);
+    disk_set(2 * 512, 0x28);
+    disk_set(2 * 512 + 1, 0x73);
+    disk_put_le32(2 * 512 + 32, vol_lba);
+    put_vbr_at((uint16_t)vol_lba, 1, 16, 1, 43);
 }
 
 #ifdef MINIFAT_API
@@ -1208,6 +1244,128 @@ int main(void)
     disk_put_le32(454, 1);
     rc = fat_mount();
     expect("mount_end_wrap", rc == 19 && cpm_fat_vol.fs_type == 0);
+
+    /* MBR primary with type 0x0C. The four-entry scan mounts it. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = 48;
+    put_mbr(0x0C, 32);
+    put_vbr_at(32, 1, 16, 1, 43);
+    rc = fat_mount();
+    expect("mount_mbr_0c", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* Type 0xEE with a VBR at the entry start. The scan still wins and
+     * the fallback stays unused. The type byte is ignored by the scan. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_mbr(0xEE, 32);
+    put_vbr_at(32, 1, 16, 1, 43);
+    rc = fat_mount();
+    expect("mount_mbr_ee_direct", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* Protective MBR and a valid GPT. The fallback mounts entry 0. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    rc = fat_mount();
+    expect("mount_gpt", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* Entry 0 is not a volume. The walk tries entry 1. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_put_le32(2 * 512 + 32, 8);          /* entry 0 lands on zeros */
+    disk_put_le32(2 * 512 + 128 + 32, 32);   /* entry 1 lands on the volume */
+    rc = fat_mount();
+    expect("mount_gpt_second", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* Entry 4 sits in the next array sector. The walk crosses over. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 8);
+    disk_put_le32(2 * 512 + 32, 8);          /* entry 0 lands on zeros */
+    disk_put_le32(3 * 512 + 32, 32);         /* entry 4 lands on the volume */
+    rc = fat_mount();
+    expect("mount_gpt_cross", rc == 0 && cpm_fat_vol.fs_type == 1);
+
+    /* GPT shapes are on the disk but the MBR entry type is not 0xEE.
+     * The fallback stays closed and the mount fails as before. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_set(450, 0x00);
+    rc = fat_mount();
+    expect("mount_gpt_no_protect", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* A protective entry is present. No entry holds a FAT volume. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_put_le32(2 * 512 + 32, 8);          /* entry 0 lands on zeros */
+    disk_set(2 * 512 + 128, 0xEE);           /* entry 1 has a type GUID */
+    disk_put_le32(2 * 512 + 128 + 32, 9);    /* entry 1 lands on zeros */
+    rc = fat_mount();
+    expect("mount_gpt_noent", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* A bad header stops the fallback before the walk. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_set(512, 0x00);                     /* break the EFI PART lead */
+    rc = fat_mount();
+    expect("mount_gpt_badsig", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* HeaderSize must be 92. Entry size must be 128. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_set(512 + 12, 91);
+    rc = fat_mount();
+    expect("mount_gpt_badhsz", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_put_le32(512 + 84, 256);
+    rc = fat_mount();
+    expect("mount_gpt_badesz", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* The header claims no entries. The walk does not start. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 2);
+    disk_set(512 + 80, 0);
+    rc = fat_mount();
+    expect("mount_gpt_nocnt", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* A first LBA at or past $10000000 is skipped. So is a non-zero
+     * high dword. Entry 1 stays zero. The mount ends at 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 1);
+    disk_put_le32(2 * 512 + 32, 0x10000000u);
+    rc = fat_mount();
+    expect("mount_gpt_oob", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    put_gpt(32, 1);
+    disk_put_le32(2 * 512 + 36, 1);          /* start LBA high dword set */
+    rc = fat_mount();
+    expect("mount_gpt_hi", rc == 13 && cpm_fat_vol.fs_type == 0);
 
     /* Lead signature 52 61 41 41 is not an info sector. 52 52 61 41 is. */
     disk_zero();
