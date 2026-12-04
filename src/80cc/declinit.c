@@ -263,6 +263,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         if ( ptr && ptr->offset == last_offset ) {
             had_bitfield = ptr->bit_offset + ptr->bit_size;
             if ( add_bitfield(ptr, &bitfield_value) ) {
+                nelem++;
                 continue;
             }
         } else if ( had_bitfield ) {
@@ -344,6 +345,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
             if (had_bitfield == 0) bitfield_first_idx = i;
             had_bitfield = ptr->bit_offset + ptr->bit_size;
             add_bitfield(ptr, &bitfield_value);
+            nelem++;
             continue;
         }
 

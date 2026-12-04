@@ -81,11 +81,24 @@ static void locals(void)
     (void)guard;
 }
 
+/* Initialisers made only of bitfields still need their commas */
+struct BfOnly { unsigned a : 2; unsigned b : 2; unsigned c : 3; };
+struct BfZero { unsigned a : 2; char : 0; unsigned b : 2; };
+static struct BfOnly g_bf = { 1, 2, 3 };
+static struct BfZero g_bz = { 1, 2 };
+
+static void bitfield_lists(void)
+{
+    assertEqual(g_bf.a, 1); assertEqual(g_bf.b, 2); assertEqual(g_bf.c, 3);
+    assertEqual(g_bz.a, 1);        /* b sits after a zero-width field: parse only */
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
     suite_setup("Designated initialisers");
     suite_add_test(globals);
     suite_add_test(locals);
+    suite_add_test(bitfield_lists);
     return suite_run();
 }
