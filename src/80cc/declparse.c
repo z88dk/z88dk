@@ -851,8 +851,7 @@ static const struct { const char *name; int kw; } attr_modifiers[] = {
 
 /* Standard / GNU attributes that are accepted and have no effect here. */
 static const char *attr_ignored[] = {
-    "maybe_unused", "unused", "used", "fallthrough", "nodiscard",
-    "warn_unused_result", "deprecated", "reproducible", "unsequenced",
+    "maybe_unused", "unused", "used", "fallthrough", "reproducible", "unsequenced",
     "always_inline", "noinline", "inline", "pure", "const", "cold", "hot",
     "nothrow", "leaf", "format", "nonnull", "returns_nonnull", "malloc",
     "visibility", "weak", "externally_visible", NULL
@@ -895,6 +894,26 @@ static int attr_name_eq(const char *name, const char *want)
         return strlen(want) == n - 4 && strncmp(name + 2, want, n - 4) == 0;
     }
     return strcmp(name, want) == 0;
+}
+
+/* Optional ("text") argument of nodiscard / deprecated. Returns a copy of the
+   text, or NULL if there is none. Anything else in the parentheses is skipped. */
+static char *attr_message_arg(void)
+{
+    double mark;
+    char  *msg = NULL;
+
+    if (tk_peek_kind_at_lptr() != TK_LPAREN)
+        return NULL;
+    tk_match_kind_at_lptr(TK_LPAREN);
+    if (qstr(&mark) >= 0) {
+        msg = STRDUP((char *)&glbq[(int)mark]);
+        gltptr = (int)mark;
+    }
+    while (tk_peek_kind_at_lptr() != TK_RPAREN && tk_peek_kind_at_lptr() != TK_EOF)
+        tk_match_kind_at_lptr(tk_peek_kind_at_lptr());
+    needchar(')');
+    return msg;
 }
 
 /* One attribute: [ns::]name[(args)]. `gnu` is set inside __attribute__((..)),
@@ -943,6 +962,18 @@ static void parse_one_attribute(Type *bag, int gnu)
         bag->flags |= NORETURN;
         attr_skip_parens();
         return;
+    }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        if (attr_name_eq(name, "deprecated")) {
+            bag->flags |= DEPRECATED;
+            bag->deprecated_msg = attr_message_arg();
+            return;
+        }
+        if (attr_name_eq(name, "nodiscard") || attr_name_eq(name, "warn_unused_result")) {
+            bag->flags |= NODISCARD;
+            bag->nodiscard_msg = attr_message_arg();
+            return;
+        }
     }
     for (i = 0; attr_ignored[i]; i++) {
         if (attr_name_eq(name, attr_ignored[i])) {
@@ -1000,6 +1031,8 @@ static void attr_merge_into(Type *dst, const Type *src, uint32_t clear)
 {
     dst->flags &= ~clear;
     dst->flags |= src->flags;
+    if (src->deprecated_msg) dst->deprecated_msg = src->deprecated_msg;
+    if (src->nodiscard_msg)  dst->nodiscard_msg = src->nodiscard_msg;
     if (src->flags & INTERRUPT)  dst->funcattrs.interrupt = src->funcattrs.interrupt;
     if (src->flags & SHORTCALL) {
         dst->funcattrs.shortcall_rst = src->funcattrs.shortcall_rst;
@@ -1932,6 +1965,14 @@ Type *dodeclare2(Type **base_type, decl_mode mode)
     if ( type->kind == KIND_FUNC ) {
         attr_merge_into(type, &outer.t, outer.clear);
         attr_merge_into(type, &pending_attrs.t, pending_attrs.clear);
+    } else if ( (outer.t.flags | pending_attrs.t.flags) & DEPRECATED ) {
+        /* A deprecated object: the type may be shared, so give it its own copy */
+        Type *copy = CALLOC(1, sizeof(*copy));
+        *copy = *type;
+        copy->flags |= DEPRECATED;
+        copy->deprecated_msg = pending_attrs.t.deprecated_msg ? pending_attrs.t.deprecated_msg
+                                                              : outer.t.deprecated_msg;
+        type = copy;
     }
     attr_clear_pending();
     return type;

@@ -10222,6 +10222,18 @@ static int ir_lower_func_body(FILE *out, Func *f)
            CFG. */
         (void)ir_opt_switch_unreachable(f);
         int pruned  = ir_opt_prune_unreachable(f);
+        /* A [[noreturn]] function with a reachable return: an explicit one, or
+           control running off the end. */
+        if (f->fn && f->fn->ctype && (f->fn->ctype->flags & NORETURN)) {
+            const Op *ret = NULL;
+            for (int i = 0; i < f->n_bbs && !ret; i++)
+                for (int o = 0; o < f->bbs[i].n_ops; o++)
+                    if (f->bbs[i].ops[o].kind == IR_RET
+                        && f->bbs[i].ops[o].imm != IR_RET_UNREACH) { ret = &f->bbs[i].ops[o]; break; }
+            if (ret)
+                warningfmt_at("invalid-noreturn", ret->file, ret->line,
+                              "'noreturn' function '%s' can return", ir_sym_name(f->fn));
+        }
         (void)ir_opt_loop_trips(f);
         int aggpromoted = ir_opt_promote_aggregate_fields(f);
         int hoisted = ir_opt_licm(f);
@@ -13808,7 +13820,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             }
             home_slot_verify_mark_defs(f, op);
             g_def_vreg = -1;
-            if (op->kind == IR_RET) {
+            if (op->kind == IR_RET && op->imm == IR_RET_UNREACH) {
+                rc = 0;     /* never reached: no epilogue, no ret */
+            } else if (op->kind == IR_RET) {
                 rc = lower_ret(out, f, op);
             } else {
                 rc = lower_op(out, f, op);

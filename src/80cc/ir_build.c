@@ -4937,6 +4937,18 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                           ? 1 : 0;
         ci->pre_pushed  = pre_pushed;
         op->call = ci;
+        /* [[noreturn]]: nothing after the call runs. End the block with the
+           unreachable marker; the code that follows lands in a fresh block
+           that is pruned if nothing reaches it. */
+        if ((flags & NORETURN) && !opt_disabled("noreturn")) {
+            ci->noreturn = 1;
+            Op *rt = ir_emit_ret(cur_bb(b), -1);
+            rt->imm = IR_RET_UNREACH;
+            enter_bb(b, ir_bb_new(b->f));
+            int dv = new_temp(b, ret_w);
+            ir_emit_ld_imm(cur_bb(b), dv, 0);
+            return dv;
+        }
         return ret_v;
     }
 

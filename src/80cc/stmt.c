@@ -56,6 +56,35 @@ static int swdefault = 0; /* default label number, else 0 */
 static struct nodepair *statement_inner(void);
 
 /* Compound literals used by a statement are declared just before it */
+/* [[nodiscard]]: a call used as a statement throws its result away. A cast
+   to void is a different node, so `(void)f();` is the way to say it is meant. */
+static void check_nodiscard(Node *node)
+{
+    Type *ft = NULL;
+    const char *name = "function";
+
+    if (!node)
+        return;
+    if (node->ast_type == AST_COMPOUND_STMT) {
+        /* doexpr wraps the (comma separated) expressions; each result is dropped */
+        for (size_t i = 0; node->stmts && i < array_len(node->stmts); i++)
+            check_nodiscard(array_get_byindex(node->stmts, i));
+        return;
+    }
+    if (node->ast_type == AST_FUNC_CALL && node->sym) {
+        ft = node->sym->ctype;
+        name = node->sym->name;
+    } else if (node->ast_type == AST_FUNCPTR_CALL) {
+        ft = node->type;
+    }
+    if (!ft || !(ft->flags & NODISCARD))
+        return;
+    if (ft->nodiscard_msg)
+        warningfmt("unused-result", "Ignoring the result of '%s', declared nodiscard: %s", name, ft->nodiscard_msg);
+    else
+        warningfmt("unused-result", "Ignoring the result of '%s', declared nodiscard", name);
+}
+
 struct nodepair *statement(void)
 {
     array *outer = hoist_take();
@@ -262,6 +291,7 @@ static struct nodepair *statement_inner(void)
             if ( pair->node == NULL ) {
                 int lit_before = litptr;
                 pair->node = doexpr()->node;
+                check_nodiscard(pair->node);
                 ns();
                 txt_note(pair, lit_before);
             }

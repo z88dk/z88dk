@@ -60,6 +60,17 @@ int primary_complit(LVALUE *lval, SYMBOL *ptr)
     return (1);
 }
 
+/* [[deprecated]] functions and objects warn at each use */
+static void note_deprecated(SYMBOL *ptr, const char *name)
+{
+    if (!ptr || !ptr->ctype || !(ptr->ctype->flags & DEPRECATED) || ptr == currfn)
+        return;
+    if (ptr->ctype->deprecated_msg)
+        warningfmt("deprecated-declarations", "'%s' is deprecated: %s", name, ptr->ctype->deprecated_msg);
+    else
+        warningfmt("deprecated-declarations", "'%s' is deprecated", name);
+}
+
 int primary(LVALUE* lval)
 {
     char sname[NAMESIZE];
@@ -149,6 +160,7 @@ int primary(LVALUE* lval)
             lval->node = ast_str_lit(offs);
             return 0;
         } else if ((ptr = findloc(sname)) && !stc_shadows(sname, ptr->level)) {
+            note_deprecated(ptr, sname);
             lval->offset = 0;
             lval->symbol = ptr;
             lval->ltype = ptr->ctype;
@@ -175,6 +187,7 @@ int primary(LVALUE* lval)
         if (!ptr)
             ptr = findglb(sname);
         if (ptr && ptr->ctype ) {
+            note_deprecated(ptr, sname);
             if (ptr->ctype->kind != KIND_FUNC && !(ptr->ctype->kind == KIND_PTR && ptr->ctype->ptr->kind == KIND_FUNC) ) {
                 if (ptr->ident == ID_ENUM)
                     errorfmt("Unknown symbol: %s", 1, sname);

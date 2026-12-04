@@ -112,6 +112,8 @@ struct type_s {
     Type    *return_type;
     array    *parameters; // (Type)
     uint32_t  flags;        // Fast call etc
+    char     *deprecated_msg;  // [[deprecated("msg")]] text, may be NULL
+    char     *nodiscard_msg;   // [[nodiscard("msg")]] text, may be NULL
     struct {
         char  hasva;
         char  oldstyle;      // No arguments explicitly listed
@@ -172,6 +174,8 @@ enum symbol_flags {
         NONBANKED = 0x100000,       /* Symbol is in HOME section */
         SDCCCALL1 = 0x200000,    /* __sdcccall(1): SDCC register calling convention */
         NORETURN = 0x400000,     /* [[noreturn]]: function never returns */
+        NODISCARD = 0x800000,    /* [[nodiscard]]: warn if the result is dropped */
+        DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to

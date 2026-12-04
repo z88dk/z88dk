@@ -12,6 +12,15 @@
 #include <sys/types.h>
 #include <stdint.h>
 
+/* Functions that never return; only 80cc uses it to drop dead code after a call */
+#ifndef __Z88DK_NORETURN
+#ifdef __80CC
+#define __Z88DK_NORETURN _Noreturn
+#else
+#define __Z88DK_NORETURN
+#endif
+#endif
+
 
 /**********************************/
 /* STANDARD K&R LIBRARY FUNCTIONS */
@@ -158,11 +167,11 @@ extern void __LIB__  srand_fastcall(unsigned int seed) __z88dk_fastcall;
 #define EXIT_FAILURE   1
 #define EXIT_SUCCESS   0
 
-extern void __LIB__  exit(int status);
+extern __Z88DK_NORETURN void __LIB__  exit(int status);
 extern int  __LIB__  atexit(void (*func)(void));
 
 #ifndef __STDC_ABI_ONLY
-extern void __LIB__  exit_fastcall(int status) __z88dk_fastcall;
+extern __Z88DK_NORETURN void __LIB__  exit_fastcall(int status) __z88dk_fastcall;
 extern int  __LIB__  atexit_fastcall(void (*func)(void)) __z88dk_fastcall;
 #define exit(x) exit_fastcall(x)
 #define atexit(x) atexit_fastcall(x)

@@ -537,6 +537,7 @@ typedef struct {
                                gen_call skips its arg-load loop (still
                                emits the cleanup pops). 0 = legacy slot
                                path. */
+    int      noreturn;      /* callee is [[noreturn]]: no cleanup after the call */
     RegMask  clobbers;      /* derived from target attrs + ABI */
     RegMask  preserved;     /* __preserves_regs(...): register PAIRS the callee
                                guarantees to preserve (BC/DE/HL/A/IX/IY).
