@@ -307,6 +307,9 @@ static void lex_skip_whitespace_and_comments(Tokeniser *t)
     }
 }
 
+static void lex_char(Tokeniser *t, Token *tok);
+static void lex_string(Tokeniser *t, Token *tok);
+
 static void lex_ident(Tokeniser *t, Token *tok, int first)
 {
     char buf[TK_NAME_MAX + 1];
@@ -318,6 +321,21 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
     }
     if (c >= 0) tk_ungetc(t, c);
     buf[len] = 0;
+    /* u8"text" and u8'c' (C11 / C23): the source bytes are already UTF-8 and
+       nothing is converted, so the prefix only has to be accepted. A u8
+       character constant is an unsigned char holding one ASCII character. */
+    if (len == 2 && buf[0] == 'u' && buf[1] == '8' && (c == '"' || c == '\'')) {
+        tk_getc(t);
+        if (c == '"') {
+            lex_string(t, tok);
+        } else {
+            lex_char(t, tok);
+            if (tok->num.value < 0 || tok->num.value > 127)
+                errorfmt("A u8 character constant must be a single ASCII character", 1);
+            tok->num.isunsigned = 1;
+        }
+        return;
+    }
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the

@@ -4,6 +4,7 @@
  * __z88dk_* / __LIB__ keyword modifiers; the Makefile rule also diffs the
  * asm of the attribute spelling against the keyword spelling. */
 #include "test.h"
+#include <string.h>
 
 static_assert(sizeof(int) == 2 || sizeof(int) == 4);
 _Static_assert(1, "still accepted");
@@ -256,6 +257,20 @@ static void auto_inference(void)
     assertEqual(x1, 7); assertEqual(a, 9);
 }
 
+/* u8 strings are the plain bytes, u8 character constants are unsigned char */
+static void u8_literals(void)
+{
+    const char *s = u8"h\xc3\xa9llo";
+    auto c = u8'A';
+    auto top = u8'\x7f';
+    assertEqual((int)strlen(s), 6);
+    assertEqual(strcmp(s, "h\xc3\xa9llo"), 0);
+    assertEqual((int)sizeof(c), 1);
+    assertEqual(c, 65);
+    assertEqual(top, 127);
+    assertEqual(u8'a' + 1, 98);
+}
+
 static void literals(void)
 {
     assertEqual(sep_in_if, 1);
@@ -272,6 +287,7 @@ int main(int argc, char *argv[])
     suite_add_test(attributes);
     suite_add_test(keywords);
     suite_add_test(literals);
+    suite_add_test(u8_literals);
     suite_add_test(bool_conversion);
     suite_add_test(bool_update);
     suite_add_test(typeof_types);

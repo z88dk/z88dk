@@ -215,6 +215,11 @@ int pstr(LVALUE *lval)
     lptr += span;
     tk_consume(current_tokeniser);
     lval->const_val = tok->num.value;
+    if (tok->num.isunsigned) {
+        /* u8'x' is an unsigned char */
+        lval->val_type = KIND_CHAR;
+        lval->ltype = type_uchar;
+    }
     return 1;
 }
 
