@@ -732,7 +732,14 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
        destination lval state (ltype / val_type / ptr_type /
        indirect_kind) to reflect the cast target. The IR emits the
        conversion from the OP_CAST node. */
-    dest_lval->node = ast_cast(lval->cast_type, dest_lval->node);
+    if ( lval->cast_type->isbool ) {
+        /* (bool)x is 0 or 1, not the low byte of x */
+        dest_lval->node = ast_cast(lval->cast_type, ast_to_bool(dest_lval->node));
+        if ( dest_lval->is_const )
+            dest_lval->const_val = dest_lval->const_val != 0;
+    } else {
+        dest_lval->node = ast_cast(lval->cast_type, dest_lval->node);
+    }
 
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const) {
         int64_t val = dest_lval->const_val;

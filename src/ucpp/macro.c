@@ -1829,6 +1829,16 @@ int undef_macro(struct lexer_state *ls, char *def)
  * We saw a #ifdef directive. Parse the line.
  * return value: 1 if the macro is defined, 0 if it is not, -1 on error
  */
+/*
+ * The feature tests (__has_include and friends) only mean something in #if,
+ * but defined(__has_include) and #ifdef __has_include must be true.
+ */
+int feature_test_macro(const char *name)
+{
+	return !strcmp(name, "__has_include") || !strcmp(name, "__has_include_next")
+		|| !strcmp(name, "__has_embed") || !strcmp(name, "__has_c_attribute");
+}
+
 int handle_ifdef(struct lexer_state *ls)
 {
 	while (!next_token(ls)) {
@@ -1837,7 +1847,8 @@ int handle_ifdef(struct lexer_state *ls)
 		if (ls->ctok->type == NEWLINE) break;
 		if (ttMWS(ls->ctok->type)) continue;
 		if (ls->ctok->type == NAME) {
-			int x = (HTT_get(&macros, ls->ctok->name) != 0);
+			int x = (HTT_get(&macros, ls->ctok->name) != 0)
+				|| feature_test_macro(ls->ctok->name);
 			while (!next_token(ls) && ls->ctok->type != NEWLINE)
 				if (tgd && !ttWHI(ls->ctok->type)
 					&& (ls->flags & WARN_STANDARD)) {
@@ -1917,7 +1928,8 @@ int handle_ifndef(struct lexer_state *ls)
 		if (ls->ctok->type == NEWLINE) break;
 		if (ttMWS(ls->ctok->type)) continue;
 		if (ls->ctok->type == NAME) {
-			int x = (HTT_get(&macros, ls->ctok->name) == 0);
+			int x = (HTT_get(&macros, ls->ctok->name) == 0)
+				&& !feature_test_macro(ls->ctok->name);
 
 			while (!next_token(ls) && ls->ctok->type != NEWLINE)
 				if (tgd && !ttWHI(ls->ctok->type)

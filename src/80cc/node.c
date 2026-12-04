@@ -347,6 +347,18 @@ Node *ast_switch_case(Type *sw_type, Node *value, int label)
     return ret;
 }
 
+/* The value converted to _Bool: 0 if it is zero, else 1 (!!x) */
+Node *ast_to_bool(Node *value)
+{
+    Node *inner = ast_uop(OP_LNEG, value);
+    Node *outer;
+
+    inner->type = type_int;
+    outer = ast_uop(OP_LNEG, inner);
+    outer->type = type_int;
+    return outer;
+}
+
 Node *ast_cast(Type *to, Node *value)
 {
     Node *ret = calloc(1,sizeof(*ret));

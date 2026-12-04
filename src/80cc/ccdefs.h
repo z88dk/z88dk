@@ -275,6 +275,7 @@ extern Node    *ast_asm(const char *text);
 extern Node    *ast_switch(Type *sw_type, Node *sw_Expr, Node *case_code, array *cases, int default_label, int exit_label);
 extern Node    *ast_switch_case(Type *sw_type, Node *sw_value, int label);
 extern Node    *ast_cast(Type *to, Node *node);
+extern Node    *ast_to_bool(Node *node);
 extern void     print_ast(UT_string *output, Node *node);
 
 /* plunge.c */

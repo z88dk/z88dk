@@ -307,9 +307,12 @@ int ispointer(Type *type)
 }
 
 
+static Type *parse_type(void);
+
 static Type *parse_enum(Type *type)
 {
     Type *ptr;
+    Type *underlying = NULL;
     char sname[NAMESIZE];
     static int num_enums_defined = 0;
 
@@ -319,9 +322,31 @@ static Type *parse_enum(Type *type)
     type->isunsigned = c_default_unsigned;
     if ( symname(sname) == 0 )
         snprintf(sname, sizeof(sname),"0__anonenum_%d_%d", lineno, num_enums_defined++);
-    
+
+    /* C23 fixed underlying type: enum E : unsigned char { ... }. A colon that
+       is not followed by a type is an unnamed bit-field (`enum E : 3;`). */
+    if ( rcmatch(':') ) {
+        int    klptr = lptr;
+        Type  *base;
+
+        cmatch(':');
+        base = parse_type();
+        if ( base && kind_is_integer(base->kind) && base->kind != KIND_ENUM ) {
+            underlying = base;
+        } else {
+            if ( base )
+                errorfmt("The underlying type of an enum must be an integer type", 1);
+            lptr = klptr;
+        }
+    }
+
     if ( (ptr = find_enum(sname)) == NULL ) {
         ptr = make_enum(sname);
+        if ( underlying ) {
+            ptr->kind = underlying->kind;
+            ptr->size = underlying->size;
+            ptr->isunsigned = underlying->isunsigned;
+        }
         addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
         // Forward definition
@@ -704,6 +729,7 @@ static Type *parse_type(void)
         type->kind = KIND_CHAR;
         type->size = 1;
         type->isunsigned = 1;
+        type->isbool = 1;
     } else if ( swallow(KW_FLOAT16)) {
         type->kind = KIND_FLOAT16;
         type->size = 2;
@@ -1478,6 +1504,8 @@ Node *declare_local(int local_static)
                     zdouble val;
 
                     pair = expression(&vconst, &val, &expr_type);
+                    if ( type->isbool && !expr_type->isbool )
+                        pair->node = ast_to_bool(pair->node);
                     array_add(arr, ast_decl(sym, pair->node));
                     if ( expr_type->kind == KIND_VOID ) {
                         warningfmt("void","Assigning from a void expression");

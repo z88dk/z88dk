@@ -2020,3 +2020,4 @@ c23off.bin: c23off.c
 $(call longir,c99ext,std fp 8080 gbz80,-lm)
 $(call longir,designated,std fp 8080 gbz80 r2ka z180,-lm)
 $(call longir,complit,std fp 8080 gbz80 r2ka z180,-lm)
+$(call longir,preproc,std fp 8080 gbz80,-lm)

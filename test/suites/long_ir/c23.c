@@ -69,6 +69,84 @@ static const int sep_in_if = 1;
 static const int sep_in_if = 0;
 #endif
 
+enum Small : unsigned char { S0, S1 = 200 };
+enum Big : long { B0 = 70000L };
+enum Neg : signed char { N0 = -3 };
+enum Fwd : unsigned char;
+enum Fwd : unsigned char { F0 = 9 };
+struct Packed { enum Small a; enum Small b; };
+
+/* enum E : type gives the enum its own size and signedness */
+static void enums(void)
+{
+    enum Small s = S1;
+    enum Big b = B0;
+    enum Neg n = N0;
+    struct Packed p = { S0, S1 };
+    assertEqual((int)sizeof(enum Small), 1);
+    assertEqual((int)sizeof(enum Big), 4);
+    assertEqual((int)sizeof(struct Packed), 2);
+    assertEqual((int)s, 200);
+    assertEqual((int)(b / 1000), 70);
+    assertEqual((int)n, -3);
+    assertEqual(p.b, 200);
+    assertEqual(F0, 9);
+}
+
+enum Plain { PL0, PL1 = 200 };
+
+/* enum constants and the C23 constants inside a local aggregate initialiser */
+static void local_constants(void)
+{
+    struct { int a, b; } e = { PL0, PL1 };
+    int arr[3] = { PL1, PL0, PL1 };
+    struct { char *p; int b; bool t; } c = { nullptr, true, false };
+    assertEqual(e.a, 0); assertEqual(e.b, 200);
+    assertEqual(arr[0], 200); assertEqual(arr[1], 0); assertEqual(arr[2], 200);
+    assertEqual(c.p == nullptr, 1); assertEqual(c.b, 1); assertEqual(c.t, 0);
+}
+
+static bool g_big = 256;                     /* low byte is 0, but the value is true */
+static bool g_five = 5;
+static bool g_zero = 0;
+static bool g_ptr_t = (bool)(void *)0x1234;
+
+static bool to_bool(int x) { return x; }
+static int  from_bool(bool b) { return b; }
+static bool pass_bool(bool b) { return b; }
+
+/* Converting to bool gives 0 or 1, not the low byte of the value */
+static void bool_conversion(void)
+{
+    bool a = 256, b = 5, c = 0, d;
+    int  big = 512;
+    long lg = 65536L;
+    char *p = "x", *np = nullptr;
+    struct { bool f; int pad; } s;
+    bool arr[2] = { 3, 0 };
+
+    assertEqual(a, 1); assertEqual(b, 1); assertEqual(c, 0);
+    d = 768;                 assertEqual(d, 1);
+    d = big;                 assertEqual(d, 1);
+    d = lg;                  assertEqual(d, 1);
+    d = p;                   assertEqual(d, 1);
+    d = np;                  assertEqual(d, 0);
+    d = 0;                   assertEqual(d, 0);
+    s.f = 7;                 assertEqual(s.f, 1);
+    arr[1] = 256;            assertEqual(arr[1], 1);
+    assertEqual(arr[0], 1);
+    assertEqual((bool)256, 1);
+    assertEqual((bool)big, 1);
+    assertEqual((bool)np, 0);
+    assertEqual(to_bool(256), 1);
+    assertEqual(to_bool(0), 0);
+    assertEqual(from_bool(256), 1);
+    assertEqual(from_bool(0), 0);
+    assertEqual(pass_bool(512), 1);
+    assertEqual(g_big, 1); assertEqual(g_five, 1); assertEqual(g_zero, 0);
+    assertEqual(g_ptr_t, 1);
+}
+
 static void literals(void)
 {
     assertEqual(sep_in_if, 1);
@@ -85,5 +163,8 @@ int main(int argc, char *argv[])
     suite_add_test(attributes);
     suite_add_test(keywords);
     suite_add_test(literals);
+    suite_add_test(bool_conversion);
+    suite_add_test(enums);
+    suite_add_test(local_constants);
     return suite_run();
 }

@@ -738,7 +738,7 @@ static int init(Type *type, int dump, Node **out_node)
         struct nodepair *pair = expression(&con, &zv, &et);
 
         if ( pair && pair->node && ast_needs_runtime(pair->node) ) {
-            *out_node = pair->node;
+            *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
             if ( dump && type->size > 0 ) {
                 defstorage(); outdec(type->size); nl();
             }
@@ -973,6 +973,7 @@ again:
                     lptr = klptr;
                     constexpr(&value, &valtype, 1);
                     zvalue = value;   /* small; keep zvalue in sync for constdecl */
+                    ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
                     goto constdecl;
                 } else {
                     errorfmt("Dodgy declaration (not pointer)", 0);
@@ -985,6 +986,7 @@ again:
                 lptr = klptr;
                 constexpr(&value, &valtype, 1);
                 zvalue = value;
+                ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
                 goto constdecl;
             } else {
                 errorfmt("Unknown symbol: %s", 1, sname);
@@ -1000,6 +1002,12 @@ again:
                                                    1, &exact_value)) {
             value = (double)exact_value;
 constdecl:
+            if ( type->isbool ) {
+                /* a bool holds 0 or 1 */
+                value = value != 0;
+                zvalue = value;
+                ivalue = (uint64_t)value;
+            }
             check_assign_range(type, value);
             /* AST: capture the constant init as a single AST_LITERAL of
                the declared type. zvalue (zdouble / long double) carries a

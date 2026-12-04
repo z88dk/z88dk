@@ -87,6 +87,7 @@ struct type_s {
     char      isfar;  // Valid for pointers/array
     char      isvolatile;
     char      isconstexpr;  // declared constexpr (C23)
+    char      isbool;       // bool / _Bool: a value converts to 0 or 1
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 

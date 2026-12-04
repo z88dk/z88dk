@@ -836,6 +836,9 @@ Node *doreturn(char type)
 
         while (1) {
             pair = expression(&vconst, &val, &type_ptr);
+            if (currfn->ctype->return_type && currfn->ctype->return_type->isbool
+                && type_ptr && !type_ptr->isbool && pair->node)
+                pair->node = ast_to_bool(pair->node);
             array_add(arr, pair->node);
             if (!cmatch(',')) break;
         }

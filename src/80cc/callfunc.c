@@ -99,6 +99,12 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
 
         lit_before = litptr;
         pair = expression(&vconst, &val, &type);
+        if (argnumber <= (int)array_len(functype->parameters)) {
+            /* a bool parameter receives 0 or 1 */
+            Type *ptype = array_get_byindex(functype->parameters, argnumber - 1);
+            if (ptype && ptype->isbool && type && !type->isbool && pair->node)
+                pair->node = ast_to_bool(pair->node);
+        }
         array_add(function_args, pair->node);
 
         /* printf/scanf format-string watcher. SetWatch in the prologue
