@@ -5508,6 +5508,20 @@ static int lr_try_one(char ***Lp, long *np_)
             if (s < n && lr_run_has(L, n, s, xn, xl)) { b = q; break; }
         }
         if (b < 0) continue;
+        /* A conditional branch back to H is already a bottom test, and often a
+           short one: moving H to the far end of the body would stretch it. */
+        int cond_back = 0;
+        for (long q = c + 1; q < b && !cond_back; q++) {
+            if (!tm_is_insn(L[q])) continue;
+            if (strncmp(L[q], "\tjp\t", 4) && strncmp(L[q], "\tjr\t", 4)
+                && strncmp(L[q], "\tdjnz\t", 6)) continue;
+            const char *cm = strrchr(L[q], ',');
+            const char *tn_ = cm ? cm + 1 : strrchr(L[q], '\t') + 1;
+            if (!cm && strncmp(L[q], "\tdjnz\t", 6)) continue;   /* unconditional */
+            size_t tl_ = strcspn(tn_, "\r\n; ");
+            if (lr_run_has(L, n, h, tn_, tl_)) cond_back = 1;
+        }
+        if (cond_back) continue;
         /* nothing falls into the exit label from before a `jp` we keep, and a
            fresh body label must be unused */
         char bname[160];
