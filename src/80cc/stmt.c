@@ -99,7 +99,7 @@ static struct nodepair *statement_inner(void)
         }
         /* Ignore the register and auto keywords! */
         swallow(KW_REGISTER);
-        swallow(KW_AUTO);
+        int saw_auto = swallow(KW_AUTO);
 
         /* Check to see if specified as static, and also for far and near */
         locstatic = swallow(KW_STATIC);
@@ -109,7 +109,14 @@ static struct nodepair *statement_inner(void)
             pair->i = st;
             pair->node = node;
             return pair;
-        }        
+        }
+        /* C23: `auto x = value;` takes the type of the value */
+        if ( saw_auto && !locstatic && (node = declare_auto_local()) != NULL ) {
+            lastst = st;
+            pair->i = st;
+            pair->node = node;
+            return pair;
+        }
         /* not a definition */
         attr_clear_pending();
         if (declared >= 0) {

@@ -8,3 +8,7 @@ int use(void)
     bool b = static_assert(constexpr);
     return b;
 }
+
+/* typeof is only a keyword with C23 on */
+int typeof(int x) { return x; }
+int typeof_user(void) { return typeof(3); }

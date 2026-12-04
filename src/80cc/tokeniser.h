@@ -55,6 +55,8 @@ typedef enum {
     KW_FLOAT16,          /* _Float16 */
     KW_CONSTEXPR,        /* constexpr (C23) */
     KW_BOOL,             /* bool / _Bool (C23) */
+    KW_TYPEOF,           /* typeof / __typeof__ */
+    KW_TYPEOF_UNQUAL,    /* typeof_unqual (C23) */
     KW_INLINE,           /* inline / __inline / __inline__ */
     KW_NORETURN,         /* _Noreturn */
     KW_ALIGNOF,          /* _Alignof / alignof (C23) */

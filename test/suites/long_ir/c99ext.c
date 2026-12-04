@@ -102,6 +102,27 @@ static void inttypes_macros(void)
 #endif
 }
 
+/* A step inside the subscript of a compound assignment still happens: the
+ * constant propagation did not see it and kept i at its initial value. */
+static void compound_assign_effects(void)
+{
+    int  i = 0, j = 5;
+    int  a[4] = { 0, 0, 0, 0 };
+    char c[4] = { 0, 0, 0, 0 };
+    int *p = a;
+
+    a[i++] += 5;
+    assertEqual(i, 1); assertEqual(a[0], 5);
+    a[i++] -= 2;
+    assertEqual(i, 2); assertEqual(a[1], -2);
+    c[i++] += 7;
+    assertEqual(i, 3); assertEqual(c[2], 7);
+    a[--j - 2] |= 8;
+    assertEqual(j, 4); assertEqual(a[2], 8);
+    *p++ += 1;
+    assertEqual((int)(p - a), 1); assertEqual(a[0], 6);
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -111,5 +132,6 @@ int main(int argc, char *argv[])
     suite_add_test(alignment);
     suite_add_test(longdouble);
     suite_add_test(inttypes_macros);
+    suite_add_test(compound_assign_effects);
     return suite_run();
 }

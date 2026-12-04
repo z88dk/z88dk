@@ -497,12 +497,37 @@ static int bitfield_step_rewrite(LVALUE *lval, int ast_type)
     return 1;
 }
 
+/* ++b / b-- on a bool is b += 1 / b -= 1: the result is 0 or 1 again. The
+   value of a POST step is the value after the step, as for bit-fields.
+   Returns 1 if it rewrote. */
+static int bool_step_rewrite(LVALUE *lval, int ast_type)
+{
+    Type *bt = lval->ltype;
+    Node *target, *sum;
+    int   add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
+
+    if (!bt || !bt->isbool || ast_has_side_effects(lval->node)) return 0;
+    target = ast_clone(lval->node);
+    if (!target) return 0;
+    rvalue(lval);                       /* the object's value */
+    sum = ast_binop(add ? OP_ADD : OP_SUB, lval->node, ast_literal(type_int, 1));
+    sum->type = type_int;
+    lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(sum));
+    lval->node->type = bt;
+    lval->ltype = bt;
+    lval->val_type = bt->kind;
+    lval->is_const = 0;
+    if (lval->symbol) lval->symbol->isassigned = YES;
+    return 1;
+}
+
 void prestep(LVALUE* lval, int ast_type)
 {
     if (heira(lval) == 0) {
         needlval();
     } else {
         if (bitfield_step_rewrite(lval, ast_type)) return;
+        if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the pre-step uop and mark the symbol
            written; the IR emits the load/step/store. */
         lval->node = ast_uop(ast_type, lval->node);
@@ -521,6 +546,7 @@ void poststep(int k, LVALUE* lval, int ast_type)
         needlval();
     } else {
         if (bitfield_step_rewrite(lval, ast_type)) return;
+        if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the post-step uop and mark the symbol
            written; the IR emits the load/step/store/un-step. */
         lval->node = ast_uop(ast_type, lval->node);

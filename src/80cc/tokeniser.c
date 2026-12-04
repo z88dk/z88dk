@@ -52,6 +52,8 @@ static const KeywordEntry tk_keywords[] = {
     {"_Static_assert", KW_STATIC_ASSERT},
     {"static_assert",  KW_STATIC_ASSERT},
     {"constexpr",   KW_CONSTEXPR},
+    {"typeof",      KW_TYPEOF},   {"__typeof__",  KW_TYPEOF},
+    {"__typeof",    KW_TYPEOF},   {"typeof_unqual", KW_TYPEOF_UNQUAL},
     {"inline",      KW_INLINE},   {"__inline",    KW_INLINE},
     {"__inline__",  KW_INLINE},   {"_Noreturn",   KW_NORETURN},
     {"_Alignof",    KW_ALIGNOF},  {"alignof",     KW_ALIGNOF},
@@ -101,14 +103,15 @@ static const KeywordEntry tk_keywords[] = {
 int c_c23 = 1;
 
 /* C23 spellings that collide with ordinary identifiers in older code:
-   bool, static_assert, constexpr, alignof and alignas. --no-c23 makes them identifiers again. */
+   bool, static_assert, constexpr, alignof, alignas and typeof. --no-c23 makes them identifiers again. */
 static int keyword_hidden_by_std(const KeywordEntry *e)
 {
     if (c_c23) return 0;
     return e->kw_id == KW_CONSTEXPR
         || (e->kw_id == KW_BOOL && e->name[0] == 'b')
         || (e->kw_id == KW_STATIC_ASSERT && e->name[0] == 's')
-        || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a');
+        || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a')
+        || ((e->kw_id == KW_TYPEOF || e->kw_id == KW_TYPEOF_UNQUAL) && e->name[0] == 't');
 }
 
 int tk_lookup_keyword(const char *name)

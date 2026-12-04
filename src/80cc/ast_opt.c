@@ -6272,6 +6272,11 @@ static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape)
             prop_env_remove(env, node->left->operand->sym);
         } else if (node->left && (node->left->ast_type == OP_DEREF
                                || node->left->ast_type == AST_DEREF)) {
+            /* The address expression can have effects of its own: in
+               `a[i++] += x` the step must still invalidate i. Walk it the way
+               OP_ASSIGN walks its left side; only the DEREF itself stays. */
+            if (node->left->operand)
+                node->left->operand = prop_walk(node->left->operand, env, had_call_or_escape);
             prop_env_invalidate_escaped(env);
         }
         return node;
@@ -6329,4 +6334,71 @@ int ast_needs_runtime(Node *n)
         return 1;
     ast_for_each_child(n, ast_runtime_visit, &found);
     return found;
+}
+
+
+/* ---- helpers for rewriting an update of a bool lvalue ---- */
+
+static void ast_side_effect_visit(const AstSlot *slot, void *ctx)
+{
+    Node *n = ast_slot_get(slot);
+    int  *found = ctx;
+
+    if (!n || *found) return;
+    switch (n->ast_type) {
+    case OP_ASSIGN: case OP_PRE_INC: case OP_PRE_DEC: case OP_POST_INC: case OP_POST_DEC:
+    case OP_AMULT: case OP_ADIV: case OP_AMOD: case OP_AADD: case OP_ASUB:
+    case OP_AOR: case OP_AAND: case OP_AXOR: case OP_ASSHR: case OP_ASSHL:
+    case AST_FUNC_CALL: case AST_FUNCPTR_CALL: case AST_ASM:
+        *found = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, ast_side_effect_visit, ctx);
+}
+
+/* True if evaluating the expression could change something */
+int ast_has_side_effects(Node *n)
+{
+    int found = 0;
+
+    if (!n) return 0;
+    ast_side_effect_visit(&(AstSlot){ .direct = &n }, &found);
+    return found;
+}
+
+static Node *ast_clone_rec(Node *n, int *fail);
+
+static void ast_clone_visit(const AstSlot *slot, void *ctx)
+{
+    int *fail = ctx;
+
+    if (!slot->direct) {            /* a list of nodes: not copied */
+        *fail = 1;
+        return;
+    }
+    if (*slot->direct)
+        *slot->direct = ast_clone_rec(*slot->direct, fail);
+}
+
+static Node *ast_clone_rec(Node *n, int *fail)
+{
+    Node *c = malloc(sizeof(*c));
+
+    *c = *n;
+    ast_for_each_child(c, ast_clone_visit, fail);
+    return c;
+}
+
+/* A private copy of a side-effect free expression tree, or NULL if the tree
+   has children this cannot copy. */
+Node *ast_clone(Node *n)
+{
+    int fail = 0;
+    Node *c;
+
+    if (!n) return NULL;
+    c = ast_clone_rec(n, &fail);
+    return fail ? NULL : c;
 }

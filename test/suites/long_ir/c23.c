@@ -147,6 +147,115 @@ static void bool_conversion(void)
     assertEqual(g_ptr_t, 1);
 }
 
+static bool g_flag;
+static bool g_arr[3];
+
+/* b op= x and ++b / b-- on a bool leave 0 or 1 */
+static void bool_update(void)
+{
+    bool b = 0, c = 1;
+    struct { bool f; int pad; } s = { 0, 0 };
+    bool *p = &b;
+    int  big = 256, i = 1;
+
+    b += 256;      assertEqual(b, 1);
+    b = 0; b += 2; assertEqual(b, 1);
+    b = 0; b |= 256; assertEqual(b, 1);
+    b = 1; b &= 256; assertEqual(b, 0);
+    b = 1; b ^= 1;  assertEqual(b, 0);
+    b = 1; b ^= 256; assertEqual(b, 1);
+    b = 1; b -= 1;  assertEqual(b, 0);
+    b = 0; b -= 1;  assertEqual(b, 1);
+    b = 1; b *= 256; assertEqual(b, 1);
+    b = 1; b *= 0;   assertEqual(b, 0);
+    b = 1; b *= 3;  assertEqual(b, 1);
+    b = 1; b /= 2;  assertEqual(b, 0);
+    b = 1; b <<= 8; assertEqual(b, 1);
+    b = 1; b >>= 1; assertEqual(b, 0);
+    b = 0; b += big; assertEqual(b, 1);
+
+    b = 0; ++b;    assertEqual(b, 1);
+    ++b;           assertEqual(b, 1);
+    b = 0; b++;    assertEqual(b, 1);
+    b = 1; --b;    assertEqual(b, 0);
+    b = 1; b--;    assertEqual(b, 0);
+    b = 0; b--;    assertEqual(b, 1);
+    c = 0; assertEqual(++c, 1);
+
+    s.f = 0; s.f += 256; assertEqual(s.f, 1);
+    s.f++;               assertEqual(s.f, 1);
+    g_flag = 0; g_flag += 512; assertEqual(g_flag, 1);
+    g_arr[i] = 0; g_arr[i] += 256; assertEqual(g_arr[1], 1);
+    g_arr[i]--; assertEqual(g_arr[1], 0);
+    *p = 0; *p += 256; assertEqual(b, 1);
+}
+
+struct Ty { int a; char b; };
+static int ty_global = 3;
+static long ty_lglobal = 4;
+
+/* typeof takes the type of a type name or of an unevaluated expression */
+static void typeof_types(void)
+{
+    int a = 5; long l = 6; char c = 7; const int k = 8;
+    int arr[4];
+    struct Ty s = { 1, 2 };
+    int side = 0;
+    typeof(a) t1 = 9;
+    typeof(l) t2 = 9;
+    typeof(c) t3 = 9;
+    typeof(a + l) t4 = 9;
+    typeof(&a) t5 = &a;
+    typeof(s) t6;
+    typeof(int) t7 = 4;
+    typeof(ty_global) t8 = 8;
+    typeof(a * 2L) t9 = 3;
+    typeof(arr) t10;
+    typeof(k) t11 = 1;              /* keeps the const of k */
+    typeof_unqual(k) t12 = 2;
+    __typeof__(l) t13 = 2;
+    typeof(side++) t14 = 0;
+
+    t6.a = 1;
+    assertEqual((int)sizeof(t1), 2); assertEqual((int)sizeof(t2), 4);
+    assertEqual((int)sizeof(t3), 1); assertEqual((int)sizeof(t4), 4);
+    assertEqual((int)sizeof(t5), 2); assertEqual((int)sizeof(t6), 3);
+    assertEqual((int)sizeof(t7), 2); assertEqual((int)sizeof(t8), 2);
+    assertEqual((int)sizeof(t9), 4); assertEqual((int)sizeof(t10), 8);
+    assertEqual((int)sizeof(t12), 2); assertEqual((int)sizeof(t13), 4);
+    assertEqual(*t5, 5);
+    assertEqual(t1 + t2, 18);
+    assertEqual(side, 0);           /* the expression is not evaluated */
+    t12 = 3;                        /* unqualified: assignable */
+    assertEqual(t12, 3);
+    (void)t11; (void)t14; (void)ty_lglobal;
+}
+
+/* auto: the variable takes the type of its initialiser */
+static void auto_inference(void)
+{
+    int a = 5; long l = 6; char c = 7;
+    auto x1 = 1;
+    auto x2 = 100000L;
+    auto x3 = 'c';
+    auto x4 = &a;
+    auto x5 = l;
+    auto x6 = c;
+    auto x7 = (char)3;
+    auto x8 = a + l;
+    auto x9 = (unsigned char)200;
+    assertEqual((int)sizeof(x1), 2); assertEqual((int)sizeof(x2), 4);
+    assertEqual((int)sizeof(x3), 2); assertEqual((int)sizeof(x4), 2);
+    assertEqual((int)sizeof(x5), 4); assertEqual((int)sizeof(x6), 1);
+    assertEqual((int)sizeof(x7), 1); assertEqual((int)sizeof(x8), 4);
+    assertEqual(x1, 1); assertEqual((int)(x2 / 1000), 100);
+    assertEqual(x3, 'c'); assertEqual(*x4, 5); assertEqual((int)x5, 6);
+    assertEqual(x6, 7); assertEqual(x7, 3); assertEqual((int)x8, 11);
+    assertEqual(x9, 200);       /* the signedness comes along */
+    x1 = 7; *x4 = 9;
+    assertEqual(x1, 7); assertEqual(a, 9);
+}
+
 static void literals(void)
 {
     assertEqual(sep_in_if, 1);
@@ -164,6 +273,9 @@ int main(int argc, char *argv[])
     suite_add_test(keywords);
     suite_add_test(literals);
     suite_add_test(bool_conversion);
+    suite_add_test(bool_update);
+    suite_add_test(typeof_types);
+    suite_add_test(auto_inference);
     suite_add_test(enums);
     suite_add_test(local_constants);
     return suite_run();

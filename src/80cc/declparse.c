@@ -722,6 +722,35 @@ static Type *parse_type(void)
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
+    } else if ( tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL ) {
+        /* typeof(type-name) or typeof(expression): the expression is parsed
+           for its type and not evaluated */
+        int    unqual = tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL;
+        char   wasconst = type->isconst, wasvolatile = type->isvolatile;
+        Type  *of;
+
+        swallow(tk_peek_kw_at_lptr());
+        needchar('(');
+        of = parse_expr_type();
+        if ( of == NULL ) {
+            LVALUE lv = {0};
+
+            heir1(&lv);
+            of = lv.ltype;
+            if ( of == NULL )
+                errorfmt("typeof needs a type or an expression", 1);
+        }
+        needchar(')');
+        if ( of ) {
+            *type = *of;
+            type->name[0] = 0;
+            type->isconst |= wasconst;
+            type->isvolatile |= wasvolatile;
+            if ( unqual ) {
+                type->isconst = 0;
+                type->isvolatile = 0;
+            }
+        }
     } else if ( tk_peek_kw_at_lptr() == KW_BOOL && chase_typedef(type) == 0 ) {
         /* a user typedef named bool wins over the C23 keyword */
     } else if ( swallow(KW_BOOL)) {
@@ -1610,6 +1639,50 @@ SYMBOL *declare_compound_literal(Type *type)
     array_add(hoisted_decls, ast_decl(sym, init_node ? init_node
                                                      : ast_init_static(STRDUP(newname), alloc_size)));
     return sym;
+}
+
+/* C23 type inference: `auto x = expression;` in a block. The type is that of
+   the initialiser, with arrays and functions decayed and the qualifiers
+   dropped. Returns NULL, consuming nothing, if this is not that form. */
+Node *declare_auto_local(void)
+{
+    char    name[NAMESIZE];
+    int     save = lptr;
+    int     vconst, size;
+    zdouble val;
+    Type   *expr_type, *t;
+    struct nodepair *pair;
+    SYMBOL *sym;
+
+    if ( !c_c23 || symname(name) == 0 || !rcmatch('=') ) {
+        lptr = save;
+        return NULL;
+    }
+    needchar('=');
+    pair = expression(&vconst, &val, &expr_type);
+    if ( expr_type == NULL || expr_type->kind == KIND_VOID ) {
+        errorfmt("Cannot infer the type of '%s' from this initialiser", 1, name);
+        expr_type = type_int;
+    }
+    t = CALLOC(1, sizeof(*t));
+    if ( expr_type->kind == KIND_ARRAY ) {
+        *t = *make_pointer(expr_type->ptr);
+    } else if ( expr_type->kind == KIND_FUNC ) {
+        *t = *make_pointer(expr_type);
+    } else {
+        *t = *expr_type;
+    }
+    t->isconst = 0;
+    t->isvolatile = 0;
+    strcpy(t->name, name);
+
+    size = t->size < 0 ? 0 : t->size;
+    declared += size;
+    sym = addloc(name, t, ID_VARIABLE, t->kind, Zsp - declared);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    needchar(';');
+    return ast_decl(sym, pair->node);
 }
 
 // Only called for globals

@@ -170,8 +170,41 @@ int heir1(LVALUE* lval)
     lval3.offset = lval->offset;
     lval3.const_val = lval->const_val;
     lval3.is_const = lval->is_const;
+    Node *compound_lvalue_node = lval->node;       /* the object, before it is read */
     rvalue(lval);
     Node *compound_lhs_node = lval->node;
+    if ( lval3.ltype && lval3.ltype->isbool && !ast_has_side_effects(compound_lvalue_node) ) {
+        /* b op= x on a bool is b = (bool)(b op x): the result is 0 or 1 again */
+        Node *target = ast_clone(compound_lvalue_node);
+
+        if ( target ) {
+            int plain;
+
+            switch ( asttype ) {
+            case OP_AADD:  plain = OP_ADD;  break;
+            case OP_ASUB:  plain = OP_SUB;  break;
+            case OP_AMULT: plain = OP_MULT; break;
+            case OP_ADIV:  plain = OP_DIV;  break;
+            case OP_AMOD:  plain = OP_MOD;  break;
+            case OP_AOR:   plain = OP_OR;   break;
+            case OP_AAND:  plain = OP_AND;  break;
+            case OP_AXOR:  plain = OP_XOR;  break;
+            case OP_ASSHR: plain = OP_SSHR; break;
+            default:       plain = OP_SSHL; break;
+            }
+            if ( plain == OP_ADD || plain == OP_SUB )
+                plnge2b(heir1, lval, &lval2, plain);
+            else
+                plnge2a(heir1, lval, &lval2, plain);
+            lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(lval->node));
+            lval->node->type = lval3.ltype;
+            lval->ltype = lval3.ltype;
+            lval->val_type = lval3.val_type;
+            lval->is_const = 0;
+            store(&lval3);
+            return 0;
+        }
+    }
     if (asttype == OP_AADD || asttype == OP_ASUB) {
         plnge2b(heir1, lval, &lval2, asttype == OP_AADD ? OP_ADD : OP_SUB);
         /* plnge2b builds a plain OP_ADD/OP_SUB whose LHS is `compound_lhs_node`
