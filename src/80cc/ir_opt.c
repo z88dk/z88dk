@@ -8067,6 +8067,37 @@ static int le_preds(const Func *f, int h, int *first, int *second)
     return cnt;
 }
 
+/* The highest block id in the natural loop of the back edge l -> h: every
+   block that reaches l without passing h, and l itself. */
+static int le_loop_max(const Func *f, int h, int l)
+{
+    int n = f->n_bbs, mx = l;
+    char *in = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof *stk), sp = 0;
+    if (!in || !stk) { free(in); free(stk); return n; }
+    in[l] = 1; stk[sp++] = l;
+    while (sp > 0) {
+        int x = stk[--sp];
+        if (x > mx) mx = x;
+        for (int b = 0; b < n; b++) {
+            if (in[b] || b == h) continue;
+            int hit = 0;
+            for (int j = 0; j < f->bbs[b].n_ops && !hit; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                    || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) hit = o->label == x;
+                else if (o->kind == IR_SWITCH && o->sw) {
+                    if (o->sw->default_bb == x) hit = 1;
+                    for (int c = 0; c < o->sw->n_cases; c++) if (o->sw->target_bb[c] == x) hit = 1;
+                }
+            }
+            if (hit) { in[b] = 1; stk[sp++] = b; }
+        }
+    }
+    free(in); free(stk);
+    return mx;
+}
+
 int ir_opt_enter_loop(Func *f)
 {
     if (!f || f->n_bbs <= 0 || f->n_vregs <= 0 || opt_disabled("loop-entry")) return 0;
@@ -8118,6 +8149,10 @@ int ir_opt_enter_loop(Func *f)
             if (le_preds(f, h, &pa, &pb2) != 2) continue;
             int l = pa == p ? pb2 : pa;
             if ((pa != p && pb2 != p) || l <= h || l == p) continue;
+            /* Blocks of the loop numbered after the latch would fall outside
+               the loop's index span once h sits behind it, and the allocator
+               and lowerer find loops by index. */
+            if (le_loop_max(f, h, l) != l) continue;
             int sg = lt_cmp_signed(cmp->kind);
             int holds = lt_cmp_holds(cmp->kind, lt_norm(K, w, sg), lt_norm(cmp->imm, w, sg));
             int to = br->kind == IR_BR_COND ? (holds ? br->label : fb->label)

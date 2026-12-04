@@ -26,13 +26,18 @@ z80, with `lshiftbench` +33 B.
    is the latch `l`, after `h`. Then `p` branches straight to the outcome.
 2. The target skips empty forwarding blocks, so the loop's back edge and its
    entry name the same block.
-3. `h` moves to just behind `l` (a block permutation, remapping every branch
+3. The latch `l` must be the highest-numbered block of the loop. The
+   allocator and lowerer find loops by block index, so blocks numbered after
+   `h` would fall outside the loop's span. `sieve` showed it: the cheap
+   top-of-stack slot went to a read-only variable and +6 % ticks followed.
+   Such loops are left alone.
+4. `h` moves to just behind `l` (a block permutation, remapping every branch
    label, including `IR_DEREF_CMP_BR` and `IR_COPY_STEP_BRZ`). The loop is now
    bottom-tested, as a do-while is, and every loop pass and the lowerer have
    always handled that shape.
-4. `h`'s branches are rewritten so the conditional edge is the back edge and
+5. `h`'s branches are rewritten so the conditional edge is the back edge and
    the unconditional one leaves the loop. A trip then costs one jump.
-5. Unreachable blocks are pruned.
+6. Unreachable blocks are pruned.
 
 Four faults the new layout exposed, each fixed where it lives:
 - **Byte home through a trampoline.** An empty block passed the register carry
@@ -50,17 +55,18 @@ Four faults the new layout exposed, each fixed where it lives:
 
 ## Consequences
 
-Corpus, 858 cells, against the compiler before rotation: **-4772 B**, 628 cells
-changed, 56 larger (largest +10 B, `vecbench` Rabbit fp). Of that, rotation is
--320 B. Ticks: no failing cell, 667 faster, **41 slower**, total -1.0 %. The
-slower cells are `sieve` (vm1 +15 %, ez80 +8.5 %), `lexbench` (z80, z80n,
-z180 +7 %), `widthbench`, `cmpbench`, `rle`. They are not the mechanism. The
-new block order shifts slot and register choices in the same function (the
-home map of `lexbench` changes), and for those functions the shift costs more
-than the jump saves. `enigma` is 4.5 % faster in sp mode.
+Corpus, 858 cells, against the compiler before rotation: **-3868 B**, 540
+cells changed, 56 larger (largest +10 B, `vecbench` Rabbit fp). Rotation alone
+is -320 B. Ticks: no failing cell, 667 faster, **15 slower** (worst +0.12 %,
+`charmulbench` r800 fp; the rest under 0.05 %), total -1.1 %. Biggest wins:
+`ptrbench` -4.4 %, `rle` -3.9 %, `localbench` -3.5 %, `strbench` -3.1 %.
+`charbench` is +74 B over its 26 cells and 1.8 % faster. `sieve` and `lexbench`
+are unchanged. `enigma` is 4.5 % faster in sp mode.
 
-Nothing in the allocator prices that shift. If a function must be kept as it
-was, `IR_OFF=loop-entry`.
+Without rule 3 the same scan had 41 slower cells, worst `sieve` vm1 +15 % and
+`lexbench` z80 +7.5 %. The cause was the index span, not the layout itself.
+Loops with later-numbered blocks, typically a nested loop or an `if` body, are
+skipped. Teaching the allocator real loop membership would let them in.
 
 ## Tests
 
