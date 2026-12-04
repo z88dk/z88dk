@@ -10559,6 +10559,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_symidx_mem_late(f);
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
+    if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
 
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
        id-indexed analysis/allocation tables get built. Renumbers survivors;
@@ -12753,12 +12754,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                      && ir_bitset_get((const BitSet *)bb->live_in, dcarry))
                     ? dcarry : -1;
             }
-            /* Word DE-home: pass the home-residency carry through the trampoline
+            /* DE-home: pass the home-residency carry through the trampoline
                too (mirror of bb_hl_out) — else a region body reached via an
                alias (index_walk's bb2→bb3) loses the carry and needlessly
-               rehomes. Byte-home left untouched (byte-identical gate). */
-            if (g_hc.home_is_word && L.cur_func_ehome >= 0 && L.bb_byte_out) {
-                int bcarry = -2;
+               rehomes. A byte home also passes its dirtiness on: the block
+               behind a trampoline must still know the slot is stale. */
+            if (L.cur_func_ehome >= 0 && L.bb_byte_out
+                && (g_hc.home_is_word || !opt_disabled("byte-home-alias"))) {
+                int bcarry = -2, bdirty = 0;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
                     if (!bb_lowered[pid]) { bcarry = -1; break; }
@@ -12766,11 +12769,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (v < 0) { bcarry = -1; break; }
                     if (bcarry == -2) bcarry = v;
                     else if (bcarry != v) { bcarry = -1; break; }
+                    if (L.bb_byte_out_dirty && L.bb_byte_out_dirty[pid]) bdirty = 1;
                 }
                 L.bb_byte_out[bb->id] =
                     (bcarry >= 0 && bb->live_in
                      && ir_bitset_get((const BitSet *)bb->live_in, bcarry))
                     ? bcarry : -1;
+                if (!g_hc.home_is_word && L.bb_byte_out_dirty)
+                    L.bb_byte_out_dirty[bb->id] = (L.bb_byte_out[bb->id] >= 0 && bdirty) ? 1 : 0;
             }
             bb_lowered[bb->id] = 1;
             continue;
@@ -13179,9 +13185,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                    back-edge hidden behind it (bb7→bb1, bb7 numbered high but
                    aliasing the low header) would otherwise escape the id-based
                    back-edge test and the flush would never fire. */
+                int via = sid;
                 if (bb_alias && sid < f->n_bbs && bb_alias[sid] >= 0)
                     sid = bb_alias[sid];
-                if (sid <= bb->id || bb_pred_cnt[sid] > 1) {
+                /* A trampoline several blocks jump to is itself a merge. */
+                if (sid <= bb->id || bb_pred_cnt[sid] > 1
+                    || (via != sid && bb_pred_cnt[via] > 1)) {
                     bb_exit_flush_needed = 1; break;
                 }
             }

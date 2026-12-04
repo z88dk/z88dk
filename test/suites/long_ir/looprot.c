@@ -12,6 +12,14 @@ static int w_cont2(int n) { int s = 0; while (n) { n--; if (n == 3) continue; if
 static int w_and(int n, int m) { int s = 0; while (n > 0 && m > 0) { s++; n--; m -= 2; } return s; }
 static int w_long(long n) { int s = 0; while (n > 0L) { s++; n -= 100L; } return s; }
 static int w_ptr(int *p, int *e) { int s = 0; while (p != e) { s += *p; p++; } return s; }
+static int e_true(void) { int i = 0, s = 0; while (i < 8) { s += i; i += 3; } return s * 100 + i; }
+static int e_false(void) { int i = 10, s = 5; while (i < 8) { s++; i++; } return s * 100 + i; }
+static int e_byte(void) { unsigned char i = 250; int s = 0; while (i < 255) { s++; i++; } return s * 1000 + i; }
+static int e_neg(void) { int i = -5, s = 0; while (i < 0) { s += 2; i++; } return s * 100 + i; }
+static int e_ule(unsigned *p) { unsigned i = 0, s = 0; while (i <= 3) { s += p[i]; i++; } return (int)s; }
+static int e_brk(int *a) { int i = 0; while (i < 4) { if (a[i] == 3) break; i++; } return i; }
+static int e_cont(void) { int i = 0, s = 0; while (i < 6) { i++; if (i == 2) continue; s += i; } return s; }
+static int e_long(void) { long i = 0; int s = 0; while (i < 300L) { s++; i += 100L; } return s; }
 static int glob;
 static int bump(void) { return glob--; }
 static int w_call(int n) { int s = 0; glob = n; while (bump() > 0) s++; return s * 10 + glob + 5; }
@@ -49,6 +57,17 @@ static void t(void)
     assertEqual(w_ret(0), -105);
     assertEqual(w_ret(1), 50);
     assertEqual(w_ret(100), -100);
+    {
+        unsigned u[4] = { 1, 2, 3, 4 };
+        assertEqual(e_true(), 900 + 9);
+        assertEqual(e_false(), 500 + 10);
+        assertEqual(e_byte(), 5255);
+        assertEqual(e_neg(), 1000 + 0);
+        assertEqual(e_ule(u), 10);
+        assertEqual(e_brk(a), 2);
+        assertEqual(e_cont(), 19);
+        assertEqual(e_long(), 3);
+    }
 }
 
 int main(int argc, char *argv[])
