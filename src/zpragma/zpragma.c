@@ -224,7 +224,7 @@ CONVSPEC printf_formats[] = {
     { 'n', 2, 0x20, 0x20000, 0 },
     { 'i', 2, 0x40, 0x40000, 0x40 },
     { 'p', 2, 0x80, 0x80000, 0 },
-    { 'B', 2, 0x100, 0x100000, 0 },
+    { 'B', 2, 0x100, 0x100000, 0x100 },
     { 's', 1, 0x200, 0, 0 },
     { 'S', 3, 0x2000200, 0, 0 },
     { 'c', 1, 0x400, 0, 0 },
@@ -538,27 +538,43 @@ static void emit_auto_format(void)
     }
 
     if (auto_printf_mask) {
+        /* z80asm integers are 32 bits wide, so the %ll<conv> bits (the upper
+         * half of the mask) are written as their own symbol */
+        uint32_t lo = (uint32_t)(auto_printf_mask & 0xffffffffu);
+        uint32_t hi = (uint32_t)(auto_printf_mask >> 32);
+
         fprintf(fp, "\nIF !DEFINED_CRT_printf_format\n");
         fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format = 1\n");
-        fprintf(fp, "\tdefc CRT_printf_format = 0x%016" PRIx64 "\n", auto_printf_mask);
+        fprintf(fp, "\tdefc CRT_printf_format = 0x%08" PRIx32 "\n", lo);
         fprintf(fp, "ELSE\n");
         fprintf(fp, "\tUNDEFINE temp_printf_format\n");
         fprintf(fp, "\tdefc temp_printf_format = CRT_printf_format\n");
         fprintf(fp, "\tUNDEFINE CRT_printf_format\n");
-        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%016" PRIx64 "\n", auto_printf_mask);
+        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08" PRIx32 "\n", lo);
         fprintf(fp, "ENDIF\n\n");
+        if (hi) {
+            fprintf(fp, "\nIF !DEFINED_CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format_2 = 1\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = 0x%08" PRIx32 "\n", hi);
+            fprintf(fp, "ELSE\n");
+            fprintf(fp, "\tUNDEFINE temp_printf_format_2\n");
+            fprintf(fp, "\tdefc temp_printf_format_2 = CRT_printf_format_2\n");
+            fprintf(fp, "\tUNDEFINE CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = temp_printf_format_2 | 0x%08" PRIx32 "\n", hi);
+            fprintf(fp, "ENDIF\n\n");
+        }
         fprintf(fp, "\nIF !NEED_printf\n\tDEFINE\tNEED_printf\nENDIF\n\n");
     }
 
     if (auto_scanf_mask) {
         fprintf(fp, "\nIF !DEFINED_CRT_scanf_format\n");
         fprintf(fp, "\tdefc\tDEFINED_CRT_scanf_format = 1\n");
-        fprintf(fp, "\tdefc CRT_scanf_format = 0x%016" PRIx64 "\n", auto_scanf_mask);
+        fprintf(fp, "\tdefc CRT_scanf_format = 0x%08" PRIx32 "\n", (uint32_t)auto_scanf_mask);
         fprintf(fp, "ELSE\n");
         fprintf(fp, "\tUNDEFINE temp_scanf_format\n");
         fprintf(fp, "\tdefc temp_scanf_format = CRT_scanf_format\n");
         fprintf(fp, "\tUNDEFINE CRT_scanf_format\n");
-        fprintf(fp, "\tdefc CRT_scanf_format = temp_scanf_format | 0x%016" PRIx64 "\n", auto_scanf_mask);
+        fprintf(fp, "\tdefc CRT_scanf_format = temp_scanf_format | 0x%08" PRIx32 "\n", (uint32_t)auto_scanf_mask);
         fprintf(fp, "ENDIF\n\n");
         fprintf(fp, "\nIF !NEED_scanf\n\tDEFINE\tNEED_scanf\nENDIF\n\n");
     }
@@ -666,6 +682,8 @@ int main(void)
 
     /* %lld: llval shifted to upper 32 bits; now preserved in uint64_t */
     check("%lld", SFL("\"%lld\""), 0x100000000);
+    check("%#llx", SFL("\"%#llx\""), 0x440000000);
+    check("%llB", SFL("\"%llB\""), 0x10000000000);
 
     /* parse_format_string also serves '#pragma printf/scanf' text, which
      * requires an explicit '%' per specifier just like a real format string
