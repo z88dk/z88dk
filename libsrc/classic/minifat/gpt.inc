@@ -21,9 +21,14 @@
 ; fat_work+0 is the entry-array sector LBA. The low byte is first.
 ; fat_work+4 is the entry byte offset in the sector. 0, 128, 256, 384.
 ; fat_work+6 is the number of entries left to scan.
+; fat_gptmark is the parse marker byte in fat_bss.asm. fat_work holds
+; the total sector count across bytes 4 to 7 during the parse, so the
+; marker stays outside fat_work. fat_mount_vol_bad routes a marked
+; parse to fat_mount_gfail. The mount entry clears the marker.
 ; A started pass that misses ends at fat_mount_gfail, which stores 13.
-; So a failed entry sector read, a refused cluster size, or a corrupt
-; header all report FR_NO_FILESYSTEM. Every read is bounded. A first
+; So a failed entry sector read, a refused cluster size, a corrupt
+; header, or a volume end past $10000000 all report
+; FR_NO_FILESYSTEM. Every read is bounded. A first
 ; LBA that passes the volume boot record check wins, so an EFI System
 ; Partition is a valid result.
 ; Call. The MBR scan is finished and the stack is balanced.
@@ -159,6 +164,8 @@ fat_mount_gchk:
     xor     a
     ld      (_cpm_fat_vol+27),a     ;this read is not a sector error
     call    fat_check_vbr           ;carry means a volume boot record
+    ld      a,1
+    ld      (fat_gptmark),a         ;this parse came from a GPT entry
     jp      C,fat_parse_bpb         ;first VBR wins. The volume is in the window.
 fat_mount_gnext:
     ld      hl,(fat_work+4)         ;step to the next entry slot

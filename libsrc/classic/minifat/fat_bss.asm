@@ -58,6 +58,7 @@ PUBLIC dir_sect
 PUBLIC dir_ofs
 PUBLIC fat_work
 PUBLIC pack_sv
+PUBLIC fat_gptmark
 PUBLIC fat_last_clst
 PUBLIC _fat_last_clst
 PUBLIC fat_fsi_lba
@@ -98,6 +99,7 @@ clst_cache_clst:        defs 4      ;cluster number at that index
 _fat_cwd:
 fat_cwd:                defs 4      ;start cluster of the current directory
 fat_work:               defs 16     ;scratch dwords for the core
+fat_gptmark:            defs 1      ;1 = the GPT entry passed the volume boot record check
 pack_sv:                defs 16     ;scratch for a pointer or a cluster
 _fat_last_clst:
 fat_last_clst:          defs 4      ;last cluster this session allocated

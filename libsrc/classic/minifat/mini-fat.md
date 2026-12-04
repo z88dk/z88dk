@@ -38,7 +38,7 @@ The partition type byte is not read for a primary partition. Only the GPT fallba
 
 A cluster number and an LBA are a 32-bit value in BCDE, with E as the low byte. From C, the dword functions take a pointer in HL (`__z88dk_fastcall`) and load that little-endian dword themselves.
 
-Success is `L = 0` and carry set. Failure is `L = 1` and carry clear. A 64 KiB cluster is the exception: `L = 19` (`FR_INVALID_PARAMETER`) and carry clear. `fat_mount` reports a bad volume as `L = 13` (`FR_NO_FILESYSTEM`), a sector read that failed as `L = 1`, and a drive that did not come ready as `L = 3`. A started GPT pass that misses always reports `L = 13`, even when its cause was a failed entry sector read or a refused cluster size. `f_mount` returns that same code. A later `f_*` call that has to mount the volume returns that same code. sccz80 widens that byte to an int, so H is 0. 80cc and zsdcc return the byte in L. Test L, or test carry.
+Success is `L = 0` and carry set. Failure is `L = 1` and carry clear. A 64 KiB cluster is the exception: `L = 19` (`FR_INVALID_PARAMETER`) and carry clear. `fat_mount` reports a bad volume as `L = 13` (`FR_NO_FILESYSTEM`), a sector read that failed as `L = 1`, and a drive that did not come ready as `L = 3`. A started GPT pass that misses always reports `L = 13`, even when its cause was a failed entry sector read, a refused cluster size, or a volume end past the 28-bit limit. `f_mount` returns that same code. A later `f_*` call that has to mount the volume returns that same code. sccz80 widens that byte to an int, so H is 0. 80cc and zsdcc return the byte in L. Test L, or test carry.
 
 ## File calls
 
@@ -319,7 +319,7 @@ The core is one object. A call that uses the core links all of the core bytes. `
 
 | RAM | Bytes | When it is linked |
 | --- | ---: | --- |
-| `fat_bss.asm` | 692 | With the core. 512 bytes are `fatwin`. |
+| `fat_bss.asm` | 693 | With the core. 512 bytes are `fatwin`. |
 | File-layer BSS | 674 | With any `f_*` call. 512 bytes are `fat_filewin`. |
 | `f_rename` BSS | 47 | With `f_rename` only. |
 | `floppy256_verify` | 256 | With the 256-byte floppy glue. |
@@ -330,7 +330,7 @@ Low-level call files:
 
 | Call | Z80 | 8085 | 8080 | gbz80 | vm1 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `fat_mount` | 1725 | 1873 | 1886 | 2025 | 1870 |
+| `fat_mount` | 1740 | 1888 | 1901 | 2045 | 1885 |
 | `dir_find` | 178 | 172 | 193 | 215 | 183 |
 | `dir_create` | 300 | 333 | 361 | 370 | 351 |
 | `dir_zap` | 15 | 15 | 15 | 17 | 15 |

@@ -27,6 +27,7 @@ EXTERN  fat_subhlbc
 EXTERN  fat_wflag
 EXTERN  fat_winsect
 EXTERN  fat_work
+EXTERN  fat_gptmark
 EXTERN  fatwin
 
 DEFC    MAX_FAT12       = $0FF5
@@ -188,6 +189,7 @@ fat_mount:
     ld      (_cpm_fat_vol),a                ; fs_type stays 0 until every check passes
     ld      (_cpm_fat_vol+26),a
     ld      (_cpm_fat_vol+27),a
+    ld      (fat_gptmark),a                 ; a previous mount may have set the marker
     ld      b,8
 ; One cold-start try. A miss retries while B remains.
 fat_mount_cold:
@@ -955,7 +957,11 @@ fat_mount_cwd32:
     scf                                     ; carry is set
     ret
 ; The volume end is past 28 bits. 19 is the same code as a refused csize.
+; A parse that came from a GPT entry is a GPT miss and reports 13.
 fat_mount_vol_bad:
+    ld      a,(fat_gptmark)                 ; the GPT parse marker
+    or      a
+    jp      NZ,fat_mount_gfail              ; a GPT miss is 13, not 19
     ld      a,19                            ; the volume end is past $10000000
     ld      (_cpm_fat_vol+27),a
 ; Copy the stored code into L, then clear +27.
@@ -987,9 +993,15 @@ fat_mount_code:
 ; fat_work+0 is the entry-array sector LBA. The low byte is first.
 ; fat_work+4 is the entry index in the sector. It runs 0 to 3.
 ; fat_work+5 is the number of entries left to scan.
+; fat_gptmark marks an entry that passed the volume boot record
+; check. fat_work holds the total sector count across bytes 4 to 7
+; during the parse, so the marker stays outside fat_work.
+; fat_mount_vol_bad routes a marked parse to fat_mount_gfail. The
+; mount entry clears the marker.
 ; A started pass that misses ends at fat_mount_gfail, which stores 13.
-; So a failed entry sector read, a refused cluster size, or a corrupt
-; header all report FR_NO_FILESYSTEM. Every read is bounded. A first
+; So a failed entry sector read, a refused cluster size, a corrupt
+; header, or a volume end past $10000000 all report
+; FR_NO_FILESYSTEM. Every read is bounded. A first
 ; LBA that passes the volume boot record check wins, so an EFI System
 ; Partition is a valid result.
 ; Call. The MBR scan is finished and the stack is balanced.
@@ -1147,8 +1159,13 @@ fat_mount_gchk:
     xor     a
     ld      (_cpm_fat_vol+27),a             ; this read is not a sector error
     call    fat_check_vbr                   ; carry means a volume boot record
+    ld      a,1                             ; marker value. The stores keep carry
+    ld      hl,fat_gptmark                  ; write the marker before the test
+    ld      (hl),a                          ; 1 when this parse came from a GPT entry
     jp      C,fat_parse_bpb                 ; first VBR wins. The volume is in the window.
 fat_mount_gnext:
+    xor     a                               ; a rejected probe leaves the
+    ld      (fat_gptmark),a                 ; marker clear for the next entry
     ld      a,(fat_work+4)                  ; step to the next entry index
     inc     a
     cp      GPT_ENTS_SEC                    ; four entries per sector

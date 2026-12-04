@@ -47,7 +47,7 @@
   <rect x="612" y="286" width="212" height="100" rx="8" fill="#f6f6f6" stroke="#5c6570" stroke-width="1.5" stroke-dasharray="5 3"/>
   <text class="h" x="718" y="314" text-anchor="middle">RAM</text>
   <text class="b" x="718" y="338" text-anchor="middle">fat_bss.asm</text>
-  <text class="b" x="718" y="358" text-anchor="middle">692 bytes. Not code.</text>
+  <text class="b" x="718" y="358" text-anchor="middle">693 bytes. Not code.</text>
   <text class="s" x="718" y="376" text-anchor="middle">fatwin is 512 of these.</text>
 
   <path d="M316 386 V414" fill="none" stroke="#1c2838" stroke-width="1.6" marker-end="url(#arrow)"/>

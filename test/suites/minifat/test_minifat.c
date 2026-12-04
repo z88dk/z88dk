@@ -1427,6 +1427,34 @@ int main(void)
     rc = fat_mount();
     expect("mount_gpt_bigclus", rc == 13 && cpm_fat_vol.fs_type == 0);
 
+    /* Entry 0 is a valid volume boot record whose volume end passes
+     * $10000000. TotSec32 is $0FFFFFD9, so 40 plus the count is
+     * $10000001. The parse exits at the volume-end check. The GPT
+     * marker routes that miss to 13, not 19. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(40, 1);
+    put_vbr_at(40, 1, 16, 1, 0);            /* TotSec16 0 selects TotSec32 */
+    disk_put_le32(40 * 512 + 32, 0x0FFFFFD9u);
+    rc = fat_mount();
+    expect("mount_gpt_volend", rc == 13 && cpm_fat_vol.fs_type == 0);
+
+    /* Entry 0 is a big-cluster VBR (stores 19), entry 1 is a volume-end
+     * VBR. Both misses route to the GPT exit. The mount ends at 13. */
+    rt_invalidate();
+    disk_zero();
+    memset(&cpm_fat_vol, 0, sizeof cpm_fat_vol);
+    ram_nsect = DISK_NSECTS;
+    put_gpt_hdr(40, 2);
+    disk_put_le32(2 * 512 + 128 + 32, 41);  /* entry 1 starts at sector 41 */
+    put_vbr_at(40, 128, 16, 1, 43);
+    put_vbr_at(41, 1, 16, 1, 0);
+    disk_put_le32(41 * 512 + 32, 0x0FFFFFD8u);
+    rc = fat_mount();
+    expect("mount_gpt_volend_after_bigclus", rc == 13 && cpm_fat_vol.fs_type == 0);
+
     /* A primary entry records a sector error, then the GPT entry array
      * is unreadable. The GPT miss overrides the stored 1. The mount
      * ends at 13. */

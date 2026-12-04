@@ -24,6 +24,7 @@ EXTERN  fat_move_window
 EXTERN  fat_wflag
 EXTERN  fat_winsect
 EXTERN  fat_work
+EXTERN  fat_gptmark
 EXTERN  fatwin
 
 DEFC    MAX_FAT12       = $0FF5
@@ -182,6 +183,7 @@ fat_mount:
     ld      (_cpm_fat_vol),a                ; fs_type stays 0 until every check passes
     ld      (_cpm_fat_vol+26),a
     ld      (_cpm_fat_vol+27),a
+    ld      (fat_gptmark),a                 ; a previous mount may have set the marker
     ld      b,8
 ; One cold-start try. A miss retries while B remains.
 fat_mount_cold:
@@ -857,7 +859,11 @@ fat_mount_cwd32:
     scf                                     ; carry is set
     ret
 ; The volume end is past 28 bits. 19 is the same code as a refused csize.
+; A parse that came from a GPT entry is a GPT miss and reports 13.
 fat_mount_vol_bad:
+    ld      a,(fat_gptmark)                 ; the GPT parse marker
+    or      a
+    jp      NZ,fat_mount_gfail              ; a GPT miss is 13, not 19
     ld      a,19                            ; the volume end is past $10000000
     ld      (_cpm_fat_vol+27),a
 ; Copy the stored code into L, then clear +27.
