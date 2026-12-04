@@ -432,12 +432,15 @@ void parse(void)
            worked — stmt.c tests TK_HASH before any keyword. Test it here too,
            so file-scope asm reaches the same handler. */
         attr_parse_pending();
-        while (swallow(KW_INLINE) || swallow(KW_NORETURN) || swallow(KW_ALIGNAS)) {
+        for (;;) {
             /* inline is ignored; _Noreturn and _Alignas are specifiers that
-               may precede the storage class. Only _Noreturn matters, and it
-               is dropped here: the parse of the declaration does not see it. */
-            if (tk_peek_kind_at_lptr() == TK_LPAREN)
+               may precede the storage class. */
+            if (swallow(KW_NORETURN))
+                attr_set_noreturn();
+            else if (swallow(KW_ALIGNAS))
                 attr_skip_parens();
+            else if (!swallow(KW_INLINE))
+                break;
             attr_parse_pending();
         }
         if (match("#asm")) {

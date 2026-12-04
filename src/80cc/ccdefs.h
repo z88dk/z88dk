@@ -145,6 +145,7 @@ extern int        primary_complit(LVALUE *lval, SYMBOL *sym);
 extern void       attr_skip_parens(void);
 extern void       attr_parse_pending(void);
 extern void       attr_clear_pending(void);
+extern void       attr_set_noreturn(void);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
 extern Type     *asm_function(const char *name);

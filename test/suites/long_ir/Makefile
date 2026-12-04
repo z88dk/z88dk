@@ -2047,3 +2047,9 @@ noreturn_diag.bin: noreturn_diag.c
 	n=`grep -c 'Winvalid-noreturn' noreturn_diag.log`; \
 	rm -f noreturn_diag.asm noreturn_diag.log; \
 	if [ "$$n" != 4 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: noreturn diagnostics ($$n warnings) $(RESET)" ; exit 1; fi
+
+# a source file that preprocesses to nothing compiles
+all:	empty_tu.bin
+empty_tu.bin: empty_tu.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S empty_tu.c -o empty_tu.asm
+	@rm -f empty_tu.asm

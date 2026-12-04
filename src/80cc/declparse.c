@@ -860,6 +860,9 @@ static const char *attr_ignored[] = {
 /* True if the next tokens start an attribute-specifier: `[[` or __attribute__ */
 int attr_present(void)
 {
+    blanks();
+    if (c_eof)
+        return 0;
     if (tk_peek_kw_at_lptr() == KW_ATTRIBUTE)
         return 1;
     if (!rcmatch('['))
@@ -1019,6 +1022,12 @@ void attr_parse_pending(void)
 {
     while (attr_present())
         parse_attribute_specifier(&pending_attrs.t);
+}
+
+/* A leading _Noreturn specifier applies to the declaration that follows */
+void attr_set_noreturn(void)
+{
+    pending_attrs.t.flags |= NORETURN;
 }
 
 void attr_clear_pending(void)

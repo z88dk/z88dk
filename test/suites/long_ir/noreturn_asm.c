@@ -8,3 +8,6 @@ int f(int x, int y)
     return x + y;
 }
 int h(int x) { if (x) die(3, 4); else die(5, 6); }
+/* a leading _Noreturn specifier counts too */
+_Noreturn void die3(int code);
+int k(int x) { if (x) die3(7); return x; }
