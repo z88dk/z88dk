@@ -1260,6 +1260,24 @@ static void load_to_de_preserve_hl(FILE *out, const Func *f, int vreg_id)
         ss_note_cache_read(f, vreg_id);
         return;
     }
+    /* An index or alt-bank home is the only copy of the value: its slot is
+       stale, and the kc160 slot read below would take that. Neither read
+       touches HL. */
+    if (vreg_in_exx(f, vreg_id) && f->vregs[vreg_id].width == 2) {
+        ss_note_cache_read(f, vreg_id);
+        emit(out, "exx");
+        emit(out, "push\t%s", exx_pair(f));
+        emit(out, "exx");
+        emit(out, "pop\tde");
+        cache_de(vreg_id);
+        return;
+    }
+    if (vreg_in_idx2(f, vreg_id) && f->vregs[vreg_id].width == 2) {
+        ss_note_cache_read(f, vreg_id);
+        emit_idx_word_to_reg(out, f, vreg_id, "de");
+        cache_de(vreg_id);
+        return;
+    }
     /* PR_BC hit: BC→DE doesn't touch HL, so the push/pop is pointless. */
     if (bc_has(vreg_id) && f->vregs[vreg_id].width == 2) {
         ss_note_cache_read(f, vreg_id);
