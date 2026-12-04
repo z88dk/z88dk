@@ -50,6 +50,16 @@ static const KeywordEntry tk_keywords[] = {
     {"goto",        KW_GOTO},     {"return",      KW_RETURN},
     /* A3 */
     {"_Static_assert", KW_STATIC_ASSERT},
+    {"static_assert",  KW_STATIC_ASSERT},
+    {"constexpr",   KW_CONSTEXPR},
+    {"typeof",      KW_TYPEOF},   {"__typeof__",  KW_TYPEOF},
+    {"__typeof",    KW_TYPEOF},   {"typeof_unqual", KW_TYPEOF_UNQUAL},
+    {"inline",      KW_INLINE},   {"__inline",    KW_INLINE},
+    {"__inline__",  KW_INLINE},   {"_Noreturn",   KW_NORETURN},
+    {"_Alignof",    KW_ALIGNOF},  {"alignof",     KW_ALIGNOF},
+    {"__alignof__", KW_ALIGNOF},  {"__alignof",   KW_ALIGNOF},
+    {"_Alignas",    KW_ALIGNAS},  {"alignas",     KW_ALIGNAS},
+    {"bool",        KW_BOOL},     {"_Bool",       KW_BOOL},
     {"_Accum",      KW_ACCUM},    {"_Float16",    KW_FLOAT16},
     /* A4 */
     {"__addressmod",     KW_ADDRESSMOD},
@@ -61,6 +71,8 @@ static const KeywordEntry tk_keywords[] = {
     {"__interrupt",      KW_INTERRUPT},
     {"__naked",          KW_NAKED},
     {"__preserves_regs", KW_PRESERVES_REGS},
+    {"__attribute__",    KW_ATTRIBUTE},
+    {"__attribute",      KW_ATTRIBUTE},
     {"__sfr",            KW_SFR},
     {"near",             KW_NEAR},
     {"far",              KW_FAR},
@@ -87,10 +99,26 @@ static const KeywordEntry tk_keywords[] = {
     {NULL, 0}
 };
 
+/* Cleared by --no-c23. */
+int c_c23 = 1;
+
+/* C23 spellings that collide with ordinary identifiers in older code:
+   bool, static_assert, constexpr, alignof, alignas and typeof. --no-c23 makes them identifiers again. */
+static int keyword_hidden_by_std(const KeywordEntry *e)
+{
+    if (c_c23) return 0;
+    return e->kw_id == KW_CONSTEXPR
+        || (e->kw_id == KW_BOOL && e->name[0] == 'b')
+        || (e->kw_id == KW_STATIC_ASSERT && e->name[0] == 's')
+        || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a')
+        || ((e->kw_id == KW_TYPEOF || e->kw_id == KW_TYPEOF_UNQUAL) && e->name[0] == 't');
+}
+
 int tk_lookup_keyword(const char *name)
 {
     for (const KeywordEntry *e = tk_keywords; e->name; e++) {
-        if (strcmp(name, e->name) == 0) return e->kw_id;
+        if (strcmp(name, e->name) == 0)
+            return keyword_hidden_by_std(e) ? KW_NONE : e->kw_id;
     }
     return KW_NONE;
 }
@@ -279,6 +307,9 @@ static void lex_skip_whitespace_and_comments(Tokeniser *t)
     }
 }
 
+static void lex_char(Tokeniser *t, Token *tok);
+static void lex_string(Tokeniser *t, Token *tok);
+
 static void lex_ident(Tokeniser *t, Token *tok, int first)
 {
     char buf[TK_NAME_MAX + 1];
@@ -290,6 +321,21 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
     }
     if (c >= 0) tk_ungetc(t, c);
     buf[len] = 0;
+    /* u8"text" and u8'c' (C11 / C23): the source bytes are already UTF-8 and
+       nothing is converted, so the prefix only has to be accepted. A u8
+       character constant is an unsigned char holding one ASCII character. */
+    if (len == 2 && buf[0] == 'u' && buf[1] == '8' && (c == '"' || c == '\'')) {
+        tk_getc(t);
+        if (c == '"') {
+            lex_string(t, tok);
+        } else {
+            lex_char(t, tok);
+            if (tok->num.value < 0 || tok->num.value > 127)
+                errorfmt("A u8 character constant must be a single ASCII character", 1);
+            tok->num.isunsigned = 1;
+        }
+        return;
+    }
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the
@@ -387,9 +433,9 @@ static int lex_float_suffix(Tokeniser *t)
         tk_ungetc(t, c);
         return KIND_DOUBLE;
     }
-    if (c == 'l') {
+    if (c == 'l' || c == 'L') {
         if (tk_peekc(t) == 'k') { tk_getc(t); return KIND_ACCUM32; }
-        tk_ungetc(t, c);
+        /* 1.5L: a long double literal, which is a double here */
         return KIND_DOUBLE;
     }
     if (c == 'k') return KIND_ACCUM16;
@@ -517,6 +563,14 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
     /* Read the digit body. `c` holds the next char to inspect. */
     while (c >= 0) {
         int d = -1;
+        /* C23 digit separator: 1'000'000. Only between digits. */
+        if (c == '\'' && digit_len > 0 && c_c23) {
+            int n = tk_peekc(t);
+            if (n >= 0 && (base == 16 ? isxdigit(n) : isdigit(n))) {
+                c = tk_getc(t);
+                continue;
+            }
+        }
         if (base == 16) {
             if (isdigit(c)) d = c - '0';
             else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;

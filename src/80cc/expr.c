@@ -23,6 +23,7 @@ static int        heir7(LVALUE *lval);
 static int        heir8(LVALUE *lval);
 static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
+static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
 
 
@@ -115,6 +116,12 @@ int heir1(LVALUE* lval)
         }
         check_pointer_namespace(lval->ltype, lval2.ltype);
 
+        if ( lval->ltype->isbool && !lval2.ltype->isbool ) {
+            /* assigning to a bool stores 0 or 1 */
+            lval2.node = ast_to_bool(lval2.node);
+            if ( lval2.is_const )
+                lval2.const_val = lval2.const_val != 0;
+        }
         if ( lval2.is_const) {
             check_assign_range(lval->ltype, lval2.const_val);
         }
@@ -163,8 +170,41 @@ int heir1(LVALUE* lval)
     lval3.offset = lval->offset;
     lval3.const_val = lval->const_val;
     lval3.is_const = lval->is_const;
+    Node *compound_lvalue_node = lval->node;       /* the object, before it is read */
     rvalue(lval);
     Node *compound_lhs_node = lval->node;
+    if ( lval3.ltype && lval3.ltype->isbool && !ast_has_side_effects(compound_lvalue_node) ) {
+        /* b op= x on a bool is b = (bool)(b op x): the result is 0 or 1 again */
+        Node *target = ast_clone(compound_lvalue_node);
+
+        if ( target ) {
+            int plain;
+
+            switch ( asttype ) {
+            case OP_AADD:  plain = OP_ADD;  break;
+            case OP_ASUB:  plain = OP_SUB;  break;
+            case OP_AMULT: plain = OP_MULT; break;
+            case OP_ADIV:  plain = OP_DIV;  break;
+            case OP_AMOD:  plain = OP_MOD;  break;
+            case OP_AOR:   plain = OP_OR;   break;
+            case OP_AAND:  plain = OP_AND;  break;
+            case OP_AXOR:  plain = OP_XOR;  break;
+            case OP_ASSHR: plain = OP_SSHR; break;
+            default:       plain = OP_SSHL; break;
+            }
+            if ( plain == OP_ADD || plain == OP_SUB )
+                plnge2b(heir1, lval, &lval2, plain);
+            else
+                plnge2a(heir1, lval, &lval2, plain);
+            lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(lval->node));
+            lval->node->type = lval3.ltype;
+            lval->ltype = lval3.ltype;
+            lval->val_type = lval3.val_type;
+            lval->is_const = 0;
+            store(&lval3);
+            return 0;
+        }
+    }
     if (asttype == OP_AADD || asttype == OP_ASUB) {
         plnge2b(heir1, lval, &lval2, asttype == OP_AADD ? OP_ADD : OP_SUB);
         /* plnge2b builds a plain OP_ADD/OP_SUB whose LHS is `compound_lhs_node`
@@ -453,6 +493,24 @@ int heira(LVALUE *lval)
         lptr++;
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
             needchar(')');
+            if ( rcmatch('{') ) {
+                /* C99 compound literal: (type){ initialiser } */
+                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY ) {
+                    complit_sym = declare_compound_literal(ctype);
+                    if ( complit_sym == NULL )
+                        return 0;
+                    return heirb(lval);
+                }
+                /* A scalar: (int){5} is just 5 */
+                needchar('{');
+                k = heir1(lval);
+                if ( k ) rvalue(lval);
+                cmatch(',');
+                needchar('}');
+                cast_lval.cast_type = ctype;
+                docast(&cast_lval, lval);
+                return 0;
+            }
             cast_lval.cast_type = ctype;
             k = heira(lval);
             if ( k == 1 && lval->cast_type ) {
@@ -588,7 +646,12 @@ int heirb(LVALUE* lval)
     SYMBOL* ptr = NULL;
 
 
-    k = primary(lval);
+    if ( complit_sym ) {
+        k = primary_complit(lval, complit_sym);
+        complit_sym = NULL;
+    } else {
+        k = primary(lval);
+    }
     ptr = lval->symbol;
     /* Phase L3c-8e: postfix dispatcher. TK_ARROW is its own kind
        (not TK_MINUS+TK_GT), so the legacy `ch() == '-' && nch() ==

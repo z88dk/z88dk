@@ -163,6 +163,6 @@ struct Tokeniser *current_tokeniser;
 
 /* scanf format requirements */
 uint32_t scanf_format_option;
-uint32_t printf_format_option;
+uint64_t printf_format_option;
 
 

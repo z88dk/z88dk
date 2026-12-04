@@ -106,7 +106,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
         for (int i = 0; i < f->n_vregs; i++) {
             if (bc_plain_tenant(f, i)) { bc_saved = 1; break; }
         }
-        if (bc_saved && !bc_tenant_live_here(f)) bc_saved = 0;
+        if (bc_saved && (ci->noreturn || !bc_tenant_live_here(f))) bc_saved = 0;
     }
     if (bc_saved) {
         emit(out, "push\tbc");
@@ -511,7 +511,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
        six or more `pop bc`s, but only when HL is not part of a live return.
        `ret_vreg` is cleared for an unused result; otherwise width plus the
        __sdcccall(1) return convention identifies whether HL is live. */
-    if (ci->abi != IR_ABI_CALLEE && pushed_bytes > 0) {
+    if (ci->abi != IR_ABI_CALLEE && pushed_bytes > 0 && !ci->noreturn) {
         if ((IS_RABBIT() || IS_GBZ80()) && pushed_bytes >= 4) {
             emit_add_sp_chain(out, pushed_bytes);
         } else if (!opt_disabled("call-sp-cleanup")
@@ -670,7 +670,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
         int saved = bc_args_saved_stack[bc_args_save_depth - 1];
         int tenant = bc_args_save_stack[--bc_args_save_depth];
         if (saved) {
-            emit(out, "pop\tbc");
+            if (!ci->noreturn) emit(out, "pop\tbc");   /* never reached */
             clob_call_bc_restored = 1;
             L.rs.bc = tenant;
             L.cur_sp_adjust -= 2;

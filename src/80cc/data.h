@@ -73,7 +73,7 @@ extern int c_byte_resident;
 extern int c_word_resident;
 extern int c_standard_escapecodes;  /* inert — see main.c */
 extern uint32_t scanf_format_option;
-extern uint32_t printf_format_option;
+extern uint64_t printf_format_option;
 extern int c_use_r2l_calling_convention;
 extern char *c_home_section;
 extern char *c_init_section;

@@ -136,6 +136,7 @@ int handle_define(struct lexer_state *);
 int handle_undef(struct lexer_state *);
 int handle_ifdef(struct lexer_state *);
 int handle_ifndef(struct lexer_state *);
+int feature_test_macro(const char *);
 int substitute_macro(struct lexer_state *, struct macro *,
 	struct token_fifo *, int, int, long);
 struct macro *get_macro(char *);

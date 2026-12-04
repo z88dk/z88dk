@@ -2001,3 +2001,55 @@ $(call longir,llops,std fp 8080 8085 vm1 gbz80)
 
 
 
+
+$(call longir,c23,std fp 8080 gbz80,-lm)
+
+# The attribute spellings must compile to exactly the keyword spellings
+all:	c23attr_asm.bin
+c23attr_asm.bin: c23attr_kw.c c23attr_at.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S c23attr_kw.c -o c23attr_kw.asm
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S c23attr_at.c -o c23attr_at.asm
+	@grep -v 'compile time\|c23attr' c23attr_kw.asm > c23attr_kw.cmp; grep -v 'compile time\|c23attr' c23attr_at.asm > c23attr_at.cmp; if ! diff c23attr_kw.cmp c23attr_at.cmp >/dev/null; then echo "$(RED)" `date +%H:%M:%S` " Test failure: attribute spelling differs from keyword spelling $(RESET)" ; exit 1; fi
+	@rm -f c23attr_kw.asm c23attr_at.asm c23attr_kw.cmp c23attr_at.cmp
+
+# --no-c23 gives old code its identifiers back; a typedef bool also works by default
+all:	c23off.bin
+c23off.bin: c23off.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--no-c23 -S c23off.c -o c23off.asm
+	@rm -f c23off.asm
+$(call longir,c99ext,std fp 8080 gbz80,-lm)
+$(call longir,designated,std fp 8080 gbz80 r2ka z180,-lm)
+$(call longir,complit,std fp 8080 gbz80 r2ka z180,-lm)
+$(call longir,preproc,std fp 8080 gbz80,-lm)
+
+$(call longir,noreturn,std fp 8080 gbz80 r2ka z180,-lm)
+
+# a [[noreturn]] callee drops the clean-up and epilogue after the call
+all:	noreturn_asm.bin
+noreturn_asm.bin: noreturn_asm.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S noreturn_asm.c -o noreturn_on.asm
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=noreturn -S noreturn_asm.c -o noreturn_off.asm
+	@on=`wc -l < noreturn_on.asm`; off=`wc -l < noreturn_off.asm`; if [ $$on -ge $$off ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: noreturn did not shrink the code ($$on vs $$off lines) $(RESET)" ; exit 1; fi
+	@rm -f noreturn_on.asm noreturn_off.asm
+
+# nodiscard / deprecated warnings: six deprecated uses and two dropped results
+all:	attr_diag.bin
+attr_diag.bin: attr_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S attr_diag.c -o attr_diag.asm 2> attr_diag.log; \
+	d=`grep -c 'Wdeprecated-declarations' attr_diag.log`; n=`grep -c 'Wunused-result' attr_diag.log`; \
+	rm -f attr_diag.asm attr_diag.log; \
+	if [ "$$d" != 6 ] || [ "$$n" != 2 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: attribute diagnostics ($$d deprecated, $$n nodiscard) $(RESET)" ; exit 1; fi
+
+# a noreturn function that can return warns
+all:	noreturn_diag.bin
+noreturn_diag.bin: noreturn_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S noreturn_diag.c -o noreturn_diag.asm 2> noreturn_diag.log; \
+	n=`grep -c 'Winvalid-noreturn' noreturn_diag.log`; \
+	rm -f noreturn_diag.asm noreturn_diag.log; \
+	if [ "$$n" != 4 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: noreturn diagnostics ($$n warnings) $(RESET)" ; exit 1; fi
+
+# a source file that preprocesses to nothing compiles
+all:	empty_tu.bin
+empty_tu.bin: empty_tu.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S empty_tu.c -o empty_tu.asm
+	@rm -f empty_tu.asm

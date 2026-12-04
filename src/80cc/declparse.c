@@ -65,6 +65,10 @@ static void parse_bitfield(Type *type)
                errorfmt("Cannot define a bitfield on non-integer type",1);
            } else {
                type->bit_size = val;
+               /* `: 0` takes no space; it only ends the current run of bits
+                  (align_struct removes the member) */
+               if ( val == 0 )
+                   type->bit_offset = -1;
            }
         }
     }
@@ -158,6 +162,14 @@ void array_insert(array *arr, int index, void *elem)
 
 
 Type *dodeclare2(Type **base_type, decl_mode mode);
+static Type *dodeclare2_inner(Type **base_type, decl_mode mode);
+
+/* Attributes seen before a declaration or after the declarator name are
+   collected here, then merged into the function type by dodeclare2().
+   `clear` records flags a collected attribute removes. */
+typedef struct { Type t; uint32_t clear; } AttrBag;
+static AttrBag pending_attrs;
+void attr_skip_parens(void);
 
 
 Type *find_enum(const char *name)
@@ -299,9 +311,12 @@ int ispointer(Type *type)
 }
 
 
+static Type *parse_type(void);
+
 static Type *parse_enum(Type *type)
 {
     Type *ptr;
+    Type *underlying = NULL;
     char sname[NAMESIZE];
     static int num_enums_defined = 0;
 
@@ -311,9 +326,31 @@ static Type *parse_enum(Type *type)
     type->isunsigned = c_default_unsigned;
     if ( symname(sname) == 0 )
         snprintf(sname, sizeof(sname),"0__anonenum_%d_%d", lineno, num_enums_defined++);
-    
+
+    /* C23 fixed underlying type: enum E : unsigned char { ... }. A colon that
+       is not followed by a type is an unnamed bit-field (`enum E : 3;`). */
+    if ( rcmatch(':') ) {
+        int    klptr = lptr;
+        Type  *base;
+
+        cmatch(':');
+        base = parse_type();
+        if ( base && kind_is_integer(base->kind) && base->kind != KIND_ENUM ) {
+            underlying = base;
+        } else {
+            if ( base )
+                errorfmt("The underlying type of an enum must be an integer type", 1);
+            lptr = klptr;
+        }
+    }
+
     if ( (ptr = find_enum(sname)) == NULL ) {
         ptr = make_enum(sname);
+        if ( underlying ) {
+            ptr->kind = underlying->kind;
+            ptr->size = underlying->size;
+            ptr->isunsigned = underlying->isunsigned;
+        }
         addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
         // Forward definition
@@ -366,6 +403,17 @@ int align_struct(Type *str)
     // Go through the members in a struct and align bitfields
     for ( i = 0; i < array_len(str->fields); i++ ) {
         Type *elem = array_get_byindex(str->fields, i);
+
+        if ( elem->bit_size == 0 && elem->bit_offset == -1 ) {
+            /* zero-width bitfield: the next member starts a new unit */
+            if ( bitoffs ) {
+                offset += ((bitoffs - 1) / 8) + 1;
+                bitoffs = 0;
+            }
+            array_del_byindex(str->fields, i);
+            i--;
+            continue;
+        }
 
         if ( elem->bit_size == 0 ) {
             if ( bitoffs ) {
@@ -580,6 +628,24 @@ static int chase_typedef(Type *type)
     return -1;
 }
 
+/* inline, _Noreturn and _Alignas among the declaration specifiers. inline is
+   accepted and ignored. _Noreturn is [[noreturn]]. Layout has no alignment
+   requirements, so _Alignas is parsed and dropped. */
+static void parse_function_specifiers(void)
+{
+    while (1) {
+        if (swallow(KW_INLINE)) {
+            continue;
+        } else if (swallow(KW_NORETURN)) {
+            pending_attrs.t.flags |= NORETURN;
+        } else if (swallow(KW_ALIGNAS)) {
+            attr_skip_parens();
+        } else {
+            break;
+        }
+    }
+}
+
 // Read the base type 
 static Type *parse_type(void)
 {
@@ -592,11 +658,16 @@ static Type *parse_type(void)
 
     swallow(KW_REGISTER);
     swallow(KW_AUTO);
+    parse_function_specifiers();
 
     type->len = 1;
-    if ( swallow(KW_CONST)) {
+    if ( swallow(KW_CONSTEXPR)) {
+        type->isconst = 1;
+        type->isconstexpr = 1;
+    } else if ( swallow(KW_CONST)) {
         type->isconst = 1;
     } 
+    parse_function_specifiers();
     if (swallow(KW_VOLATILE)) {
         type->isvolatile = 1;
         //warningfmt("unsupported-feature","Volatile type not supported by compiler");
@@ -647,7 +718,12 @@ static Type *parse_type(void)
             type->size = 2;
         }
     } else if ( swallow(KW_LONG)) {
-        if ( swallow(KW_LONG)) {
+        if ( swallow(KW_DOUBLE)) {
+            /* long double is double: there is no wider float */
+            type->kind = KIND_DOUBLE;
+            type->size = c_fp_size;
+            return type;
+        } else if ( swallow(KW_LONG)) {
             type->kind = KIND_LONGLONG;
             type->size = 8;
         } else if ( swallow(KW_ACCUM)) {
@@ -661,6 +737,43 @@ static Type *parse_type(void)
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
+    } else if ( tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL ) {
+        /* typeof(type-name) or typeof(expression): the expression is parsed
+           for its type and not evaluated */
+        int    unqual = tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL;
+        char   wasconst = type->isconst, wasvolatile = type->isvolatile;
+        Type  *of;
+
+        swallow(tk_peek_kw_at_lptr());
+        needchar('(');
+        of = parse_expr_type();
+        if ( of == NULL ) {
+            LVALUE lv = {0};
+
+            heir1(&lv);
+            of = lv.ltype;
+            if ( of == NULL )
+                errorfmt("typeof needs a type or an expression", 1);
+        }
+        needchar(')');
+        if ( of ) {
+            *type = *of;
+            type->name[0] = 0;
+            type->isconst |= wasconst;
+            type->isvolatile |= wasvolatile;
+            if ( unqual ) {
+                type->isconst = 0;
+                type->isvolatile = 0;
+            }
+        }
+    } else if ( tk_peek_kw_at_lptr() == KW_BOOL && chase_typedef(type) == 0 ) {
+        /* a user typedef named bool wins over the C23 keyword */
+    } else if ( swallow(KW_BOOL)) {
+        /* bool is a byte type: conversions to it are not normalised to 0/1 */
+        type->kind = KIND_CHAR;
+        type->size = 1;
+        type->isunsigned = 1;
+        type->isbool = 1;
     } else if ( swallow(KW_FLOAT16)) {
         type->kind = KIND_FLOAT16;
         type->size = 2;
@@ -712,170 +825,440 @@ static uint16_t preserve_reg_mask(const char *n)
     return 0;
 }
 
+static int apply_modifier(Type *type, int kw);
+
+/* Attributes seen before a declaration (`[[noreturn]] void f(void)`) or after
+   the declarator name are collected here, then merged into the function type
+   by dodeclare2(). `clear` records flags a collected attribute removes. */
+
+static int modifier_kw(int kw)
+{
+    switch (kw) {
+    case KW_Z88DK_FASTCALL: case KW_FASTCALL_LEGACY:
+    case KW_Z88DK_CALLEE: case KW_CALLEE_LEGACY:
+    case KW_Z88DK_SAVEFRAME: case KW_SAVEFRAME_LEGACY:
+    case KW_LIB_LEGACY:
+    case KW_SMALLC: case KW_STDC: case KW_NAKED: case KW_CRITICAL:
+    case KW_INTERRUPT: case KW_BANKED: case KW_NONBANKED:
+    case KW_Z88DK_HL_CALL: case KW_Z88DK_SDCCDECL: case KW_SDCCCALL:
+    case KW_Z88DK_PARAMS_OFFSET: case KW_Z88DK_SHORTCALL:
+    case KW_Z88DK_SHORTCALL_HL: case KW_PRESERVES_REGS:
+        return 1;
+    }
+    return 0;
+}
+
+/* Attribute name -> modifier keyword. Used for [[z88dk::name]] and for
+   __attribute__((name)). scc_lib is the attribute spelling of __LIB__. */
+static const struct { const char *name; int kw; } attr_modifiers[] = {
+    {"callee", KW_Z88DK_CALLEE},        {"fastcall", KW_Z88DK_FASTCALL},
+    {"saveframe", KW_Z88DK_SAVEFRAME},  {"scc_lib", KW_LIB_LEGACY},
+    {"smallc", KW_SMALLC},              {"stdc", KW_STDC},
+    {"naked", KW_NAKED},                {"critical", KW_CRITICAL},
+    {"interrupt", KW_INTERRUPT},        {"banked", KW_BANKED},
+    {"nonbanked", KW_NONBANKED},        {"hl_call", KW_Z88DK_HL_CALL},
+    {"sdccdecl", KW_Z88DK_SDCCDECL},    {"sdcccall", KW_SDCCCALL},
+    {"params_offset", KW_Z88DK_PARAMS_OFFSET},
+    {"shortcall", KW_Z88DK_SHORTCALL},  {"shortcall_hl", KW_Z88DK_SHORTCALL_HL},
+    {"preserves_regs", KW_PRESERVES_REGS},
+    {NULL, 0}
+};
+
+/* Standard / GNU attributes that are accepted and have no effect here. */
+static const char *attr_ignored[] = {
+    "maybe_unused", "unused", "used", "fallthrough", "reproducible", "unsequenced",
+    "always_inline", "noinline", "inline", "pure", "const", "cold", "hot",
+    "nothrow", "leaf", "format", "nonnull", "returns_nonnull", "malloc",
+    "visibility", "weak", "externally_visible", NULL
+};
+
+/* True if the next tokens start an attribute-specifier: `[[` or __attribute__ */
+int attr_present(void)
+{
+    blanks();
+    if (c_eof)
+        return 0;
+    if (tk_peek_kw_at_lptr() == KW_ATTRIBUTE)
+        return 1;
+    if (!rcmatch('['))
+        return 0;
+    Token *t = tk_peek(current_tokeniser, 1);
+    return t && t->kind == TK_LBRACK;
+}
+
+/* Skip one balanced ( ... ) group if present. */
+void attr_skip_parens(void)
+{
+    int depth = 0;
+    if (tk_peek_kind_at_lptr() != TK_LPAREN)
+        return;
+    do {
+        TokenKind k = tk_peek_kind_at_lptr();
+        if (k == TK_EOF) {
+            errorfmt("Unterminated attribute argument list", 1);
+            return;
+        }
+        if (k == TK_LPAREN) depth++;
+        else if (k == TK_RPAREN) depth--;
+        tk_match_kind_at_lptr(k);
+    } while (depth > 0);
+}
+
+static int attr_name_eq(const char *name, const char *want)
+{
+    size_t n = strlen(name);
+    /* __name__ spelling is the same attribute as name */
+    if (n > 4 && strncmp(name, "__", 2) == 0 && strcmp(name + n - 2, "__") == 0) {
+        return strlen(want) == n - 4 && strncmp(name + 2, want, n - 4) == 0;
+    }
+    return strcmp(name, want) == 0;
+}
+
+/* Optional ("text") argument of nodiscard / deprecated. Returns a copy of the
+   text, or NULL if there is none. Anything else in the parentheses is skipped. */
+static char *attr_message_arg(void)
+{
+    double mark;
+    char  *msg = NULL;
+
+    if (tk_peek_kind_at_lptr() != TK_LPAREN)
+        return NULL;
+    tk_match_kind_at_lptr(TK_LPAREN);
+    if (qstr(&mark) >= 0) {
+        msg = STRDUP((char *)&glbq[(int)mark]);
+        gltptr = (int)mark;
+    }
+    while (tk_peek_kind_at_lptr() != TK_RPAREN && tk_peek_kind_at_lptr() != TK_EOF)
+        tk_match_kind_at_lptr(tk_peek_kind_at_lptr());
+    needchar(')');
+    return msg;
+}
+
+/* One attribute: [ns::]name[(args)]. `gnu` is set inside __attribute__((..)),
+   where the z88dk names are accepted unqualified. Effects land in `bag`. */
+static void parse_one_attribute(Type *bag, int gnu)
+{
+    char name[NAMESIZE], ns[NAMESIZE] = "";
+    int  i, kw = 0;
+
+    if (symname(name) == 0) {
+        errorfmt("Expecting an attribute name", 1);
+        return;
+    }
+    if (rcmatch(':') ) {
+        cmatch(':');
+        needchar(':');
+        strcpy(ns, name);
+        if (symname(name) == 0) {
+            errorfmt("Expecting an attribute name after '::'", 1);
+            return;
+        }
+    }
+
+    {
+        int z = strcmp(ns, "z88dk") == 0;
+        int g = (ns[0] == 0 && gnu) || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0;
+        if (z || g) {
+            for (i = 0; attr_modifiers[i].name; i++) {
+                if (attr_name_eq(name, attr_modifiers[i].name)) {
+                    kw = attr_modifiers[i].kw;
+                    break;
+                }
+            }
+        }
+    }
+    if (kw) {
+        apply_modifier(bag, kw);
+        if (kw == KW_STDC || kw == KW_SDCCCALL || kw == KW_Z88DK_SDCCDECL)
+            pending_attrs.clear |= SMALLC | FLOATINGDECL;
+        if (kw == KW_NONBANKED)
+            pending_attrs.clear |= BANKED;
+        return;
+    }
+    if ((ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) &&
+        (attr_name_eq(name, "noreturn") || attr_name_eq(name, "_Noreturn"))) {
+        bag->flags |= NORETURN;
+        attr_skip_parens();
+        return;
+    }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        if (attr_name_eq(name, "deprecated")) {
+            bag->flags |= DEPRECATED;
+            bag->deprecated_msg = attr_message_arg();
+            return;
+        }
+        if (attr_name_eq(name, "nodiscard") || attr_name_eq(name, "warn_unused_result")) {
+            bag->flags |= NODISCARD;
+            bag->nodiscard_msg = attr_message_arg();
+            return;
+        }
+    }
+    for (i = 0; attr_ignored[i]; i++) {
+        if (attr_name_eq(name, attr_ignored[i])) {
+            attr_skip_parens();
+            return;
+        }
+    }
+    warningfmt("attributes", "Ignoring unknown attribute '%s%s%s'", ns, ns[0] ? "::" : "", name);
+    attr_skip_parens();
+}
+
+/* Parse one attribute-specifier, `[[a, b::c(x)]]` or `__attribute__((a, b))`,
+   applying it to `type`. Unknown attributes are skipped, as C23 requires. */
+static void parse_attribute_specifier(Type *type)
+{
+    if (swallow(KW_ATTRIBUTE)) {
+        needchar('(');
+        needchar('(');
+        if (!rcmatch(')')) {
+            do {
+                if (rcmatch(')')) break;
+                parse_one_attribute(type, 1);
+            } while (cmatch(','));
+        }
+        needchar(')');
+        needchar(')');
+        return;
+    }
+    needchar('[');
+    needchar('[');
+    if (!rcmatch(']')) {
+        do {
+            if (rcmatch(']')) break;
+            parse_one_attribute(type, 0);
+        } while (cmatch(','));
+    }
+    needchar(']');
+    needchar(']');
+}
+
+/* Collect attributes that appear before a declaration or after its name. */
+void attr_parse_pending(void)
+{
+    while (attr_present())
+        parse_attribute_specifier(&pending_attrs.t);
+}
+
+/* A leading _Noreturn specifier applies to the declaration that follows */
+void attr_set_noreturn(void)
+{
+    pending_attrs.t.flags |= NORETURN;
+}
+
+void attr_clear_pending(void)
+{
+    memset(&pending_attrs, 0, sizeof(pending_attrs));
+}
+
+/* Merge collected attributes into a function type. */
+static void attr_merge_into(Type *dst, const Type *src, uint32_t clear)
+{
+    dst->flags &= ~clear;
+    dst->flags |= src->flags;
+    if (src->deprecated_msg) dst->deprecated_msg = src->deprecated_msg;
+    if (src->nodiscard_msg)  dst->nodiscard_msg = src->nodiscard_msg;
+    if (src->flags & INTERRUPT)  dst->funcattrs.interrupt = src->funcattrs.interrupt;
+    if (src->flags & SHORTCALL) {
+        dst->funcattrs.shortcall_rst = src->funcattrs.shortcall_rst;
+        dst->funcattrs.shortcall_value = src->funcattrs.shortcall_value;
+    }
+    if (src->flags & HL_CALL) {
+        dst->funcattrs.hlcall_module = src->funcattrs.hlcall_module;
+        dst->funcattrs.hlcall_addr = src->funcattrs.hlcall_addr;
+    }
+    if (src->funcattrs.params_offset) dst->funcattrs.params_offset = src->funcattrs.params_offset;
+    if (src->funcattrs.sdcccall)      dst->funcattrs.sdcccall = src->funcattrs.sdcccall;
+    dst->funcattrs.preserved_regs |= src->funcattrs.preserved_regs;
+}
+
+
+/* Apply one function modifier whose keyword `kw` has already been consumed.
+   Any parenthesised arguments are still in the stream. Shared by the
+   __keyword spellings and the [[z88dk::name]] / __attribute__((name)) forms.
+   Returns 0 if `kw` is not a function modifier. */
+static int apply_modifier(Type *type, int kw)
+{
+    char shortcall_hl = 0;
+
+    if (kw == KW_Z88DK_FASTCALL || kw == KW_FASTCALL_LEGACY) {
+        if( type->parameters && array_len(type->parameters) != 1 ) {
+            warningfmt("sdcc-compat", "SDCC only supports a single parameter for __z88dk_fastcall\n");
+        }
+        if( type->parameters && array_len(type->parameters) &&
+           ((Type *)array_get_byindex(type->parameters, array_len(type->parameters) - 1))->kind == KIND_STRUCT ) {
+            errorfmt("__z88dk_fastcall doesn't support struct as only parameter\n",1);
+            return 1;
+        }
+        type->flags |= FASTCALL;
+        type->flags &= ~FLOATINGDECL;
+    } else if (kw == KW_Z88DK_CALLEE || kw == KW_CALLEE_LEGACY) {
+        type->flags |= CALLEE;
+        type->flags &= ~FLOATINGDECL;
+    } else if (kw == KW_LIB_LEGACY) {
+        type->flags |= LIBRARY;
+    } else if (kw == KW_Z88DK_SAVEFRAME || kw == KW_SAVEFRAME_LEGACY) {
+        type->flags |= SAVEFRAME;
+    } else if (kw == KW_SMALLC) {
+        type->flags |= SMALLC;
+        type->flags &= ~FLOATINGDECL;
+    } else if (kw == KW_STDC) {
+        type->flags &= ~(SMALLC|FLOATINGDECL);
+    } else if (kw == KW_NAKED) {
+        type->flags |= NAKED;
+        return 1;
+    } else if ( kw == KW_CRITICAL) {
+        type->flags |= CRITICAL;
+        return 1;
+    } else if ( kw == KW_INTERRUPT) {
+        type->flags |= INTERRUPT;
+        type->funcattrs.interrupt = -1;  // Not set
+        if ( cmatch('(')) {
+            double intval;
+            Kind valtype;
+            if (constexpr(&intval, &valtype, 0) == 0 ) {
+                errorfmt("Expecting an interrupt parameter",1);
+            } else {
+                type->funcattrs.interrupt = intval;
+                needchar(')');
+            }
+        }
+    } else if ( kw == KW_BANKED) {
+        type->flags |= BANKED;
+        if (c_banked_style == BANKED_STYLE_TICALC)
+            type->funcattrs.params_offset = 4;
+    } else if ( kw == KW_Z88DK_HL_CALL) {
+        double module, addr;
+        Kind  valtype;
+
+        needchar('(');
+        if (constexpr(&module, &valtype, 0) == 0 ) {
+            errorfmt("Expecting a module address",1);
+        } else {
+            if ( module < 0 || module > 65535 ) {
+                errorfmt("Module address value is out of range (%x)",1, (int)module);
+            }
+            needchar(',');
+            if ( constexpr(&addr,&valtype,0) == 0 ) {
+                errorfmt("Expecting a call address",1);
+            } else {
+                if ( addr < 0 || addr > 65535 ) {
+                    errorfmt("Short call value is out of range (%x)",1, (int)addr);
+                }
+                type->flags |= HL_CALL;
+                type->funcattrs.hlcall_module = module;
+                type->funcattrs.hlcall_addr = addr;
+            }
+        }
+        needchar(')');
+
+    } else if ( kw == KW_NONBANKED) {
+        type->flags &= ~BANKED;
+        type->flags |= NONBANKED;
+    } else if ( kw == KW_Z88DK_SDCCDECL) {
+        type->flags |= SDCCDECL;
+        type->flags &= ~(SMALLC|FLOATINGDECL);
+        return 1;
+    } else if ( kw == KW_SDCCCALL) {
+        /* __sdcccall(N): SDCC's calling-convention ABI selector.
+           (1) = the register convention; (0) is the legacy all-stack +
+           SDCC char convention, which __z88dk_sdccdecl already models —
+           alias to it. */
+        double   val = 1;
+        Kind     valtype;
+        needchar('(');
+        if ( constexpr(&val, &valtype, 0) == 0 )
+            errorfmt("Expecting an ABI version (0 or 1) for __sdcccall", 1);
+        needchar(')');
+        type->funcattrs.sdcccall = (int)val;
+        type->flags &= ~(SMALLC|FLOATINGDECL);
+        if ( (int)val == 1 ) {
+            /* kc160 has no SDCC port — zsdcc builds it in z80 mode, so it
+               takes the plain-z80 sc1 ABI (which our reg helpers encode).
+               Rabbit/eZ80 use a different ABI (HL int-return, different
+               2nd-arg regs) — not yet implemented. gbz80/808x differ too. */
+            if ( IS_RABBIT() || IS_EZ80() || IS_GBZ80() || IS_808x() )
+                errorfmt("__sdcccall(1) is only supported on z80/z180/z80n/kc160", 1);
+            type->flags |= SDCCCALL1;
+        } else if ( (int)val == 0 ) {
+            type->flags |= SDCCDECL;   /* alias of __z88dk_sdccdecl */
+        } else {
+            errorfmt("Unsupported __sdcccall ABI version %d (expected 0 or 1)", 1, (int)val);
+        }
+        return 1;
+    } else if ( kw == KW_Z88DK_PARAMS_OFFSET) {
+        needchar('(');
+        double   val;
+        Kind     valtype;
+
+        if (constexpr(&val,&valtype, 0) == 0 ) {
+            errorfmt("Expecting a constant expression for __z88dk_params_offset", 1);
+            val = 0;
+        }
+        type->funcattrs.params_offset = val;
+        needchar(')');
+    } else if ( kw == KW_Z88DK_SHORTCALL || (shortcall_hl = (kw == KW_Z88DK_SHORTCALL_HL))) { // __z88dk_shortcall(rstnumber, value)
+        uint32_t hl = shortcall_hl ? SHORTCALL_HL : 0;
+        double   rstnumber,val;
+        Kind  valtype;
+
+        needchar('(');
+        if (constexpr(&rstnumber,&valtype, 0) == 0 ) {
+            errorfmt("Expecting a restart number",1);
+        } else {
+            if ( rstnumber < 0 || rstnumber > 0x38 || ((int)rstnumber % 8 ) ) {
+                errorfmt("Invalid rst number: %d",1, (int)rstnumber);
+            } 
+            needchar(',');
+            if (  constexpr(&val,&valtype,0) == 0 ) {
+                errorfmt("Expecting a constant call number",1);
+            } else {
+                if ( val < 0 || val > 65535 ) {
+                    errorfmt("Short call value is out of range (%x)",1, (int)val);
+                }
+                type->flags |= SHORTCALL | hl;
+                type->funcattrs.shortcall_rst = rstnumber;
+                type->funcattrs.shortcall_value = val;
+            }
+        }
+        needchar(')');
+    } else if ( kw == KW_Z88DK_SHORTCALL_HL) {
+        type->flags |= SHORTCALL_HL;
+    } else if (kw == KW_PRESERVES_REGS) {
+        needchar('(');
+        /* Comma-separated register names (a, f, b, c, …, af, bc, de, hl,
+           ix, iy). Record the preserved set so the call-clobber model can
+           keep a value resident in a preserved register across the call. */
+        if (!rcmatch(')')) {
+            do {
+                char rname[NAMESIZE];
+                if (symname(rname) == 0) { illname(rname); break; }
+                type->funcattrs.preserved_regs |= preserve_reg_mask(rname);
+            } while (cmatch(','));
+        }
+        needchar(')');
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 static void parse_trailing_modifiers(Type *type)
 {
     if ( c_use_r2l_calling_convention == NO ) {
         type->flags |= SMALLC;
     }
-    char shortcall_hl = 0;
     while (1) {
-        if (swallow(KW_Z88DK_FASTCALL) || swallow(KW_FASTCALL_LEGACY)) {
-            if( type->parameters && array_len(type->parameters) != 1 ) {
-                warningfmt("sdcc-compat", "SDCC only supports a single parameter for __z88dk_fastcall\n");
-            }
-            if( type->parameters && array_len(type->parameters) &&
-               ((Type *)array_get_byindex(type->parameters, array_len(type->parameters) - 1))->kind == KIND_STRUCT ) {
-                errorfmt("__z88dk_fastcall doesn't support struct as only parameter\n",1);
-                continue;
-            }
-            type->flags |= FASTCALL;
-            type->flags &= ~FLOATINGDECL;
-        } else if (swallow(KW_Z88DK_CALLEE) || swallow(KW_CALLEE_LEGACY)) {
-            type->flags |= CALLEE;
-            type->flags &= ~FLOATINGDECL;
-        } else if (swallow(KW_Z88DK_SAVEFRAME) || swallow(KW_SAVEFRAME_LEGACY)) {
-            type->flags |= SAVEFRAME;
-        } else if (swallow(KW_SMALLC)) {
-            type->flags |= SMALLC;
-            type->flags &= ~FLOATINGDECL;
-        } else if (swallow(KW_STDC)) {
-            type->flags &= ~(SMALLC|FLOATINGDECL);
-        } else if (swallow(KW_NAKED)) {
-            type->flags |= NAKED;
+        if ( attr_present() ) {
+            parse_attribute_specifier(type);
             continue;
-        } else if ( swallow(KW_CRITICAL)) {
-            type->flags |= CRITICAL;
-            continue;
-        } else if ( swallow(KW_INTERRUPT)) {
-            type->flags |= INTERRUPT;
-            type->funcattrs.interrupt = -1;  // Not set
-            if ( cmatch('(')) {
-                double intval;
-                Kind valtype;
-                if (constexpr(&intval, &valtype, 0) == 0 ) {
-                    errorfmt("Expecting an interrupt parameter",1);
-                } else {
-                    type->funcattrs.interrupt = intval;
-                    needchar(')');
-                }
-            }
-        } else if ( swallow(KW_BANKED)) {
-            type->flags |= BANKED;
-            if (c_banked_style == BANKED_STYLE_TICALC)
-                type->funcattrs.params_offset = 4;
-        } else if ( swallow(KW_Z88DK_HL_CALL)) {
-            double module, addr;
-            Kind  valtype;
-
-            needchar('(');
-            if (constexpr(&module, &valtype, 0) == 0 ) {
-                errorfmt("Expecting a module address",1);
-            } else {
-                if ( module < 0 || module > 65535 ) {
-                    errorfmt("Module address value is out of range (%x)",1, (int)module);
-                }
-                needchar(',');
-                if ( constexpr(&addr,&valtype,0) == 0 ) {
-                    errorfmt("Expecting a call address",1);
-                } else {
-                    if ( addr < 0 || addr > 65535 ) {
-                        errorfmt("Short call value is out of range (%x)",1, (int)addr);
-                    }
-                    type->flags |= HL_CALL;
-                    type->funcattrs.hlcall_module = module;
-                    type->funcattrs.hlcall_addr = addr;
-                }
-            }
-            needchar(')');
-
-        } else if ( swallow(KW_NONBANKED)) {
-            type->flags &= ~BANKED;
-            type->flags |= NONBANKED;
-        } else if ( swallow(KW_Z88DK_SDCCDECL)) {
-            type->flags |= SDCCDECL;
-            type->flags &= ~(SMALLC|FLOATINGDECL);
-            continue;
-        } else if ( swallow(KW_SDCCCALL)) {
-            /* __sdcccall(N): SDCC's calling-convention ABI selector.
-               (1) = the register convention; (0) is the legacy all-stack +
-               SDCC char convention, which __z88dk_sdccdecl already models —
-               alias to it. */
-            double   val = 1;
-            Kind     valtype;
-            needchar('(');
-            if ( constexpr(&val, &valtype, 0) == 0 )
-                errorfmt("Expecting an ABI version (0 or 1) for __sdcccall", 1);
-            needchar(')');
-            type->funcattrs.sdcccall = (int)val;
-            type->flags &= ~(SMALLC|FLOATINGDECL);
-            if ( (int)val == 1 ) {
-                /* kc160 has no SDCC port — zsdcc builds it in z80 mode, so it
-                   takes the plain-z80 sc1 ABI (which our reg helpers encode).
-                   Rabbit/eZ80 use a different ABI (HL int-return, different
-                   2nd-arg regs) — not yet implemented. gbz80/808x differ too. */
-                if ( IS_RABBIT() || IS_EZ80() || IS_GBZ80() || IS_808x() )
-                    errorfmt("__sdcccall(1) is only supported on z80/z180/z80n/kc160", 1);
-                type->flags |= SDCCCALL1;
-            } else if ( (int)val == 0 ) {
-                type->flags |= SDCCDECL;   /* alias of __z88dk_sdccdecl */
-            } else {
-                errorfmt("Unsupported __sdcccall ABI version %d (expected 0 or 1)", 1, (int)val);
-            }
-            continue;
-        } else if ( swallow(KW_Z88DK_PARAMS_OFFSET)) {
-            needchar('(');
-            double   val;
-            Kind     valtype;
-
-            if (constexpr(&val,&valtype, 0) == 0 ) {
-                errorfmt("Expecting a constant expression for __z88dk_params_offset", 1);
-                val = 0;
-            }
-            type->funcattrs.params_offset = val;
-            needchar(')');
-        } else if ( swallow(KW_Z88DK_SHORTCALL) || (shortcall_hl = swallow(KW_Z88DK_SHORTCALL_HL))) { // __z88dk_shortcall(rstnumber, value)
-            uint32_t hl = shortcall_hl ? SHORTCALL_HL : 0;
-            double   rstnumber,val;
-            Kind  valtype;
-
-            needchar('(');
-            if (constexpr(&rstnumber,&valtype, 0) == 0 ) {
-                errorfmt("Expecting a restart number",1);
-            } else {
-                if ( rstnumber < 0 || rstnumber > 0x38 || ((int)rstnumber % 8 ) ) {
-                    errorfmt("Invalid rst number: %d",1, (int)rstnumber);
-                } 
-                needchar(',');
-                if (  constexpr(&val,&valtype,0) == 0 ) {
-                    errorfmt("Expecting a constant call number",1);
-                } else {
-                    if ( val < 0 || val > 65535 ) {
-                        errorfmt("Short call value is out of range (%x)",1, (int)val);
-                    }
-                    type->flags |= SHORTCALL | hl;
-                    type->funcattrs.shortcall_rst = rstnumber;
-                    type->funcattrs.shortcall_value = val;
-                }
-            }
-            needchar(')');
-        } else if ( swallow(KW_Z88DK_SHORTCALL_HL)) {
-            type->flags |= SHORTCALL_HL;
-        } else if (swallow(KW_PRESERVES_REGS)) {
-            needchar('(');
-            /* Comma-separated register names (a, f, b, c, …, af, bc, de, hl,
-               ix, iy). Record the preserved set so the call-clobber model can
-               keep a value resident in a preserved register across the call. */
-            if (!rcmatch(')')) {
-                do {
-                    char rname[NAMESIZE];
-                    if (symname(rname) == 0) { illname(rname); break; }
-                    type->funcattrs.preserved_regs |= preserve_reg_mask(rname);
-                } while (cmatch(','));
-            }
-            needchar(')');
-        } else {
-            break;
         }
+        int kw = tk_peek_kw_at_lptr();
+        if ( kw == KW_NONE || kw == KW_CONST )
+            break;
+        if ( !modifier_kw(kw) )
+            break;
+        swallow(kw);
+        apply_modifier(type, kw);
     }
 
     if ( (type->flags & (NAKED|CRITICAL) ) == (NAKED|CRITICAL) ) {
@@ -999,6 +1382,9 @@ Type *parse_decl_array(Type *base_type)
     int32_t   len;
 
     needchar('[');
+    /* C99 array parameter qualifiers: a[static 3], a[const] */
+    while ( swallow(KW_STATIC) || swallow(KW_CONST) || swallow(KW_RESTRICT) || swallow(KW_VOLATILE) )
+        ;
     
     if ( rcmatch(']')) {
         len = -1;
@@ -1045,6 +1431,7 @@ Type *parse_decl_func(Type *base_type)
 
 Type *parse_decl_tail(Type *base_type)
 {    
+    attr_parse_pending();
     if ( rcmatch('['))
         return parse_decl_array(base_type);
     if ( rcmatch('('))
@@ -1178,7 +1565,11 @@ Node *declare_local(int local_static)
                     Node *init_node = NULL;
 
                     snprintf(newname, sizeof(newname),"auto_%s_%s",currfn->name, sym->name);
-                    int alloc_size = initials(newname, type, &init_node);
+                    int alloc_size;
+                    int prev_nonconst = init_nonconst;
+                    init_nonconst = 1;
+                    alloc_size = initials(newname, type, &init_node);
+                    init_nonconst = prev_nonconst;
 
                     declared += (alloc_size - size);
                     if ( type->kind == KIND_ARRAY ) {
@@ -1199,6 +1590,8 @@ Node *declare_local(int local_static)
                     zdouble val;
 
                     pair = expression(&vconst, &val, &expr_type);
+                    if ( type->isbool && !expr_type->isbool )
+                        pair->node = ast_to_bool(pair->node);
                     array_add(arr, ast_decl(sym, pair->node));
                     if ( expr_type->kind == KIND_VOID ) {
                         warningfmt("void","Assigning from a void expression");
@@ -1222,6 +1615,131 @@ Node *declare_local(int local_static)
     } while ( cmatch(','));
     needchar(';');
     return array_len(arr) == 1 ? array_get_byindex(arr,0) : ast_compound(arr);
+}
+
+
+/* Compound literals, `(type){ ... }`, are hidden locals. Their declaration has
+   to run before the statement that uses them, so it is queued here and the
+   statement parser puts it in front of that statement. */
+static array *hoisted_decls;
+
+array *hoist_take(void)
+{
+    array *a = hoisted_decls;
+    hoisted_decls = NULL;
+    return a;
+}
+
+void hoist_set(array *a)
+{
+    hoisted_decls = a;
+}
+
+/* The next token is the `{` of a compound literal of aggregate type `type`.
+   Parses the initialiser into a hidden local and returns its symbol. */
+SYMBOL *declare_compound_literal(Type *type)
+{
+    static int count;
+    char    name[NAMESIZE];
+    char    newname[NAMESIZE * 2 + 20];
+    Type   *t;
+    SYMBOL *sym;
+    Node   *init_node = NULL;
+    int     size, alloc_size;
+    int     saved_gltptr = gltptr, saved_glblab = glblab;
+    unsigned char *saved_q = NULL;
+
+    if ( currfn == NULL ) {
+        errorfmt("A compound literal outside a function is not supported", 1);
+        junk();
+        return NULL;
+    }
+    snprintf(name, sizeof(name), "__complit_%d", count++);
+    t = CALLOC(1, sizeof(*t));
+    *t = *type;
+    t->isconst = 0;
+    strcpy(t->name, name);
+
+    size = t->size < 0 ? 0 : t->size;
+    declared += size;
+    sym = addloc(name, t, ID_VARIABLE, t->kind, Zsp - declared);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+
+    /* initials() uses the string literal queue for its own strings; keep the
+       ones the enclosing expression has queued */
+    if ( saved_gltptr > 0 ) {
+        saved_q = malloc(saved_gltptr);
+        memcpy(saved_q, glbq, saved_gltptr);
+    }
+    snprintf(newname, sizeof(newname), "auto_%s_%s", currfn->name, name);
+    {
+        int prev_nonconst = init_nonconst;
+        init_nonconst = 1;
+        alloc_size = initials(newname, t, &init_node);
+        init_nonconst = prev_nonconst;
+    }
+    gltptr = saved_gltptr;
+    glblab = saved_glblab;
+    if ( saved_q ) {
+        memcpy(glbq, saved_q, saved_gltptr);
+        free(saved_q);
+    }
+
+    declared += (alloc_size - size);
+    if ( t->kind == KIND_ARRAY ) {
+        sym->offset.i -= (alloc_size - size);
+        sym->size += (alloc_size - size);
+    }
+    if ( hoisted_decls == NULL )
+        hoisted_decls = array_init(NULL);
+    array_add(hoisted_decls, ast_decl(sym, init_node ? init_node
+                                                     : ast_init_static(STRDUP(newname), alloc_size)));
+    return sym;
+}
+
+/* C23 type inference: `auto x = expression;` in a block. The type is that of
+   the initialiser, with arrays and functions decayed and the qualifiers
+   dropped. Returns NULL, consuming nothing, if this is not that form. */
+Node *declare_auto_local(void)
+{
+    char    name[NAMESIZE];
+    int     save = lptr;
+    int     vconst, size;
+    zdouble val;
+    Type   *expr_type, *t;
+    struct nodepair *pair;
+    SYMBOL *sym;
+
+    if ( !c_c23 || symname(name) == 0 || !rcmatch('=') ) {
+        lptr = save;
+        return NULL;
+    }
+    needchar('=');
+    pair = expression(&vconst, &val, &expr_type);
+    if ( expr_type == NULL || expr_type->kind == KIND_VOID ) {
+        errorfmt("Cannot infer the type of '%s' from this initialiser", 1, name);
+        expr_type = type_int;
+    }
+    t = CALLOC(1, sizeof(*t));
+    if ( expr_type->kind == KIND_ARRAY ) {
+        *t = *make_pointer(expr_type->ptr);
+    } else if ( expr_type->kind == KIND_FUNC ) {
+        *t = *make_pointer(expr_type);
+    } else {
+        *t = *expr_type;
+    }
+    t->isconst = 0;
+    t->isvolatile = 0;
+    strcpy(t->name, name);
+
+    size = t->size < 0 ? 0 : t->size;
+    declared += size;
+    sym = addloc(name, t, ID_VARIABLE, t->kind, Zsp - declared);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    needchar(';');
+    return ast_decl(sym, pair->node);
 }
 
 // Only called for globals
@@ -1374,6 +1892,18 @@ Type *dodeclare(enum storage_type storage)
 
         needchar('=');
         sym->initialised = 1;
+        if ( type->isconstexpr && (type->kind == KIND_CHAR || type->kind == KIND_INT || type->kind == KIND_LONG) ) {
+            /* Peek the initialiser: a constant integer makes the object
+               usable in constant expressions (array sizes, static_assert) */
+            int    save = lptr;
+            double v;
+            Kind   vt;
+            if ( constexpr(&v, &vt, 0) && !kind_is_floating(vt) && (rcmatch(';') || rcmatch(',')) ) {
+                sym->constexpr_valid = 1;
+                sym->constexpr_val = (int64_t)v;
+            }
+            lptr = save;
+        }
         /* Q3b: capture the init AST for file-scope globals so the
            optimization passes (fold, simplify, etc.) can rewrite it
            and `--ast-print` can render it. The data section still
@@ -1444,6 +1974,36 @@ Type *make_type(Kind kind, Type *tag)
 // mode = 2 = cast
 Type *dodeclare2(Type **base_type, decl_mode mode)
 {
+    /* Take over attributes already collected for this declaration; anything
+       parsed inside (e.g. parameters) gets its own set. */
+    AttrBag outer = pending_attrs;
+    Type *type;
+
+    attr_clear_pending();
+    type = dodeclare2_inner(base_type, mode);
+    if ( type == NULL ) {
+        /* Not a declaration: leave the attributes for whatever parses next */
+        pending_attrs = outer;
+        return NULL;
+    }
+    if ( type->kind == KIND_FUNC ) {
+        attr_merge_into(type, &outer.t, outer.clear);
+        attr_merge_into(type, &pending_attrs.t, pending_attrs.clear);
+    } else if ( (outer.t.flags | pending_attrs.t.flags) & DEPRECATED ) {
+        /* A deprecated object: the type may be shared, so give it its own copy */
+        Type *copy = CALLOC(1, sizeof(*copy));
+        *copy = *type;
+        copy->flags |= DEPRECATED;
+        copy->deprecated_msg = pending_attrs.t.deprecated_msg ? pending_attrs.t.deprecated_msg
+                                                              : outer.t.deprecated_msg;
+        type = copy;
+    }
+    attr_clear_pending();
+    return type;
+}
+
+static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
+{
     char namebuf[NAMESIZE];
     Type *type;
     int   flags = 0;
@@ -1453,6 +2013,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode)
         type = CALLOC(1,sizeof(*type));
         *type = **base_type;
     } else {
+        attr_parse_pending();
         if ( swallow(KW_BANKED) ) isfar = 1;
         if ( (type = parse_type()) == NULL ) {
             return NULL;
@@ -1461,6 +2022,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode)
             *base_type = type;
             
         swallow(KW_CONST);
+        attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
             if ( swallow(KW_LIB_LEGACY) ) {
@@ -2130,8 +2692,8 @@ static void declfunc(Type *functype, enum storage_type storage)
             utstring_new(str);
 
             if ( (strlen(ptype->name) == 0 || ptype->name[0] == '0') && ptype->kind != KIND_ELLIPSES) {
-                errorfmt("Function parameters (argument %d) must be named when defining a function",1,i);
-                continue;
+                /* C23: an unnamed parameter still takes its stack slot */
+                snprintf(ptype->name, sizeof(ptype->name), "__unnamed_param_%d", i);
             } 
             // Create a local variable
             ptr = addloc(ptype->name, ptype, ID_VARIABLE, ptype->kind, where);
@@ -2153,8 +2715,7 @@ static void declfunc(Type *functype, enum storage_type storage)
             utstring_new(str);
             
             if ( (strlen(ptype->name) == 0  || ptype->name[0] == '0') && ptype->kind != KIND_ELLIPSES) {
-                errorfmt("Function parameters (argument %d) must be named when defining a function",1,i);
-                continue;
+                snprintf(ptype->name, sizeof(ptype->name), "__unnamed_param_%d", i);
             }
             // Create a local variable
             ptr = addloc(ptype->name, ptype, ID_VARIABLE, ptype->kind, where);

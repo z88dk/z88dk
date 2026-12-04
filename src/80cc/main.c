@@ -131,6 +131,7 @@ static option  sccz80_opts[] = {
     
     { 0, "standard-escape-chars", OPT_BOOL, "Use standard mappings for \\r and \\n (inert — escapes are always standard)", &c_standard_escapecodes, NULL, 0},
     { 0, "set-r2l-by-default", OPT_BOOL, "Use r->l calling convention by default", &c_use_r2l_calling_convention, NULL, 0 },
+    { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
     { 0, "constseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the const section name", &c_rodata_section, NULL, 0 },
     { 0, "codeseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the code section name", &c_code_section, NULL, 0 },
     { 0, "bssseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the bss section name", &c_bss_section, NULL, 0 },
@@ -430,8 +431,23 @@ void parse(void)
            not have that problem, which is why in-function `#asm` has always
            worked — stmt.c tests TK_HASH before any keyword. Test it here too,
            so file-scope asm reaches the same handler. */
+        attr_parse_pending();
+        for (;;) {
+            /* inline is ignored; _Noreturn and _Alignas are specifiers that
+               may precede the storage class. */
+            if (swallow(KW_NORETURN))
+                attr_set_noreturn();
+            else if (swallow(KW_ALIGNAS))
+                attr_skip_parens();
+            else if (!swallow(KW_INLINE))
+                break;
+            attr_parse_pending();
+        }
         if (match("#asm")) {
             doasm(1);
+        } else if (swallow(KW_STATIC_ASSERT)) {
+            dostaticassert();
+            cmatch(';');
         } else if (swallow(KW_EXTERN)) {
             dodeclare(EXTERNAL);
         } else if (swallow(KW_STATIC)) {
@@ -448,6 +464,7 @@ void parse(void)
         } else {
             declare_func_kr();
         }
+        attr_clear_pending();
         blanks(); /* force c_eof if pending */
     }
 }
@@ -588,15 +605,31 @@ static void dumpfns(void)
         fprintf(fp, "ENDIF\n\n");
     }
     if (printf_format_option) {
+        /* z80asm integers are 32 bits wide: the %ll<conv> bits (the upper half
+           of the scan result) go in their own symbol */
+        unsigned int lo = (unsigned int)(printf_format_option & 0xffffffffu);
+        unsigned int hi = (unsigned int)(printf_format_option >> 32);
+
         fprintf(fp, "\nIF !DEFINED_CRT_printf_format\n");
         fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format = 1\n");
-        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", lo);
         fprintf(fp, "ELSE\n");
         fprintf(fp, "\tUNDEFINE temp_printf_format\n");
         fprintf(fp, "\tdefc temp_printf_format = CRT_printf_format\n");
         fprintf(fp, "\tUNDEFINE CRT_printf_format\n");
-        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", lo);
         fprintf(fp, "ENDIF\n\n");
+        if (hi) {
+            fprintf(fp, "\nIF !DEFINED_CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format_2 = 1\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = 0x%08x\n", hi);
+            fprintf(fp, "ELSE\n");
+            fprintf(fp, "\tUNDEFINE temp_printf_format_2\n");
+            fprintf(fp, "\tdefc temp_printf_format_2 = CRT_printf_format_2\n");
+            fprintf(fp, "\tUNDEFINE CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = temp_printf_format_2 | 0x%08x\n", hi);
+            fprintf(fp, "ENDIF\n\n");
+        }
         fprintf(fp, "\nIF !NEED_printf\n");
         fprintf(fp, "\tDEFINE\tNEED_printf\n");
         fprintf(fp, "ENDIF\n\n");
