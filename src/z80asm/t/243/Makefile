@@ -17,9 +17,48 @@ else
   EXESUFFIX ?=
 endif
 
+#------------------------------------------------------------------------------
+# UNIXem is needed in Windows_NT, MinGW and when cross-compiling with ningw
+# but not in Unix or Cygwin installation
+ifeq ('$(findstring ;,$(PATH))',';')
+  detected_OS := Windows
+else
+  detected_OS := $(shell uname 2>/dev/null || echo Unknown)
+  detected_OS := $(patsubst CYGWIN%,Cygwin,$(detected_OS))
+  detected_OS := $(patsubst MSYS%,MSYS,$(detected_OS))
+  detected_OS := $(patsubst MINGW%,MSYS,$(detected_OS))
+endif
+
+# needed when including glob.h
+ifeq ($(detected_OS),Cygwin)
+  CFLAGS += -D_CYGWIN
+endif
+
+NEED_UNIXEM := 0
+
+# cross-compiling with mingw32 in Linux
+ifeq ('$(findstring mingw32-gcc,$(CC))','mingw32-gcc')
+  NEED_UNIXEM := 1
+endif  
+
+# compiling in windows except in Cygwin
+ifeq ($(OS),Windows_NT)
+  ifneq ($(detected_OS),Cygwin)
+    NEED_UNIXEM := 1
+  endif
+endif  
+
+# set UNIXem flags
+ifeq ($(NEED_UNIXEM),1)    
+  UNIXem_CFLAGS	:= -I../../../../ext/UNIXem/include
+  UNIXem_OBJS	:= ../../../../ext/UNIXem/src/glob.o \
+  				   ../../../../ext/UNIXem/src/dirent.o \
+  				   ../../../../ext/UNIXem/src/time.o
+endif
+#------------------------------------------------------------------------------
+
 COMMON_DIR = ../../../common
 UTHASH_DIR = ../../../../ext/uthash/src
-UNIXEM_DIR = ../../../../ext/UNIXem/include
 Z80ASM_DIR = ../../src/c
 
 CC      = gcc
@@ -27,7 +66,7 @@ CFLAGS  = -MMD -Wall -DUNIT_TESTS \
 		  -I$(Z80ASM_DIR) \
 		  -I$(COMMON_DIR) \
 		  -I$(UTHASH_DIR) \
-		  -I$(UNIXEM_DIR)
+		  $(UNIXem_CFLAGS)
 PERL 	= perl
 Z80ASM 	= z88dk-z80asm
 ZCC 	= zcc
@@ -182,8 +221,8 @@ COMMON_SRCS 	= $(COMMON_DIR)/die.c $(COMMON_DIR)/xassert.c $(COMMON_DIR)/xmalloc
 COMMON_OBJS		= $(patsubst $(COMMON_DIR)/%.c,build/%.o,$(COMMON_SRCS))
 COMMON_DEPS 	= $(COMMON_OBJS:.o=.d)
 
-RELMODULE_OBJS 	= $(Z80ASM_OBJS) $(COMMON_OBJS)
-RELMODULE_DEPS 	= $(Z80ASM_DEPS) $(COMMON_DEPS)
+RELMODULE_OBJS 	= $(Z80ASM_OBJS) $(COMMON_OBJS) $(UNIXem_OBJS)
+RELMODULE_DEPS 	= $(Z80ASM_DEPS) $(COMMON_DEPS) $(UNIXem_OBJS:.o=.d)
 
 all: relmodule$(EXESUFFIX)
 
