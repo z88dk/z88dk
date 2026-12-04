@@ -192,13 +192,30 @@ clean::
 	$(RM) $(RELTEST_OBJS) z88dkm.out z88dkm.out1 z88dkm.out2 z88dkm.o z88dkm.com
 
 #------------------------------------------------------------------------------
-# build the same example CPM program with zcc and rel files
+# build the same example CPM program with z80asm only
 #------------------------------------------------------------------------------
-all2: z88dkm2.com z88dkm2.out
-	
-z88dkm2.com: z88dkm.c $(RELTEST_RELS)
-	$(ZCC) +cpm -lndos -create-app -oZ88DKM2.COM z88dkm.c $(RELTEST_RELS)
-	mv Z88DKM2.COM z88dkm2.com
+all: z88dkm1.com z88dkm1.out
+
+z88dkm1.com: relmain.asm $(RELTEST_OBJS)
+	$(Z80ASM) -r0x100 -b -oz88dkm1.com relmain.asm $(RELTEST_OBJS)
+
+z88dkm1.out: z88dkm1.com tools/filter_cpm.pl $(CPM_EXE)
+	$(CPM_EXE) z88dkm1 > z88dkm1.out1
+	$(PERL) tools/filter_cpm.pl z88dkm1.out1 z88dkm1.out2
+	$(DOS2UNIX) z88dkm1.out2
+	diff expected/result.txt z88dkm1.out2
+	touch z88dkm1.out
+
+clean::
+	$(RM) $(RELTEST_OBJS) z88dkm1.out z88dkm1.out1 z88dkm1.out2 z88dkm1.o z88dkm1.com
+
+#------------------------------------------------------------------------------
+# build the same example CPM program with z80asm and rel files
+#------------------------------------------------------------------------------
+all: z88dkm2.com z88dkm2.out
+
+z88dkm2.com: relmain.asm $(RELTEST_RELS)
+	$(Z80ASM) -r0x100 -b -oz88dkm2.com relmain.asm $(RELTEST_RELS) 
 
 z88dkm2.out: z88dkm2.com tools/filter_cpm.pl $(CPM_EXE)
 	$(CPM_EXE) z88dkm2 > z88dkm2.out1
@@ -209,6 +226,25 @@ z88dkm2.out: z88dkm2.com tools/filter_cpm.pl $(CPM_EXE)
 
 clean::
 	$(RM) $(RELTEST_OBJS) z88dkm2.out z88dkm2.out1 z88dkm2.out2 z88dkm2.o z88dkm2.com
+
+#------------------------------------------------------------------------------
+# build the same example CPM program with zcc and rel files
+#------------------------------------------------------------------------------
+all2: z88dkm3.com z88dkm3.out
+
+z88dkm3.com: z88dkm.c $(RELTEST_RELS)
+	$(ZCC) +cpm -lndos -create-app z88dkm.c $(RELTEST_RELS) 
+	mv Z88DKM3.COM z88dkm3.com
+
+z88dkm3.out: z88dkm3.com tools/filter_cpm.pl $(CPM_EXE)
+	$(CPM_EXE) z88dkm3 > z88dkm3.out1
+	$(PERL) tools/filter_cpm.pl z88dkm3.out1 z88dkm3.out2
+	$(DOS2UNIX) z88dkm3.out2
+	diff expected/result.txt z88dkm3.out2
+	touch z88dkm3.out
+
+clean::
+	$(RM) $(RELTEST_OBJS) z88dkm3.out z88dkm3.out1 z88dkm3.out2 z88dkm3.o z88dkm3.com
 
 #------------------------------------------------------------------------------
 # build the REL parser

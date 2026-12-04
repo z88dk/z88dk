@@ -13,5 +13,9 @@ use Modern::Perl;
 ( my $perl = $^X ) =~ tr{\\}{/};
 run_ok("make -C t/243 PERL=$perl");
 
+if ( Test::More->builder->is_passing ) {
+    run_ok("make -C t/243 PERL=$perl clean");
+}
+
 unlink_testfiles;
 done_testing;

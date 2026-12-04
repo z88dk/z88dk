@@ -1,7 +1,7 @@
 rel_dump begin
   state=REL_SCANNED (2)
   filename=putnum.rel
-  module_name=(null)
+  module_name=putnum
   size=0x0080 cur_byte=0x007c cur_bit=1
   code: size=0x0045 location=0x0000
     0x0000  0x00  '.'
@@ -166,11 +166,11 @@ rel_dump begin
   data: size=0x0000 location=0x0000
   cur_segment=code
   fixups:
-    [0] type=internal location=code:0x0007 target=code:0x000e
-    [1] type=internal location=code:0x0012 target=code:0x002c
-    [2] type=internal location=code:0x0018 target=code:0x002c
-    [3] type=internal location=code:0x001e target=code:0x002c
-    [4] type=internal location=code:0x0024 target=code:0x002c
+    [0] type=internal location=code:0x0007 name=(null) target=code:0x000e
+    [1] type=internal location=code:0x0012 name=(null) target=code:0x002c
+    [2] type=internal location=code:0x0018 name=(null) target=code:0x002c
+    [3] type=internal location=code:0x001e name=(null) target=code:0x002c
+    [4] type=internal location=code:0x0024 name=(null) target=code:0x002c
     [5] type=external location=code:0x0040 name=PUTCH addend=0x0000
     [6] type=external location=code:0x002a name=PUTCH addend=0x0000
   symbols:

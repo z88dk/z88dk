@@ -13,17 +13,30 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#ifdef UNIT_TESTS
-#define LOG(...) fprintf(stdout, __VA_ARGS__)
-#else
-#define LOG(...)
-#endif
-
 #define ADDR_ABSOLUTE           0
 #define ADDR_PROG_RELATIVE      1
 #define ADDR_DATA_RELATIVE      2
 #define ADDR_COMMON_RELATIVE    3
 
+//-----------------------------------------------------------------------------
+// Errors / log function
+//-----------------------------------------------------------------------------
+#ifdef UNIT_TESTS
+#define LOG(...) fprintf(stdout, __VA_ARGS__)
+
+static void error_file_open(const char* filename) {
+    fprintf(stderr, "error: cannot open '%s'\n", filename);
+}
+
+static void error_invalid_object_file(const char* filename) {
+    fprintf(stderr, "error: invalid object file '%s'\n", filename);
+}
+
+#else
+#include "errors.h"
+#define LOG(...)
+#endif
+ 
 //-----------------------------------------------------------------------------
 // Fixup
 //-----------------------------------------------------------------------------
@@ -56,6 +69,7 @@ Fixup* fixup_new_external(struct segment_t* location_segment, int location_offse
 void fixup_free(Fixup* fixup) {
     switch (fixup->type) {
     case FIXUP_INTERNAL:
+        xfree(fixup->internal.name);
         break;
     case FIXUP_EXTERNAL:
         xfree(fixup->external.name);
@@ -337,7 +351,7 @@ static bool rel_parse_item(RelModule* rel, ParsePass pass) {
             case 2:
                 // program name
                 rel_get_name(rel, &name);
-                if (pass == PASS_PARSE) {
+                if (pass == PASS_SCAN) {
                     xfree(rel->module_name);
                     rel->module_name = xstrdup(name);
                 }
@@ -544,10 +558,16 @@ static bool rel_parse_item(RelModule* rel, ParsePass pass) {
 }
 
 bool rel_module_load(RelModule* rel, const char* filename) {
+    if (rel->state == REL_LOADED || 
+        rel->state == REL_SCANNED || 
+        rel->state == REL_PARSED) {
+        return true;
+    }
+
     // open file
     FILE* fp = fopen(filename, "rb");
     if (fp == NULL) {
-        fprintf(stderr, "error opening file %s\n", filename);
+        error_file_open(filename);
         return false;
     }
 
@@ -560,7 +580,9 @@ bool rel_module_load(RelModule* rel, const char* filename) {
     fseek(fp, 0, SEEK_SET);
 
     if (rel->size == 0) {
-        die("file %s is empty\n", filename);
+        error_invalid_object_file(filename);
+        fclose(fp);
+        return false;
     }
 
     // read file data
@@ -568,7 +590,9 @@ bool rel_module_load(RelModule* rel, const char* filename) {
     rel->bytes = xcalloc(1, MAX(1, rel->size));
     size_t count = fread(rel->bytes, 1, rel->size, fp);
     if (count != rel->size) {
-        die("error reading from file %s\n", filename);
+        error_invalid_object_file(filename);
+        fclose(fp);
+        return false;
     }
     fclose(fp);
     
@@ -730,10 +754,11 @@ static void rel_dump(const RelModule* rel) {
         LOG("  fixups:\n");
         DL_FOREACH(rel->fixups, fixup) {
             if (fixup->type == FIXUP_INTERNAL) {
-                LOG("    [%d] type=internal location=%s:0x%04x target=%s:0x%04x\n",
+                LOG("    [%d] type=internal location=%s:0x%04x name=%s target=%s:0x%04x\n",
                     index++,
                     rel_segment_name(rel, fixup->location_segment),
                     fixup->location_offset,
+                    fixup->internal.name,
                     rel_segment_name(rel, fixup->internal.target_segment),
                     fixup->internal.target_offset);
             }
@@ -832,7 +857,10 @@ static void rel_dump(const RelModule* rel) {
 #endif
 
 void rel_module_scan(RelModule* rel) {
-    xassert(rel->state == REL_LOADED);
+    if (rel->state == REL_SCANNED || 
+        rel->state == REL_PARSED) {
+        return;
+    }
 
     rel_rewind(rel);
     while (rel_parse_item(rel, PASS_SCAN)) {
@@ -847,7 +875,9 @@ void rel_module_scan(RelModule* rel) {
 }
 
 void rel_module_parse(RelModule* rel) {
-    xassert(rel->state == REL_LOADED || rel->state == REL_SCANNED);
+    if (rel->state == REL_PARSED) {
+        return;
+    }
 
     ParsePass start_pass = (rel->state == REL_SCANNED) ? PASS_PARSE : PASS_SCAN;
     for (ParsePass pass = start_pass; pass <= PASS_PARSE; pass++) {

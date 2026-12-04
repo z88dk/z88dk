@@ -261,6 +261,12 @@ bool check_obj_lib_file(
         return false;
     }
 
+    // is it a .rel file? (.rel files have no signature)
+    if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+        fclose(fp);
+        return true;
+    }
+
     // can read header?
     char header[SIGNATURE_SIZE + 1];
     if (SIGNATURE_SIZE != fread(header, 1, SIGNATURE_SIZE, fp)) {

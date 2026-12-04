@@ -9,6 +9,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// section names
+#define CSEG_SECTION_NAME	"cseg"
+#define DSEG_SECTION_NAME	"dseg"
+#define INTERNAL_FIXUP_SYM_PREFIX   "INTERNAL_FIXUP"
+
 struct segment_t;
 
 // type of fixup
@@ -29,6 +34,7 @@ typedef struct fixup_t {
     union {
         // FIXUP_INTERNAL
         struct {
+            char* name;     // defined by the linker
             struct segment_t* target_segment;
             int target_offset;
         } internal;

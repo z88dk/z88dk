@@ -1,7 +1,7 @@
 rel_dump begin
   state=REL_SCANNED (2)
   filename=test.rel
-  module_name=(null)
+  module_name=reltes
   size=0x0100 cur_byte=0x00d3 cur_bit=1
   code: size=0x0028 location=0x0000
     0x0000  0x00  '.'

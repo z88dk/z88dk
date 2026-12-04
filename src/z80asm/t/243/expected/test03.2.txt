@@ -1,7 +1,7 @@
 rel_dump begin
   state=REL_SCANNED (2)
   filename=test03.rel
-  module_name=(null)
+  module_name=test
   size=0x0080 cur_byte=0x0048 cur_bit=1
   code: size=0x0020 location=0x0000
     0x0000  0x00  '.'
@@ -92,11 +92,11 @@ rel_dump begin
   data: size=0x0000 location=0x0000
   cur_segment=code
   fixups:
-    [0] type=internal location=code:0x0003 target=code:0x001a
-    [1] type=internal location=code:0x0008 target=code:0x001a
-    [2] type=internal location=code:0x000d target=code:0x001a
-    [3] type=internal location=code:0x0012 target=code:0x001a
-    [4] type=internal location=code:0x0017 target=code:0x001a
+    [0] type=internal location=code:0x0003 name=(null) target=code:0x001a
+    [1] type=internal location=code:0x0008 name=(null) target=code:0x001a
+    [2] type=internal location=code:0x000d name=(null) target=code:0x001a
+    [3] type=internal location=code:0x0012 name=(null) target=code:0x001a
+    [4] type=internal location=code:0x0017 name=(null) target=code:0x001a
   symbols:
     [0] name=TEST03 segment=code offset=0x0000
   decl_symbols:
