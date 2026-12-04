@@ -6386,7 +6386,6 @@ static PhysReg ir_home_at(const Func *f, int v)
    range that `(ix±d)` addressing supports.
 
    `frame_reg()` returns "ix" or "iy" matching the user's choice. */
-static int fastcall_arg_vreg(const Func *f);
 
 /* Does the function read or write any parameter? Used by the frame-pointer
    elision below. O(ops) — frame_has_saved_fp reads the cached
@@ -6443,7 +6442,7 @@ static int frame_has_saved_fp(const Func *f)
        the WHOLE frame — no IX needed, address it sp-relative like sp-mode. */
     if (autopush_frameless(f)) return 0;
     if (f->frame_size == 0 && !f->uses_acc && !f->is_interrupt
-        && fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
+        && ir_fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
         return 0;            /* no frame needed → no IX */
     return 1;
 }
@@ -6596,7 +6595,6 @@ static int fp_active(const Func *f)
    body). Then the IX setup/teardown is pure overhead, so skip it. Wide-
    acc / interrupt / naked / fastcall / sdcccall1 / idx3-saved functions are
    excluded (special framing or register-arg entry). Opt-in IR_FRAMELESS. */
-static int fastcall_arg_vreg(const Func *f);
 static int frame_has_saved_iy(const Func *f);
 static int autopush_param_on(void);
 static int deadframe_on(void);
@@ -6608,7 +6606,7 @@ static int frameless_ok(const Func *f)
     if (f->frame_size != 0) return 0;
     /* A fastcall arg arrives in registers (HL/DEHL), not on the caller stack;
        it historically needed a slot, so a fastcall function is not frameless. */
-    if (fastcall_arg_vreg(f) >= 0) return 0;
+    if (ir_fastcall_arg_vreg(f) >= 0) return 0;
     if (f->flags & SDCCCALL1) return 0;
     if (frame_has_saved_iy(f)) return 0;
     if (!f->vreg_to_phys) return 0;
@@ -6674,11 +6672,10 @@ static const char *frame_reg(void)
     return c_framepointer_is_ix == 1 ? "ix" : "iy";
 }
 
-static int fastcall_arg_vreg(const Func *f);
 
 static int param_caller_off(const Func *f, int vreg_id)
 {
-    int fc = fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
     int args_total = 0;
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
@@ -9107,22 +9104,6 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
 
 /* ----- Function entry --------------------------------------------------- */
 
-/* The vreg holding the __z88dk_fastcall register arg — the last declared
-   param, delivered in HL (width 1/2; wider args bail in ir_build) rather
-   than on the caller stack. -1 if not a fastcall function. Identified as
-   the highest-indexed PARAM vreg (params created in declaration order
-   before any temp). */
-static int fastcall_arg_vreg(const Func *f)
-{
-    if (!(f->flags & FASTCALL)) return -1;
-    int last = -1;
-    for (int i = 0; i < f->n_vregs; i++)
-        if ((f->vregs[i].flags & IR_VREG_PARAM)
-            && f->vregs[i].kind != KIND_STRUCT)  /* a struct can't ride HL */
-            last = i;
-    return last;
-}
-
 /* __sdcccall(1) callee: identify the REGISTER-passed param vregs and their
    registers. p1 = 1st param (A/HL/DEHL); p2 = 2nd param ONLY if it lands in
    DE (else it's part of the stacked remainder and p2 stays -1, so the
@@ -9153,7 +9134,7 @@ static void sdcccall1_params(const Func *f, int *p1, int *p2,
    fastcall arg and the __sdcccall(1) register params (1st, and 2nd-if-DE). */
 static int param_stack_width(const Func *f)
 {
-    int fc = fastcall_arg_vreg(f);   /* not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* not on the caller stack */
     int sc1p1 = -1, sc1p2 = -1;
     if (f->flags & SDCCCALL1) {
         Sc1Reg r1, r2; int ok;
@@ -9276,7 +9257,7 @@ static void emit_prologue(FILE *out, Func *f)
        (free at fastcall entry — only DEHL holds the arg), DE keeps the high
        half. A wide acc arg is memory-resident and survives the frame alloc,
        so it needs no stash. Placed into the param's home after the frame. */
-    int fc_vreg = fastcall_arg_vreg(f);
+    int fc_vreg = ir_fastcall_arg_vreg(f);
     int fc_autopush = (fc_vreg >= 0)
                    && (f->vregs[fc_vreg].flags & IR_VREG_AUTOPUSH);
     int autopush_bytes = 0;
@@ -10942,7 +10923,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        byte is not consumed from the stack in the common single-use case, so a
        no-push register-resident form is a future refinement). */
     if (autopush_param_on()) {
-        int fc = fastcall_arg_vreg(f);
+        int fc = ir_fastcall_arg_vreg(f);
         /* Only when the fastcall arg is the SOLE parameter. With any caller-stack
            param (multi-arg fastcall: rightmost in HL, the rest pushed), the
            autopush `push hl` shifts sp, but the body reads those stack params
@@ -12200,7 +12181,7 @@ int ir_lower_func_flip(FILE *out, Func *f)
     int by_size = metric != 0;
     int candidate = (rc == 0 && ds_last_framed && (cheap || by_size)
                      && !f->uses_acc
-                     && fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
+                     && ir_fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
     if (candidate) {
         extern int ir_idx2_reg(void); extern int ir_idx3_reg(void); extern int ir_exx_reg(void);
         int save = c_framepointer_is_ix;

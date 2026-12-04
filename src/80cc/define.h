@@ -584,6 +584,9 @@ enum asttype {
                            the `stmts` field holds the element AST nodes
                            in source order. Nested AST_INIT_LIST for
                            nested aggregates / inner structs. */
+    AST_PREBUILT,       /* an operand already built into IR vreg `label`
+                           (the hidden result pointer of a struct-returning
+                           call); only the IR builder makes or reads it */
     AST_ASM,            /* `asm("...")` / `__asm__("...")` / `#asm` block.
                            Carries the captured asm text in `labelname`.
                            Opaque to all opt passes — they pass through;

@@ -872,6 +872,7 @@ void  ir_free_cloned_func(Func *d);
 void  ir_func_free(Func *f);
 
 int   ir_vreg_new(Func *f, Kind k, SYMBOL *sym, uint8_t flags);
+int   ir_fastcall_arg_vreg(const Func *f);   /* the __z88dk_fastcall register arg, -1 if none */
 int   ir_bb_new(Func *f);
 
 /* ir_op_emit appends an Op to the given BB and returns a pointer into the

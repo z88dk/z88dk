@@ -50,6 +50,13 @@ typedef struct {
     } *label_map;
     int label_map_n;
     int label_map_cap;
+
+    /* Struct returns. The callee gets a hidden last argument, a pointer to
+       where the result is to be built. sret_dst1 is the destination (vreg+1,
+       0 none) a context has chosen for the next struct-returning call to
+       build into; sret_param1 is this function's own hidden parameter. */
+    int sret_dst1;
+    int sret_param1;
 } Builder;
 
 static BB *cur_bb(Builder *b)
@@ -321,6 +328,104 @@ static int arg_has_control_flow(Node *n)
 static int build_expr(Builder *b, Node *n)
 {
     return build_expr_hinted(b, n, -1);
+}
+
+static int new_temp(Builder *b, int width);
+
+/* The struct type a call node returns by value, or NULL. */
+static Type *call_ret_struct(const Node *n)
+{
+    Type *ft;
+
+    if (!n) return NULL;
+    if (n->ast_type == AST_FUNC_CALL)         ft = n->sym ? n->sym->ctype : NULL;
+    else if (n->ast_type == AST_FUNCPTR_CALL) ft = n->type;
+    else return NULL;
+    if (ft && ft->kind == KIND_PTR && ft->ptr && ft->ptr->kind == KIND_FUNC)
+        ft = ft->ptr;
+    if (ft && ft->kind == KIND_FUNC && ft->return_type
+        && ft->return_type->kind == KIND_STRUCT)
+        return ft->return_type;
+    return NULL;
+}
+
+/* Address of a fresh anonymous aggregate in this frame: the result buffer of a
+   struct-returning call that has no destination of its own (`f();`, `f().x`,
+   `g(f())`). */
+static int temp_struct_addr(Builder *b, int size)
+{
+    int v = ir_vreg_new(b->f, KIND_STRUCT, NULL, 0);
+    b->f->vregs[v].width = size;
+    b->f->vregs[v].flags |= IR_VREG_ADDR_TAKEN;
+    int addr = new_temp(b, 2);
+    Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
+    lea->dst = addr; lea->src[0] = v;
+    return addr;
+}
+
+/* The declared type of call argument `i`. A struct-returning call's argument
+   list has the hidden destination (AST_PREBUILT) in it, which the function
+   type does not. */
+static Type *call_param_type(const Node *n, const Type *ft, int i)
+{
+    if (!ft || !ft->parameters) return NULL;
+    for (int k = 0; n->args && k <= i && k < (int)array_len(n->args); k++) {
+        Node *a = array_get_byindex(n->args, k);
+        if (a && a->ast_type == AST_PREBUILT) {
+            if (k == i) return NULL;
+            i--;
+            break;
+        }
+    }
+    return i < (int)array_len(ft->parameters)
+         ? array_get_byindex(ft->parameters, i) : NULL;
+}
+
+/* A struct-returning call: give it the hidden destination argument — the
+   context's chosen destination when there is one, so the callee builds the
+   result in place, else a temporary. *np is replaced by a copy of the call
+   whose argument list ends with it (the AST itself stays untouched, as it may
+   be built more than once). Returns 0, or -1 with build_fail reported. */
+static int sret_prepare(Builder *b, Node **np, Node *copy)
+{
+    Node *n = *np;
+    Type *rt = call_ret_struct(n);
+    if (!rt) return 0;
+    Type *ft = n->ast_type == AST_FUNC_CALL ? n->sym->ctype : n->type;
+    if (ft && ft->kind == KIND_PTR) ft = ft->ptr;
+    if (ft->flags & (SDCCCALL1 | SDCCDECL))
+        return build_fail("a struct return under sdcccall is not supported");
+    if (!(ft->flags & (SMALLC | CALLEE | FASTCALL)))
+        return build_fail("a struct return needs the smallc calling convention");
+    if (ft->parameters && array_len(ft->parameters) > 0
+        && ((Type *)array_get_byindex(ft->parameters,
+                                      array_len(ft->parameters) - 1))->kind == KIND_ELLIPSES)
+        return build_fail("a variadic function cannot return a struct");
+    int dst;
+    if (b->sret_dst1) {
+        dst = b->sret_dst1 - 1;
+        b->sret_dst1 = 0;
+    } else {
+        dst = temp_struct_addr(b, rt->size);
+        if (dst < 0) return -1;
+    }
+    Node *pb = calloc(1, sizeof(*pb));
+    pb->ast_type = AST_PREBUILT;
+    pb->type = type_int;
+    pb->label = dst;
+    *copy = *n;
+    copy->args = array_init(NULL);
+    /* Last argument; but under fastcall the last real argument stays last, as
+       it is the one in HL, so the hidden pointer goes in front of it. */
+    size_t nreal = n->args ? array_len(n->args) : 0;
+    size_t at = (ft->flags & FASTCALL) && nreal > 0 ? nreal - 1 : nreal;
+    for (size_t i = 0; i < nreal; i++) {
+        if (i == at) array_add(copy->args, pb);
+        array_add(copy->args, array_get_byindex(n->args, i));
+    }
+    if (at == nreal) array_add(copy->args, pb);
+    *np = copy;
+    return 0;
 }
 
 /* The INTEGER kind whose natural width is `w`. Used by new_temp so a freshly-
@@ -2626,6 +2731,10 @@ static int agg_lvalue_addr(Builder *b, Node *node)
        computes the address. */
     if (node->ast_type == OP_ADD || node->ast_type == OP_SUB)
         return build_expr(b, node);
+    /* A struct-returning call: the callee builds the result and hands back its
+       address. */
+    if (call_ret_struct(node))
+        return build_expr(b, node);
     return build_fail("aggregate address lvalue shape deferred");
 }
 
@@ -3616,6 +3725,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
 
     switch (n->ast_type) {
 
+    case AST_PREBUILT:
+        return n->label;
+
     case AST_LITERAL: {
         /* Float literal (typed float, or a float constant being
            implicitly converted into a float dst): materialise the raw
@@ -4364,6 +4476,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
     }
 
     case AST_FUNC_CALL: {
+        Node sret_copy;
+        if (sret_prepare(b, &n, &sret_copy) < 0) return -1;
         /* Direct call only (sym set, callee NULL). All args are walked
            to int-width vregs. Result lands in a new int vreg via
            IR_CALL's ret_vreg. Int-class args + return only; variadic /
@@ -4702,11 +4816,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                        struct decays to its address — push that 2-byte
                        pointer like any scalar (z88dk's lax by-reference
                        idiom, e.g. memcmp(struct,struct,n)). */
-                int arg_is_struct = (a && a->type && a->type->kind == KIND_STRUCT);
-                Type *pt_i = (n->sym->ctype && n->sym->ctype->parameters
-                              && i < (int)array_len(n->sym->ctype->parameters))
-                           ? array_get_byindex(n->sym->ctype->parameters, i)
-                           : NULL;
+                Type *a_sty = call_ret_struct(a);
+                int arg_is_struct = a_sty || (a && a->type && a->type->kind == KIND_STRUCT);
+                Type *pt_i = call_param_type(n, n->sym->ctype, i);
                 int is_struct = arg_is_struct && pt_i && pt_i->kind == KIND_STRUCT;
                 if (is_struct) has_struct_arg = 1;
                 int v = (reorder && pre_v[i] >= 0) ? pre_v[i]
@@ -4722,7 +4834,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 if (!arg_is_struct
                     && (n->sym->ctype->flags & (SDCCDECL | SDCCCALL1))
                     && n->sym->ctype->parameters) {
-                    Type *pt = array_get_byindex(n->sym->ctype->parameters, i);
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     if (pt && pt->kind == KIND_CHAR
                         && b->f->vregs[v].width != 1) {
                         int t = new_temp_kind(b, KIND_CHAR);
@@ -4739,7 +4851,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                    only; an unprototyped (variadic) slot has no Type and is
                    left as-is. */
                 if (!arg_is_struct && n->sym->ctype && n->sym->ctype->parameters) {
-                    Type *pt = array_get_byindex(n->sym->ctype->parameters, i);
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     v = widen_arg_to_param(b, v, a, pt);
                 }
                 /* A signed char argument to an int parameter (or a variadic
@@ -4751,10 +4863,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                     && !((n->sym->ctype ? n->sym->ctype->flags : 0)
                          & (SDCCDECL | SDCCCALL1))
                     && !opt_disabled("sx-arg")) {
-                    Type *pt = (n->sym->ctype && n->sym->ctype->parameters
-                                && i < (int)array_len(n->sym->ctype->parameters))
-                             ? array_get_byindex(n->sym->ctype->parameters, i)
-                             : NULL;
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     if (!pt || pt->kind == KIND_ELLIPSES
                         || (kind_is_integer(pt->kind) && type_width(pt) >= 2)) {
                         int wt = new_temp_kind(b, KIND_INT);
@@ -4780,7 +4889,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 /* Bytes this arg occupies on the caller stack: a struct's full
                    size (its vreg is just the 2-byte address), else the vreg
                    width. Drives the variadic count + caller cleanup. */
-                int struct_bytes = is_struct ? a->type->size : 0;
+                int struct_bytes = is_struct ? (a_sty ? a_sty->size : a->type->size) : 0;
                 arg_pushed_bytes[i] = is_struct ? struct_bytes
                                                 : b->f->vregs[v].width;
                 if (b->cur_bb_id != push_bb) pushable = 0;
@@ -4850,7 +4959,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            crc32's `g = shr1(x)` truncated to int: the ret vreg was
            hardcoded width 2 and ST_MEM IR_MEM_SYM wrote only HL. */
         int ret_w = 2;
-        if (n->sym->ctype && n->sym->ctype->return_type) {
+        if (n->sym->ctype && n->sym->ctype->return_type
+            && n->sym->ctype->return_type->kind != KIND_STRUCT) {
             int w = type_width(n->sym->ctype->return_type);
             if (w > 0) ret_w = w;
         }
@@ -4953,6 +5063,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
     }
 
     case AST_FUNCPTR_CALL: {
+        Node sret_copy;
+        if (sret_prepare(b, &n, &sret_copy) < 0) return -1;
         /* Indirect call through a function pointer (`(*fp)(args)` or
            `fp(args)`). Same arg shape as AST_FUNC_CALL but the target
            is computed at runtime from `n->callee`. Fastcall fnptrs are
@@ -5017,7 +5129,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         int fnptr_v = build_expr(b, n->callee);
         if (fnptr_v < 0) { free(args); return -1; }
         int ret_w = 2;
-        if (fntype && fntype->return_type) {
+        if (fntype && fntype->return_type
+            && fntype->return_type->kind != KIND_STRUCT) {
             int w = type_width(fntype->return_type);
             if (w > 0) ret_w = w;
         }
@@ -5815,6 +5928,12 @@ static int build_assign(Builder *b, Node *n)
             return build_fail("struct copy size %d", size);
         int dstp = agg_lvalue_addr(b, n->left);
         if (dstp < 0) return -1;
+        if (call_ret_struct(n->right)) {
+            /* the callee builds the result straight into the destination */
+            b->sret_dst1 = dstp + 1;
+            if (build_expr(b, n->right) < 0) return -1;
+            return dstp;
+        }
         int srcp = agg_lvalue_addr(b, n->right);
         if (srcp < 0) return -1;
         Op *op = ir_op_emit(cur_bb(b), IR_MEMCPY);
@@ -8116,6 +8235,24 @@ static int build_stmt(Builder *b, Node *n)
             enter_bb(b, ir_bb_new(b->f));
             return 0;
         }
+        if (rv && b->ret_type && b->ret_type->kind == KIND_STRUCT) {
+            /* build the result where the caller said, and return that address */
+            if (!b->sret_param1)
+                return build_fail("struct return without a result pointer");
+            int hp = b->sret_param1 - 1;
+            if (call_ret_struct(rv)) {
+                b->sret_dst1 = hp + 1;
+                if (build_expr(b, rv) < 0) return -1;
+            } else {
+                int srcp = agg_lvalue_addr(b, rv);
+                if (srcp < 0) return -1;
+                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
+                mc->dst = -1; mc->src[0] = hp; mc->src[1] = srcp;
+                mc->imm = b->ret_type->size;
+            }
+            ir_emit_ret(cur_bb(b), hp);
+            return 0;
+        }
         if (rv) {
             v = build_expr(b, rv);
             if (v < 0) return -1;
@@ -8194,6 +8331,25 @@ static int build_stmt(Builder *b, Node *n)
                gone it is a wild store. Skip it: nothing reads what it writes. */
             if (n->sym->storage == LSTATIC || n->sym->storage == STATIK)
                 return 0;
+            if (n->declvar && (Kind)n->sym->type == KIND_STRUCT
+                && n->declvar->ast_type != AST_INIT_LIST
+                && n->declvar->ast_type != AST_INIT_STATIC) {
+                /* `struct S t = expr;`: a copy of another struct, or a call
+                   that builds its result in t */
+                int base = new_temp(b, 2);
+                Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
+                lea->dst = base; lea->src[0] = agg_v;
+                if (call_ret_struct(n->declvar)) {
+                    b->sret_dst1 = base + 1;
+                    return build_expr(b, n->declvar) < 0 ? -1 : 0;
+                }
+                int srcp = agg_lvalue_addr(b, n->declvar);
+                if (srcp < 0) return -1;
+                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
+                mc->dst = -1; mc->src[0] = base; mc->src[1] = srcp;
+                mc->imm = sz;
+                return 0;
+            }
             if (n->declvar) {
                 int base = new_temp(b, 2);
                 Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
@@ -8981,6 +9137,21 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 b.f->vregs[v].flags |= IR_VREG_VOLATILE;
             sym_map_set(&b, psym, v);
         }
+    }
+
+    /* A struct return: the caller's hidden result pointer is the last
+       parameter, just above the return address — a PARAM vreg created after the
+       declared ones. */
+    if (!f->is_naked && b.ret_type && b.ret_type->kind == KIND_STRUCT) {
+        if ((f->flags & (SDCCCALL1 | SDCCDECL))
+            || !(f->flags & (SMALLC | CALLEE | FASTCALL))) {
+            builder_free(&b);
+            ir_func_free(f);
+            return build_fail("a struct return needs the smallc calling convention");
+        }
+        int hv = ir_vreg_new(b.f, KIND_PTR, NULL, IR_VREG_PARAM);
+        b.f->vregs[hv].width = 2;
+        b.sret_param1 = hv + 1;
     }
 
     int rc = build_stmt(&b, body);

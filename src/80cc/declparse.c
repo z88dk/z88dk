@@ -1417,13 +1417,8 @@ Type *parse_decl_func(Type *base_type)
         errorfmt("Can't define a function returning an array",1);
         return NULL;
     }
-    if ( base_type->kind == KIND_STRUCT ) {
-        Type *ptr = make_pointer(base_type);
-        warningfmt("conversion","Can't define a function returning an struct, converting to a pointer");
-        strcpy(ptr->name, base_type->name);
-        base_type = ptr;
-    }
-
+    /* A struct (or union) return is kept as such: the caller passes a hidden
+       result-buffer pointer, like long long does. */
 
     return parse_parameter_list(base_type);
 }
@@ -1560,7 +1555,20 @@ Node *declare_local(int local_static)
             if ( cmatch('=')) {
                 sym->isassigned = 1;
                 sym->initialised = 1;
-                if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
+                if ( type->kind == KIND_STRUCT && !rcmatch('{') && !rcmatch('(') ) {
+                    /* `struct S t = expr;`: copy of another struct, or a call
+                       returning one */
+                    Type *expr_type;
+                    int   vconst;
+                    zdouble val;
+                    struct nodepair *pair = expression(&vconst, &val, &expr_type);
+
+                    if ( expr_type && expr_type->kind != KIND_STRUCT
+                         && !(pair->node && (pair->node->ast_type == AST_FUNC_CALL
+                                             || pair->node->ast_type == AST_FUNCPTR_CALL)) )
+                        errorfmt("Incompatible types when initialising a struct", 1);
+                    array_add(arr, ast_decl(sym, pair->node));
+                } else if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
                     char newname[NAMESIZE * 2 + 20];
                     Node *init_node = NULL;
 

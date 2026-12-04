@@ -29,6 +29,27 @@
 #include <limits.h>
 #include <string.h>
 
+/* The vreg holding the __z88dk_fastcall register arg — the last declared
+   param, delivered in HL (width 1/2; wider args bail in ir_build) rather
+   than on the caller stack. -1 if not a fastcall function. Identified as
+   the highest-indexed PARAM vreg (params created in declaration order
+   before any temp). */
+int ir_fastcall_arg_vreg(const Func *f)
+{
+    if (!(f->flags & FASTCALL)) return -1;
+    int last = -1, hidden = -1;
+    for (int i = 0; i < f->n_vregs; i++)
+        if ((f->vregs[i].flags & IR_VREG_PARAM)
+            && f->vregs[i].kind != KIND_STRUCT) {  /* a struct can't ride HL */
+            /* The hidden result pointer of a struct return is the one PARAM
+               vreg with no symbol. It stays on the stack, just above the
+               return address, unless it is the only argument. */
+            if (f->vregs[i].sym == NULL) hidden = i;
+            else last = i;
+        }
+    return last >= 0 ? last : hidden;
+}
+
 /* -1 = sp mode (no IX/IY frame pointer); else the frame register is live. */
 extern int c_framepointer_is_ix;
 /* When set the platform reserves IY — no IY residency (LRA-IY, idx2/idx3). */
@@ -5675,10 +5696,7 @@ void ir_alloc(Func *f)
        a real local slot (or its allocated register), so leave it off the
        in-place list. It's the highest-indexed PARAM vreg (params precede
        temps in creation order). */
-    int fc_param = -1;
-    if (f->flags & FASTCALL)
-        for (int v = 0; v < f->n_vregs; v++)
-            if (f->vregs[v].flags & IR_VREG_PARAM) fc_param = v;
+    int fc_param = ir_fastcall_arg_vreg(f);
     for (int v = 0; v < f->n_vregs; v++) {
         VReg *vr = &f->vregs[v];
         if (!(vr->flags & IR_VREG_PARAM)) continue;
