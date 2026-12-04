@@ -1267,7 +1267,7 @@ int linkthem(char *linker)
 
         for (i = 0; i < nfiles; ++i)
         {
-            if (hassuffix(filelist[i], c_extension) )
+            if (hassuffix(filelist[i], c_extension) || hassuffix(filelist[i], "rel"))
             {
                 char *q = shell_quote(filelist[i]);
                 char *next;
@@ -2134,7 +2134,10 @@ int main(int argc, char **argv)
         case OBJFILE2:
             if (process(".obj", c_extension, c_copycmd, "", filter_out, i, YES, YES))
                 exit(1);
+            break;
         case OBJFILE:
+            break;
+        case RELFILE:
             break;
         default:
             {
@@ -3046,6 +3049,8 @@ int get_filetype_by_suffix(char *name)
         return OBJFILE;
     if (strcmp(ext, ".obj") == 0)
         return OBJFILE2;
+    if (strcmp(ext, ".rel") == 0)
+        return RELFILE;
     if (strcmp(ext, ".m4") == 0)
         return M4FILE;
     if (strcmp(ext, ".h") == 0)
