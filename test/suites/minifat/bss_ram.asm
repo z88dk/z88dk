@@ -9,6 +9,7 @@ PUBLIC fat_work, pack_sv, fat_last_clst, _fat_last_clst, _cpm_dir_sclust
 PUBLIC fat_fsi_lba, _fat_fsi_lba, fat_fsi_dirty, _fat_fsi_dirty
 PUBLIC clst_cache_sclust, clst_cache_ci, clst_cache_clst
 PUBLIC _fat_cwd, _fat_found_sclust, _fat_found_size, _fat_dir_ptr, _fat_dir_sclust
+PUBLIC fat_gptmark
 
 _cpm_dir_sclust:        defs 64     ;A: through P:. 0 is not mounted
 _cpm_fat_vol:           defs 32
@@ -33,6 +34,7 @@ clst_cache_clst:        defs 4
 _fat_cwd:
 fat_cwd:                defs 4
 fat_work:               defs 16
+fat_gptmark:            defs 1      ;1 = the GPT entry passed the volume boot record check
 pack_sv:                defs 16
 _fat_last_clst:
 fat_last_clst:          defs 4      ;last cluster this session allocated
@@ -40,3 +42,4 @@ _fat_fsi_lba:
 fat_fsi_lba:            defs 4      ;absolute FSInfo LBA, or 0 if none
 _fat_fsi_dirty:
 fat_fsi_dirty:          defs 1      ;1 = free count or next-free needs a write
+

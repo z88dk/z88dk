@@ -20,7 +20,7 @@ The `f_*` calls share `fat_filewin`, a 512-byte file window. That window is sepa
 
 Include `fatfs.h`. Link one core: `libsrc/classic/minifat/z80/fatfs.asm`, or the `8085`, `8080`, `gbz80`, or `vm1` file of the same name. Link `libsrc/classic/minifat/fat_bss.asm`. Link each call file the program names, from that same CPU directory.
 
-An `f_*` call also needs `minifat_file.asm` from that directory. A low-level program does not link that file. Each of those asm files includes `minifat.inc` from its own directory. Pass that directory to z80asm with `-Ca-I`.
+An `f_*` call also needs `minifat_file.asm` from that directory. A low-level program does not link that file. Each of those asm files includes `minifat.inc` from its own directory. Pass that directory to z80asm with `-Ca-I`. The `fat_mount.asm` of the z80, 8085, 8080, and vm1 cores also includes the shared `../gpt.inc` GPT fallback. That core defines the `GPT_ADVANCE_LBA` macro first. The gbz80 `fat_mount.asm` keeps its own GPT block, because the Game Boy CPU has no 16-bit `(nn)` load or store except HL.
 
 The linker pulls a call file only when the program uses that name. A file that you pass on the zcc line is linked. `+cpm`, `+zxn -clib=classic`, `+osca`, `+hbios`, `+rc2014`, and `+yaz180` list a core. The CPU each one uses is under Disk drivers.
 
@@ -32,19 +32,19 @@ sccz80 and 80cc accept the calls on each CPU. zsdcc accepts them on Z80. The `f_
 
 ## What is in scope
 
-FAT12, FAT16, and FAT32. 512-byte sectors. One volume. Short 8.3 names. One or two FAT copies. A super-floppy whose boot sector is at LBA 0, or an MBR with four primary partitions. The first sector that looks like a FAT boot sector is the volume. FAT12 uses the FAT16 root shape: a non-zero root entry count and `FATSz16`.
+FAT12, FAT16, and FAT32. 512-byte sectors. One volume. Short 8.3 names. One or two FAT copies. A super-floppy whose boot sector is at LBA 0, or an MBR with four primary partitions. The first sector that looks like a FAT boot sector is the volume. When no primary mounts and one of the four MBR entries is a protective entry, type `$EE`, one bounded GPT pass reads the header at LBA 1 and scans at most sixteen partition entries. The entry size must be 128 bytes. A count above 255 clamps to sixteen. FAT12 uses the FAT16 root shape: a non-zero root entry count and `FATSz16`.
 
-The partition type byte is not read. The sector window is `fatwin`, 512 bytes. Every FAT entry and every directory entry is read through that window. A dirty window is written back before a different sector is loaded. `fat_sync` writes it when you are finished.
+The partition type byte is not read for a primary partition. Only the GPT fallback reads it, and it checks all four primary entries. The sector window is `fatwin`, 512 bytes. Every FAT entry and every directory entry is read through that window. A dirty window is written back before a different sector is loaded. `fat_sync` writes it when you are finished.
 
 A cluster number and an LBA are a 32-bit value in BCDE, with E as the low byte. From C, the dword functions take a pointer in HL (`__z88dk_fastcall`) and load that little-endian dword themselves.
 
-Success is `L = 0` and carry set. Failure is `L = 1` and carry clear. A 64 KiB cluster is the exception: `L = 19` (`FR_INVALID_PARAMETER`) and carry clear. `fat_mount` reports a bad volume as `L = 13` (`FR_NO_FILESYSTEM`), a sector read that failed as `L = 1`, and a drive that did not come ready as `L = 3`. `f_mount` returns that same code. A later `f_*` call that has to mount the volume returns that same code. sccz80 widens that byte to an int, so H is 0. 80cc and zsdcc return the byte in L. Test L, or test carry.
+Success is `L = 0` and carry set. Failure is `L = 1` and carry clear. A 64 KiB cluster is the exception: `L = 19` (`FR_INVALID_PARAMETER`) and carry clear. `fat_mount` reports a bad volume as `L = 13` (`FR_NO_FILESYSTEM`), a sector read that failed as `L = 1`, and a drive that did not come ready as `L = 3`. A started GPT pass that misses always reports `L = 13`, even when its cause was a failed entry sector read, a refused cluster size, or a volume end past the 28-bit limit. `f_mount` returns that same code. A later `f_*` call that has to mount the volume returns that same code. sccz80 widens that byte to an int, so H is 0. 80cc and zsdcc return the byte in L. Test L, or test carry.
 
 ## File calls
 
 The file calls open a file, seek, read, write, and close it. Each call is CPU-specific assembly, one function per file, beside that CPU's core. The calls share one file-sector window, separate from `fatwin`. The core still stops before those calls, so you can walk the cluster chain and read the sectors yourself. Find, label, forward, `f_mkfs`, `f_fdisk`, `f_setcp`, and the string helpers are outside this library. `f_eof`, `f_tell`, `f_size`, `f_error`, and `f_rewind` are macros in `fatfs.h`.
 
-Also out of scope for the core: exFAT, long file names, GPT, extended partitions, and a current directory stack. `BPB_Media` is not read. FAT entry 0 is not compared with `BPB_Media`. The jump instruction at the start of the boot sector is not required. The `55 AA` signature is required. ChaN accepts some boot sectors that have no signature. This code does not. There is no `ffconf.h` and no option set.
+Also out of scope for the core: exFAT, long file names, GPT partition names and GUID selection, extended partitions, and a current directory stack. `BPB_Media` is not read. FAT entry 0 is not compared with `BPB_Media`. The jump instruction at the start of the boot sector is not required. The `55 AA` signature is required. ChaN accepts some boot sectors that have no signature. This code does not. There is no `ffconf.h` and no option set.
 
 `dir_next` does not grow a directory. `dir_create` grows a FAT32 directory when the chain is already at its end. A FAT16 root and a FAT16 subdirectory stay the size they were formatted.
 
@@ -319,7 +319,7 @@ The core is one object. A call that uses the core links all of the core bytes. `
 
 | RAM | Bytes | When it is linked |
 | --- | ---: | --- |
-| `fat_bss.asm` | 692 | With the core. 512 bytes are `fatwin`. |
+| `fat_bss.asm` | 693 | With the core. 512 bytes are `fatwin`. |
 | File-layer BSS | 674 | With any `f_*` call. 512 bytes are `fat_filewin`. |
 | `f_rename` BSS | 47 | With `f_rename` only. |
 | `floppy256_verify` | 256 | With the 256-byte floppy glue. |
@@ -330,7 +330,7 @@ Low-level call files:
 
 | Call | Z80 | 8085 | 8080 | gbz80 | vm1 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `fat_mount` | 1367 | 1490 | 1503 | 1641 | 1490 |
+| `fat_mount` | 1740 | 1888 | 1901 | 2045 | 1885 |
 | `dir_find` | 178 | 172 | 193 | 215 | 183 |
 | `dir_create` | 300 | 333 | 361 | 370 | 351 |
 | `dir_zap` | 15 | 15 | 15 | 17 | 15 |

@@ -8,14 +8,41 @@ TMPDIR ?= /tmp
 IDEIMG ?= $(TMPDIR)/minifat-ide-$(COMPILER)
 
 SRC = test_minifat.c ide_ticks.asm bss_ram.asm redteam_wipe.asm
+GPTINC = ../../../libsrc/classic/minifat/gpt.inc
 
-SRCZ = $(SRC) $(wildcard ../../../libsrc/classic/minifat/z80/*.asm)
-SRC85 = $(SRC) $(wildcard ../../../libsrc/classic/minifat/8085/*.asm)
-SRC80 = $(SRC) $(wildcard ../../../libsrc/classic/minifat/8080/*.asm)
+# The four shared-walker cores include ../gpt.inc from fat_mount.asm. It is
+# a prerequisite of their test binaries, so a gpt.inc edit forces a rebuild.
+# The gbz80 core keeps its own GPT block and does not list it.
+SRCZ = $(SRC) $(GPTINC) $(wildcard ../../../libsrc/classic/minifat/z80/*.asm)
+SRC85 = $(SRC) $(GPTINC) $(wildcard ../../../libsrc/classic/minifat/8085/*.asm)
+SRC80 = $(SRC) $(GPTINC) $(wildcard ../../../libsrc/classic/minifat/8080/*.asm)
 SRCGB = $(SRC) $(wildcard ../../../libsrc/classic/minifat/gbz80/*.asm)
-SRCVM = $(SRC) $(wildcard ../../../libsrc/classic/minifat/vm1/*.asm)
+SRCVM = $(SRC) $(GPTINC) $(wildcard ../../../libsrc/classic/minifat/vm1/*.asm)
 
 all: minifat.bin minifat85.bin minifat80.bin minifatgb.bin minifatvm.bin
+
+# $^ is the source list, so gpt.inc rides along as a prerequisite for the
+# rebuild check. These local compile overrides filter non-sources out of the
+# zcc line. The shared ../make.config rules pass $^ unchanged.
+define compile
+	zcc +test -vn $(1) $(CFLAGS) $(filter-out %.inc,$^) -o $@ $(2) -m
+endef
+
+define compile_8085
+	zcc +test -vn -clib=8085 $(1) $(CFLAGS) $(filter-out %.inc,$^) -o $@ $(2) -m
+endef
+
+define compile_8080
+	zcc +test -vn -clib=8080 $(1) $(CFLAGS) $(filter-out %.inc,$^) -o $@ $(2) -m
+endef
+
+define compile_gbz80
+	zcc +test -vn -clib=gbz80 $(1) $(CFLAGS) $(filter-out %.inc,$^) -o $@ $(2) -m
+endef
+
+define compile_vm1
+	zcc +test -vn -clib=vm1 $(1) $(CFLAGS) $(filter-out %.inc,$^) -o $@ $(2) -m
+endef
 
 define run_ide
 	dd if=/dev/zero of=$(IDEIMG)-$@ bs=512 count=48 status=none
