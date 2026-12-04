@@ -1,0 +1,46 @@
+# ADR 0143 — Outlining bulky inline sequences is a size-for-speed trade, not a lever
+
+Status: **Rejected** as a speed or quality lever. 26 May 2026.
+
+## Context
+
+Long (DEHL) loads and stores are bulky inline sequences. The idea was to move
+them into helper calls, either new helpers or sccz80's `l_glong`, `l_glong2sp`
+and `l_plong`.
+
+## What was measured
+
+Naive DEHL load and store outlining:
+
+| Benchmark | size | speed |
+|---|---|---|
+| md5 | −19.2 % | **+15.3 % slower** |
+| crcbench | −4.2 % | +20.8 % slower |
+| `long_ir` | −7.8 % | +2.6 % slower |
+| intbench | about 0 | about 0 |
+
+Each outlined `call` costs about 27 T-states (call, `ret`, pipeline) on top of
+the same byte-walk, so the change trades cycles for bytes. sccz80's helpers are
+the same seven-instruction byte-walks with the same overhead, so adopting them
+reaches parity at best. sccz80 is smaller and competitive because it emits fewer
+long operations, not because its helpers are faster.
+
+## What reduces the count
+
+Fewer operations: whole-function register allocation, so long values survive
+across operations without a reload; fusing multi-operation chains; IR-level CSE,
+LICM and DCE; function inlining.
+
+## Exception
+
+Outlining is a legitimate size-only win (md5 −19.2 %) if an explicit
+optimise-for-size mode is ever wanted. 80cc is speed-first, so it is off by
+default. The `HCALL` / `ir_match` mechanism (for example `incmhl` to
+`l_long_inc_mhl`) is the sanctioned form of helper-call replacement, but only
+when the fused shape also cuts the operation count and beats the inline code in
+ticks (`incmhl`: about 99 T against about 220 T), not for byte rearrangement
+alone.
+
+## To reopen
+
+An opt-for-size mode, with the speed cost stated.
