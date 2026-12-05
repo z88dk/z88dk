@@ -160,6 +160,12 @@ capture_ok( "z88dk-z80asm -b -l${test}1.lib ${test}2.asm", "" );
 check_bin_file( "${test}2.bin",
     bytes( 0xCD, 0x06, 0x00, 0xC9, 0x3E, 0x01, 0x3E, 0x02, 0xC9 ) );
 
+# check libraries with .rel files
+# empty .rel file: 1 00 1111 0
+path("$test.rel")->spew_raw(bytes(0x9e));
+capture_nok( "z88dk-z80asm -x$test.lib $test.rel",
+    "error: .rel file not allowed in library: $test.rel\n" );
+
 path($lib_dir)->remove_tree if Test::More->builder->is_passing;
 unlink_testfiles;
 done_testing;

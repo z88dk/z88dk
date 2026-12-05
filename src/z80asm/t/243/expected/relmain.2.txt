@@ -1,0 +1,55 @@
+rel_dump begin
+  state=REL_SCANNED (2)
+  filename=relmain.rel
+  module_name=relmai
+  size=0x0080 cur_byte=0x002c cur_bit=1
+  code: size=0x0006 location=0x0000
+    0x0000  0x00  '.'
+    0x0001  0x00  '.'
+    0x0002  0x00  '.'
+    0x0003  0x00  '.'
+    0x0004  0x00  '.'
+    0x0005  0x00  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    (empty)
+  symbols:
+    (empty)
+  decl_symbols:
+    (empty)
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end
+rel_dump begin
+  state=REL_PARSED (3)
+  filename=relmain.rel
+  module_name=relmai
+  size=0x0080 cur_byte=0x002c cur_bit=1
+  code: size=0x0006 location=0x0006
+    0x0000  0xcd  '.'
+    0x0001  0x00  '.'
+    0x0002  0x00  '.'
+    0x0003  0xcd  '.'
+    0x0004  0x00  '.'
+    0x0005  0x00  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    [0] type=external location=code:0x0001 name=_PUBFN addend=0x0000
+    [1] type=external location=code:0x0004 name=EXIT addend=0x0000
+  symbols:
+    (empty)
+  decl_symbols:
+    (empty)
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end

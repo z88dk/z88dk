@@ -1,0 +1,12 @@
+program_name 'test'
+entry_symbol 'MSG09'
+define_data_size ABS 0x0005
+set_location_counter DREL 0x0000
+byte 0x0000 0x39 '9'
+byte 0x0001 0x20 ' '
+byte 0x0002 0x6f 'o'
+byte 0x0003 0x6b 'k'
+byte 0x0004 0x0a '.'
+entry_point DREL 0x0000 'MSG09'
+end_module ABS 0x0000
+end_file

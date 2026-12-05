@@ -1,0 +1,12 @@
+        ; example by Stefano Bodrato
+
+        TITLE   relmain
+        .Z80
+
+        CSEG                    ; Code Segment
+        EXTRN	_PUBFN, EXIT
+MAIN:
+        CALL    _PUBFN
+        CALL 	EXIT
+
+        END     MAIN

@@ -168,6 +168,9 @@
     <ClInclude Include="..\..\src\z80asm\src\file_reader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\z80asm\src\c\relmodule.h">
+      <Filter>Header Files\c</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\z80asm\src\c\alloc.c">
@@ -277,6 +280,9 @@
     </ClCompile>
     <ClCompile Include="..\..\src\z80asm\src\file_reader.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\z80asm\src\c\relmodule.c">
+      <Filter>Source Files\c</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
