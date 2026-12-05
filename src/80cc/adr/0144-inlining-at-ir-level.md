@@ -1,10 +1,13 @@
 # ADR 0144 — Inline functions are spliced in at the IR level
 
-Status: **Proposed**. Explicit `inline`, deferred emission of `static`
-functions, the call-sized automatic case and the single-call `static` case are
-implemented on branch `80cc-inline`; see "as built" below. The hot-loop case is
-not, and the larger programs in `support/benchmarks` have not been measured.
-The single-call case is limited to small bodies, for the reason given there.
+Status: **Accepted**. Explicit `inline`, deferred emission of `static`
+functions, the call-sized automatic case, the single-call `static` case, and
+`__z88dk_fastcall` / `__z88dk_callee` functions are implemented and on by
+default; see "as built" below. The hot-loop case is not built. The measurements
+that settled the defaults are in the sections below, including the corrections
+real code forced on the first cost model. Not measured: CPUs other than z80 and
+8080, and the benchmark programs under `support/benchmarks` that need runtime
+setup (`coremark`, `stdcbench`).
 
 ## Context
 
