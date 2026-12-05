@@ -450,6 +450,12 @@ void parse(void)
            not have that problem, which is why in-function `#asm` has always
            worked — stmt.c tests TK_HASH before any keyword. Test it here too,
            so file-scope asm reaches the same handler. */
+        if (match("#asm")) {
+            doasm(1);
+            attr_clear_pending();
+            blanks(); /* force c_eof if pending */
+            continue;
+        }
         attr_parse_pending();
         top_level_specifiers();
         if (match("#asm")) {
