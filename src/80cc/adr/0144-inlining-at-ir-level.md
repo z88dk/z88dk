@@ -202,7 +202,29 @@ ordinary code):
 |  12 | -34,804 (-0.29 %) | 1232 | 415 | +1229 B; 3 failures, since fixed |
 
 Six is the smallest cap that takes nearly all of the saving. The whole suite
-passes at 4, 6 and 8. Not measured: ticks, compile time, and the library.
+passes at 4, 6 and 8.
+
+Calls: over all 327 `long_ir` sources on the default CPU, calls to C functions
+fall from 10,229 to 9,015 (-11.9 %) and emitted function bodies from 4,690 to
+3,996 (-14.8 %). Calls to runtime helpers rise from 4,049 to 4,084, because a
+body with a multiply or shift is copied to each call site.
+
+Benchmarks: the 30 `test/suites/*bench` suites (m4bench has its own build and is
+left out), each built with and without `inline-auto`, on z80 and on 8080. Three
+suites change and none gets bigger or slower; every suite that built passes its
+own check.
+
+| suite | z80 size | z80 ticks | 8080 ticks |
+|---|---:|---:|---:|
+| `localbench` | -17 B | -10.2 % | -8.9 % |
+| `shiftbench` | -48 B | -8.0 % | -3.5 % |
+| `predbench` | -11 B | -2.2 % | -2.0 % |
+| all 30 | -76 B (-0.05 %) | -2.64 % | -1.95 % |
+
+Compile time over all the builds is unchanged within noise (17.3 s to 17.1 s on
+z80, 16.8 s to 17.1 s on 8080). These suites are single-loop kernels with few
+small helpers, so most do not change at all. Not measured: the larger programs
+in `support/benchmarks`, the library build, and CPUs other than z80 and 8080.
 
 The failures at 12 were `byterange` on gbz80 and 8085. They reproduced with no
 inlining at all (`while (x >= m) x -= m;` after a call, with `x` a `CALL_SPLIT`
