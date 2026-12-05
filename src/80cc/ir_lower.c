@@ -5404,6 +5404,184 @@ static int bl_is_uncond_term(const char *l)
     return tm_is_uncond_term(l);
 }
 
+/* ---- loop rotation: move the test of a top-tested loop to the bottom ------ */
+/* `H: test; jp cc,X; body; jp H; X:` runs one `jp` per trip. Lay it out as
+   `jp H; B: body; H: test; jp !cc,B; X:` instead: the same jumps, entered at
+   the test, and the back edge is the test's own branch. Nothing is copied, so
+   the size is unchanged (the entry jump replaces the back jump, and is dropped
+   when nothing falls into H). `continue` jumps still land on H, now the test.
+   `IR_OFF=loop-rotate` opts out. */
+/* blank, comment and C_LINE lines carry no code */
+static int lr_skip(const char *l)
+{
+    return l[0] == '\n' || l[0] == '\r' || l[0] == ';' || l[0] == '\0'
+        || (!tm_is_insn(l) && !tm_is_barrier(l));
+}
+
+static const char *lr_invert(const char *cc, size_t n)
+{
+    static const char *const pair[][2] = { {"z", "nz"}, {"c", "nc"},
+                                           {"m", "p"},  {"pe", "po"} };
+    for (size_t k = 0; k < sizeof pair / sizeof pair[0]; k++) {
+        if (strlen(pair[k][0]) == n && !strncmp(cc, pair[k][0], n)) return pair[k][1];
+        if (strlen(pair[k][1]) == n && !strncmp(cc, pair[k][1], n)) return pair[k][0];
+    }
+    return NULL;
+}
+
+/* `\tjp\tCC,NAME\n` -> cc and name, or 0 */
+static int lr_cond_jp(const char *l, const char **ccp, size_t *ccn,
+                      const char **tp, size_t *tn)
+{
+    if (strncmp(l, "\tjp\t", 4)) return 0;
+    const char *c = strchr(l + 4, ',');
+    if (!c) return 0;
+    const char *e = c + 1;
+    while ((*e >= 'A' && *e <= 'Z') || (*e >= 'a' && *e <= 'z')
+           || (*e >= '0' && *e <= '9') || *e == '_' || *e == '.' || *e == '$')
+        e++;
+    const char *t = e;
+    while (*t == '\r') t++;
+    if (e == c + 1 || (*t != '\n' && *t != '\0')) return 0;
+    *ccp = l + 4; *ccn = (size_t)(c - (l + 4));
+    *tp = c + 1; *tn = (size_t)(e - (c + 1));
+    return 1;
+}
+
+static int lr_run_has(char **L, long n, long s, const char *nm, size_t nl)
+{
+    for (long q = s; q < n; q++) {
+        if (L[q][0] == '\n' || L[q][0] == '\r') continue;
+        const char *np; size_t l2 = bl_label_name(L[q], &np);
+        if (!l2) break;
+        if (l2 == nl && !strncmp(np, nm, nl)) return 1;
+    }
+    return 0;
+}
+
+static int lr_try_one(char ***Lp, long *np_)
+{
+    char **L = *Lp; long n = *np_;
+    for (long h = 0; h < n; h++) {
+        const char *hn; size_t hl = bl_label_name(L[h], &hn);
+        if (!hl || L[h][0] == '.') continue;
+        if (h > 0) {                                 /* first label of its run */
+            long p = h - 1;
+            while (p >= 0 && (L[p][0] == '\n' || L[p][0] == '\r')) p--;
+            const char *q;
+            if (p >= 0 && bl_label_name(L[p], &q)) continue;
+        }
+        long he = h;                                  /* last label of the run */
+        for (long q = h + 1; q < n; q++) {
+            const char *z;
+            if (L[q][0] == '\n' || L[q][0] == '\r') continue;
+            if (!bl_label_name(L[q], &z)) break;
+            if (L[q][0] == '.') { he = -1; break; }
+            he = q;
+        }
+        if (he < 0) continue;
+        /* the test: straight-line code up to one conditional jp */
+        long c = -1; const char *cc = NULL, *xn = NULL; size_t ccn = 0, xl = 0;
+        for (long q = he + 1; q < n && q < he + 40; q++) {
+            if (L[q][0] == '\n' || L[q][0] == '\r' || L[q][0] == ';') continue;
+            if (tm_is_barrier(L[q])) break;
+            if (!tm_is_insn(L[q])) continue;
+            if (lr_cond_jp(L[q], &cc, &ccn, &xn, &xl)) { c = q; break; }
+            const char *s = L[q] + 1;
+            if (!strncmp(s, "jp", 2) || !strncmp(s, "jr", 2) || !strncmp(s, "djnz", 4)
+                || !strncmp(s, "ret", 3) || !strncmp(s, "rst", 3) || !strncmp(s, "halt", 4))
+                break;
+        }
+        if (c < 0) continue;
+        const char *inv = lr_invert(cc, ccn);
+        if (!inv) continue;
+        /* the body ends in `jp H` with the exit label right behind it */
+        long b = -1;
+        for (long q = c + 1; q < n; q++) {
+            const char *z;
+            if (tm_is_barrier(L[q]) && !bl_label_name(L[q], &z)) break;
+            const char *tp; size_t tn;
+            if (!bl_uncond_jump(L[q], &tp, &tn) || strncmp(L[q], "\tjp\t", 4)) continue;
+            if (!lr_run_has(L, n, h, tp, tn) || tp[tn] == ',') continue;
+            long s = q + 1;
+            while (s < n && lr_skip(L[s])) s++;
+            if (s < n && lr_run_has(L, n, s, xn, xl)) { b = q; break; }
+        }
+        if (b < 0) continue;
+        /* A conditional branch back to H is already a bottom test, and often a
+           short one: moving H to the far end of the body would stretch it. */
+        int cond_back = 0;
+        for (long q = c + 1; q < b && !cond_back; q++) {
+            if (!tm_is_insn(L[q])) continue;
+            if (strncmp(L[q], "\tjp\t", 4) && strncmp(L[q], "\tjr\t", 4)
+                && strncmp(L[q], "\tdjnz\t", 6)) continue;
+            const char *cm = strrchr(L[q], ',');
+            const char *tn_ = cm ? cm + 1 : strrchr(L[q], '\t') + 1;
+            if (!cm && strncmp(L[q], "\tdjnz\t", 6)) continue;   /* unconditional */
+            size_t tl_ = strcspn(tn_, "\r\n; ");
+            if (lr_run_has(L, n, h, tn_, tl_)) cond_back = 1;
+        }
+        if (cond_back) continue;
+        /* nothing falls into the exit label from before a `jp` we keep, and a
+           fresh body label must be unused */
+        char bname[160];
+        if (hl + 4 >= sizeof bname) continue;
+        memcpy(bname, hn, hl); memcpy(bname + hl, "_rb", 4);
+        int clash = 0;
+        for (long q = 0; q < n && !clash; q++)
+            if (strstr(L[q], bname)) clash = 1;
+        if (clash) continue;
+        /* does anything fall into H? */
+        int falls = 1;
+        for (long q = h - 1; q >= 0; q--) {
+            if (L[q][0] == '\n' || L[q][0] == '\r' || L[q][0] == ';') continue;
+            if (tm_is_insn(L[q])) { falls = !bl_uncond_jump(L[q], &(const char *){0}, &(size_t){0})
+                                            && !tm_is_uncond_term(L[q]); break; }
+            if (tm_is_barrier(L[q])) { const char *z; if (bl_label_name(L[q], &z)) continue; }
+            break;
+        }
+        char **N = malloc((size_t)(n + 4) * sizeof *N);
+        if (!N) return 0;
+        long m = 0; int ok = 1;
+        #define LR_PUT(s) do { char *d_ = (s); if (!d_) ok = 0; else N[m++] = d_; } while (0)
+        for (long q = 0; q < h; q++) LR_PUT(strdup(L[q]));
+        if (falls) {
+            char t[200]; snprintf(t, sizeof t, "\tjp\t%.*s\n", (int)hl, hn);
+            LR_PUT(strdup(t));
+        }
+        { char t[200]; snprintf(t, sizeof t, "%s:\n", bname); LR_PUT(strdup(t)); }
+        for (long q = c + 1; q < b; q++) LR_PUT(strdup(L[q]));
+        for (long q = h; q < c; q++) LR_PUT(strdup(L[q]));
+        { char t[300]; snprintf(t, sizeof t, "\tjp\t%s,%s\n", inv, bname); LR_PUT(strdup(t)); }
+        for (long q = b + 1; q < n; q++) LR_PUT(strdup(L[q]));
+        #undef LR_PUT
+        if (!ok) { for (long q = 0; q < m; q++) free(N[q]); free(N); return 0; }
+        for (long q = 0; q < n; q++) free(L[q]);
+        free(L);
+        *Lp = N; *np_ = m;
+        return 1;
+    }
+    return 0;
+}
+
+static void filter_loop_rotate(FILE *out, FILE *src)
+{
+    char **L; int n_lines;
+    rewind(src);
+    if (!slurp_lower_lines(src, &L, &n_lines)) {
+        rewind(src);
+        char buf[1024];
+        while (fgets(buf, sizeof buf, src)) fputs(buf, out);
+        return;
+    }
+    long n = n_lines;
+    for (int pass = 0; pass < 256; pass++) {
+        if (!lr_try_one(&L, &n)) break;
+    }
+    for (long i = 0; i < n; i++) { fputs(L[i], out); free(L[i]); }
+    free(L);
+}
+
 static int rearb_line_bytes(const char *l);
 static void filter_block_layout(FILE *out, FILE *src)
 {
@@ -6284,6 +6462,14 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
         rewind(brf);
         filter_byte_ret(blf ? blf : fout, brf);
         fclose(brf);
+    }
+    if (blf && !opt_disabled("loop-rotate")) {
+        FILE *rt = tmpfile();
+        if (rt) {
+            filter_loop_rotate(rt, blf);
+            fclose(blf);
+            blf = rt;
+        }
     }
     if (blf) {
         /* A moved trace can end in a jump that another move replaced, which
@@ -10385,6 +10571,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_symidx_mem_late(f);
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
+    if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
 
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
        id-indexed analysis/allocation tables get built. Renumbers survivors;
@@ -12579,12 +12766,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                      && ir_bitset_get((const BitSet *)bb->live_in, dcarry))
                     ? dcarry : -1;
             }
-            /* Word DE-home: pass the home-residency carry through the trampoline
+            /* DE-home: pass the home-residency carry through the trampoline
                too (mirror of bb_hl_out) — else a region body reached via an
                alias (index_walk's bb2→bb3) loses the carry and needlessly
-               rehomes. Byte-home left untouched (byte-identical gate). */
-            if (g_hc.home_is_word && L.cur_func_ehome >= 0 && L.bb_byte_out) {
-                int bcarry = -2;
+               rehomes. A byte home also passes its dirtiness on: the block
+               behind a trampoline must still know the slot is stale. */
+            if (L.cur_func_ehome >= 0 && L.bb_byte_out
+                && (g_hc.home_is_word || !opt_disabled("byte-home-alias"))) {
+                int bcarry = -2, bdirty = 0;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
                     if (!bb_lowered[pid]) { bcarry = -1; break; }
@@ -12592,11 +12781,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (v < 0) { bcarry = -1; break; }
                     if (bcarry == -2) bcarry = v;
                     else if (bcarry != v) { bcarry = -1; break; }
+                    if (L.bb_byte_out_dirty && L.bb_byte_out_dirty[pid]) bdirty = 1;
                 }
                 L.bb_byte_out[bb->id] =
                     (bcarry >= 0 && bb->live_in
                      && ir_bitset_get((const BitSet *)bb->live_in, bcarry))
                     ? bcarry : -1;
+                if (!g_hc.home_is_word && L.bb_byte_out_dirty)
+                    L.bb_byte_out_dirty[bb->id] = (L.bb_byte_out[bb->id] >= 0 && bdirty) ? 1 : 0;
             }
             bb_lowered[bb->id] = 1;
             continue;
@@ -13005,9 +13197,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                    back-edge hidden behind it (bb7→bb1, bb7 numbered high but
                    aliasing the low header) would otherwise escape the id-based
                    back-edge test and the flush would never fire. */
+                int via = sid;
                 if (bb_alias && sid < f->n_bbs && bb_alias[sid] >= 0)
                     sid = bb_alias[sid];
-                if (sid <= bb->id || bb_pred_cnt[sid] > 1) {
+                /* A trampoline several blocks jump to is itself a merge. */
+                if (sid <= bb->id || bb_pred_cnt[sid] > 1
+                    || (via != sid && bb_pred_cnt[via] > 1)) {
                     bb_exit_flush_needed = 1; break;
                 }
             }
@@ -13801,7 +13996,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     home_clobber(out, f);
                 } else if (L.cur_de_byte_home_dirty && bb_exit_flush_needed
                            && (op->kind == IR_BR || op->kind == IR_BR_COND
-                               || op->kind == IR_BR_ZERO)
+                               || op->kind == IR_BR_ZERO
+                               || (op->kind >= IR_CMP_EQ && op->kind <= IR_CMP_UGE
+                                   && (j + 2 == bb->n_ops
+                                       || (j + 3 == bb->n_ops
+                                           && bb->ops[j + 2].kind == IR_BR))
+                                   && (bb->ops[j + 1].kind == IR_BR_ZERO
+                                       || bb->ops[j + 1].kind == IR_BR_COND)
+                                   && bb->ops[j + 1].src[0] == op->dst))
                            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
                     home_flush(out, f);   /* keep belief */
