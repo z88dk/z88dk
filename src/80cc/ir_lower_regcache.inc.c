@@ -2309,6 +2309,18 @@ static void publish_dehl_from_hl(FILE *out, int vreg_id, int no_bc)
     else       cache_dehl(vreg_id);
 }
 
+/* --opt-code-size reads and writes a four-byte frame slot through l_80cc_load32
+   and l_80cc_store32 (libsrc/l/sccz80/9-common/i32), one call each where the
+   inline address setup and byte walk is eleven bytes. It costs the call's cycles,
+   which is what the mode trades for size; --opt-disable=size-slot-long keeps the
+   inline form. Only the generic sp-relative paths use it: an IX frame, the
+   top-of-stack pop/push, and the Rabbit, kc160 and 8085 native forms are shorter
+   than the call already. */
+static int size_slot_long_ok(void)
+{
+    return c_opt_code_size && !opt_disabled("size-slot-long");
+}
+
 static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
 {
     int no_hl = L.la.cur_load_to_dehl_no_hl;
@@ -2491,6 +2503,14 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
         cache_dehl(vreg_id);
         return;
     }
+    if (size_slot_long_ok()) {
+        /* --opt-code-size: `ld hl,N; call l_80cc_load32` is 6 bytes against 11
+           for the address setup and byte walk below. The routine adds SP itself,
+           so N counts the return address the call pushes. DE = high, HL = BC =
+           low, exactly where the inline sequence leaves them. */
+        emit(out, "ld\thl,%d", off + 2);
+        emit(out, "call\tl_80cc_load32");
+    } else {
     emit(out, "ld\thl,%d", off);
     emit(out, "add\thl,sp");
     load_byte_adv(out, "c", 0);     /* C = byte 0 */
@@ -2499,6 +2519,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
     load_byte_adv(out, "d", 1);     /* D = byte 3 — DE = high half */
     if (!no_hl) {
         emit(out, "ld\thl,bc");     /* HL = BC = low half */
+    }
     }
     /* Keep rs.hl honest: HL holds the low half (!no_hl) or junk (no_hl).
        Else a stale tenant feeds bb_hl_out and makes an if/else (or ||/&&)
@@ -2627,6 +2648,13 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        push hl ... pop bc round trip. Already done when a fused byte chain left
        the low half in BC. */
     if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low (B=hi byte, C=lo byte) */
+    if (size_slot_long_ok()) {
+        /* --opt-code-size: 6 bytes against 11 (the byte walk below). BC = low and
+           DE = high are already where the routine wants them; it leaves both. */
+        emit(out, "ld\thl,%d", off + 2);
+        emit(out, "call\tl_80cc_store32");
+        return;
+    }
     emit(out, "ld\thl,%d", off);
     emit(out, "add\thl,sp");         /* HL = &slot+0 */
     if (IS_EZ80() && !opt_disabled("ez80-word-st")) {

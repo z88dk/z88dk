@@ -41,6 +41,16 @@ when the fused shape also cuts the operation count and beats the inline code in
 ticks (`incmhl`: about 99 T against about 220 T), not for byte rearrangement
 alone.
 
+Under `--opt-code-size` there are two such outlined forms, both size-only:
+`l_glong` for a four-byte load through HL (`size-glong`), and
+`l_80cc_load32` / `l_80cc_store32` for a four-byte frame slot in the
+sp-relative build (`size-slot-long`). The slot helpers take the offset in HL,
+so a site is `ld hl,N; call` (6 bytes) against 11 inline. Over 719 library C
+files that is 115,735 to 113,901 bytes in size mode (+3.8 % to +2.1 % against
+sccz80), 51 files smaller and none larger; the C128 ellipse routine drops
+965 to 780. With `-fframe-pointer` the slot is already `(ix+d)` and the form is
+not used there. The default build is unchanged.
+
 ## To reopen
 
 An opt-for-size mode, with the speed cost stated.

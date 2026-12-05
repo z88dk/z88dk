@@ -194,6 +194,8 @@
 	EXTERN	l_long_asr_u	;Long unsigned >>
 	EXTERN	l_long_asr_uo	;Long unsigned >> shift in c
 	EXTERN	l_long_case
+	EXTERN	l_80cc_load32	;80cc --opt-code-size: read a four-byte frame slot
+	EXTERN	l_80cc_store32	;80cc --opt-code-size: write a four-byte frame slot
 	EXTERN	l_long_inc_mhl
 	EXTERN	l_long_dec_mhl
 
