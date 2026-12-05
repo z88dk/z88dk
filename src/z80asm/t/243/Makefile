@@ -230,10 +230,10 @@ clean::
 #------------------------------------------------------------------------------
 # build the same example CPM program with zcc and rel files
 #------------------------------------------------------------------------------
-all2: z88dkm3.com z88dkm3.out
+all: z88dkm3.com z88dkm3.out
 
 z88dkm3.com: z88dkm.c $(RELTEST_RELS)
-	$(ZCC) +cpm -lndos -create-app z88dkm.c $(RELTEST_RELS) 
+	$(ZCC) +cpm -lndos -create-app -oZ88DKM3.COM z88dkm.c $(RELTEST_RELS) 
 	mv Z88DKM3.COM z88dkm3.com
 
 z88dkm3.out: z88dkm3.com tools/filter_cpm.pl $(CPM_EXE)

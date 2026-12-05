@@ -1240,7 +1240,9 @@ int linkthem(char *linker)
 
         for (i = 0; i < nfiles; ++i)
         {
-            if (hassuffix(filelist[i], c_extension) || hassuffix(filelist[i],"obj"))
+            if (hassuffix(filelist[i], c_extension) ||
+                hassuffix(filelist[i], "obj") ||
+                hassuffix(filelist[i], "rel"))
             {
                 fprintf(out, "%s\n", filelist[i]);
                 if (prj) fprintf(prj, "%s\n", original_filenames[i]);
