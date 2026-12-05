@@ -133,9 +133,6 @@ $(call compile_r800,-Cc-fframe-pointer $(LRX))
 $(runtest_r800)
 endef
 JPTH = ../../../libsrc/l/sccz80/9-common/l_jpix.asm ../../../libsrc/l/sccz80/9-common/l_jpiy.asm
-# --opt-code-size reads and writes four-byte frame slots through l_80cc_load32 and
-# l_80cc_store32; link them from the tree until the installed library has them.
-L80CC = ../../../libsrc/l/sccz80/9-common/i32/l_80cc_load32.asm ../../../libsrc/l/sccz80/9-common/i32/l_80cc_store32.asm
 LR_fp = $(LR_std_fp)
 
 define longir_rule
@@ -355,7 +352,7 @@ $(call longir,stbytehl,std fp)
 $(call longir,stbytehl,8080 gbz80,-lm)
 $(call longir,slot0fp,std fp)
 $(call longir,slot0fp,8080 gbz80,-lm)
-$(call longir,spflipsize,std fp,--opt-code-size,spflipsize.c $(L80CC))
+$(call longir,spflipsize,std fp,--opt-code-size)
 $(call longir,spflipticks,fp,,spflipsize.c)
 $(call longir,spflipticks_off,fp,-Cc--opt-disable=sp-flip-ticks,spflipsize.c)
 $(call longir,spflipticks,z180_fp ez80_fp kc160_fp r2ka_fp r4k_fp r6k_fp r800_fp,-DNO_FAR_FLOAT,spflipsize.c)
@@ -383,7 +380,7 @@ $(call longir,iychain,gbz80 8080 8085,-lm)
 $(call longir,f32sq,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fileasm,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,fileasm,gbz80 8080 8085,-lm)
-$(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c $(L80CC))
+$(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
 all: sizelong_calls.ok
 sizelong_calls.asm: sizelong.c
 	zcc +test -vn -compiler=80cc --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@
@@ -1473,17 +1470,17 @@ $(call longir,hlind,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc1
 # [size-glong] --opt-code-size: a four-byte load through HL is `call l_glong`.
 all:	sizeglong.bin
 all:	sizeglong_os.bin sizeglong_os_fp.bin
-$(call longir,sizeglong_os,8080 8085 r2ka z180 ez80 kc160 z80n gbz80,--opt-code-size --math32,sizeglong.c $(L80CC))
+$(call longir,sizeglong_os,8080 8085 r2ka z180 ez80 kc160 z80n gbz80,--opt-code-size --math32,sizeglong.c)
 
 sizeglong.bin: $(SOURCES) sizeglong.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER))   --math32 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
-sizeglong_os.bin: $(SOURCES) sizeglong.c $(L80CC)
+sizeglong_os.bin: $(SOURCES) sizeglong.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER))  --opt-code-size --math32 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
-sizeglong_os_fp.bin: $(SOURCES) sizeglong.c $(L80CC)
+sizeglong_os_fp.bin: $(SOURCES) sizeglong.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER))  --opt-code-size -fframe-pointer --math32 -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
@@ -1506,7 +1503,7 @@ bswap_fp.bin: $(SOURCES) bswap.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -fframe-pointer -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
-bswap_os.bin: $(SOURCES) bswap.c $(L80CC)
+bswap_os.bin: $(SOURCES) bswap.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) --opt-code-size -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
@@ -1576,7 +1573,7 @@ hints_keep.bin: $(SOURCES) hints.c
 	zcc +test -vn -Cc--opt-disable=switch-unreachable $(if $(COMPILER),-compiler=$(COMPILER))  -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
-hints_os.bin: $(SOURCES) hints.c $(L80CC)
+hints_os.bin: $(SOURCES) hints.c
 	zcc +test -vn --opt-code-size $(if $(COMPILER),-compiler=$(COMPILER))  -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
@@ -1595,7 +1592,7 @@ bswap64_fp.bin: $(SOURCES) bswap64.c
 # [calleelong] __z88dk_callee with a long return: 8080/8085/vm1 callee cleanup, folded stack release, no dead result slot.
 all:	calleelong.bin calleelong_fp.bin
 $(call longir,calleelong,8080 8085 gbz80 r2ka z180 ez80 ez80_fp kc160 z80n vm1)
-$(call longir,calleelong_os,std,--opt-code-size,calleelong.c $(L80CC))
+$(call longir,calleelong_os,std,--opt-code-size,calleelong.c)
 
 calleelong.bin: $(SOURCES) calleelong.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER))  -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
