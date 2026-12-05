@@ -98,6 +98,7 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0123](0123-a-narrowed-loop-counter-stays-exact.md) | A narrowed loop counter stays exact: the test must end the loop, the step runs once, a stored counter is not narrowed, a fused compare flushes the byte home |
 | [0124](0124-loop-rotation-in-the-text-layout.md) | Loop rotation in the text layout: test at the bottom, no copy; not when another conditional branch already closes the loop |
 | [0125](0125-a-loop-entered-past-a-decided-test.md) | A loop entered past a test the preheader decided: -4772 B, 41 cells slower; the in-place variant was refuted |
+| [0126](0126-a-long-through-an-index-base.md) | A long through an index base: `(iy+d)` halves, 16 B to 12 B per load; and the in-place long subtract guarded against a stale slot |
 | [0089](0089-addition-swap-has-no-scalar-two-pass-gate.md) | **Rejected** — a sound addition swap gate needs a second pass-1 render; md5 −6 % but binary-trees +28 B and emu.c +75 B |
 | [0088](0088-indexed-word-rmw-address-restoration-is-a-small-rung.md) | **Sized** — one histbench site in 8 CPU/frame cells, 40 B total; no emitter change |
 | [0073](0073-ask-slot-off-not-the-spill-slot.md) | **Accepted** — ask `slot_off`, not `vreg_spill_slot`; the wrong query cost structbench +10.5 % |
