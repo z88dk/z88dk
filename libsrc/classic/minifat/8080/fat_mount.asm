@@ -25,6 +25,7 @@ EXTERN  fat_subhlbc
 EXTERN  fat_wflag
 EXTERN  fat_winsect
 EXTERN  fat_work
+EXTERN  fat_gptmark
 EXTERN  fatwin
 
 DEFC    MAX_FAT12       = $0FF5
@@ -49,6 +50,17 @@ DEFC    BS_55AA         = 510
 DEFC    MBR_PTE         = 446
 DEFC    SZ_PTE          = 16
 DEFC    PTE_StLba       = 8
+DEFC    PTE_Type        = 4
+DEFC    GPT_HDR_LBA     = 1
+DEFC    GPT_SIG         = 0
+DEFC    GPT_HSIZE       = 12
+DEFC    GPT_PTE_LBA     = 72
+DEFC    GPT_PTE_CNT     = 80
+DEFC    GPT_PTE_SZ      = 84
+DEFC    GPT_ENT_LBA     = 32
+DEFC    SZ_GPT_ENT      = 128
+DEFC    GPT_MAX         = 16
+DEFC    GPT_SIG_LEN     = 8
 
 ; Check the sector in fatwin.
 ; 55 AA is required at offset 510.
@@ -150,8 +162,13 @@ fat_ide_br1:
 ; Otherwise the code tries four primary MBR partitions.
 ; The partition entry is 16 bytes at offset 446.
 ; The start LBA is at byte 8 of that entry.
-; There is no partition-type check.
-; GPT and extended partitions fail the volume boot record check.
+; A primary partition needs no type byte.
+; When no primary mounts, a type $EE protective entry adds one bounded
+; GPT pass: the header at LBA 1, then at most sixteen partition entries.
+; A GPT pass that starts reports 13 when it misses. Its exit clears
+; the stored error byte first, so a failed entry read never reports
+; 1 or 19. Without the protective entry the pass stays closed.
+; An extended partition still fails the volume boot record check.
 ; Call. fat_mount has no arguments.
 ; Return. Success leaves L at 0, H at 0, and carry set.
 ; Return. Failure leaves H at 0 and carry clear.
@@ -167,6 +184,7 @@ fat_mount:
     ld      (_cpm_fat_vol),a                ; fs_type stays 0 until every check passes
     ld      (_cpm_fat_vol+26),a
     ld      (_cpm_fat_vol+27),a
+    ld      (fat_gptmark),a                 ; a previous mount may have set the marker
     ld      b,8
 ; One cold-start try. A miss retries while B remains.
 fat_mount_cold:
@@ -279,8 +297,8 @@ fat_mount_nextpt:
     pop     bc
     dec     b
     jp      NZ,fat_mount_trypt              ; more primary PTEs
-    jp      fat_mount_fail
-; GPT and an extended partition fail the check above.
+    jp      fat_mount_gpt
+; An extended partition fails the check above.
 fat_mount_gotpt:
     pop     hl
     pop     bc
@@ -848,7 +866,11 @@ fat_mount_cwd32:
     scf                                     ; carry is set
     ret
 ; The volume end is past 28 bits. 19 is the same code as a refused csize.
+; A parse that came from a GPT entry is a GPT miss and reports 13.
 fat_mount_vol_bad:
+    ld      a,(fat_gptmark)                 ; the GPT parse marker
+    or      a
+    jp      NZ,fat_mount_gfail              ; a GPT miss is 13, not 19
     ld      a,19                            ; the volume end is past $10000000
     ld      (_cpm_fat_vol+27),a
 ; Copy the stored code into L, then clear +27.
@@ -868,6 +890,19 @@ fat_mount_code:
     ld      h,0
     or      a                               ; carry is clear
     ret
+
+; The core carries the low-word add through the two high bytes of the
+; walk LBA. The z80 core folds the same step into one 16-bit adc.
+; The macro leaves A holding LBA byte 3 for the limit check.
+GPT_ADVANCE_LBA MACRO
+    ld      a,(fat_work+2)          ;walk LBA byte 2
+    adc     a,0
+    ld      (fat_work+2),a
+    ld      a,(fat_work+3)          ;walk LBA byte 3
+    adc     a,0
+    ld      (fat_work+3),a
+ENDM
+INCLUDE "../gpt.inc"
 
 ; Read the FAT32 info sector. The volume boot record is still in fatwin.
 ; Offset 48 holds the info-sector number.

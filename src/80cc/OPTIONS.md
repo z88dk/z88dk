@@ -483,6 +483,11 @@ exists (ADR 0010).
 | `block-layout` | no trace movement to delete a jump |
 | `block-layout-rounds` | block layout runs once, so a trace ending in a jump that another move replaced stays put |
 | `block-layout-hop` | a jump over a trace nothing falls into, to a label right behind it, stays: the trace is not moved out behind the next unconditional terminator |
+| `loop-rotate` | no loop rotation: a top-tested loop keeps its test at the head and runs a back jump on every trip |
+| `loop-entry` | no loop entry threading: a loop whose first test the preheader already decided still runs that test |
+| `byte-home-alias` | a byte home does not pass through an empty forwarding block, so the block behind it re-derives it and may flush a stale slot |
+| `idx-long-load` | a long field read through an IX/IY base goes through HL and a byte walk, not through its two displacements |
+| `big-slots-last` | large frame objects keep their first-fit slot order, so a local buffer can push scalar slots out of the short sp reach on gbz80, Rabbit, kc160 and 8085 |
 | `ld-sym-bc` | the address of a symbol bound for a BC home goes through HL and `ld bc,hl`, not straight into BC |
 | `st-imm-gp` | a constant byte stored through a BC or DE pointer goes through HL (`ld hl,bc; ld (hl),K`), not `ld a,K; ld (bc),a` |
 | `byte-de-slot` | a byte read from an sp-mode frame slot into DE goes through L and `ex de,hl`, not straight into E with D zeroed |

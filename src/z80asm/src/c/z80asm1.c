@@ -44,14 +44,15 @@ static void do_assemble(const char* src_filename, const char* obj_filename);
 *   Assemble one source file or link one object file
 *----------------------------------------------------------------------------*/
 void assemble_file( const char* filename ) {
-    const char* src_filename;
-    const char* obj_filename;
+    bool got_rel = strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0;
+    bool got_o = strcmp(filename + strlen(filename) - strlen(EXT_O), EXT_O) == 0;
 
     set_error_location(filename, 0);
 
     // check if we got a source or object file
-    bool got_obj = strcmp(filename + strlen(filename) - strlen(EXT_O), EXT_O) == 0;
-    if (got_obj) {
+    const char* src_filename;
+    const char* obj_filename;
+    if (got_o || got_rel) {
         src_filename = get_asm_filename(filename);
         obj_filename = spool_add(filename);
     }
@@ -71,7 +72,7 @@ void assemble_file( const char* filename ) {
     Module1* module = set_cur_module(new_module());
     module->filename = spool_add(src_filename);
 
-    if (got_obj) {
+    if (got_o || got_rel) {
         object_file_check_append(obj_filename, CURRENTMODULE, true, false);
     }
     else {
@@ -154,7 +155,18 @@ int z80asm_main() {
     /* Create output file */
     if (!get_error_count()) {
         if (option_lib_file()) {
-            make_library(option_lib_file());
+            // libraries cannot include .rel files because they have no signature
+            bool can_do_lib = true;
+            for (size_t i = 0; i < option_files_size(); i++) {
+                const char* filename = option_file(i);
+                if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+                    can_do_lib = false;
+                    error_rel_file_not_allowed(filename);
+                }
+            }
+            if (can_do_lib) {
+                make_library(option_lib_file());
+            }
         }
         else if (option_make_bin()) {
             link_modules();

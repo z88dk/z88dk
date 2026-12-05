@@ -1,0 +1,17 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+#endif
+
+        PUBLIC  MSG
+
+#ifdef M80
+        DSEG                    ; Data segment
+#endif
+
+MSG:    DB      'H', 'E', 'L', 'L', 'O', ' ', '!', 10, 0
+
+#ifdef M80
+        END
+#endif

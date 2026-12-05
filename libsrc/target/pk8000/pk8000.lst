@@ -1,6 +1,7 @@
 target/pk8000/obj/${TARGET}/**/*.o
 
 @classic/stdio/stdio.lst
+@classic/games/games_joystick.lst
 @classic/gfx/portable/gfx_portable_w.lst
 @classic/gfx/wide/gfx_wide.lst
 

@@ -82,6 +82,7 @@ void error_duplicate_definition_module(const char* modulename,
                                        const char* name);
 void error_invalid_object_file(const char* filename);
 void error_invalid_library_file(const char* filename);
+void error_rel_file_not_allowed(const char* filename);
 void error_org_not_aligned(int origin, int align);
 void error_invalid_object_file_version(const char* filename, int found_version,
                                        int expected_version);

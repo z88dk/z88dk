@@ -443,6 +443,37 @@ void ir_assign_slots(Func *f)
         }
     }
 
+    /* sp-relative reach is short on gbz80 (`ld hl,sp+d`, d <= 127) and on the
+       Rabbits and kc160 (`ld hl,(sp+n)`, n <= 255) and 8085 (`ldsi n`, n <= 255). A large frame object —
+       a local buffer — placed first pushes every scalar slot out of reach, and
+       each scalar access then costs `ld hl,N; add hl,sp`. In sp mode put the
+       big slots last, so the scalars stay near sp. An IX frame is the other
+       way round and already is: scalars sit nearest IX, the buffer far below.
+       `--opt-disable=big-slots-last` keeps the first-fit order. */
+    if (slot_n > 1 && row_words > 0 && c_framepointer_is_ix == -1
+        && (IS_GBZ80() || IS_RABBIT() || IS_KC160() || IS_8085())
+        && !opt_disabled("big-slots-last")) {
+        int nbig = 0;
+        for (int sl = 0; sl < slot_n; sl++)
+            if (slot_width[sl] > 16) nbig++;
+        if (nbig > 0 && nbig < slot_n) {
+            int *noff = malloc((size_t)slot_n * sizeof(int));
+            if (noff) {
+                int cur = 0;
+                for (int sl = 0; sl < slot_n; sl++)
+                    if (slot_width[sl] <= 16) { noff[sl] = cur; cur += slot_width[sl]; }
+                for (int sl = 0; sl < slot_n; sl++)
+                    if (slot_width[sl] > 16) { noff[sl] = cur; cur += slot_width[sl]; }
+                for (int sl = 0; sl < slot_n; sl++)
+                    for (int v = 0; v < n_vregs; v++)
+                        if ((SLOT_ROW(sl)[v >> 5] & ((uint32_t)1 << (v & 31)))
+                            && f->vreg_spill_slot[v] >= 0)
+                            f->vreg_spill_slot[v] = noff[sl];
+                free(noff);
+            }
+        }
+    }
+
     /* --opt-code-size: the first slots of the frame read cheaply. Offset 0 is
        `pop hl; push hl` (2 bytes) and offsets 2..8 are one `call l_gint<N>sp`
        (3 bytes) against 8 for the general walk. Put the word slots with the

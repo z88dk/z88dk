@@ -1,0 +1,32 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST09
+        EXTERN  MSG09, PUTCH
+		
+        ; external plus offset
+TEST09:
+        LD 	A, (MSG09+0)
+        CALL    PUTCH
+		
+        LD 	A, (MSG09+1)
+        CALL    PUTCH
+		
+        LD 	A, (MSG09+2)
+        CALL    PUTCH
+		
+        LD 	A, (MSG09+3)
+        CALL    PUTCH
+		
+        LD 	A, (MSG09+4)
+        CALL    PUTCH
+		
+	RET
+
+#ifdef M80
+        END
+#endif

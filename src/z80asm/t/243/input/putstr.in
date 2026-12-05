@@ -1,0 +1,25 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   putstr
+        .Z80
+
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  PUTSTR
+		EXTERN	PUTCH
+
+		; print zero terminated string at HL
+		; return HL pointing after the string
+		; uses A
+PUTSTR:
+		LD 		A, (HL)
+		INC 	HL
+		AND 	A
+		RET 	Z		
+		CALL 	PUTCH
+		JR 		PUTSTR
+		
+#ifdef M80
+        END
+#endif

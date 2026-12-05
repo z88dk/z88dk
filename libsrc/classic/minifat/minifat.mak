@@ -36,6 +36,15 @@ MINIFAT_OBJS := \
 OBJS += $(MINIFAT_OBJS)
 CLEAN += classic-minifat-clean
 
+# Dependency tracking: the z80, 8085, 8080, and vm1 fat_mount.asm cores
+# INCLUDE the shared ../gpt.inc. Each fat_mount.o also lists it, so an edit
+# to the walker rebuilds every flavor instead of reusing a stale object.
+# The rule carries no recipe; the buildbit pattern rule still assembles it.
+classic/minifat/z80/obj/z80/fat_mount.o classic/minifat/z80/obj/z180/fat_mount.o \
+classic/minifat/z80/obj/z80n/fat_mount.o classic/minifat/z80/obj/ixiy/fat_mount.o \
+classic/minifat/8085/obj/8085/fat_mount.o classic/minifat/8080/obj/8080/fat_mount.o \
+classic/minifat/vm1/obj/vm1/fat_mount.o: classic/minifat/gpt.inc
+
 $(eval $(call buildbit,classic/minifat,z80,test))
 $(eval $(call buildbit,classic/minifat,z180,test,-clib=z180,-mz180))
 $(eval $(call buildbit,classic/minifat,z80n,test,-clib=z80n,-mz80n))
