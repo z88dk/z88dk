@@ -32,8 +32,6 @@ Principles
 
 ## Librarian
 
-Responsibilities:
-
 - store and retrieve object files
 
 The object file is the contract between assembler, linker and librarian.

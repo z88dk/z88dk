@@ -87,8 +87,8 @@ install: $(TARGET_EXE)
 #------------------------------------------------------------------------------
 clean::
 	$(RM) -r build
-	$(RM) $(TARGET_EXE) $(OBJS) $(DEPS) $(TIDY_STAMP)
-	$(RM) -f *.bak *.orig
+	$(RM) $(TARGET_EXE) $(OBJS) $(DEPS)
+	$(RM) -f *.bak *.orig $(TIDY_STAMP) .prove
 
 #------------------------------------------------------------------------------
 # Dependencies

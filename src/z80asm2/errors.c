@@ -5,16 +5,17 @@
 //-----------------------------------------------------------------------------
 
 #include "errors.h"
+#include "source.h"
 #include <stdarg.h>
 #include <stdio.h>
 
 ErrorState g_errors;
 
-void error_at(const char* fmt, ...) {
+void error_at(const SourceLine* line, const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
     fprintf(stderr, "%s:%d: error: ",
-            g_errors.filename, g_errors.line_num);
+            line->filename, line->line_num);
     vfprintf(stderr, fmt, args);
     fprintf(stderr, "\n");
     va_end(args);
@@ -31,11 +32,11 @@ void error(const char* fmt, ...) {
     g_errors.count++;
 }
 
-void warning_at(const char* fmt, ...) {
+void warning_at(const SourceLine* line, const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
     fprintf(stderr, "%s:%d: warning: ",
-            g_errors.filename, g_errors.line_num);
+            line->filename, line->line_num);
     vfprintf(stderr, fmt, args);
     fprintf(stderr, "\n");
     va_end(args);

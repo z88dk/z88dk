@@ -8,22 +8,36 @@
 #include "utils.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+//-----------------------------------------------------------------------------
+// assertions
+//-----------------------------------------------------------------------------
+static const char* g_progname = "";
+
+void save_progname(const char* progname) {
+    g_progname = progname;
+}
+
+void xassert_(const char* expr, const char* file, int line_num) {
+    if (g_progname && strlen(g_progname)) {
+        fprintf(stderr, "%s: ", g_progname);
+    }
+    fprintf(stderr, "Assertion failed: %s, file %s, line %d\n",
+            expr, file, line_num);
+    exit(EXIT_FAILURE);
+}
 
 //-----------------------------------------------------------------------------
 // memory allocation that dies on failure
 //-----------------------------------------------------------------------------
-static const char* g_progname = "";
-
-void xmalloc_init(const char* progname) {
-    g_progname = progname;
-}
-
 void* xmalloc_check_(void* p, const char* file, int line_num) {
     if (!p) {
         if (g_progname && strlen(g_progname)) {
             fprintf(stderr, "%s: ", g_progname);
         }
-        fprintf(stderr, "memory allocation error at %s:%d\n", file, line_num);
+        fprintf(stderr, "Memory allocation error: file %s, line %d\n",
+                file, line_num);
         exit(EXIT_FAILURE);
     }
     return p;

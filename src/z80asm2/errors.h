@@ -6,16 +6,16 @@
 
 #pragma once
 
+#include "source.h"
+
 typedef struct {
     int count;
-    const char* filename;
-    int line_num;
 } ErrorState;
 
 extern ErrorState g_errors;
 
-void error_at(const char* fmt, ...);
+void error_at(const SourceLine* line, const char* fmt, ...);
 void error(const char* fmt, ...);
 
-void warning_at(const char* fmt, ...);
+void warning_at(const SourceLine* line, const char* fmt, ...);
 void warning(const char* fmt, ...);

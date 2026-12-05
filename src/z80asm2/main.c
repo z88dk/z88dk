@@ -11,7 +11,7 @@
 
 int main(int argc, char* argv[]) {
     (void)argc;
-    xmalloc_init(argv[0]);
+    save_progname(argv[0]);
 
     printf("Hello, World!\n");
 

@@ -8,8 +8,13 @@
 
 #include <stdlib.h>
 
+// assertions
+#define xassert(f)      ((void)((!!(f)) || xassert_(#f, __FILE__, __LINE__)))
+
+void save_progname(const char* progname);
+void xassert_(const char* expr, const char* file, int line_num);
+
 // memory allocation that dies on failure
-void xmalloc_init(const char* progname);
 void* xmalloc_check_(void* p, const char* file, int line_num);
 char* xmalloc_strndup_(const char* str, size_t n);
 
