@@ -406,6 +406,12 @@ static void build_hcall_test(Func *f)
    so we stub the ones it needs to default-off values. */
 int c_framepointer_is_ix = -1;
 int c_opt_code_size;
+int c_opt_jr_uncond;            /* --opt-jr-uncond off */
+/* The interrupt save area is not exercised by hand-built IR. */
+int zinterruptoffset(SYMBOL *sym) { (void)sym; return 0; }
+void warningfmt_at(const char *category, const char *file, int line,
+                   const char *fmt, ...)
+{ (void)category; (void)file; (void)line; (void)fmt; }
 int c_cpu = 1;                  /* = CPU_Z80 (define.h not in selftest includes);
                                    the IS_*() macros read this — z80 default path */
 
