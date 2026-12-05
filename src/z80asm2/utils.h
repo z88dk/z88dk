@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdlib.h>
+#include <string.h>
 
 // assertions
 #define xassert(f)      ((void)((!!(f)) || xassert_(#f, __FILE__, __LINE__)))

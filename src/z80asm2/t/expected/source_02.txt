@@ -1,0 +1,4 @@
+Read source file: t//input/source_02.asm
+t//input/source_02.asm:1: line 1
+t//input/source_02.asm:2: line 2
+t//input/source_02.asm:3: line 3

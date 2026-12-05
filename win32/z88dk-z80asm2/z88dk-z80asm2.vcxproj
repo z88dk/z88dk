@@ -149,6 +149,8 @@
     <ClInclude Include="..\..\src\z80asm2\source.h" />
     <ClInclude Include="..\..\src\z80asm2\uthash.h" />
     <ClInclude Include="..\..\src\z80asm2\utils.h" />
+    <ClInclude Include="..\..\src\z80asm2\utlist.h" />
+    <ClInclude Include="..\..\src\z80asm2\utstring.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
