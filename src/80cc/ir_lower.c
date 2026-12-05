@@ -153,6 +153,8 @@ typedef struct {
     int cur_func_uses_params;
     int cur_frameless;   /* fp-eligible but no IX frame (params read off sp) */
     int last_add_sp;     /* the last emitted line was an `add sp,d` chain */
+    int k_watch;         /* lowering a DEC whose result the 8085 K flag will test */
+    int k_live;          /* the K flag still holds that DEC's result */
     /* [hl-mem-carry] HL holds the word at `_hlm_sym + hlm_off`: set by a
        global word load, cleared by any line that may write HL or memory. */
     int hlm_on, hlm_off;
@@ -965,6 +967,20 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
     L.rs.z_from_a = 0;
     L.rs.z_from_v = 0;
     L.last_add_sp = 0;
+    if (L.k_watch || L.k_live) {
+        /* The 8085 K flag is set by `dec rr` and kept by loads, exchanges and
+           stack moves; anything else (inc rr, add hl,sp, ...) may change it. */
+        char kb[96];
+        va_list ap5; va_copy(ap5, ap);
+        vsnprintf(kb, sizeof kb, fmt, ap5);
+        va_end(ap5);
+        if (!strncmp(kb, "dec\t", 4) && (!strncmp(kb + 4, "hl", 2) || !strncmp(kb + 4, "bc", 2)
+                                         || !strncmp(kb + 4, "de", 2)))
+            L.k_live = 1;
+        else if (strncmp(kb, "ld\t", 3) && strncmp(kb, "ex\t", 3)
+                 && strncmp(kb, "push\t", 5) && strncmp(kb, "pop\t", 4))
+            L.k_live = 0;
+    }
     if (L.hlm_on) {
         char hb[128];
         va_list ap3; va_copy(ap3, ap);
@@ -6572,7 +6588,6 @@ static PhysReg ir_home_at(const Func *f, int v)
    range that `(ix±d)` addressing supports.
 
    `frame_reg()` returns "ix" or "iy" matching the user's choice. */
-static int fastcall_arg_vreg(const Func *f);
 
 /* Does the function read or write any parameter? Used by the frame-pointer
    elision below. O(ops) — frame_has_saved_fp reads the cached
@@ -6629,7 +6644,7 @@ static int frame_has_saved_fp(const Func *f)
        the WHOLE frame — no IX needed, address it sp-relative like sp-mode. */
     if (autopush_frameless(f)) return 0;
     if (f->frame_size == 0 && !f->uses_acc && !f->is_interrupt
-        && fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
+        && ir_fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
         return 0;            /* no frame needed → no IX */
     return 1;
 }
@@ -6782,7 +6797,6 @@ static int fp_active(const Func *f)
    body). Then the IX setup/teardown is pure overhead, so skip it. Wide-
    acc / interrupt / naked / fastcall / sdcccall1 / idx3-saved functions are
    excluded (special framing or register-arg entry). Opt-in IR_FRAMELESS. */
-static int fastcall_arg_vreg(const Func *f);
 static int frame_has_saved_iy(const Func *f);
 static int autopush_param_on(void);
 static int deadframe_on(void);
@@ -6794,7 +6808,7 @@ static int frameless_ok(const Func *f)
     if (f->frame_size != 0) return 0;
     /* A fastcall arg arrives in registers (HL/DEHL), not on the caller stack;
        it historically needed a slot, so a fastcall function is not frameless. */
-    if (fastcall_arg_vreg(f) >= 0) return 0;
+    if (ir_fastcall_arg_vreg(f) >= 0) return 0;
     if (f->flags & SDCCCALL1) return 0;
     if (frame_has_saved_iy(f)) return 0;
     if (!f->vreg_to_phys) return 0;
@@ -6860,11 +6874,10 @@ static const char *frame_reg(void)
     return c_framepointer_is_ix == 1 ? "ix" : "iy";
 }
 
-static int fastcall_arg_vreg(const Func *f);
 
 static int param_caller_off(const Func *f, int vreg_id)
 {
-    int fc = fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
     int args_total = 0;
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
@@ -7246,6 +7259,11 @@ static int home_rearb_enabled(void)
     return !opt_disabled("home-rearb");
 }
 
+/* A demote can hand the freed register to another value that is just as
+   unrealizable, so one re-lower is not always enough. Each retry demotes and
+   vetoes at least one more vreg, so the number of retries is bounded by the
+   vregs; this bounds it harder. */
+#define HD_MAX_RETRIES 4
 static int hd_retry_ok;          /* this render is discardable → recovery possible */
 static int hd_bad[32];
 static int hd_nbad;
@@ -8936,7 +8954,23 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     case IR_LD_STR:            return gen_ld_str(out, f, op);
     case IR_LEA:               return gen_lea(out, f, op);
     case IR_INC:               return gen_step(out, f, op, 1);
-    case IR_DEC:               return gen_step(out, f, op, -1);
+    case IR_DEC: {
+        /* 8085: a K-flag loop exit reads the flag the `dec rr` set, so note every
+           line emitted after it that could change it (see gen_br_cond). */
+        int r;
+        L.k_live = 0;
+        L.k_watch = IS_8085() && op->dst >= 0 && f->vregs[op->dst].width == 2
+                    && cur_bb && cur_op_idx >= 0 && cur_op_idx + 1 < cur_bb->n_ops;
+        if (L.k_watch) {
+            int j = cur_op_idx + 1;
+            while (j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_NOP) j++;
+            L.k_watch = j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_BR_COND
+                        && cur_bb->ops[j].imm == IR_BRCOND_KTRIP;
+        }
+        r = gen_step(out, f, op, -1);
+        L.k_watch = 0;
+        return r;
+    }
     case IR_POSTSTEP:          return gen_poststep(out, f, op);
     case IR_ROTL:              return gen_rotl(out, f, op);
     case IR_BSWAP:             return gen_bswap(out, f, op);
@@ -9293,22 +9327,6 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
 
 /* ----- Function entry --------------------------------------------------- */
 
-/* The vreg holding the __z88dk_fastcall register arg — the last declared
-   param, delivered in HL (width 1/2; wider args bail in ir_build) rather
-   than on the caller stack. -1 if not a fastcall function. Identified as
-   the highest-indexed PARAM vreg (params created in declaration order
-   before any temp). */
-static int fastcall_arg_vreg(const Func *f)
-{
-    if (!(f->flags & FASTCALL)) return -1;
-    int last = -1;
-    for (int i = 0; i < f->n_vregs; i++)
-        if ((f->vregs[i].flags & IR_VREG_PARAM)
-            && f->vregs[i].kind != KIND_STRUCT)  /* a struct can't ride HL */
-            last = i;
-    return last;
-}
-
 /* __sdcccall(1) callee: identify the REGISTER-passed param vregs and their
    registers. p1 = 1st param (A/HL/DEHL); p2 = 2nd param ONLY if it lands in
    DE (else it's part of the stacked remainder and p2 stays -1, so the
@@ -9339,7 +9357,7 @@ static void sdcccall1_params(const Func *f, int *p1, int *p2,
    fastcall arg and the __sdcccall(1) register params (1st, and 2nd-if-DE). */
 static int param_stack_width(const Func *f)
 {
-    int fc = fastcall_arg_vreg(f);   /* not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* not on the caller stack */
     int sc1p1 = -1, sc1p2 = -1;
     if (f->flags & SDCCCALL1) {
         Sc1Reg r1, r2; int ok;
@@ -9462,7 +9480,7 @@ static void emit_prologue(FILE *out, Func *f)
        (free at fastcall entry — only DEHL holds the arg), DE keeps the high
        half. A wide acc arg is memory-resident and survives the frame alloc,
        so it needs no stash. Placed into the param's home after the frame. */
-    int fc_vreg = fastcall_arg_vreg(f);
+    int fc_vreg = ir_fastcall_arg_vreg(f);
     int fc_autopush = (fc_vreg >= 0)
                    && (f->vregs[fc_vreg].flags & IR_VREG_AUTOPUSH);
     int autopush_bytes = 0;
@@ -10074,6 +10092,10 @@ static int f32_hcall_chain_prepush_ok(const Func *f, const BB *bb, int j, int v)
     if (c->kind != IR_HCALL || !c->hcall || c->hcall->n_stacked != 1
         || c->hcall->args[0] != v)
         return 0;
+    /* Only the stacked operand is pushed. A value that is also another operand
+       (`x * x`) would be read for that one from a slot it was never stored to. */
+    for (int a = 1; a < c->hcall->n_args; a++)
+        if (c->hcall->args[a] == v) return 0;
     for (int i = j + 1; i < consumer; i++) {
         const Op *o = &bb->ops[i];
         if (o->kind != IR_LD_MEM && o->kind != IR_HCALL) return 0;
@@ -11129,7 +11151,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        byte is not consumed from the stack in the common single-use case, so a
        no-push register-resident form is a future refinement). */
     if (autopush_param_on()) {
-        int fc = fastcall_arg_vreg(f);
+        int fc = ir_fastcall_arg_vreg(f);
         /* Only when the fastcall arg is the SOLE parameter. With any caller-stack
            param (multi-arg fastcall: rightmost in HL, the rest pushed), the
            autopush `push hl` shifts sp, but the body reads those stack params
@@ -11476,7 +11498,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     long dsd_pre = 0;        /* render size before the drop */
     dsd_ncand = 0;
     rearb_bias = 0;
-    int hd_retry_done = 0;   /* [home-demote] unrealizable home: one re-lower */
+    int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
+    ir_alloc_veto_reset();   /* vetoes last across the retries of ONE function */
     /* [IR_HOMEMAP] Inert: dump every vreg's home, slot and residency window.
        hr_recoverability_verify only compares vregs that BOTH carry a pair/byte
        home in vreg_to_phys, so it is blind to a home clobbered by a register
@@ -11536,7 +11559,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (!rout) { rout = out; elide_labels = 0; }
     /* [home-demote] Recovery needs a discardable render and one attempt only. */
     hd_nbad = 0;
-    hd_retry_ok = (rout != out) && !hd_retry_done;
+    hd_retry_ok = (rout != out) && hd_retries < HD_MAX_RETRIES;
     /* [IR_BC_STEP_CALL] Rebuild the watch list each attempt — a home-demote
        retry re-runs ir_alloc, which can change who holds PR_BC. Only a
        WRITTEN PARAM_IN_PLACE vreg is at risk (a read-only one is always
@@ -11729,16 +11752,21 @@ static int ir_lower_func_body(FILE *out, Func *f)
        Costs the slot traffic the home was meant to save; the alternative was
        exit(1). Runs before the elisions below because it is a correctness
        fallback, not an optimisation. */
-    if (hd_nbad > 0 && !hd_retry_done && rout != out) {
+    if (hd_nbad > 0 && hd_retries < HD_MAX_RETRIES && rout != out) {
         int demoted = 0;
         for (int i = 0; i < hd_nbad; i++) {
             int v = hd_bad[i];
+            /* The DE-home pickers keep their own veto list, and the re-run of
+               ir_alloc would otherwise put the same value straight back. Read
+               the home before the demote clears it. */
+            int was_de = ir_home_assigned(f, v) == IR_PR_DE;
             if (!ir_alloc_demote_home(f, v)) continue;
             if (home_rearb_enabled()) ir_alloc_veto_add(v);
+            if (was_de) ir_alloc_de_param_veto(f, v);
             demoted++;
         }
         if (demoted) {
-            hd_retry_done = 1;
+            hd_retries++;
             hd_nbad = 0;
             /* [home-rearb] Re-ARBITRATE, don't just re-slot. Demoting alone
                leaves the register the value vacated offered to nobody, because
@@ -11748,7 +11776,6 @@ static int ir_lower_func_body(FILE *out, Func *f)
                Default-on; see home_rearb_enabled. */
             if (home_rearb_enabled()) {
                 ir_alloc(f);
-                ir_alloc_veto_reset();
                 /* ir_alloc() can tentatively re-pick a word-DE-home candidate
                    from scratch, with no memory that an earlier pick already
                    failed this exact validation — re-run the confirm/reject
@@ -11996,6 +12023,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(g_hc.byte_remat); g_hc.byte_remat = NULL;
     free(g_hc.long_mem); g_hc.long_mem = NULL;
     free(g_hc.wide_mem); g_hc.wide_mem = NULL;
+    ir_alloc_veto_reset();      /* the vetoes belong to this function's retries */
     free(g_hc.word_mem); g_hc.word_mem = NULL;
     free(g_hc.long_zx); g_hc.long_zx = NULL;
     free(g_hc.long_zx_keep); g_hc.long_zx_keep = NULL;
@@ -12387,7 +12415,7 @@ int ir_lower_func_flip(FILE *out, Func *f)
     int by_size = metric != 0;
     int candidate = (rc == 0 && ds_last_framed && (cheap || by_size)
                      && !f->uses_acc
-                     && fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
+                     && ir_fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
     if (candidate) {
         extern int ir_idx2_reg(void); extern int ir_idx3_reg(void); extern int ir_exx_reg(void);
         int save = c_framepointer_is_ix;

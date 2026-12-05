@@ -2,7 +2,7 @@
  * ir_opt.c — IR-level optimisation passes.
  *
  * Each pass walks the IR and mutates it in-place. Decoupled from the
- * compiler internals (no ccdefs.h) so ir_selftest can link standalone.
+ * compiler internals (no ccdefs.h).
  */
 
 #include "ccdefs.h"
@@ -392,6 +392,14 @@ int ir_opt_st2ld(Func *f)
                 n = 0;
                 continue;
             }
+            /* A conditional branch in the middle of a block is a side exit: the
+               stores so far are observable on the exit path, so a later store
+               to the same place does not make them dead. Forwarding is still
+               sound on the fall-through path, so keep the entries. */
+            if (op->kind == IR_BR_COND || op->kind == IR_BR_ZERO
+                || op->kind == IR_COPY_STEP_BRZ || op->kind == IR_DEREF_CMP_BR
+                || op->kind == IR_SWITCH)
+                for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
             /* Reading an address-taken or volatile vreg reads its slot: a
                pending store through a pointer may have written it, so no
                pending store is dead any more. */
@@ -6438,7 +6446,9 @@ int ir_opt_const_fold(Func *f)
                 int ok = (sw == 1 || sw == 2) ? (kind_scalar_width(op->mem.elem) == sw)
                        : (sw == 4)            ? (op->mem.elem == KIND_LONG)
                        : 0;
-                if (ok && ir_cpu_const_store_ok(sw)) {
+                /* A post-stepping store (`*p++ = K`) also steps its base, which the
+                   immediate-store forms in the lowerer do not do. */
+                if (ok && !op->mem.post_step && ir_cpu_const_store_ok(sw)) {
                     op->imm = val[s0] & (sw == 1 ? 0xffULL
                                        : sw == 2 ? 0xffffULL : 0xffffffffULL);
                     op->src[0] = -1;

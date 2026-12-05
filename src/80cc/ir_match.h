@@ -202,13 +202,12 @@ int ir_match_run_packbytes(Func *f);
    phases into one run is a future measured relax. */
 int ir_match_run_late(Func *f);
 
-/* Same engine over a caller-supplied table — selftest entry point. */
+/* Same engine over a caller-supplied table. */
 int ir_match_run_table(Func *f, const PatternDef *pats, int n_pats);
 
 /* --opt-disable=pattern:<name> support: disabled patterns are skipped
-   by name. ir_match_clear_disabled resets (selftest convenience). */
+   by name. */
 void ir_match_disable(const char *name);
-void ir_match_clear_disabled(void);
 
 /* For IR_PAT_APPLY_KILLS patterns only: mark op_idx (in the BB being
    rewritten) dead, to be compacted after apply returns. Valid only

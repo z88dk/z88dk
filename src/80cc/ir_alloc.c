@@ -16,8 +16,8 @@
  *                  cache_dehl_no_spill unconditionally for these vregs.
  *   - IR_PR_SPILL: vreg has a frame slot; ir_assign_slots allocates it.
  *
- * Decoupled from compiler internals (no ccdefs.h) — ir_selftest links
- * this standalone alongside ir.c / ir_analysis.c / ir_lower.c.
+ * Decoupled from compiler internals (no ccdefs.h), like ir.c, ir_analysis.c
+ * and ir_lower.c.
  */
 
 #include "ccdefs.h"     /* FASTCALL flag bit (sets DEFINE_H for ir.h) */
@@ -28,6 +28,27 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <string.h>
+
+/* The vreg holding the __z88dk_fastcall register arg — the last declared
+   param, delivered in HL (width 1/2; wider args bail in ir_build) rather
+   than on the caller stack. -1 if not a fastcall function. Identified as
+   the highest-indexed PARAM vreg (params created in declaration order
+   before any temp). */
+int ir_fastcall_arg_vreg(const Func *f)
+{
+    if (!(f->flags & FASTCALL)) return -1;
+    int last = -1, hidden = -1;
+    for (int i = 0; i < f->n_vregs; i++)
+        if ((f->vregs[i].flags & IR_VREG_PARAM)
+            && f->vregs[i].kind != KIND_STRUCT) {  /* a struct can't ride HL */
+            /* The hidden result pointer of a struct return is the one PARAM
+               vreg with no symbol. It stays on the stack, just above the
+               return address, unless it is the only argument. */
+            if (f->vregs[i].sym == NULL) hidden = i;
+            else last = i;
+        }
+    return last >= 0 ? last : hidden;
+}
 
 /* -1 = sp mode (no IX/IY frame pointer); else the frame register is live. */
 extern int c_framepointer_is_ix;
@@ -3256,10 +3277,16 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
        (same `s = s OP x` shape); excluding bases prevents that (test_remat_counter). */
     int *raw_uses = calloc((size_t)f->n_vregs, sizeof(int));
     int *is_base  = calloc((size_t)f->n_vregs, sizeof(int));
-    if (!raw_uses || !is_base) { free(raw_uses); free(is_base); return 0; }
+    int *def_cnt  = calloc((size_t)f->n_vregs, sizeof(int));
+    if (!raw_uses || !is_base || !def_cnt) {
+        free(raw_uses); free(is_base); free(def_cnt); return 0;
+    }
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
+            int dd[8], nd0 = ir_op_defs(o, dd, 8);
+            for (int k = 0; k < nd0; k++)
+                if (dd[k] >= 0 && dd[k] < f->n_vregs) def_cnt[dd[k]]++;
             int u[16], nu = ir_op_uses(o, u, 16);
             for (int k = 0; k < nu; k++)
                 if (u[k] >= 0 && u[k] < f->n_vregs) raw_uses[u[k]]++;
@@ -3339,7 +3366,8 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
             if (bb->ops[j].kind != IR_ADD) continue;
             int d0 = bb->ops[j].dst;
             if (d0 == exclude) continue;
-            if (!lra_iy_chain_ok(f, d0) || is_base[d0]) continue;  /* fresh spill, not a ptr */
+            if (!lra_iy_chain_ok(f, d0) || is_base[d0] || def_cnt[d0] != 1)
+                continue;                      /* fresh, single-def spill, not a ptr */
             /* Grow the chain within this BB: follow the single-use partial into
                the next ADD that consumes it. Each partial (incl. the head) must
                be consumed ONLY by that add (raw single use) so the members'
@@ -3356,6 +3384,12 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
                 }
                 if (nb < 0 || nd == exclude) break;
                 if (!lra_iy_chain_ok(f, nd) || is_base[nd]) break;
+                /* A member is a fresh partial. One that is defined again, or
+                   that the adding op itself reads (`s = s + t`, an accumulator
+                   that is live before the chain), is not: homing the previous
+                   partial in IY would overwrite it while it is still needed. */
+                if (def_cnt[nd] != 1) break;
+                if (bb->ops[nb].src[0] == nd || bb->ops[nb].src[1] == nd) break;
                 members[nm++] = nd; cur = nd; ci = nb;
             }
             if (nm < 2) continue;                          /* need >=1 accumulate add */
@@ -3375,7 +3409,7 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
             }
         }
     }
-    free(raw_uses); free(is_base);
+    free(raw_uses); free(is_base); free(def_cnt);
 
     /* One IY user per function: the higher-scoring of {accumulator, chain}. */
     pick->acc = acc; pick->acc_bb = acc_bb; pick->acc_score = acc_score;
@@ -5675,10 +5709,7 @@ void ir_alloc(Func *f)
        a real local slot (or its allocated register), so leave it off the
        in-place list. It's the highest-indexed PARAM vreg (params precede
        temps in creation order). */
-    int fc_param = -1;
-    if (f->flags & FASTCALL)
-        for (int v = 0; v < f->n_vregs; v++)
-            if (f->vregs[v].flags & IR_VREG_PARAM) fc_param = v;
+    int fc_param = ir_fastcall_arg_vreg(f);
     for (int v = 0; v < f->n_vregs; v++) {
         VReg *vr = &f->vregs[v];
         if (!(vr->flags & IR_VREG_PARAM)) continue;
@@ -7482,6 +7513,15 @@ void ir_alloc(Func *f)
             ir_alloc(f);
             return;
         }
+    }
+    /* A home the lowerer proved unrealizable stays spilled whichever picker
+       would put it back: the veto above only keeps it from becoming a
+       candidate, and the late DE and BC placers do not ask. */
+    for (int i = 0; i < alloc_nveto; i++) {
+        int v = alloc_veto[i];
+        if (v >= 0 && v < f->n_vregs && f->vreg_to_phys[v] != IR_PR_SPILL
+            && !(f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE))
+            ir_alloc_demote_home(f, v);
     }
     ir_liveprobe_flush(f->fn ? ir_sym_name(f->fn) : "?");
 }

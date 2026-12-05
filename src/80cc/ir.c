@@ -817,6 +817,272 @@ Func *ir_clone_func(const Func *s)
     return d;
 }
 
+/* ---- ir_splice_call: inline a cloned callee body at a call site ----------
+   `callee` is a pristine clone (ir_clone_func) of a function built earlier.
+   Its PARAM vregs, in declaration order, become `args[]` (private temps the
+   caller already filled, so the body may assign to a parameter). Every other
+   callee vreg gets a fresh vreg in `f`; BBs are copied and their targets
+   renumbered; IR_RET becomes a move into `ret_vreg` and a jump to a
+   continuation block. A callee whose reachable body is one block ending in
+   RET is merged into the current block with no jump at all.
+   Returns the BB id to continue emitting in, or -1 if the body has a shape the
+   splice does not know (the caller checks ir_inline_ok first, so this is a
+   backstop). Nothing is emitted before the failure points that return -1. */
+static int splice_remap(const int *vmap, int v)
+{
+    return v < 0 ? v : vmap[v];
+}
+
+int ir_inline_ok(const Func *c, int max_ops)
+{
+    int n = 0;
+
+    if (!c || c->n_bbs < 1) return 0;
+    for (int b = 0; b < c->n_bbs; b++) {
+        const BB *bb = &c->bbs[b];
+        if (bb->crit_in > 0) return 0;
+        for (int j = 0; j < bb->n_ops; j++) {
+            const Op *o = &bb->ops[j];
+            n++;
+            switch (o->kind) {
+            case IR_ASM: case IR_COPY_STEP_BRZ: case IR_DEREF_CMP_BR:
+            case IR_CRITICAL_ENTER: case IR_CRITICAL_LEAVE:
+                return 0;
+            default: break;
+            }
+            if (o->kind == IR_LD_MEM || o->kind == IR_ST_MEM) {
+                if (o->mem.kind == IR_MEM_FRAME) return 0;
+            }
+            if (o->mem.bank_fn) return 0;     /* __addressmod: keep each page-in */
+            if (o->mem.kind == IR_MEM_PORT && o->mem.port
+                && o->mem.port->port_vreg >= 0)
+                return 0;
+            if (o->call && (o->call->target == c->fn || o->call->returns_twice))
+                return 0;
+        }
+    }
+    for (int i = 0; i < c->n_vregs; i++)
+        if (c->vregs[i].flags & IR_VREG_PARAM) {
+            if (c->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_PARAM_IN_PLACE
+                                     | IR_VREG_VOLATILE))
+                return 0;
+            if (c->vregs[i].width < 1 || c->vregs[i].width > 4) return 0;
+        }
+    return n <= max_ops;
+}
+
+/* Rough size of a body in bytes-ish units, for deciding whether inlining an
+   unmarked function can grow the program: 16-bit and 8-bit operations cost one
+   unit, a 32-bit move or conversion three, a 32-bit arithmetic, logic, load or
+   store `w4_cost` (eight where the body stays, three where it will be dropped),
+   and a 32-bit shift or rotate six (on the 8080 and gbz80 each is a
+   run of instructions). A call costs three plus its arguments. The return and
+   the jumps cost nothing or one. */
+int ir_inline_cost(const Func *c, int w4_cost)
+{
+    int cost = 0;
+
+    for (int b = 0; b < c->n_bbs; b++)
+        for (int j = 0; j < c->bbs[b].n_ops; j++) {
+            const Op *o = &c->bbs[b].ops[j];
+            int w = 2;
+
+            if (o->dst >= 0) w = c->vregs[o->dst].width;
+            else if (o->src[0] >= 0) w = c->vregs[o->src[0]].width;
+            switch (o->kind) {
+            case IR_RET: case IR_NOP:
+                break;
+            case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+                cost += 1;
+                break;
+            case IR_SHL: case IR_SHR: case IR_ROTL: case IR_ROTR:
+                cost += w >= 4 ? 6 : 2;
+                break;
+            case IR_CALL:
+                cost += 3 + (o->call ? o->call->n_args : 0);
+                break;
+            case IR_HCALL:
+                cost += 3 + (o->hcall ? o->hcall->n_args : 0);
+                break;
+            case IR_MOV: case IR_LD_IMM: case IR_CONV_ZX: case IR_CONV_SX:
+            case IR_CONV_TRUNC:
+                cost += w >= 4 ? 3 : 1;
+                break;
+            default:
+                /* A 32-bit arithmetic, logic, load or store is a run of byte or
+                   word operations on DEHL, about 8 bytes; `s & 0x7000ffff` inlined
+                   was 10 bytes a site against 7 for the call it replaced. */
+                cost += w >= 4 ? w4_cost : 1;
+                break;
+            }
+        }
+    return cost;
+}
+
+int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
+                   int n_args, int ret_vreg)
+{
+    int *vmap = NULL, *bmap = NULL, *order = NULL;
+    int  n_param = 0, n_reach = 0, k, i, j;
+    char *reach = NULL;
+
+    if (!c || c->n_bbs < 1) return -1;
+    for (i = 0; i < c->n_vregs; i++)
+        if (c->vregs[i].flags & IR_VREG_PARAM) n_param++;
+    if (n_param != n_args) return -1;
+
+    /* reachable blocks, entry first */
+    reach = calloc(c->n_bbs, 1);
+    order = malloc(c->n_bbs * sizeof(int));
+    order[n_reach++] = 0; reach[0] = 1;
+    for (k = 0; k < n_reach; k++) {
+        const BB *bb = &c->bbs[order[k]];
+        int ns = ir_bb_n_succ(bb);
+        for (j = 0; j < ns; j++) {
+            int t = ir_bb_succ_at(bb, j);
+            if (t >= 0 && t < c->n_bbs && !reach[t]) {
+                reach[t] = 1; order[n_reach++] = t;
+            }
+        }
+    }
+    free(reach);
+
+    vmap = malloc((c->n_vregs ? c->n_vregs : 1) * sizeof(int));
+    k = 0;
+    for (i = 0; i < c->n_vregs; i++) {
+        const VReg *v = &c->vregs[i];
+        if (v->flags & IR_VREG_PARAM) { vmap[i] = args[k++]; continue; }
+        int nv = ir_vreg_new(f, v->kind, NULL, 0);
+        f->vregs[nv].width  = v->width;
+        f->vregs[nv].hi_zero = v->hi_zero;
+        f->vregs[nv].flags  = v->flags & ~(IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE
+                                           | IR_VREG_AUTOPUSH);
+        vmap[i] = nv;
+    }
+
+    int merge = 0;
+    int cont  = cur_bb;
+    {
+        const BB *eb = &c->bbs[0];
+        merge = n_reach == 1 && eb->n_ops > 0
+             && eb->ops[eb->n_ops - 1].kind == IR_RET
+             && eb->ops[eb->n_ops - 1].imm != IR_RET_UNREACH;
+    }
+    bmap = malloc(c->n_bbs * sizeof(int));
+    for (i = 0; i < c->n_bbs; i++) bmap[i] = -1;
+    if (merge) {
+        bmap[0] = cur_bb;
+    } else {
+        for (k = 0; k < n_reach; k++) bmap[order[k]] = ir_bb_new(f);
+        cont = ir_bb_new(f);
+        f->bbs[cont].crit_in = f->bbs[cur_bb].crit_in;
+        for (k = 0; k < n_reach; k++)
+            f->bbs[bmap[order[k]]].crit_in = f->bbs[cur_bb].crit_in;
+        ir_emit_br(&f->bbs[cur_bb], bmap[0]);
+    }
+
+    for (k = 0; k < n_reach; k++) {
+        const BB *sb = &c->bbs[order[k]];
+        int db = bmap[order[k]];
+
+        for (j = 0; j < sb->n_ops; j++) {
+            const Op *so = &sb->ops[j];
+            BB *bb = &f->bbs[db];
+
+            if (so->kind == IR_RET) {
+                if (so->imm == IR_RET_UNREACH) {
+                    Op *o = ir_op_emit(bb, IR_RET);
+                    *o = *so;
+                    o->src[0] = -1;
+                    continue;
+                }
+                if (so->src[0] >= 0 && ret_vreg >= 0) {
+                    int sv = vmap[so->src[0]];
+                    int sw = f->vregs[sv].width, dw = f->vregs[ret_vreg].width;
+                    Op *o = ir_op_emit(bb, sw > dw ? IR_CONV_TRUNC : IR_MOV);
+                    o->dst = ret_vreg; o->src[0] = sv;
+                }
+                if (!merge) ir_emit_br(&f->bbs[db], cont);
+                continue;
+            }
+
+            Op *o = ir_op_emit(bb, so->kind);
+            *o = *so;
+            o->dst    = splice_remap(vmap, so->dst);
+            o->src[0] = splice_remap(vmap, so->src[0]);
+            o->src[1] = splice_remap(vmap, so->src[1]);
+            if (o->mem.kind == IR_MEM_VREG)
+                o->mem.base = splice_remap(vmap, so->mem.base);
+            if (so->mem.port) {          /* the caller frees its own copy */
+                PortInfo *pi = malloc(sizeof *pi);
+                *pi = *so->mem.port;
+                o->mem.port = pi;
+            }
+            if (so->kind == IR_BR || so->kind == IR_BR_COND
+                || so->kind == IR_BR_ZERO) {
+                o->label = bmap[so->label];
+                if (bb->succ[0] != o->label && bb->succ[1] != o->label) {
+                    if (bb->succ[0] < 0) bb->succ[0] = o->label;
+                    else if (bb->succ[1] < 0) bb->succ[1] = o->label;
+                }
+            }
+            if (so->call) {
+                CallInfo *ci = malloc(sizeof *ci);
+                *ci = *so->call;
+                ci->args = ir_dup_ints(so->call->args, so->call->n_args);
+                ci->arg_pushed_bytes = ir_dup_ints(so->call->arg_pushed_bytes,
+                                                   so->call->n_args);
+                for (i = 0; i < ci->n_args; i++)
+                    ci->args[i] = splice_remap(vmap, ci->args[i]);
+                ci->fnptr_vreg = splice_remap(vmap, ci->fnptr_vreg);
+                ci->ret_vreg   = splice_remap(vmap, ci->ret_vreg);
+                o->call = ci;
+            }
+            if (so->hcall) {
+                HelperInfo *h = malloc(sizeof *h);
+                *h = *so->hcall;
+                h->args = ir_dup_ints(so->hcall->args, so->hcall->n_args);
+                for (i = 0; i < h->n_args; i++)
+                    h->args[i] = splice_remap(vmap, h->args[i]);
+                h->ret_vreg = splice_remap(vmap, h->ret_vreg);
+                o->hcall = h;
+            }
+            if (so->sw) {
+                SwitchInfo *w = malloc(sizeof *w);
+                *w = *so->sw;
+                w->values    = ir_dup_i64s(so->sw->values, so->sw->n_cases);
+                w->target_bb = ir_dup_ints(so->sw->target_bb, so->sw->n_cases);
+                for (i = 0; i < w->n_cases; i++)
+                    w->target_bb[i] = bmap[w->target_bb[i]];
+                w->default_bb = bmap[w->default_bb];
+                o->sw = w;
+            }
+        }
+        /* a block that fell through with no terminator is a sink in the
+           callee; give the spliced copy the same jump to the continuation */
+        if (!merge && (sb->n_ops == 0
+                       || !ir_op_is_terminator(sb->ops[sb->n_ops - 1].kind)))
+            ir_emit_br(&f->bbs[db], cont);
+    }
+    /* succ[] of copied conditional branches: ir_emit_br_cond's fall-through
+       edge is set by the builder, not by the op; carry the callee's own */
+    for (k = 0; k < n_reach && !merge; k++) {
+        const BB *sb = &c->bbs[order[k]];
+        BB *db = &f->bbs[bmap[order[k]]];
+        if (sb->n_ops && sb->ops[sb->n_ops - 1].kind == IR_RET) continue;
+        for (j = 0; j < 2; j++) {
+            int t = sb->succ[j];
+            if (t < 0 || bmap[t] < 0) continue;
+            if (db->succ[0] != bmap[t] && db->succ[1] != bmap[t]) {
+                if (db->succ[0] < 0) db->succ[0] = bmap[t];
+                else if (db->succ[1] < 0) db->succ[1] = bmap[t];
+            }
+        }
+    }
+    free(vmap); free(bmap); free(order);
+    return cont;
+}
+
 /* Free a clone from ir_clone_func: only the deep-allocated arrays/structs and
    the backend outputs the clone's own lowering produced. Shared leaves (SYMBOL,
    PortInfo, interned strings) are NOT freed. Analysis BitSets were already freed

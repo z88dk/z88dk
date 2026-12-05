@@ -2,7 +2,6 @@
 *.o
 *.d
 z88dk-80cc
-ir_selftest
 
 # Everything below is anchored to src/80cc itself (leading /), so the tracked
 # subdirectories — scripts/, adr/, probes-retired/, regression/ — are unaffected.

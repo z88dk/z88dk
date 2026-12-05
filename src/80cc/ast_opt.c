@@ -87,6 +87,7 @@ static void ast_for_each_child(Node *parent, ast_visit_fn fn, void *ctx)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         break;
 
     /* Binary operators incl. compound assignments. */
@@ -468,6 +469,7 @@ void ast_normalize_types(Node *node)
     case AST_JUMP:
     case AST_UNDECL:
     case AST_ASM:
+    case AST_PREBUILT:
         break;
     case AST_DECL:
         if (node->declvar) ast_normalize_types(node->declvar);
@@ -3434,6 +3436,7 @@ static Node *cse_walk(Node *node, cse_env *env, int *had_break)
         return node;
 
     case AST_ASM:
+    case AST_PREBUILT:
         cse_env_clear(env);
         return node;
 
@@ -3709,6 +3712,7 @@ static Node *clone_subtree(Node *n)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         return c;
     case OP_NEG: case OP_COMP: case OP_LNEG:
     case OP_CAST: case OP_SIZEOF:
@@ -3791,6 +3795,7 @@ static void collect_sef_subtrees(Node *node, array *bag)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         return;
     case AST_FUNC_CALL:
     case AST_FUNCPTR_CALL:
@@ -3905,6 +3910,7 @@ static int stmt_has_call_or_asm(Node *stmt)
     case AST_FUNC_CALL:
     case AST_FUNCPTR_CALL:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_CRITICAL:
         return 1;
     default: break;
@@ -4104,6 +4110,7 @@ static int is_synth_segment_breaker(Node *s)
     case AST_SWITCH:
     case AST_SWITCH_CASE:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_CRITICAL:
         return 1;
     default:
@@ -4411,6 +4418,7 @@ static void licm_compute_modified(Node *node, sym_set *modified, int *has_call)
     if (!node) return;
     switch (node->ast_type) {
     case AST_ASM:
+    case AST_PREBUILT:
         *has_call = 1;
         break;
     case AST_FUNC_CALL:
@@ -5363,6 +5371,7 @@ static void demote_post_walk(Node *node, int stmt_ctx)
     case AST_JUMP:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_INIT_LIST:
         return;
     case AST_SWITCH_CASE:
@@ -6072,6 +6081,7 @@ static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape)
         return node;
 
     case AST_ASM:
+    case AST_PREBUILT:
         /* Inline asm is opaque: it can clobber registers, write through
            pointers, modify any local. Treat like a function call —
            mark the flag so the statement walker clears the env. */

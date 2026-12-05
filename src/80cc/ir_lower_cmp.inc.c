@@ -702,7 +702,14 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
        (src0<src1) using ONLY A — DE and HL survive, vs `ld de,(slot);
        ld hl,bc; sbc hl,de` which clobbers both. Eligibility = cmp_bytewise_ok. */
     if (cmp_bytewise_ok(f, op)) {
-        int s1 = op->src[1];
+        int s0 = op->src[0], s1 = op->src[1];
+        /* The bytes are read from c and b. A ranged (CALL_SPLIT) home owns BC
+           only inside its span, so on a block boundary where the belief went
+           cold (a loop header, whose back edge is not lowered yet) BC holds
+           something else and has to be reloaded from the slot first. A
+           whole-function home is always there. */
+        if ((f->vregs[s0].flags & IR_VREG_CALL_SPLIT) && !bc_has(s0))
+            emit_bc_reload(out, f, s0, 0);
         if (fp_active(f)) {
             int ix = slot_ix_off(f, s1);
             emit(out, "ld\ta,c");
