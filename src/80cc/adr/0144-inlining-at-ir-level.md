@@ -3,7 +3,8 @@
 Status: **Proposed**. Explicit `inline`, deferred emission of `static`
 functions and the call-sized automatic case are implemented on branch
 `80cc-inline`; see "as built" below. The single-call `static` case and the
-hot-loop case are not, and the library build has not been measured.
+hot-loop case are not, and the larger programs in `support/benchmarks` have not
+been measured.
 
 ## Context
 
@@ -224,7 +225,9 @@ own check.
 Compile time over all the builds is unchanged within noise (17.3 s to 17.1 s on
 z80, 16.8 s to 17.1 s on 8080). These suites are single-loop kernels with few
 small helpers, so most do not change at all. Not measured: the larger programs
-in `support/benchmarks`, the library build, and CPUs other than z80 and 8080.
+in `support/benchmarks`, and CPUs other than z80 and 8080. The library needs no
+separate measurement: no header defines an `inline` function, and only
+unmarked functions defined earlier in the same file are inlined.
 
 The failures at 12 were `byterange` on gbz80 and 8085. They reproduced with no
 inlining at all (`while (x >= m) x -= m;` after a call, with `x` a `CALL_SPLIT`
