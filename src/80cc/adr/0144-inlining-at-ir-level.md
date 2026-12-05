@@ -4,6 +4,7 @@ Status: **Proposed**. Explicit `inline`, deferred emission of `static`
 functions, the call-sized automatic case and the single-call `static` case are
 implemented on branch `80cc-inline`; see "as built" below. The hot-loop case is
 not, and the larger programs in `support/benchmarks` have not been measured.
+The single-call case is limited to small bodies, for the reason given there.
 
 ## Context
 
@@ -255,24 +256,51 @@ them in the inliner:
 
 A `static` function whose name occurs exactly twice in the preprocessed file, the
 definition and one call, with nothing before the definition that looked the name
-up, is inlined whatever its size (up to 150 IR operations). The count comes from
-`use_prescan` (`sym.c`), a scan of the whole text taken before parsing, as
-`txt_prescan` does for printf. It needs `--c1mode` (which `zcc` uses); for a pipe
-there is no scan and a `static` function is left as it was.
+up, is inlined and dropped when its body costs at most 12 (`ir_inline_cost`; at
+most 150 IR operations). The count comes from `use_prescan` (`sym.c`), a scan of
+the whole text taken before parsing, as `txt_prescan` does for printf. It needs
+`--c1mode` (which `zcc` uses); for a pipe there is no scan and a `static`
+function is left as it was. `--opt-disable=inline-single` turns it off.
+
+The limit matters. With none, over `test/suites/long_ir` the case saved 61,500 B
+(-0.51 %), but over the 30 `test/suites/*bench` suites on z80 it made the programs
+0.49 % bigger and 7.2 % slower, 11 of them slower by 2 to 44 %, and `divbench`
+failed its own check. A big function folded into a hot loop costs the allocator
+more than the call it saves. Limiting the cost, z80, single-call off against on:
+
+| limit | size | ticks | suites changed | slower by more than 0.5 % |
+|------:|-----:|------:|---------------:|--------------------------:|
+| none | +0.49 % | +7.2 % | 28 | 11 |
+| 48 | +0.06 % | +1.78 % | 19 | 11 |
+| 24 | -0.05 % | -0.56 % | 8 | 2 (`strbench` +36.5 %) |
+| 12 | -0.02 % | -0.33 % | 3 | none |
+
+Twelve is the largest limit that slows nothing down. The gain there is small
+because the benchmarks are mostly one large loop; the case earns more on code
+made of small single-use helpers.
 
 The same scan fixes a bug in the deferral above: a `static` function used only
 from inline assembly (`__asm__("call _f")`) was dropped, because the parser
 never sees that use. A `_name` in a string or an `#asm` line now counts as a use
 of `name`, and a function with such a reference is not kept for inlining.
-`--opt-disable=inline-single` turns the single-call case off.
 
-Measured over `test/suites/long_ir` against the same build with the case off:
--61,500 B (-0.51 %) over 2339 binaries, 1101 smaller and 325 larger. It reached
-four existing bugs, all fixed in their own commit and none specific to inlining:
-a long loaded through a pointer and stored to a global was never loaded
-(`wide-mem`); a constant stored through a stepping pointer did not step it
-(`const-fold`); a demoted register home was put back by a late placer on every
-retry; and on the 8085 a K-flag loop exit read a flag the write-back had changed.
+Getting the case to pass the suite found four existing bugs, fixed in their own
+commit and none specific to inlining: a long loaded through a pointer and stored
+to a global was never loaded (`wide-mem`); a constant stored through a stepping
+pointer did not step it (`const-fold`); a demoted register home was put back by a
+late placer on every retry; and on the 8085 a K-flag loop exit read a flag the
+write-back had changed.
+
+### Open: a loop body of four unrelated reductions on z80
+
+Not fixed, and not caused by inlining. The `divbench` loop, written out by hand
+with its four helper functions expanded in place and no call to inline, fails its
+checksum on z80 at the default settings. Each of the four pieces alone is right;
+only all four together in one loop body fail, so it depends on the size of the
+body. Disabling any one of `reduce-coalesce`, `lra`, `cse-alias` or
+`cse-alias-pick` hides it. The test program, which compares the loop against the
+same sums done through out-of-line functions, is in the scratchpad of the session
+that found it (`red.c`, built with `-DPA=1 -DPB=1 -DPC=1 -DPD=1`).
 
 ## Plan
 

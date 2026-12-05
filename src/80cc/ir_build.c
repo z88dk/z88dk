@@ -3744,8 +3744,13 @@ static Func *inline_lookup(const SYMBOL *s)
    6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
    but makes 284 binaries larger against 174, and 12 loses half the saving. */
 #define INLINE_AUTO_MAX 6
-/* The most IR operations in a body inlined at its only call. */
+/* The most IR operations in a body inlined at its only call, and the most
+   ir_inline_cost. Folding a big function into its caller costs the allocator
+   more than the call it saves: over the benchmark suites no limit gains 0.1 %,
+   a limit of 12 changes three suites and none gets slower, 24 makes strbench
+   36 % slower, and no limit makes 11 suites slower and z80 7 % slower overall. */
 #define INLINE_SINGLE_MAX_OPS 150
+#define INLINE_SINGLE_MAX_COST 12
 static int inline_auto_max(void)
 {
     return INLINE_AUTO_MAX;
@@ -3793,7 +3798,9 @@ static void inline_register(Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
-    if (single || explicit_inline) {
+    if (single && !explicit_inline) {
+        if (!ir_inline_ok(f, max_ops) || ir_inline_cost(f) > INLINE_SINGLE_MAX_COST) return;
+    } else if (single || explicit_inline) {
         if (!ir_inline_ok(f, max_ops)) return;
     } else if (!ir_inline_ok(f, 60) || ir_inline_cost(f) > max_ops) return;
 
