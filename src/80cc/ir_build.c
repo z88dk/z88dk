@@ -3751,6 +3751,9 @@ static Func *inline_lookup(const SYMBOL *s)
    36 % slower, and no limit makes 11 suites slower and z80 7 % slower overall. */
 #define INLINE_SINGLE_MAX_OPS 150
 #define INLINE_SINGLE_MAX_COST 12
+/* The most calls a static function may have and still be inlined at the lighter
+   weight: with more, the copies outgrow the body that is dropped. */
+#define INLINE_STATIC_MAX_CALLS 4
 static int inline_auto_max(void)
 {
     return INLINE_AUTO_MAX;
@@ -3799,10 +3802,23 @@ static void inline_register(Func *f, SYMBOL *fn)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
     if (single && !explicit_inline) {
-        if (!ir_inline_ok(f, max_ops) || ir_inline_cost(f) > INLINE_SINGLE_MAX_COST) return;
+        if (!ir_inline_ok(f, max_ops)
+            || ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) return;
     } else if (single || explicit_inline) {
         if (!ir_inline_ok(f, max_ops)) return;
-    } else if (!ir_inline_ok(f, 60) || ir_inline_cost(f) > max_ops) return;
+    } else {
+        /* A static function that is only ever called is dropped once its calls
+           are inlined, so each copy only has to beat its share of the body, and
+           a few calls may be inlined at the lighter 32-bit weight. Anything that
+           keeps its body must be smaller than the call it replaces. */
+        int ncalls = use_calls(fn->name) - 1;          /* the definition counts once */
+        int dropped = is_static && fn->prior_refs == 0
+                      && use_total(fn->name) == use_calls(fn->name)
+                      && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
+        if (!ir_inline_ok(f, 60)) return;
+        if (ir_inline_cost(f, 8) > max_ops
+            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) return;
+    }
 
     Func *cl = ir_clone_func(f);
     if (!cl) return;

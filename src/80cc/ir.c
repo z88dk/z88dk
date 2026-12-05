@@ -873,10 +873,12 @@ int ir_inline_ok(const Func *c, int max_ops)
 
 /* Rough size of a body in bytes-ish units, for deciding whether inlining an
    unmarked function can grow the program: 16-bit and 8-bit operations cost one
-   unit, 32-bit ones three, and a 32-bit shift or rotate six (on the 8080 and
-   gbz80 each is a run of instructions). A call costs three plus its arguments.
-   The return and the jumps cost nothing or one. */
-int ir_inline_cost(const Func *c)
+   unit, a 32-bit move or conversion three, a 32-bit arithmetic, logic, load or
+   store `w4_cost` (eight where the body stays, three where it will be dropped),
+   and a 32-bit shift or rotate six (on the 8080 and gbz80 each is a
+   run of instructions). A call costs three plus its arguments. The return and
+   the jumps cost nothing or one. */
+int ir_inline_cost(const Func *c, int w4_cost)
 {
     int cost = 0;
 
@@ -902,8 +904,15 @@ int ir_inline_cost(const Func *c)
             case IR_HCALL:
                 cost += 3 + (o->hcall ? o->hcall->n_args : 0);
                 break;
-            default:
+            case IR_MOV: case IR_LD_IMM: case IR_CONV_ZX: case IR_CONV_SX:
+            case IR_CONV_TRUNC:
                 cost += w >= 4 ? 3 : 1;
+                break;
+            default:
+                /* A 32-bit arithmetic, logic, load or store is a run of byte or
+                   word operations on DEHL, about 8 bytes; `s & 0x7000ffff` inlined
+                   was 10 bytes a site against 7 for the call it replaced. */
+                cost += w >= 4 ? w4_cost : 1;
                 break;
             }
         }

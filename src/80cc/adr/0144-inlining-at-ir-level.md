@@ -303,6 +303,35 @@ in IY. But `s` was live before the chain, so `t` overwrote it, and the code
 `push hl; pop iy; add iy,iy` added `t` to itself. A chain member now has to be
 defined once and not be read by the add that defines it. Test: `iychain.c`.
 
+## Real code, and the cost model it corrected
+
+The test corpus is full of tiny single-purpose functions and flatters inlining, so
+the feature was also run on the real programs in the repository: the 11
+programs in `support/benchmarks` that build, and 101 of the 227 programs under
+`examples` (the rest need other targets), all with inlining off against on.
+
+| corpus | result |
+|---|---|
+| `support/benchmarks`, z80 | one program changes, `fannkuch`: -20 B, -1.4 % ticks; ten are byte-identical |
+| `examples`, `+zx`, size only | six of 101 change, net -2 B: `wall.c` -29, `adv_a.c` +20, three `dstar.c` +3 |
+
+The first version of the cost model made `examples/console/clisp.c` 74 B bigger.
+It has two non-static functions, `long D_GET_TAG(long)` and `D_GET_DATA(long)`,
+each a single 32-bit AND with a constant, and 80 call sites. They scored 3
+against a limit of 6 and were inlined everywhere; each copy is about 10 bytes
+against 7 for the call, and being non-static the bodies stay. A 32-bit
+arithmetic, logic, load or store is a run of byte operations on DEHL, so
+`ir_inline_cost` now weights it 8, not 3.
+
+That weight is right for a function that keeps its body and wrong for one that
+does not. A static function that is only called, with at most four call sites, is
+dropped once its calls are inlined, so each copy only has to beat its share of
+the body; those still use the lighter weight (3). The count of calls comes from
+the same text scan as the single-call case. Over `long_ir` this gives -0.10 %
+(2496 binaries; 631 smaller, 215 larger), a long way under the -0.60 % the first
+model showed, and that difference is the point: the larger saving included
+inlining that grows real code.
+
 ## Plan
 
 1. Eligibility, the clone table, the splice pass, `--opt-disable=inline`.
