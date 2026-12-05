@@ -7501,5 +7501,14 @@ void ir_alloc(Func *f)
             return;
         }
     }
+    /* A home the lowerer proved unrealizable stays spilled whichever picker
+       would put it back: the veto above only keeps it from becoming a
+       candidate, and the late DE and BC placers do not ask. */
+    for (int i = 0; i < alloc_nveto; i++) {
+        int v = alloc_veto[i];
+        if (v >= 0 && v < f->n_vregs && f->vreg_to_phys[v] != IR_PR_SPILL
+            && !(f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE))
+            ir_alloc_demote_home(f, v);
+    }
     ir_liveprobe_flush(f->fn ? ir_sym_name(f->fn) : "?");
 }

@@ -6338,7 +6338,9 @@ int ir_opt_const_fold(Func *f)
                 int ok = (sw == 1 || sw == 2) ? (kind_scalar_width(op->mem.elem) == sw)
                        : (sw == 4)            ? (op->mem.elem == KIND_LONG)
                        : 0;
-                if (ok && ir_cpu_const_store_ok(sw)) {
+                /* A post-stepping store (`*p++ = K`) also steps its base, which the
+                   immediate-store forms in the lowerer do not do. */
+                if (ok && !op->mem.post_step && ir_cpu_const_store_ok(sw)) {
                     op->imm = val[s0] & (sw == 1 ? 0xffULL
                                        : sw == 2 ? 0xffffULL : 0xffffffffULL);
                     op->src[0] = -1;

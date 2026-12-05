@@ -777,7 +777,19 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
        set only for -1, exactly after N loop bodies. The 8085 write-back paths
        here preserve flags; do not generalise this to arbitrary BR_COND ops. */
     if (op->imm == IR_BRCOND_KTRIP && CPU_HAS_JP_K()) {
-        emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+        if (L.k_live || f->vregs[op->src[0]].width != 2) {
+            emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+            return 0;
+        }
+        /* Something between the `dec` and here changed K (a far slot is written
+           back with `inc hl` and `add hl,sp`). The counter was shifted to N-1, so
+           the loop ends at -1: H AND L is 0xFF only then, and `inc a` makes Z. */
+        load_to_hl(out, f, op->src[0]);
+        emit(out, "ld\ta,h");
+        emit(out, "and\tl");
+        emit(out, "inc\ta");
+        invalidate_a_cache();
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
     if (cd_b_counter(f, op->src[0])) {
@@ -4281,9 +4293,16 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
         commit_hl_word(out, f, op->dst);
         return 0;
     }
-    if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
-        || word_mem_of(f, op->dst) || wide_mem_of(f, op->dst))
-        return 0;                               /* read in place by its user */
+    /* A wide-mem value is read in place only when it IS a load of a global. The
+       stored-copy form maps the value to the store that follows its definition,
+       and then the definition, a load through a pointer here, must still run:
+       the store takes the value from the registers. */
+    {
+        const Op *wmo = wide_mem_of(f, op->dst);
+        if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
+            || word_mem_of(f, op->dst) || (wmo && wmo->kind == IR_LD_MEM))
+            return 0;                           /* read in place by its user */
+    }
     emit_ns_switch(out, mem_bank_fn(&op->mem));   /* __addressmod: page in */
     if (op->dst >= 0 && f->vregs[op->dst].width > 4) {
         /* Wide load: address into HL, acc_load→accumulator, store→dst slot. */

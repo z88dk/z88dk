@@ -153,6 +153,8 @@ typedef struct {
     int cur_func_uses_params;
     int cur_frameless;   /* fp-eligible but no IX frame (params read off sp) */
     int last_add_sp;     /* the last emitted line was an `add sp,d` chain */
+    int k_watch;         /* lowering a DEC whose result the 8085 K flag will test */
+    int k_live;          /* the K flag still holds that DEC's result */
     /* [hl-mem-carry] HL holds the word at `_hlm_sym + hlm_off`: set by a
        global word load, cleared by any line that may write HL or memory. */
     int hlm_on, hlm_off;
@@ -965,6 +967,20 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
     L.rs.z_from_a = 0;
     L.rs.z_from_v = 0;
     L.last_add_sp = 0;
+    if (L.k_watch || L.k_live) {
+        /* The 8085 K flag is set by `dec rr` and kept by loads, exchanges and
+           stack moves; anything else (inc rr, add hl,sp, ...) may change it. */
+        char kb[96];
+        va_list ap5; va_copy(ap5, ap);
+        vsnprintf(kb, sizeof kb, fmt, ap5);
+        va_end(ap5);
+        if (!strncmp(kb, "dec\t", 4) && (!strncmp(kb + 4, "hl", 2) || !strncmp(kb + 4, "bc", 2)
+                                         || !strncmp(kb + 4, "de", 2)))
+            L.k_live = 1;
+        else if (strncmp(kb, "ld\t", 3) && strncmp(kb, "ex\t", 3)
+                 && strncmp(kb, "push\t", 5) && strncmp(kb, "pop\t", 4))
+            L.k_live = 0;
+    }
     if (L.hlm_on) {
         char hb[128];
         va_list ap3; va_copy(ap3, ap);
@@ -8752,7 +8768,23 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     case IR_LD_STR:            return gen_ld_str(out, f, op);
     case IR_LEA:               return gen_lea(out, f, op);
     case IR_INC:               return gen_step(out, f, op, 1);
-    case IR_DEC:               return gen_step(out, f, op, -1);
+    case IR_DEC: {
+        /* 8085: a K-flag loop exit reads the flag the `dec rr` set, so note every
+           line emitted after it that could change it (see gen_br_cond). */
+        int r;
+        L.k_live = 0;
+        L.k_watch = IS_8085() && op->dst >= 0 && f->vregs[op->dst].width == 2
+                    && cur_bb && cur_op_idx >= 0 && cur_op_idx + 1 < cur_bb->n_ops;
+        if (L.k_watch) {
+            int j = cur_op_idx + 1;
+            while (j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_NOP) j++;
+            L.k_watch = j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_BR_COND
+                        && cur_bb->ops[j].imm == IR_BRCOND_KTRIP;
+        }
+        r = gen_step(out, f, op, -1);
+        L.k_watch = 0;
+        return r;
+    }
     case IR_POSTSTEP:          return gen_poststep(out, f, op);
     case IR_ROTL:              return gen_rotl(out, f, op);
     case IR_BSWAP:             return gen_bswap(out, f, op);
@@ -11533,8 +11565,13 @@ static int ir_lower_func_body(FILE *out, Func *f)
         int demoted = 0;
         for (int i = 0; i < hd_nbad; i++) {
             int v = hd_bad[i];
+            /* The DE-home pickers keep their own veto list, and the re-run of
+               ir_alloc would otherwise put the same value straight back. Read
+               the home before the demote clears it. */
+            int was_de = ir_home_assigned(f, v) == IR_PR_DE;
             if (!ir_alloc_demote_home(f, v)) continue;
             if (home_rearb_enabled()) ir_alloc_veto_add(v);
+            if (was_de) ir_alloc_de_param_veto(f, v);
             demoted++;
         }
         if (demoted) {
@@ -11795,6 +11832,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(g_hc.byte_remat); g_hc.byte_remat = NULL;
     free(g_hc.long_mem); g_hc.long_mem = NULL;
     free(g_hc.wide_mem); g_hc.wide_mem = NULL;
+    ir_alloc_veto_reset();      /* the vetoes belong to this function's retries */
     free(g_hc.word_mem); g_hc.word_mem = NULL;
     free(g_hc.long_zx); g_hc.long_zx = NULL;
     free(g_hc.long_zx_keep); g_hc.long_zx_keep = NULL;
