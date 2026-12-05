@@ -433,13 +433,15 @@ void parse(void)
            so file-scope asm reaches the same handler. */
         attr_parse_pending();
         for (;;) {
-            /* inline is ignored; _Noreturn and _Alignas are specifiers that
-               may precede the storage class. */
+            /* inline, _Noreturn and _Alignas are specifiers that may precede
+               the storage class. */
             if (swallow(KW_NORETURN))
                 attr_set_noreturn();
             else if (swallow(KW_ALIGNAS))
                 attr_skip_parens();
-            else if (!swallow(KW_INLINE))
+            else if (swallow(KW_INLINE))
+                attr_set_inline();
+            else
                 break;
             attr_parse_pending();
         }

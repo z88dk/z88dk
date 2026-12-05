@@ -868,6 +868,13 @@ Func *ir_func_new(SYMBOL *fn);
 /* Deep clone of the pre-backend IR (see ir.c). Lower the clone from scratch in
    a chosen frame mode without mutating the original; reusable for inlining. */
 Func *ir_clone_func(const Func *s);
+/* Inlining: is this clone a body ir_splice_call can copy (at most max_ops ops)?
+   ir_splice_call copies it into `f` after block `cur_bb`; the PARAM vregs take
+   args[] in order and the return value goes to ret_vreg. It returns the block
+   to continue emitting in, or -1. */
+int ir_inline_ok(const Func *c, int max_ops);
+int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
+                   int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);
 void  ir_func_free(Func *f);
 

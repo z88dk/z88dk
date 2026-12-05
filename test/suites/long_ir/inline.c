@@ -1,0 +1,148 @@
+/* `inline` functions are spliced into their callers (ADR 0144).
+ *
+ * Every function marked inline has a noinline twin; the two must agree for
+ * every input. Cases: argument and return widths, a void body, multiple
+ * returns, a loop, a parameter that is assigned to, nesting, recursion (which
+ * must stay a call), and an inlined call inside another call's arguments.
+ */
+
+#include "test.h"
+
+static int g;
+
+inline int add(int a, int b) { return a + b; }
+__attribute__((noinline)) int add_n(int a, int b) { return a + b; }
+
+inline char lo(int v) { return (char)v; }
+inline unsigned char ulo(int v) { return (unsigned char)v; }
+inline int widen(signed char c) { return c; }
+inline long lng(long a, int b) { return a * 3 + b; }
+inline int *bump(int *p) { return p + 1; }
+
+inline int sign(int v)
+{
+    if (v < 0) return -1;
+    if (v > 0) return 1;
+    return 0;
+}
+
+inline int sum_to(int n)
+{
+    int s = 0;
+    while (n > 0) { s += n; n--; }
+    return s;
+}
+
+inline int clobber(int a) { a = a * 2; a++; return a; }
+inline void setg(int v) { g = v; }
+inline int twice(int x) { return add(x, x); }
+inline int fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }
+inline int pick(int s, int a, int b)
+{
+    switch (s) {
+    case 0: return a;
+    case 1: return b;
+    default: return a + b;
+    }
+}
+
+static int calls;
+__attribute__((noinline)) int count(int v) { calls++; return v + 1; }
+inline int viacall(int v) { return count(v) + count(v + 1); }
+static inline int sq(int v) { return v * v; }
+inline int arr_sum(int n)
+{
+    int a[4], i, s = 0;
+    for (i = 0; i < 4; i++) a[i] = n + i;
+    for (i = 0; i < 4; i++) s += a[i];
+    return s;
+}
+inline int through(int *p) { int *q = p; *q = *q + 1; return *q; }
+inline int jump(int v)
+{
+    int r = 0;
+    if (v) goto yes;
+    r = 1;
+    goto done;
+yes:
+    r = 2;
+done:
+    return r;
+}
+inline int ucmp(unsigned char a, unsigned char b) { return a < b; }
+__attribute__((noinline)) int noinl(int a) { return a + 100; }
+
+static void test_more(void)
+{
+    int x = 4, y;
+    Assert(viacall(1) == 5 && calls == 2, "inline body that calls a function");
+    Assert(sq(7) == 49, "static inline");
+    Assert(arr_sum(1) == 10 && arr_sum(2) == 14, "local array, inlined twice");
+    y = 9;
+    Assert(through(&y) == 10 && y == 10, "pointer parameter written through");
+    Assert(jump(0) == 1 && jump(1) == 2, "goto in an inlined body");
+    Assert(ucmp(200, 100) == 0 && ucmp(100, 200) == 1, "unsigned byte parameters");
+    Assert(noinl(1) == 101, "noinline");
+    Assert(add(x, add(x, x)) == 12, "variable passed twice");
+    {
+        int i, t = 0;
+        for (i = 0; i < 5; i++) t += sign(i - 2) + sq(i);
+        Assert(t == 30, "inlined in a loop");
+    }
+}
+
+static void test_basic(void)
+{
+    Assert(add(3, 4) == 7, "add");
+    Assert(add(-3, 4) == 1, "add negative");
+    Assert(add(1000, 2000) == add_n(1000, 2000), "add == add_n");
+}
+
+static void test_widths(void)
+{
+    int x = 0x1234;
+    Assert(lo(x) == 0x34, "char return");
+    Assert(ulo(0x1ff) == 0xff, "unsigned char return");
+    Assert(widen(-5) == -5, "signed char arg widened");
+    Assert(widen((signed char)200) == -56, "signed char param truncates");
+    Assert(lng(100000L, 7) == 300007L, "long arg and return");
+    {
+        int a[3];
+        Assert(bump(&a[0]) == &a[1], "pointer arg and return");
+    }
+}
+
+static void test_flow(void)
+{
+    Assert(sign(-9) == -1 && sign(0) == 0 && sign(9) == 1, "multiple returns");
+    Assert(sum_to(10) == 55, "loop");
+    Assert(sum_to(0) == 0, "loop zero trips");
+    Assert(pick(0, 3, 4) == 3 && pick(1, 3, 4) == 4 && pick(2, 3, 4) == 7,
+           "switch");
+}
+
+static void test_args(void)
+{
+    int v = 5;
+    Assert(clobber(v) == 11, "assigned parameter");
+    Assert(v == 5, "argument not changed");
+    setg(42);
+    Assert(g == 42, "void body");
+    Assert(twice(21) == 42, "nested inline");
+    Assert(fact(5) == 120, "recursion stays a call");
+    Assert(add(add(1, 2), add(3, 4)) == 10, "inline in inline arguments");
+    Assert(add(sign(-4), sign(4)) == 0, "branching inline in arguments");
+    Assert(add_n(2, sign(7)) == 3, "branching inline inside a real call");
+}
+
+int main(int argc, char *argv[])
+{
+    (void)argc; (void)argv;
+    suite_setup("inline functions");
+    suite_add_test(test_basic);
+    suite_add_test(test_more);
+    suite_add_test(test_widths);
+    suite_add_test(test_flow);
+    suite_add_test(test_args);
+    return suite_run();
+}

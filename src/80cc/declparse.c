@@ -628,13 +628,14 @@ static int chase_typedef(Type *type)
     return -1;
 }
 
-/* inline, _Noreturn and _Alignas among the declaration specifiers. inline is
-   accepted and ignored. _Noreturn is [[noreturn]]. Layout has no alignment
+/* inline, _Noreturn and _Alignas among the declaration specifiers. inline
+   marks the function as a candidate for inlining (ADR 0144). _Noreturn is [[noreturn]]. Layout has no alignment
    requirements, so _Alignas is parsed and dropped. */
 static void parse_function_specifiers(void)
 {
     while (1) {
         if (swallow(KW_INLINE)) {
+            pending_attrs.t.flags |= INLINE_FN;
             continue;
         } else if (swallow(KW_NORETURN)) {
             pending_attrs.t.flags |= NORETURN;
@@ -993,6 +994,18 @@ static void parse_one_attribute(Type *bag, int gnu)
             return;
         }
     }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        if (attr_name_eq(name, "always_inline") || attr_name_eq(name, "inline")) {
+            bag->flags |= INLINE_FN;
+            attr_skip_parens();
+            return;
+        }
+        if (attr_name_eq(name, "noinline")) {
+            bag->flags |= NOINLINE;
+            attr_skip_parens();
+            return;
+        }
+    }
     for (i = 0; attr_ignored[i]; i++) {
         if (attr_name_eq(name, attr_ignored[i])) {
             attr_skip_parens();
@@ -1043,6 +1056,12 @@ void attr_parse_pending(void)
 void attr_set_noreturn(void)
 {
     pending_attrs.t.flags |= NORETURN;
+}
+
+/* A leading inline specifier applies to the declaration that follows */
+void attr_set_inline(void)
+{
+    pending_attrs.t.flags |= INLINE_FN;
 }
 
 void attr_clear_pending(void)

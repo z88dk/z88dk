@@ -176,6 +176,8 @@ enum symbol_flags {
         NORETURN = 0x400000,     /* [[noreturn]]: function never returns */
         NODISCARD = 0x800000,    /* [[nodiscard]]: warn if the result is dropped */
         DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
+        INLINE_FN = 0x2000000,   /* `inline` / always_inline: a candidate for inlining */
+        NOINLINE = 0x4000000,    /* noinline: never inlined */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to

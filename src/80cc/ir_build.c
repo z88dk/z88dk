@@ -3715,6 +3715,135 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
     ir_emit_mov(cur_bb(b), result, v);
 }
 
+/* ---- Inlining (ADR 0144) ----------------------------------------------
+   An inline-marked function's pre-optimisation IR is cloned when it is built
+   and kept here; a later direct call to it is spliced in by build_inline_call
+   instead of emitted. Phase 1 handles integer and pointer parameters and
+   returns of up to four bytes. */
+typedef struct { SYMBOL *sym; Func *body; } InlineEntry;
+static InlineEntry *inline_tab;
+static int          inline_n, inline_cap;
+
+static int inline_scalar_type(const Type *t)
+{
+    if (!t) return 0;
+    if (t->kind == KIND_PTR) return 1;
+    return kind_is_integer(t->kind) && t->kind != KIND_LONGLONG
+        && type_width((Type *)t) >= 1 && type_width((Type *)t) <= 4;
+}
+
+static Func *inline_lookup(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].body;
+    return NULL;
+}
+
+/* Keep a clone of f if fn qualifies. Runs after the body is built and before
+   ir_lower_to_output mutates it. */
+static void inline_register(Func *f, SYMBOL *fn)
+{
+    Type *ft = fn->ctype;
+    uint32_t fl;
+
+    if (!ft || opt_disabled("inline") || c_debug_adb_defc) return;
+    fl = ft->flags | fn->flags;
+    if (!(fl & INLINE_FN) || (fl & NOINLINE)) return;
+    if (fl & (NAKED | INTERRUPT | BANKED | HL_CALL | SHORTCALL | SHORTCALL_HL
+              | SDCCCALL1 | SDCCDECL | CRITICAL | FASTCALL | CALLEE))
+        return;
+    if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+                return;
+    if (!ir_inline_ok(f, c_opt_code_size ? 30 : 60)) return;
+
+    Func *cl = ir_clone_func(f);
+    if (!cl) return;
+    for (int i = 0; i < cl->n_vregs; i++) cl->vregs[i].sym = NULL;
+    if (inline_n >= inline_cap) {
+        inline_cap = inline_cap ? inline_cap * 2 : 16;
+        inline_tab = realloc(inline_tab, inline_cap * sizeof *inline_tab);
+    }
+    inline_tab[inline_n].sym  = fn;
+    inline_tab[inline_n].body = cl;
+    inline_n++;
+}
+
+/* The stored body for a direct call, or NULL if the call must stay a call. The
+   arguments are not examined beyond their count and types, so the decision is
+   made before anything is emitted. */
+static Func *inline_candidate(const Node *n)
+{
+    Func *body;
+    Type *ft;
+    int   np, i;
+
+    if (!n->sym || !(body = inline_lookup(n->sym))) return NULL;
+    ft = n->sym->ctype;
+    if (!ft || (ft->flags & NOINLINE)) return NULL;
+    np = ft->parameters ? (int)array_len(ft->parameters) : 0;
+    if (np != (n->args ? (int)array_len(n->args) : 0)) return NULL;
+    for (i = 0; i < np; i++) {
+        Node *a = array_get_byindex(n->args, i);
+        if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;
+        if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+            return NULL;
+    }
+    return body;
+}
+
+static int build_inline_call(Builder *b, Node *n, Func *body)
+{
+    Type *ft = n->sym->ctype;
+    int   np = ft->parameters ? (int)array_len(ft->parameters) : 0;
+    int  *args = np ? calloc(np, sizeof(int)) : NULL;
+    int   ret_w = 2, i;
+
+    for (i = 0; i < np; i++) {
+        Node *a  = array_get_byindex(n->args, i);
+        Type *pt = array_get_byindex(ft->parameters, i);
+        int   pw = type_width(pt);
+        int   v  = build_expr(b, a);
+
+        if (v < 0) { free(args); return -1; }
+        v = widen_arg_to_param(b, v, a, pt);
+        int vw = b->f->vregs[v].width;
+        if (vw > pw) {
+            int t = new_temp(b, pw);
+            Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+            cv->dst = t; cv->src[0] = v;
+            v = t;
+        } else if (vw < pw) {
+            int t = new_temp(b, pw);
+            Op *cv = ir_op_emit(cur_bb(b),
+                                a->type->isunsigned ? IR_CONV_ZX : IR_CONV_SX);
+            cv->dst = t; cv->src[0] = v;
+            v = t;
+        }
+        /* a private copy, so the body may assign to its parameter and a later
+           argument cannot change this one */
+        int p = new_temp(b, pw);
+        ir_emit_mov(cur_bb(b), p, v);
+        args[i] = p;
+    }
+    if (ft->return_type && ft->return_type->kind != KIND_VOID) {
+        int w = type_width(ft->return_type);
+        if (w > 0) ret_w = w;
+    }
+    int ret_v = new_temp(b, ret_w);
+    int cont  = ir_splice_call(b->f, b->cur_bb_id, body, args, np, ret_v);
+    free(args);
+    if (cont < 0)
+        return build_fail("inlining '%s' failed", n->sym->name);
+    if (cont != b->cur_bb_id) enter_bb(b, cont);
+    if (body->uses_acc) b->f->uses_acc = 1;
+    return ret_v;
+}
+
 static int build_expr_hinted(Builder *b, Node *n, int hint)
 {
     if (n && n->filename && n->line > 0) {
@@ -4716,6 +4845,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 op->src[1] = c_v;        /* search char value */
             }
             return dst;
+        }
+        {
+            Func *ib = inline_candidate(n);
+            if (ib) return build_inline_call(b, n, ib);
         }
         /* R→L build/push order ONLY for plain stdc — CALLEE pushes
            L→R like SMALLC (must mirror gen_call's push_step). */
@@ -9253,6 +9386,7 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.volatile_ = 1;
         }
 
+    inline_register(f, fn);
     rc = ir_lower_to_output(f);
     /* ir_lower has no build_fail of its own, so a lowering failure (nonzero
        return) would be a SILENT, undiagnosed fatal bail. Name it here.
