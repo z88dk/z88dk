@@ -6,8 +6,8 @@
  * coverage bump.
  *
  * Pulls in the full compiler headers (ccdefs.h) — IR core (ir.h /
- * ir.c) stays decoupled so ir_selftest can build standalone, but
- * this translator obviously needs the AST type system.
+ * ir.c) stays decoupled from them, but this translator obviously needs the
+ * AST type system.
  */
 
 #include "ccdefs.h"

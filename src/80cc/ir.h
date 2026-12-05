@@ -28,8 +28,7 @@ typedef struct node_s Node;
 
 /* The 80cc type-kind enum (KIND_CHAR, KIND_INT, …), shared verbatim with
    the front end. ir_kind.h is dependency-free, so the IR/analysis layer
-   now reasons about kinds by name and ir_selftest still links without the
-   rest of ccdefs. */
+   now reasons about kinds by name without pulling in the rest of ccdefs. */
 #include "ir_kind.h"
 
 /* ----- Register masks ---------------------------------------------------
@@ -725,7 +724,7 @@ typedef struct {
     int        n_slots;
 
     /* Target CPU id bit (define.h's CPU_*, one-hot). Stamped by ir_build
-       from c_cpu; 0 in standalone/selftest contexts unless set explicitly.
+       from c_cpu; 0 when nothing has set it.
        The pattern matcher skips a pattern whose exclude_cpus mask includes
        this bit. */
     uint32_t   cpu;
@@ -950,9 +949,8 @@ RegMask phys_regmask(const Func *f, int vreg);
 /* ----- Compiler-internal accessors ------------------------------------- */
 
 /* The lowerer needs C-level symbol names for asm labels, but ir.c
-   stays decoupled from the compiler (so ir_selftest builds standalone).
-   These accessors live in ir_compiler_glue.c, which pulls in the full
-   headers; the selftest provides its own stubs. */
+   stays decoupled from the compiler's headers. These accessors live in
+   ir_compiler_glue.c, which pulls in the full headers. */
 const char *ir_sym_name(const SYMBOL *sym);
 const char *ir_sym_prefix(const SYMBOL *sym);
 /* __addressmod page-in function for a namespaced symbol (NULL if default

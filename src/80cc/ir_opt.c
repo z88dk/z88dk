@@ -2,7 +2,7 @@
  * ir_opt.c — IR-level optimisation passes.
  *
  * Each pass walks the IR and mutates it in-place. Decoupled from the
- * compiler internals (no ccdefs.h) so ir_selftest can link standalone.
+ * compiler internals (no ccdefs.h).
  */
 
 #include "ccdefs.h"

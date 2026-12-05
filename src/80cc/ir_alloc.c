@@ -16,8 +16,8 @@
  *                  cache_dehl_no_spill unconditionally for these vregs.
  *   - IR_PR_SPILL: vreg has a frame slot; ir_assign_slots allocates it.
  *
- * Decoupled from compiler internals (no ccdefs.h) — ir_selftest links
- * this standalone alongside ir.c / ir_analysis.c / ir_lower.c.
+ * Decoupled from compiler internals (no ccdefs.h), like ir.c, ir_analysis.c
+ * and ir_lower.c.
  */
 
 #include "ccdefs.h"     /* FASTCALL flag bit (sets DEFINE_H for ir.h) */

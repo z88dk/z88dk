@@ -136,8 +136,8 @@ Limits that apply to all three:
 - `inline_register` (`ir_build.c`) clones the built function just before
   `ir_lower_to_output` and stores it keyed by the symbol. The clone's vreg
   `sym` pointers are cleared, since they name `loctab` entries.
-- `ir_inline_ok` and `ir_splice_call` are in `ir.c`, so `ir_selftest` still
-  links without `ccdefs.h`. The size cap is 60 ops, 30 under
+- `ir_inline_ok` and `ir_splice_call` are in `ir.c`, which stays free of
+  `ccdefs.h`. The size cap is 60 ops, 30 under
   `--opt-code-size`; it has not been tuned.
 - The call site is in the direct-call case of `build_expr_hinted`.
   `inline_candidate` decides before anything is emitted, so a call that
