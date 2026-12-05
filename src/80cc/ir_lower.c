@@ -7057,6 +7057,11 @@ static int home_rearb_enabled(void)
     return !opt_disabled("home-rearb");
 }
 
+/* A demote can hand the freed register to another value that is just as
+   unrealizable, so one re-lower is not always enough. Each retry demotes and
+   vetoes at least one more vreg, so the number of retries is bounded by the
+   vregs; this bounds it harder. */
+#define HD_MAX_RETRIES 4
 static int hd_retry_ok;          /* this render is discardable → recovery possible */
 static int hd_bad[32];
 static int hd_nbad;
@@ -11270,7 +11275,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     long dsd_pre = 0;        /* render size before the drop */
     dsd_ncand = 0;
     rearb_bias = 0;
-    int hd_retry_done = 0;   /* [home-demote] unrealizable home: one re-lower */
+    int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
+    ir_alloc_veto_reset();   /* vetoes last across the retries of ONE function */
     /* [IR_HOMEMAP] Inert: dump every vreg's home, slot and residency window.
        hr_recoverability_verify only compares vregs that BOTH carry a pair/byte
        home in vreg_to_phys, so it is blind to a home clobbered by a register
@@ -11330,7 +11336,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (!rout) { rout = out; elide_labels = 0; }
     /* [home-demote] Recovery needs a discardable render and one attempt only. */
     hd_nbad = 0;
-    hd_retry_ok = (rout != out) && !hd_retry_done;
+    hd_retry_ok = (rout != out) && hd_retries < HD_MAX_RETRIES;
     /* [IR_BC_STEP_CALL] Rebuild the watch list each attempt — a home-demote
        retry re-runs ir_alloc, which can change who holds PR_BC. Only a
        WRITTEN PARAM_IN_PLACE vreg is at risk (a read-only one is always
@@ -11523,7 +11529,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        Costs the slot traffic the home was meant to save; the alternative was
        exit(1). Runs before the elisions below because it is a correctness
        fallback, not an optimisation. */
-    if (hd_nbad > 0 && !hd_retry_done && rout != out) {
+    if (hd_nbad > 0 && hd_retries < HD_MAX_RETRIES && rout != out) {
         int demoted = 0;
         for (int i = 0; i < hd_nbad; i++) {
             int v = hd_bad[i];
@@ -11532,7 +11538,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             demoted++;
         }
         if (demoted) {
-            hd_retry_done = 1;
+            hd_retries++;
             hd_nbad = 0;
             /* [home-rearb] Re-ARBITRATE, don't just re-slot. Demoting alone
                leaves the register the value vacated offered to nobody, because
@@ -11542,7 +11548,6 @@ static int ir_lower_func_body(FILE *out, Func *f)
                Default-on; see home_rearb_enabled. */
             if (home_rearb_enabled()) {
                 ir_alloc(f);
-                ir_alloc_veto_reset();
                 /* ir_alloc() can tentatively re-pick a word-DE-home candidate
                    from scratch, with no memory that an earlier pick already
                    failed this exact validation — re-run the confirm/reject

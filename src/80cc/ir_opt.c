@@ -392,6 +392,14 @@ int ir_opt_st2ld(Func *f)
                 n = 0;
                 continue;
             }
+            /* A conditional branch in the middle of a block is a side exit: the
+               stores so far are observable on the exit path, so a later store
+               to the same place does not make them dead. Forwarding is still
+               sound on the fall-through path, so keep the entries. */
+            if (op->kind == IR_BR_COND || op->kind == IR_BR_ZERO
+                || op->kind == IR_COPY_STEP_BRZ || op->kind == IR_DEREF_CMP_BR
+                || op->kind == IR_SWITCH)
+                for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
             /* Reading an address-taken or volatile vreg reads its slot: a
                pending store through a pointer may have written it, so no
                pending store is dead any more. */
