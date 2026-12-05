@@ -1225,7 +1225,7 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
             && !vreg_is_pr_stack(f, vreg_id) && !byte_remat_of(f, vreg_id)
             && !(g_hc.remat_def && g_hc.remat_def[vreg_id])
             && !(f->vregs[vreg_id].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL))
-            && f->vreg_to_phys[vreg_id] == IR_PR_SPILL
+            && ir_home_assigned(f, vreg_id) == IR_PR_SPILL
             && slot_off(f, vreg_id) >= 0) {
             ss_note_reload(f, vreg_id);
             require_slot(f, vreg_id);
@@ -2995,7 +2995,7 @@ static int func_has_bc_byte_home(const Func *f)
 {
     if (!f || !f->vreg_to_phys || !ir_bcbyte_homes_enabled_f(f)) return 0;
     for (int v = 0; v < f->n_vregs; v++) {
-        PhysReg p = f->vreg_to_phys[v];
+        PhysReg p = ir_home_assigned(f, v);
         if (p == IR_PR_B || p == IR_PR_C) return 1;
     }
     return 0;
@@ -3632,7 +3632,7 @@ static int ptr_home_cmp_ok(const Func *f, const Op *o)
     if (s1 < 0 || s1 >= f->n_vregs || s1 == s0) return 0;
     if (f->vregs[s1].width != 2) return 0;
     if (f->vregs[s1].flags & IR_VREG_CALL_SPLIT) return 0;
-    return f->vreg_to_phys[s1] == IR_PR_SPILL || vreg_in_pr_bc(f, s1);
+    return ir_home_assigned(f, s1) == IR_PR_SPILL || vreg_in_pr_bc(f, s1);
 }
 
 static int op_de_clean(const Func *f, const Op *o)
@@ -3664,10 +3664,10 @@ static int op_de_clean(const Func *f, const Op *o)
         /* A byte held in C or B widened into HL: `ld a,c; ld l,a; ld h,0`. */
         if (o->kind == IR_CONV_ZX && dw == 2 && o->src[0] >= 0
             && f->vregs[o->src[0]].width == 1
-            && f->vreg_to_phys[o->dst] == IR_PR_HL
+            && ir_home_assigned(f, o->dst) == IR_PR_HL
             && (byte_home_phys(f, o->src[0]) == IR_PR_C
                 || byte_home_phys(f, o->src[0]) == IR_PR_B
-                || (f->vreg_to_phys[o->src[0]] == IR_PR_SPILL
+                || (ir_home_assigned(f, o->src[0]) == IR_PR_SPILL
                     && byte_home_phys(f, o->src[0]) == IR_PR_NONE
                     && !(f->vregs[o->src[0]].flags & IR_VREG_NO_SLOT)))
             && !opt_disabled("de-zx-c"))
@@ -3811,7 +3811,7 @@ static int op_de_clean(const Func *f, const Op *o)
                 && vreg_in_pr_bc(f, o->mem.base)
                 && o->src[0] >= 0 && o->src[0] < f->n_vregs
                 && f->vregs[o->src[0]].width == 1
-                && f->vreg_to_phys && f->vreg_to_phys[o->src[0]] == IR_PR_SPILL
+                && f->vreg_to_phys && ir_home_assigned(f, o->src[0]) == IR_PR_SPILL
                 && !opt_disabled("de-bcstore"))
                 return 1;
             /* Branch-fused int compare lowered by try_cmp_ixd_fold: reads both
@@ -3872,7 +3872,7 @@ static int op_de_clean(const Func *f, const Op *o)
         /* The tested word already rides HL (a POSTSTEP result): `ld a,h; or l`
            reads nothing from a slot, so DE survives in sp mode too. */
         if (sw == 2 && g_hc.de_home >= 0 && f->vreg_to_phys
-            && f->vreg_to_phys[s] == IR_PR_HL && !opt_disabled("de-poststep"))
+            && ir_home_assigned(f, s) == IR_PR_HL && !opt_disabled("de-poststep"))
             return 1;
         /* word → emit_test_zero's `load_to_hl; ld a,h; or l` (or Rabbit4k
            `test`) — HL+A only, DE untouched. This lets a pointer-chase loop
