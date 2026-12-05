@@ -928,11 +928,13 @@ void openin(void)
             }
             input_is_pipe = 0;
             txt_prescan(input);
+            use_prescan(input);
         } else {
             input = cpp_open(c_cpp_exe, Filename);
             if (input == NULL)
                 exit(1);
             input_is_pipe = 1;
+            use_prescan(NULL);          /* a pipe cannot be read ahead */
         }
         /* Phase L2: --lex-only drives the internal tokeniser over the
            preprocessed stream and dumps tokens to stdout. Bypasses

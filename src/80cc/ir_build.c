@@ -3744,6 +3744,8 @@ static Func *inline_lookup(const SYMBOL *s)
    6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
    but makes 284 binaries larger against 174, and 12 loses half the saving. */
 #define INLINE_AUTO_MAX 6
+/* The most IR operations in a body inlined at its only call. */
+#define INLINE_SINGLE_MAX_OPS 150
 static int inline_auto_max(void)
 {
     return INLINE_AUTO_MAX;
@@ -3761,7 +3763,21 @@ static void inline_register(Func *f, SYMBOL *fn)
     if (fl & NOINLINE) return;
     int explicit_inline = (fl & INLINE_FN) != 0;
     int max_ops = c_opt_code_size ? 30 : 60;
-    if (!explicit_inline) {
+    /* A static function may be dropped once its calls are inlined, so it has to
+       be known that nothing else refers to it. The scan of the text sees what
+       the parser does not, a reference from inline assembly (`call _f`); if
+       there was no scan, a static function is simply left as it is. */
+    int is_static = fn->storage == LSTATIC;
+    if (is_static && (!use_scan_done() || use_asm(fn->name) > 0)) return;
+    /* A static function with a single call, which is after its definition, is
+       inlined whatever its size: the body then exists once, as it did, and the
+       call and the frame are gone. The definition is the one other mention. */
+    int single = is_static && fn->prior_refs == 0
+              && use_total(fn->name) == 2 && use_calls(fn->name) == 2
+              && !opt_disabled("inline-single");
+    if (single) {
+        max_ops = INLINE_SINGLE_MAX_OPS;
+    } else if (!explicit_inline) {
         /* Not marked: only a body no larger than the call it replaces. */
         if (opt_disabled("inline-auto") || inline_auto_max() <= 0) return;
         max_ops = inline_auto_max();
@@ -3777,9 +3793,9 @@ static void inline_register(Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
-    if (!explicit_inline) {
-        if (!ir_inline_ok(f, 60) || ir_inline_cost(f) > max_ops) return;
-    } else if (!ir_inline_ok(f, max_ops)) return;
+    if (single || explicit_inline) {
+        if (!ir_inline_ok(f, max_ops)) return;
+    } else if (!ir_inline_ok(f, 60) || ir_inline_cost(f) > max_ops) return;
 
     Func *cl = ir_clone_func(f);
     if (!cl) return;

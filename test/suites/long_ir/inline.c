@@ -101,6 +101,44 @@ static void test_sideexit(void)
     Assert(sideexit() == 0 && sidecalls == 1, "store before a short-circuit exit");
 }
 
+/* A static function with a single call is inlined however large, and a static
+   function mentioned from inline assembly is never dropped. */
+static int sg;
+static int single_big(int a)
+{
+    int i, s = 0;
+    for (i = 0; i < a; i++) {
+        s += i * a;
+        if (s > 1000) s -= 7;
+        sg += s;
+    }
+    return s + sg;
+}
+static int single_twice(int a) { int i, s = 0; for (i = 0; i < a; i++) s += i * a; return s; }
+static int single_ptr(int a) { int i, s = 0; for (i = 0; i < a; i++) s += i * a; return s; }
+int (*single_fp)(int) = single_ptr;
+static int single_loop(int a) { return a * 3 + 1; }
+static void asm_only(void) { sg = 77; }
+
+static int single_user(int x)
+{
+    int i, t = 0;
+    for (i = 0; i < 3; i++) t += single_loop(i);
+    return single_big(x) + single_twice(x) + single_twice(x + 1) + single_ptr(x) + t;
+}
+
+static void test_single(void)
+{
+    sg = 0;
+    /* big(5) = 150 (s runs 0,5,15,30,50 and sg sums to 100), twice(5) = 50,
+       twice(6) = 90, ptr(5) = 50, and the loop adds 1 + 4 + 7 */
+    Assert(single_user(5) == 150 + 50 + 90 + 50 + 12,
+           "single-call static, large body");
+    Assert(single_fp(4) == 24, "single-call static whose address is taken");
+    __asm__("call _asm_only");
+    Assert(sg == 77, "static function used only from inline assembly");
+}
+
 static void test_more(void)
 {
     int x = 4, y;
@@ -172,6 +210,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_more);
     suite_add_test(test_defer);
     suite_add_test(test_sideexit);
+    suite_add_test(test_single);
     suite_add_test(test_widths);
     suite_add_test(test_flow);
     suite_add_test(test_args);

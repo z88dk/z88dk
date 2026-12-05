@@ -2657,6 +2657,7 @@ static void declfunc(Type *functype, enum storage_type storage)
         currfn = addglb(functype->name, functype, ID_VARIABLE, functype->kind, 0, storage);
         currfn->flags = functype->flags;
     }
+    currfn->prior_refs = currfn->refs;      /* uses before the definition began */
     currfn->func_defined = 1; 
     
 

@@ -12,6 +12,138 @@ static void initialise_sym(SYMBOL *ptr, char *sname, enum ident_type id, Kind ki
 
 
 
+
+/* ---- Use counts from a scan of the preprocessed text (ADR 0144) ----------
+   Whether a `static` function may be dropped after its calls are inlined, and
+   whether it has exactly one call, are questions about the whole file. The
+   parser only reaches the callers after the function is built, so the answer
+   comes from a scan of the preprocessed text taken before parsing. For every
+   identifier it counts the occurrences, and those followed by `(`. A name that
+   starts with `_` also credits the name without it: inline assembly refers to
+   a C function as `_name`, and that string or `#asm` line is the only use the
+   parser never sees. When the text cannot be read (a pipe) nothing is known. */
+typedef struct UseCount {
+    char *name;
+    int   total, calls, asmref;
+    UT_hash_handle hh;
+} UseCount;
+
+static UseCount *use_tab;
+static int       use_done;
+
+static UseCount *use_get(const char *s, size_t n, int create)
+{
+    UseCount *u;
+    char      buf[256];
+
+    if (n == 0 || n >= sizeof buf) return NULL;
+    memcpy(buf, s, n);
+    buf[n] = 0;
+    HASH_FIND_STR(use_tab, buf, u);
+    if (!u && create) {
+        u = calloc(1, sizeof *u);
+        u->name = strdup(buf);
+        HASH_ADD_KEYPTR(hh, use_tab, u->name, strlen(u->name), u);
+    }
+    return u;
+}
+
+static void use_clear(void)
+{
+    UseCount *u, *tmp;
+
+    HASH_ITER(hh, use_tab, u, tmp) {
+        HASH_DEL(use_tab, u);
+        free(u->name);
+        free(u);
+    }
+    use_done = 0;
+}
+
+void use_prescan(FILE *fp)
+{
+    long   pos, size;
+    char  *buf;
+    size_t got, i;
+    int    bol = 1;
+
+    use_clear();
+    if (!fp || (pos = ftell(fp)) < 0 || fseek(fp, 0, SEEK_END) != 0) return;
+    size = ftell(fp);
+    if (size <= 0 || size > (16L << 20) || fseek(fp, 0, SEEK_SET) != 0) {
+        fseek(fp, pos, SEEK_SET);
+        return;
+    }
+    buf = malloc((size_t)size + 1);
+    got = buf ? fread(buf, 1, (size_t)size, fp) : 0;
+    fseek(fp, pos, SEEK_SET);
+    if (!buf) return;
+    for (i = 0; i < got; i++) {
+        unsigned char c = (unsigned char)buf[i];
+
+        if (c == '\n') { bol = 1; continue; }
+        if (c == ' ' || c == '\t' || c == '\r') continue;
+        if (bol && c == '#') {                 /* line marker, pragma, #asm */
+            while (i < got && buf[i] != '\n') i++;
+            bol = 1;
+            continue;
+        }
+        bol = 0;
+        if (c == '"' || c == '\'') {           /* only `_name` can matter here */
+            char q = (char)c;
+            for (i++; i < got && buf[i] != q && buf[i] != '\n'; i++) {
+                if (buf[i] == '\\') { i++; continue; }
+                if (buf[i] == '_' && (i == 0 || !(isalnum((unsigned char)buf[i - 1])
+                                                  || buf[i - 1] == '_'))) {
+                    size_t b = i + 1, e = b;
+                    while (e < got && (isalnum((unsigned char)buf[e]) || buf[e] == '_')) e++;
+                    UseCount *u = use_get(buf + b, e - b, 1);
+                    if (u) u->asmref++;
+                }
+            }
+            continue;
+        }
+        if (isalpha(c) || c == '_') {
+            size_t b = i, j;
+            UseCount *u;
+
+            while (i < got && (isalnum((unsigned char)buf[i]) || buf[i] == '_')) i++;
+            u = use_get(buf + b, i - b, 1);
+            j = i;
+            while (j < got && (buf[j] == ' ' || buf[j] == '\t')) j++;
+            if (u) {
+                u->total++;
+                if (j < got && buf[j] == '(') u->calls++;
+            }
+            if (buf[b] == '_' && i - b > 1 && (u = use_get(buf + b + 1, i - b - 1, 1)))
+                u->asmref++;
+            i--;
+        }
+    }
+    free(buf);
+    use_done = 1;
+}
+
+int use_scan_done(void) { return use_done; }
+
+int use_total(const char *name)
+{
+    UseCount *u = use_get(name, strlen(name), 0);
+    return u ? u->total : 0;
+}
+
+int use_calls(const char *name)
+{
+    UseCount *u = use_get(name, strlen(name), 0);
+    return u ? u->calls : 0;
+}
+
+int use_asm(const char *name)
+{
+    UseCount *u = use_get(name, strlen(name), 0);
+    return u ? u->asmref : 0;
+}
+
 /* Block-scoped local statics.
  *
  * The STORAGE of a `static` local is a global (LSTATIC, named

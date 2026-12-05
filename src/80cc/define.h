@@ -227,6 +227,7 @@ struct symbol_s {
         char func_defined;   /* The function has been defined */
         char inl_kept;       /* a body is kept for inlining (ADR 0144) */
         int  refs;           /* uses of the name not yet inlined away */
+        int  prior_refs;     /* uses already seen when the definition began */
         char constexpr_valid;/* constexpr integer object with a known value */
         int64_t constexpr_val;
         enum symbol_flags flags ;         /* djm, various flags:

@@ -1,10 +1,9 @@
 # ADR 0144 — Inline functions are spliced in at the IR level
 
 Status: **Proposed**. Explicit `inline`, deferred emission of `static`
-functions and the call-sized automatic case are implemented on branch
-`80cc-inline`; see "as built" below. The single-call `static` case and the
-hot-loop case are not, and the larger programs in `support/benchmarks` have not
-been measured.
+functions, the call-sized automatic case and the single-call `static` case are
+implemented on branch `80cc-inline`; see "as built" below. The hot-loop case is
+not, and the larger programs in `support/benchmarks` have not been measured.
 
 ## Context
 
@@ -251,6 +250,29 @@ them in the inliner:
   span, and at a loop header the belief is cold, so on gbz80 and 8085 the loop
   compared stale data. It now reloads the operand from its slot first.
 - `findglb` now counts uses, the base of the deferral test.
+
+## Single-call and the use scan as built
+
+A `static` function whose name occurs exactly twice in the preprocessed file, the
+definition and one call, with nothing before the definition that looked the name
+up, is inlined whatever its size (up to 150 IR operations). The count comes from
+`use_prescan` (`sym.c`), a scan of the whole text taken before parsing, as
+`txt_prescan` does for printf. It needs `--c1mode` (which `zcc` uses); for a pipe
+there is no scan and a `static` function is left as it was.
+
+The same scan fixes a bug in the deferral above: a `static` function used only
+from inline assembly (`__asm__("call _f")`) was dropped, because the parser
+never sees that use. A `_name` in a string or an `#asm` line now counts as a use
+of `name`, and a function with such a reference is not kept for inlining.
+`--opt-disable=inline-single` turns the single-call case off.
+
+Measured over `test/suites/long_ir` against the same build with the case off:
+-61,500 B (-0.51 %) over 2339 binaries, 1101 smaller and 325 larger. It reached
+four existing bugs, all fixed in their own commit and none specific to inlining:
+a long loaded through a pointer and stored to a global was never loaded
+(`wide-mem`); a constant stored through a stepping pointer did not step it
+(`const-fold`); a demoted register home was put back by a late placer on every
+retry; and on the 8085 a K-flag loop exit read a flag the write-back had changed.
 
 ## Plan
 
