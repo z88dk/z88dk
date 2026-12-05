@@ -1552,6 +1552,7 @@ Node *declare_local(int local_static)
             int pending = debug_size_pending(type);
 
             sym = addglb(namebuf, type, ID_VARIABLE, type->kind, 0, LSTATIC);
+            c_fn_local_statics = 1;      /* its data is written with the function */
             stc_declare(type->name, sym);
             if ( cmatch('=')) {
                 sym->isassigned = 1;
@@ -2584,6 +2585,7 @@ static void declfunc(Type *functype, enum storage_type storage)
 
 
     currfn = findglb(functype->name);
+    if ( currfn != NULL ) currfn->refs--;       /* the definition is not a use */
     
     if ( currfn != NULL ) {
         if ( currfn->func_defined ) {
@@ -2661,7 +2663,12 @@ static void declfunc(Type *functype, enum storage_type storage)
     // Reset all local variables
     locptr = STARTLOC;
     stc_reset();          /* and the block-scoped local-static aliases */
+    c_fn_local_statics = 0;
     // Setup local variables
+    int deferred_fn = storage == LSTATIC && !c_debug_adb_defc
+                      && !c_ast_print && !c_ast_print_types
+                      && !opt_disabled("inline");
+    if (deferred_fn) defer_begin();
     gen_switch_section(currfn->flags & NONBANKED ? c_home_section : c_code_section);
     
 
@@ -2859,6 +2866,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     goto_cleanup();
     function_appendix(currfn);
+    if (deferred_fn) defer_end(currfn);
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */

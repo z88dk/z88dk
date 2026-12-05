@@ -873,6 +873,7 @@ Func *ir_clone_func(const Func *s);
    args[] in order and the return value goes to ret_vreg. It returns the block
    to continue emitting in, or -1. */
 int ir_inline_ok(const Func *c, int max_ops);
+int ir_inline_cost(const Func *c);
 int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
                    int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);

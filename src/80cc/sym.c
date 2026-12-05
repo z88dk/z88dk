@@ -107,6 +107,10 @@ SYMBOL* findglb(const char* sname)
     SYMBOL *ptr;
 
     HASH_FIND_STR(symtab, sname, ptr);
+    /* Every lookup counts as a use. A function is dropped only if its count is
+       back to zero after the calls that were inlined are subtracted, so an
+       over-count merely keeps a function (ADR 0144). */
+    if (ptr) ptr->refs++;
 
     return ptr;
 }

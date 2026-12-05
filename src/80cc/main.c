@@ -73,6 +73,24 @@ char *c_home_section = "code_home";
 
 static void dumpsymdebug(void);
 static void dumpfns(void);
+
+/* inline, _Noreturn and _Alignas are specifiers that may come before or after
+   the storage class. They are read here, ahead of the declaration, because
+   parsing the parameters would clear them. */
+static void top_level_specifiers(void)
+{
+    for (;;) {
+        if (swallow(KW_NORETURN))
+            attr_set_noreturn();
+        else if (swallow(KW_ALIGNAS))
+            attr_skip_parens();
+        else if (swallow(KW_INLINE))
+            attr_set_inline();
+        else
+            break;
+        attr_parse_pending();
+    }
+}
 static void write_fp_format(void);
 static void dumpvars(void);
 static void parse(void);
@@ -373,6 +391,7 @@ int main(int argc, char** argv)
 
 
 
+    defer_flush();
     gen_switch_section(c_bss_section);
     gen_switch_section(c_code_section);
     outstr("; --- Start of Optimiser additions ---\n\n");
@@ -432,27 +451,17 @@ void parse(void)
            worked — stmt.c tests TK_HASH before any keyword. Test it here too,
            so file-scope asm reaches the same handler. */
         attr_parse_pending();
-        for (;;) {
-            /* inline, _Noreturn and _Alignas are specifiers that may precede
-               the storage class. */
-            if (swallow(KW_NORETURN))
-                attr_set_noreturn();
-            else if (swallow(KW_ALIGNAS))
-                attr_skip_parens();
-            else if (swallow(KW_INLINE))
-                attr_set_inline();
-            else
-                break;
-            attr_parse_pending();
-        }
+        top_level_specifiers();
         if (match("#asm")) {
             doasm(1);
         } else if (swallow(KW_STATIC_ASSERT)) {
             dostaticassert();
             cmatch(';');
         } else if (swallow(KW_EXTERN)) {
+            top_level_specifiers();
             dodeclare(EXTERNAL);
         } else if (swallow(KW_STATIC)) {
+            top_level_specifiers();
             dodeclare(LSTATIC);
         } else if (swallow(KW_TYPEDEF)) {
             dodeclare(TYPDEF);

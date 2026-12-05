@@ -225,6 +225,8 @@ struct symbol_s {
         char isassigned;     /* Set if we have assigned to it once */
         char initialised;    /* Initialised at compile time */
         char func_defined;   /* The function has been defined */
+        char inl_kept;       /* a body is kept for inlining (ADR 0144) */
+        int  refs;           /* uses of the name not yet inlined away */
         char constexpr_valid;/* constexpr integer object with a known value */
         int64_t constexpr_val;
         enum symbol_flags flags ;         /* djm, various flags:

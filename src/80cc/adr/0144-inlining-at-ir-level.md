@@ -1,9 +1,9 @@
 # ADR 0144 — Inline functions are spliced in at the IR level
 
-Status: **Proposed**. Phase 1 (explicit `inline`) is implemented on branch
-`80cc-inline`; see "Phase 1 as built". Deferred emission and the automatic
-inlining in the second half are a direction, and each of their heuristics needs
-measuring before it is accepted.
+Status: **Proposed**. Explicit `inline`, deferred emission of `static`
+functions and the call-sized automatic case are implemented on branch
+`80cc-inline`; see "as built" below. The single-call `static` case and the
+hot-loop case are not, and the library build has not been measured.
 
 ## Context
 
@@ -150,7 +150,82 @@ Limits that apply to all three:
   parameters, and any body with inline asm, an `__sfr` port taken by a vreg,
   `__critical` statements, a self-call or `setjmp`. Calls through a function
   pointer are never inlined.
-- Every function is still emitted (decision 6); nothing is deferred yet.
+- Every function is still emitted (decision 6) unless it is `static inline`;
+  see phase 2.
+
+## Phase 2 as built
+
+- `declfunc` writes a `static inline` function (header, body, epilogue) to a
+  scratch file (`defer_begin` / `defer_end` in `codegen.c`); `defer_flush`, at
+  the end of the unit and before the literal queues are dumped, copies it into
+  the output unless it is dropped. The section tracker is reset around the
+  scratch text so it starts with its own `SECTION` line.
+- A function is dropped when its body was kept for inlining (`inl_kept`) and
+  its use count is zero. `findglb` counts every lookup of a global as a use;
+  the definition's own lookup and each call that was inlined subtract one. An
+  over-count therefore only keeps a function; a function used by a path that
+  does not look the name up would be dropped and fail to link, which is loud.
+- A deferred function that was not kept (too large, recursive, an unsupported
+  shape) is emitted as before. A dropped function's string literals and
+  constants stay in the pool.
+- A use inside a function that is itself dropped still counts, so a chain of
+  dropped functions can leave the last one emitted. There is no fixpoint yet.
+- `static` and `extern` may be followed by `inline`; `main.c` reads the
+  specifiers after the storage class too, because parsing the parameter list
+  clears them.
+
+## Automatic inlining as built
+
+The call-sized case (case 2 above) is on by default. A function that is not
+marked is inlined when `ir_inline_cost` of its body is at most 6, it passes the
+same eligibility test as an explicit `inline`, and it is defined earlier in the
+file. `--opt-disable=inline-auto` turns it off; `--opt-disable=inline` turns off
+all inlining and deferral. Every `static` function is now buffered while it is
+built (`defer_begin`/`defer_end`) and goes straight out if its body was not
+kept, so the output of code that is not inlined is unchanged.
+
+`ir_inline_cost` weights 32-bit operations 3, 32-bit shifts and rotates 6, a
+call 3 plus its arguments, and everything else 1. An op count did not do: with
+a cap of 6 ops `rotl32` on the 8080 grew by 4240 B, because six ops of 32-bit
+shifts are a long run of instructions.
+
+Measured over `test/suites/long_ir`, 2317 binaries across the CPUs and maths
+modes, against the same build with the knob at 0 (the corpus is small functions
+called from tests, which suits this, so the saving is an upper bound for
+ordinary code):
+
+| cap | bytes | smaller | larger | worst binary |
+|----:|------:|--------:|-------:|-------------:|
+|   4 | -51,351 (-0.42 %) |  959 | 109 | +91 B |
+|   6 | -72,615 (-0.60 %) | 1129 | 174 | +326 B |
+|   8 | -73,401 (-0.61 %) | 1201 | 284 | +431 B |
+|  12 | -34,804 (-0.29 %) | 1232 | 415 | +1229 B; 3 failures, since fixed |
+
+Six is the smallest cap that takes nearly all of the saving. The whole suite
+passes at 4, 6 and 8. Not measured: ticks, compile time, and the library.
+
+The failures at 12 were `byterange` on gbz80 and 8085. They reproduced with no
+inlining at all (`while (x >= m) x -= m;` after a call, with `x` a `CALL_SPLIT`
+BC home), and a larger cap only reached them. See the fifth item below; with it
+fixed `byterange` passes on all 13 variants at a cap of 12. The cap stays at 6
+because that is where the saving is, not because of the failure.
+
+Five things in the compiler had to change for this to pass the suite, none of
+them in the inliner:
+
+- `ir_opt_st2ld` treated a store as dead when a later store in the same block
+  hit the same address, ignoring a conditional branch between them. `(x++, 0)
+  && (x++, 1)` left `x` at 0.
+- The `home-demote` recovery re-lowered once. Demoting one BC home can give BC
+  to another value that is just as unrealisable, so it now retries up to four
+  times, and the veto list lasts across the retries.
+- A cloned `__sfr` port operand was shared with the function it came from, and
+  was freed twice.
+- The byte-wise unsigned loop compare read BC's two halves with no check that
+  BC held the operand. A ranged (`CALL_SPLIT`) home owns BC only inside its
+  span, and at a loop header the belief is cold, so on gbz80 and 8085 the loop
+  compared stale data. It now reloads the operand from its slot first.
+- `findglb` now counts uses, the base of the deferral test.
 
 ## Plan
 
@@ -160,8 +235,10 @@ Limits that apply to all three:
    nested inline, a recursive callee that must not inline, and constant
    folding compared against a `noinline` twin. Run on std, r2ka, r4k, gbz80,
    8080, 8085 and fp.
-2. Deferred emission of `static` functions, then auto case 1.
-3. Auto case 2, behind its own switch, with the measurement above.
+2. Deferred emission of `static` functions (done), then auto case 1 (not done:
+   it needs the number of call sites before the first is inlined, so a
+   look-ahead over the source).
+3. Auto case 2, behind its own switch, with the measurement above (done).
 4. Struct return and struct parameters.
 5. Auto case 3, only if the measurement in step 3 shows the machinery is
    cheap and a loop-depth trigger is worth having.

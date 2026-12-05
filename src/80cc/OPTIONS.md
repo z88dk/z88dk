@@ -34,6 +34,8 @@ exists (ADR 0010).
 | `licm` | no loop-invariant code motion |
 | `dse` | no dead-store elimination on the AST |
 | `dead-code` | keep statically unreachable statements |
+| `inline` | do not inline `inline` functions or defer `static` ones (ADR 0144) |
+| `inline-auto` | do not inline functions that are not marked `inline` (ADR 0144) |
 | `thread-jumps` | no jump threading across conditionals |
 | `demote-poststep` | keep `p++` as a post-step instead of demoting it |
 | `loop-reverse` | never reverse a counted loop to count down to zero |

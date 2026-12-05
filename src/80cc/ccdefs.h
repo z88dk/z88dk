@@ -61,6 +61,7 @@ extern int64_t  fp32_sign_mask(void);
 
 
 /* cdbfile.c */
+extern int      c_fn_local_statics;
 extern int      c_debug_adb_defc;   /* -debug: emit sdcc-compatible cdb */
 extern void     debug_write_module(void);
 extern void     debug_write_symbol(SYMBOL *sym);
@@ -147,6 +148,9 @@ extern void       attr_parse_pending(void);
 extern void       attr_clear_pending(void);
 extern void       attr_set_noreturn(void);
 extern void attr_set_inline(void);
+extern void defer_begin(void);
+extern void defer_end(SYMBOL *sym);
+extern void defer_flush(void);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
 extern Type     *asm_function(const char *name);

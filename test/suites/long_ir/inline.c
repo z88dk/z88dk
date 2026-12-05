@@ -72,6 +72,35 @@ done:
 inline int ucmp(unsigned char a, unsigned char b) { return a < b; }
 __attribute__((noinline)) int noinl(int a) { return a + 100; }
 
+static inline int tk(int v) { return v + 1; }
+static inline int tk2(int v) { return v + 2; }
+static inline int never(int v) { return v + 3; }
+int (*tkp)(int) = tk;
+static int use_ptr(void) { int (*p)(int) = tk2; return p(1); }
+
+static void test_defer(void)
+{
+    Assert(tk(2) == 3, "static inline, called directly");
+    Assert(tkp(1) == 2, "static inline, address in an initialiser");
+    Assert(use_ptr() == 3, "static inline, address taken in a function");
+    Assert(tk2(5) == 7, "static inline, called and address taken");
+}
+
+/* A store before a conditional branch is observable on the branch's exit path,
+   even if the fall-through path stores to the same place again. */
+static int sidecalls;
+static int sideexit(void)
+{
+    int e = ((sidecalls++, 0)) && ((sidecalls++, 1));
+    return e;
+}
+
+static void test_sideexit(void)
+{
+    sidecalls = 0;
+    Assert(sideexit() == 0 && sidecalls == 1, "store before a short-circuit exit");
+}
+
 static void test_more(void)
 {
     int x = 4, y;
@@ -141,6 +170,8 @@ int main(int argc, char *argv[])
     suite_setup("inline functions");
     suite_add_test(test_basic);
     suite_add_test(test_more);
+    suite_add_test(test_defer);
+    suite_add_test(test_sideexit);
     suite_add_test(test_widths);
     suite_add_test(test_flow);
     suite_add_test(test_args);

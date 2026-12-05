@@ -846,12 +846,14 @@ int ir_inline_ok(const Func *c, int max_ops)
             n++;
             switch (o->kind) {
             case IR_ASM: case IR_COPY_STEP_BRZ: case IR_DEREF_CMP_BR:
+            case IR_CRITICAL_ENTER: case IR_CRITICAL_LEAVE:
                 return 0;
             default: break;
             }
             if (o->kind == IR_LD_MEM || o->kind == IR_ST_MEM) {
                 if (o->mem.kind == IR_MEM_FRAME) return 0;
             }
+            if (o->mem.bank_fn) return 0;     /* __addressmod: keep each page-in */
             if (o->mem.kind == IR_MEM_PORT && o->mem.port
                 && o->mem.port->port_vreg >= 0)
                 return 0;
@@ -867,6 +869,45 @@ int ir_inline_ok(const Func *c, int max_ops)
             if (c->vregs[i].width < 1 || c->vregs[i].width > 4) return 0;
         }
     return n <= max_ops;
+}
+
+/* Rough size of a body in bytes-ish units, for deciding whether inlining an
+   unmarked function can grow the program: 16-bit and 8-bit operations cost one
+   unit, 32-bit ones three, and a 32-bit shift or rotate six (on the 8080 and
+   gbz80 each is a run of instructions). A call costs three plus its arguments.
+   The return and the jumps cost nothing or one. */
+int ir_inline_cost(const Func *c)
+{
+    int cost = 0;
+
+    for (int b = 0; b < c->n_bbs; b++)
+        for (int j = 0; j < c->bbs[b].n_ops; j++) {
+            const Op *o = &c->bbs[b].ops[j];
+            int w = 2;
+
+            if (o->dst >= 0) w = c->vregs[o->dst].width;
+            else if (o->src[0] >= 0) w = c->vregs[o->src[0]].width;
+            switch (o->kind) {
+            case IR_RET: case IR_NOP:
+                break;
+            case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+                cost += 1;
+                break;
+            case IR_SHL: case IR_SHR: case IR_ROTL: case IR_ROTR:
+                cost += w >= 4 ? 6 : 2;
+                break;
+            case IR_CALL:
+                cost += 3 + (o->call ? o->call->n_args : 0);
+                break;
+            case IR_HCALL:
+                cost += 3 + (o->hcall ? o->hcall->n_args : 0);
+                break;
+            default:
+                cost += w >= 4 ? 3 : 1;
+                break;
+            }
+        }
+    return cost;
 }
 
 int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
@@ -963,6 +1004,11 @@ int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
             o->src[1] = splice_remap(vmap, so->src[1]);
             if (o->mem.kind == IR_MEM_VREG)
                 o->mem.base = splice_remap(vmap, so->mem.base);
+            if (so->mem.port) {          /* the caller frees its own copy */
+                PortInfo *pi = malloc(sizeof *pi);
+                *pi = *so->mem.port;
+                o->mem.port = pi;
+            }
             if (so->kind == IR_BR || so->kind == IR_BR_COND
                 || so->kind == IR_BR_ZERO) {
                 o->label = bmap[so->label];

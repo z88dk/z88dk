@@ -3739,6 +3739,16 @@ static Func *inline_lookup(const SYMBOL *s)
     return NULL;
 }
 
+/* Largest body, in ir_inline_cost units, that is inlined without being asked.
+   Measured over the long_ir corpus (2317 binaries, ADR 0144): 4 saves 0.42 %,
+   6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
+   but makes 284 binaries larger against 174, and 12 loses half the saving. */
+#define INLINE_AUTO_MAX 6
+static int inline_auto_max(void)
+{
+    return INLINE_AUTO_MAX;
+}
+
 /* Keep a clone of f if fn qualifies. Runs after the body is built and before
    ir_lower_to_output mutates it. */
 static void inline_register(Func *f, SYMBOL *fn)
@@ -3748,26 +3758,48 @@ static void inline_register(Func *f, SYMBOL *fn)
 
     if (!ft || opt_disabled("inline") || c_debug_adb_defc) return;
     fl = ft->flags | fn->flags;
-    if (!(fl & INLINE_FN) || (fl & NOINLINE)) return;
+    if (fl & NOINLINE) return;
+    int explicit_inline = (fl & INLINE_FN) != 0;
+    int max_ops = c_opt_code_size ? 30 : 60;
+    if (!explicit_inline) {
+        /* Not marked: only a body no larger than the call it replaces. */
+        if (opt_disabled("inline-auto") || inline_auto_max() <= 0) return;
+        max_ops = inline_auto_max();
+    }
     if (fl & (NAKED | INTERRUPT | BANKED | HL_CALL | SHORTCALL | SHORTCALL_HL
-              | SDCCCALL1 | SDCCDECL | CRITICAL | FASTCALL | CALLEE))
+              | SDCCCALL1 | SDCCDECL | CRITICAL | FASTCALL | CALLEE | NORETURN))
         return;
     if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
+    if (c_fn_local_statics) return;     /* its data goes out with the function */
     if (ft->return_type && ft->return_type->kind != KIND_VOID
         && !inline_scalar_type(ft->return_type)) return;
     if (ft->parameters)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
-    if (!ir_inline_ok(f, c_opt_code_size ? 30 : 60)) return;
+    if (!explicit_inline) {
+        if (!ir_inline_ok(f, 60) || ir_inline_cost(f) > max_ops) return;
+    } else if (!ir_inline_ok(f, max_ops)) return;
 
     Func *cl = ir_clone_func(f);
     if (!cl) return;
     for (int i = 0; i < cl->n_vregs; i++) cl->vregs[i].sym = NULL;
+    /* A port operand is heap-allocated and freed with the function it was
+       built in; the clone keeps its own copy. */
+    for (int bi = 0; bi < cl->n_bbs; bi++)
+        for (int oi = 0; oi < cl->bbs[bi].n_ops; oi++) {
+            Op *o = &cl->bbs[bi].ops[oi];
+            if (o->mem.port) {
+                PortInfo *pi = malloc(sizeof *pi);
+                *pi = *o->mem.port;
+                o->mem.port = pi;
+            }
+        }
     if (inline_n >= inline_cap) {
         inline_cap = inline_cap ? inline_cap * 2 : 16;
         inline_tab = realloc(inline_tab, inline_cap * sizeof *inline_tab);
     }
+    fn->inl_kept = 1;
     inline_tab[inline_n].sym  = fn;
     inline_tab[inline_n].body = cl;
     inline_n++;
@@ -3840,6 +3872,7 @@ static int build_inline_call(Builder *b, Node *n, Func *body)
     if (cont < 0)
         return build_fail("inlining '%s' failed", n->sym->name);
     if (cont != b->cur_bb_id) enter_bb(b, cont);
+    if (n->sym->refs > 0) n->sym->refs--;       /* this use is gone */
     if (body->uses_acc) b->f->uses_acc = 1;
     return ret_v;
 }
@@ -4847,7 +4880,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             return dst;
         }
         {
-            Func *ib = inline_candidate(n);
+            Func *ib = b->f->is_naked ? NULL : inline_candidate(n);
             if (ib) return build_inline_call(b, n, ib);
         }
         /* R→L build/push order ONLY for plain stdc — CALLEE pushes
