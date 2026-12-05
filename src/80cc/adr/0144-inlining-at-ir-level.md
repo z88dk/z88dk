@@ -291,16 +291,17 @@ pointer did not step it (`const-fold`); a demoted register home was put back by 
 late placer on every retry; and on the 8085 a K-flag loop exit read a flag the
 write-back had changed.
 
-### Open: a loop body of four unrelated reductions on z80
+### The divbench miscompile (fixed)
 
-Not fixed, and not caused by inlining. The `divbench` loop, written out by hand
-with its four helper functions expanded in place and no call to inline, fails its
-checksum on z80 at the default settings. Each of the four pieces alone is right;
-only all four together in one loop body fail, so it depends on the size of the
-body. Disabling any one of `reduce-coalesce`, `lra`, `cse-alias` or
-`cse-alias-pick` hides it. The test program, which compares the loop against the
-same sums done through out-of-line functions, is in the scratchpad of the session
-that found it (`red.c`, built with `-DPA=1 -DPB=1 -DPC=1 -DPD=1`).
+The `divbench` loop, written out by hand with its four helper functions expanded
+in place and no call to inline, failed its checksum on z80 at the default
+settings, so it was not caused by inlining; the unlimited single-call case only
+made a loop that size common. Each of the four pieces was right alone, and only
+all four in one loop body failed. The IY reduction-chain picker (`lra`) took
+`t = a + b; s = s + t` for a chain of fresh partials and homed both `t` and `s`
+in IY. But `s` was live before the chain, so `t` overwrote it, and the code
+`push hl; pop iy; add iy,iy` added `t` to itself. A chain member now has to be
+defined once and not be read by the add that defines it. Test: `iychain.c`.
 
 ## Plan
 

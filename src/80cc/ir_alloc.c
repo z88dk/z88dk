@@ -3277,10 +3277,16 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
        (same `s = s OP x` shape); excluding bases prevents that (test_remat_counter). */
     int *raw_uses = calloc((size_t)f->n_vregs, sizeof(int));
     int *is_base  = calloc((size_t)f->n_vregs, sizeof(int));
-    if (!raw_uses || !is_base) { free(raw_uses); free(is_base); return 0; }
+    int *def_cnt  = calloc((size_t)f->n_vregs, sizeof(int));
+    if (!raw_uses || !is_base || !def_cnt) {
+        free(raw_uses); free(is_base); free(def_cnt); return 0;
+    }
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
+            int dd[8], nd0 = ir_op_defs(o, dd, 8);
+            for (int k = 0; k < nd0; k++)
+                if (dd[k] >= 0 && dd[k] < f->n_vregs) def_cnt[dd[k]]++;
             int u[16], nu = ir_op_uses(o, u, 16);
             for (int k = 0; k < nu; k++)
                 if (u[k] >= 0 && u[k] < f->n_vregs) raw_uses[u[k]]++;
@@ -3360,7 +3366,8 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
             if (bb->ops[j].kind != IR_ADD) continue;
             int d0 = bb->ops[j].dst;
             if (d0 == exclude) continue;
-            if (!lra_iy_chain_ok(f, d0) || is_base[d0]) continue;  /* fresh spill, not a ptr */
+            if (!lra_iy_chain_ok(f, d0) || is_base[d0] || def_cnt[d0] != 1)
+                continue;                      /* fresh, single-def spill, not a ptr */
             /* Grow the chain within this BB: follow the single-use partial into
                the next ADD that consumes it. Each partial (incl. the head) must
                be consumed ONLY by that add (raw single use) so the members'
@@ -3377,6 +3384,12 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
                 }
                 if (nb < 0 || nd == exclude) break;
                 if (!lra_iy_chain_ok(f, nd) || is_base[nd]) break;
+                /* A member is a fresh partial. One that is defined again, or
+                   that the adding op itself reads (`s = s + t`, an accumulator
+                   that is live before the chain), is not: homing the previous
+                   partial in IY would overwrite it while it is still needed. */
+                if (def_cnt[nd] != 1) break;
+                if (bb->ops[nb].src[0] == nd || bb->ops[nb].src[1] == nd) break;
                 members[nm++] = nd; cur = nd; ci = nb;
             }
             if (nm < 2) continue;                          /* need >=1 accumulate add */
@@ -3396,7 +3409,7 @@ static int lra_iy_discover(const Func *f, const int *bb_in_loop,
             }
         }
     }
-    free(raw_uses); free(is_base);
+    free(raw_uses); free(is_base); free(def_cnt);
 
     /* One IY user per function: the higher-scoring of {accumulator, chain}. */
     pick->acc = acc; pick->acc_bb = acc_bb; pick->acc_score = acc_score;
