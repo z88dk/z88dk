@@ -4158,6 +4158,7 @@ static const char *idx_deref_reg(const Func *f, const Op *op, int width)
     int d = op->mem.offset;
     if (d < -128 || d > 127) return NULL;
     if (width == 2 && (d + 1 > 127)) return NULL;
+    if (width == 4 && (d + 3 > 127)) return NULL;
     return idx_pr_name(pr);
 }
 
@@ -4506,6 +4507,24 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                     emit(out, "ld\thl,(%s%+d)%s", ixr, op->mem.offset,
                          mem_vol_stamp(op));
                     commit_hl_result(out, f, op->dst);
+                    return 0;
+                }
+                /* A long through an index-homed base: the two halves at their
+                   displacements, DE = high, HL = low, with no address in HL.
+                   The via-HL form is `push iy;pop hl;ld bc,d;add hl,bc` and a
+                   byte walk, 4 bytes longer. A byte-reversed read keeps its own
+                   path. */
+                if (ixr && _w == 4 && !opt_disabled("idx-long-load")
+                    && op->mem.elem != KIND_CPTR && !bswap_of_load(f, op)) {
+                    hl_about_to_change(-1);
+                    emit(out, "ld\thl,(%s%+d)%s", ixr, op->mem.offset,
+                         mem_vol_stamp(op));
+                    emit(out, "ld\tde,(%s%+d)%s", ixr, op->mem.offset + 2,
+                         mem_vol_stamp(op));
+                    invalidate_hl_cache();
+                    invalidate_de_cache();
+                    invalidate_a_cache();
+                    store_dehl_finalize(out, f, op->dst);
                     return 0;
                 }
             }
@@ -7160,8 +7179,12 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                form). `sub` clears carry on entry; later bytes sbc. */
             if (op->dst == op->src[0]
                 && !L.la.cur_dst_dead
+                && !dehl_has(op->src[0])
+                && L.la.cur_stack_long_top != op->src[0]
                 && !vreg_in_pr_bc(f, op->dst)
                 && vreg_is_spilled(f, op->dst)) {
+                /* As for the ADD: a producer that left the value in registers
+                   without writing its slot makes the slot stale. */
                 int off = slot_sp_off(f, op->dst);
                 uint8_t k0 = (uint8_t)(k & 0xff);
                 uint8_t k1 = (uint8_t)((k >> 8) & 0xff);
