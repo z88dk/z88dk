@@ -10092,6 +10092,10 @@ static int f32_hcall_chain_prepush_ok(const Func *f, const BB *bb, int j, int v)
     if (c->kind != IR_HCALL || !c->hcall || c->hcall->n_stacked != 1
         || c->hcall->args[0] != v)
         return 0;
+    /* Only the stacked operand is pushed. A value that is also another operand
+       (`x * x`) would be read for that one from a slot it was never stored to. */
+    for (int a = 1; a < c->hcall->n_args; a++)
+        if (c->hcall->args[a] == v) return 0;
     for (int i = j + 1; i < consumer; i++) {
         const Op *o = &bb->ops[i];
         if (o->kind != IR_LD_MEM && o->kind != IR_HCALL) return 0;
