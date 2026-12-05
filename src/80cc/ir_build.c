@@ -3791,7 +3791,7 @@ static void inline_register(Func *f, SYMBOL *fn)
         max_ops = inline_auto_max();
     }
     if (fl & (NAKED | INTERRUPT | BANKED | HL_CALL | SHORTCALL | SHORTCALL_HL
-              | SDCCCALL1 | SDCCDECL | CRITICAL | FASTCALL | CALLEE | NORETURN))
+              | SDCCCALL1 | SDCCDECL | CRITICAL | NORETURN))
         return;
     if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
     if (c_fn_local_statics) return;     /* its data goes out with the function */

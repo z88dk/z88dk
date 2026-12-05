@@ -139,6 +139,45 @@ static void test_single(void)
     Assert(sg == 77, "static function used only from inline assembly");
 }
 
+/* __z88dk_fastcall and __z88dk_callee functions inline like any other: after the
+   splice there is no call, so the convention has nothing to say. Each has a
+   noinline twin and the two must agree. */
+inline int fc_add(int a) __z88dk_fastcall;
+inline int fc_add(int a) __z88dk_fastcall { return a * 3 + 1; }
+__attribute__((noinline)) int fc_add_n(int a) __z88dk_fastcall { return a * 3 + 1; }
+inline char fc_lo(int a) __z88dk_fastcall;
+inline char fc_lo(int a) __z88dk_fastcall { return (char)(a >> 3); }
+inline long fc_long(long a) __z88dk_fastcall;
+inline long fc_long(long a) __z88dk_fastcall { return a + 100000L; }
+inline int fc_two(int a, int b) __z88dk_fastcall;
+inline int fc_two(int a, int b) __z88dk_fastcall { return a - b * 2; }
+inline int cl_sum(int a, int b, int c) __z88dk_callee;
+inline int cl_sum(int a, int b, int c) __z88dk_callee { return a + b * 2 + c * 3; }
+__attribute__((noinline)) int cl_sum_n(int a, int b, int c) __z88dk_callee { return a + b * 2 + c * 3; }
+inline void cl_set(int v, int *p) __z88dk_callee;
+inline void cl_set(int v, int *p) __z88dk_callee { *p = v + 1; }
+static int fc_static(int a) __z88dk_fastcall { return a ^ 0x55; }
+static int cl_static(int a, int b) __z88dk_callee { return (a << 1) + b; }
+
+static void test_conventions(void)
+{
+    int x = 7, y = 0, i;
+
+    Assert(fc_add(x) == fc_add_n(x) && fc_add(x) == 22, "fastcall");
+    Assert(fc_lo(0x1234) == 0x46, "fastcall, char return");
+    Assert(fc_long(5L) == 100005L, "fastcall, long");
+    Assert(fc_two(9, 3) == 3, "fastcall, two parameters");
+    Assert(cl_sum(1, 2, 3) == cl_sum_n(1, 2, 3) && cl_sum(1, 2, 3) == 14, "callee");
+    cl_set(41, &y);
+    Assert(y == 42, "callee, pointer parameter");
+    Assert(fc_static(0x0f) == 0x5a, "static fastcall");
+    Assert(cl_static(5, 6) == 16, "static callee");
+    for (i = 0; i < 4; i++)
+        y += fc_add(i) + cl_sum(i, 1, 1);
+    Assert(y == 42 + (1 + 4 + 7 + 10) + (5 + 6 + 7 + 8) + 0 * 0, "in a loop");
+    Assert(add(fc_add(1), cl_sum(1, 1, 1)) == 4 + 6, "as arguments");
+}
+
 static void test_more(void)
 {
     int x = 4, y;
@@ -211,6 +250,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_defer);
     suite_add_test(test_sideexit);
     suite_add_test(test_single);
+    suite_add_test(test_conventions);
     suite_add_test(test_widths);
     suite_add_test(test_flow);
     suite_add_test(test_args);

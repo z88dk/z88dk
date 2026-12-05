@@ -147,7 +147,7 @@ Limits that apply to all three:
   block.
 - Left out of phase 1, and not inlined: parameters or returns that are not
   integer or pointer of at most four bytes (so no struct, float or `long long`),
-  `__z88dk_fastcall` and `__z88dk_callee` functions, address-taken or volatile
+  address-taken or volatile
   parameters, and any body with inline asm, an `__sfr` port taken by a vreg,
   `__critical` statements, a self-call or `setjmp`. Calls through a function
   pointer are never inlined.
@@ -331,6 +331,18 @@ the same text scan as the single-call case. Over `long_ir` this gives -0.10 %
 (2496 binaries; 631 smaller, 215 larger), a long way under the -0.60 % the first
 model showed, and that difference is the point: the larger saving included
 inlining that grows real code.
+
+## Calling conventions
+
+`__z88dk_fastcall` and `__z88dk_callee` functions are inlined like any other. They
+were excluded at first out of caution. Decision 3 says why that was not needed:
+the convention only decides how arguments reach a callee and how it returns, and
+after the splice there is no call. Nothing in `ir_splice_call` reads either flag;
+the parameters of the stored body are the `PARAM` vregs the splice already maps to
+the argument temporaries. Still refused: `__sdcccall(1)` and `__z88dk_sdccdecl`
+(they change the width of a char parameter), and the other conventions listed in
+decision 4. Test: `inline.c`, `test_conventions`, each function against a
+`noinline` twin.
 
 ## Plan
 
