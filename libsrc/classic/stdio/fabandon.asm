@@ -20,3 +20,9 @@ _fabandon:
     inc     hl
     ld      (hl),a
 	ret
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___fabandon
+defc ___fabandon = fabandon
+ENDIF

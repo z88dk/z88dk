@@ -51,6 +51,12 @@ feof_assign_ret:
     ld      e,l
 ENDIF
     ret
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___feof
+defc ___feof = feof
+ENDIF
 #endasm
 //    return (fp->flags&_IOEOF ? 1 : 0 );
 }

@@ -28,3 +28,8 @@ PUBLIC __divu_
 defc __divu_ = _divu_
 ENDIF
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ____divu_
+defc ____divu_ = _divu_
+ENDIF
