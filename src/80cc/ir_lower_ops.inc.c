@@ -3180,6 +3180,23 @@ static int try_const_barrel(FILE *out, Func *f, const Op *op, int is_shr)
     return 1;
 }
 
+/* True when block `b` lies inside a loop, judged from back edges in layout
+   order: some block at or after `b` branches to one at or before it. Cheap and
+   slightly generous (an irreducible shape counts as a loop), which only costs
+   a missed saving or a few bytes, never correctness. */
+static int bb_in_back_edge_span(const Func *f, int b)
+{
+    for (int t = b; t < f->n_bbs; t++) {
+        const BB *bb = &f->bbs[t];
+        int ns = ir_bb_n_succ(bb);
+        for (int k = 0; k < ns; k++) {
+            int h = ir_bb_succ_at(bb, k);
+            if (h >= 0 && h <= b) return 1;
+        }
+    }
+    return 0;
+}
+
 /* 8080/8085 constant long (width-4) shift. Whole-byte shifts are free
    register moves (no CB ops); only the count%8 residual goes to the
    l_lsl_dehl/l_lsr_dehl bit-loop. Without this split a `>>25` would loop
@@ -3239,7 +3256,17 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
        shifts bloat with no real gain and keep the helper call. */
     int inline_8085 = IS_8085()
         && (is_shr ? (bit_shift == 1) : (bit_shift <= 3));
-    if (bit_shift && inline_8085) {
+    /* Plain 8080 (no RDEL): the same chains through A. Per bit the helper loop
+       costs the call, the count tests and the loop branch on top of the very
+       same 7 (left) / 13 (right) instructions, so a few unrolled bits are far
+       cheaper. Speed mode, up to 3 left / 2 right bits, inside a loop only. A left bit is 7 bytes against the helper call's 5, a
+       right bit 13, so one-off shifts outside any loop (md5's rotates) cost
+       more bytes than the ticks they save. */
+    int inline_8080 = !IS_8085() && !c_opt_code_size
+        && !opt_disabled("long-shift-inline")
+        && (is_shr ? (bit_shift <= 2) : (bit_shift <= 3))
+        && cur_bb && bb_in_back_edge_span(f, cur_bb->id);
+    if (bit_shift && (inline_8085 || inline_8080)) {
         for (int i = 0; i < bit_shift; i++) {
             if (is_shr) {
                 emit(out, "or\ta");            /* CY=0 → logical 0 into MSB */
@@ -3247,12 +3274,16 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
                 emit(out, "ld\ta,e"); emit(out, "rra"); emit(out, "ld\te,a");
                 emit(out, "ld\ta,h"); emit(out, "rra"); emit(out, "ld\th,a");
                 emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a");
-            } else {
+            } else if (inline_8085) {
                 emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
                 emit(out, "rl\tde");            /* RDEL: high16<<1 through CY */
+            } else {
+                emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
+                emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a");
             }
         }
-        if (is_shr) invalidate_a_cache();
+        if (is_shr || inline_8080) invalidate_a_cache();
     } else if (bit_shift) {
         emit(out, "ld\ta,%d", bit_shift);
         emit(out, is_shr ? "call\tl_lsr_dehl" : "call\tl_lsl_dehl");
