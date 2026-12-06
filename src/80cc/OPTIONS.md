@@ -311,6 +311,7 @@ exists (ADR 0010).
 | `trunc-res` | a truncated result is materialised at full width first |
 | `gwiden` | no A-liveness-driven widening fold |
 | `shr-narrow` | a right-shift result is materialised wide before its narrow use |
+| `shr-narrow-dehl` | a truncated long `>>` whose source is already in DEHL moves every byte down and clears the high word, not just the kept bytes |
 | `xor-a` | zero is loaded with `ld a,0` instead of `xor a` |
 | `add-bc` | `add hl,bc` is not used when one operand is BC-resident |
 | `dsub` | no `sbc hl,bc` on the CPUs that have it |

@@ -3233,7 +3233,9 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
         /* Cached: DEHL/BC hold src (L=b0,H=b1,E=b2,D=b3). Move whole
            bytes in registers toward LSB (shr) or MSB (shl). */
         load_to_dehl(out, f, op->src[0]);
-        if (is_shr) {
+        if (is_shr && shr_trunc_dehl_moves(out, count, bit_shift != 0)) {
+            /* only the bytes the truncation keeps were moved */
+        } else if (is_shr) {
             switch (byte_shift) {
             case 1: emit(out,"ld\tl,h"); emit(out,"ld\th,e");
                     emit(out,"ld\te,d"); emit(out,"ld\td,0"); break;

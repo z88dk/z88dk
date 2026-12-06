@@ -1975,6 +1975,10 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             goto shr_long_bit_shift;
         }
         load_to_dehl(out, f, op->src[0]);
+        {
+            int tw = shr_trunc_dehl_moves(out, count, 0);
+            if (tw) { active = tw; goto shr_long_bit_shift; }
+        }
         /* Byte shift right, strength-reduced. Layout D=byte3 E=byte2
            H=byte1 L=byte0; each byte moves down `byte_shift` and the top
            `byte_shift` bytes zero. One 4-instruction sequence per case. */

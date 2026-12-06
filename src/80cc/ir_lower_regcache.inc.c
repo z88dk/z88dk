@@ -2127,6 +2127,41 @@ static int shrnarrow_on(void)
     return !opt_disabled("shr-narrow");
 }
 
+/* [IR_SHRNARROW] The whole-byte part of a long shift right whose value is already
+   in DEHL, when only the low `W` bytes of the result are read (the CONV_TRUNC that
+   follows): move just the source bytes those come from, byte_shift up to
+   (count + 8W - 1)/8, down to L, H, ... and leave the bytes above as they are; a
+   kept byte beyond the top of the source is cleared.
+   With `zero_above` the byte above them is cleared too, for a following bit
+   shift that runs over all four bytes. Returns how many bytes now hold data, or 0 when the trim does not apply and the
+   caller does the full four-byte move. `shr-narrow-dehl` turns it off. */
+static int shr_trunc_dehl_moves(FILE *out, int count, int zero_above)
+{
+    int W = L.la.cur_shr_trunc_bytes;
+    int byte_shift = count / 8;
+    if (W <= 0 || W >= 4 || byte_shift < 1 || opt_disabled("shr-narrow-dehl")) return 0;
+    int hi = (count + 8 * W - 1) / 8;
+    if (hi > 3) hi = 3;
+    int want = hi - byte_shift + 1;
+    if (want < 1 || want > 4 - byte_shift) return 0;
+    static const char *const r[4] = { "l", "h", "e", "d" };
+    if (byte_shift == 2 && want == 2)
+        emit(out, IS_GBZ80() ? "ld\thl,de" : "ex\tde,hl");
+    else
+        for (int i = 0; i < want; i++)
+            emit(out, "ld\t%s,%s", r[i], r[i + byte_shift]);
+    /* A kept byte past the top of the source (`(unsigned)(p >> 24)`) is zero. */
+    for (int i = want; i < W; i++)
+        emit(out, "ld\t%s,0", r[i]);
+    int n = want > W ? want : W;
+    /* A bit shift over all of DEHL (the 8080 helper) pulls the byte above down
+       into the kept ones, so that byte has to be zero; the ones above it only
+       reach bytes the truncation drops. */
+    if (zero_above && n < 4)
+        emit(out, "ld\t%s,0", r[n]);
+    return n;
+}
+
 /* Uses of v across the whole function — the single-use test [IR_SHRNARROW]
    needs, because a second reader can be served from the DEHL cache rather than
    from the slot, so an in-BB or dead-store test would not be enough. */
