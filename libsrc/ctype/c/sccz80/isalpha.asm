@@ -55,3 +55,9 @@ defc _isalpha = isalpha
 PUBLIC _isalpha_fastcall
 defc _isalpha_fastcall = isalpha_fastcall
 ENDIF
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___isalpha
+defc ___isalpha = isalpha
+ENDIF

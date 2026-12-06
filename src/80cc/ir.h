@@ -28,8 +28,7 @@ typedef struct node_s Node;
 
 /* The 80cc type-kind enum (KIND_CHAR, KIND_INT, …), shared verbatim with
    the front end. ir_kind.h is dependency-free, so the IR/analysis layer
-   now reasons about kinds by name and ir_selftest still links without the
-   rest of ccdefs. */
+   now reasons about kinds by name without pulling in the rest of ccdefs. */
 #include "ir_kind.h"
 
 /* ----- Register masks ---------------------------------------------------
@@ -727,7 +726,7 @@ typedef struct {
     int        n_slots;
 
     /* Target CPU id bit (define.h's CPU_*, one-hot). Stamped by ir_build
-       from c_cpu; 0 in standalone/selftest contexts unless set explicitly.
+       from c_cpu; 0 when nothing has set it.
        The pattern matcher skips a pattern whose exclude_cpus mask includes
        this bit. */
     uint32_t   cpu;
@@ -870,10 +869,19 @@ Func *ir_func_new(SYMBOL *fn);
 /* Deep clone of the pre-backend IR (see ir.c). Lower the clone from scratch in
    a chosen frame mode without mutating the original; reusable for inlining. */
 Func *ir_clone_func(const Func *s);
+/* Inlining: is this clone a body ir_splice_call can copy (at most max_ops ops)?
+   ir_splice_call copies it into `f` after block `cur_bb`; the PARAM vregs take
+   args[] in order and the return value goes to ret_vreg. It returns the block
+   to continue emitting in, or -1. */
+int ir_inline_ok(const Func *c, int max_ops);
+int ir_inline_cost(const Func *c, int w4_cost);
+int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
+                   int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);
 void  ir_func_free(Func *f);
 
 int   ir_vreg_new(Func *f, Kind k, SYMBOL *sym, uint8_t flags);
+int   ir_fastcall_arg_vreg(const Func *f);   /* the __z88dk_fastcall register arg, -1 if none */
 int   ir_bb_new(Func *f);
 
 /* ir_op_emit appends an Op to the given BB and returns a pointer into the
@@ -943,9 +951,8 @@ RegMask phys_regmask(const Func *f, int vreg);
 /* ----- Compiler-internal accessors ------------------------------------- */
 
 /* The lowerer needs C-level symbol names for asm labels, but ir.c
-   stays decoupled from the compiler (so ir_selftest builds standalone).
-   These accessors live in ir_compiler_glue.c, which pulls in the full
-   headers; the selftest provides its own stubs. */
+   stays decoupled from the compiler's headers. These accessors live in
+   ir_compiler_glue.c, which pulls in the full headers. */
 const char *ir_sym_name(const SYMBOL *sym);
 const char *ir_sym_prefix(const SYMBOL *sym);
 /* __addressmod page-in function for a namespaced symbol (NULL if default

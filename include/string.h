@@ -105,7 +105,7 @@ extern void __LIB__ *memcpy_callee(void *dst,const void *src,size_t n) __smallc 
 #endif
 
 #if !__GBZ80 && !__8080 && !__8085
-extern void __LIB__ *memmem(const void *haystack,size_t haystack_len,const void *needle,size_t needle_len) __smallc;
+__ZPROTO4(void,*,memmem,const void *,haystack,size_t,haystack_len,const void *,needle,size_t,needle_len)
 #ifndef __STDC_ABI_ONLY
 extern void __LIB__ *memmem_callee(const void *haystack,size_t haystack_len,const void *needle,size_t needle_len) __smallc __z88dk_callee;
 #define memmem(a,b,c,d) memmem_callee(a,b,c,d)
@@ -209,14 +209,14 @@ extern size_t __LIB__ strcspn_callee(const char *s,const char *nspn) __smallc __
 #endif
 
 
-extern char __LIB__  *strdup(const char *s);
+__ZPROTO1(char,__LIB__,*,strdup,const char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strdup_fastcall(const char *s)  __z88dk_fastcall;
 #define strdup(x) strdup_fastcall(x)
 #endif
 
 
-extern char __LIB__  *strerror(char *s);
+__ZPROTO1(char,__LIB__,*,strerror,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strerror_fastcall(char *s)  __z88dk_fastcall;
 #define strerror(x) strerror_fastcall(x)
@@ -242,7 +242,7 @@ extern size_t __LIB__ strlcpy_callee(char *dst,const char *src,size_t n) __small
 #endif
 
 
-extern size_t __LIB__  strlen(const char *s);
+__ZPROTO1(size_t,__LIB__,,strlen,const char *,s,)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
 extern size_t __LIB__  strlen_fastcall(const char *s) __z88dk_fastcall;
 #ifdef __80CC
@@ -255,7 +255,7 @@ extern size_t __LIB__  __builtin_strlen_fastcall(const char *s) __z88dk_fastcall
 
 
 
-extern char __LIB__  *strlwr(char *s);
+__ZPROTO1(char,__LIB__,*,strlwr,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strlwr_fastcall(char *s) __z88dk_fastcall;
 #define strlwr(x) strlwr_fastcall(x)
@@ -323,14 +323,13 @@ extern char __LIB__ *strrchr_callee(const char *s,int c) __smallc __z88dk_callee
 #endif
 
 __ZPROTO2(size_t,,strrcspn,const char *,s,const char *,set)
-extern size_t __LIB__ strrcspn(const char *s,const char *set) __smallc;
 #ifndef __STDC_ABI_ONLY
 extern size_t __LIB__ strrcspn_callee(const char *s,const char *set) __smallc __z88dk_callee;
 #define strrcspn(a,b) strrcspn_callee(a,b)
 #endif
 
 
-extern char __LIB__  *strrev(char *s);
+__ZPROTO1(char,__LIB__,*,strrev,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strrev_fastcall(char *s) __z88dk_fastcall;
 #define strrev(x) strrev_fastcall(x)
@@ -338,14 +337,13 @@ extern char __LIB__  *strrev_fastcall(char *s) __z88dk_fastcall;
 
 
 __ZPROTO2(size_t,,strrspn,const char *,s,const char *,set)
-extern size_t __LIB__ strrspn(const char *s,const char *set) __smallc;
 #ifndef __STDC_ABI_ONLY
 extern size_t __LIB__ strrspn_callee(const char *s,const char *set) __smallc __z88dk_callee;
 #define strrspn(a,b) strrspn_callee(a,b)
 #endif
 
 
-extern char __LIB__  *strrstrip(char *s);
+__ZPROTO1(char,__LIB__,*,strrstrip,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strrstrip_fastcall(char *s)  __z88dk_fastcall;
 #define strrstrip(x) strrstrip_fastcall(x)
@@ -371,7 +369,7 @@ extern char __LIB__ *strstr_callee(const char *s,const char *subs) __smallc __z8
 
 
 
-extern char __LIB__  *strstrip(char *s);
+__ZPROTO1(char,__LIB__,*,strstrip,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strstrip_fastcall(char *s)  __z88dk_fastcall;
 #define strstrip(x) strstrip_fastcall(x)
@@ -389,7 +387,7 @@ extern char __LIB__ *strtok_r_callee(char *s,const char *delim,char **last_s) __
 #define strtok_r(a,b,c) strtok_r_callee(a,b,c)
 #endif
 
-extern char __LIB__  *strupr(char *s);
+__ZPROTO1(char,__LIB__,*,strupr,char *,s,)
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__  *strupr_fastcall(char *s) __z88dk_fastcall;
 #define strupr(x) strupr_fastcall(x)
@@ -403,7 +401,6 @@ extern size_t __LIB__ strxfrm_callee(char *dst,const char *src,size_t n) __small
 #endif
 
 __ZPROTO2(char,*,strrstr,const char *,haystack,const char *,needle)
-extern char __LIB__    *strrstr(const char *haystack, const char *needle) __smallc;
 #ifndef __STDC_ABI_ONLY
 extern char __LIB__    *strrstr_callee(const char *haystack, const char *needle) __smallc __z88dk_callee;
 #define strrstr(a,b)   strrstr_callee(a,b)

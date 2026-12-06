@@ -15,7 +15,7 @@ extern char *environ[];
 
 /* Archaic version of execl(), used in the earlier C implementations */
 /* At the moment only CP/M is supported with a single "argument", the original fn name was exec() */
-extern int __LIB__ execl (const char *command, const char *args) __smallc;
+__ZPROTO2(int,,execl,const char *,command,const char *,args)
 
 /* (Work in progress): Execute a command passing the argument structure */
 extern int __LIB__ execv (const char *command, const char *args[]) __smallc;

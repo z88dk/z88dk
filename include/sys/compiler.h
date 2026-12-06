@@ -29,7 +29,7 @@
 #else
 
 /* Temporary fix to turn off features not supported by sdcc */
-#if __SDCC | __clang__ | __XCC
+#if __SDCC | __clang__ | __XCC | __X80CC
 #define __LIB__
 #define __SAVEFRAME__
 #define __SMALLC
@@ -49,7 +49,7 @@
 #endif
 
 // Make intellisense run easier..
-#if __clang__ | __CLANG | __XCC
+#if __clang__ | __CLANG | __XCC | __X80CC
 #define __STDC_ABI_ONLY
 #if defined(__LLVMZ80)
 #define __smallc __attribute__((smallc))

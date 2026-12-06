@@ -51,3 +51,8 @@ IF !__CPU_INTEL__ && !__CPU_GBZ80__
 ENDIF
     ret
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___puts_cons
+defc ___puts_cons = puts_cons
+ENDIF
