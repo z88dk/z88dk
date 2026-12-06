@@ -22,3 +22,4 @@ ${NEWLIB_ROOT}l/sdcc/gbz80/l_div16
 ${NEWLIB_ROOT}l/sdcc/gbz80/l_divu16
 ${NEWLIB_ROOT}l/sdcc/gbz80/l_mul16
 ${NEWLIB_ROOT}l/sdcc/gbz80/l_mul8_signexte
+@${NEWLIB_ROOT}l/x80cc.lst

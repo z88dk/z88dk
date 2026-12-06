@@ -46,5 +46,11 @@ __ferror_skip_eof:
     dec     hl    ;hl = 0
     ret
 
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___ferror
+defc ___ferror = ferror
+ENDIF
 #endasm
 }

@@ -1,32 +1,81 @@
-/* A local array of exactly 32768 bytes: the frame size no longer fits a signed
- * 16-bit width, but z80 address arithmetic is modulo 64K so it is legal.
- * Both ends of the array and a scalar beside it are read back.
+/* A large local buffer sits in the frame beside scalars that must keep their
+ * values: the slot order puts the scalars nearest sp, the buffer behind them.
+ * Buffers of 130 and 300 bytes pass the short sp-relative reach of gbz80,
+ * the Rabbits, kc160 and the 8085.
  */
 #include "test.h"
+#include <string.h>
 
-static int touch(char *p, int i)
+static int touch(int v) { return v + 1; }
+
+static long fill_sum(unsigned char *p, int n, unsigned char seed)
 {
-    p[i] = (char)(i + 1);
-    return p[i];
+    long s = 0;
+    int i;
+    for (i = 0; i < n; i++) { p[i] = (unsigned char)(seed + i); s += p[i]; }
+    return s;
 }
 
-static int run(void)
+static long mixed(int k)
 {
-    char buf[32768];
-    int k = 7;
-    int s = touch(buf, 5) + touch(buf, 32767) + touch(buf, 0);
-    return (s == 6 + 0 + 1) && k == 7 ? 0 : 1;
+    unsigned char buf[130];
+    int a = k, b = k * 2, c = k * 3;
+    long total, x = 1000L * k;
+    unsigned u = 0x1234u + k;
+
+    total = fill_sum(buf, 130, 5);
+    a = touch(a);
+    b = touch(b);
+    buf[0] = (unsigned char)a;
+    buf[129] = (unsigned char)b;
+    c += buf[0] + buf[129];
+    x += total;
+    u ^= (unsigned)(buf[64] << 8);
+    return x + a + b + c + (long)u;
 }
 
-static void check(void)
+static long wide(int k)
 {
-    assertEqual(run(), 0);
+    unsigned char big[300];
+    int a = k, b = k + 7;
+    long x = 12345L + k;
+    unsigned char *p = big;
+    int i;
+
+    for (i = 0; i < 300; i++) p[i] = (unsigned char)(i * 3 + k);
+    for (i = 0; i < 300; i += 50) x += p[i];
+    a = touch(a);
+    b = touch(touch(b));
+    return x * 3 + a + b + p[299];
+}
+
+static void t(void)
+{
+    long s130 = 0, s;
+    int i;
+    for (i = 0; i < 130; i++) s130 += (unsigned char)(5 + i);
+    /* mixed(k): x = 1000k + s130; a = k+1; b = 2k+1; c = 3k + (k+1) + (2k+1);
+       u = (0x1234 + k) ^ (buf[64] << 8), buf[64] = 69 */
+    for (i = 0; i < 3; i++) {
+        long x = 1000L * i + s130;
+        long a = i + 1, b = 2L * i + 1, c = 3L * i + a + b;
+        unsigned u = (unsigned)(0x1234u + i) ^ (unsigned)(69u << 8);
+        long want = x + a + b + c + (long)u;
+        assertEqual(mixed(i) == want, 1);
+    }
+    for (i = 0; i < 3; i++) {
+        long x = 12345L + i;
+        int j;
+        for (j = 0; j < 300; j += 50) x += (unsigned char)(j * 3 + i);
+        s = x * 3 + (i + 1) + (i + 7 + 2) + (unsigned char)(299 * 3 + i);
+        assertEqual(wide(i) == s, 1);
+    }
 }
 
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
-    suite_setup("32768-byte local array");
-    suite_add_test(check);
+    suite_setup("big frame object");
+    suite_add_test(t);
     return suite_run();
 }

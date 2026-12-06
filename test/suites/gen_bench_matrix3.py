@@ -8,13 +8,20 @@ Each cell is `bytes / ticks(millions)`; a bench that will not build or run
 on a CPU is recorded rather than skipped, so gaps stay visible.
 
 Output goes to stdout as the box-drawn table for BENCH_MATRIX.txt.
+
+    gen_bench_matrix3.py --add-x80cc|--add-llvmz80 BENCH_MATRIX.txt [bench ...]
+adds, or refreshes, the x80cc (z80 and 8080) or llvmz80 (z80) column of an
+existing matrix, and leaves the other columns alone.
 """
 import os, re, subprocess, sys
 
 SUITES = os.path.dirname(os.path.realpath(__file__))
 ROOT   = os.path.abspath(os.path.join(SUITES, "../.."))
-ENV    = dict(os.environ, ZCCCFG=os.path.join(ROOT, "lib/config"),
-              PATH=os.path.join(ROOT, "bin") + ":" + os.environ["PATH"])
+# MX_ROOT names the tree whose bin/ and lib/ to run (default: this one), for a
+# machine where the tools of this tree are not the ones that run.
+TOOLS  = os.environ.get("MX_ROOT", ROOT)
+ENV    = dict(os.environ, ZCCCFG=os.path.join(TOOLS, "lib/config"),
+              PATH=os.path.join(TOOLS, "bin") + ":" + os.environ["PATH"])
 
 BENCHES = ("charbench crcbench intbench ptrbench sieve rle sortbench queenbench "
            "searchbench switchbench structbench vecbench recordbench maskbench "
@@ -70,9 +77,12 @@ def cell(bench, cpu_flag, mach, compiler, fp):
     src = next((c for c in cands if os.path.basename(c) == bench + ".c"), None) or cands[0]
     out = os.path.join(TMP, f"{bench}_{compiler}_{'fp' if fp else 'sp'}.bin")
     fpflag = "-Cc-fframe-pointer" if fp else ""
+    # the llvmz80 clang calls through function pointers via __call_iy, which the
+    # classic library does not provide yet: a harness-only `jp (iy)` shim
+    extra = f"{SUITES}/llvmz80_call_iy.asm" if compiler == "llvmz80" else ""
     cmd = (f"zcc +test -vn {cpu_flag} -compiler={compiler} {fpflag} "
            f"-DNO_LOG_RUNNING -DNO_LOG_PASSED -I{SUITES}/../framework "
-           f"-I{SUITES}/{bench} {SUITES}/../framework/test.c {src} "
+           f"-I{SUITES}/{bench} {SUITES}/../framework/test.c {src} {extra} "
            f"-o {out} -create-app")
     r = sh(cmd)
     if r is None or r.returncode != 0 or not os.path.exists(out):
@@ -154,5 +164,56 @@ def main():
     print(line("└", "┴", "┘"))
 
 
+# column -> (compiler, the CPUs it is measured for, the column it goes after or
+# before). A column goes where it will not be taken for one of the 80cc ones.
+COLUMNS = {
+    "x80cc":   ("x80cc",   ("z80", "8080"), "after",  "xcc -Of"),
+    "llvmz80": ("llvmz80", ("z80",),        "before", "sdcc"),
+}
+
+
+def add_column(path, name, only):
+    """Add the column `name` to the matrix in `path` and print the result.
+
+    It is measured for the CPUs COLUMNS gives and the other rows get a dash;
+    every other column is carried over as it is. A column that is already there is
+    moved to its place and kept for the benchmarks not named in `only`."""
+    compiler, cpus, how, anchor = COLUMNS[name]
+    text = open(path, encoding="utf-8").read().split("\n")
+    first = next(i for i, l in enumerate(text) if l.startswith("┌"))
+    last = max(i for i, l in enumerate(text) if l.startswith("└"))
+    rows = [[c.strip() for c in l.strip("│").split("│")]
+            for l in text[first:last + 1] if l.startswith("│")]
+    hdr, data = rows[0], rows[1:]
+    if name in hdr:
+        old = hdr.index(name)
+        hdr.pop(old)
+        vals = [r.pop(old) for r in data]
+    else:
+        vals = ["—"] * len(data)
+    want = hdr.index(anchor) + (1 if how == "after" else 0)
+    hdr.insert(want, name)
+    for r, v in zip(data, vals):
+        r.insert(want, v)
+    cfg = {cpu: (cflag, mach) for cpu, _t, cflag, mach in CPUS}
+    for r in data:
+        if r[1] in cpus and (not only or r[0] in only):
+            r[want] = cell(r[0], cfg[r[1]][0], cfg[r[1]][1], compiler, False)
+            print(f"  {r[0]:<13} {r[1]:<6} {r[want]}", file=sys.stderr, flush=True)
+    rows = [hdr] + data
+    n = len(hdr)
+    w = [max(len(r[i]) for r in rows) for i in range(n)]
+    def line(l, m, rr): return l + m.join("─" * (x + 2) for x in w) + rr
+    def row(c):  return "│ " + " │ ".join(c[i].ljust(w[i]) for i in range(n)) + " │"
+    out = text[:first] + [line("┌", "┬", "┐"), row(hdr), line("├", "┼", "┤")]
+    for i, r in enumerate(data):
+        out.append(row(r))
+        out.append(line("├", "┼", "┤") if i != len(data) - 1 else line("└", "┴", "┘"))
+    print("\n".join(out + text[last + 1:]), end="")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 2 and sys.argv[1] in ("--add-x80cc", "--add-llvmz80"):
+        add_column(sys.argv[2], sys.argv[1][6:], sys.argv[3:])
+    else:
+        main()

@@ -1,0 +1,32 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST07
+        EXTERN  PUTCH
+		
+        ; chain external
+TEST07:
+        LD 	A, '7'
+        CALL    PUTCH
+		
+        LD 	A, ' '
+        CALL    PUTCH
+		
+        LD 	A, 'o'
+        CALL    PUTCH
+		
+        LD 	A, 'k'
+        CALL    PUTCH
+		
+        LD 	A, 10
+        CALL    PUTCH
+		
+	RET
+
+#ifdef M80
+        END
+#endif

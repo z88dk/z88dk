@@ -1,0 +1,60 @@
+rel_dump begin
+  state=REL_SCANNED (2)
+  filename=putstr.rel
+  module_name=putstr
+  size=0x0080 cur_byte=0x0038 cur_bit=1
+  code: size=0x0009 location=0x0000
+    0x0000  0x00  '.'
+    0x0001  0x00  '.'
+    0x0002  0x00  '.'
+    0x0003  0x00  '.'
+    0x0004  0x00  '.'
+    0x0005  0x00  '.'
+    0x0006  0x00  '.'
+    0x0007  0x00  '.'
+    0x0008  0x00  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    (empty)
+  symbols:
+    (empty)
+  decl_symbols:
+    [0] name=PUTSTR
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end
+rel_dump begin
+  state=REL_PARSED (3)
+  filename=putstr.rel
+  module_name=putstr
+  size=0x0080 cur_byte=0x0038 cur_bit=1
+  code: size=0x0009 location=0x0009
+    0x0000  0x7e  '~'
+    0x0001  0x23  '#'
+    0x0002  0xa7  '.'
+    0x0003  0xc8  '.'
+    0x0004  0xcd  '.'
+    0x0005  0x00  '.'
+    0x0006  0x00  '.'
+    0x0007  0x18  '.'
+    0x0008  0xf7  '.'
+  data: size=0x0000 location=0x0000
+  cur_segment=code
+  fixups:
+    [0] type=external location=code:0x0005 name=PUTCH addend=0x0000
+  symbols:
+    [0] name=PUTSTR segment=code offset=0x0000
+  decl_symbols:
+    [0] name=PUTSTR
+  chains:
+    (empty)
+  ext_chains:
+    (empty)
+  addends:
+    (empty)
+rel_dump end

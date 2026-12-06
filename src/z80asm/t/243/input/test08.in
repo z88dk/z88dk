@@ -1,0 +1,38 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST08, MSG08
+        EXTERN  PUTCH
+		
+        ; define entry point
+TEST08:
+        LD 	A, (MSG08+0)
+        CALL    PUTCH
+		
+        LD 	A, (MSG08+1)
+        CALL    PUTCH
+		
+        LD 	A, (MSG08+2)
+        CALL    PUTCH
+		
+        LD 	A, (MSG08+3)
+        CALL    PUTCH
+		
+        LD 	A, (MSG08+4)
+        CALL    PUTCH
+		
+	RET
+
+#ifdef M80
+        DSEG                    ; Data segment
+#endif
+
+MSG08:  DB      '8', ' ', 'o', 'k', 10
+
+#ifdef M80
+        END
+#endif

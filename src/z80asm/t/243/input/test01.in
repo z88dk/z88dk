@@ -1,0 +1,37 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST01
+		
+		; test simple data on code segment
+		; do not call externals
+TEST01:
+		LD 		E, '1'
+        LD      C,2
+        CALL    0005H
+		
+		LD 		E, ' '
+        LD      C,2
+        CALL    0005H
+		
+		LD 		E, 'o'
+        LD      C,2
+        CALL    0005H
+		
+		LD 		E, 'k'
+        LD      C,2
+        CALL    0005H
+		
+		LD 		E, 10
+        LD      C,2
+        CALL    0005H
+		
+		RET
+
+#ifdef M80
+        END
+#endif

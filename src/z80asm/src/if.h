@@ -30,6 +30,7 @@ extern "C" {
 #define EXT_ASM     ".asm"
 #define EXT_LIS		".lis"
 #define EXT_O		".o"
+#define EXT_REL		".rel"
 #define EXT_DEF     ".def"
 #define EXT_BIN     ".bin"
 #define EXT_LIB     ".lib"

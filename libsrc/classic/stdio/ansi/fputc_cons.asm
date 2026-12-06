@@ -22,3 +22,9 @@
 	add     hl,sp
 	ld      de,1	; one char buffer (!)
 	jp      f_ansi
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___fputc_cons_ansi
+defc ___fputc_cons_ansi = fputc_cons_ansi
+ENDIF

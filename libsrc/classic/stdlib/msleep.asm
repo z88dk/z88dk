@@ -17,3 +17,9 @@ _msleep:
     push    hl
     push    de
     jp      asm_cpu_delay_ms
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___msleep
+defc ___msleep = msleep
+ENDIF

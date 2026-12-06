@@ -71,6 +71,7 @@ enum {
     CPU_MAP_TOOL_LIBNAME,
     CPU_MAP_TOOL_EZ80CLANG,
     CPU_MAP_TOOL_CPUINTRINSIC,
+    CPU_MAP_TOOL_X80CC,
     CPU_MAP_TOOL_SIZE,
 };
 
@@ -338,6 +339,7 @@ static enum iostyle    compiler_style = outimplied;
 #define CC_XCC       4
 #define CC_MULTI     5
 #define CC_LLVMZ80   6
+#define CC_X80CC     8
 
 static char           *c_compiler_type = "sccz80";
 static int             c_want_multi = 0;
@@ -369,6 +371,7 @@ static char  *c_llvmz80_exe = "llvmz80-clang";
 static char  *c_sdcc_exe = "z88dk-zsdcc";
 static char  *c_sccz80_exe = "z88dk-sccz80";
 static char  *c_80cc_exe = "z88dk-80cc";
+static char  *c_x80cc_exe = "x80cc";
 static char  *c_zccmulti_exe = "z88dk-zcc-multi";
 static char  *c_compiler_metric = "ticks";
 static char  *c_compiler_multi_report = NULL;
@@ -396,6 +399,7 @@ static char  *coptrules_cpu = NULL;
 static char  *coptrules_cpu_intrinsic = NULL;
 static char  *c_ez80clang_opt = NULL;
 static char  *c_80cc_opt = NULL;
+static char  *c_x80cc_opt = NULL;
 static char  *c_xcc_opt = NULL;
 static char  *c_sdccopt1 = NULL;
 static char  *c_sdccopt2 = NULL;
@@ -456,6 +460,7 @@ static arg_t  config[] = {
 
     { "COMPILER", AF_DEPRECATED, SetStringConfig, &c_compiler, NULL, "Name of sccz80 binary (use SCCZ80EXE)" },
     { "SCCZ80EXE", 0, SetStringConfig, &c_sccz80_exe, NULL, "Name of sccz80 binary" },
+    { "X80CCEXE", 0, SetStringConfig, &c_x80cc_exe, NULL, "Name of script compiler wrapper" },
     { "80CCEXE", 0, SetStringConfig, &c_80cc_exe, NULL, "Name of 80cc binary" },
     { "ZCCMULTIEXE", 0, SetStringConfig, &c_zccmulti_exe, NULL, "Name of the multi-compiler stitch tool" },
     { "ZSDCCEXE", 0, SetStringConfig, &c_sdcc_exe, NULL, "Name of the sdcc binary" },
@@ -476,6 +481,7 @@ static arg_t  config[] = {
     { "COPTRULESINLINE", 0, SetStringConfig, &c_coptrules_sccz80, NULL, "Optimisation file for inlining sccz80 ops", "\"DESTDIR/lib/sccz80_inline\"" },
     { "COPTRULESTARGET", 0, SetStringConfig, &c_coptrules_target, NULL, "Optimisation file for target specific operations",NULL },
     { "EZ80CLANGRULES", 0, SetStringConfig, &c_ez80clang_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/clang_rules.1"},
+    { "X80CCRULES", 0, SetStringConfig, &c_x80cc_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/x80cc_rules.1"},
     { "LLVMZ80EXE", 0, SetStringConfig, &c_llvmz80_exe, NULL, "Path to llvm-z80 clang" },
     { "80CCRULES", 0, SetStringConfig, &c_80cc_opt, NULL, "Options for 80cc", "DESTDIR/lib/80cc_rules.1"},
     { "XCCRULES", 0, SetStringConfig, &c_xcc_opt, NULL, "Options for xcc", "DESTDIR/lib/xcc_rules.1"},
@@ -583,7 +589,7 @@ static option options[] = {
     { 0, "isystem", OPT_FUNCTION|OPT_INCLUDE_OPT,  "Add a system include path for the preprocessor" , &cpparg, AddToArgs, 0},
 
     { 0, "", OPT_HEADER, "Compiler (all) options:", NULL, NULL, 0 },
-    { 0, "compiler", OPT_STRING,  "Set the compiler type from the command line (sccz80,sdcc,ez80clang,80cc,multi)" , &c_compiler_type, NULL, 0},
+    { 0, "compiler", OPT_STRING,  "Set the compiler type from the command line (sccz80,sdcc,ez80clang,80cc,multi,script)" , &c_compiler_type, NULL, 0},
     /* Double-dash. Do not use a -compiler-* name: option_parse matches prefixes. */
     { 0, "multi-compiler-metric", OPT_STRING|OPT_DOUBLE_DASH, "Metric for -compiler=multi: ticks (default) or size", &c_compiler_metric, NULL, 0},
     { 0, "multi-compiler-report", OPT_STRING|OPT_DOUBLE_DASH, "Write a TSV winner report for -compiler=multi", &c_compiler_multi_report, NULL, 0},
@@ -649,22 +655,22 @@ static option options[] = {
 
 
 cpu_map_t cpu_map[CPU_TYPE_SIZE] = {
-    {{ "-mz80"   , "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "", "-triple z80"   }},          /* CPU_TYPE_Z80     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
-    {{ "-mz80n"  , "-mz80n"  , "-mz80n"  , "-mz80n","DESTDIR/lib/arch/z80n/z80n_rules.1", "_z80n", "-triple z80", "DESTDIR/lib/arch/z80n/z80n_intrinsic" }}, /* CPU_TYPE_Z80N */
-    {{ "-mz180"  , "-mz180"  , "-mz180 -portmode=z180", "-mz180", "DESTDIR/lib/arch/z180/z180_rules.1", "_z180", "-triple z180" }},    /* CPU_TYPE_Z180    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mr2ka"  , "-mr2ka"  , "-mr2ka"  , "-mr2ka", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r2ka", NULL  }},          /* CPU_TYPE_R2KA     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mr3k"   , "-mr3k"   , "-mr3ka"  , "-mr3k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r2ka", NULL   }},          /* CPU_TYPE_R3K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mr4k"   , "-mr4k"   , "-mr4k"  , "-mr4k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r4k", NULL   }},          /* CPU_TYPE_R4K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mr6k"   , "-mr6k"   , "-mr6k"  , "-mr6k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r4k", NULL   }},          /* CPU_TYPE_R6K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-m8080"  , "-m8080"  , NULL   , "-m8080", "DESTDIR/lib/arch/8080/8080_rules.1", "_8080", NULL  }},          /* CPU_TYPE_8080    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-m8085"  , "-m8085"  , NULL   , "-m8085", "DESTDIR/lib/arch/8085/8085_rules.1", "_8085", NULL  }},          /* CPU_TYPE_8085    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mgbz80" , "-mgbz80" , "-msm83" , "-mgbz80", "DESTDIR/lib/arch/gbz80/gbz80_rules.1", "_gbz80", NULL }},       /* CPU_TYPE_GBZ80   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mez80_z80"   , "-mez80_z80" ,  "-mez80" ,   "-mez80", "DESTDIR/lib/arch/ez80/ez80_rules.1", "_ez80_z80",  "-triple z80" }},           /* CPU_TYPE_EZ80   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mkc160" , "-mkc160" ,  "-mz80" , "-mkc160", "DESTDIR/lib/arch/kc160/kc160_rules.1", "_kc160",  "-triple z180" }},           /* CPU_TYPE_KC160   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mz80"   , "-mr800"  ,  "-mr800" , "-mz80", "DESTDIR/lib/arch/r800/r800_rules.1", "",  NULL }},           /* CPU_TYPE_R800    : object stays z80-stamped (links unmodified z80/MSX libs); SCCZ80/80cc/ZSDCC see -mr800 - sdcc has a real r800 port */
-    {{ "-mvm1", "-mvm1", NULL, "-mvm1", "DESTDIR/lib/arch/vm1/vm1_rules.1", "_vm1", NULL }},  /* CPU_TYPE_KR580VM1 : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
-    {{ "-mz80 -IXIY"   , "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "_ixiy",  "-triple z80"   }},          /* CPU_TYPE_IXIY     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
-    {{ "-mz80_strict",  "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "_strict",  "-triple z80"   }},          /* CPU_TYPE_STRICT  : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
+    {{ "-mz80"   , "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "", "-triple z80", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},          /* CPU_TYPE_Z80     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
+    {{ "-mz80n"  , "-mz80n"  , "-mz80n"  , "-mz80n","DESTDIR/lib/arch/z80n/z80n_rules.1", "_z80n", "-triple z80", "DESTDIR/lib/arch/z80n/z80n_intrinsic", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }}, /* CPU_TYPE_Z80N */
+    {{ "-mz180"  , "-mz180"  , "-mz180 -portmode=z180", "-mz180", "DESTDIR/lib/arch/z180/z180_rules.1", "_z180", "-triple z180", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},    /* CPU_TYPE_Z180    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mr2ka"  , "-mr2ka"  , "-mr2ka"  , "-mr2ka", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r2ka", NULL, [CPU_MAP_TOOL_X80CC] = NULL }},          /* CPU_TYPE_R2KA     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mr3k"   , "-mr3k"   , "-mr3ka"  , "-mr3k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r2ka", NULL, [CPU_MAP_TOOL_X80CC] = NULL }},          /* CPU_TYPE_R3K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mr4k"   , "-mr4k"   , "-mr4k"  , "-mr4k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r4k", NULL, [CPU_MAP_TOOL_X80CC] = NULL }},          /* CPU_TYPE_R4K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mr6k"   , "-mr6k"   , "-mr6k"  , "-mr6k", "DESTDIR/lib/arch/rabbit/rabbit_rules.1", "_r4k", NULL, [CPU_MAP_TOOL_X80CC] = NULL }},          /* CPU_TYPE_R6K     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-m8080"  , "-m8080"  , NULL   , "-m8080", "DESTDIR/lib/arch/8080/8080_rules.1", "_8080", NULL, [CPU_MAP_TOOL_X80CC] = "-mcpu=8080" }},          /* CPU_TYPE_8080    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-m8085"  , "-m8085"  , NULL   , "-m8085", "DESTDIR/lib/arch/8085/8085_rules.1", "_8085", NULL, [CPU_MAP_TOOL_X80CC] = "-mcpu=8080" }},          /* CPU_TYPE_8085    : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mgbz80" , "-mgbz80" , "-msm83" , "-mgbz80", "DESTDIR/lib/arch/gbz80/gbz80_rules.1", "_gbz80", NULL, [CPU_MAP_TOOL_X80CC] = NULL }},       /* CPU_TYPE_GBZ80   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mez80_z80"   , "-mez80_z80" ,  "-mez80" ,   "-mez80", "DESTDIR/lib/arch/ez80/ez80_rules.1", "_ez80_z80",  "-triple z80", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},           /* CPU_TYPE_EZ80   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mkc160" , "-mkc160" ,  "-mz80" , "-mkc160", "DESTDIR/lib/arch/kc160/kc160_rules.1", "_kc160",  "-triple z180", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},           /* CPU_TYPE_KC160   : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mz80"   , "-mr800"  ,  "-mr800" , "-mz80", "DESTDIR/lib/arch/r800/r800_rules.1", "",  NULL, [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},           /* CPU_TYPE_R800    : object stays z80-stamped (links unmodified z80/MSX libs); SCCZ80/80cc/ZSDCC see -mr800 - sdcc has a real r800 port */
+    {{ "-mvm1", "-mvm1", NULL, "-mvm1", "DESTDIR/lib/arch/vm1/vm1_rules.1", "_vm1", NULL, [CPU_MAP_TOOL_X80CC] = "-mcpu=8080" }},  /* CPU_TYPE_KR580VM1 : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT */
+    {{ "-mz80 -IXIY"   , "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "_ixiy",  "-triple z80", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},          /* CPU_TYPE_IXIY     : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
+    {{ "-mz80_strict",  "-mz80"   , "-mz80"   , "-mz80", "DESTDIR/lib/arch/z80/z80_rules.1", "_strict",  "-triple z80", [CPU_MAP_TOOL_X80CC] = "-mcpu=z80" }},          /* CPU_TYPE_STRICT  : CPU_MAP_TOOL_Z80ASM, CPU_MAP_TOOL_SCCZ80, CPU_MAP_TOOL_ZSDCC, CPU_TOOL_COPT, CPU_TOOL_LIBNAME */
 };
 
 char *select_cpu(int n)
@@ -1240,7 +1246,9 @@ int linkthem(char *linker)
 
         for (i = 0; i < nfiles; ++i)
         {
-            if (hassuffix(filelist[i], c_extension) || hassuffix(filelist[i],"obj"))
+            if (hassuffix(filelist[i], c_extension) ||
+                hassuffix(filelist[i], "obj") ||
+                hassuffix(filelist[i], "rel"))
             {
                 fprintf(out, "%s\n", filelist[i]);
                 if (prj) fprintf(prj, "%s\n", original_filenames[i]);
@@ -1267,7 +1275,7 @@ int linkthem(char *linker)
 
         for (i = 0; i < nfiles; ++i)
         {
-            if (hassuffix(filelist[i], c_extension) )
+            if (hassuffix(filelist[i], c_extension) || hassuffix(filelist[i], "rel"))
             {
                 char *q = shell_quote(filelist[i]);
                 char *next;
@@ -1863,11 +1871,11 @@ int main(int argc, char **argv)
                 goto CASE_ASMFILE;
             }
             /* past clang+llvm related pre-processing */
-            if (compiler_type == CC_SDCC || compiler_type == CC_EZ80CLANG || compiler_type == CC_LLVMZ80) {
+            if (compiler_type == CC_SDCC || compiler_type == CC_EZ80CLANG || compiler_type == CC_LLVMZ80 || compiler_type == CC_X80CC) {
                 char zpragma_args[1024];
                 snprintf(zpragma_args, sizeof(zpragma_args),"-zcc-opt=\"%s\"%s",
                          zcc_opt_def,
-                         (compiler_type == CC_SDCC || compiler_type == CC_LLVMZ80) ? " -autoformat" : "");
+                         (compiler_type == CC_SDCC || compiler_type == CC_LLVMZ80 || compiler_type == CC_X80CC) ? " -autoformat" : "");
                 if (process(ft == CXXFILE ? ".cpp" : ".c", ".i2", c_cpp_exe, cpparg, c_stylecpp, i, YES, YES))
                     exit(1);
                 refuse_preprocessed_includes(i);
@@ -1900,7 +1908,7 @@ int main(int argc, char **argv)
                     compiler_arg = strdup(comparg);
                 }
 
-                if (process(".i", compiler_type == CC_LLVMZ80 ? ".asm" : ".opt",
+                if (process(".i", (compiler_type == CC_LLVMZ80 ) ? ".asm" : ".opt",
                             c_compiler, compiler_arg, compiler_style, i, YES, NO)) {
                     exit(1);
                 }
@@ -1984,6 +1992,14 @@ int main(int argc, char **argv)
     
                 rules[num_rules++] = c_xcc_opt;
                 rules[num_rules++] = c_sdccopt9;
+
+                apply_copt_rules(i, num_rules, rules, ".opt", ".op1", ".asm");
+
+            } else if (compiler_type == CC_X80CC) {
+                char  *rules[MAX_COPT_RULE_FILES];
+                int    num_rules = 0;
+    
+                rules[num_rules++] = c_x80cc_opt;
 
                 apply_copt_rules(i, num_rules, rules, ".opt", ".op1", ".asm");
 
@@ -2134,7 +2150,10 @@ int main(int argc, char **argv)
         case OBJFILE2:
             if (process(".obj", c_extension, c_copycmd, "", filter_out, i, YES, YES))
                 exit(1);
+            break;
         case OBJFILE:
+            break;
+        case RELFILE:
             break;
         default:
             {
@@ -3046,6 +3065,8 @@ int get_filetype_by_suffix(char *name)
         return OBJFILE;
     if (strcmp(ext, ".obj") == 0)
         return OBJFILE2;
+    if (strcmp(ext, ".rel") == 0)
+        return RELFILE;
     if (strcmp(ext, ".m4") == 0)
         return M4FILE;
     if (strcmp(ext, ".h") == 0)
@@ -4481,6 +4502,31 @@ static void configure_compiler(void)
         BuildOptions(&asmargs, "-D__COMPILER_MULTI");
         BuildOptions(&linkargs, "-D__COMPILER_MULTI");
         c_compiler = c_sccz80_exe;
+        compiler_style = outspecified_flag;
+    } else if (strcmp(c_compiler_type, "x80cc") == 0) {
+        preprocarg = " -D__X80CC";
+        BuildOptions(&cpparg, preprocarg);
+        BuildOptions(&asmargs, "-D__X80CC");
+        BuildOptions(&linkargs, "-D__X80CC");
+        {
+            char *cpuarg = select_cpu(CPU_MAP_TOOL_X80CC);
+
+            if ( cpuarg == NULL ) {
+                fprintf(stderr, "Selected CPU is not supported by x80cc\n");
+                exit(1);
+            }
+            snprintf(buf, sizeof(buf), "--target=bin -S -fno-builtin -fpermissive %s", cpuarg);
+            add_option_to_compiler(buf);
+        }
+//        snprintf(buf, sizeof(buf), "%s -zcc-opt=\"%s\"", select_cpu(CPU_MAP_TOOL_SCCZ80), zcc_opt_def);
+//        add_option_to_compiler(buf);
+        if (opt_code_size)
+            add_option_to_compiler("-O2");
+ //       if (c_generate_debug_info)
+ //          add_option_to_compiler("-debug-defc");
+
+        compiler_type = CC_X80CC;
+        c_compiler = c_x80cc_exe;
         compiler_style = outspecified_flag;
     } else if (strcmp(c_compiler_type, "llvmz80") == 0) {
         char *env_llvmz80 = getenv("LLVMZ80EXE");

@@ -153,6 +153,8 @@ typedef struct {
     int cur_func_uses_params;
     int cur_frameless;   /* fp-eligible but no IX frame (params read off sp) */
     int last_add_sp;     /* the last emitted line was an `add sp,d` chain */
+    int k_watch;         /* lowering a DEC whose result the 8085 K flag will test */
+    int k_live;          /* the K flag still holds that DEC's result */
     /* [hl-mem-carry] HL holds the word at `_hlm_sym + hlm_off`: set by a
        global word load, cleared by any line that may write HL or memory. */
     int hlm_on, hlm_off;
@@ -965,6 +967,20 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
     L.rs.z_from_a = 0;
     L.rs.z_from_v = 0;
     L.last_add_sp = 0;
+    if (L.k_watch || L.k_live) {
+        /* The 8085 K flag is set by `dec rr` and kept by loads, exchanges and
+           stack moves; anything else (inc rr, add hl,sp, ...) may change it. */
+        char kb[96];
+        va_list ap5; va_copy(ap5, ap);
+        vsnprintf(kb, sizeof kb, fmt, ap5);
+        va_end(ap5);
+        if (!strncmp(kb, "dec\t", 4) && (!strncmp(kb + 4, "hl", 2) || !strncmp(kb + 4, "bc", 2)
+                                         || !strncmp(kb + 4, "de", 2)))
+            L.k_live = 1;
+        else if (strncmp(kb, "ld\t", 3) && strncmp(kb, "ex\t", 3)
+                 && strncmp(kb, "push\t", 5) && strncmp(kb, "pop\t", 4))
+            L.k_live = 0;
+    }
     if (L.hlm_on) {
         char hb[128];
         va_list ap3; va_copy(ap3, ap);
@@ -5404,6 +5420,184 @@ static int bl_is_uncond_term(const char *l)
     return tm_is_uncond_term(l);
 }
 
+/* ---- loop rotation: move the test of a top-tested loop to the bottom ------ */
+/* `H: test; jp cc,X; body; jp H; X:` runs one `jp` per trip. Lay it out as
+   `jp H; B: body; H: test; jp !cc,B; X:` instead: the same jumps, entered at
+   the test, and the back edge is the test's own branch. Nothing is copied, so
+   the size is unchanged (the entry jump replaces the back jump, and is dropped
+   when nothing falls into H). `continue` jumps still land on H, now the test.
+   `IR_OFF=loop-rotate` opts out. */
+/* blank, comment and C_LINE lines carry no code */
+static int lr_skip(const char *l)
+{
+    return l[0] == '\n' || l[0] == '\r' || l[0] == ';' || l[0] == '\0'
+        || (!tm_is_insn(l) && !tm_is_barrier(l));
+}
+
+static const char *lr_invert(const char *cc, size_t n)
+{
+    static const char *const pair[][2] = { {"z", "nz"}, {"c", "nc"},
+                                           {"m", "p"},  {"pe", "po"} };
+    for (size_t k = 0; k < sizeof pair / sizeof pair[0]; k++) {
+        if (strlen(pair[k][0]) == n && !strncmp(cc, pair[k][0], n)) return pair[k][1];
+        if (strlen(pair[k][1]) == n && !strncmp(cc, pair[k][1], n)) return pair[k][0];
+    }
+    return NULL;
+}
+
+/* `\tjp\tCC,NAME\n` -> cc and name, or 0 */
+static int lr_cond_jp(const char *l, const char **ccp, size_t *ccn,
+                      const char **tp, size_t *tn)
+{
+    if (strncmp(l, "\tjp\t", 4)) return 0;
+    const char *c = strchr(l + 4, ',');
+    if (!c) return 0;
+    const char *e = c + 1;
+    while ((*e >= 'A' && *e <= 'Z') || (*e >= 'a' && *e <= 'z')
+           || (*e >= '0' && *e <= '9') || *e == '_' || *e == '.' || *e == '$')
+        e++;
+    const char *t = e;
+    while (*t == '\r') t++;
+    if (e == c + 1 || (*t != '\n' && *t != '\0')) return 0;
+    *ccp = l + 4; *ccn = (size_t)(c - (l + 4));
+    *tp = c + 1; *tn = (size_t)(e - (c + 1));
+    return 1;
+}
+
+static int lr_run_has(char **L, long n, long s, const char *nm, size_t nl)
+{
+    for (long q = s; q < n; q++) {
+        if (L[q][0] == '\n' || L[q][0] == '\r') continue;
+        const char *np; size_t l2 = bl_label_name(L[q], &np);
+        if (!l2) break;
+        if (l2 == nl && !strncmp(np, nm, nl)) return 1;
+    }
+    return 0;
+}
+
+static int lr_try_one(char ***Lp, long *np_)
+{
+    char **L = *Lp; long n = *np_;
+    for (long h = 0; h < n; h++) {
+        const char *hn; size_t hl = bl_label_name(L[h], &hn);
+        if (!hl || L[h][0] == '.') continue;
+        if (h > 0) {                                 /* first label of its run */
+            long p = h - 1;
+            while (p >= 0 && (L[p][0] == '\n' || L[p][0] == '\r')) p--;
+            const char *q;
+            if (p >= 0 && bl_label_name(L[p], &q)) continue;
+        }
+        long he = h;                                  /* last label of the run */
+        for (long q = h + 1; q < n; q++) {
+            const char *z;
+            if (L[q][0] == '\n' || L[q][0] == '\r') continue;
+            if (!bl_label_name(L[q], &z)) break;
+            if (L[q][0] == '.') { he = -1; break; }
+            he = q;
+        }
+        if (he < 0) continue;
+        /* the test: straight-line code up to one conditional jp */
+        long c = -1; const char *cc = NULL, *xn = NULL; size_t ccn = 0, xl = 0;
+        for (long q = he + 1; q < n && q < he + 40; q++) {
+            if (L[q][0] == '\n' || L[q][0] == '\r' || L[q][0] == ';') continue;
+            if (tm_is_barrier(L[q])) break;
+            if (!tm_is_insn(L[q])) continue;
+            if (lr_cond_jp(L[q], &cc, &ccn, &xn, &xl)) { c = q; break; }
+            const char *s = L[q] + 1;
+            if (!strncmp(s, "jp", 2) || !strncmp(s, "jr", 2) || !strncmp(s, "djnz", 4)
+                || !strncmp(s, "ret", 3) || !strncmp(s, "rst", 3) || !strncmp(s, "halt", 4))
+                break;
+        }
+        if (c < 0) continue;
+        const char *inv = lr_invert(cc, ccn);
+        if (!inv) continue;
+        /* the body ends in `jp H` with the exit label right behind it */
+        long b = -1;
+        for (long q = c + 1; q < n; q++) {
+            const char *z;
+            if (tm_is_barrier(L[q]) && !bl_label_name(L[q], &z)) break;
+            const char *tp; size_t tn;
+            if (!bl_uncond_jump(L[q], &tp, &tn) || strncmp(L[q], "\tjp\t", 4)) continue;
+            if (!lr_run_has(L, n, h, tp, tn) || tp[tn] == ',') continue;
+            long s = q + 1;
+            while (s < n && lr_skip(L[s])) s++;
+            if (s < n && lr_run_has(L, n, s, xn, xl)) { b = q; break; }
+        }
+        if (b < 0) continue;
+        /* A conditional branch back to H is already a bottom test, and often a
+           short one: moving H to the far end of the body would stretch it. */
+        int cond_back = 0;
+        for (long q = c + 1; q < b && !cond_back; q++) {
+            if (!tm_is_insn(L[q])) continue;
+            if (strncmp(L[q], "\tjp\t", 4) && strncmp(L[q], "\tjr\t", 4)
+                && strncmp(L[q], "\tdjnz\t", 6)) continue;
+            const char *cm = strrchr(L[q], ',');
+            const char *tn_ = cm ? cm + 1 : strrchr(L[q], '\t') + 1;
+            if (!cm && strncmp(L[q], "\tdjnz\t", 6)) continue;   /* unconditional */
+            size_t tl_ = strcspn(tn_, "\r\n; ");
+            if (lr_run_has(L, n, h, tn_, tl_)) cond_back = 1;
+        }
+        if (cond_back) continue;
+        /* nothing falls into the exit label from before a `jp` we keep, and a
+           fresh body label must be unused */
+        char bname[160];
+        if (hl + 4 >= sizeof bname) continue;
+        memcpy(bname, hn, hl); memcpy(bname + hl, "_rb", 4);
+        int clash = 0;
+        for (long q = 0; q < n && !clash; q++)
+            if (strstr(L[q], bname)) clash = 1;
+        if (clash) continue;
+        /* does anything fall into H? */
+        int falls = 1;
+        for (long q = h - 1; q >= 0; q--) {
+            if (L[q][0] == '\n' || L[q][0] == '\r' || L[q][0] == ';') continue;
+            if (tm_is_insn(L[q])) { falls = !bl_uncond_jump(L[q], &(const char *){0}, &(size_t){0})
+                                            && !tm_is_uncond_term(L[q]); break; }
+            if (tm_is_barrier(L[q])) { const char *z; if (bl_label_name(L[q], &z)) continue; }
+            break;
+        }
+        char **N = malloc((size_t)(n + 4) * sizeof *N);
+        if (!N) return 0;
+        long m = 0; int ok = 1;
+        #define LR_PUT(s) do { char *d_ = (s); if (!d_) ok = 0; else N[m++] = d_; } while (0)
+        for (long q = 0; q < h; q++) LR_PUT(strdup(L[q]));
+        if (falls) {
+            char t[200]; snprintf(t, sizeof t, "\tjp\t%.*s\n", (int)hl, hn);
+            LR_PUT(strdup(t));
+        }
+        { char t[200]; snprintf(t, sizeof t, "%s:\n", bname); LR_PUT(strdup(t)); }
+        for (long q = c + 1; q < b; q++) LR_PUT(strdup(L[q]));
+        for (long q = h; q < c; q++) LR_PUT(strdup(L[q]));
+        { char t[300]; snprintf(t, sizeof t, "\tjp\t%s,%s\n", inv, bname); LR_PUT(strdup(t)); }
+        for (long q = b + 1; q < n; q++) LR_PUT(strdup(L[q]));
+        #undef LR_PUT
+        if (!ok) { for (long q = 0; q < m; q++) free(N[q]); free(N); return 0; }
+        for (long q = 0; q < n; q++) free(L[q]);
+        free(L);
+        *Lp = N; *np_ = m;
+        return 1;
+    }
+    return 0;
+}
+
+static void filter_loop_rotate(FILE *out, FILE *src)
+{
+    char **L; int n_lines;
+    rewind(src);
+    if (!slurp_lower_lines(src, &L, &n_lines)) {
+        rewind(src);
+        char buf[1024];
+        while (fgets(buf, sizeof buf, src)) fputs(buf, out);
+        return;
+    }
+    long n = n_lines;
+    for (int pass = 0; pass < 256; pass++) {
+        if (!lr_try_one(&L, &n)) break;
+    }
+    for (long i = 0; i < n; i++) { fputs(L[i], out); free(L[i]); }
+    free(L);
+}
+
 static int rearb_line_bytes(const char *l);
 static void filter_block_layout(FILE *out, FILE *src)
 {
@@ -6285,6 +6479,14 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
         filter_byte_ret(blf ? blf : fout, brf);
         fclose(brf);
     }
+    if (blf && !opt_disabled("loop-rotate")) {
+        FILE *rt = tmpfile();
+        if (rt) {
+            filter_loop_rotate(rt, blf);
+            fclose(blf);
+            blf = rt;
+        }
+    }
     if (blf) {
         /* A moved trace can end in a jump that another move replaced, which
            blocks the outer move in one round: rerun on the result until the
@@ -6386,7 +6588,6 @@ static PhysReg ir_home_at(const Func *f, int v)
    range that `(ix±d)` addressing supports.
 
    `frame_reg()` returns "ix" or "iy" matching the user's choice. */
-static int fastcall_arg_vreg(const Func *f);
 
 /* Does the function read or write any parameter? Used by the frame-pointer
    elision below. O(ops) — frame_has_saved_fp reads the cached
@@ -6443,7 +6644,7 @@ static int frame_has_saved_fp(const Func *f)
        the WHOLE frame — no IX needed, address it sp-relative like sp-mode. */
     if (autopush_frameless(f)) return 0;
     if (f->frame_size == 0 && !f->uses_acc && !f->is_interrupt
-        && fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
+        && ir_fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
         return 0;            /* no frame needed → no IX */
     return 1;
 }
@@ -6596,7 +6797,6 @@ static int fp_active(const Func *f)
    body). Then the IX setup/teardown is pure overhead, so skip it. Wide-
    acc / interrupt / naked / fastcall / sdcccall1 / idx3-saved functions are
    excluded (special framing or register-arg entry). Opt-in IR_FRAMELESS. */
-static int fastcall_arg_vreg(const Func *f);
 static int frame_has_saved_iy(const Func *f);
 static int autopush_param_on(void);
 static int deadframe_on(void);
@@ -6608,7 +6808,7 @@ static int frameless_ok(const Func *f)
     if (f->frame_size != 0) return 0;
     /* A fastcall arg arrives in registers (HL/DEHL), not on the caller stack;
        it historically needed a slot, so a fastcall function is not frameless. */
-    if (fastcall_arg_vreg(f) >= 0) return 0;
+    if (ir_fastcall_arg_vreg(f) >= 0) return 0;
     if (f->flags & SDCCCALL1) return 0;
     if (frame_has_saved_iy(f)) return 0;
     if (!f->vreg_to_phys) return 0;
@@ -6674,11 +6874,10 @@ static const char *frame_reg(void)
     return c_framepointer_is_ix == 1 ? "ix" : "iy";
 }
 
-static int fastcall_arg_vreg(const Func *f);
 
 static int param_caller_off(const Func *f, int vreg_id)
 {
-    int fc = fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
     int args_total = 0;
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
@@ -7060,6 +7259,11 @@ static int home_rearb_enabled(void)
     return !opt_disabled("home-rearb");
 }
 
+/* A demote can hand the freed register to another value that is just as
+   unrealizable, so one re-lower is not always enough. Each retry demotes and
+   vetoes at least one more vreg, so the number of retries is bounded by the
+   vregs; this bounds it harder. */
+#define HD_MAX_RETRIES 4
 static int hd_retry_ok;          /* this render is discardable → recovery possible */
 static int hd_bad[32];
 static int hd_nbad;
@@ -8750,7 +8954,23 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     case IR_LD_STR:            return gen_ld_str(out, f, op);
     case IR_LEA:               return gen_lea(out, f, op);
     case IR_INC:               return gen_step(out, f, op, 1);
-    case IR_DEC:               return gen_step(out, f, op, -1);
+    case IR_DEC: {
+        /* 8085: a K-flag loop exit reads the flag the `dec rr` set, so note every
+           line emitted after it that could change it (see gen_br_cond). */
+        int r;
+        L.k_live = 0;
+        L.k_watch = IS_8085() && op->dst >= 0 && f->vregs[op->dst].width == 2
+                    && cur_bb && cur_op_idx >= 0 && cur_op_idx + 1 < cur_bb->n_ops;
+        if (L.k_watch) {
+            int j = cur_op_idx + 1;
+            while (j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_NOP) j++;
+            L.k_watch = j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_BR_COND
+                        && cur_bb->ops[j].imm == IR_BRCOND_KTRIP;
+        }
+        r = gen_step(out, f, op, -1);
+        L.k_watch = 0;
+        return r;
+    }
     case IR_POSTSTEP:          return gen_poststep(out, f, op);
     case IR_ROTL:              return gen_rotl(out, f, op);
     case IR_BSWAP:             return gen_bswap(out, f, op);
@@ -9107,22 +9327,6 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
 
 /* ----- Function entry --------------------------------------------------- */
 
-/* The vreg holding the __z88dk_fastcall register arg — the last declared
-   param, delivered in HL (width 1/2; wider args bail in ir_build) rather
-   than on the caller stack. -1 if not a fastcall function. Identified as
-   the highest-indexed PARAM vreg (params created in declaration order
-   before any temp). */
-static int fastcall_arg_vreg(const Func *f)
-{
-    if (!(f->flags & FASTCALL)) return -1;
-    int last = -1;
-    for (int i = 0; i < f->n_vregs; i++)
-        if ((f->vregs[i].flags & IR_VREG_PARAM)
-            && f->vregs[i].kind != KIND_STRUCT)  /* a struct can't ride HL */
-            last = i;
-    return last;
-}
-
 /* __sdcccall(1) callee: identify the REGISTER-passed param vregs and their
    registers. p1 = 1st param (A/HL/DEHL); p2 = 2nd param ONLY if it lands in
    DE (else it's part of the stacked remainder and p2 stays -1, so the
@@ -9153,7 +9357,7 @@ static void sdcccall1_params(const Func *f, int *p1, int *p2,
    fastcall arg and the __sdcccall(1) register params (1st, and 2nd-if-DE). */
 static int param_stack_width(const Func *f)
 {
-    int fc = fastcall_arg_vreg(f);   /* not on the caller stack */
+    int fc = ir_fastcall_arg_vreg(f);   /* not on the caller stack */
     int sc1p1 = -1, sc1p2 = -1;
     if (f->flags & SDCCCALL1) {
         Sc1Reg r1, r2; int ok;
@@ -9276,7 +9480,7 @@ static void emit_prologue(FILE *out, Func *f)
        (free at fastcall entry — only DEHL holds the arg), DE keeps the high
        half. A wide acc arg is memory-resident and survives the frame alloc,
        so it needs no stash. Placed into the param's home after the frame. */
-    int fc_vreg = fastcall_arg_vreg(f);
+    int fc_vreg = ir_fastcall_arg_vreg(f);
     int fc_autopush = (fc_vreg >= 0)
                    && (f->vregs[fc_vreg].flags & IR_VREG_AUTOPUSH);
     int autopush_bytes = 0;
@@ -9888,6 +10092,10 @@ static int f32_hcall_chain_prepush_ok(const Func *f, const BB *bb, int j, int v)
     if (c->kind != IR_HCALL || !c->hcall || c->hcall->n_stacked != 1
         || c->hcall->args[0] != v)
         return 0;
+    /* Only the stacked operand is pushed. A value that is also another operand
+       (`x * x`) would be read for that one from a slot it was never stored to. */
+    for (int a = 1; a < c->hcall->n_args; a++)
+        if (c->hcall->args[a] == v) return 0;
     for (int i = j + 1; i < consumer; i++) {
         const Op *o = &bb->ops[i];
         if (o->kind != IR_LD_MEM && o->kind != IR_HCALL) return 0;
@@ -10253,6 +10461,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
            hoisted) and before the matcher/CSE/DCE that dedup the inits
            and clear the NOPed SHL/ADD. */
         int ivsr    = ir_opt_ivsr(f);
+        (void)ir_opt_dead_loops(f);
+        (void)ir_opt_countdown(f);
         /* Early matcher phase (poststep, movfuse) runs BEFORE st2ld: its
            load-forwarding would otherwise multiply a MOV's use count past
            movfuse's single-use gate (an end-of-function `buf[i] += …` LD_MEM
@@ -10385,6 +10595,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_symidx_mem_late(f);
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
+    if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
 
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
        id-indexed analysis/allocation tables get built. Renumbers survivors;
@@ -10942,7 +11153,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        byte is not consumed from the stack in the common single-use case, so a
        no-push register-resident form is a future refinement). */
     if (autopush_param_on()) {
-        int fc = fastcall_arg_vreg(f);
+        int fc = ir_fastcall_arg_vreg(f);
         /* Only when the fastcall arg is the SOLE parameter. With any caller-stack
            param (multi-arg fastcall: rightmost in HL, the rest pushed), the
            autopush `push hl` shifts sp, but the body reads those stack params
@@ -11289,7 +11500,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     long dsd_pre = 0;        /* render size before the drop */
     dsd_ncand = 0;
     rearb_bias = 0;
-    int hd_retry_done = 0;   /* [home-demote] unrealizable home: one re-lower */
+    int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
+    ir_alloc_veto_reset();   /* vetoes last across the retries of ONE function */
     /* [IR_HOMEMAP] Inert: dump every vreg's home, slot and residency window.
        hr_recoverability_verify only compares vregs that BOTH carry a pair/byte
        home in vreg_to_phys, so it is blind to a home clobbered by a register
@@ -11349,7 +11561,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (!rout) { rout = out; elide_labels = 0; }
     /* [home-demote] Recovery needs a discardable render and one attempt only. */
     hd_nbad = 0;
-    hd_retry_ok = (rout != out) && !hd_retry_done;
+    hd_retry_ok = (rout != out) && hd_retries < HD_MAX_RETRIES;
     /* [IR_BC_STEP_CALL] Rebuild the watch list each attempt — a home-demote
        retry re-runs ir_alloc, which can change who holds PR_BC. Only a
        WRITTEN PARAM_IN_PLACE vreg is at risk (a read-only one is always
@@ -11542,16 +11754,21 @@ static int ir_lower_func_body(FILE *out, Func *f)
        Costs the slot traffic the home was meant to save; the alternative was
        exit(1). Runs before the elisions below because it is a correctness
        fallback, not an optimisation. */
-    if (hd_nbad > 0 && !hd_retry_done && rout != out) {
+    if (hd_nbad > 0 && hd_retries < HD_MAX_RETRIES && rout != out) {
         int demoted = 0;
         for (int i = 0; i < hd_nbad; i++) {
             int v = hd_bad[i];
+            /* The DE-home pickers keep their own veto list, and the re-run of
+               ir_alloc would otherwise put the same value straight back. Read
+               the home before the demote clears it. */
+            int was_de = ir_home_assigned(f, v) == IR_PR_DE;
             if (!ir_alloc_demote_home(f, v)) continue;
             if (home_rearb_enabled()) ir_alloc_veto_add(v);
+            if (was_de) ir_alloc_de_param_veto(f, v);
             demoted++;
         }
         if (demoted) {
-            hd_retry_done = 1;
+            hd_retries++;
             hd_nbad = 0;
             /* [home-rearb] Re-ARBITRATE, don't just re-slot. Demoting alone
                leaves the register the value vacated offered to nobody, because
@@ -11561,7 +11778,6 @@ static int ir_lower_func_body(FILE *out, Func *f)
                Default-on; see home_rearb_enabled. */
             if (home_rearb_enabled()) {
                 ir_alloc(f);
-                ir_alloc_veto_reset();
                 /* ir_alloc() can tentatively re-pick a word-DE-home candidate
                    from scratch, with no memory that an earlier pick already
                    failed this exact validation — re-run the confirm/reject
@@ -11809,6 +12025,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(g_hc.byte_remat); g_hc.byte_remat = NULL;
     free(g_hc.long_mem); g_hc.long_mem = NULL;
     free(g_hc.wide_mem); g_hc.wide_mem = NULL;
+    ir_alloc_veto_reset();      /* the vetoes belong to this function's retries */
     free(g_hc.word_mem); g_hc.word_mem = NULL;
     free(g_hc.long_zx); g_hc.long_zx = NULL;
     free(g_hc.long_zx_keep); g_hc.long_zx_keep = NULL;
@@ -12200,7 +12417,7 @@ int ir_lower_func_flip(FILE *out, Func *f)
     int by_size = metric != 0;
     int candidate = (rc == 0 && ds_last_framed && (cheap || by_size)
                      && !f->uses_acc
-                     && fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
+                     && ir_fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
     if (candidate) {
         extern int ir_idx2_reg(void); extern int ir_idx3_reg(void); extern int ir_exx_reg(void);
         int save = c_framepointer_is_ix;
@@ -12579,12 +12796,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                      && ir_bitset_get((const BitSet *)bb->live_in, dcarry))
                     ? dcarry : -1;
             }
-            /* Word DE-home: pass the home-residency carry through the trampoline
+            /* DE-home: pass the home-residency carry through the trampoline
                too (mirror of bb_hl_out) — else a region body reached via an
                alias (index_walk's bb2→bb3) loses the carry and needlessly
-               rehomes. Byte-home left untouched (byte-identical gate). */
-            if (g_hc.home_is_word && L.cur_func_ehome >= 0 && L.bb_byte_out) {
-                int bcarry = -2;
+               rehomes. A byte home also passes its dirtiness on: the block
+               behind a trampoline must still know the slot is stale. */
+            if (L.cur_func_ehome >= 0 && L.bb_byte_out
+                && (g_hc.home_is_word || !opt_disabled("byte-home-alias"))) {
+                int bcarry = -2, bdirty = 0;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
                     if (!bb_lowered[pid]) { bcarry = -1; break; }
@@ -12592,11 +12811,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (v < 0) { bcarry = -1; break; }
                     if (bcarry == -2) bcarry = v;
                     else if (bcarry != v) { bcarry = -1; break; }
+                    if (L.bb_byte_out_dirty && L.bb_byte_out_dirty[pid]) bdirty = 1;
                 }
                 L.bb_byte_out[bb->id] =
                     (bcarry >= 0 && bb->live_in
                      && ir_bitset_get((const BitSet *)bb->live_in, bcarry))
                     ? bcarry : -1;
+                if (!g_hc.home_is_word && L.bb_byte_out_dirty)
+                    L.bb_byte_out_dirty[bb->id] = (L.bb_byte_out[bb->id] >= 0 && bdirty) ? 1 : 0;
             }
             bb_lowered[bb->id] = 1;
             continue;
@@ -13005,9 +13227,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                    back-edge hidden behind it (bb7→bb1, bb7 numbered high but
                    aliasing the low header) would otherwise escape the id-based
                    back-edge test and the flush would never fire. */
+                int via = sid;
                 if (bb_alias && sid < f->n_bbs && bb_alias[sid] >= 0)
                     sid = bb_alias[sid];
-                if (sid <= bb->id || bb_pred_cnt[sid] > 1) {
+                /* A trampoline several blocks jump to is itself a merge. */
+                if (sid <= bb->id || bb_pred_cnt[sid] > 1
+                    || (via != sid && bb_pred_cnt[via] > 1)) {
                     bb_exit_flush_needed = 1; break;
                 }
             }
@@ -13801,7 +14026,14 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     home_clobber(out, f);
                 } else if (L.cur_de_byte_home_dirty && bb_exit_flush_needed
                            && (op->kind == IR_BR || op->kind == IR_BR_COND
-                               || op->kind == IR_BR_ZERO)
+                               || op->kind == IR_BR_ZERO
+                               || (op->kind >= IR_CMP_EQ && op->kind <= IR_CMP_UGE
+                                   && (j + 2 == bb->n_ops
+                                       || (j + 3 == bb->n_ops
+                                           && bb->ops[j + 2].kind == IR_BR))
+                                   && (bb->ops[j + 1].kind == IR_BR_ZERO
+                                       || bb->ops[j + 1].kind == IR_BR_COND)
+                                   && bb->ops[j + 1].src[0] == op->dst))
                            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
                     home_flush(out, f);   /* keep belief */
@@ -13859,8 +14091,8 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             L.ss_cur_g = -1;
             if (rc != 0) goto cleanup_err;
             {
-                const Op *bo = (L.la.cur_skip_next_op && j + 1 < bb->n_ops)
-                             ? &bb->ops[j + 1] : op;
+                const Op *bo = (L.la.cur_skip_next_op && j + L.la.cur_skip_next_op < bb->n_ops)
+                             ? &bb->ops[j + L.la.cur_skip_next_op] : op;
                 if (bo->kind == IR_BR_ZERO || bo->kind == IR_BR_COND) {
                     if (n_sides < 16) {
                         sides[n_sides].tgt = bo->label;
@@ -13874,7 +14106,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 }
             }
             if (L.la.cur_skip_next_op) {
-                j++;  /* the fastpath consumed op[i+1] (the branch) */
+                j += L.la.cur_skip_next_op == 2 ? 2 : 1;  /* the fastpath consumed op[i+1] (the branch), or two ops (tos-pair) */
             }
         }
         /* Fall-through exit (BB ends without a branch — control falls into

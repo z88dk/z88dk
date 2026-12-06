@@ -71,6 +71,7 @@ int ir_opt_st2ld(Func *f);
  */
 int ir_opt_cse(Func *f);
 int ir_opt_known_branch(Func *f);
+int ir_opt_enter_loop(Func *f);
 extern int ir_cse_alias_fired, ir_cse_alias_veto;
 
 /* Spatial address CSE (clustered array access, e.g. a stencil's a[k], a[k-1],
@@ -125,6 +126,8 @@ int ir_opt_licm(Func *f);
  * the NOPed SHL/ADD). Returns the number of derived IVs reduced.
  */
 int ir_opt_ivsr(Func *f);
+int ir_opt_dead_loops(Func *f);  /* a loop that computes nothing is removed */
+int ir_opt_countdown(Func *f);   /* a loop index read only by its test counts down to zero */
 
 /* sym_offset_fold and vreg_offset_fold live in the ir_match table as
    symoff / vregoff_sym / vregoff_imm / vregoff_idx;

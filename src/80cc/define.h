@@ -176,6 +176,8 @@ enum symbol_flags {
         NORETURN = 0x400000,     /* [[noreturn]]: function never returns */
         NODISCARD = 0x800000,    /* [[nodiscard]]: warn if the result is dropped */
         DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
+        INLINE_FN = 0x2000000,   /* `inline` / always_inline: a candidate for inlining */
+        NOINLINE = 0x4000000,    /* noinline: never inlined */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to
@@ -223,6 +225,10 @@ struct symbol_s {
         char isassigned;     /* Set if we have assigned to it once */
         char initialised;    /* Initialised at compile time */
         char func_defined;   /* The function has been defined */
+        char inl_kept;       /* a body is kept for inlining (ADR 0144) */
+        char pure_fn;        /* the body has no effect but its result (ADR 0145) */
+        int  refs;           /* uses of the name not yet inlined away */
+        int  prior_refs;     /* uses already seen when the definition began */
         char constexpr_valid;/* constexpr integer object with a known value */
         int64_t constexpr_val;
         enum symbol_flags flags ;         /* djm, various flags:
@@ -584,6 +590,9 @@ enum asttype {
                            the `stmts` field holds the element AST nodes
                            in source order. Nested AST_INIT_LIST for
                            nested aggregates / inner structs. */
+    AST_PREBUILT,       /* an operand already built into IR vreg `label`
+                           (the hidden result pointer of a struct-returning
+                           call); only the IR builder makes or reads it */
     AST_ASM,            /* `asm("...")` / `__asm__("...")` / `#asm` block.
                            Carries the captured asm text in `labelname`.
                            Opaque to all opt passes — they pass through;

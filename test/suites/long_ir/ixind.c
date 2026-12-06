@@ -21,12 +21,15 @@ static void (*cb)(void) = bump;
 typedef int (*fcp)(int) __z88dk_fastcall;
 static fcp fcb = inc5;
 
+/* These helpers must stay calls: the test sets IX from inline asm and checks
+   that the dispatch leaves it alone, which says nothing about code inlined
+   into the caller. */
 /* plain near indirect call: no IX needed */
-static void plain(void)            { if (cb) cb(); }
+__attribute__((noinline)) static void plain(void)            { if (cb) cb(); }
 /* plain indirect call with arguments and a result */
-static int  plain_arg(int (*f)(int, int), int a, int b) { return f(a, b); }
+__attribute__((noinline)) static int  plain_arg(int (*f)(int, int), int a, int b) { return f(a, b); }
 /* fastcall dispatch: goes through IX */
-static int  via_fastcall(int v)    { return fcb(v); }
+__attribute__((noinline)) static int  via_fastcall(int v)    { return fcb(v); }
 
 static int add2(int a, int b)      { return a + b; }
 

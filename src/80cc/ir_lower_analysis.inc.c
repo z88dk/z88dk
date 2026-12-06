@@ -493,7 +493,7 @@ static void word_home_flush(FILE *out, const Func *f)
     /* A slotless value riding HL (a POSTSTEP result about to be tested) must
        survive the flush: save HL around the address math. */
     if (L.rs.hl >= 0 && L.rs.hl < f->n_vregs && f->vreg_to_phys
-        && f->vreg_to_phys[L.rs.hl] == IR_PR_HL && !opt_disabled("flush-keep-hl")) {
+        && ir_home_assigned(f, L.rs.hl) == IR_PR_HL && !opt_disabled("flush-keep-hl")) {
         emit(out, "push\thl");
         emit(out, "ld\thl,%d", slot_off(f, v) + L.cur_sp_adjust + 2);
         emit(out, "add\thl,sp");

@@ -20,3 +20,9 @@ _extract_bits:
     push    af
 
     jp      asm_extract_bits
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___extract_bits
+defc ___extract_bits = extract_bits
+ENDIF

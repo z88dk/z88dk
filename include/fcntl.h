@@ -43,7 +43,7 @@ __ZPROTO3(ssize_t,,write,int,fd,void *,ptr,size_t,len)
 
 #ifndef __STDC_ABI_ONLY
 /* Some lseek bodies already push IX. The mark stays on those bodies. */
-extern long __LIB__ lseek(int fd,long posn, int whence) __smallc;
+__ZPROTO3(long,,lseek,int,fd,long,posn,int,whence)
 #else
 __ZPROTO3(long,,lseek,int,fd,long,posn,int,whence)
 #endif

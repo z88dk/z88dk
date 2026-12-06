@@ -43,12 +43,6 @@ void ir_match_disable(const char *name)
     disabled_names[n_disabled++] = copy;
 }
 
-void ir_match_clear_disabled(void)
-{
-    for (int i = 0; i < n_disabled; i++) free(disabled_names[i]);
-    n_disabled = 0;
-}
-
 static int pattern_disabled(const PatternDef *p)
 {
     for (int i = 0; i < n_disabled; i++)

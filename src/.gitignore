@@ -1,6 +1,5 @@
 **/*.lib
 
-80cc/ir_selftest
 80cc/z88dk-80cc
 asm7801/z88dk-asm7801
 

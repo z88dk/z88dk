@@ -1,0 +1,107 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST11
+        EXTERN  PUTCH
+		
+        ; test switching code and data segment
+TEST11:
+        LD 	A, (D1)
+        CALL    PUTCH
+        JR      C2
+
+#ifdef M80
+        DSEG
+#endif
+
+D1:     DB      '1'
+
+#ifdef M80
+        CSEG
+#endif
+
+C2:
+        LD 	A, (D2)
+        CALL    PUTCH
+        JR      C3
+
+#ifdef M80
+        DSEG
+#endif
+
+D2:     DB      '1'
+
+#ifdef M80
+        CSEG
+#endif
+
+C3:
+        LD 	A, (D3)
+        CALL    PUTCH
+        JR      C4
+
+#ifdef M80
+        DSEG
+#endif
+
+D3:     DB      ' '
+
+#ifdef M80
+        CSEG
+#endif
+
+C4:
+        LD 	A, (D4)
+        CALL    PUTCH
+        JR      C5
+
+#ifdef M80
+        DSEG
+#endif
+
+D4:     DB      'o'
+
+#ifdef M80
+        CSEG
+#endif
+
+C5:
+        LD 	A, (D5)
+        CALL    PUTCH
+        JR      C6
+
+#ifdef M80
+        DSEG
+#endif
+
+D5:     DB      'k'
+
+#ifdef M80
+        CSEG
+#endif
+
+C6:
+        LD 	A, (D6)
+        CALL    PUTCH
+        JR      C7
+
+#ifdef M80
+        DSEG
+#endif
+
+D6:     DB      10
+
+#ifdef M80
+        CSEG
+#endif
+
+C7:
+	RET
+
+#ifdef M80
+        END
+#endif

@@ -34,7 +34,7 @@ AST  →  ir_build  →  IR  →  ir_analysis  →  ir_alloc  →  ir_lower  →
 
 The IR layer is deliberately dependency-light: `ir.h` includes only
 `ir_kind.h` (the shared type-kind enum), not the full front-end `ccdefs.h`, so
-`ir_selftest` and the analysis/alloc layers link without the front end.
+the analysis and alloc layers link without the front end.
 
 ## Consequences
 

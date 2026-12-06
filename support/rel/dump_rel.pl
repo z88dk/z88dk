@@ -17,6 +17,10 @@ my @rel_data = map {ord} split //, path($rel_file)->slurp_raw;
 my $cur_byte = -1;
 my $cur_bit = 0;
 
+# current location counter for each segment
+my %location = (ABS=>0, PREL=>0, DREL=>0, CREL=>0);
+my $cur_seg = 'PREL';
+
 sub get_bit {
     if ($cur_bit < 1) {
         $cur_byte++;
@@ -74,8 +78,9 @@ sub get_item {
     if (get_bits(1) == 0) {
         # data byte
         my $byte = get_bits(8);
-        say sprintf "byte 0x%02x '%c'",
-            $byte, $byte>=32 && $byte<=126 ? $byte : ord('.');
+        say sprintf "byte 0x%04x 0x%02x '%c'",
+            $location{$cur_seg}, $byte, $byte>=32 && $byte<=126 ? $byte : ord('.');
+        $location{$cur_seg}++;
     }
     else {
         my $type = get_bits(2);
@@ -150,6 +155,8 @@ sub get_item {
                 my($type, $address) = get_address();
                 say "set_location_counter $type ".
                     sprintf( "0x%04x", $address );
+                $cur_seg = $type;
+                $location{$cur_seg} = $address;
             }
             elsif ($item == 12) {
                 # chain address
@@ -182,6 +189,7 @@ sub get_item {
                             "common_relative")[$type-1];
             my $address = get_bits(16);
             say "$type_str ",sprintf("0x%04x", $address);
+            $location{$cur_seg} += 2;
         }
     }
     return 1;

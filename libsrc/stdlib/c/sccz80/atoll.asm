@@ -33,3 +33,9 @@ IF __CLASSIC
 PUBLIC _atoll
 defc _atoll = atoll
 ENDIF
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___atoll
+defc ___atoll = atoll
+ENDIF

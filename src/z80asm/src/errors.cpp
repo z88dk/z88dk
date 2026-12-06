@@ -191,6 +191,10 @@ void error_invalid_library_file(const char* filename) {
     g_errors.error(ErrNotLibFile, filename);
 }
 
+void error_rel_file_not_allowed(const char* filename) {
+    g_errors.error(ErrRelFileNotAllowed, filename);
+}
+
 void error_org_not_aligned(int origin, int align) {
     g_errors.error(ErrOrgNotAligned,
                    "origin=" + int_to_hex(origin, 4) + ", align=" + int_to_hex(align, 2));

@@ -20,6 +20,7 @@ X(ErrNotObjFile, "not an object file")
 X(ErrObjFileVersion, "invalid object file version")
 X(ErrLibFileVersion, "invalid library file version")
 X(ErrFileRename, "file rename")
+X(ErrRelFileNotAllowed, ".rel file not allowed in library")
 
 // options
 X(ErrNoSrcFile, "source file expected")

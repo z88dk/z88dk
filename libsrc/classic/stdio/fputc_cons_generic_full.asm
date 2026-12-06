@@ -15,3 +15,9 @@
 fputc_cons_generic:
 _fputc_cons_generic:
     INCLUDE "fputc_cons_generic.inc"
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___fputc_cons_generic
+defc ___fputc_cons_generic = fputc_cons_generic
+ENDIF
