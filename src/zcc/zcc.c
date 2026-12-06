@@ -1871,11 +1871,11 @@ int main(int argc, char **argv)
                 goto CASE_ASMFILE;
             }
             /* past clang+llvm related pre-processing */
-            if (compiler_type == CC_SDCC || compiler_type == CC_EZ80CLANG || compiler_type == CC_LLVMZ80) {
+            if (compiler_type == CC_SDCC || compiler_type == CC_EZ80CLANG || compiler_type == CC_LLVMZ80 || compiler_type == CC_X80CC) {
                 char zpragma_args[1024];
                 snprintf(zpragma_args, sizeof(zpragma_args),"-zcc-opt=\"%s\"%s",
                          zcc_opt_def,
-                         (compiler_type == CC_SDCC || compiler_type == CC_LLVMZ80) ? " -autoformat" : "");
+                         (compiler_type == CC_SDCC || compiler_type == CC_LLVMZ80 || compiler_type == CC_X80CC) ? " -autoformat" : "");
                 if (process(ft == CXXFILE ? ".cpp" : ".c", ".i2", c_cpp_exe, cpparg, c_stylecpp, i, YES, YES))
                     exit(1);
                 refuse_preprocessed_includes(i);

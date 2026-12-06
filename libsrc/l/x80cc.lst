@@ -94,3 +94,7 @@ ${NEWLIB_ROOT}l/x80cc/___time
 ${NEWLIB_ROOT}l/x80cc/___unsetenv
 ${NEWLIB_ROOT}l/x80cc/___stat
 ${NEWLIB_ROOT}l/x80cc/___execl
+${NEWLIB_ROOT}l/x80cc/__x80_lmulw
+${NEWLIB_ROOT}l/x80cc/__x80_mul16_lead
+${NEWLIB_ROOT}l/x80cc/__x80_mul16_sbyte
+${NEWLIB_ROOT}l/x80cc/__x80_mul16_byte
