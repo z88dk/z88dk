@@ -200,7 +200,7 @@ extern FILE _stdrdr;
 #define ttyerr &_sgoioblk[5]
 
 #define clearerr(f)
-extern FILE __LIB__ *fopen_zsock(char *name);
+__ZPROTO1(FILE,__LIB__,*,fopen_zsock,char *,name,)
 
 /* Get a file file descriptor from a file pointer */
 extern int __LIB__ fileno(FILE *stream) __smallc __z88dk_fastcall;
@@ -221,8 +221,8 @@ extern FILE __LIB__ *funopen(const void     *cookie, int (*readfn)(void *, char 
                     fpos_t (*seekfn)(void *, fpos_t, int), int (*closefn)(void *)) __smallc;
 #endif
 
-extern int __LIB__  fclose(FILE *fp);
-extern int __LIB__  fflush(FILE *);
+__ZPROTO1(int,__LIB__,,fclose,FILE *,fp,)
+__ZPROTO1(int,__LIB__,,fflush,FILE *,__a,)
 
 extern void __LIB__ closeall(void);
 
@@ -241,7 +241,7 @@ extern int __LIB__  fputs_callee(const char *s,  FILE *fp) __smallc __z88dk_call
 
 
 
-extern int __LIB__ fputc(int c, FILE *fp) __smallc;
+__ZPROTO2(int,,fputc,int,c,FILE *,fp)
 #ifndef __STDC_ABI_ONLY
 extern int __LIB__  fputc_callee(int c, FILE *fp) __smallc __z88dk_callee;
 #define fputc(a,b)   fputc_callee(a,b)
@@ -249,29 +249,29 @@ extern int __LIB__  fputc_callee(int c, FILE *fp) __smallc __z88dk_callee;
 #define putchar(bp) fputc_callee(bp,stdout)
 #else
 // clang expects putchar to be a library function not just a macro
-extern int putchar(int);
+__ZPROTO1(int,,,putchar,int,__a,)
 #define putc(bp,fp) fputc(bp,fp)
 #endif
 
-extern int __LIB__ fgetc(FILE *fp);
+__ZPROTO1(int,__LIB__,,fgetc,FILE *,fp,)
 #define getc(f) fgetc(f)
 
 __ZPROTO2(int,,ungetc,int,c,FILE *,fp)
 
-extern int __LIB__ feof(FILE *fp);
+__ZPROTO1(int,__LIB__,,feof,FILE *,fp,)
 #ifndef __STDC_ABI_ONLY
 extern int __LIB__ feof_fastcall(FILE *fp) __z88dk_fastcall;
 #define feof(f) feof_fastcall(f)
 #endif
 
 
-extern int __LIB__ ferror(FILE *fp);
+__ZPROTO1(int,__LIB__,,ferror,FILE *,fp,)
 #ifndef __STDC_ABI_ONLY
 extern int __LIB__ ferror_fastcall(FILE *fp) __z88dk_fastcall;
 #define ferror(f) ferror_fastcall(f)
 #endif
 
-extern int __LIB__ puts(const char *);
+__ZPROTO1(int,__LIB__,,puts,const char *,__a,)
 
 #ifdef __STDC_ABI_ONLYe
 
@@ -280,12 +280,12 @@ extern int __LIB__ puts(const char *);
 
 
 /* Routines for file positioning */
-extern fpos_t __LIB__ ftell(FILE *fp);
+__ZPROTO1(fpos_t,__LIB__,,ftell,FILE *,fp,)
 __ZPROTO2(int,,fgetpos,FILE *,fp,fpos_t *, pos)
 
 
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ __SAVEFRAME__ fseek(FILE *fp, fpos_t offset, int whence) __smallc;
+__ZPROTO3(int,__SAVEFRAME__,fseek,FILE *,fp,fpos_t,offset,int,whence)
 #else
 __ZPROTO3(int,,fseek,FILE *,fp,fpos_t,offset,int,whence)
 #endif
@@ -298,7 +298,7 @@ __ZPROTO4(int,,fread,void *,ptr,size_t,size,size_t,num,FILE *,fp)
 __ZPROTO4(int,,fwrite,void *,ptr,size_t,size,size_t,num,FILE *,fp)
 
 
-extern char __LIB__ *gets(char *s);
+__ZPROTO1(char,__LIB__,*,gets,char *,s,)
 
 extern int __LIB__ printf(const char *fmt,...) __vasmallc;
 extern int __LIB__ fprintf(FILE *f,const char *fmt,...) __vasmallc;
@@ -321,7 +321,7 @@ extern int __LIB__ vsnprintff(char *__far str, size_t n,const char *fmt,void *ap
 #endif
 
 /* Routines used by the old printf - will be removed soon */
-extern void __LIB__ printn(int number, int radix,FILE *file) __smallc;
+__ZPROTO3(void,,printn,int,number,int,radix,FILE *,file)
 
 
 /*
@@ -347,7 +347,7 @@ extern int __LIB__ getarg(void);
 
 
 /* Check whether a file is for the console */
-extern int __LIB__ fchkstd(FILE *);
+__ZPROTO1(int,__LIB__,,fchkstd,FILE *,__a,)
 
 /* All functions below here are machine specific */
 
@@ -358,22 +358,22 @@ extern int __LIB__ fgetc_cons(void);
 extern int __LIB__ fgetc_cons_inkey(void);
 
 /* Output a character to the console using the default driver */
-extern int __LIB__ fputc_cons(char c);
+__ZPROTO1(int,__LIB__,,fputc_cons,char,c,)
 
 /* Read a string using the default keyboard driver */
 __ZPROTO2(char,*,fgets_cons,char *,s,size_t,n)
 
-extern int __LIB__ puts_cons(char *s);
+__ZPROTO1(int,__LIB__,,puts_cons,char *,s,)
 
 /* Abandon file - can be the generic version */
-extern void __LIB__ fabandon(FILE *);
+__ZPROTO1(void,__LIB__,,fabandon,FILE *,__a,)
 /* Get file position for file handle fd */
-extern long __LIB__ fdtell(int fd);
+__ZPROTO1(long,__LIB__,,fdtell,int,fd,)
 __ZPROTO2(int,,fdgetpos,int,fd,fpos_t *,pos)
 /* Rename a file */
 __ZPROTO2(int,,rename,const char *,s,const char *,d)
 /* Remove a file */
-extern int __LIB__ remove(const char *name);
+__ZPROTO1(int,__LIB__,,remove,const char *,name,)
 
 
 /* Scan for a keypress using the default keyboard driver */
@@ -397,14 +397,14 @@ extern void __LIB__ perror(const char *msg) __z88dk_fastcall;
 
 typedef int (*fputc_cons_func)(char c);
 /* Set the fputc_cons implementation, return the old one */
-extern fputc_cons_func __LIB__ set_fputc_cons(fputc_cons_func func);
+__ZPROTO1(fputc_cons_func,__LIB__,,set_fputc_cons,fputc_cons_func,func,)
 
 /* Implementation that uses the ROM/firmware */
-extern int __LIB__ fputc_cons_native(char c);
+__ZPROTO1(int,__LIB__,,fputc_cons_native,char,c,)
 /* Implementation that uses the generic console */
-extern int __LIB__ fputc_cons_generic(char c);
+__ZPROTO1(int,__LIB__,,fputc_cons_generic,char,c,)
 /* Implementation that uses the ansi terminal */
-extern int __LIB__ fputc_cons_ansi(char c);
+__ZPROTO1(int,__LIB__,,fputc_cons_ansi,char,c,)
 
 
 /*

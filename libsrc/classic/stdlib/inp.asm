@@ -34,3 +34,9 @@ ELSE
 ENDIF
 
     ret
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___inp
+defc ___inp = inp
+ENDIF

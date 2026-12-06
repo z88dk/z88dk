@@ -28,3 +28,8 @@ PUBLIC __div_
 defc __div_ = _div_
 ENDIF
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ____div_
+defc ____div_ = _div_
+ENDIF

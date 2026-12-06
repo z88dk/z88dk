@@ -1,4 +1,5 @@
 ; Rules for x80cc
+; low and high (sjasmplus) are written as 255 & (x) and 255 & ((x) >> 8): z80asm has neither, and an operand that starts with a bracket is a memory reference
 
 
 
@@ -35,7 +36,7 @@ ENDIF
 
 	CALL .%1
 =
-	EXTERN %1
+	GLOBAL %1
 	CALL %1
 
 	JP %1,.%2
@@ -44,13 +45,18 @@ ENDIF
 
 	CALL %1,.%2
 =
-	EXTERN %1
+	GLOBAL %1
 	CALL %1,%2
 
-	CALL %"[a-zA-Z0-1_]*"1
+	CALL %"[a-zA-Z0-9_]*"1
 =
-	EXTERN %1
+	GLOBAL %1
 	CALL %1	;done
+
+	JP %"_[a-zA-Z0-9_]*"1
+=
+	GLOBAL %1
+	JP %1	;done
 
 	DEFINE __X80_DEF%2
 =
@@ -74,12 +80,18 @@ __x80_bss_off = __x80_bss_off + %1
 =
 	SECTION code_compiler
 
-
-;; Fragile - do this better by exporting library symbols
-
-
-	CALL __x80_urem16
+	%"[A-Z]*"1 low (%2)
 =
-	GLOBAL l_div_u
-	CALL l_div_u
-	EX DE,HL
+	%1 255 & (%2)
+
+	%"[A-Z]*"1 high (%2)
+=
+	%1 255 & ((%2) >> 8)
+
+	%"[A-Z]*"1 %"[A-Z]*"2,low (%3)
+=
+	%1 %2,255 & (%3)
+
+	%"[A-Z]*"1 %"[A-Z]*"2,high (%3)
+=
+	%1 %2,255 & ((%3) >> 8)

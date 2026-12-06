@@ -12,3 +12,8 @@ _fdtell:
     ld      e, l
     ret
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___fdtell
+defc ___fdtell = fdtell
+ENDIF

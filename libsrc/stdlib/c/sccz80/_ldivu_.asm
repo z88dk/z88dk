@@ -34,3 +34,8 @@ PUBLIC __ldivu_
 defc __ldivu_ = _ldivu_
 ENDIF
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ____ldivu_
+defc ____ldivu_ = _ldivu_
+ENDIF

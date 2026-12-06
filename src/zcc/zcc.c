@@ -4507,7 +4507,7 @@ static void configure_compiler(void)
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__X80CC");
         BuildOptions(&linkargs, "-D__X80CC");
-        add_option_to_compiler("--target=bin -S");
+        add_option_to_compiler("--target=bin -S -fno-builtin -fpermissive");
 //        snprintf(buf, sizeof(buf), "%s -zcc-opt=\"%s\"", select_cpu(CPU_MAP_TOOL_SCCZ80), zcc_opt_def);
 //        add_option_to_compiler(buf);
         if (opt_code_size)
