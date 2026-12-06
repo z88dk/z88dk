@@ -243,9 +243,11 @@ if [ $do_tests = 1 ]; then              # Build tests or not...
   if [ $skip_feature_tests != 1 ]; then TEST_GOALS="$TEST_GOALS feature"; fi
   if [ $skip_z80asm_tests != 1 ]; then TEST_GOALS="$TEST_GOALS src-all"; fi
   $MAKE -C testsuite $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC
-  if [ -n "$TEST_GOALS" ]; then
-      $MAKE -C test $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC $TEST_GOALS
-  fi
+  # One make per goal: suites, feature and src-all share ext/cpm and must not
+  # overlap, though each still runs its own work in parallel.
+  for goal in $TEST_GOALS; do
+      $MAKE -C test $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC $goal
+  done
 fi
 
 if [ $do_examples = 1 ]; then           # Build examples or not...
