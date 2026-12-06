@@ -875,6 +875,7 @@ Func *ir_clone_func(const Func *s);
    to continue emitting in, or -1. */
 int ir_inline_ok(const Func *c, int max_ops);
 int ir_inline_cost(const Func *c, int w4_cost);
+unsigned ir_param_field_base(const Func *c, int min_uses);
 int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
                    int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);

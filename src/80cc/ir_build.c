@@ -3720,7 +3720,7 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
    and kept here; a later direct call to it is spliced in by build_inline_call
    instead of emitted. Phase 1 handles integer and pointer parameters and
    returns of up to four bytes. */
-typedef struct { SYMBOL *sym; Func *body; } InlineEntry;
+typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;
 static InlineEntry *inline_tab;
 static int          inline_n, inline_cap;
 
@@ -3737,6 +3737,26 @@ static Func *inline_lookup(const SYMBOL *s)
     for (int i = 0; i < inline_n; i++)
         if (inline_tab[i].sym == s) return inline_tab[i].body;
     return NULL;
+}
+
+/* A body kept only for a call that passes the address of a global (ADR 0149). */
+static unsigned inline_big_mask(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big ? inline_tab[i].fieldmask : ~0u;
+    return ~0u;
+}
+
+/* `&g`, or a global array decaying to a pointer, possibly cast. */
+static int inline_arg_global_addr(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    if (!a) return 0;
+    if ((a->ast_type == OP_ADDR || a->ast_type == AST_ADDR)
+        && a->operand && a->operand->ast_type == AST_GLOBAL_VAR)
+        return 1;
+    return a->ast_type == AST_GLOBAL_VAR && a->type
+        && a->type->kind == KIND_ARRAY;
 }
 
 /* Largest body, in ir_inline_cost units, that is inlined without being asked.
@@ -3948,9 +3968,18 @@ static void inline_register(Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
+    int big = 0;
+    unsigned fieldmask = 0;
     if (single && !explicit_inline) {
-        if (!ir_inline_ok(f, max_ops)
-            || ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) return;
+        if (!ir_inline_ok(f, max_ops)) return;
+        if (ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) {
+            /* Too big to inline blindly; kept for a call that passes the
+               address of a global, where every field access becomes absolute. */
+            if (opt_disabled("inline-single-addr") || !ft->parameters) return;
+            fieldmask = ir_param_field_base(f, 6);
+            if (!fieldmask) return;
+            big = 1;
+        }
     } else if (single || explicit_inline) {
         if (!ir_inline_ok(f, max_ops)) return;
     } else {
@@ -3988,6 +4017,8 @@ static void inline_register(Func *f, SYMBOL *fn)
     fn->inl_kept = 1;
     inline_tab[inline_n].sym  = fn;
     inline_tab[inline_n].body = cl;
+    inline_tab[inline_n].big  = big;
+    inline_tab[inline_n].fieldmask = fieldmask;
     inline_n++;
 }
 
@@ -4005,6 +4036,14 @@ static Func *inline_candidate(const Node *n)
     if (!ft || (ft->flags & NOINLINE)) return NULL;
     np = ft->parameters ? (int)array_len(ft->parameters) : 0;
     if (np != (n->args ? (int)array_len(n->args) : 0)) return NULL;
+    unsigned fm = inline_big_mask(n->sym);
+    if (fm != ~0u) {
+        int any = 0;
+        for (i = 0; i < np && i < 32; i++)
+            if ((fm >> i & 1) && inline_arg_global_addr(array_get_byindex(n->args, i)))
+                any = 1;
+        if (!any) return NULL;
+    }
     for (i = 0; i < np; i++) {
         Node *a = array_get_byindex(n->args, i);
         if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;

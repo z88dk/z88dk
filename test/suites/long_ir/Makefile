@@ -471,6 +471,19 @@ longshiftc_off.bin: $(SOURCES) longshiftc.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=long-shift-inline -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: longshiftc_off.bin
+$(call longir,inlfield,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# A large single-call static taking the address of a global is inlined when it only uses the
+# pointer at fixed offsets; the call must be gone.
+inlfield_asm.asm: inlfield.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+inlfield_asm.ok: inlfield_asm.asm
+	@if grep -qE 'call[[:space:]]+_churn$$' $<; then echo "churn was not inlined"; exit 1; fi
+	@touch $@
+all: inlfield_asm.ok
+inlfield_off.bin: $(SOURCES) inlfield.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=inline-single-addr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: inlfield_off.bin
 $(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

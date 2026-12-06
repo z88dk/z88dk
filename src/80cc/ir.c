@@ -871,6 +871,36 @@ int ir_inline_ok(const Func *c, int max_ops)
     return n <= max_ops;
 }
 
+/* Bit i is set when the i-th parameter is a pointer that the body only reads
+   and writes through, at least `min_uses` times and never moves: no op
+   assigns it and none post-steps it. Such a parameter, given the address of a
+   global, turns every access into an absolute one (ADR 0149). */
+unsigned ir_param_field_base(const Func *c, int min_uses)
+{
+    unsigned mask = 0;
+    int k = 0;
+
+    for (int i = 0; i < c->n_vregs && k < 32; i++) {
+        if (!(c->vregs[i].flags & IR_VREG_PARAM)) continue;
+        int ord = k++, uses = 0, moved = 0;
+        if (c->vregs[i].width != 2) continue;
+        for (int b = 0; b < c->n_bbs && !moved; b++)
+            for (int j = 0; j < c->bbs[b].n_ops; j++) {
+                const Op *o = &c->bbs[b].ops[j];
+                if (o->dst == i) { moved = 1; break; }
+                if (o->mem.kind == IR_MEM_VREG && o->mem.base == i
+                    && o->mem.post_step != 0) { moved = 1; break; }
+                if (o->src[0] == i || o->src[1] == i
+                    || ((o->kind == IR_LD_MEM || o->kind == IR_ST_MEM)
+                        && o->mem.kind == IR_MEM_VREG && o->mem.base == i))
+                    uses++;
+            }
+        if (!moved && uses >= min_uses) mask |= 1u << ord;
+    }
+    return mask;
+}
+
+
 /* Rough size of a body in bytes-ish units, for deciding whether inlining an
    unmarked function can grow the program: 16-bit and 8-bit operations cost one
    unit, a 32-bit move or conversion three, a 32-bit arithmetic, logic, load or
