@@ -266,6 +266,140 @@ static int gen_lea(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* The index register ("ix"/"iy") a word vreg is homed in, or NULL. An index
+   home has one tenant at a time and no belief to consult. */
+static const char *word_idx_home(const Func *f, int v)
+{
+    const char *ix;
+
+    if (v < 0 || !f || !f->vreg_to_phys || f->vregs[v].width != 2) return NULL;
+    ix = vreg_idx_name(f, v);
+    return (ix && !strchr(ix, '\'')) ? ix : NULL;
+}
+
+/* The pair that holds word vreg v right now, for a read: an index home, or BC,
+   DE or HL when the lowerer's belief says the value is there. A BC or DE home
+   is shared by several vregs in turn, so the home alone proves nothing. */
+static const char *word_read_pair(const Func *f, int v)
+{
+    const char *ix = word_idx_home(f, v);
+
+    if (ix) return ix;
+    if (v < 0 || f->vregs[v].width != 2) return NULL;
+    /* the word DE home rides DE across the region, with no belief to consult */
+    if (g_hc.home_is_word && v == g_hc.func_whome && byte_home_holds(v)) return "de";
+    if (hl_has(v)) return "hl";
+    if (bc_has(v)) return "bc";
+    if (de_has(v)) return "de";
+    return NULL;
+}
+
+/* [tos-pair] A rotating pair held in the two words at the top of the stack:
+       t = b;  b = a;  a = a + t      (a at sp+0, b at sp+2: a Fibonacci step)
+   is `pop hl; pop de; push hl; add hl,de; push hl`, five instructions with no
+   address arithmetic, where each op alone reads and writes the slots through
+   `ld hl,N; add hl,sp` and a byte walk. HL = a, DE = b; b's new value is the old
+   a, pushed back below the sum. Both words come off and go back, so sp is the
+   same after. The temporary is read only by the add, so it never exists.
+   --opt-disable=tos-pair turns it off. */
+static int try_tos_pair(FILE *out, Func *f, const Op *op)
+{
+    int x = op->dst, s = op->src[0], y;
+    const Op *o1, *o2;
+
+    if (opt_disabled("tos-pair") || opt_disabled("tos-swap")) return 0;
+    if (x < 0 || s < 0 || x == s) return 0;
+    if (!cur_bb || cur_op_idx < 0 || cur_op_idx + 2 >= cur_bb->n_ops) return 0;
+    if (&cur_bb->ops[cur_op_idx] != op) return 0;
+    o1 = &cur_bb->ops[cur_op_idx + 1];
+    o2 = &cur_bb->ops[cur_op_idx + 2];
+    if (o1->kind != IR_MOV || o1->dst != s) return 0;
+    y = o1->src[0];
+    if (y < 0 || y == s || y == x) return 0;
+    if (o2->kind != IR_ADD || o2->dst != y || o2->src[0] < 0 || o2->src[1] < 0)
+        return 0;
+    if (!((o2->src[0] == y && o2->src[1] == x) || (o2->src[0] == x && o2->src[1] == y)))
+        return 0;
+    if (f->vregs[x].width != 2 || f->vregs[s].width != 2 || f->vregs[y].width != 2)
+        return 0;
+    if ((f->vregs[s].flags | f->vregs[y].flags | f->vregs[x].flags)
+        & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (find_unique_use(f, x) != o2) return 0;           /* t is read by the add only */
+    if (vreg_in_register_pool(f, s) || vreg_in_register_pool(f, y)) return 0;
+    if (func_has_de_home(f) || g_hc.func_whome >= 0 || g_hc.home_is_word) return 0;
+    if (fp_active(f) || !tos_pushpop_ok(f) || L.cur_sp_adjust != 0) return 0;
+    if (slot_off(f, y) != 0 || slot_off(f, s) != 2) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    ss_note_reload(f, s); ss_note_reload(f, y);
+    ss_note_store(f, s);  ss_note_store(f, y);
+    emit_pop_hl(out);                    /* HL = a */
+    emit(out, "pop\tde");                /* DE = b */
+    emit(out, "push\thl");               /* b = a */
+    emit(out, "add\thl,de");             /* HL = a + b */
+    emit(out, "push\thl");               /* a = a + b */
+    invalidate_hl_cache();
+    invalidate_de_cache();
+    L.rs.dehl = -1;
+    L.la.cur_skip_next_op = 2;           /* the store and the add are done */
+    return 1;
+}
+
+/* [tos-swap] `x = s; s = y` with s the word at the top of the stack, x and y
+   both in registers: the old value comes off with a `pop` and the new one goes
+   on with a `push`, 25 T for a register pair, where a read that leaves the word
+   (`pop hl; push hl`) and a write back to its slot cost 70 T or more. The shape
+   is a rotating pair (`t = b; b = a; a += t`, a Fibonacci or Euclid step).
+   sp is the same after the pair as before, so no stack offset moves. The value
+   in s is dead after the first op: the second one overwrites it. */
+static int try_tos_swap(FILE *out, Func *f, const Op *op)
+{
+    int x = op->dst, s = op->src[0];
+    const Op *nx;
+    const char *px, *py;
+    int y;
+
+    if (opt_disabled("tos-swap")) return 0;
+    if (x < 0 || s < 0 || x == s) return 0;
+    if (!cur_bb || cur_op_idx < 0 || cur_op_idx + 1 >= cur_bb->n_ops) return 0;
+    if (&cur_bb->ops[cur_op_idx] != op) return 0;
+    nx = &cur_bb->ops[cur_op_idx + 1];
+    if (nx->kind != IR_MOV || nx->dst != s) return 0;
+    y = nx->src[0];
+    if (y < 0 || y == s || y == x) return 0;
+    if (f->vregs[x].width != 2 || f->vregs[s].width != 2 || f->vregs[y].width != 2)
+        return 0;
+    if (f->vregs[s].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (L.la.cur_dst_dead) return 0;
+    if (vreg_in_register_pool(f, s)) return 0;           /* s must be a real slot */
+    if (hl_has(s)) return 0;
+    if (!(fp_active(f) ? fp_tos_slot(f, s)
+          : (tos_pushpop_ok(f) && L.cur_sp_adjust == 0 && slot_off(f, s) == 0)))
+        return 0;
+    /* x may also be a stack transient (pushed at its def, popped at its one
+       use): then it comes off through HL and goes straight back as the park. */
+    int xs = vreg_is_pr_stack(f, x);
+    px = xs ? "hl" : word_idx_home(f, x);
+    py = word_read_pair(f, y);
+    if (!px || !py || !strcmp(px, py)) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    ss_note_reload(f, s);
+    ss_note_store(f, s);
+    emit(out, "pop\t%s", px);
+    if (!strcmp(px, "hl")) L.cur_hl_addr_off = -1;
+    emit(out, "push\t%s", py);
+    if (xs) {
+        L.pv_expect_push = 1; L.pv_next_vreg = x;        /* [IR_PARK_VERIFY] this push IS the park */
+        emit_sp(out, 2, "push\thl");
+        park_note_push(x);
+    }
+    /* x's register now holds a value no belief names; s changed under any copy */
+    if (!strcmp(px, "hl")) invalidate_hl_cache();
+    if (de_has(s)) invalidate_de_cache();
+    if (L.rs.bc == s) invalidate_bc_cache();
+    L.la.cur_skip_next_op = 1;                           /* the store is done */
+    return 1;
+}
+
 static int gen_mov(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
@@ -316,6 +450,20 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
         commit_a_byte(out, f, op->dst);
         return 0;
     }
+    /* the DE word home stored straight to a frame word (see mov_home_to_slot_ok) */
+    if (dst_w == 2 && mov_home_to_slot_ok(f, op) && byte_home_holds(op->src[0])) {
+        pending_spill_resolve();
+        ss_note_store(f, op->dst);
+        invalidate_hl_keep_a();
+        emit(out, "ld\thl,%d", slot_off(f, op->dst) + L.cur_sp_adjust);
+        emit(out, "add\thl,sp");
+        emit(out, "ld\t(hl),e");
+        emit(out, "inc\thl");
+        emit(out, "ld\t(hl),d");
+        return 0;
+    }
+    if (dst_w == 2 && try_tos_pair(out, f, op)) return 0;
+    if (dst_w == 2 && try_tos_swap(out, f, op)) return 0;
     if (vreg_is_pr_de(f, op->dst)) {
         load_to_de(out, f, op->src[0]);
         cache_de(op->dst);
@@ -777,7 +925,19 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
        set only for -1, exactly after N loop bodies. The 8085 write-back paths
        here preserve flags; do not generalise this to arbitrary BR_COND ops. */
     if (op->imm == IR_BRCOND_KTRIP && CPU_HAS_JP_K()) {
-        emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+        if (L.k_live || f->vregs[op->src[0]].width != 2) {
+            emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+            return 0;
+        }
+        /* Something between the `dec` and here changed K (a far slot is written
+           back with `inc hl` and `add hl,sp`). The counter was shifted to N-1, so
+           the loop ends at -1: H AND L is 0xFF only then, and `inc a` makes Z. */
+        load_to_hl(out, f, op->src[0]);
+        emit(out, "ld\ta,h");
+        emit(out, "and\tl");
+        emit(out, "inc\ta");
+        invalidate_a_cache();
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
     if (cd_b_counter(f, op->src[0])) {
@@ -3783,6 +3943,17 @@ static void emit_hl_add_offset(FILE *out, int off, int use_bc, int avoid_bc)
         emit_pair_add_de_clean(out, "hl", "l", "h", off, L.rs.a < 0);
         return;
     }
+    /* 8085: `ld de,hl+n; ex de,hl` is 3 bytes and 14 T against 4 bytes and 20 T
+       for `ld rr,n; add hl,rr`, and it leaves BC alone. DE is the scratch: a
+       four-byte load overwrites it with the high half anyway, and the word and
+       byte callers already clobber it here. LDHI's offset is an unsigned byte. */
+    if (IS_8085() && off >= 4 && off <= 255 && !opt_disabled("ldhi-offset")) {
+        emit(out, "ld\tde,hl+%d", off);
+        emit_ex_de_hl(out);
+        invalidate_de_cache();
+        L.rs.dehl = -1;
+        return;
+    }
     emit(out, "ld\t%s,%d", use_bc ? "bc" : "de", off);
     emit(out, "add\thl,%s", use_bc ? "bc" : "de");
     /* The scratch pair just got clobbered — drop any cached value living
@@ -4282,9 +4453,16 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
         commit_hl_word(out, f, op->dst);
         return 0;
     }
-    if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
-        || word_mem_of(f, op->dst) || wide_mem_of(f, op->dst))
-        return 0;                               /* read in place by its user */
+    /* A wide-mem value is read in place only when it IS a load of a global. The
+       stored-copy form maps the value to the store that follows its definition,
+       and then the definition, a load through a pointer here, must still run:
+       the store takes the value from the registers. */
+    {
+        const Op *wmo = wide_mem_of(f, op->dst);
+        if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
+            || word_mem_of(f, op->dst) || (wmo && wmo->kind == IR_LD_MEM))
+            return 0;                           /* read in place by its user */
+    }
     emit_ns_switch(out, mem_bank_fn(&op->mem));   /* __addressmod: page in */
     if (op->dst >= 0 && f->vregs[op->dst].width > 4) {
         /* Wide load: address into HL, acc_load→accumulator, store→dst slot. */

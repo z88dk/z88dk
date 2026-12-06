@@ -363,6 +363,72 @@ $(call longir,irgaps,std fp)
 $(call longir,irgaps,gbz80 8080 8085,-lm)
 $(call longir,structval,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,structval,gbz80 8080 8085,-lm)
+$(call longir,structret,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,structret,gbz80 8080 8085,-lm)
+$(call longir,inline,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,inline,gbz80 8080 8085,-lm)
+$(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,homedemote,gbz80 8080 8085,-lm)
+$(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,bcrange,gbz80 8080 8085,-lm)
+$(call longir,widememstore,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,widememstore,gbz80 8080 8085,-lm)
+$(call longir,poststorek,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,poststorek,gbz80 8080 8085,-lm)
+$(call longir,iychain,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,iychain,gbz80 8080 8085,-lm)
+$(call longir,f32sq,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,fileasm,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
+$(call longir,fileasm,gbz80 8080 8085,-lm)
+$(call longir,deadloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+all: deadloop_asm.ok
+deadloop_asm.asm: deadloop.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+deadloop_asm.ok: deadloop_asm.asm
+	@for f in dead_empty dead_nested dead_sum dead_const dead_while dead_nest_const; do \
+	  n=$$(awk -v f="._$$f" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+(jr|jp|djnz)[[:space:]]' || true); \
+	  test $$n -eq 0 || { echo "$$f still has a loop"; exit 1; }; done
+	@for f in kept_used kept_sum kept_store kept_array kept_call kept_volatile kept_vsink kept_spin; do \
+	  n=$$(awk -v f="._$$f" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+(jr|jp|djnz)[[:space:]]' || true); \
+	  test $$n -ge 1 || { echo "$$f lost its loop"; exit 1; }; done
+	@test $$(awk -v f="._dead_nest_const" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+ld[[:space:]]' || true) -eq 1 || { echo "dead_nest_const keeps a dead load"; exit 1; }
+	@touch $@
+$(call longir,tosswap,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# On a CPU with no index registers `fib` has no address arithmetic in its step: with
+# the word DE home it is pop hl; push de; add hl,de; ex de,hl (tos-swap), and with both
+# words in the frame it is pop hl; pop de; push hl; add hl,de; push hl (tos-pair).
+tosswap_pair.asm: tosswap.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+tosswap_pair.ok: tosswap_pair.asm
+	@awk -v f="._fib" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | tr -s '\t\n ' ' ' | tee /dev/null | grep -qE 'pop hl pop de push hl add hl,de push hl|pop hl push de add hl,de ex de,hl' || { echo "fib lost its pop/push step"; exit 1; }
+	@touch $@
+all: tosswap_pair.ok
+tosswap_off.bin: $(SOURCES) tosswap.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-swap -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: tosswap_off.bin
+$(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+countdown_off.bin: $(SOURCES) countdown.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: countdown_off.bin
+$(call longir,purefn,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+all: purefn_calls.ok
+purefn_calls.asm: purefn.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+purefn_calls.ok: purefn_calls.asm
+	@test $$(grep -cE 'call[[:space:]]+_pd_' $<) -eq 0
+	@for f in ip_st ip_vol ip_call ip_forever ip_ptr; do test $$(grep -cE "call[[:space:]]+_$$f\$$" $<) -ge 1 || { echo "missing call to $$f"; exit 1; }; done
+	@touch $@
+$(call longir,ldhioff,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
+all: sizelong_calls.ok
+sizelong_calls.asm: sizelong.c
+	zcc +test -vn -compiler=80cc --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@
+sizelong_calls.ok: sizelong_calls.asm
+	@test $$(grep -c 'call[[:space:]]*l_80cc_load32' $<) -ge 4
+	@test $$(grep -c 'call[[:space:]]*l_80cc_store32' $<) -ge 4
+	@touch $@
 $(call longir,fixed,std fp)
 $(call longir,sdcccall,std fp kc160 kc160_fp,,sdcccall.c $(JPTH))
 $(call longir,wr,std fp,,word_resident.c)

@@ -34,6 +34,9 @@ exists (ADR 0010).
 | `licm` | no loop-invariant code motion |
 | `dse` | no dead-store elimination on the AST |
 | `dead-code` | keep statically unreachable statements |
+| `inline` | do not inline `inline` functions or defer `static` ones (ADR 0144) |
+| `inline-single` | do not inline a `static` function that has one call, whatever its size (ADR 0144) |
+| `inline-auto` | do not inline functions that are not marked `inline` (ADR 0144) |
 | `thread-jumps` | no jump threading across conditionals |
 | `demote-poststep` | keep `p++` as a post-step instead of demoting it |
 | `loop-reverse` | never reverse a counted loop to count down to zero |
@@ -322,6 +325,17 @@ exists (ADR 0010).
 | `shift-const-bsxa` | z80n shift of a constant by a variable count loads the constant and count via HL and DE, then swaps, instead of loading the constant straight into DE |
 | `switch-unreachable` | a switch case or default that is __builtin_unreachable still gets its compare |
 | `size-glong` | with `--opt-code-size`, a four-byte load through HL is `call l_glong`, not the inline byte sequence |
+| `size-slot-long` | with `--opt-code-size`, a four-byte frame-slot load or store (sp-relative) is `ld hl,N; call l_80cc_load32` / `l_80cc_store32`, not the inline address setup and byte walk; on the 8085 it also replaces the LDSI + LHLX form (11 bytes against 6) |
+| `ldhi-offset` | 8085: a pointer-field offset of 4..255 is added with `ld de,hl+n; ex de,hl` (3 bytes, 14 T), not `ld rr,n; add hl,rr` |
+| `pure-call` | a call in statement position to a function with no effect but its result is not made; its arguments are still evaluated (ADR 0145) |
+| `countdown` | a loop index read only by its exit test, starting at 0 and stepping by 1, counts a copy of the bound down to zero (ADR 0145) |
+| `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
+| `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
+| `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
+| `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
+| `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
+| `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |
+| `de-clean-homeslot` | the DE-home proof accepts `b = a` (the word DE home stored to a frame word) as DE-clean, and `gen_mov` stores DE straight to the slot through HL |
 | `call-sp-cleanup` | use `pop bc` chains instead of HL-based stack cleanup when the result does not occupy HL |
 | `bc-save-live` | BC is saved around a call even when it holds nothing live |
 | `bc-save-arg` | BC is saved around a call even when its only tenant is that call's own argument or result |

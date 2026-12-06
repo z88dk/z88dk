@@ -2,10 +2,8 @@
  * ir_compiler_glue.c — accessors that bridge the decoupled IR to the
  * rest of the 80cc compiler.
  *
- * ir.c / ir.h / ir_lower.c stay clean of compiler internals so
- * ir_selftest can build standalone. Anything needing the full type
- * system (SYMBOL fields, Kind decoding) lives here; the selftest
- * links its own stubs (ir_selftest.c) instead of this file.
+ * ir.c / ir.h / ir_lower.c stay clean of compiler internals. Anything
+ * needing the full type system (SYMBOL fields, Kind decoding) lives here.
  */
 
 #include "ccdefs.h"   /* must precede ir.h: define.h's Kind enum wins */

@@ -2309,6 +2309,18 @@ static void publish_dehl_from_hl(FILE *out, int vreg_id, int no_bc)
     else       cache_dehl(vreg_id);
 }
 
+/* --opt-code-size reads and writes a four-byte frame slot through l_80cc_load32
+   and l_80cc_store32 (libsrc/l/sccz80/9-common/i32), one call each where the
+   inline address setup and byte walk is eleven bytes. It costs the call's cycles,
+   which is what the mode trades for size; --opt-disable=size-slot-long keeps the
+   inline form. Only the generic sp-relative paths use it: an IX frame, the
+   top-of-stack pop/push, and the Rabbit, kc160 and 8085 native forms are shorter
+   than the call already. */
+static int size_slot_long_ok(void)
+{
+    return c_opt_code_size && !opt_disabled("size-slot-long");
+}
+
 static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
 {
     int no_hl = L.la.cur_load_to_dehl_no_hl;
@@ -2478,7 +2490,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        to address the high half — 52c/9B against the byte walk's 66c/11B, and
        60c/11B against 74c/13B when HL has to end up holding the low half.
        A is untouched either way. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
         emit(out, "ld\tde,sp+%d", off);
         emit(out, "ld\thl,(de)");    /* HL = low half */
         emit(out, "ld\tbc,hl");      /* BC = low half (cache invariant) */
@@ -2491,6 +2503,14 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
         cache_dehl(vreg_id);
         return;
     }
+    if (size_slot_long_ok()) {
+        /* --opt-code-size: `ld hl,N; call l_80cc_load32` is 6 bytes against 11
+           for the address setup and byte walk below. The routine adds SP itself,
+           so N counts the return address the call pushes. DE = high, HL = BC =
+           low, exactly where the inline sequence leaves them. */
+        emit(out, "ld\thl,%d", off + 2);
+        emit(out, "call\tl_80cc_load32");
+    } else {
     emit(out, "ld\thl,%d", off);
     emit(out, "add\thl,sp");
     load_byte_adv(out, "c", 0);     /* C = byte 0 */
@@ -2499,6 +2519,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
     load_byte_adv(out, "d", 1);     /* D = byte 3 — DE = high half */
     if (!no_hl) {
         emit(out, "ld\thl,bc");     /* HL = BC = low half */
+    }
     }
     /* Keep rs.hl honest: HL holds the low half (!no_hl) or junk (no_hl).
        Else a stale tenant feeds bb_hl_out and makes an if/else (or ||/&&)
@@ -2610,7 +2631,7 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        the value back), and the low half's two bytes go out through HL, which
        reads B and C without disturbing DE. 62c/11B against 74c/13B.
        A is untouched. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
         if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low half (contract) */
         emit_ex_de_hl(out);          /* HL = high half */
         emit(out, "ld\tde,sp+%d", off + 2);
@@ -2627,6 +2648,13 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        push hl ... pop bc round trip. Already done when a fused byte chain left
        the low half in BC. */
     if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low (B=hi byte, C=lo byte) */
+    if (size_slot_long_ok()) {
+        /* --opt-code-size: 6 bytes against 11 (the byte walk below). BC = low and
+           DE = high are already where the routine wants them; it leaves both. */
+        emit(out, "ld\thl,%d", off + 2);
+        emit(out, "call\tl_80cc_store32");
+        return;
+    }
     emit(out, "ld\thl,%d", off);
     emit(out, "add\thl,sp");         /* HL = &slot+0 */
     if (IS_EZ80() && !opt_disabled("ez80-word-st")) {
@@ -3618,6 +3646,9 @@ static int sp_dehome_loop_cmp_ok(const Func *f, const Op *o)
    ops, stores, calls, switches, wide conversions) is a clobber. */
 static int cmpk_imm_shape_ok(const Func *f, const Op *o);
 static int cd_b_counter(const Func *f, int v);
+static int cmp_ne0_bc_shape_ok(const Func *f, const Op *o);
+static int mov_slot_to_park_ok(const Func *f, const Op *o);
+static int mov_home_to_slot_ok(const Func *f, const Op *o);
 
 /* The walking-pointer DE home tested against a word bound: the bound reaches
    HL (a slot read or a BC copy), and `ld a,e; sub l; ld a,d; sbc a,h` leaves
@@ -3731,6 +3762,11 @@ static int op_de_clean(const Func *f, const Op *o)
             && o->dst != g_hc.func_whome && o->imm >= 1 && o->imm <= 3
             && !vreg_in_pr_bc(f, o->dst))
             return 1;
+        /* `counter != 0` on a BC counter (see cmp_ne0_bc_shape_ok), branch-fused. */
+        if (g_hc.branch_test_kind != 0 && cmp_ne0_bc_shape_ok(f, o))
+            return 1;
+        if (mov_slot_to_park_ok(f, o)) return 1;
+    if (mov_home_to_slot_ok(f, o)) return 1;
         /* DE-clean signed loop test (branch-fused). */
         if ((o->kind == IR_CMP_LT || o->kind == IR_CMP_GE)
             && g_hc.branch_test_kind != 0
@@ -3973,9 +4009,63 @@ static int op_de_clean_static(const Func *f, const BB *bb, int j)
     return r;
 }
 
+/* `counter != 0` on a BC word counter, against the constant 0: what countdown
+   leaves as a loop test. It lowers to `ld a,b; or c`, or through HL when BC is
+   not known to hold it, so only A, HL and the flags change and DE keeps its
+   home. The branch on its result is a plain jump. */
+static int cmp_ne0_bc_shape_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-ne0")) return 0;
+    if (o->kind != IR_CMP_NE || o->src[1] != -1 || o->imm != 0 || o->imm_sym) return 0;
+    if (o->src[0] < 0 || o->src[0] >= f->n_vregs || o->src[0] == g_hc.func_whome)
+        return 0;
+    if (f->vregs[o->src[0]].width != 2) return 0;
+    return vreg_in_pr_bc(f, o->src[0]);
+}
+
+/* `b = h` where h is the word DE home and b a frame word: DE is stored straight
+   to the slot through HL (`ld hl,off; add hl,sp; ld (hl),e; inc hl; ld (hl),d`),
+   the same store word_home_flush emits. DE keeps the home, HL is clobbered. */
+static int mov_home_to_slot_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-homeslot")) return 0;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
+    if (o->kind != IR_MOV || o->dst < 0 || o->src[0] != g_hc.func_whome) return 0;
+    if (o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
+    if (f->vregs[o->src[0]].width != 2 || fp_active(f)) return 0;
+    if (ir_home_assigned(f, o->dst) != IR_PR_SPILL) return 0;
+    return !(f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE
+                                       | IR_VREG_ADDR_TAKEN));
+}
+
+/* `t = b` where b is a frame word and t is a stack transient (pushed at its def,
+   popped at its one use): the slot is read into HL through A and the result is
+   pushed. Nothing here touches DE, so a DE home survives it. */
+static int mov_slot_to_park_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-slotpark")) return 0;
+    if (o->kind != IR_MOV || o->dst < 0 || o->src[0] < 0) return 0;
+    if (o->dst >= f->n_vregs || o->src[0] >= f->n_vregs) return 0;
+    if (f->vregs[o->dst].width != 2 || f->vregs[o->src[0]].width != 2) return 0;
+    if (o->src[0] == g_hc.func_whome || o->dst == g_hc.func_whome) return 0;
+    if (ir_home_assigned(f, o->dst) != IR_PR_STACK) return 0;
+    if (ir_home_assigned(f, o->src[0]) != IR_PR_SPILL) return 0;
+    return !(f->vregs[o->src[0]].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE));
+}
+
 static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
 {
     const Op *o = &bb->ops[j];
+    if (mov_slot_to_park_ok(f, o)) return 1;
+    if (cmp_ne0_bc_shape_ok(f, o) && j + 1 < bb->n_ops) {
+        const Op *nxt = &bb->ops[j + 1];
+        if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)
+            && nxt->src[0] == o->dst)
+            return 1;
+    }
+    if ((o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) && j > 0
+        && bb->ops[j - 1].dst == o->src[0] && cmp_ne0_bc_shape_ok(f, &bb->ops[j - 1]))
+        return 1;
     if (cmpk_imm_shape_ok(f, o) && j + 1 < bb->n_ops) {
         const Op *nxt = &bb->ops[j + 1];
         if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)

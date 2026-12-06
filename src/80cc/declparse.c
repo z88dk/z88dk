@@ -628,13 +628,14 @@ static int chase_typedef(Type *type)
     return -1;
 }
 
-/* inline, _Noreturn and _Alignas among the declaration specifiers. inline is
-   accepted and ignored. _Noreturn is [[noreturn]]. Layout has no alignment
+/* inline, _Noreturn and _Alignas among the declaration specifiers. inline
+   marks the function as a candidate for inlining (ADR 0144). _Noreturn is [[noreturn]]. Layout has no alignment
    requirements, so _Alignas is parsed and dropped. */
 static void parse_function_specifiers(void)
 {
     while (1) {
         if (swallow(KW_INLINE)) {
+            pending_attrs.t.flags |= INLINE_FN;
             continue;
         } else if (swallow(KW_NORETURN)) {
             pending_attrs.t.flags |= NORETURN;
@@ -993,6 +994,18 @@ static void parse_one_attribute(Type *bag, int gnu)
             return;
         }
     }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        if (attr_name_eq(name, "always_inline") || attr_name_eq(name, "inline")) {
+            bag->flags |= INLINE_FN;
+            attr_skip_parens();
+            return;
+        }
+        if (attr_name_eq(name, "noinline")) {
+            bag->flags |= NOINLINE;
+            attr_skip_parens();
+            return;
+        }
+    }
     for (i = 0; attr_ignored[i]; i++) {
         if (attr_name_eq(name, attr_ignored[i])) {
             attr_skip_parens();
@@ -1043,6 +1056,12 @@ void attr_parse_pending(void)
 void attr_set_noreturn(void)
 {
     pending_attrs.t.flags |= NORETURN;
+}
+
+/* A leading inline specifier applies to the declaration that follows */
+void attr_set_inline(void)
+{
+    pending_attrs.t.flags |= INLINE_FN;
 }
 
 void attr_clear_pending(void)
@@ -1417,13 +1436,8 @@ Type *parse_decl_func(Type *base_type)
         errorfmt("Can't define a function returning an array",1);
         return NULL;
     }
-    if ( base_type->kind == KIND_STRUCT ) {
-        Type *ptr = make_pointer(base_type);
-        warningfmt("conversion","Can't define a function returning an struct, converting to a pointer");
-        strcpy(ptr->name, base_type->name);
-        base_type = ptr;
-    }
-
+    /* A struct (or union) return is kept as such: the caller passes a hidden
+       result-buffer pointer, like long long does. */
 
     return parse_parameter_list(base_type);
 }
@@ -1538,6 +1552,7 @@ Node *declare_local(int local_static)
             int pending = debug_size_pending(type);
 
             sym = addglb(namebuf, type, ID_VARIABLE, type->kind, 0, LSTATIC);
+            c_fn_local_statics = 1;      /* its data is written with the function */
             stc_declare(type->name, sym);
             if ( cmatch('=')) {
                 sym->isassigned = 1;
@@ -1560,7 +1575,20 @@ Node *declare_local(int local_static)
             if ( cmatch('=')) {
                 sym->isassigned = 1;
                 sym->initialised = 1;
-                if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
+                if ( type->kind == KIND_STRUCT && !rcmatch('{') && !rcmatch('(') ) {
+                    /* `struct S t = expr;`: copy of another struct, or a call
+                       returning one */
+                    Type *expr_type;
+                    int   vconst;
+                    zdouble val;
+                    struct nodepair *pair = expression(&vconst, &val, &expr_type);
+
+                    if ( expr_type && expr_type->kind != KIND_STRUCT
+                         && !(pair->node && (pair->node->ast_type == AST_FUNC_CALL
+                                             || pair->node->ast_type == AST_FUNCPTR_CALL)) )
+                        errorfmt("Incompatible types when initialising a struct", 1);
+                    array_add(arr, ast_decl(sym, pair->node));
+                } else if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
                     char newname[NAMESIZE * 2 + 20];
                     Node *init_node = NULL;
 
@@ -2557,6 +2585,7 @@ static void declfunc(Type *functype, enum storage_type storage)
 
 
     currfn = findglb(functype->name);
+    if ( currfn != NULL ) currfn->refs--;       /* the definition is not a use */
     
     if ( currfn != NULL ) {
         if ( currfn->func_defined ) {
@@ -2628,13 +2657,19 @@ static void declfunc(Type *functype, enum storage_type storage)
         currfn = addglb(functype->name, functype, ID_VARIABLE, functype->kind, 0, storage);
         currfn->flags = functype->flags;
     }
+    currfn->prior_refs = currfn->refs;      /* uses before the definition began */
     currfn->func_defined = 1; 
     
 
     // Reset all local variables
     locptr = STARTLOC;
     stc_reset();          /* and the block-scoped local-static aliases */
+    c_fn_local_statics = 0;
     // Setup local variables
+    int deferred_fn = storage == LSTATIC && !c_debug_adb_defc
+                      && !c_ast_print && !c_ast_print_types
+                      && !opt_disabled("inline");
+    if (deferred_fn) defer_begin();
     gen_switch_section(currfn->flags & NONBANKED ? c_home_section : c_code_section);
     
 
@@ -2832,6 +2867,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     goto_cleanup();
     function_appendix(currfn);
+    if (deferred_fn) defer_end(currfn);
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
