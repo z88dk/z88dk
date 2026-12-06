@@ -245,8 +245,14 @@ if [ $do_tests = 1 ]; then              # Build tests or not...
   $MAKE -C testsuite $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC
   # One make per goal: suites, feature and src-all share ext/cpm and must not
   # overlap, though each still runs its own work in parallel.
+  # src-all (z80asm, ucpp ...) runs its own parallel prove and nested makes, so
+  # it gets no -j or --output-sync from here.
   for goal in $TEST_GOALS; do
-      $MAKE -C test $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC $goal
+      if [ $goal = src-all ]; then
+          $MAKE -C test $goal
+      else
+          $MAKE -C test $MAKE_CONCURRENCY $MAKE_OUTPUT_SYNC $goal
+      fi
   done
 fi
 
