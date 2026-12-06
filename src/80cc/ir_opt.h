@@ -243,6 +243,7 @@ int ir_opt_coalesce_copies(Func *f);
 int ir_opt_const_fold(Func *f);
 int ir_opt_bswap_fold(Func *f);
 int ir_opt_shift_product_fold(Func *f);
+int ir_opt_mulu32_const(Func *f);
 
 /* Reassociate a reduction's left-leaning add-tree (`acc += x0+x1+…+xk`)
    into k+1 direct accumulates `acc += xi`, in place (no op insertion). Frees

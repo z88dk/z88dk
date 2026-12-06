@@ -6607,6 +6607,113 @@ int ir_opt_bswap_fold(Func *f)
     return changed;
 }
 
+/* A 16x16->32 multiply by a constant power of two is a shift. After inlining,
+   `qmul(64, y)` reaches the body as a call of l_mulu_32_16x16 whose argument is a
+   constant, which the builder only sees for a literal in the expression. The call
+   becomes `zx(other) << k`, which shift-product-fold then narrows if it can. */
+static int mc_const(const Func *f, const int *ndef, const Op **def, int v, int64_t *out)
+{
+    for (int hop = 0; hop < 4; hop++) {
+        if (v < 0 || v >= f->n_vregs || ndef[v] != 1 || !def[v]) return 0;
+        const Op *d = def[v];
+        if (d->kind == IR_LD_IMM && !d->imm_sym) { *out = d->imm & 0xffff; return 1; }
+        if ((d->kind == IR_MOV || d->kind == IR_CONV_ZX) && d->dst == v
+            && f->vregs[d->src[0] >= 0 ? d->src[0] : 0].width <= 2) { v = d->src[0]; continue; }
+        return 0;
+    }
+    return 0;
+}
+
+static int mulu32_const_once(Func *f)
+{
+    if (!f || opt_disabled("mul-const-shift")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    const Op **def = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !def) { free(ndef); free(def); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; def[d[k]] = &f->bbs[b].ops[j]; }
+        }
+    /* A factor 2^p+1 (3, 5, 9, 17) is a shift and an add, about 70 T against the
+       software helper's 1000. Only where the helper is software (the plain z80)
+       and size is not what is asked for. */
+    int soft_mul = c_cpu == CPU_Z80 && !c_opt_code_size;
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind != IR_HCALL || !o->hcall || !o->hcall->name
+                || strcmp(o->hcall->name, "l_mulu_32_16x16")
+                || o->hcall->n_args != 2 || o->hcall->n_stacked != 0
+                || o->dst < 0 || f->vregs[o->dst].width != 4) continue;
+            int64_t k = 0; int ci = -1;
+            for (int a = 0; a < 2 && ci < 0; a++)
+                if (mc_const(f, ndef, def, o->hcall->args[a], &k) && k >= 1) ci = a;
+            if (ci < 0) continue;
+            int tz = 0; while (!((k >> tz) & 1)) tz++;
+            int64_t m = k >> tz;
+            int p = 0;
+            if (m > 1) {
+                if (!soft_mul || m > 17 || ((m - 1) & (m - 2))) continue;
+                while ((1LL << p) < m - 1) p++;
+            }
+            int other = o->hcall->args[1 - ci];
+            if (other < 0 || f->vregs[other].width != 2) continue;
+            /* ops: zx; [shl p; add]; [shl tz]  -- the last op defines o->dst */
+            int total = 1 + (m > 1 ? 2 : 0) + 1;
+            if (bb->n_ops + total - 1 > bb->cap_ops) {
+                int nc = bb->cap_ops ? bb->cap_ops * 2 : 8;
+                while (nc < bb->n_ops + total) nc *= 2;
+                Op *nops = realloc(bb->ops, (size_t)nc * sizeof(Op));
+                if (!nops) continue;
+                memset(&nops[bb->cap_ops], 0, (size_t)(nc - bb->cap_ops) * sizeof(Op));
+                bb->ops = nops; bb->cap_ops = nc;
+                o = &bb->ops[j];
+            }
+            int z = ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0);
+            int t1 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            int t2 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            if (z < 0 || (m > 1 && (t1 < 0 || t2 < 0))) continue;
+            f->vregs[z].width = 4;
+            if (m > 1) { f->vregs[t1].width = 4; f->vregs[t2].width = 4; }
+            o = &bb->ops[j];
+            Op orig = *o;
+            memmove(&bb->ops[j + total], &bb->ops[j + 1], (size_t)(bb->n_ops - j - 1) * sizeof(Op));
+            bb->n_ops += total - 1;
+            Op *q = &bb->ops[j];
+            for (int t = 0; t < total; t++) { q[t] = orig; q[t].hcall = NULL; q[t].src[1] = -1; q[t].imm = 0; }
+            int n = 0;
+            q[n].kind = IR_CONV_ZX; q[n].dst = z; q[n].src[0] = other; n++;
+            int last = z;
+            if (m > 1) {
+                q[n].kind = IR_SHL; q[n].dst = t1; q[n].src[0] = z; q[n].imm = p; n++;
+                q[n].kind = IR_ADD; q[n].dst = t2; q[n].src[0] = t1; q[n].src[1] = z; n++;
+                last = t2;
+            }
+            if (tz) { q[n].kind = IR_SHL; q[n].dst = orig.dst; q[n].src[0] = last; q[n].imm = tz; n++; }
+            else    { q[n].kind = IR_MOV; q[n].dst = orig.dst; q[n].src[0] = last; n++; }
+            free(orig.hcall->args); free(orig.hcall);
+            changed = 1;
+            goto done;     /* the def[] pointers moved with the ops: start again */
+        }
+    }
+done:
+    free(ndef); free(def);
+    return changed;
+}
+
+int ir_opt_mulu32_const(Func *f)
+{
+    int total = 0;
+    while (total < 32 && mulu32_const_once(f)) total++;
+    return total;
+}
+
 /* A shift of a zero-extended value, then a shift back, loses nothing:
        (zx(v) << a) >> b   ==   zx(v) >> (b-a)         (a <= b, a + width(v) <= width)
    and so on for b < a. A truncation of a mask that keeps every bit it takes, or
@@ -6625,6 +6732,30 @@ static int sp_stable(const Func *f, const int *ndef, const int *defb, const int 
 
 static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
 
+/* An upper bound on the number of significant bits of v, from its single definition. */
+static int sp_bits(const Func *f, const int *ndef, const Op *const *dop, int v, int depth)
+{
+    int w = (v >= 0 && v < f->n_vregs) ? f->vregs[v].width * 8 : 32;
+    if (v < 0 || v >= f->n_vregs || depth > 4 || ndef[v] != 1 || !dop[v]) return w;
+    const Op *d = dop[v];
+    int r = w;
+    switch (d->kind) {
+    case IR_CONV_ZX: r = f->vregs[d->src[0]].width * 8; break;
+    case IR_MOV:     r = sp_bits(f, ndef, dop, d->src[0], depth + 1); break;
+    case IR_SHL:
+        if (d->src[1] == -1 && d->imm >= 0 && d->imm < 32)
+            r = sp_bits(f, ndef, dop, d->src[0], depth + 1) + (int)d->imm;
+        break;
+    case IR_ADD:
+        if (d->src[1] >= 0)
+            r = 1 + (sp_bits(f, ndef, dop, d->src[0], depth + 1) > sp_bits(f, ndef, dop, d->src[1], depth + 1)
+                     ? sp_bits(f, ndef, dop, d->src[0], depth + 1) : sp_bits(f, ndef, dop, d->src[1], depth + 1));
+        break;
+    default: break;
+    }
+    return r < w ? r : w;
+}
+
 static int shift_product_once(Func *f)
 {
     if (!f || opt_disabled("shift-product-fold")) return 0;
@@ -6635,12 +6766,13 @@ static int shift_product_once(Func *f)
     int *ndef = calloc((size_t)nv, sizeof(int));
     int *defb = calloc((size_t)nv, sizeof(int));
     int *defj = calloc((size_t)nv, sizeof(int));
-    if (!ndef || !defb || !defj) { free(ndef); free(defb); free(defj); free(usecnt); return 0; }
+    const Op **dop = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !defb || !defj || !dop) { free(ndef); free(defb); free(defj); free(dop); free(usecnt); return 0; }
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
             for (int k = 0; k < nd; k++)
-                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; defb[d[k]] = b; defj[d[k]] = j; }
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; defb[d[k]] = b; defj[d[k]] = j; dop[d[k]] = &f->bbs[b].ops[j]; }
         }
     int changed = 0;
     for (int b = 0; b < f->n_bbs; b++)
@@ -6653,6 +6785,15 @@ static int shift_product_once(Func *f)
             if (usecnt[s] != 1) continue;
             Op *so = &f->bbs[b].ops[defj[s]];
             if (so->dst != s) continue;
+            /* look through the copies inlining leaves between the operations */
+            for (int hop = 0; hop < 3 && so->kind == IR_MOV; hop++) {
+                int t = so->src[0];
+                if (t < 0 || t >= nv || ndef[t] != 1 || defb[t] != b || defj[t] >= defj[s]
+                    || usecnt[t] != 1 || f->vregs[t].width != f->vregs[s].width) break;
+                s = t;
+                so = &f->bbs[b].ops[defj[s]];
+                if (so->dst != s) break;
+            }
             int dw = f->vregs[d].width;
             if (o->kind == IR_SHR && o->src[1] == -1 && o->imm >= 0 && o->imm < 32
                 && so->kind == IR_SHL && so->src[1] == -1 && so->imm >= 0 && so->imm < 32) {
@@ -6660,12 +6801,8 @@ static int shift_product_once(Func *f)
                 int z = so->src[0];
                 if (!sp_stable(f, ndef, defb, defj, z, b, defj[s])) continue;
                 if (ndef[z] != 1 || defb[z] != b) continue;
-                Op *zo = &f->bbs[b].ops[defj[z]];
-                if (zo->kind != IR_CONV_ZX || zo->dst != z) continue;
-                int v = zo->src[0];
-                if (v < 0 || v >= nv) continue;
                 if (f->vregs[z].width != dw || f->vregs[s].width != dw) continue;
-                if (f->vregs[v].width * 8 + (int)so->imm > dw * 8) continue;
+                if (sp_bits(f, ndef, dop, z, 0) + (int)so->imm > dw * 8) continue;
                 int a = (int)so->imm, sh = (int)o->imm;
                 o->src[0] = z;
                 if (sh == a) { o->kind = IR_MOV; o->imm = 0; }
@@ -6695,7 +6832,7 @@ static int shift_product_once(Func *f)
                 }
             }
         }
-    free(ndef); free(defb); free(defj); free(usecnt);
+    free(ndef); free(defb); free(defj); free(dop); free(usecnt);
     return changed;
 }
 

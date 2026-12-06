@@ -3720,7 +3720,7 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
    and kept here; a later direct call to it is spliced in by build_inline_call
    instead of emitted. Phase 1 handles integer and pointer parameters and
    returns of up to four bytes. */
-typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;
+typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;  /* big: 1 address, 2 constant */
 static InlineEntry *inline_tab;
 static int          inline_n, inline_cap;
 
@@ -3748,6 +3748,17 @@ static unsigned inline_big_mask(const SYMBOL *s)
 }
 
 /* `&g`, or a global array decaying to a pointer, possibly cast. */
+static int inline_big_kind(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big;
+    return 0;
+}
+static int inline_arg_literal(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    return a && a->ast_type == AST_LITERAL;
+}
 static int inline_arg_global_addr(const Node *a)
 {
     while (a && a->ast_type == OP_CAST) a = a->operand;
@@ -3773,6 +3784,9 @@ static int inline_arg_global_addr(const Node *a)
 #define INLINE_SINGLE_MAX_COST 12
 /* The most calls a static function may have and still be inlined at the lighter
    weight: with more, the copies outgrow the body that is dropped. */
+/* The largest body (ir_inline_cost) kept to be inlined at a call that passes a constant
+   to a multiplicand: a 32-bit multiply costs more than a plain operation. */
+#define INLINE_CONSTMUL_MAX_COST 24
 #define INLINE_STATIC_MAX_CALLS 4
 static int inline_auto_max(void)
 {
@@ -3993,7 +4007,15 @@ static void inline_register(Func *f, SYMBOL *fn)
                       && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
         if (!ir_inline_ok(f, 60)) return;
         if (ir_inline_cost(f, 8) > max_ops
-            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) return;
+            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+            /* Too big to inline everywhere, but a call that passes a constant to a
+               parameter feeding the 16x16->32 multiply turns it into shifts. */
+            if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
+            if (ir_inline_cost(f, 3) > INLINE_CONSTMUL_MAX_COST) return;
+            fieldmask = ir_param_mul_mask(f);
+            if (!fieldmask) return;
+            big = 2;
+        }
     }
 
     Func *cl = ir_clone_func(f);
@@ -4040,7 +4062,10 @@ static Func *inline_candidate(const Node *n)
     if (fm != ~0u) {
         int any = 0;
         for (i = 0; i < np && i < 32; i++)
-            if ((fm >> i & 1) && inline_arg_global_addr(array_get_byindex(n->args, i)))
+            if ((fm >> i & 1)
+                && (inline_big_kind(n->sym) == 2
+                        ? inline_arg_literal(array_get_byindex(n->args, i))
+                        : inline_arg_global_addr(array_get_byindex(n->args, i))))
                 any = 1;
         if (!any) return NULL;
     }

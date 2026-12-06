@@ -508,6 +508,18 @@ shiftprod_off.bin: $(SOURCES) shiftprod.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shift-product-fold -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: shiftprod_off.bin
+$(call longir,mulwide,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The constant multiplies in the Q8.8 callers are shifts, not calls of the multiply helper.
+mulwide_asm.asm: mulwide.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+mulwide_asm.ok: mulwide_asm.asm
+	@awk '/^._fast_one$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+l_mulu_32_16x16/{n++} END{exit !(n==0)}' $< || { echo "fast_one still calls l_mulu_32_16x16"; exit 1; }
+	@touch $@
+all: mulwide_asm.ok
+mulwide_off.bin: $(SOURCES) mulwide.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mul-const-shift -Cc--opt-disable=inline-const-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: mulwide_off.bin
 $(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

@@ -817,6 +817,32 @@ Func *ir_clone_func(const Func *s)
     return d;
 }
 
+/* Bit i is set when the i-th parameter (counting PARAM vregs) is a word nothing
+   assigns that is handed to the 16x16->32 multiply helper. A call that passes a
+   constant there lets the multiply become shifts once the body is inlined. */
+unsigned ir_param_mul_mask(const Func *c)
+{
+    unsigned mask = 0;
+    int k = 0;
+
+    for (int i = 0; i < c->n_vregs && k < 32; i++) {
+        if (!(c->vregs[i].flags & IR_VREG_PARAM)) continue;
+        int ord = k++, moved = 0, feeds = 0;
+        if (c->vregs[i].width != 2) continue;
+        for (int b = 0; b < c->n_bbs && !moved; b++)
+            for (int j = 0; j < c->bbs[b].n_ops; j++) {
+                const Op *o = &c->bbs[b].ops[j];
+                if (o->dst == i) { moved = 1; break; }
+                if (o->kind == IR_HCALL && o->hcall && o->hcall->name
+                    && !strcmp(o->hcall->name, "l_mulu_32_16x16"))
+                    for (int a = 0; a < o->hcall->n_args; a++)
+                        if (o->hcall->args[a] == i) feeds = 1;
+            }
+        if (!moved && feeds) mask |= 1u << ord;
+    }
+    return mask;
+}
+
 /* ---- ir_splice_call: inline a cloned callee body at a call site ----------
    `callee` is a pristine clone (ir_clone_func) of a function built earlier.
    Its PARAM vregs, in declaration order, become `args[]` (private temps the

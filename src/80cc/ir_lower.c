@@ -10498,6 +10498,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         (void)ir_opt_self_ops(f);
         int cfold   = ir_opt_const_fold(f);
         cfold      += ir_opt_bswap_fold(f);
+        cfold      += ir_opt_mulu32_const(f);
         cfold      += ir_opt_shift_product_fold(f);
         cfold      += ir_opt_const_local(f);
         /* Table-driven pattern matcher (ir_match.c) — migrated fusion
