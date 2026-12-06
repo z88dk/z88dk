@@ -1494,11 +1494,11 @@ static int switch_index_in_range(const Func *f, int v, int hi)
     return seen;
 }
 
-/* [switch-chain] Bytes of the inline compare chain for a word switch
-   against `call l_case` + table + `jp default` (8 + 4 per case). */
-static int switch_chain_ok(const SwitchInfo *sw)
+/* [switch-chain] Bytes of the inline compare chain for a word switch, or -1 when
+   the chain is not available (switched off, or more than 64 cases). */
+static int switch_chain_bytes(const SwitchInfo *sw)
 {
-    if (opt_disabled("switch-chain") || sw->n_cases > 64) return 0;
+    if (opt_disabled("switch-chain") || sw->n_cases > 64) return -1;
     int64_t v[64];
     for (int i = 0; i < sw->n_cases; i++) v[i] = (int16_t)sw->values[i];
     for (int i = 1; i < sw->n_cases; i++)
@@ -1514,7 +1514,51 @@ static int switch_chain_ok(const SwitchInfo *sw)
         chain += IS_RABBIT4K() ? 4 : 5;         /* test hl | ld a,h; or l; jp z */
         cur = x;
     }
-    return chain <= 8 + 4 * sw->n_cases;
+    return chain;
+}
+
+/* [switch-chain] The chain against `call l_case` + table + `jp default`
+   (8 + 4 per case). */
+static int switch_chain_ok(const SwitchInfo *sw)
+{
+    int chain = switch_chain_bytes(sw);
+    return chain >= 0 && chain <= 8 + 4 * sw->n_cases;
+}
+
+/* [switch-table] A word switch whose case values are dense: a bias, a bounds
+   check and an indexed table of targets, `jp (hl)`, instead of `call l_case`
+   (which searches its table of value/target pairs one entry at a time) or a
+   compare chain. About 25 + 2 * span bytes. Taken only when no larger than both
+   of those, so it costs no size and the dispatch is a fixed ~80 T-states. The
+   case values are read as 16-bit and the index is (v - min) & 0xFFFF, so signed
+   and unsigned selectors alike are in range exactly when index < span. */
+static int switch_bias_bytes(int mn)
+{
+    int a = mn < 0 ? -mn : mn;
+    return mn == 0 ? 0 : (a <= 3 ? a : 4);      /* inc/dec hl, or ld de / add hl,de */
+}
+
+static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
+{
+    if (opt_disabled("switch-table") || sw->n_cases < 3) return 0;
+    int mn = (int16_t)sw->values[0], mx = mn;
+    for (int i = 1; i < sw->n_cases; i++) {
+        int v = (int16_t)sw->values[i];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+    }
+    int span = mx - mn + 1;
+    if (span > 256) return 0;
+    /* bias + bounds (a whole byte of index needs only the high-byte test) + the
+       index, load and jump + the table */
+    int bytes = switch_bias_bytes(mn) + (span < 256 ? 11 : 5) + 10 + 2 * span;
+    int other = 8 + 4 * sw->n_cases;
+    int chain = switch_chain_bytes(sw);
+    if (chain >= 0 && chain < other) other = chain;
+    if (bytes > other) return 0;
+    *mn_out = mn;
+    *span_out = span;
+    return 1;
 }
 
 static int gen_switch(FILE *out, Func *f, const Op *op)
@@ -1647,6 +1691,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
        terminator — the `jp default` continuation. Entry layout:
          l_case:      defw target ; defw value
          l_long_case: defw target ; defw value_lo ; defw value_hi */
+    int tbl_mn = 0, tbl_span = 0;
     if (is_long) {
         load_to_dehl(out, f, op->src[0]);
         emit(out, "call\tl_long_case");
@@ -1656,6 +1701,46 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
             emit(out, "defw\t%d", (int)(sw->values[i] & 0xFFFF));
             emit(out, "defw\t%d", (int)((sw->values[i] >> 16) & 0xFFFF));
         }
+    } else if (switch_table_plan(sw, &tbl_mn, &tbl_span)) {
+        /* [switch-table] bias, bounds, indexed table, jp (hl). */
+        int jt = L.cmp_label_counter++;
+        load_to_hl(out, f, op->src[0]);
+        hl_about_to_change(-1);
+        invalidate_de_cache();
+        L.rs.a = -1;
+        if (tbl_mn != 0) {
+            int a = tbl_mn < 0 ? -tbl_mn : tbl_mn;
+            if (a <= 3)
+                for (int k = 0; k < a; k++) emit(out, tbl_mn > 0 ? "dec\thl" : "inc\thl");
+            else {
+                emit(out, "ld\tde,%d", (int)((0x10000u - (unsigned)tbl_mn) & 0xFFFFu));
+                emit(out, "add\thl,de");
+            }
+        }
+        emit(out, "ld\ta,h");
+        emit(out, "or\ta");
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        if (tbl_span < 256) {
+            emit(out, "ld\ta,l");
+            emit(out, "cp\t%d", tbl_span);
+            emit(out, "jp\tnc,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        }
+        emit(out, "add\thl,hl");
+        emit(out, "ld\tde,L_f%d_jt_%d", L.func_emit_idx, jt);
+        emit(out, "add\thl,de");
+        emit(out, "ld\ta,(hl)");
+        emit(out, "inc\thl");
+        emit(out, "ld\th,(hl)");
+        emit(out, "ld\tl,a");
+        emit(out, "jp\t(hl)");
+        fprintf(out, "L_f%d_jt_%d:\n", L.func_emit_idx, jt);
+        for (int val = tbl_mn; val < tbl_mn + tbl_span; val++) {
+            int tgt = sw->default_bb;
+            for (int i = 0; i < sw->n_cases; i++)
+                if ((int16_t)sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
+            emit(out, "defw\tL_f%d_bb_%d", L.func_emit_idx, tgt);
+        }
+        return 0;
     } else if (switch_chain_ok(sw)) {
         /* [switch-chain] Walk HL down through the sorted case values and test
            for zero at each: `dec hl` (step <= 3) or `ld de,-d; add hl,de`, then

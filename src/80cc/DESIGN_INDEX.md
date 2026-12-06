@@ -372,9 +372,18 @@ Size across the corpus before implementing.
   −495 B/−9.94M ticks over 44 cells. One disclosed regression
   (`interpbench`/ez80/sp), root-caused to that feature's own cost pricing,
   not contention — recosting attempted and reverted, see the ADR.
-- **switchbench vs xcc — not a lever.** `vm_run`'s dense switch is a linear
-  scan (sccz80-style) vs xcc's jump table, but the full z80 row shows
-  80cc-sp already beating xcc `-Of`. No measured deficiency.
+- **Dense word switch: indexed table (`switch-table`).** `vm_run`'s dense switch
+  was a linear scan through `l_case` (37% of `switchbench`'s ticks, ~240 T per
+  dispatch for 12 cases). xcc's jump table did not beat it (xcc `-Of` 31.0M against
+  30.3M), but x80cc and llvmz80 do (23.3M, 21.0M), so the earlier "not a lever"
+  was a statement about xcc's table. A word switch of 3+ cases over a span of at
+  most 256 now does bias, bounds check, `add hl,hl`, table load and `jp (hl)`
+  (~80 T, ~25 + 2 x span bytes), taken only when no larger than `l_case` and the
+  compare chain. `switchbench` z80 30.06M -> 21.67M and -31 B (8080 x0.72, gbz80
+  x0.80, z180 x0.71); no other corpus cell changes on z80, 8080, gbz80 or z180.
+  `--opt-disable=switch-table` is byte-identical to the old compiler on all 82
+  z80/8080 cells. Scratch test of 17 switch shapes (offsets 0..10, negative, gaps,
+  span 256, unsigned near 65535) matches an `if` chain on z80, 8080 and gbz80.
 - **Cross-BB redundant-global-load elimination via merge-point phi — closed,
   do not re-attempt a third time.** gbz80-only opportunity, real ceiling
   ~1 B/read; net −45 B but inconsistent per-file. `IR_PROBE_XBB=1` stays as

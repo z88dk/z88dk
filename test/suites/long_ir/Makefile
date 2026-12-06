@@ -320,6 +320,39 @@ $(call longir,decallasm_keep,std,-Cc--opt-disable=de-call-asm -lm,decallasm.c)
 all:	decallasm_8085_keep.bin
 $(call longir,switchchain,std fp gbz80 8080 8085 r4k,-lm)
 $(call longir,switchchain_keep,std,-Cc--opt-disable=switch-chain -lm,switchchain.c)
+$(call longir,switchtable,std fp gbz80 8080 8085 vm1 z180 z180_fp ez80 ez80_fp r2ka r2ka_fp r4k r4k_fp r6k r6k_fp kc160 kc160_fp z80n z80n_fp r800,-lm)
+$(call longir,switchtable_keep,std,-Cc--opt-disable=switch-table -lm,switchtable.c)
+
+# [switch-table] The result checks above pass with the optimisation off as well, so count
+# what the code generator emitted for switchtable.c: 11 of its 13 switches are indexed
+# tables, and the 2 that are too wide or too sparse (wide, far) still call l_case. With the
+# opt-out all 13 call l_case. A change to the size rule moves these counts; change them with it.
+switchtable_z80.asm: switchtable.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_8080.asm: switchtable.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_gbz80.asm: switchtable.c
+	zcc +test -vn -clib=gbz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_r4k.asm: switchtable.c
+	zcc +test -vn -clib=rabbit4k -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_keep_z80.asm: switchtable.c
+	zcc +test -vn -compiler=80cc -Cc--opt-disable=switch-table -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_z80.ok switchtable_8080.ok switchtable_gbz80.ok switchtable_r4k.ok: %.ok: %.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 11 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 11 table dispatches $(RESET)" ; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 2 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 2 l_case calls $(RESET)" ; exit 1; }
+	@touch $@
+
+switchtable_keep_z80.ok: switchtable_keep_z80.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 0 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< has a table dispatch with switch-table off $(RESET)" ; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 13 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 13 l_case calls $(RESET)" ; exit 1; }
+	@touch $@
+
+all:	switchtable_z80.ok switchtable_8080.ok switchtable_gbz80.ok switchtable_r4k.ok switchtable_keep_z80.ok
 $(call longir,gbstorea,std gbz80 8080,-lm)
 all:	gbstorea_gbz80_keep.bin
 $(call longir,hlconst,std fp gbz80 8080 8085 r4k,-lm)

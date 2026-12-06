@@ -604,7 +604,9 @@ typedef struct {
 
 /* IR_SWITCH payload. Lowering route:
    is_char   → inline `ld a,l` + cp/jp z chain (cp is cheap);
-   width-2   → `call l_case`     + defw target,value entries;
+   width-2   → an indexed jump table when dense (switch-table), else an inline
+               compare chain when no larger, else `call l_case` + defw target,value
+               entries;
    width-4   → `call l_long_case`+ defw target,value_lo,value_hi.
    Table is emitted inline after the call (the helper pops its return
    address as the table pointer); a `jp default` follows the defw 0
