@@ -163,6 +163,12 @@ typedef struct {
        to a global); dropped by any emitted line that may write HL. */
     int hla_on, hla_off;
     SYMBOL *hla_sym;
+    /* [hl-pin] A loop bound held in HL for a whole loop. hlpin_watch is set while
+       the blocks of that loop are lowered: any emitted line that may write HL
+       (or that the effects model does not know) sets hlpin_viol, and the
+       function is rendered again without the pin. hlpin_exempt covers the
+       pinned compare's own reads of l and h. */
+    int hlpin_watch, hlpin_exempt, hlpin_viol, hlpin_used;
     SYMBOL **bb_hlm_sym; int *bb_hlm_off; char *bb_sw_target;
     /* B/C and D/E byte homes have independent residency. B/C homes are
        slotless and never dirty; D/E homes are slot-backed and may be dirty
@@ -995,6 +1001,14 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
         va_end(ap4);
         InstrEffects e = instr_effects(hb);
         if (e.unknown || (e.writes & IR_R_HL)) L.hla_on = 0;
+    }
+    if (L.hlpin_watch && !L.hlpin_exempt) {
+        char hb[128];
+        va_list ap6; va_copy(ap6, ap);
+        vsnprintf(hb, sizeof hb, fmt, ap6);
+        va_end(ap6);
+        InstrEffects e = instr_effects(hb);
+        if (e.unknown || (e.writes & IR_R_HL)) L.hlpin_viol = 1;
     }
     fputc('\t', out);
     vfprintf(out, fmt, ap);
@@ -6553,6 +6567,14 @@ static int          cur_op_idx;
    shift-test peephole to inspect successor BBs' first ops, and by the windowed
    A-carry safety scan in the register-cache helpers. */
 static const BB    *cur_bb;
+/* [hl-pin] The loop whose bound rides in HL (see hlpin_plan). */
+static struct {
+    int   on, pre, hdr, cmp_bb, cmp_j, bound;
+    char *in_loop;
+} hlpin;
+static int hlpin_off;
+static void hlpin_clear(void);
+static void hlpin_plan(Func *f);
 /* Consecutive aggregate stores may keep the destination address in HL and
    advance it between fields.  -1 means no active chain; the offset is the
    byte position currently held in HL relative to the chain base. */
@@ -11494,6 +11516,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     FILE *rout;
     int df_retry_done = 0;   /* dead-frame elision: at most one re-lower */
     int ds_retry_done = 0;   /* [dead-store] dead byte-spill elision: one re-lower */
+    hlpin_off = 0; hlpin_clear();   /* [hl-pin] per function */
     int dsd_retry = 0;       /* [dead-slot-drop] 1 = dropped, 2 = restored */
     dsd_narrow_only = 0;
     int ssr_off = 0, ssr_viol = 0;   /* [ss-evidence] fallen back / to fall back */
@@ -11562,6 +11585,10 @@ static int ir_lower_func_body(FILE *out, Func *f)
     /* [home-demote] Recovery needs a discardable render and one attempt only. */
     hd_nbad = 0;
     hd_retry_ok = (rout != out) && hd_retries < HD_MAX_RETRIES;
+    /* [hl-pin] Plan against this attempt's allocation. It needs a discardable
+       render: a violation is only found after the fact. */
+    L.hlpin_viol = 0; L.hlpin_used = 0; L.hlpin_watch = 0; L.hlpin_exempt = 0;
+    if (rout != out) hlpin_plan(f); else hlpin_clear();
     /* [IR_BC_STEP_CALL] Rebuild the watch list each attempt — a home-demote
        retry re-runs ir_alloc, which can change who holds PR_BC. Only a
        WRITTEN PARAM_IN_PLACE vreg is at risk (a read-only one is always
@@ -11744,6 +11771,15 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (ssr_viol && rout != out) {
         ssr_viol = 0;
         ssr_off = 1;
+        free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+        fclose(rout);
+        goto deadframe_retry;
+    }
+    /* [hl-pin] Something in the loop wrote HL, or the pinned compare was not the
+       one emitted: lower again with the bound read as it always was. */
+    L.hlpin_watch = 0;
+    if (hlpin.on && rout != out && (L.hlpin_viol || !L.hlpin_used)) {
+        hlpin_off = 1;
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
         goto deadframe_retry;
@@ -12022,6 +12058,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(L.bb_byte_out_dirty); L.bb_byte_out_dirty = NULL;
     free(retry_src_snap); retry_src_snap = NULL; retry_src_n = 0;
     free(g_hc.remat_def); g_hc.remat_def = NULL;
+    hlpin_clear(); L.hlpin_watch = 0;
     free(g_hc.byte_remat); g_hc.byte_remat = NULL;
     free(g_hc.long_mem); g_hc.long_mem = NULL;
     free(g_hc.wide_mem); g_hc.wide_mem = NULL;
@@ -12536,6 +12573,159 @@ static void lower_verify_op_entry(int bb_id, int op_idx)
     }
 }
 
+/* ---- [hl-pin] a loop bound held in HL for the whole loop -----------------
+   `while (p < end)` with p in BC and `end` in a stack slot reads the bound on
+   every iteration (`pop hl; push hl` or an address walk). When nothing else in
+   the loop touches HL the bound can be loaded once, in the loop's one
+   preheader, and the test becomes `ld a,c; sub l; ld a,b; sbc a,h`.
+
+   That "nothing else touches HL" is not decided from the IR: vemit watches every
+   line emitted in the loop's blocks (instr_effects), and a line that may write
+   HL, or that the model does not know, makes the render count as a violation. The
+   function is then lowered again with the pin off. The same happens if the pinned
+   compare was never reached, so the preheader load is never paid for nothing.
+   `--opt-disable=hl-pin` opts out. Sp mode and speed mode only: with a frame
+   register the bound is one `(ix+d)` operand, and in size mode the preheader
+   load costs bytes the loop does not give back. */
+static void hlpin_clear(void)
+{
+    free(hlpin.in_loop);
+    memset(&hlpin, 0, sizeof hlpin);
+}
+
+static void hlpin_plan(Func *f)
+{
+    hlpin_clear();
+    if (hlpin_off || opt_disabled("hl-pin") || fp_active(f) || c_opt_code_size) return;
+    int n = f->n_bbs;
+    if (n < 3 || n > 300) return;
+    for (int i = 0; i < n; i++) if (f->bbs[i].id != i) return;
+    int cand = 0;
+    for (int b = 0; b < n && !cand; b++)
+        for (int j = 0; j + 1 < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j], *nx = &f->bbs[b].ops[j + 1];
+            if ((o->kind == IR_CMP_ULT || o->kind == IR_CMP_UGE) && cmp_bytewise_shape_ok(f, o)
+                && (nx->kind == IR_BR_ZERO || nx->kind == IR_BR_COND)
+                && nx->src[0] == o->dst) { cand = 1; break; }
+        }
+    if (!cand) return;
+    unsigned char *dom = malloc((size_t)n * (size_t)n);
+    int *work = malloc((size_t)n * sizeof(int));
+    char *reach = calloc((size_t)n, 1), *lp = calloc((size_t)n, 1);
+    if (!dom || !work || !reach || !lp) goto out;
+    /* reachability and dominators: dom[b*n+d] = d dominates b */
+    { int sp = 0; reach[0] = 1; work[sp++] = 0;
+      while (sp) { int x = work[--sp]; BB *bb = &f->bbs[x]; int ns = ir_bb_n_succ(bb);
+          for (int s = 0; s < ns; s++) { int t = ir_bb_succ_at(bb, s);
+              if (t >= 0 && t < n && !reach[t]) { reach[t] = 1; work[sp++] = t; } } } }
+    memset(dom, 1, (size_t)n * (size_t)n);
+    for (int d = 1; d < n; d++) dom[0 * n + d] = 0;
+    for (int again = 1, it = 0; again && it < 64; it++) {
+        again = 0;
+        for (int b = 1; b < n; b++) {
+            if (!reach[b]) continue;
+            unsigned char *nd = calloc((size_t)n, 1);
+            if (!nd) goto out;
+            memset(nd, 1, (size_t)n);
+            int np = 0;
+            for (int p = 0; p < n; p++) {
+                if (!reach[p]) continue;
+                int ns = ir_bb_n_succ(&f->bbs[p]), edge = 0;
+                for (int s = 0; s < ns; s++) if (ir_bb_succ_at(&f->bbs[p], s) == b) edge = 1;
+                if (!edge) continue;
+                np++;
+                for (int d = 0; d < n; d++) nd[d] &= dom[p * n + d];
+            }
+            if (!np) memset(nd, 0, (size_t)n);
+            nd[b] = 1;
+            if (memcmp(nd, &dom[b * n], (size_t)n)) { memcpy(&dom[b * n], nd, (size_t)n); again = 1; }
+            free(nd);
+        }
+    }
+    for (int cb = 0; cb < n && !hlpin.on; cb++) {
+        for (int j = 0; j + 1 < f->bbs[cb].n_ops && !hlpin.on; j++) {
+            const Op *o = &f->bbs[cb].ops[j], *nx = &f->bbs[cb].ops[j + 1];
+            if ((o->kind != IR_CMP_ULT && o->kind != IR_CMP_UGE) || !cmp_bytewise_shape_ok(f, o)) continue;
+            if (nx->kind != IR_BR_ZERO && nx->kind != IR_BR_COND) continue;
+            if (nx->src[0] != o->dst || vreg_use_count_fn(f, o->dst) != 1) continue;
+            int bound = o->src[1], best = -1, best_sz = n + 1;
+            for (int h = 1; h < n; h++) {               /* innermost loop holding cb */
+                if (!reach[h] || !dom[cb * n + h]) continue;
+                memset(lp, 0, (size_t)n);
+                int sp = 0, nback = 0; lp[h] = 1;
+                for (int b = 0; b < n; b++) {
+                    if (!reach[b] || !dom[b * n + h]) continue;
+                    int ns = ir_bb_n_succ(&f->bbs[b]);
+                    for (int s = 0; s < ns; s++)
+                        if (ir_bb_succ_at(&f->bbs[b], s) == h && !lp[b]) { lp[b] = 1; work[sp++] = b; nback++; }
+                }
+                if (!nback) continue;
+                while (sp) { int x = work[--sp];
+                    for (int b = 0; b < n; b++) {
+                        if (lp[b] || !reach[b]) continue;
+                        int ns = ir_bb_n_succ(&f->bbs[b]);
+                        for (int s = 0; s < ns; s++)
+                            if (ir_bb_succ_at(&f->bbs[b], s) == x) { lp[b] = 1; work[sp++] = b; break; } } }
+                if (!lp[cb]) continue;
+                int sz = 0; for (int b = 0; b < n; b++) sz += lp[b];
+                if (sz < best_sz) { best_sz = sz; best = h; }
+            }
+            if (best < 0) continue;
+            /* rebuild the chosen loop's set */
+            memset(lp, 0, (size_t)n);
+            { int sp = 0; lp[best] = 1;
+              for (int b = 0; b < n; b++) {
+                  if (!reach[b] || !dom[b * n + best]) continue;
+                  int ns = ir_bb_n_succ(&f->bbs[b]);
+                  for (int s = 0; s < ns; s++)
+                      if (ir_bb_succ_at(&f->bbs[b], s) == best && !lp[b]) { lp[b] = 1; work[sp++] = b; } }
+              while (sp) { int x = work[--sp];
+                  for (int b = 0; b < n; b++) {
+                      if (lp[b] || !reach[b]) continue;
+                      int ns = ir_bb_n_succ(&f->bbs[b]);
+                      for (int s = 0; s < ns; s++)
+                          if (ir_bb_succ_at(&f->bbs[b], s) == x) { lp[b] = 1; work[sp++] = b; break; } } } }
+            /* the bound is not written in the loop */
+            int bad = 0;
+            for (int b = 0; b < n && !bad; b++) {
+                if (!lp[b]) continue;
+                for (int k = 0; k < f->bbs[b].n_ops && !bad; k++) {
+                    int ds[8], nd = ir_op_defs(&f->bbs[b].ops[k], ds, 8);
+                    for (int q = 0; q < nd; q++) if (ds[q] == bound) bad = 1;
+                }
+            }
+            if (bad) continue;
+            /* one block outside the loop enters it, by one edge: its last op, a BR */
+            int pre = -1, nent = 0;
+            for (int b = 0; b < n; b++) {
+                if (lp[b] || !reach[b]) continue;
+                BB *bb = &f->bbs[b]; int ns = ir_bb_n_succ(bb);
+                for (int s = 0; s < ns; s++) {
+                    int t = ir_bb_succ_at(bb, s);
+                    if (t == best) { pre = b; nent++; }
+                    else if (t >= 0 && t < n && lp[t]) nent += 2;      /* entered below the header */
+                }
+            }
+            if (nent != 1 || pre < 0) continue;
+            { BB *pb = &f->bbs[pre]; int nbr = 0;
+              for (int k = 0; k < pb->n_ops; k++) {
+                  const Op *q = &pb->ops[k];
+                  if ((q->kind == IR_BR || q->kind == IR_BR_COND || q->kind == IR_BR_ZERO) && q->label == best) nbr++;
+                  if (q->kind == IR_SWITCH) nbr += 2;
+              }
+              if (nbr != 1 || pb->n_ops < 1 || pb->ops[pb->n_ops - 1].kind != IR_BR
+                  || pb->ops[pb->n_ops - 1].label != best) continue; }
+            hlpin.on = 1; hlpin.pre = pre; hlpin.hdr = best;
+            hlpin.cmp_bb = cb; hlpin.cmp_j = j; hlpin.bound = bound;
+            hlpin.in_loop = malloc((size_t)n);
+            if (!hlpin.in_loop) { hlpin.on = 0; goto out; }
+            memcpy(hlpin.in_loop, lp, (size_t)n);
+        }
+    }
+out:
+    free(dom); free(work); free(reach); free(lp);
+}
+
 static int lower_func_render(FILE *out, Func *f, int lazy,
                              const int *bb_hl_out_p1,
                              int *bb_hl_out, int *bb_lowered,
@@ -12742,6 +12932,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
 
     for (int i = 0; i < f->n_bbs; i++) {
         BB *bb = &f->bbs[i];
+        L.hlpin_watch = hlpin.on && hlpin.in_loop && hlpin.in_loop[i];
+        if (hlpin.on && i == hlpin.pre && bb_alias && bb_alias[i] >= 0)
+            L.hlpin_viol = 1;          /* the preheader emits nothing to load in */
         if (bb_alias && bb_alias[i] >= 0) {
             fprintf(out, "defc L_f%d_bb_%d = L_f%d_bb_%d\n",
                     L.func_emit_idx, bb->id, L.func_emit_idx, bb_alias[i]);
@@ -13927,6 +14120,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     dpp_next = f32_hcall_chain_prepush_ok(f, bb, j, op->dst);
             }
 
+            /* [hl-pin] The one edge into the loop: put its bound in HL first. */
+            if (hlpin.on && i == hlpin.pre && op->kind == IR_BR
+                && j == bb->n_ops - 1 && op->label == hlpin.hdr
+                && !(bb_alias && bb_alias[hlpin.hdr] >= 0)) {
+                load_to_hl(out, f, hlpin.bound);
+            }
             /* `jp` to the immediately-following BB is dead — the
                label is the next instruction. Elide when this is an
                unconditional IR_BR at end of BB targeting the next

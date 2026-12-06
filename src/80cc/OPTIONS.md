@@ -332,6 +332,8 @@ exists (ADR 0010).
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
+| `tos-bound-cmp` | a `ptr < end` loop test whose `end` is the top word of the stack reads it with `pop hl; push hl` and subtracts through HL, not through an address walk: 12 T and 3 bytes less per iteration |
+| `hl-pin` | a `ptr < end` loop whose bound is spilled and which nothing else writes HL in loads the bound into HL once, in the preheader, and tests with `sub l / sbc a,h`; a write to HL found while lowering, or an unused pin, re-lowers the function without it (ADR 0146) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
 | `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |

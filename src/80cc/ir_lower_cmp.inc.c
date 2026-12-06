@@ -718,6 +718,30 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "sbc\ta,(%s%+d)", frame_reg(), ix + 1);
         } else {
             int off = slot_sp_off(f, s1);
+            if (hlpin.on && cur_bb && cur_bb->id == hlpin.cmp_bb && cur_op_idx == hlpin.cmp_j
+                && s1 == hlpin.bound) {
+                /* [hl-pin] the bound is already in HL: the preheader put it there
+                   and nothing in the loop writes HL. */
+                L.hlpin_exempt = 1;
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                L.hlpin_exempt = 0;
+                L.hlpin_used = 1;
+                invalidate_hl_cache();
+            } else if (off == 0 && !opt_disabled("tos-bound-cmp")) {
+                /* The bound is the top word of the stack: `pop hl; push hl`
+                   puts it in HL, and the subtract is register to register.
+                   12 T and 3 bytes under the address walk. */
+                emit_sp(out, -2, "pop\thl");
+                emit_sp(out, 2, "push\thl");
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                invalidate_hl_cache();     /* HL holds the bound, not a vreg */
+            } else {
             emit(out, "ld\thl,%d", off);
             emit(out, "add\thl,sp");
             emit(out, "ld\ta,c");
@@ -726,6 +750,7 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "ld\ta,b");
             emit(out, "sbc\ta,(hl)");
             invalidate_hl_cache();     /* HL now holds the slot address */
+            }
         }
         int br_true = (g_hc.branch_test_kind == IR_BR_COND);
         int want_carry = (cf_true_long == br_true);
