@@ -508,6 +508,19 @@ shiftprod_off.bin: $(SOURCES) shiftprod.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shift-product-fold -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: shiftprod_off.bin
+$(call longir,condinc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# In arms: no load hoisted out of an && into a stack slot, and no 0/1 built to add.
+condinc_asm.asm: condinc.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+condinc_asm.ok: condinc_asm.asm
+	@awk '/^._arms$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+\(hl\),a/{n++} END{exit !(n==0)}' $< || { echo "arms: a load was hoisted out of an && chain"; exit 1; }
+	@awk '/^._arms$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+hl,[01]$$/{n++} END{exit !(n==0)}' $< || { echo "arms: the 0/1 is still built and added"; exit 1; }
+	@touch $@
+all: condinc_asm.ok
+condinc_off.bin: $(SOURCES) condinc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cse-synth-rhs -Cc--opt-disable=cond-inc -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: condinc_off.bin
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c

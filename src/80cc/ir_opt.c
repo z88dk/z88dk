@@ -6607,6 +6607,69 @@ int ir_opt_bswap_fold(Func *f)
     return changed;
 }
 
+/* `n += (a && b)` builds the 0 or 1 in two blocks and adds it where they meet:
+       T: t = 1; br J      F: t = 0; br J      J: n = n + t; ...
+   The add moves into the blocks as `n = n + 1` on the true side and nothing (or a
+   copy) on the false side, so the 0/1 is never made: a conditional increment.
+   Also `n - t`. J must have exactly T and F as predecessors and begin with the add,
+   and t must be read nowhere else. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+int ir_opt_cond_inc(Func *f)
+{
+    if (!f || opt_disabled("cond-inc")) return 0;
+    int nv = f->n_vregs, nb = f->n_bbs;
+    if (nv <= 0 || nb < 3) return 0;
+    int *usecnt = NULL, *ndef = NULL;
+    if (!count_uses_defs(f, &usecnt, &ndef)) return 0;
+    int *npred = calloc((size_t)nb, sizeof(int));
+    if (!npred) { free(usecnt); free(ndef); return 0; }
+    for (int b = 0; b < nb; b++)
+        for (int k = 0; k < 2; k++) {
+            int s = f->bbs[b].succ[k];
+            if (s >= 0 && s < nb && !(k == 1 && s == f->bbs[b].succ[0])) npred[s]++;
+        }
+    int changed = 0;
+    for (int jb = 0; jb < nb; jb++) {
+        BB *J = &f->bbs[jb];
+        if (J->n_ops < 1 || npred[jb] != 2) continue;
+        Op *a = &J->ops[0];
+        if ((a->kind != IR_ADD && a->kind != IR_SUB) || a->src[1] < 0 || a->dst < 0) continue;
+        int t = a->src[1], n = a->src[0];
+        if (a->kind == IR_ADD && (t < 0 || t >= nv || ndef[t] != 2)) { int x = t; t = n; n = x; }
+        if (t < 0 || t >= nv || n < 0 || n >= nv || t == n) continue;
+        if (ndef[t] != 2 || usecnt[t] != 1) continue;
+        if (f->vregs[a->dst].width != f->vregs[n].width) continue;
+        /* the two blocks that set t */
+        int tb = -1, fb = -1;
+        for (int b = 0; b < nb; b++) {
+            BB *P = &f->bbs[b];
+            if (P->succ[0] != jb || P->succ[1] != -1 || P->n_ops != 2) continue;
+            const Op *li = &P->ops[0], *br = &P->ops[1];
+            if (li->kind != IR_LD_IMM || li->dst != t || li->imm_sym || br->kind != IR_BR) continue;
+            if (li->imm == 1 && tb < 0) tb = b;
+            else if (li->imm == 0 && fb < 0) fb = b;
+        }
+        if (tb < 0 || fb < 0) continue;
+        Op add = *a;
+        BB *T = &f->bbs[tb], *F = &f->bbs[fb];
+        T->ops[0] = add;
+        T->ops[0].src[0] = n; T->ops[0].src[1] = -1; T->ops[0].imm = 1;
+        if (add.dst == n) {
+            F->ops[0] = F->ops[1];
+            F->n_ops = 1;
+        } else {
+            F->ops[0] = add;
+            F->ops[0].kind = IR_MOV; F->ops[0].src[0] = n; F->ops[0].src[1] = -1; F->ops[0].imm = 0;
+        }
+        memmove(&J->ops[0], &J->ops[1], (size_t)(J->n_ops - 1) * sizeof(Op));
+        J->n_ops--;
+        changed++;
+    }
+    free(npred); free(usecnt); free(ndef);
+    return changed;
+}
+
 /* A 16x16->32 multiply by a constant power of two is a shift. After inlining,
    `qmul(64, y)` reaches the body as a call of l_mulu_32_16x16 whose argument is a
    constant, which the builder only sees for a literal in the expression. The call

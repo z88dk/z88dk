@@ -31,6 +31,7 @@ exists (ADR 0010).
 | `strength-reduce` | no AST-level strength reduction |
 | `cse` | no common-subexpression elimination |
 | `cse-synth` | no synthesised temporaries for CSE |
+| `cse-synth-rhs` | synthesised CSE temporaries also collect from the right operand of `&&` / `||`, hoisting a load that only runs when the left does not decide the result |
 | `licm` | no loop-invariant code motion |
 | `dse` | no dead-store elimination on the AST |
 | `dead-code` | keep statically unreachable statements |
@@ -323,6 +324,7 @@ exists (ADR 0010).
 | `shift-product-fold` | `((unsigned long)x << a) >> b` is one shift of `x`; a truncation sees through a covering mask and a right shift of a zero-extension |
 | `mul-const-shift` | a 16x16->32 multiply (`l_mulu_32_16x16`, or `l_long_mult` on the 8080 family and gbz80) by a constant is a shift; where the multiply is software, `2^p+1` is a shift and an add, and so is `2^p+1` times a power of two shifted straight back down |
 | `inline-const-mul` | a static function that multiplies its parameters is inlined at a call that passes a constant there, though it is too big to inline everywhere |
+| `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
 | `strlen-fold` | strlen of a string literal is a call, not a constant |
 | `fabs-inline` | fabs and fabsf16 of a 32-bit IEEE, 32-bit MBF, 64-bit MBF or float16 value are a library call, not a sign bit clear |
 | `fabs-fa-clear` | fabs of a 64-bit MBF value calls the library routine, not a sign bit clear in the accumulator (--opt-code-size also calls) |
