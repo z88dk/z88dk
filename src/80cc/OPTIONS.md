@@ -337,6 +337,8 @@ exists (ADR 0010).
 | `div-byte-const` | unsigned 16-bit `/` and `%` by a constant 2..255 call `l_divu_16_16x8` (HL = dividend, E = divisor) instead of `l_div_u`, skipping its zero test and width dispatch; not on 8080/8085/vm1/gbz80 (no such helper) or kc160 (its helper has an 8-bit quotient) |
 | `long-shift-inline` | plain 8080, speed mode: inside a loop, a constant long shift whose residual is 1..3 (left) or 1..2 (right) bits is done through A instead of calling `l_lsl_dehl` / `l_lsr_dehl`; outside loops it stays a call, since one-off shifts cost more bytes than they save (md5) (the 8085 already had its own `rl de` form) |
 | `inline-single-addr` | a `static` function called once is inlined whatever its size when the call passes the address of a global (`&g`, or a global array) for a pointer parameter the body uses at least 6 times and never moves (ADR 0149); every other large single-call function keeps the cost-12 limit |
+| `cd-counter-idxhalf` | a reversed-loop counter that did not win a register is narrowed to a byte before the index-half pass, so IXL/IXH/IYL/IYH can hold it (sp mode, z80/z80n/ez80/r800; ADR 0150) |
+| `idxhalf-step` | a byte in an index half steps in place with `inc`/`dec iyl` (and leaves Z set) instead of load, step and store through A (ADR 0150) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
 | `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |

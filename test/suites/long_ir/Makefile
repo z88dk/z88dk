@@ -484,6 +484,18 @@ inlfield_off.bin: $(SOURCES) inlfield.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=inline-single-addr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: inlfield_off.bin
+$(call longir,idxcount,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The loop counter lives in an index half and steps with `dec iyl` / `dec iyh` (z80 family).
+idxcount_asm.asm: idxcount.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+idxcount_asm.ok: idxcount_asm.asm
+	@grep -qE '(dec|inc)[[:space:]]+i[xy][lh]' $< || { echo "no index-half step"; exit 1; }
+	@touch $@
+all: idxcount_asm.ok
+idxcount_off.bin: $(SOURCES) idxcount.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cd-counter-idxhalf -Cc--opt-disable=idxhalf-step -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: idxcount_off.bin
 $(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

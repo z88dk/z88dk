@@ -5141,6 +5141,26 @@ static int idxhalf_enabled(void)
 {
     return !opt_disabled("idxhalf");   /* default on; --opt-disable=idxhalf opts out */
 }
+/* A loop counter: defined twice, by an immediate in the ENTRY block (which
+   dominates every use, so the half is always valid at a read) and by a step of
+   itself (inc/dec/add or sub of an immediate) anywhere. The usual
+   single-definition rule exists for dominance; this shape has the same
+   guarantee from its entry-block init. */
+static int idxhalf_counter_shape(const Func *f, int v)
+{
+    int init = 0, step = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst != v) continue;
+            if (o->kind == IR_LD_IMM && b == 0) init++;
+            else if ((o->kind == IR_INC || o->kind == IR_DEC) && o->src[0] == v)
+                step++;
+            else return 0;
+        }
+    return init == 1 && step == 1;
+}
+
 static void assign_idxhalf_homes(Func *f)
 {
     if (!idxhalf_enabled()) return;                 /* default on; --opt-disable=idxhalf opts out */
@@ -5238,7 +5258,8 @@ static void assign_idxhalf_homes(Func *f)
                (and ndef counts only its in-body redefs, hiding this). Exclude. */
             if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
                 continue;
-            if (ndef[v] != 1) continue;                        /* SSA dominance */
+            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v)))
+                continue;                                      /* SSA dominance */
             if (wuse[v] < 8) continue;                         /* hot: ≥1 loop use */
             if (last[v] < 0) continue;                         /* dead */
             /* NET-BYTE gate (sp): home only when the index-half saves code.
@@ -7460,6 +7481,15 @@ void ir_alloc(Func *f)
                     lr ? lr->start : -1, lr ? lr->end : -1, f->vregs[v].flags);
         }
     reconcile_bc_byte_homes(f);
+    /* A reversed-loop counter that did not win a register becomes the byte it
+       would have been, here so an index-register half can take it. */
+    if (!opt_disabled("cd-counter-idxhalf"))
+        for (int v = 0; v < f->n_vregs; v++)
+            if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && f->vregs[v].width == 2
+                && f->vreg_to_phys && f->vreg_to_phys[v] == IR_PR_SPILL) {
+                f->vregs[v].width = 1;
+                f->vregs[v].kind  = KIND_CHAR;
+            }
     assign_idxhalf_homes(f);
     bytepack_verify(f);   /* size the spill candidates before placement */
     bytepack_pack(f);

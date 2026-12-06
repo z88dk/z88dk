@@ -661,6 +661,14 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
        bytes — clobbering the adjacent packed char slot. */
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
         if (try_inplace_home_unop(out, f, op, mnem, 0)) return 0;
+        /* A byte in an index half steps in place: `dec iyl` is one instruction
+           (two bytes, 8 T) and sets Z, where the A route is load, step, store. */
+        if (op->src[0] == op->dst && idxhalf_phys(f, op->dst) != IR_PR_NONE
+            && !opt_disabled("idxhalf-step") && !a_has(op->dst)) {
+            emit(out, "%s\t%s", mnem, idxhalf_reg(idxhalf_phys(f, op->dst)));
+            L.rs.z_from_v = op->dst + 1;
+            return 0;
+        }
         /* A plain frame-slot byte stepped onto itself: step the slot in place
            (`dec (ix+d)`, or `dec (hl)` with the slot address in HL) and leave
            Z for a following zero test. Only when no register holds the value
