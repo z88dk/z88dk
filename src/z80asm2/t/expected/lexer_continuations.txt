@@ -1,0 +1,20 @@
+% z88dk-z80asm2 -d2 t//input/lexer_continuations.asm
+Scan source file: t//input/lexer_continuations.asm
+t//input/lexer_continuations.asm:1:33: End of Line
+t//input/lexer_continuations.asm:3:0: Identifier(LD,ld) [ld]
+t//input/lexer_continuations.asm:3:3: Identifier(A,a) [a]
+t//input/lexer_continuations.asm:3:4: , [,]
+t//input/lexer_continuations.asm:3:6: Integer=2 [2]
+t//input/lexer_continuations.asm:3:28: End of Line
+t//input/lexer_continuations.asm:5:0: Identifier(LD,ld) [ld]
+t//input/lexer_continuations.asm:5:3: Identifier(A,a) [a]
+t//input/lexer_continuations.asm:5:4: , [,]
+t//input/lexer_continuations.asm:7:2: Integer=4 [4]
+t//input/lexer_continuations.asm:7:3: + [+]
+t//input/lexer_continuations.asm:9:2: Integer=4 [4]
+t//input/lexer_continuations.asm:9:3: End of Line
+t//input/lexer_continuations.asm:10:0: Identifier(LD,ld) [ld]
+t//input/lexer_continuations.asm:10:4: Identifier(A,a) [a]
+t//input/lexer_continuations.asm:10:5: , [,]
+t//input/lexer_continuations.asm:10:8: Integer=5 [5]
+t//input/lexer_continuations.asm:10:9: End of Line

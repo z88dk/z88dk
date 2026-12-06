@@ -1,0 +1,13 @@
+% z88dk-z80asm2 -d2 t//input/lexer_identifiers.asm
+Scan source file: t//input/lexer_identifiers.asm
+t//input/lexer_identifiers.asm:1:0: Identifier(,hello) [hello]
+t//input/lexer_identifiers.asm:1:6: Identifier(,hello) [hello]
+t//input/lexer_identifiers.asm:1:11: End of Line
+t//input/lexer_identifiers.asm:2:0: Identifier(,Hello) [Hello]
+t//input/lexer_identifiers.asm:2:6: Identifier(,WORLD) [WORLD]
+t//input/lexer_identifiers.asm:2:11: End of Line
+t//input/lexer_identifiers.asm:3:0: Identifier(,_hello) [_hello]
+t//input/lexer_identifiers.asm:3:7: Identifier(,_) [_]
+t//input/lexer_identifiers.asm:3:9: Identifier(,hello_) [hello_]
+t//input/lexer_identifiers.asm:3:16: Identifier(,_123) [_123]
+t//input/lexer_identifiers.asm:3:20: End of Line

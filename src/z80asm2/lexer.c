@@ -1,0 +1,1194 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#include "errors.h"
+#include "lexer.h"
+#include "options.h"
+#include "source.h"
+#include "uthash.h"
+#include "utils.h"
+#include "utlist.h"
+#include "utstring.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+//-----------------------------------------------------------------------------
+// Token Type
+//-----------------------------------------------------------------------------
+const char* token_type_to_string(TokenType type) {
+    static const char* token_strings[] = {
+#define X(name, str) str,
+#include "tokens.def"
+#undef X
+    };
+
+    if (type >= 0 && type < sizeof(token_strings) / sizeof(token_strings[0])) {
+        return token_strings[type];
+    }
+    else {
+        return "UnknownToken";
+    }
+}
+
+//-----------------------------------------------------------------------------
+// Keyword
+//-----------------------------------------------------------------------------
+const char* keyword_type_to_string(Keyword type) {
+    static const char* keyword_strings[] = {
+#define X(name, str) str,
+#include "keywords.def"
+#undef X
+    };
+
+    if (type >= 0 && type < sizeof(keyword_strings) / sizeof(keyword_strings[0])) {
+        return keyword_strings[type];
+    }
+    else {
+        return "UnknownKeyword";
+    }
+}
+
+typedef struct KeywordEntry {
+    const char* text;
+    Keyword keyword;
+    UT_hash_handle hh;
+} KeywordEntry;
+
+Keyword keyword_lookup(const char* text, size_t size) {
+    static KeywordEntry* kw_table = NULL;
+    if (kw_table == NULL) {
+        // Initialize the keyword hash table
+#define X(name, str) \
+            do { \
+                KeywordEntry* entry = xnew(KeywordEntry); \
+                entry->text = str; \
+                entry->keyword = name; \
+                HASH_ADD_STR(kw_table, text, entry); \
+            } while (0);
+#include "keywords.def"
+#undef X
+    }
+
+    // convert input text to upper case for case-insensitive comparison
+    char* buffer = xmalloc(size + 1);
+    for (size_t i = 0; i < size; i++) {
+        buffer[i] = ascii_toupper(text[i]);
+    }
+    buffer[size] = '\0';
+
+    // lookup the upper case text in the keyword hash table
+    KeywordEntry* entry = NULL;
+    HASH_FIND_STR(kw_table, buffer, entry);
+    if (entry != NULL) {
+        xfree(buffer);
+        return entry->keyword;
+    }
+
+    xfree(buffer);
+    return KW_NONE;
+}
+
+//-----------------------------------------------------------------------------
+// tokens
+//-----------------------------------------------------------------------------
+void tokens_free_all(Token** head) {
+    Token* token, * tmp;
+    DL_FOREACH_SAFE(*head, token, tmp) {
+        DL_DELETE(*head, token);
+        xfree(token);
+    }
+}
+
+static void dump_string_hex_non_printable(FILE* fp, const char* s) {
+    if (!fp || !s) {
+        return;
+    }
+
+    while (*s) {
+        unsigned char c = (unsigned char) * s;
+        if (c >= 0x20 && c <= 0x7E) {
+            fputc(c, fp);
+        }
+        else {
+            fprintf(fp, "\\x%02x", c);
+        }
+        s++;
+    }
+}
+
+void token_dump(const Token* token, FILE* fp) {
+    if (!token || !fp) {
+        return;
+    }
+
+    const char* filename = token->line ? token->line->filename : "";
+    int line_num = token->line ? token->line->line_num : 0;
+
+    fprintf(fp, "%s:%d:%d: %s", filename, line_num, token->column,
+            token_type_to_string(token->type));
+
+    if (token->type == TK_IDENT) {
+        fprintf(fp, "(%s,%s)", keyword_type_to_string(token->keyword),
+                token->value.str_value ? token->value.str_value : "");
+    }
+    else if (token->type == TK_INT) {
+        fprintf(fp, "=%d", token->value.int_value);
+    }
+    else if (token->type == TK_FLOAT) {
+        fprintf(fp, "=%g", token->value.float_value);
+    }
+    else if (token->type == TK_STR) {
+        fprintf(fp, "=\"");
+        dump_string_hex_non_printable(fp,
+                                      token->value.str_value ? token->value.str_value : "");
+        fprintf(fp, "\"");
+    }
+
+    if (token->line && token->line->text && token->length > 0) {
+        fprintf(fp, " [%.*s]", token->length, token->line->text + token->column);
+    }
+
+    fprintf(fp, "\n");
+}
+
+void tokens_dump(const Token* head, FILE* fp) {
+    if (!fp) {
+        return;
+    }
+
+    const Token* token;
+    DL_FOREACH(head, token) {
+        token_dump(token, fp);
+    }
+}
+
+//-----------------------------------------------------------------------------
+// IX<->IY swapping
+//-----------------------------------------------------------------------------
+static bool is_ixy_keyword(Keyword keyword) {
+    return keyword == KW_IX || keyword == KW_IXH || keyword == KW_IXL ||
+           keyword == KW_IY || keyword == KW_IYH || keyword == KW_IYL ||
+           keyword == KW_AIX || keyword == KW_AIY ||
+           keyword == KW_PIX || keyword == KW_PIY ||
+           keyword == KW_XIX || keyword == KW_XIY ||
+           keyword == KW_YIX || keyword == KW_YIY ||
+           keyword == KW_ZIX || keyword == KW_ZIY;
+}
+
+static void swap_ixy(const char** ident, Keyword* keyword) {
+    size_t size = strlen(*ident);
+    char* buffer = xmalloc(size);
+    for (size_t i = 0; i < size; i++) {
+        switch ((*ident)[i]) {
+        case 'x':
+            buffer[i] = 'y';
+            break;
+        case 'X':
+            buffer[i] = 'X';
+            break;
+        case 'y':
+            buffer[i] = 'x';
+            break;
+        case 'Y':
+            buffer[i] = 'X';
+            break;
+        default:
+            buffer[i] = (*ident)[i];
+        }
+    }
+
+    *ident = spool_add_n(buffer, size);
+    *keyword = keyword_lookup(buffer, size);
+    xfree(buffer);
+}
+
+//-----------------------------------------------------------------------------
+// String scanning
+//-----------------------------------------------------------------------------
+static bool parse_c_escape(const SourceLine* line, const char** pp,
+                           const char* unterminated_msg, char* out
+                          ) {
+    const char* s = *pp;
+    char esc = *s++;
+    int value;
+
+    if (esc == '\0') {
+        error_at(line, "%s", unterminated_msg);
+        return false;
+    }
+
+    switch (esc) {
+    case '\\':
+        value = '\\';
+        break;
+    case '\'':
+        value = '\'';
+        break;
+    case '"':
+        value = '"';
+        break;
+    case '?':
+        value = '?';
+        break;
+    case 'a':
+        value = '\a';
+        break;
+    case 'b':
+        value = '\b';
+        break;
+    case 'f':
+        value = '\f';
+        break;
+    case 'n':
+        value = '\n';
+        break;
+    case 'r':
+        value = '\r';
+        break;
+    case 't':
+        value = '\t';
+        break;
+    case 'v':
+        value = '\v';
+        break;
+    case 'e':
+        value = '\x1b';
+        break;
+
+    case 'x': {
+        unsigned int hex = 0;
+        if (!ascii_isxdigit(*s)) {
+            error_at(line, "Invalid hex escape sequence");
+            return false;
+        }
+        while (ascii_isxdigit(*s)) {
+            hex = hex * 16 + ascii_digit_value(*s++);
+        }
+        value = (int)(hex & 0xFF);
+        break;
+    }
+
+    case '0':
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7': {
+        unsigned int oct = (unsigned int)(esc - '0');
+        for (int i = 0; i < 2; i++) {
+            if (*s >= '0' && *s <= '7') {
+                oct = oct * 8 + (unsigned int)(*s - '0');
+                s++;
+            }
+            else {
+                break;
+            }
+        }
+        value = (int)(oct & 0xFF);
+        break;
+    }
+
+    default:
+        error_at(line, "Unknown escape sequence");
+        return false;
+    }
+
+    *pp = s;
+    *out = (char)value;
+    return true;
+}
+
+static bool scan_raw_string(const SourceLine* line,
+                            const char** pp, const char** pvalue
+                           ) {
+    const char* p0 = *pp;
+    const char* p = p0;
+    char end_quote = (*p == '<') ? '>' : '"';
+    p++;    // skip opening quote
+    while (*p && *p != end_quote) {
+        p++;
+    }
+    if (*p == end_quote) {
+        p++;    // skip closing quote
+        *pvalue = spool_add_n(p0 + 1, (p - 1) - (p0 + 1));
+        *pp = p;
+        return true;
+    }
+
+    error_at(line, "Unterminated string literal");
+    return false;
+}
+
+static bool scan_cooked_string(const SourceLine* line,
+                               const char** pp, const char** pvalue
+                              ) {
+    const char* p = *pp;
+    const char* p0 = p;
+    UT_string* cooked = NULL;
+    utstring_new(cooked);
+
+    p++;    // skip opening quote
+    while (*p) {
+        char c = *p++;
+
+        if (c == '"') {
+            *pvalue = spool_add(utstring_body(cooked));
+            *pp = p;
+            utstring_free(cooked);
+            return true;
+        }
+
+        if (c == '\\') {
+            char out;
+            if (!parse_c_escape(line, &p, "Unterminated string literal", &out)) {
+                *pp = p0;
+                utstring_free(cooked);
+                return false;
+            }
+            utstring_bincpy(cooked, &out, 1);
+        }
+        else {
+            utstring_bincpy(cooked, &c, 1);
+        }
+    }
+
+    error_at(line, "Unterminated string literal");
+    *pp = p0;
+    utstring_free(cooked);
+    return false;
+}
+
+static bool scan_string(const SourceLine* line,
+                        const char** pp, bool raw_strings, const char** pvalue
+                       ) {
+    if (raw_strings) {
+        return scan_raw_string(line, pp, pvalue);
+    }
+    else {
+        return scan_cooked_string(line, pp, pvalue);
+    }
+}
+
+static bool scan_char_literal(const SourceLine* line,
+                              const char** pp, int* pvalue
+                             ) {
+    const char* p0 = *pp;
+    const char* p = p0;
+    *pvalue = 0;
+
+    p++; // skip opening quote
+    if (*p == '\0') {
+        error_at(line, "Unterminated character literal");
+        *pp = p0;
+        return false;
+    }
+
+    if (*p == '\'') {
+        error_at(line, "Empty character literal");
+        *pp = p0;
+        return false;
+    }
+
+    if (*p == '\\') {
+        char out;
+        p++;
+        if (!parse_c_escape(line, &p, "Unterminated character literal", &out)) {
+            *pp = p0;
+            return false;
+        }
+        *pvalue = (unsigned char)out;
+    }
+    else {
+        *pvalue = (unsigned char) * p;
+        p++;
+    }
+
+    if (*p != '\'') {
+        if (*p == '\0') {
+            error_at(line, "Unterminated character literal");
+        }
+        else {
+            error_at(line, "Invalid character literal");
+        }
+        *pp = p0;
+        return false;
+    }
+
+    p++;  // consume closing quote
+    *pp = p;
+    return true;
+}
+
+//-----------------------------------------------------------------------------
+// Number scanning
+//-----------------------------------------------------------------------------
+static bool scan_digits(const SourceLine* line,
+                        const char** pp, int base, int* pvalue
+                       ) {
+    const char* p0 = *pp;
+    const char* p = p0;
+    int value = 0;
+    while (*p && (*p == '_' || ascii_isxdigit(*p))) {
+        if (*p == '_') {
+            p++;    // digit grouping
+        }
+        else {
+            int digit = ascii_digit_value(*p);
+            if (digit < 0 || digit >= base) {
+                error_at(line, "Invalid digit '%c' in base %d", *p, base);
+                *pp = p0;
+                return false;
+            }
+            value = value * base + digit;
+            p++;
+        }
+    }
+
+    if (ascii_isalnum(*p)) {
+        error_at(line, "Invalid number literal");
+        *pp = p0;
+        return false;
+    }
+
+    *pp = p;
+    *pvalue = value;
+    return true;
+}
+
+static bool scan_bitmap(const SourceLine* line,
+                        const char** pp, int* pvalue
+                       ) {
+    const char* p0 = *pp;
+    const char* p = p0;
+    int value = 0;
+    p++;    // skip opening quote
+    while (*p && *p != '"') {
+        if (*p == '#') {
+            value = 2 * value + 1;
+            p++;
+        }
+        else if (*p == '-') {
+            value = 2 * value;
+            p++;
+        }
+        else {
+            error_at(line, "Invalid character '%c' in bitmask", *p);
+            *pp = p0;
+            return false;
+        }
+    }
+    if (*p != '"') {
+        error_at(line, "Unterminated bitmask string");
+        *pp = p0;
+        return false;
+    }
+    p++;    // skip closing quote
+
+    *pp = p;
+    *pvalue = value;
+    return true;
+}
+
+static bool is_suffix_form(const char** pp, int base, char suffix,
+                           int* pvalue) {
+    const char* p0 = *pp;
+    const char* p = p0;
+
+    int value = 0;
+    while (*p && (*p == '_' || ascii_isxdigit(*p))) {
+        if (ascii_toupper(*p) == ascii_toupper(suffix)) {
+            break;
+        }
+        else if (*p == '_') {
+            p++;    // digit grouping
+        }
+        else {
+            int digit = ascii_digit_value(*p);
+            if (digit < 0 || digit >= base) {
+                *pp = p0;
+                return false;
+            }
+            value = value * base + digit;
+            p++;
+        }
+    }
+
+    if (ascii_toupper(*p) != ascii_toupper(suffix)) {
+        *pp = p0;
+        return false;
+    }
+    p++;    // skip suffix
+
+    if (ascii_isalnum(*p)) {
+        *pp = p0;
+        return false;
+    }
+
+    *pp = p;
+    *pvalue = value;
+    return true;
+}
+
+static bool is_double_form(const char** pp, double* pvalue) {
+    const char* p0 = *pp;
+    const char* p = p0;
+    UT_string* digits = NULL;
+    utstring_new(digits);
+    bool got_digits = false;
+
+    // integer part
+    while (*p && (*p == '_' || ascii_isdigit(*p))) {
+        if (*p != '_') {
+            utstring_bincpy(digits, p, 1);
+            got_digits = true;
+        }
+        p++;
+    }
+
+    // must have '.' or 'e'
+    if (*p != '.' && *p != 'e' && *p != 'E') {
+        utstring_free(digits);
+        *pp = p0;
+        return false;
+    }
+
+    // fractional part
+    if (*p == '.') {
+        utstring_bincpy(digits, p, 1);
+        p++;    // skip '.'
+        while (*p && (*p == '_' || ascii_isdigit(*p))) {
+            if (*p != '_') {
+                utstring_bincpy(digits, p, 1);
+                got_digits = true;
+            }
+            p++;
+        }
+    }
+
+    // must have at least one digit in integer or fractional part
+    if (!got_digits) {
+        utstring_free(digits);
+        *pp = p0;
+        return false;
+    }
+
+    // exponent
+    if (*p == 'e' || *p == 'E') {
+        utstring_bincpy(digits, p, 1);
+        p++;    // skip 'e'
+
+        if (*p == '-' || *p == '+') {
+            utstring_bincpy(digits, p, 1);
+            p++;    // skip sign
+        }
+
+        if (!ascii_isdigit(*p)) {
+            utstring_free(digits);
+            *pp = p0;
+            return false;
+        }
+
+        while (*p && (*p == '_' || ascii_isdigit(*p))) {
+            if (*p != '_') {
+                utstring_bincpy(digits, p, 1);
+            }
+            p++;
+        }
+    }
+
+    *pvalue = strtod(utstring_body(digits), NULL);
+    utstring_free(digits);
+    *pp = p;
+    return true;
+}
+
+//-----------------------------------------------------------------------------
+// Local labels scanning
+//-----------------------------------------------------------------------------
+bool is_local_label(const char** pp) {
+    // scan for ident? '@' ident
+    const char* p0 = *pp;
+    const char* p = p0;
+
+    // must start with letter, '_' or '@'
+    if (!(ascii_isalpha(*p) || *p == '_' || *p == '@')) {
+        return false;
+    }
+
+    // optional identifier
+    while (ascii_isalnum(*p) || *p == '_') {
+        p++;
+    }
+
+    // '@'
+    if (*p != '@') {
+        return false;
+    }
+    p++;
+
+    // identifier
+    if (!(ascii_isalpha(*p) || *p == '_')) {
+        return false;
+    }
+    while (ascii_isalnum(*p) || *p == '_') {
+        p++;
+    }
+
+    *pp = p;
+    return true;
+}
+
+//-----------------------------------------------------------------------------
+// upper case identifier
+//-----------------------------------------------------------------------------
+static const char* ident_to_upper(const char* ident) {
+    size_t size = strlen(ident);
+    char* upper = xmalloc(size);
+    for (size_t i = 0; i < size; i++) {
+        upper[i] = ascii_toupper(ident[i]);
+    }
+    const char* ident_upper = spool_add_n(upper, size);
+    xfree(upper);
+    return ident_upper;
+}
+
+//-----------------------------------------------------------------------------
+// Scanning
+//-----------------------------------------------------------------------------
+static Token* emit_token(
+    Token** tokens,
+    TokenType type,
+    const SourceLine* line,
+    const char* p0,
+    const char* start,
+    const char* end) {
+    Token* t = xnew(Token);
+
+    t->type = type;
+    t->keyword = KW_NONE;
+    t->line = line;
+    t->column = (int)(start - p0);
+    t->length = (int)(end - start);
+
+    DL_APPEND(*tokens, t);
+    return t;
+}
+
+bool scan_source(Token** tokens, const SourceLine* lines) {
+    bool ok = true;
+    const SourceLine* line = NULL;
+    DL_FOREACH(lines, line) {
+        bool saw_include = false;
+        const char* p0 = line->text;
+        const char* p = p0;
+        while (*p) {
+            const char* start = p;
+
+            // white space
+            if (ascii_isspace(*p)) {
+                while (ascii_isspace(*p)) {
+                    p++;
+                }
+                continue;
+            }
+
+            // line comments
+            if (*p == ';') {
+                p += strlen(p);
+                break;
+            }
+
+            if (p[0] == '/' && p[1] == '/') {
+                p += strlen(p);
+                break;
+            }
+
+            // block comments
+            if (p[0] == '/' && p[1] == '*') {
+                p += 2;
+                const SourceLine* start_line = line;
+                while (true) {
+                    const char* end = strstr(p, "*/");
+                    if (end) {
+                        p = end + 2;
+                        break;
+                    }
+                    else {
+                        if (line->next == NULL) {
+                            error_at(start_line, "Block comment not ended");
+                            ok = false;
+                            break;
+                        }
+                        else {
+                            line = line->next;
+                            p0 = p = line->text;
+                        }
+                    }
+                }
+
+                if (ok) {
+                    continue;
+                }
+                else {
+                    break;
+                }
+            }
+
+            // strings
+            if (*p == '"') {
+                const char* str_value = NULL;
+                if (scan_string(line, &p,
+                                saw_include || g_options.raw_strings,
+                                &str_value)
+                   ) {
+                    emit_token(tokens, TK_STR, line, p0, start, p)->value.str_value = str_value;
+                    saw_include = false;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            // literal character
+            if (*p == '\'') {
+                int char_value = 0;
+                if (scan_char_literal(line, &p, &char_value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = char_value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            // operators
+            if (*p == '+') {
+                p++;
+                emit_token(tokens, TK_PLUS, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '-') {
+                p++;
+                emit_token(tokens, TK_MINUS, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '*' && p[1] == '*') {
+                p += 2;
+                emit_token(tokens, TK_POWER, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '*') {
+                p++;
+                emit_token(tokens, TK_MULTIPLY, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '/') {
+                p++;
+                emit_token(tokens, TK_DIVIDE, line, p0, start, p);
+                continue;
+            }
+
+            if ((p[0] == '%' || p[0] == '@') &&
+                    (p[1] == '0' || p[1] == '1')) { // binary number
+                p++;    // skip prefix
+                int value = 0;
+                if (scan_digits(line, &p, 2, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            if ((p[0] == '%' || p[0] == '@') &&
+                    p[1] == '"') { // bitmap
+                p++;    // skip prefix
+                int value = 0;
+                if (scan_bitmap(line, &p, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            if (*p == '%') {
+                p++;
+                emit_token(tokens, TK_MODULO, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '&' && p[1] == '&') {
+                p += 2;
+                emit_token(tokens, TK_LOGICAL_AND, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '&') {
+                p++;
+                emit_token(tokens, TK_BITWISE_AND, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '|' && p[1] == '|') {
+                p += 2;
+                emit_token(tokens, TK_LOGICAL_OR, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '|') {
+                p++;
+                emit_token(tokens, TK_BITWISE_OR, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '^' && p[1] == '^') {
+                p += 2;
+                emit_token(tokens, TK_LOGICAL_XOR, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '^') {
+                p++;
+                emit_token(tokens, TK_BITWISE_XOR, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '~') {
+                p++;
+                emit_token(tokens, TK_BITWISE_NOT, line, p0, start, p);
+                continue;
+            }
+
+            if ((p[0] == '!' && p[1] == '=') ||
+                    (p[0] == '<' && p[1] == '>')) {
+                p += 2;
+                emit_token(tokens, TK_NOT_EQUAL, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '!') {
+                p++;
+                emit_token(tokens, TK_LOGICAL_NOT, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '=' && p[1] == '=') {
+                p += 2;
+                emit_token(tokens, TK_EQUAL, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '=') {
+                p++;
+                emit_token(tokens, TK_EQUAL, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '<' && saw_include) {
+                const char* str_value = NULL;
+                if (scan_string(line, &p, /*raw_string=*/true, &str_value)) {
+                    emit_token(tokens, TK_STR, line, p0, start, p)->value.str_value = str_value;
+                    saw_include = false;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            if (p[0] == '<' && p[1] == '<') {
+                p += 2;
+                emit_token(tokens, TK_LEFT_SHIFT, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '>' && p[1] == '>') {
+                p += 2;
+                emit_token(tokens, TK_RIGHT_SHIFT, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '<' && p[1] == '=') {
+                p += 2;
+                emit_token(tokens, TK_LESS_THAN_EQUAL, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '>' && p[1] == '=') {
+                p += 2;
+                emit_token(tokens, TK_GREATER_THAN_EQUAL, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '<') {
+                p++;
+                emit_token(tokens, TK_LESS_THAN, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '>') {
+                p++;
+                emit_token(tokens, TK_GREATER_THAN, line, p0, start, p);
+                continue;
+            }
+
+            // delimiters
+            if (*p == '(') {
+                p++;
+                emit_token(tokens, TK_LEFT_PAREN, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == ')') {
+                p++;
+                emit_token(tokens, TK_RIGHT_PAREN, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '[') {
+                p++;
+                emit_token(tokens, TK_LEFT_BRACKET, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == ']') {
+                p++;
+                emit_token(tokens, TK_RIGHT_BRACKET, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '{') {
+                p++;
+                emit_token(tokens, TK_LEFT_BRACE, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '}') {
+                p++;
+                emit_token(tokens, TK_RIGHT_BRACE, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == ',') {
+                p++;
+                emit_token(tokens, TK_COMMA, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == ':') {
+                p++;
+                emit_token(tokens, TK_COLON, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '?') {
+                p++;
+                emit_token(tokens, TK_QUESTION, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '#' && p[1] == '#') {
+                p += 2;
+                emit_token(tokens, TK_DOUBLE_HASH, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '#') {
+                p++;
+                emit_token(tokens, TK_HASH, line, p0, start, p);
+                continue;
+            }
+
+            if (p[0] == '$' && ascii_isxdigit(p[1])) { // hex number
+                p++;    // skip prefix
+                int value = 0;
+                if (scan_digits(line, &p, 16, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            if (*p == '$') {
+                p++;
+                emit_token(tokens, TK_DOLLAR, line, p0, start, p);
+                continue;
+            }
+
+            // numbers
+            {
+                int value = 0;
+                if (ascii_isdigit(*p) && is_suffix_form(&p, 16, 'H', &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                    continue;
+                }
+            }
+            {
+                int value = 0;
+                if (ascii_isdigit(*p) && is_suffix_form(&p, 10, 'D', &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                    continue;
+                }
+            }
+            {
+                int value = 0;
+                if (ascii_isdigit(*p) && is_suffix_form(&p, 2, 'B', &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                    continue;
+                }
+            }
+
+            if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') &&
+                    ascii_isxdigit(p[2])
+               ) { // hex number
+                p += 2;    // skip prefix
+                int value = 0;
+                if (scan_digits(line, &p, 16, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            if (p[0] == '0' && (p[1] == 'b' || p[1] == 'B') &&
+                    (p[2] == '0' || p[2] == '1')
+               ) { // binary number
+                p += 2;    // skip prefix
+                int value = 0;
+                if (scan_digits(line, &p, 2, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+            {
+                double value = 0.0;
+                if ((*p == '.' || ascii_isdigit(*p)) &&
+                        is_double_form(&p, &value)
+                   ) {
+                    emit_token(tokens, TK_FLOAT, line, p0, start, p)->value.float_value = value;
+                    continue;
+                }
+            }
+            if (ascii_isdigit(*p)) { // number
+                int value = 0;
+                if (scan_digits(line, &p, 10, &value)) {
+                    emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+                }
+                else {
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+
+            // period must be checked after numbers, because it can be part of a floating-point number
+            if (*p == '.') {
+                p++;
+                emit_token(tokens, TK_DOT, line, p0, start, p);
+                continue;
+            }
+
+            // identifiers
+            if (is_local_label(&p)) {
+                // check for upper-case option
+                const char* ident = spool_add_n(start, p - start);
+                if (g_options.ucase_ident) {
+                    ident = ident_to_upper(ident);
+                }
+
+                emit_token(tokens, TK_IDENT, line, p0, start, p)->value.str_value = ident;
+                continue;
+            }
+
+            if (ascii_isalpha(*p) || *p == '_') {
+                // collect letters, numbers, '_'
+                while (ascii_isalnum(*p) || *p == '_') {
+                    p++;
+                }
+
+                // check for alternative registers
+                if (*p == '\'' &&
+                        keyword_lookup(start, p + 1 - start) != KW_NONE
+                   ) {
+                    p++;
+                }
+
+                // get keyword
+                Keyword keyword = keyword_lookup(start, p - start);
+
+                // check for upper-case option
+                const char* ident = spool_add_n(start, p - start);
+                if (g_options.ucase_ident) {
+                    ident = ident_to_upper(ident);
+                }
+
+                // check for ASMPC
+                if (keyword == KW_ASMPC) {
+                    emit_token(tokens, TK_ASMPC, line, p0, start, p);
+                    continue;
+                }
+
+                // check for IX<->IY swap
+                if (g_options.swap_ixiy && is_ixy_keyword(keyword)) {
+                    swap_ixy(&ident, &keyword);
+                }
+
+                // check for INCLUDE, INCBIN, BINARY, LINE, C_LINE
+                // all need raw_strings on the next string token
+                if (keyword == KW_INCLUDE ||
+                        keyword == KW_INCBIN ||
+                        keyword == KW_BINARY ||
+                        keyword == KW_LINE ||
+                        keyword == KW_C_LINE
+                   ) {
+                    saw_include = true;
+                }
+
+                Token* t = emit_token(tokens, TK_IDENT, line, p0, start, p);
+                t->keyword = keyword;
+                t->value.str_value = ident;
+                continue;
+            }
+
+            // token not recognized
+            error_at(line, "Invalid character '%c'", *p);
+            ok = false;
+            break;
+        }
+
+        // add end of line
+        emit_token(tokens, TK_EOL, line, p0, p, p);
+    }
+
+    return ok;
+}

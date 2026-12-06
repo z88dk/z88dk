@@ -1,0 +1,14 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+(c) Paulo Custodio 2011-2026
+
+Usage: z88dk-z80asm [options] files...
+
+Help Options:
+  -h                    Show help options
+  -v                    Be verbose
+
+Preprocessor Options:
+  -IXIY                 Swap IX and IY registers
+  -ucase                Convert identifiers to upper case
+  -raw-strings          Double-quoted strings may include any character
+                        except double quotes

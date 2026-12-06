@@ -1,0 +1,45 @@
+% z88dk-z80asm2 -d2 t//input/lexer_operators.asm
+Scan source file: t//input/lexer_operators.asm
+t//input/lexer_operators.asm:1:0: < [<]
+t//input/lexer_operators.asm:1:2: <= [<=]
+t//input/lexer_operators.asm:1:5: << [<<]
+t//input/lexer_operators.asm:1:8: != [<>]
+t//input/lexer_operators.asm:1:11: >> [>>]
+t//input/lexer_operators.asm:1:14: >= [>=]
+t//input/lexer_operators.asm:1:17: > [>]
+t//input/lexer_operators.asm:1:19: = [=]
+t//input/lexer_operators.asm:1:21: = [==]
+t//input/lexer_operators.asm:1:24: != [!=]
+t//input/lexer_operators.asm:1:26: End of Line
+t//input/lexer_operators.asm:2:0: ! [!]
+t//input/lexer_operators.asm:2:2: ~ [~]
+t//input/lexer_operators.asm:2:4: & [&]
+t//input/lexer_operators.asm:2:6: && [&&]
+t//input/lexer_operators.asm:2:9: | [|]
+t//input/lexer_operators.asm:2:11: || [||]
+t//input/lexer_operators.asm:2:14: ^ [^]
+t//input/lexer_operators.asm:2:16: ^^ [^^]
+t//input/lexer_operators.asm:2:19: End of Line
+t//input/lexer_operators.asm:3:0: $ [$]
+t//input/lexer_operators.asm:3:2: % [%]
+t//input/lexer_operators.asm:3:4: # [#]
+t//input/lexer_operators.asm:3:6: ## [##]
+t//input/lexer_operators.asm:3:8: End of Line
+t//input/lexer_operators.asm:4:0: + [+]
+t//input/lexer_operators.asm:4:2: - [-]
+t//input/lexer_operators.asm:4:4: * [*]
+t//input/lexer_operators.asm:4:6: ** [**]
+t//input/lexer_operators.asm:4:9: / [/]
+t//input/lexer_operators.asm:4:10: End of Line
+t//input/lexer_operators.asm:5:0: ? [?]
+t//input/lexer_operators.asm:5:2: : [:]
+t//input/lexer_operators.asm:5:4: , [,]
+t//input/lexer_operators.asm:5:6: . [.]
+t//input/lexer_operators.asm:5:7: End of Line
+t//input/lexer_operators.asm:6:0: ( [(]
+t//input/lexer_operators.asm:6:1: ) [)]
+t//input/lexer_operators.asm:6:2: [ [[]
+t//input/lexer_operators.asm:6:3: ] []]
+t//input/lexer_operators.asm:6:4: { [{]
+t//input/lexer_operators.asm:6:5: } [}]
+t//input/lexer_operators.asm:6:6: End of Line

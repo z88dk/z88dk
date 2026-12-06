@@ -6,14 +6,15 @@
 
 #pragma once
 
-#include <stdio.h>
 #include <stdbool.h>
+#include <stdio.h>
+
+typedef struct token_t Token;
 
 typedef struct source_line_t {
     char* text;
     const char* filename;
     int line_num;
-
     struct source_line_t* next, * prev; // linked list
 } SourceLine;
 

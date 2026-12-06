@@ -1,0 +1,18 @@
+% z88dk-z80asm2 -ucase -d2 t//input/lexer_ucase_02.asm
+Scan source file: t//input/lexer_ucase_02.asm
+t//input/lexer_ucase_02.asm:1:0: Identifier(,HELLO) [hello]
+t//input/lexer_ucase_02.asm:1:6: Identifier(,HELLO) [hello]
+t//input/lexer_ucase_02.asm:1:11: End of Line
+t//input/lexer_ucase_02.asm:2:0: Identifier(,HELLO) [Hello]
+t//input/lexer_ucase_02.asm:2:6: Identifier(,WORLD) [WORLD]
+t//input/lexer_ucase_02.asm:2:11: End of Line
+t//input/lexer_ucase_02.asm:3:0: Identifier(,_HELLO) [_hello]
+t//input/lexer_ucase_02.asm:3:7: Identifier(,_) [_]
+t//input/lexer_ucase_02.asm:3:9: Identifier(,HELLO_) [hello_]
+t//input/lexer_ucase_02.asm:3:16: Identifier(,_123) [_123]
+t//input/lexer_ucase_02.asm:3:20: End of Line
+t//input/lexer_ucase_02.asm:4:0: Identifier(LD,LD) [ld]
+t//input/lexer_ucase_02.asm:4:3: Identifier(A,A) [a]
+t//input/lexer_ucase_02.asm:4:4: , [,]
+t//input/lexer_ucase_02.asm:4:6: Integer=3 [3]
+t//input/lexer_ucase_02.asm:4:7: End of Line

@@ -53,7 +53,7 @@ sub check_text_file {
     ( my $exp_text = path($exp_file)->slurp ) =~ s/\r\n/\n/g;
 
     # remove version
-    $got_text =~ s/Version: .*//;
+    $got_text =~ s/\d+-[0-9a-f]+-\d{8}/00000-hhhhhhhh-00000000/i;
     path($got_file)->spew_raw($got_text);
 
     note "text diff expected ($exp_file) got ($got_file)";

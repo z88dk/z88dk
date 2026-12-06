@@ -1,0 +1,16 @@
+% z88dk-z80asm2 -d2 t//input/lexer_chars.asm
+Scan source file: t//input/lexer_chars.asm
+t//input/lexer_chars.asm:1:0: Integer=9 ['\t']
+t//input/lexer_chars.asm:1:5: Integer=13 ['\r']
+t//input/lexer_chars.asm:1:10: Integer=10 ['\n']
+t//input/lexer_chars.asm:1:15: Integer=0 ['\0']
+t//input/lexer_chars.asm:1:20: Integer=9 ['\11']
+t//input/lexer_chars.asm:1:26: Integer=32 ['\x20']
+t//input/lexer_chars.asm:1:32: End of Line
+t//input/lexer_chars.asm:2:0: Integer=27 ['\e']
+t//input/lexer_chars.asm:2:4: End of Line
+t//input/lexer_chars.asm:3:0: Integer=7 ['\a']
+t//input/lexer_chars.asm:3:5: Integer=8 ['\b']
+t//input/lexer_chars.asm:3:10: Integer=12 ['\f']
+t//input/lexer_chars.asm:3:15: Integer=11 ['\v']
+t//input/lexer_chars.asm:3:19: End of Line

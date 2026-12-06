@@ -77,3 +77,60 @@ const char* spool_add(const char* str) {
     HASH_ADD_STR(string_pool, str, s);
     return s->str;
 }
+
+const char* spool_add_n(const char* str, size_t size) {
+    char* temp = xstrndup(str, size);
+    const char* result = spool_add(temp);
+    xfree(temp);
+    return result;
+}
+
+static const char* file_last_separator(const char* filename) {
+    for (size_t i = strlen(filename); i-- > 0; ) {
+        if (filename[i] == '/' || filename[i] == '\\') {
+            return filename + i;
+        }
+    }
+    return NULL;
+}
+
+static const char* file_last_dot(const char* filename) {
+    for (size_t i = strlen(filename); i-- > 0; ) {
+        if (filename[i] == '.') {
+            return filename + i;
+        }
+    }
+    return NULL;
+}
+
+const char* file_stem(const char* filename) {
+    const char* last_sep = file_last_separator(filename);
+    if (last_sep == NULL) {
+        return spool_add(filename);
+    }
+    else {
+        return spool_add(last_sep + 1);
+    }
+}
+
+const char* file_ext(const char* filename) {
+    const char* stem = file_stem(filename);
+    const char* dot = file_last_dot(stem);
+    if (dot == NULL) {
+        return spool_add("");
+    }
+    else {
+        return spool_add(dot);
+    }
+}
+
+const char* file_basename(const char* filename) {
+    const char* stem = file_stem(filename);
+    const char* dot = file_last_dot(stem);
+    if (dot == NULL) {
+        return spool_add(stem);
+    }
+    else {
+        return spool_add_n(stem, dot - stem);
+    }
+}

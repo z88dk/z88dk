@@ -1,0 +1,38 @@
+% z88dk-z80asm2 -d2 t//input/lexer_numbers.asm
+Scan source file: t//input/lexer_numbers.asm
+t//input/lexer_numbers.asm:1:0: Integer=1 [1]
+t//input/lexer_numbers.asm:1:2: Integer=2 [2d]
+t//input/lexer_numbers.asm:1:5: Integer=3 [3D]
+t//input/lexer_numbers.asm:1:7: End of Line
+t//input/lexer_numbers.asm:2:0: Integer=31 [$1f]
+t//input/lexer_numbers.asm:2:4: Integer=31 [0x1f]
+t//input/lexer_numbers.asm:2:9: Integer=31 [0X1F]
+t//input/lexer_numbers.asm:2:14: Integer=31 [1fh]
+t//input/lexer_numbers.asm:2:18: Integer=31 [1FH]
+t//input/lexer_numbers.asm:2:21: End of Line
+t//input/lexer_numbers.asm:3:0: Integer=0 [0b]
+t//input/lexer_numbers.asm:3:3: Integer=1 [1B]
+t//input/lexer_numbers.asm:3:6: Integer=10 [0b1010]
+t//input/lexer_numbers.asm:3:13: Integer=10 [0B1010]
+t//input/lexer_numbers.asm:3:20: Integer=10 [1010b]
+t//input/lexer_numbers.asm:3:26: Integer=10 [1010B]
+t//input/lexer_numbers.asm:3:32: Integer=10 [%1010]
+t//input/lexer_numbers.asm:3:38: Integer=10 [@1010]
+t//input/lexer_numbers.asm:3:44: Integer=10 [%"#-#-"]
+t//input/lexer_numbers.asm:3:52: Integer=10 [@"#-#-"]
+t//input/lexer_numbers.asm:3:59: End of Line
+t//input/lexer_numbers.asm:4:0: Float=1 [1.]
+t//input/lexer_numbers.asm:4:3: Float=0.1 [.1]
+t//input/lexer_numbers.asm:4:6: Float=1.1 [1.1]
+t//input/lexer_numbers.asm:4:10: Float=10 [1.e1]
+t//input/lexer_numbers.asm:4:15: Float=0.1 [1.e-1]
+t//input/lexer_numbers.asm:4:21: Float=10 [1.e+1]
+t//input/lexer_numbers.asm:4:27: Float=1 [.1e1]
+t//input/lexer_numbers.asm:4:32: Float=0.1 [1.e-1]
+t//input/lexer_numbers.asm:4:38: Float=10 [1.e+1]
+t//input/lexer_numbers.asm:4:44: Float=10 [1e1]
+t//input/lexer_numbers.asm:4:47: End of Line
+t//input/lexer_numbers.asm:5:0: Integer=2147483647 [0x7fffffff]
+t//input/lexer_numbers.asm:5:11: Integer=-2147483648 [0x80000000]
+t//input/lexer_numbers.asm:5:22: Integer=-1 [0xffffffff]
+t//input/lexer_numbers.asm:5:32: End of Line

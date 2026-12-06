@@ -140,17 +140,25 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\z80asm2\errors.c" />
+    <ClCompile Include="..\..\src\z80asm2\lexer.c" />
     <ClCompile Include="..\..\src\z80asm2\main.c" />
+    <ClCompile Include="..\..\src\z80asm2\options.c" />
     <ClCompile Include="..\..\src\z80asm2\source.c" />
     <ClCompile Include="..\..\src\z80asm2\utils.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\src\z80asm2\errors.h" />
+    <ClInclude Include="..\..\src\z80asm2\lexer.h" />
+    <ClInclude Include="..\..\src\z80asm2\options.h" />
     <ClInclude Include="..\..\src\z80asm2\source.h" />
     <ClInclude Include="..\..\src\z80asm2\uthash.h" />
     <ClInclude Include="..\..\src\z80asm2\utils.h" />
     <ClInclude Include="..\..\src\z80asm2\utlist.h" />
     <ClInclude Include="..\..\src\z80asm2\utstring.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\z80asm2\keywords.def" />
+    <None Include="..\..\src\z80asm2\tokens.def" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

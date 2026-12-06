@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,6 +15,7 @@
 
 void save_progname(const char* progname);
 void xassert_(const char* expr, const char* file, int line_num);
+
 
 // memory allocation that dies on failure
 void* xmalloc_check_(void* p, const char* file, int line_num);
@@ -30,5 +32,63 @@ char* xmalloc_strndup_(const char* str, size_t n);
 
 #define xnew(type)			XMALLOC_CHECK(type*, calloc(1, sizeof(type)))
 
+
+// grow a vector
+#define VECTOR_INIT_SIZE    16
+
+#define VECTOR_GROW(ptr, size, capacity, type) \
+    do { \
+        if ((size) >= (capacity)) { \
+            (capacity) = (capacity) ? (capacity) * 2 : VECTOR_INIT_SIZE; \
+            (ptr) = xrealloc((ptr), \
+                (capacity) * sizeof(type)); \
+        } \
+    } while (0)
+
+
 // intern a string in the string pool and return a pointer to it
 const char* spool_add(const char* str);
+const char* spool_add_n(const char* str, size_t size);
+
+
+// ctype signed vs unsigned
+static inline bool ascii_isdigit(int c) {
+    return c >= '0' && c <= '9';
+}
+
+static inline bool ascii_isxdigit(int c) {
+    return ascii_isdigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static inline bool ascii_isalpha(int c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static inline bool ascii_isalnum(int c) {
+    return ascii_isalpha(c) || ascii_isdigit(c);
+}
+
+static inline bool ascii_isspace(int c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+           || c == '\v';
+}
+
+static inline int ascii_tolower(int c) {
+    return (c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c;
+}
+
+static inline int ascii_toupper(int c) {
+    return (c >= 'a' && c <= 'z') ? (c - 'a' + 'A') : c;
+}
+
+static inline int ascii_digit_value(int c) {
+    return c >= '0' && c <= '9' ? c - '0' :
+           c >= 'a' && c <= 'f' ? c - 'a' + 10 :
+           c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+
+// file pathname manipulations; return strings in string pool
+const char* file_stem(const char* filename);
+const char* file_ext(const char* filename);     // ".asm"
+const char* file_basename(const char* filename);

@@ -1,0 +1,19 @@
+% z88dk-z80asm2 -d2 t//input/lexer_keywords.asm
+Scan source file: t//input/lexer_keywords.asm
+t//input/lexer_keywords.asm:1:0: Identifier(A,a) [a]
+t//input/lexer_keywords.asm:1:2: Identifier(A',a') [a']
+t//input/lexer_keywords.asm:1:5: Identifier(AF,AF) [AF]
+t//input/lexer_keywords.asm:1:8: Identifier(AF',AF') [AF']
+t//input/lexer_keywords.asm:1:11: End of Line
+t//input/lexer_keywords.asm:2:0: Identifier(C,c) [c]
+t//input/lexer_keywords.asm:2:2: Identifier(NC,nc) [nc]
+t//input/lexer_keywords.asm:2:5: Identifier(Z,z) [z]
+t//input/lexer_keywords.asm:2:7: Identifier(NZ,nz) [nz]
+t//input/lexer_keywords.asm:2:9: End of Line
+t//input/lexer_keywords.asm:3:0: Identifier(LD,ld) [ld]
+t//input/lexer_keywords.asm:3:3: Identifier(LD,LD) [LD]
+t//input/lexer_keywords.asm:3:6: Identifier(LD,Ld) [Ld]
+t//input/lexer_keywords.asm:3:8: End of Line
+t//input/lexer_keywords.asm:4:0: Identifier(NOP,nop) [nop]
+t//input/lexer_keywords.asm:4:4: Identifier(HALT,HALT) [HALT]
+t//input/lexer_keywords.asm:4:8: End of Line

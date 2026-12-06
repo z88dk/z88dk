@@ -1,0 +1,55 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdio.h>
+
+typedef struct source_line_t SourceLine;
+
+// tokens
+typedef enum {
+#define X(name, str) name,
+#include "tokens.def"
+#undef X
+} TokenType;
+
+const char* token_type_to_string(TokenType type);
+
+// keywords
+typedef enum {
+#define X(name, str) name,
+#include "keywords.def"
+#undef X
+} Keyword;
+
+const char* keyword_type_to_string(Keyword type);
+Keyword keyword_lookup(const char* text, size_t size);
+
+// tokens
+typedef struct token_t {
+    TokenType type;         // token type
+    Keyword keyword;        // valid if type == TK_IDENT
+
+    const SourceLine* line; // source line this token belongs to
+    int column;             // column of token in source line
+    int length;             // length of token in source line
+
+    struct token_t* next, * prev; // linked list
+    union {
+        int int_value;
+        double float_value;
+        const char* str_value;
+    } value;
+} Token;
+
+void tokens_free_all(Token** head);
+
+void token_dump(const Token* token, FILE* fp);
+void tokens_dump(const Token* head, FILE* fp);
+
+bool scan_source(Token** tokens, const SourceLine* lines);

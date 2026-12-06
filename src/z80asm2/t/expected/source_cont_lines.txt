@@ -1,0 +1,6 @@
+% z88dk-z80asm2 -d1 t//input/source_cont_lines.asm
+Read source file: t//input/source_cont_lines.asm
+t//input/source_cont_lines.asm:1: line 1  line 1.2
+t//input/source_cont_lines.asm:3: line 3  line 3.2  line 3.3
+t//input/source_cont_lines.asm:6: line 6
+t//input/source_cont_lines.asm:7: line 7  

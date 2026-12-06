@@ -5,30 +5,65 @@
 //-----------------------------------------------------------------------------
 
 #include "errors.h"
-#include "utils.h"
+#include "lexer.h"
+#include "options.h"
+#include "source.h"
+#include "utlist.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 int main(int argc, char* argv[]) {
-    save_progname(argv[0]);     // TODO: call basename() to strip path from argv[0]
-
-    if (argc < 2) {
-        fprintf(stderr, "Usage: %s <source_file>\n", argv[0]);
+    if (!parse_args(argc, argv)) {
         return EXIT_FAILURE;
     }
 
-    for (int i = 1; i < argc; i++) {
-        const char* filename = argv[i];
-        SourceLine* lines = NULL;
-        if (!read_source_file(&lines, filename)) {
-            error("Failed to read source file: %s\n", filename);
-            return EXIT_FAILURE;
-        }
-
-        printf("Read source file: %s\n", filename);
-        source_lines_dump(lines, stdout);
-        source_lines_free_all(&lines);
+    // check if there are input files
+    if (g_options.files == NULL) {
+        error("No input files");
+        return EXIT_FAILURE;
     }
+
+    // dump source content
+    if (g_options.dump_level == 1) {
+        FileEntry* entry = NULL;
+        DL_FOREACH(g_options.files, entry) {
+            SourceLine* lines = NULL;
+            if (!read_source_file(&lines, entry->filename)) {
+                return EXIT_FAILURE;
+            }
+
+            printf("Read source file: %s\n", entry->filename);
+            source_lines_dump(lines, stdout);
+
+            source_lines_free_all(&lines);
+        }
+        return EXIT_SUCCESS;
+    }
+
+    // scan the source files
+    if (g_options.dump_level == 2) {
+        FileEntry* entry = NULL;
+        DL_FOREACH(g_options.files, entry) {
+            SourceLine* lines = NULL;
+            if (!read_source_file(&lines, entry->filename)) {
+                return EXIT_FAILURE;
+            }
+
+            Token* tokens = NULL;
+            if (!scan_source(&tokens, lines)) {
+                return EXIT_FAILURE;
+            }
+
+            printf("Scan source file: %s\n", entry->filename);
+            tokens_dump(tokens, stdout);
+
+            tokens_free_all(&tokens);
+            source_lines_free_all(&lines);
+        }
+        return EXIT_SUCCESS;
+    }
+
+    error("Not implemented");
 
     return g_errors.count ? EXIT_FAILURE : EXIT_SUCCESS;
 }

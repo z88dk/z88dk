@@ -1,0 +1,58 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+X(TK_EOL, "End of Line")
+
+// Literals
+X(TK_IDENT, "Identifier")
+X(TK_INT, "Integer")
+X(TK_FLOAT, "Float")
+X(TK_STR, "String")
+
+// Operators
+X(TK_PLUS, "+")
+X(TK_MINUS, "-")
+X(TK_MULTIPLY, "*")
+X(TK_DIVIDE, "/")
+X(TK_MODULO, "%")
+X(TK_POWER, "**")
+
+X(TK_BITWISE_AND, "&")
+X(TK_BITWISE_OR, "|")
+X(TK_BITWISE_XOR, "^")
+X(TK_BITWISE_NOT, "~")
+X(TK_LEFT_SHIFT, "<<")
+X(TK_RIGHT_SHIFT, ">>")
+
+X(TK_LOGICAL_AND, "&&")
+X(TK_LOGICAL_OR, "||")
+X(TK_LOGICAL_XOR, "^^")
+X(TK_LOGICAL_NOT, "!")
+
+X(TK_EQUAL, "=")
+X(TK_NOT_EQUAL, "!=")
+X(TK_LESS_THAN, "<")
+X(TK_LESS_THAN_EQUAL, "<=")
+X(TK_GREATER_THAN, ">")
+X(TK_GREATER_THAN_EQUAL, ">=")
+
+// Delimiters
+X(TK_LEFT_PAREN, "(")
+X(TK_RIGHT_PAREN, ")")
+X(TK_LEFT_BRACKET, "[")
+X(TK_RIGHT_BRACKET, "]")
+X(TK_LEFT_BRACE, "{")
+X(TK_RIGHT_BRACE, "}")
+X(TK_COMMA, ",")
+X(TK_COLON, ":")
+X(TK_DOT, ".")
+X(TK_QUESTION, "?")
+X(TK_HASH, "#")
+X(TK_DOUBLE_HASH, "##")
+X(TK_DOLLAR, "$")
+
+// Operands
+X(TK_ASMPC, "ASMPC")

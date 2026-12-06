@@ -12,6 +12,9 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+//-----------------------------------------------------------------------------
+// Source Line
+//-----------------------------------------------------------------------------
 SourceLine* source_line_new(const char* text, const char* filename,
                             int line_num) {
     SourceLine* line = xnew(SourceLine);
@@ -34,6 +37,9 @@ void source_lines_free_all(SourceLine** head) {
     }
 }
 
+//-----------------------------------------------------------------------------
+// Read source file
+//-----------------------------------------------------------------------------
 static bool read_line(FILE* fp, UT_string* line_buf) {
     int c;
     while ((c = fgetc(fp)) != EOF) {
@@ -61,7 +67,7 @@ bool read_source_file(SourceLine** head, const char* filename) {
 
     FILE* fp = fopen(filename, "rb");
     if (!fp) {
-        error("Cannot open source file '%s'\n", filename);
+        error("Cannot open source file '%s'", filename);
         return false;
     }
 
@@ -95,6 +101,9 @@ bool read_source_file(SourceLine** head, const char* filename) {
     return true;
 }
 
+//-----------------------------------------------------------------------------
+// Dump
+//-----------------------------------------------------------------------------
 void source_line_dump(const SourceLine* line, FILE* fp) {
     if (!line || !fp) {
         return;

@@ -8,7 +8,8 @@ This project exists to fight complexity.
 Principles
 - C instead of C++
 - source and binary compatible with z80asm v1 whenever practical
-- simple data structures
+- simple data structures; prefer int for counts, indexes and sizes;
+  use size_t only when required by library interfaces
 - clear module boundaries
 - no clever abstractions
 - no premature optimization

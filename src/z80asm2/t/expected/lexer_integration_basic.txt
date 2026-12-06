@@ -1,0 +1,24 @@
+% z88dk-z80asm2 -d2 t//input/lexer_integration_basic.asm
+Scan source file: t//input/lexer_integration_basic.asm
+t//input/lexer_integration_basic.asm:1:0: Identifier(,start) [start]
+t//input/lexer_integration_basic.asm:1:5: : [:]
+t//input/lexer_integration_basic.asm:1:7: Identifier(LD,ld) [ld]
+t//input/lexer_integration_basic.asm:1:10: Identifier(A,a) [a]
+t//input/lexer_integration_basic.asm:1:11: , [,]
+t//input/lexer_integration_basic.asm:1:12: Integer=12 [12]
+t//input/lexer_integration_basic.asm:1:22: End of Line
+t//input/lexer_integration_basic.asm:2:0: . [.]
+t//input/lexer_integration_basic.asm:2:1: Identifier(,label) [label]
+t//input/lexer_integration_basic.asm:2:7: Identifier(LD,ld) [ld]
+t//input/lexer_integration_basic.asm:2:10: Identifier(A,a) [a]
+t//input/lexer_integration_basic.asm:2:11: , [,]
+t//input/lexer_integration_basic.asm:2:12: Integer=12 [12]
+t//input/lexer_integration_basic.asm:2:23: End of Line
+t//input/lexer_integration_basic.asm:3:0: Identifier(,label) [label]
+t//input/lexer_integration_basic.asm:3:6: Identifier(EQU,equ) [equ]
+t//input/lexer_integration_basic.asm:3:10: Integer=12 [12]
+t//input/lexer_integration_basic.asm:3:12: End of Line
+t//input/lexer_integration_basic.asm:4:0: Identifier(,label) [label]
+t//input/lexer_integration_basic.asm:4:6: = [=]
+t//input/lexer_integration_basic.asm:4:8: Integer=12 [12]
+t//input/lexer_integration_basic.asm:4:10: End of Line

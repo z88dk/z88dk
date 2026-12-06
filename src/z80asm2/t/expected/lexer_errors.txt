@@ -1,0 +1,8 @@
+t//input/lexer_errors.asm:1: error: Invalid character '`'
+t//input/lexer_errors.asm:2: error: Invalid digit 'a' in base 2
+t//input/lexer_errors.asm:3: error: Unterminated string literal
+t//input/lexer_errors.asm:4: error: Invalid digit 'a' in base 10
+t//input/lexer_errors.asm:5: error: Empty character literal
+t//input/lexer_errors.asm:6: error: Invalid character literal
+t//input/lexer_errors.asm:7: error: Unterminated character literal
+% z88dk-z80asm2 -d2 t//input/lexer_errors.asm
