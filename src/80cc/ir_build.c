@@ -3761,6 +3761,153 @@ static int inline_auto_max(void)
 
 /* Keep a clone of f if fn qualifies. Runs after the body is built and before
    ir_lower_to_output mutates it. */
+/* ---- Pure functions (ADR 0145) ---------------------------------------
+   A function whose body has no effect but its result, and which returns, can
+   have a call removed when the result is unused. The body is checked as built,
+   before any pass: only ops on values and on the function's own frame, loads
+   that are not volatile, banked or from a port, and calls to functions already
+   known to be pure (so no recursion). A loop must have a conditional exit, which
+   is the case C11 6.8.5p6 lets a compiler assume terminates; a loop with none
+   (`for (;;)`) keeps the function impure. Anything not listed is not pure. */
+/* Runtime helpers that take values and return one: integer multiply and divide,
+   and the 16- and 32-bit float and fixed-point operations. Helpers that read or
+   write through a pointer (`l_long_inc_mhl`) and the memory-accumulator families
+   (`l_f64_*`, `l_i64_*`) are not here. */
+static int pure_helper(const char *nm)
+{
+    static const char *const exact[] = {
+        "l_mult", "l_mulu_32_16x16", "l_div", "l_div_u",
+        "l_long_mult", "l_long_mult_u", "l_long_div", "l_long_div_u",
+        "l_long_mod", "l_long_mod_u", NULL };
+    if (!nm) return 0;
+    for (int i = 0; exact[i]; i++)
+        if (!strcmp(nm, exact[i])) return 1;
+    return !strncmp(nm, "l_f16_", 6) || !strncmp(nm, "l_f32_", 6)
+        || !strncmp(nm, "l_fix16_", 8) || !strncmp(nm, "l_fix32_", 8);
+}
+
+static int pure_op_ok(const Func *f, const Op *o)
+{
+    switch (o->kind) {
+    case IR_MOV: case IR_LD_IMM: case IR_LD_SYM: case IR_LD_STR: case IR_LEA:
+    case IR_ADD: case IR_SUB: case IR_RSUB: case IR_AND: case IR_OR: case IR_XOR:
+    case IR_SHL: case IR_SHR: case IR_MUL: case IR_NEG: case IR_NOT:
+    case IR_INC: case IR_DEC: case IR_BSWAP: case IR_BIASNEG: case IR_PACK8:
+    case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
+    case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
+    case IR_EXTRACT_BYTE: case IR_NOP: case IR_PUSH_ARG:
+    case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+    case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+    case IR_CMP_UGT: case IR_CMP_UGE:
+    case IR_BR: case IR_BR_COND: case IR_BR_ZERO: case IR_SWITCH: case IR_RET:
+        return o->kind != IR_RET || o->imm != IR_RET_UNREACH;
+    case IR_LD_MEM:
+        return !o->mem.volatile_ && !o->mem.bank_fn
+            && o->mem.kind != IR_MEM_PORT;
+    case IR_ST_MEM:
+        return !o->mem.volatile_ && !o->mem.bank_fn
+            && o->mem.kind == IR_MEM_FRAME;
+    case IR_HCALL:
+        return o->hcall && pure_helper(o->hcall->name);
+    case IR_CALL:
+        return o->call && o->call->target && o->call->target != f->fn
+            && o->call->target->pure_fn && !o->call->returns_twice;
+    default:
+        return 0;
+    }
+}
+
+/* Every cycle of the CFG needs a conditional branch that leaves it. */
+static int pure_loops_exit(const Func *f)
+{
+    int n = f->n_bbs, ok = 1;
+    int *idx = malloc(n * sizeof(int)), *low = malloc(n * sizeof(int));
+    int *stk = malloc(n * sizeof(int)), *comp = malloc(n * sizeof(int));
+    int *on = calloc(n, sizeof(int)), *cs = malloc(n * sizeof(int));
+    int *ci = malloc(n * sizeof(int));
+    int next = 0, sp = 0, ncomp = 0, dp = 0;
+
+    if (!idx || !low || !stk || !comp || !on || !cs || !ci) {
+        free(idx); free(low); free(stk); free(comp); free(on); free(cs); free(ci);
+        return 0;
+    }
+    for (int i = 0; i < n; i++) idx[i] = -1, comp[i] = -1;
+    /* iterative Tarjan: cs = DFS stack of blocks, ci = next successor to visit */
+    for (int r = 0; r < n; r++) {
+        if (idx[r] >= 0) continue;
+        cs[dp] = r; ci[dp] = 0; dp++;
+        idx[r] = low[r] = next++; stk[sp++] = r; on[r] = 1;
+        while (dp) {
+            int v = cs[dp - 1];
+            if (ci[dp - 1] < ir_bb_n_succ(&f->bbs[v])) {
+                int w = ir_bb_succ_at(&f->bbs[v], ci[dp - 1]++);
+                if (w < 0 || w >= n) continue;
+                if (idx[w] < 0) {
+                    idx[w] = low[w] = next++; stk[sp++] = w; on[w] = 1;
+                    cs[dp] = w; ci[dp] = 0; dp++;
+                } else if (on[w] && idx[w] < low[v]) {
+                    low[v] = idx[w];
+                }
+            } else {
+                if (low[v] == idx[v]) {
+                    int w;
+                    do { w = stk[--sp]; on[w] = 0; comp[w] = ncomp; } while (w != v);
+                    ncomp++;
+                }
+                dp--;
+                if (dp && low[v] < low[cs[dp - 1]]) low[cs[dp - 1]] = low[v];
+            }
+        }
+    }
+    for (int c = 0; c < ncomp && ok; c++) {
+        int size = 0, selfloop = 0, exits = 0;
+        for (int b = 0; b < n; b++) {
+            if (comp[b] != c) continue;
+            size++;
+            const BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb);
+            int cond = 0;
+            /* a conditional branch is followed by the block's own `BR` */
+            for (int q = 0; q < bb->n_ops; q++)
+                if (bb->ops[q].kind == IR_BR_COND || bb->ops[q].kind == IR_BR_ZERO
+                    || bb->ops[q].kind == IR_SWITCH)
+                    cond = 1;
+            for (int j = 0; j < ns; j++) {
+                int t = ir_bb_succ_at(bb, j);
+                if (t == b) selfloop = 1;
+                if (t >= 0 && t < n && comp[t] != c && cond) exits = 1;
+            }
+        }
+        if ((size > 1 || selfloop) && !exits) ok = 0;
+    }
+    free(idx); free(low); free(stk); free(comp); free(on); free(cs); free(ci);
+    return ok;
+}
+
+static void pure_register(const Func *f, SYMBOL *fn)
+{
+    Type *ft = fn->ctype;
+    uint32_t fl;
+
+    if (!ft || opt_disabled("pure-call") || c_debug_adb_defc) return;
+    fl = ft->flags | fn->flags;
+    if (fl & (NAKED | INTERRUPT | BANKED | CRITICAL | NORETURN)) return;
+    if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+                return;
+    for (int i = 0; i < f->n_vregs; i++)
+        if (f->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++)
+            if (!pure_op_ok(f, &f->bbs[b].ops[j])) return;
+    if (!pure_loops_exit(f)) return;
+    fn->pure_fn = 1;
+}
+
 static void inline_register(Func *f, SYMBOL *fn)
 {
     Type *ft = fn->ctype;
@@ -8965,6 +9112,22 @@ static int build_stmt(Builder *b, Node *n)
            A side-effecting subexpression (`arr[i++];`, `(a=f())==0;`)
            still fires. build_expr emits its own diagnostic for a node it
            genuinely cannot build, so a real gap is never silent. */
+        if (n->ast_type == AST_FUNC_CALL && n->sym && n->sym->pure_fn
+            && !opt_disabled("pure-call") && !b->f->is_naked) {
+            /* The callee has no effect but its result and the result is not
+               used: no call. The arguments are still evaluated, for their own
+               effects (`f(i++)`), and every one is a scalar by construction. */
+            int na = n->args ? (int)array_len(n->args) : 0;
+            int np = n->sym->ctype && n->sym->ctype->parameters
+                   ? (int)array_len(n->sym->ctype->parameters) : 0;
+            if (na == np) {
+                for (int i = 0; i < na; i++) {
+                    Node *a = array_get_byindex(n->args, i);
+                    if (build_expr(b, a) < 0) return -1;
+                }
+                return 0;
+            }
+        }
         int v = build_expr(b, n);
         return v < 0 ? -1 : 0;
     }
@@ -9458,6 +9621,7 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.volatile_ = 1;
         }
 
+    pure_register(f, fn);
     inline_register(f, fn);
     rc = ir_lower_to_output(f);
     /* ir_lower has no build_fail of its own, so a lowering failure (nonzero

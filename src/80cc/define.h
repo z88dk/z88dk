@@ -226,6 +226,7 @@ struct symbol_s {
         char initialised;    /* Initialised at compile time */
         char func_defined;   /* The function has been defined */
         char inl_kept;       /* a body is kept for inlining (ADR 0144) */
+        char pure_fn;        /* the body has no effect but its result (ADR 0145) */
         int  refs;           /* uses of the name not yet inlined away */
         int  prior_refs;     /* uses already seen when the definition began */
         char constexpr_valid;/* constexpr integer object with a known value */

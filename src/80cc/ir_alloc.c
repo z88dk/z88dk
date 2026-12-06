@@ -711,6 +711,7 @@ static int bc_safe_producer(int k)
     case IR_NEG: case IR_NOT:
     case IR_CONV_ZX: case IR_CONV_SX:
     case IR_CONV_BYTE_TO_HIGH:
+    case IR_SMAX0:                  /* ends in commit_hl_word: `ld bc,hl` */
         return 1;
     default:
         return 0;
@@ -893,6 +894,7 @@ static int bc_home_realizable(const Func *f, int v,
         case IR_NEG: case IR_NOT:
         case IR_CONV_ZX: case IR_CONV_SX:
         case IR_CONV_BYTE_TO_HIGH:
+        case IR_SMAX0:
             break;
         default:
             return 0;

@@ -1894,6 +1894,149 @@ int ir_opt_ivsr(Func *f)
     return reduced;
 }
 
+static int debug_named_local(const Func *f, int v);
+
+/* [countdown] Count a loop's index down to zero when nothing else reads it.
+
+   `for (i = 0; i < n; i++) body` where `i` is read only by the exit test and
+   its own step, starts at 0, steps by 1, and is dead after the loop: the test
+   is `n - i > 0`, so count `c = n` down instead. The test against a variable
+   bound (a 16-bit signed compare, about 50 T) becomes a test against zero, and
+   the bound is no longer live through the loop, one register fewer.
+     signed   `i < n`   ->  `c != 0` with c = max(0, n) (a negative n runs no
+                           iterations, as before)
+     unsigned `i < n`   ->  `c != 0`  (c = n - i never wraps)
+   Needs the index to start at the constant 0 so `c = n` needs no arithmetic and
+   cannot overflow, a bound that is not written in the loop, and the test to read
+   the index before its step. --opt-disable=countdown turns it off. */
+static int countdown_loop(Func *f, int h, int latch, int ph)
+{
+    int lo = h, hi = latch;
+    BB *hb = &f->bbs[h];
+    int cond = -1;
+
+    for (int j = 0; j < hb->n_ops; j++) {
+        OpKind k = hb->ops[j].kind;
+        if (k == IR_BR_COND) return 0;
+        if (k == IR_BR_ZERO) {
+            if (cond >= 0) return 0;
+            cond = hb->ops[j].src[0];
+        }
+    }
+    if (cond < 0) return 0;
+    int ni, ib, ii, no, ob, oi;
+    ivsr_def_sites(f, cond, lo, hi, &ni, &ib, &ii, &no, &ob, &oi);
+    if (ni != 1 || no != 0 || ib != h) return 0;
+    if (ivsr_uses_in_loop(f, cond, lo, hi) != 1 || ivsr_used_outside(f, cond, lo, hi))
+        return 0;
+    int cmp_idx = ii;
+    Op *cmp = &hb->ops[cmp_idx];
+    if (cmp->kind != IR_CMP_LT && cmp->kind != IR_CMP_ULT) return 0;
+    int is_unsigned = (cmp->kind == IR_CMP_ULT);
+    int iv = cmp->src[0], bound = cmp->src[1];
+    int64_t bound_imm = cmp->imm;
+    if (iv < 0 || iv >= f->n_vregs) return 0;
+    int w = f->vregs[iv].width;
+    if (w != 1 && w != 2) return 0;
+    if (f->vregs[iv].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    if (debug_named_local(f, iv)) return 0;
+    if (bound >= 0) {
+        if (bound >= f->n_vregs || f->vregs[bound].width != w) return 0;
+        if (f->vregs[bound].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+        int bni, bib, bii, bno, bob, boi;
+        ivsr_def_sites(f, bound, lo, hi, &bni, &bib, &bii, &bno, &bob, &boi);
+        if (bni != 0) return 0;                    /* written in the loop */
+    }
+    /* the index: read by this test and its step only, dead after the loop */
+    if (ivsr_uses_in_loop(f, iv, lo, hi) != 2 || ivsr_used_outside(f, iv, lo, hi))
+        return 0;
+    int s_ni, s_ib, s_ii, s_no, s_ob, s_oi;
+    ivsr_def_sites(f, iv, lo, hi, &s_ni, &s_ib, &s_ii, &s_no, &s_ob, &s_oi);
+    if (s_ni != 1 || s_no != 1 || s_ob != ph) return 0;
+    Op *init = &f->bbs[ph].ops[s_oi];
+    if (init->kind != IR_LD_IMM || init->imm != 0) return 0;
+    Op *step = &f->bbs[s_ib].ops[s_ii];
+    int step_ok = (step->kind == IR_INC && step->src[0] == iv && step->dst == iv)
+               || (step->kind == IR_ADD && step->src[0] == iv && step->dst == iv
+                   && step->src[1] == -1 && step->imm == 1);
+    if (!step_ok) return 0;
+    /* the test must read the index before its step, and the step must be in the
+       latch (so it runs once per iteration) or later in the header */
+    if (s_ib == h) { if (s_ii < cmp_idx) return 0; }
+    else if (s_ib != latch) return 0;
+
+    int c = ir_vreg_new(f, f->vregs[iv].kind, NULL, 0);
+    f->vregs[c].width = w;
+    /* ir_vreg_new may move the op arrays: re-fetch by index */
+    cmp  = &f->bbs[h].ops[cmp_idx];
+    step = &f->bbs[s_ib].ops[s_ii];
+    /* c starts as n. A signed 16-bit bound is clamped to max(0, n) in the
+       pre-header (IR_SMAX0, branchless), so c never goes below zero and the
+       loop test is `c != 0`, three instructions, for signed and unsigned alike.
+       A signed byte keeps `c >= 1`; its compare is already short. */
+    int zero_test = is_unsigned || w == 2;
+    Op o;
+    if (bound < 0) {
+        int64_t k = bound_imm;
+        if (!is_unsigned && k < 0) k = 0;
+        ivsr_init_op(&o, IR_LD_IMM); o.dst = c; o.imm = k;
+    } else if (!is_unsigned && w == 2) {
+        ivsr_init_op(&o, IR_SMAX0); o.dst = c; o.src[0] = bound;
+    } else {
+        ivsr_init_op(&o, IR_MOV); o.dst = c; o.src[0] = bound;
+    }
+    licm_insert_before_terminator(&f->bbs[ph], &o);
+    cmp  = &f->bbs[h].ops[cmp_idx];
+    step = &f->bbs[s_ib].ops[s_ii];
+    /* the builder's own forms: `c != 0`, and `c > 0` as `c >= 1` */
+    cmp->kind = zero_test ? IR_CMP_NE : IR_CMP_GE;
+    cmp->src[0] = c; cmp->src[1] = -1; cmp->imm = zero_test ? 0 : 1;
+    step->kind = IR_DEC; step->dst = c; step->src[0] = c; step->src[1] = -1;
+    step->imm = 0;
+    f->bbs[ph].ops[s_oi].kind = IR_NOP;
+    return 1;
+}
+
+int ir_opt_countdown(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("countdown")) return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    /* the same single-entry, single-latch loops ir_opt_ivsr looks at */
+    for (int h = 0; h < f->n_bbs; h++) {
+        if (!reach[h]) continue;
+        int ph = -1, latch = -1, n_entry = 0, n_back = 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb), targets_h = 0;
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == h) { targets_h = 1; break; }
+            if (!targets_h) continue;
+            if (b < h)                                   { ph = b; n_entry++; }
+            else if (reach[b] && licm_reaches(f, h, b))  { latch = b; n_back++; }
+        }
+        if (n_entry != 1 || n_back != 1 || ph < 0 || latch < 0 || ph == h) continue;
+        done += countdown_loop(f, h, latch, ph);
+    }
+    free(reach);
+    return done;
+}
+
 /* An expression is only re-usable if its operands — and the vreg holding the
    result — still say what they said when the entry was recorded. An
    IR_VREG_ADDR_TAKEN vreg lives in a frame slot that a call or an indirect

@@ -380,6 +380,32 @@ $(call longir,iychain,gbz80 8080 8085,-lm)
 $(call longir,f32sq,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fileasm,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,fileasm,gbz80 8080 8085,-lm)
+$(call longir,tosswap,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# On a CPU with no index registers `fib` keeps both words in the frame: the step is
+# pop hl; pop de; push hl; add hl,de; push hl (tos-pair), not address arithmetic.
+tosswap_pair.asm: tosswap.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+tosswap_pair.ok: tosswap_pair.asm
+	@awk -v f="._fib" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl pop de push hl add hl,de push hl' || { echo "fib lost its pop/pop/push/add/push step"; exit 1; }
+	@touch $@
+all: tosswap_pair.ok
+tosswap_off.bin: $(SOURCES) tosswap.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-swap -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: tosswap_off.bin
+$(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+countdown_off.bin: $(SOURCES) countdown.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: countdown_off.bin
+$(call longir,purefn,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+all: purefn_calls.ok
+purefn_calls.asm: purefn.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+purefn_calls.ok: purefn_calls.asm
+	@test $$(grep -cE 'call[[:space:]]+_pd_' $<) -eq 0
+	@for f in ip_st ip_vol ip_call ip_forever ip_ptr; do test $$(grep -cE "call[[:space:]]+_$$f\$$" $<) -ge 1 || { echo "missing call to $$f"; exit 1; }; done
+	@touch $@
 $(call longir,ldhioff,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
 all: sizelong_calls.ok

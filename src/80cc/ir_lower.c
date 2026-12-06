@@ -10461,6 +10461,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            hoisted) and before the matcher/CSE/DCE that dedup the inits
            and clear the NOPed SHL/ADD. */
         int ivsr    = ir_opt_ivsr(f);
+        (void)ir_opt_countdown(f);
         /* Early matcher phase (poststep, movfuse) runs BEFORE st2ld: its
            load-forwarding would otherwise multiply a MOV's use count past
            movfuse's single-use gate (an end-of-function `buf[i] += …` LD_MEM
@@ -14089,8 +14090,8 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             L.ss_cur_g = -1;
             if (rc != 0) goto cleanup_err;
             {
-                const Op *bo = (L.la.cur_skip_next_op && j + 1 < bb->n_ops)
-                             ? &bb->ops[j + 1] : op;
+                const Op *bo = (L.la.cur_skip_next_op && j + L.la.cur_skip_next_op < bb->n_ops)
+                             ? &bb->ops[j + L.la.cur_skip_next_op] : op;
                 if (bo->kind == IR_BR_ZERO || bo->kind == IR_BR_COND) {
                     if (n_sides < 16) {
                         sides[n_sides].tgt = bo->label;
@@ -14104,7 +14105,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 }
             }
             if (L.la.cur_skip_next_op) {
-                j++;  /* the fastpath consumed op[i+1] (the branch) */
+                j += L.la.cur_skip_next_op == 2 ? 2 : 1;  /* the fastpath consumed op[i+1] (the branch), or two ops (tos-pair) */
             }
         }
         /* Fall-through exit (BB ends without a branch — control falls into

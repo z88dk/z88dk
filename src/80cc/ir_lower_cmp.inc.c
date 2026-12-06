@@ -1273,11 +1273,23 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
                hl,de` (the DE load is pure overhead against zero). HL is left
                unchanged (== x == x-0), so the branch-fused and value paths
                below are identical to the sbc form; only A is clobbered. */
+            if (!IS_RABBIT() && !hl_has(op->src[0]) && bc_has(op->src[0])
+                && !opt_disabled("bc-home-zero")) {
+                /* BC holds x: OR its two halves where they are. HL is not
+                   loaded, so it does not hold x afterwards. The belief is the
+                   test, not the home: several vregs share a BC home in turn.
+                   Not on the Rabbit: its value form of the compare reads HL. */
+                ss_note_cache_read(f, op->src[0]);
+                emit(out, "ld\ta,b");
+                emit(out, "or\tc");
+                invalidate_a_cache();
+            } else {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
             emit(out, "or\th");
             invalidate_a_cache();
             cmp_hl_holds_src0 = 1;
+            }
         } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
                    && ((uint16_t)op->imm & 0xff00) == 0
                    && g_hc.branch_test_kind != 0
@@ -1299,6 +1311,15 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
             emit(out, "or\ta");
             emit(out, "sbc\thl,de");
         }
+    } else if (op->src[1] == -1 && !op->imm_sym && (uint16_t)op->imm == 0
+               && src0w == 2 && !hl_has(op->src[0]) && bc_has(op->src[0])
+               && !opt_disabled("bc-home-zero")) {
+        /* x == 0 / x != 0 with BC holding x: OR its halves where they are, as on
+           the Z80 side above. HL is not loaded, so its belief is untouched. */
+        ss_note_cache_read(f, op->src[0]);
+        emit(out, "ld\ta,b");
+        emit(out, "or\tc");
+        invalidate_a_cache();
     } else if (op->src[1] == -1 && !op->imm_sym) {
         uint16_t k = (uint16_t)op->imm;
         load_to_hl(out, f, op->src[0]);
