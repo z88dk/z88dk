@@ -496,6 +496,18 @@ idxcount_off.bin: $(SOURCES) idxcount.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cd-counter-idxhalf -Cc--opt-disable=idxhalf-step -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: idxcount_off.bin
+$(call longir,shiftprod,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# `(x*64 >> 8)` of an unsigned int is a 16-bit shift: no 32-bit shift loop in q_down.
+shiftprod_asm.asm: shiftprod.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+shiftprod_asm.ok: shiftprod_asm.asm
+	@awk '/^._q_down$$/{p=1;next} /^\._/{p=0} p&&/shr_loop|shl_loop|call/{bad=1} END{exit bad}' $< || { echo "q_down still shifts a long"; exit 1; }
+	@touch $@
+all: shiftprod_asm.ok
+shiftprod_off.bin: $(SOURCES) shiftprod.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shift-product-fold -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: shiftprod_off.bin
 $(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

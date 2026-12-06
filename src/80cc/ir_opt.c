@@ -6607,6 +6607,108 @@ int ir_opt_bswap_fold(Func *f)
     return changed;
 }
 
+/* A shift of a zero-extended value, then a shift back, loses nothing:
+       (zx(v) << a) >> b   ==   zx(v) >> (b-a)         (a <= b, a + width(v) <= width)
+   and so on for b < a. A truncation of a mask that keeps every bit it takes, or
+   of a right shift of a zero-extended value, needs no wide operation at all:
+       (unsigned)((p >> 8) & 0xffff)   with p = (unsigned long)x << 6
+   is `x >> 2` in 16 bits. Every source has to be unchanged between its single
+   definition and the use, so each is a single-definition vreg set earlier in the
+   same block, or a parameter nothing assigns. */
+static int sp_stable(const Func *f, const int *ndef, const int *defb, const int *defj,
+                     int v, int b, int j)
+{
+    if (v < 0 || v >= f->n_vregs) return 0;
+    if (ndef[v] == 0) return (f->vregs[v].flags & IR_VREG_PARAM) != 0;
+    return ndef[v] == 1 && defb[v] == b && defj[v] < j;
+}
+
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+static int shift_product_once(Func *f)
+{
+    if (!f || opt_disabled("shift-product-fold")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    int *defb = calloc((size_t)nv, sizeof(int));
+    int *defj = calloc((size_t)nv, sizeof(int));
+    if (!ndef || !defb || !defj) { free(ndef); free(defb); free(defj); free(usecnt); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; defb[d[k]] = b; defj[d[k]] = j; }
+        }
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *o = &f->bbs[b].ops[j];
+            int d = o->dst, s = o->src[0];
+            if (d < 0 || d >= nv || s < 0 || s >= nv) continue;
+            if (ndef[s] != 1 || defb[s] != b || defj[s] >= j) continue;
+            /* The intermediate dies with this use, or the fold keeps two values live. */
+            if (usecnt[s] != 1) continue;
+            Op *so = &f->bbs[b].ops[defj[s]];
+            if (so->dst != s) continue;
+            int dw = f->vregs[d].width;
+            if (o->kind == IR_SHR && o->src[1] == -1 && o->imm >= 0 && o->imm < 32
+                && so->kind == IR_SHL && so->src[1] == -1 && so->imm >= 0 && so->imm < 32) {
+                /* shift right of a shift left of a zero-extension */
+                int z = so->src[0];
+                if (!sp_stable(f, ndef, defb, defj, z, b, defj[s])) continue;
+                if (ndef[z] != 1 || defb[z] != b) continue;
+                Op *zo = &f->bbs[b].ops[defj[z]];
+                if (zo->kind != IR_CONV_ZX || zo->dst != z) continue;
+                int v = zo->src[0];
+                if (v < 0 || v >= nv) continue;
+                if (f->vregs[z].width != dw || f->vregs[s].width != dw) continue;
+                if (f->vregs[v].width * 8 + (int)so->imm > dw * 8) continue;
+                int a = (int)so->imm, sh = (int)o->imm;
+                o->src[0] = z;
+                if (sh == a) { o->kind = IR_MOV; o->imm = 0; }
+                else if (sh > a) o->imm = sh - a;
+                else { o->kind = IR_SHL; o->imm = a - sh; }
+                changed++;
+            } else if (o->kind == IR_CONV_TRUNC && o->src[1] == -1 && o->imm == 0
+                       && f->vregs[s].width > dw) {
+                if (so->kind == IR_AND && so->src[1] == -1 && so->imm >= 0
+                    && (so->imm & ((1LL << (dw * 8)) - 1)) == ((1LL << (dw * 8)) - 1)) {
+                    /* the mask keeps every bit the truncation takes */
+                    int x = so->src[0];
+                    if (!sp_stable(f, ndef, defb, defj, x, b, defj[s])) continue;
+                    o->src[0] = x;
+                    changed++;
+                } else if (so->kind == IR_SHR && so->src[1] == -1 && so->imm > 0 && so->imm < dw * 8) {
+                    /* the low bits of a right shift of a zero-extension */
+                    int z = so->src[0];
+                    if (ndef[z] != 1 || defb[z] != b || defj[z] >= defj[s]) continue;
+                    Op *zo = &f->bbs[b].ops[defj[z]];
+                    if (zo->kind != IR_CONV_ZX || zo->dst != z) continue;
+                    int v = zo->src[0];
+                    if (f->vregs[v].width != dw) continue;
+                    if (!sp_stable(f, ndef, defb, defj, v, b, defj[z])) continue;
+                    o->kind = IR_SHR; o->src[0] = v; o->imm = so->imm;
+                    changed++;
+                }
+            }
+        }
+    free(ndef); free(defb); free(defj); free(usecnt);
+    return changed;
+}
+
+int ir_opt_shift_product_fold(Func *f)
+{
+    int total = 0, n;
+    for (int pass = 0; pass < 4 && (n = shift_product_once(f)) > 0; pass++) {
+        total += n;
+        ir_opt_dce(f);                  /* the dead intermediate would count as a use */
+    }
+    return total;
+}
+
 /* Function-wide use counts per vreg, and def counts when defcnt != NULL.
    Returns 0 on allocation failure; the caller frees the arrays. */
 static int count_uses_defs(const Func *f, int **usecnt, int **defcnt)
