@@ -2490,7 +2490,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        to address the high half — 52c/9B against the byte walk's 66c/11B, and
        60c/11B against 74c/13B when HL has to end up holding the low half.
        A is untouched either way. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
         emit(out, "ld\tde,sp+%d", off);
         emit(out, "ld\thl,(de)");    /* HL = low half */
         emit(out, "ld\tbc,hl");      /* BC = low half (cache invariant) */
@@ -2631,7 +2631,7 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        the value back), and the low half's two bytes go out through HL, which
        reads B and C without disturbing DE. 62c/11B against 74c/13B.
        A is untouched. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
         if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low half (contract) */
         emit_ex_de_hl(out);          /* HL = high half */
         emit(out, "ld\tde,sp+%d", off + 2);

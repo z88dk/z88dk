@@ -380,6 +380,7 @@ $(call longir,iychain,gbz80 8080 8085,-lm)
 $(call longir,f32sq,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fileasm,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,fileasm,gbz80 8080 8085,-lm)
+$(call longir,ldhioff,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
 all: sizelong_calls.ok
 sizelong_calls.asm: sizelong.c

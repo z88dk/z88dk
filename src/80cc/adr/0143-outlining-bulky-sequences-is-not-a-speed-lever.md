@@ -49,7 +49,7 @@ so a site is `ld hl,N; call` (6 bytes) against 11 inline. Over 719 library C
 files that is 115,735 to 113,901 bytes in size mode (+3.8 % to +2.1 % against
 sccz80), 51 files smaller and none larger; the C128 ellipse routine drops
 965 to 780. With `-fframe-pointer` the slot is already `(ix+d)` and the form is
-not used there. The default build is unchanged.
+not used there. The default build is unchanged. On the 8085 the same helpers replace the LDSI + LHLX walk (11 bytes against 6): CP/M `fcntl` in size mode went from +8.3 % to +5.1 % over sccz80. The two-byte `l_gint<N>sp` helpers stay off there: tried, they saved about 1 % (944 against 955 bytes in `write.c`) for a real tick cost.
 
 ## To reopen
 

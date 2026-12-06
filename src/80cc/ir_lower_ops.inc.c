@@ -3795,6 +3795,17 @@ static void emit_hl_add_offset(FILE *out, int off, int use_bc, int avoid_bc)
         emit_pair_add_de_clean(out, "hl", "l", "h", off, L.rs.a < 0);
         return;
     }
+    /* 8085: `ld de,hl+n; ex de,hl` is 3 bytes and 14 T against 4 bytes and 20 T
+       for `ld rr,n; add hl,rr`, and it leaves BC alone. DE is the scratch: a
+       four-byte load overwrites it with the high half anyway, and the word and
+       byte callers already clobber it here. LDHI's offset is an unsigned byte. */
+    if (IS_8085() && off >= 4 && off <= 255 && !opt_disabled("ldhi-offset")) {
+        emit(out, "ld\tde,hl+%d", off);
+        emit_ex_de_hl(out);
+        invalidate_de_cache();
+        L.rs.dehl = -1;
+        return;
+    }
     emit(out, "ld\t%s,%d", use_bc ? "bc" : "de", off);
     emit(out, "add\thl,%s", use_bc ? "bc" : "de");
     /* The scratch pair just got clobbered — drop any cached value living
