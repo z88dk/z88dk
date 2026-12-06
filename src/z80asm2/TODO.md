@@ -1,6 +1,22 @@
 TODO
 ====
 
+# Preprocessor
+
+1. Expression evaluator
+2. Constant definitions
+3. INCLUDE
+4. IF/ELSE/ENDIF
+5. Macros
+
+Preprocessor input: Token stream
+
+Preprocessor output: Token stream
+
+Features: INCLUDE DEFINE IF MACRO REPT
+
+The preprocessor does not: parse expressions evaluate symbols know assembler internals build output files
+
 # Git log from z80asm2_cpp branch
 
 commit 11c5c90933a61c03b2049f08ab9adc669321a3b6
