@@ -8030,7 +8030,7 @@ static int helper_preserves_index_alt(const char *name)
         /* multiplies (16x16, narrowing 16x16->32) */
         "l_mult", "l_mult_u", "l_mulu_32_16x16",
         /* divides / modulo (16-bit) */
-        "l_div", "l_div_u",
+        "l_div", "l_div_u", "l_divu_16_16x8",
         /* shifts (BC-clean-by-contract shift family; asr verified, lsr/lsl same) */
         "l_asr", "l_lsr", "l_lsl",
         /* unary */

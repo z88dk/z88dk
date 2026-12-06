@@ -334,6 +334,7 @@ exists (ADR 0010).
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
 | `tos-bound-cmp` | a `ptr < end` loop test whose `end` is the top word of the stack reads it with `pop hl; push hl` and subtracts through HL, not through an address walk: 12 T and 3 bytes less per iteration |
 | `hl-pin` | a `ptr < end` loop whose bound is spilled and which nothing else writes HL in loads the bound into HL once, in the preheader, and tests with `sub l / sbc a,h`; a write to HL found while lowering, or an unused pin, re-lowers the function without it (ADR 0146) |
+| `div-byte-const` | unsigned 16-bit `/` and `%` by a constant 2..255 call `l_divu_16_16x8` (HL = dividend, E = divisor) instead of `l_div_u`, skipping its zero test and width dispatch; not on 8080/8085/vm1/gbz80 (no such helper) or kc160 (its helper has an 8-bit quotient) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
 | `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |

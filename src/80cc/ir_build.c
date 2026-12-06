@@ -7780,6 +7780,18 @@ static int build_muldiv_integer(Builder *b, Node *n)
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = r;            /* RHS → HL (primary) */
         args[1] = l;            /* LHS → DE (secondary) */
+        if (unsigned_op && width == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* A constant byte divisor: l_divu_16_16x8 takes HL = dividend,
+               E = divisor, and skips both zero tests and the width dispatch
+               l_div_u does. Same results: HL = quotient, DE = remainder. Not kc160:
+               its helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = l;        /* dividend → HL */
+            args[1] = r;        /* divisor → DE (E) */
+        }
         if (n->ast_type == OP_MOD) ret_in_de = 1;
     }
     int dst = new_temp(b, width);
