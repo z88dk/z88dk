@@ -380,6 +380,19 @@ $(call longir,iychain,gbz80 8080 8085,-lm)
 $(call longir,f32sq,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fileasm,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,fileasm,gbz80 8080 8085,-lm)
+$(call longir,deadloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+all: deadloop_asm.ok
+deadloop_asm.asm: deadloop.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+deadloop_asm.ok: deadloop_asm.asm
+	@for f in dead_empty dead_nested dead_sum dead_const dead_while dead_nest_const; do \
+	  n=$$(awk -v f="._$$f" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+(jr|jp|djnz)[[:space:]]'); \
+	  test $$n -eq 0 || { echo "$$f still has a loop"; exit 1; }; done
+	@for f in kept_used kept_sum kept_store kept_array kept_call kept_volatile kept_vsink kept_spin; do \
+	  n=$$(awk -v f="._$$f" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+(jr|jp|djnz)[[:space:]]'); \
+	  test $$n -ge 1 || { echo "$$f lost its loop"; exit 1; }; done
+	@test $$(awk -v f="._dead_nest_const" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+ld[[:space:]]') -eq 1 || { echo "dead_nest_const keeps a dead load"; exit 1; }
+	@touch $@
 $(call longir,tosswap,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # On a CPU with no index registers `fib` keeps both words in the frame: the step is
 # pop hl; pop de; push hl; add hl,de; push hl (tos-pair), not address arithmetic.

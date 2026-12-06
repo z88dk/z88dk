@@ -10461,6 +10461,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            hoisted) and before the matcher/CSE/DCE that dedup the inits
            and clear the NOPed SHL/ADD. */
         int ivsr    = ir_opt_ivsr(f);
+        (void)ir_opt_dead_loops(f);
         (void)ir_opt_countdown(f);
         /* Early matcher phase (poststep, movfuse) runs BEFORE st2ld: its
            load-forwarding would otherwise multiply a MOV's use count past

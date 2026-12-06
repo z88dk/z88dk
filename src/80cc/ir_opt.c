@@ -2037,6 +2037,196 @@ int ir_opt_countdown(Func *f)
     return done;
 }
 
+/* [dead-loop] A loop that computes nothing is removed.
+
+   A natural loop whose every op only computes a value (no store, no call, no
+   read of memory), whose values are all dead outside it, and that has one exit,
+   a conditional branch in its header, does nothing but take time. C11 6.8.5p6
+   lets the compiler assume such a loop, whose controlling expression is not
+   constant, terminates, so it can go: `for (j = 0; j < 20; j++) ;`, or the loop
+   that is left once the call in its body has been removed. The header becomes a
+   branch to the exit and the body is unreachable.
+   It is a visible change for a program that used the loop as a delay. A loop
+   that reads memory is kept (a spin on a flag), and one over a volatile never
+   gets here. --opt-disable=dead-loop turns it off. */
+static int dead_loop_op_ok(const Op *o)
+{
+    switch (o->kind) {
+    case IR_MOV: case IR_LD_IMM: case IR_LD_SYM: case IR_LD_STR: case IR_LEA:
+    case IR_ADD: case IR_SUB: case IR_RSUB: case IR_AND: case IR_OR: case IR_XOR:
+    case IR_SHL: case IR_SHR: case IR_MUL: case IR_NEG: case IR_NOT:
+    case IR_INC: case IR_DEC: case IR_BSWAP: case IR_BIASNEG: case IR_PACK8:
+    case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
+    case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
+    case IR_EXTRACT_BYTE: case IR_NOP: case IR_SMAX0:
+    case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+    case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+    case IR_CMP_UGT: case IR_CMP_UGE:
+    case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* True if vreg v is used in a block outside the loop set. */
+static int dead_loop_used_outside(Func *f, int v, const char *in)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (in[b]) continue;
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            int uses[8];
+            int nu;
+            /* the phantom zero-trip guard reads the counter but emits nothing */
+            if (bb->ops[j].kind == IR_BR_ZERO && bb->ops[j].imm == IR_BRZ_PHANTOM)
+                continue;
+            nu = ir_op_uses(&bb->ops[j], uses, 8);
+            for (int k = 0; k < nu; k++)
+                if (uses[k] == v) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Try to remove the loop headed at h. The body is every block that reaches a
+   back-edge source without passing through h; it must be entered only at h. */
+static int dead_loop(Func *f, int h, const int *reach)
+{
+    int n = f->n_bbs, done = 0;
+    char *in = calloc((size_t)n, 1);
+    int *work = malloc((size_t)n * sizeof(int));
+    int sp = 0, exit_bb = -1, n_exit = 0, cond_exit = 0;
+
+    if (!in || !work) { free(in); free(work); return 0; }
+    in[h] = 1;
+    for (int b = 0; b < n; b++) {                  /* back-edge sources */
+        if (!reach[b] || b == h) continue;
+        BB *bb = &f->bbs[b];
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++)
+            if (ir_bb_succ_at(bb, s) == h && licm_reaches(f, h, b) && !in[b]) {
+                in[b] = 1; work[sp++] = b;
+            }
+    }
+    if (!sp) goto out;                              /* h is not a loop header */
+    while (sp > 0) {                                /* predecessors, stopping at h */
+        int x = work[--sp];
+        for (int b = 0; b < n; b++) {
+            if (in[b] || !reach[b]) continue;
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb);
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == x) { in[b] = 1; work[sp++] = b; break; }
+        }
+    }
+    for (int b = 0; b < n; b++) {
+        if (!in[b]) continue;
+        BB *bb = &f->bbs[b];
+        int has_cond = 0;
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (!dead_loop_op_ok(o)) goto out;
+            if (o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) has_cond = 1;
+            if (o->dst >= 0 && o->dst < f->n_vregs) {
+                if (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
+                    goto out;
+                if (debug_named_local(f, o->dst)) goto out;
+                if (dead_loop_used_outside(f, o->dst, in)) goto out;
+            }
+        }
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(bb, s);
+            if (t >= 0 && t < n && !in[t]) {
+                if (t != exit_bb) { exit_bb = t; n_exit++; }
+                if (has_cond) cond_exit = 1;
+            }
+        }
+    }
+    /* entered only at the header */
+    for (int b = 0; b < n; b++) {
+        if (in[b] || !reach[b]) continue;
+        BB *bb = &f->bbs[b];
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(bb, s);
+            if (t >= 0 && t < n && in[t] && t != h) goto out;
+        }
+    }
+    if (n_exit != 1 || !cond_exit || exit_bb < 0 || exit_bb == h) goto out;
+    {
+        /* header -> `BR exit`; every block of the body is left unreachable */
+        BB *hb = &f->bbs[h];
+        Op *br = NULL;
+        for (int j = hb->n_ops - 1; j >= 0; j--)
+            if (hb->ops[j].kind == IR_BR) { br = &hb->ops[j]; break; }
+        if (!br) goto out;
+        Op keep = *br;
+        keep.label = exit_bb;
+        hb->ops[0] = keep;
+        hb->n_ops = 1;
+        hb->succ[0] = exit_bb; hb->succ[1] = -1;
+        done = 1;
+        /* A constant-trip loop carries a phantom zero-trip guard (IR_BRZ_PHANTOM)
+           in front of it: it emits nothing and exists for the allocator's CFG
+           edge, but it keeps its constant alive. With the loop gone it is dead
+           weight, so the guard to this exit goes too and the constant with it. */
+        for (int b = 0; b < n; b++) {
+            BB *gb = &f->bbs[b];
+            int dropped = 0;
+            if (in[b]) continue;
+            for (int j = 0; j < gb->n_ops; j++) {
+                Op *g = &gb->ops[j];
+                if (g->kind == IR_BR_ZERO && g->imm == IR_BRZ_PHANTOM
+                    && g->label == exit_bb) {
+                    g->kind = IR_NOP; g->src[0] = -1; g->src[1] = -1; g->imm = 0;
+                    dropped = 1;
+                }
+            }
+            if (!dropped) continue;
+            gb->succ[0] = gb->succ[1] = -1;
+            for (int j = 0; j < gb->n_ops; j++) {
+                const Op *g = &gb->ops[j];
+                if (g->kind != IR_BR && g->kind != IR_BR_COND && g->kind != IR_BR_ZERO) continue;
+                if (gb->succ[0] == g->label || gb->succ[1] == g->label) continue;
+                if (gb->succ[0] < 0) gb->succ[0] = g->label;
+                else if (gb->succ[1] < 0) gb->succ[1] = g->label;
+            }
+        }
+    }
+out:
+    free(in); free(work);
+    return done;
+}
+
+int ir_opt_dead_loops(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("dead-loop")) return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    for (int h = 0; h < f->n_bbs; h++)
+        if (reach[h]) done += dead_loop(f, h, reach);
+    free(reach);
+    if (done) (void)ir_opt_prune_unreachable(f);
+    return done;
+}
+
 /* An expression is only re-usable if its operands — and the vreg holding the
    result — still say what they said when the entry was recorded. An
    IR_VREG_ADDR_TAKEN vreg lives in a frame slot that a call or an indirect
