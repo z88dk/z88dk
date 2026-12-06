@@ -1299,17 +1299,12 @@ Date:   Sun Mar 15 16:20:27 2026 +0000
 
     Add constant expression parser and evaluator
 
-commit 1397e2a352e783a8752f32b8c15e70715186d357
-Author: Paulo Custodio <pauloscustodio@gmail.com>
-Date:   Sun Mar 15 14:54:58 2026 +0000
-
-    Add tokenizer
-
 commit 96cac9321516cd1998eb8b361dd17293dd9e1025
 Author: Paulo Custodio <pauloscustodio@gmail.com>
 Date:   Sun Mar 15 00:51:14 2026 +0000
 
     Add command line processing, source file searching, wildcard matching, errors and options
+
 
 # Help from z80asm1 with options still not done
 
