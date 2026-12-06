@@ -1,0 +1,540 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#include "errors.h"
+#include "expr.h"
+#include "lexer.h"
+#include "source.h"
+#include "utils.h"
+#include "utlist.h"
+#include "utstring.h"
+#include <stdbool.h>
+
+//-----------------------------------------------------------------------------
+// Expression
+//-----------------------------------------------------------------------------
+Expr* expr_new(void) {
+    Expr* expr = xnew(Expr);
+    utstring_new(expr->text);
+    expr->rpn = NULL;
+    return expr;
+}
+
+void expr_free(Expr* expr) {
+    if (!expr) {
+        return;
+    }
+
+    utstring_free(expr->text);
+
+    // Free RPN linked list
+    ExprNode* node, * tmp;
+    DL_FOREACH_SAFE(expr->rpn, node, tmp) {
+        DL_DELETE(expr->rpn, node);
+        xfree(node);
+    }
+
+    xfree(expr);
+}
+
+//-----------------------------------------------------------------------------
+// Recursive descent parsing functions
+//-----------------------------------------------------------------------------
+static bool expr_parse_ternary(Expr* expr, const Token** cur_token);
+
+static ExprNode* expr_node_alloc(Expr* expr, OpType op) {
+    ExprNode* node = xnew(ExprNode);
+    node->op = op;
+    DL_APPEND(expr->rpn, node);
+    return node;
+}
+
+static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
+    if (*cur_token == NULL) {
+        error_at_filename(expr->filename, expr->line_num,
+                          "Unexpected end of expression");
+        return false;
+    }
+
+    const Token* token = *cur_token;
+    switch (token->type) {
+    case TK_ASMPC:
+        expr_node_alloc(expr, OP_ASMPC);
+        *cur_token = (*cur_token)->next; // consume '$'
+        return true;
+
+    case TK_IDENT:
+        expr_node_alloc(expr, OP_IDENT)
+        ->value.symbol_name = token->value.str_value;
+        *cur_token = (*cur_token)->next; // consume identifier
+        return true;
+
+    case TK_INT:
+        expr_node_alloc(expr, OP_INT)
+        ->value.int_value = token->value.int_value;
+        *cur_token = (*cur_token)->next; // consume integer
+        return true;
+
+    default:
+        error_at_line(token->line, "Unexpected token '%s' in expression",
+                      token_type_to_string(token->type));
+        return false;
+    }
+}
+
+static bool expr_parse_unary(Expr* expr, const Token** cur_token) {
+    if (*cur_token == NULL) {
+        error_at_filename(expr->filename, expr->line_num,
+                          "Unexpected end of expression");
+        return false;
+    }
+
+    switch ((*cur_token)->type) {
+    case TK_MINUS:
+        *cur_token = (*cur_token)->next; // consume '-'
+        if (!expr_parse_unary(expr, cur_token)) {
+            return false;
+        }
+        expr_node_alloc(expr, OP_UNARY_MINUS);
+        return true;
+
+    case TK_PLUS:
+        *cur_token = (*cur_token)->next; // consume '+'
+        if (!expr_parse_unary(expr, cur_token)) {
+            return false;
+        }
+        return true;
+
+    case TK_BITWISE_NOT:
+        *cur_token = (*cur_token)->next; // consume '~'
+        if (!expr_parse_unary(expr, cur_token)) {
+            return false;
+        }
+        expr_node_alloc(expr, OP_UNARY_BITWISE_NOT);
+        return true;
+
+    case TK_LOGICAL_NOT:
+        *cur_token = (*cur_token)->next; // consume '!'
+        if (!expr_parse_unary(expr, cur_token)) {
+            return false;
+        }
+        expr_node_alloc(expr, OP_UNARY_NOT);
+        return true;
+
+    case TK_LEFT_PAREN:
+    case TK_LEFT_BRACKET: {
+        TokenType close_type = ((*cur_token)->type == TK_LEFT_PAREN) ?
+                               TK_RIGHT_PAREN : TK_RIGHT_BRACKET;
+
+        *cur_token = (*cur_token)->next; // consume '(' or '['
+        if (!expr_parse_ternary(expr, cur_token)) {
+            return false;
+        }
+
+        if (*cur_token == NULL || ((*cur_token)->type != close_type)) {
+            error_at_filename(expr->filename,
+                              expr->line_num,
+                              "Expected '%c' in expression", (close_type == TK_RIGHT_PAREN) ? ')' : ']');
+            return false;
+        }
+
+        *cur_token = (*cur_token)->next; // consume ')' or ']'
+        return true;
+    }
+
+    default:
+        return expr_parse_primary(expr, cur_token);
+    }
+}
+
+static bool expr_parse_power(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_unary(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_POWER) {
+        *cur_token = (*cur_token)->next; // consume '**'
+
+        if (!expr_parse_power(expr, cur_token)) {	// right-associative, recurse
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_POWER);
+    }
+
+    return true;
+}
+
+static bool expr_parse_multiplication(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_power(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL) {
+        if ((*cur_token)->type == TK_MULTIPLY) {
+            *cur_token = (*cur_token)->next; // consume '*'
+
+            if (!expr_parse_power(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_MULTIPLY);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_DIVIDE) {
+            *cur_token = (*cur_token)->next; // consume '/'
+
+            if (!expr_parse_power(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_DIVIDE);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_MODULO) {
+            *cur_token = (*cur_token)->next; // consume '%'
+
+            if (!expr_parse_power(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_MODULO);
+            continue;
+        }
+
+        break; // no more multiplication operators
+    }
+
+    return true;
+}
+
+static bool expr_parse_addition(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_multiplication(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL) {
+        if ((*cur_token)->type == TK_PLUS) {
+            *cur_token = (*cur_token)->next; // consume '+'
+
+            if (!expr_parse_multiplication(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_PLUS);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_MINUS) {
+            *cur_token = (*cur_token)->next; // consume '-'
+
+            if (!expr_parse_multiplication(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_MINUS);
+            continue;
+        }
+
+        break; // no more addition operators
+    }
+
+    return true;
+}
+
+static bool expr_parse_bitwise_shift(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_addition(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL) {
+        if ((*cur_token)->type == TK_LEFT_SHIFT) {
+            *cur_token = (*cur_token)->next; // consume '<<'
+
+            if (!expr_parse_addition(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_LEFT_SHIFT);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_RIGHT_SHIFT) {
+            *cur_token = (*cur_token)->next; // consume '>>'
+
+            if (!expr_parse_addition(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_RIGHT_SHIFT);
+            continue;
+        }
+
+        break; // no more shift operators
+    }
+
+    return true;
+}
+
+static bool expr_parse_condition(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_bitwise_shift(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL) {
+        if ((*cur_token)->type == TK_LESS_THAN) {
+            *cur_token = (*cur_token)->next; // consume '<'
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_LESS_THAN);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_LESS_THAN_EQUAL) {
+            *cur_token = (*cur_token)->next; // consume '<='
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_LESS_THAN_EQUAL);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_EQUAL) {
+            *cur_token = (*cur_token)->next; // consume '=='
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_EQUAL);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_NOT_EQUAL) {
+            *cur_token = (*cur_token)->next; // consume '!='
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_NOT_EQUAL);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_GREATER_THAN) {
+            *cur_token = (*cur_token)->next; // consume '>'
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_GREATER_THAN);
+            continue;
+        }
+
+        if ((*cur_token)->type == TK_GREATER_THAN_EQUAL) {
+            *cur_token = (*cur_token)->next; // consume '>='
+
+            if (!expr_parse_bitwise_shift(expr, cur_token)) {
+                return false;
+            }
+
+            expr_node_alloc(expr, OP_GREATER_THAN_EQUAL);
+            continue;
+        }
+
+        break; // no more comparison operators
+    }
+
+    return true;
+}
+
+static bool expr_parse_bitwise_and(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_condition(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_BITWISE_AND) {
+        *cur_token = (*cur_token)->next; // consume '&'
+
+        if (!expr_parse_condition(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_BITWISE_AND);
+    }
+
+    return true;
+}
+
+static bool expr_parse_bitwise_or(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_bitwise_and(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_BITWISE_OR) {
+        *cur_token = (*cur_token)->next; // consume '|'
+
+        if (!expr_parse_bitwise_and(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_BITWISE_OR);
+    }
+
+    return true;
+}
+
+static bool expr_parse_logical_and(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_bitwise_or(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_LOGICAL_AND) {
+        *cur_token = (*cur_token)->next; // consume '&&'
+
+        if (!expr_parse_bitwise_or(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_LOGICAL_AND);
+    }
+
+    return true;
+}
+
+static bool expr_parse_logical_or(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_logical_and(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_LOGICAL_OR) {
+        *cur_token = (*cur_token)->next; // consume '||'
+
+        if (!expr_parse_logical_and(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_LOGICAL_OR);
+    }
+
+    return true;
+}
+
+static bool expr_parse_ternary(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_logical_or(expr, cur_token)) {
+        return false;
+    }
+
+    if (*cur_token != NULL && (*cur_token)->type == TK_QUESTION) {
+        const Token* question_token = *cur_token;
+        *cur_token = (*cur_token)->next; // consume '?'
+        if (!expr_parse_ternary(expr, cur_token)) {
+            return false;
+        }
+
+        if (*cur_token == NULL || (*cur_token)->type != TK_COLON) {
+            error_at_line(question_token->line, "Expected ':' in ternary expression");
+            return false;
+        }
+
+        *cur_token = (*cur_token)->next; // consume ':'
+        if (!expr_parse_ternary(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_TERNARY_CONDITIONAL);
+    }
+
+    return true;
+}
+
+bool expr_parse_tokens(Expr* expr, const Token** cur_token) {
+    const Token* head = *cur_token;
+
+    // get filename and line number from the first token
+    if (head) {
+        expr->filename = head->line ? head->line->filename : NULL;
+        expr->line_num = head->line ? head->line->line_num : 0;
+    }
+    else {
+        expr->filename = NULL;
+        expr->line_num = 0;
+    }
+
+    if (!expr_parse_ternary(expr, cur_token)) {
+        return false;
+    }
+
+    // create expression text from tokens
+    utstring_clear(expr->text);
+    for (const Token* t = head; t != NULL && t != *cur_token; t = t->next) {
+        if (t->type == TK_IDENT) {
+            utstring_printf(expr->text, "%s", t->value.str_value);
+        }
+        else if(t->type == TK_INT) {
+            utstring_printf(expr->text, "%d", t->value.int_value);
+        }
+        else if (t->type == TK_ASMPC) {
+            utstring_printf(expr->text, "$");
+        }
+        else {
+            const char* token_str = token_type_to_string(t->type);
+            utstring_printf(expr->text, "%s", token_str);
+        }
+
+        if (utstring_body(expr->text)[utstring_len(expr->text) - 1] == '%') {
+            utstring_printf(expr->text, " ");   // because "%10" means binary 2
+        }
+    }
+
+    return true;
+}
+
+bool expr_parse_text(Expr* expr, const char* text, const char* error_filename,
+                     int error_line_num) {
+    // create a SourceLine for the text input
+    SourceLine* line = xnew(SourceLine);
+    line->text = xstrdup(text);
+    line->filename = spool_add(error_filename);
+    line->line_num = error_line_num;
+
+    // create a list of SourceLine with a single line
+    SourceLine* lines = NULL;
+    DL_APPEND(lines, line);
+
+    // scan the text into tokens
+    Token* tokens = NULL;
+    if (!scan_source(&tokens, lines)) {
+        tokens_free_all(&tokens);
+        source_lines_free_all(&lines);
+        return false;
+    }
+
+    // parse the expression
+    const Token* cur_token = tokens;
+    bool result = expr_parse_tokens(expr, &cur_token);
+
+    // check if there are any remaining tokens that were not consumed
+    if (result && cur_token != NULL && cur_token->type != TK_EOL) {
+        error_at_filename(error_filename, error_line_num,
+                          "Unexpected token '%s'", token_type_to_string(cur_token->type));
+        result = false;
+    }
+
+    // cleanup
+    tokens_free_all(&tokens);
+    source_lines_free_all(&lines);
+
+    return result;
+}

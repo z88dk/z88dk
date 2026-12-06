@@ -53,3 +53,5 @@ void token_dump(const Token* token, FILE* fp);
 void tokens_dump(const Token* head, FILE* fp);
 
 bool scan_source(Token** tokens, const SourceLine* lines);
+bool scan_text(Token** tokens, const char* text,
+               const char* error_filename, int error_line_num);

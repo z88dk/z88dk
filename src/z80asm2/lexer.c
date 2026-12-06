@@ -218,7 +218,7 @@ static bool parse_c_escape(const SourceLine* line, const char** pp,
     int value;
 
     if (esc == '\0') {
-        error_at(line, "%s", unterminated_msg);
+        error_at_line(line, "%s", unterminated_msg);
         return false;
     }
 
@@ -263,7 +263,7 @@ static bool parse_c_escape(const SourceLine* line, const char** pp,
     case 'x': {
         unsigned int hex = 0;
         if (!ascii_isxdigit(*s)) {
-            error_at(line, "Invalid hex escape sequence");
+            error_at_line(line, "Invalid hex escape sequence");
             return false;
         }
         while (ascii_isxdigit(*s)) {
@@ -296,7 +296,7 @@ static bool parse_c_escape(const SourceLine* line, const char** pp,
     }
 
     default:
-        error_at(line, "Unknown escape sequence");
+        error_at_line(line, "Unknown escape sequence");
         return false;
     }
 
@@ -322,7 +322,7 @@ static bool scan_raw_string(const SourceLine* line,
         return true;
     }
 
-    error_at(line, "Unterminated string literal");
+    error_at_line(line, "Unterminated string literal");
     return false;
 }
 
@@ -359,7 +359,7 @@ static bool scan_cooked_string(const SourceLine* line,
         }
     }
 
-    error_at(line, "Unterminated string literal");
+    error_at_line(line, "Unterminated string literal");
     *pp = p0;
     utstring_free(cooked);
     return false;
@@ -385,13 +385,13 @@ static bool scan_char_literal(const SourceLine* line,
 
     p++; // skip opening quote
     if (*p == '\0') {
-        error_at(line, "Unterminated character literal");
+        error_at_line(line, "Unterminated character literal");
         *pp = p0;
         return false;
     }
 
     if (*p == '\'') {
-        error_at(line, "Empty character literal");
+        error_at_line(line, "Empty character literal");
         *pp = p0;
         return false;
     }
@@ -412,10 +412,10 @@ static bool scan_char_literal(const SourceLine* line,
 
     if (*p != '\'') {
         if (*p == '\0') {
-            error_at(line, "Unterminated character literal");
+            error_at_line(line, "Unterminated character literal");
         }
         else {
-            error_at(line, "Invalid character literal");
+            error_at_line(line, "Invalid character literal");
         }
         *pp = p0;
         return false;
@@ -442,7 +442,7 @@ static bool scan_digits(const SourceLine* line,
         else {
             int digit = ascii_digit_value(*p);
             if (digit < 0 || digit >= base) {
-                error_at(line, "Invalid digit '%c' in base %d", *p, base);
+                error_at_line(line, "Invalid digit '%c' in base %d", *p, base);
                 *pp = p0;
                 return false;
             }
@@ -452,7 +452,7 @@ static bool scan_digits(const SourceLine* line,
     }
 
     if (ascii_isalnum(*p)) {
-        error_at(line, "Invalid number literal");
+        error_at_line(line, "Invalid number literal");
         *pp = p0;
         return false;
     }
@@ -479,13 +479,13 @@ static bool scan_bitmap(const SourceLine* line,
             p++;
         }
         else {
-            error_at(line, "Invalid character '%c' in bitmask", *p);
+            error_at_line(line, "Invalid character '%c' in bitmask", *p);
             *pp = p0;
             return false;
         }
     }
     if (*p != '"') {
-        error_at(line, "Unterminated bitmask string");
+        error_at_line(line, "Unterminated bitmask string");
         *pp = p0;
         return false;
     }
@@ -722,7 +722,7 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     }
                     else {
                         if (line->next == NULL) {
-                            error_at(start_line, "Block comment not ended");
+                            error_at_line(start_line, "Block comment not ended");
                             ok = false;
                             break;
                         }
@@ -1181,7 +1181,7 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
             }
 
             // token not recognized
-            error_at(line, "Invalid character '%c'", *p);
+            error_at_line(line, "Invalid character '%c'", *p);
             ok = false;
             break;
         }
@@ -1191,4 +1191,25 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
     }
 
     return ok;
+}
+
+bool scan_text(Token** tokens, const char* text,
+               const char* error_filename, int error_line_num
+              ) {
+    // create a SourceLine for the text input
+    SourceLine* line = xnew(SourceLine);
+    line->text = xstrdup(text);
+    line->filename = spool_add(error_filename);
+    line->line_num = error_line_num;
+
+    // create a list of SourceLine with a single line
+    SourceLine* lines = NULL;
+    DL_APPEND(lines, line);
+
+    bool result = scan_source(tokens, lines);
+
+    // cleanup
+    source_lines_free_all(&lines);
+
+    return result;
 }

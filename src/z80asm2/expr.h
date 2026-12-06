@@ -1,0 +1,47 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#pragma once
+
+#include "lexer.h"
+#include "utstring.h"
+#include <stdbool.h>
+
+typedef enum {
+    OP_INT, OP_ASMPC, OP_IDENT,
+    OP_UNARY_MINUS, OP_UNARY_NOT, OP_UNARY_BITWISE_NOT,
+    OP_POWER, OP_MULTIPLY, OP_DIVIDE, OP_MODULO,
+    OP_PLUS, OP_MINUS,
+    OP_LEFT_SHIFT, OP_RIGHT_SHIFT,
+    OP_BITWISE_AND, OP_BITWISE_XOR, OP_BITWISE_OR,
+    OP_LOGICAL_AND, OP_LOGICAL_XOR, OP_LOGICAL_OR,
+    OP_EQUAL, OP_NOT_EQUAL, OP_LESS_THAN, OP_LESS_THAN_EQUAL,
+    OP_GREATER_THAN, OP_GREATER_THAN_EQUAL,
+    OP_TERNARY_CONDITIONAL,
+} OpType;
+
+typedef struct expr_node_t {
+    OpType op;                      // operator type
+    union {
+        int int_value;              // valid if op == OP_INT
+        const char* symbol_name;    // valid if op == OP_IDENT
+    } value;
+    struct expr_node_t* next, * prev;   // linked list
+} ExprNode;
+
+typedef struct expr_t {
+    UT_string* text;    // expression text
+    ExprNode* rpn;      // expression in Reverse Polish Notation
+    const char* filename; // source filename for error reporting, in string pool
+    int line_num;       // source line number for error reporting
+} Expr;
+
+Expr* expr_new(void);
+void expr_free(Expr* expr);
+
+bool expr_parse_tokens(Expr* expr, const Token** cur_token);
+bool expr_parse_text(Expr* expr, const char* text,
+                     const char* error_filename, int error_line_num);
