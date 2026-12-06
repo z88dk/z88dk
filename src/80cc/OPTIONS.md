@@ -333,6 +333,9 @@ exists (ADR 0010).
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
+| `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
+| `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |
+| `de-clean-homeslot` | the DE-home proof accepts `b = a` (the word DE home stored to a frame word) as DE-clean, and `gen_mov` stores DE straight to the slot through HL |
 | `call-sp-cleanup` | use `pop bc` chains instead of HL-based stack cleanup when the result does not occupy HL |
 | `bc-save-live` | BC is saved around a call even when it holds nothing live |
 | `bc-save-arg` | BC is saved around a call even when its only tenant is that call's own argument or result |

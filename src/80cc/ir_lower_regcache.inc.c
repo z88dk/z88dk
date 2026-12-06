@@ -3646,6 +3646,9 @@ static int sp_dehome_loop_cmp_ok(const Func *f, const Op *o)
    ops, stores, calls, switches, wide conversions) is a clobber. */
 static int cmpk_imm_shape_ok(const Func *f, const Op *o);
 static int cd_b_counter(const Func *f, int v);
+static int cmp_ne0_bc_shape_ok(const Func *f, const Op *o);
+static int mov_slot_to_park_ok(const Func *f, const Op *o);
+static int mov_home_to_slot_ok(const Func *f, const Op *o);
 
 /* The walking-pointer DE home tested against a word bound: the bound reaches
    HL (a slot read or a BC copy), and `ld a,e; sub l; ld a,d; sbc a,h` leaves
@@ -3759,6 +3762,11 @@ static int op_de_clean(const Func *f, const Op *o)
             && o->dst != g_hc.func_whome && o->imm >= 1 && o->imm <= 3
             && !vreg_in_pr_bc(f, o->dst))
             return 1;
+        /* `counter != 0` on a BC counter (see cmp_ne0_bc_shape_ok), branch-fused. */
+        if (g_hc.branch_test_kind != 0 && cmp_ne0_bc_shape_ok(f, o))
+            return 1;
+        if (mov_slot_to_park_ok(f, o)) return 1;
+    if (mov_home_to_slot_ok(f, o)) return 1;
         /* DE-clean signed loop test (branch-fused). */
         if ((o->kind == IR_CMP_LT || o->kind == IR_CMP_GE)
             && g_hc.branch_test_kind != 0
@@ -4001,9 +4009,63 @@ static int op_de_clean_static(const Func *f, const BB *bb, int j)
     return r;
 }
 
+/* `counter != 0` on a BC word counter, against the constant 0: what countdown
+   leaves as a loop test. It lowers to `ld a,b; or c`, or through HL when BC is
+   not known to hold it, so only A, HL and the flags change and DE keeps its
+   home. The branch on its result is a plain jump. */
+static int cmp_ne0_bc_shape_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-ne0")) return 0;
+    if (o->kind != IR_CMP_NE || o->src[1] != -1 || o->imm != 0 || o->imm_sym) return 0;
+    if (o->src[0] < 0 || o->src[0] >= f->n_vregs || o->src[0] == g_hc.func_whome)
+        return 0;
+    if (f->vregs[o->src[0]].width != 2) return 0;
+    return vreg_in_pr_bc(f, o->src[0]);
+}
+
+/* `b = h` where h is the word DE home and b a frame word: DE is stored straight
+   to the slot through HL (`ld hl,off; add hl,sp; ld (hl),e; inc hl; ld (hl),d`),
+   the same store word_home_flush emits. DE keeps the home, HL is clobbered. */
+static int mov_home_to_slot_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-homeslot")) return 0;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
+    if (o->kind != IR_MOV || o->dst < 0 || o->src[0] != g_hc.func_whome) return 0;
+    if (o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
+    if (f->vregs[o->src[0]].width != 2 || fp_active(f)) return 0;
+    if (ir_home_assigned(f, o->dst) != IR_PR_SPILL) return 0;
+    return !(f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE
+                                       | IR_VREG_ADDR_TAKEN));
+}
+
+/* `t = b` where b is a frame word and t is a stack transient (pushed at its def,
+   popped at its one use): the slot is read into HL through A and the result is
+   pushed. Nothing here touches DE, so a DE home survives it. */
+static int mov_slot_to_park_ok(const Func *f, const Op *o)
+{
+    if (opt_disabled("de-clean-slotpark")) return 0;
+    if (o->kind != IR_MOV || o->dst < 0 || o->src[0] < 0) return 0;
+    if (o->dst >= f->n_vregs || o->src[0] >= f->n_vregs) return 0;
+    if (f->vregs[o->dst].width != 2 || f->vregs[o->src[0]].width != 2) return 0;
+    if (o->src[0] == g_hc.func_whome || o->dst == g_hc.func_whome) return 0;
+    if (ir_home_assigned(f, o->dst) != IR_PR_STACK) return 0;
+    if (ir_home_assigned(f, o->src[0]) != IR_PR_SPILL) return 0;
+    return !(f->vregs[o->src[0]].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE));
+}
+
 static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
 {
     const Op *o = &bb->ops[j];
+    if (mov_slot_to_park_ok(f, o)) return 1;
+    if (cmp_ne0_bc_shape_ok(f, o) && j + 1 < bb->n_ops) {
+        const Op *nxt = &bb->ops[j + 1];
+        if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)
+            && nxt->src[0] == o->dst)
+            return 1;
+    }
+    if ((o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) && j > 0
+        && bb->ops[j - 1].dst == o->src[0] && cmp_ne0_bc_shape_ok(f, &bb->ops[j - 1]))
+        return 1;
     if (cmpk_imm_shape_ok(f, o) && j + 1 < bb->n_ops) {
         const Op *nxt = &bb->ops[j + 1];
         if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)

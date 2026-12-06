@@ -69,12 +69,28 @@ Three bugs the existing tests caught, all from trusting "homed in BC" to mean
 form of a compare reading HL. They are fixed by testing the lowerer's belief and
 excluding the Rabbit.
 
-## Not done
+## The DE home on the 8080
 
-The word DE-home region that the allocator picks for `a` on the 8080 is rejected
-by the lowerer (an op in the body is not provably DE-clean), so `a` and `b` stay
-in the frame. `tos-pair` works around that for one shape. The general fix is in
-the DE-clean proof (`op_de_clean`) and is a separate piece of work.
+The allocator picked DE for `a` in `fib`, but the lowerer rejected the pick: the
+static proof that DE stays clean through the loop failed on three ops. One was
+the `counter != 0` test `countdown` creates, so that change had been defeating
+the home on such loops. The others were `t = b` (a frame word read into a stack
+transient) and `b = a` (the DE home stored to a frame word, which went through HL
+and lost DE). Each is now accepted when its lowering touches only A and HL, and
+the store goes straight from DE through HL (`de-clean-ne0`,
+`de-clean-slotpark`, `de-clean-homeslot`). With the home accepted, `tos-swap`
+reads it as a register and the step is `pop hl; push de; add hl,de; ex de,hl`.
+
+| 8080 `fib3.c` | ticks | per iteration |
+|---|---|---|
+| frame words, address arithmetic | 49.0M | about 210 T |
+| `tos-pair` (both words in the frame) | 22.8M | about 76 T |
+| DE home + `tos-swap` | 21.0M | about 59 T |
+| `x80cc` | | about 79 T |
+
+All 30 benchmark suites are byte- and tick-identical with the three additions,
+so they only act on loops of this shape. `tos-pair` still applies when no DE home
+forms.
 
 ## To reopen
 

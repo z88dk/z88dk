@@ -286,6 +286,8 @@ static const char *word_read_pair(const Func *f, int v)
 
     if (ix) return ix;
     if (v < 0 || f->vregs[v].width != 2) return NULL;
+    /* the word DE home rides DE across the region, with no belief to consult */
+    if (g_hc.home_is_word && v == g_hc.func_whome && byte_home_holds(v)) return "de";
     if (hl_has(v)) return "hl";
     if (bc_has(v)) return "bc";
     if (de_has(v)) return "de";
@@ -446,6 +448,18 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
             load_byte_half_to_a(out, f, op->src[0], 0);
         }
         commit_a_byte(out, f, op->dst);
+        return 0;
+    }
+    /* the DE word home stored straight to a frame word (see mov_home_to_slot_ok) */
+    if (dst_w == 2 && mov_home_to_slot_ok(f, op) && byte_home_holds(op->src[0])) {
+        pending_spill_resolve();
+        ss_note_store(f, op->dst);
+        invalidate_hl_keep_a();
+        emit(out, "ld\thl,%d", slot_off(f, op->dst) + L.cur_sp_adjust);
+        emit(out, "add\thl,sp");
+        emit(out, "ld\t(hl),e");
+        emit(out, "inc\thl");
+        emit(out, "ld\t(hl),d");
         return 0;
     }
     if (dst_w == 2 && try_tos_pair(out, f, op)) return 0;

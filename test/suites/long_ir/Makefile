@@ -394,12 +394,13 @@ deadloop_asm.ok: deadloop_asm.asm
 	@test $$(awk -v f="._dead_nest_const" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+ld[[:space:]]') -eq 1 || { echo "dead_nest_const keeps a dead load"; exit 1; }
 	@touch $@
 $(call longir,tosswap,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
-# On a CPU with no index registers `fib` keeps both words in the frame: the step is
-# pop hl; pop de; push hl; add hl,de; push hl (tos-pair), not address arithmetic.
+# On a CPU with no index registers `fib` has no address arithmetic in its step: with
+# the word DE home it is pop hl; push de; add hl,de; ex de,hl (tos-swap), and with both
+# words in the frame it is pop hl; pop de; push hl; add hl,de; push hl (tos-pair).
 tosswap_pair.asm: tosswap.c
 	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
 tosswap_pair.ok: tosswap_pair.asm
-	@awk -v f="._fib" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl pop de push hl add hl,de push hl' || { echo "fib lost its pop/pop/push/add/push step"; exit 1; }
+	@awk -v f="._fib" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | tr -s '\t\n ' ' ' | tee /dev/null | grep -qE 'pop hl pop de push hl add hl,de push hl|pop hl push de add hl,de ex de,hl' || { echo "fib lost its pop/push step"; exit 1; }
 	@touch $@
 all: tosswap_pair.ok
 tosswap_off.bin: $(SOURCES) tosswap.c
