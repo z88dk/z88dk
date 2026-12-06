@@ -49,10 +49,10 @@ jobs:
         call win32\config\make_config.cmd
     - name: Build for Debug
       run: |
-        msbuild win32\z88dk.sln -t:rebuild -verbosity:diag -property:Platform=x64 -property:Configuration=Debug
+        msbuild win32\z88dk.sln -t:rebuild -m -nologo -verbosity:minimal -property:Platform=x64 -property:Configuration=Debug
     - name: Build for Release
       run: |
-        msbuild win32\z88dk.sln -t:rebuild -verbosity:diag -property:Platform=x64 -property:Configuration=Release
+        msbuild win32\z88dk.sln -t:rebuild -m -nologo -verbosity:minimal -property:Platform=x64 -property:Configuration=Release
     - name: Copy files from nightly
       run: |
         copy /y bin\z88dk-z80asm.exe src\z80asm\
