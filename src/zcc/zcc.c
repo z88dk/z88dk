@@ -338,6 +338,7 @@ static enum iostyle    compiler_style = outimplied;
 #define CC_XCC       4
 #define CC_MULTI     5
 #define CC_LLVMZ80   6
+#define CC_X80CC     8
 
 static char           *c_compiler_type = "sccz80";
 static int             c_want_multi = 0;
@@ -369,6 +370,7 @@ static char  *c_llvmz80_exe = "llvmz80-clang";
 static char  *c_sdcc_exe = "z88dk-zsdcc";
 static char  *c_sccz80_exe = "z88dk-sccz80";
 static char  *c_80cc_exe = "z88dk-80cc";
+static char  *c_x80cc_exe = "x80cc";
 static char  *c_zccmulti_exe = "z88dk-zcc-multi";
 static char  *c_compiler_metric = "ticks";
 static char  *c_compiler_multi_report = NULL;
@@ -396,6 +398,7 @@ static char  *coptrules_cpu = NULL;
 static char  *coptrules_cpu_intrinsic = NULL;
 static char  *c_ez80clang_opt = NULL;
 static char  *c_80cc_opt = NULL;
+static char  *c_x80cc_opt = NULL;
 static char  *c_xcc_opt = NULL;
 static char  *c_sdccopt1 = NULL;
 static char  *c_sdccopt2 = NULL;
@@ -456,6 +459,7 @@ static arg_t  config[] = {
 
     { "COMPILER", AF_DEPRECATED, SetStringConfig, &c_compiler, NULL, "Name of sccz80 binary (use SCCZ80EXE)" },
     { "SCCZ80EXE", 0, SetStringConfig, &c_sccz80_exe, NULL, "Name of sccz80 binary" },
+    { "X80CCEXE", 0, SetStringConfig, &c_x80cc_exe, NULL, "Name of script compiler wrapper" },
     { "80CCEXE", 0, SetStringConfig, &c_80cc_exe, NULL, "Name of 80cc binary" },
     { "ZCCMULTIEXE", 0, SetStringConfig, &c_zccmulti_exe, NULL, "Name of the multi-compiler stitch tool" },
     { "ZSDCCEXE", 0, SetStringConfig, &c_sdcc_exe, NULL, "Name of the sdcc binary" },
@@ -476,6 +480,7 @@ static arg_t  config[] = {
     { "COPTRULESINLINE", 0, SetStringConfig, &c_coptrules_sccz80, NULL, "Optimisation file for inlining sccz80 ops", "\"DESTDIR/lib/sccz80_inline\"" },
     { "COPTRULESTARGET", 0, SetStringConfig, &c_coptrules_target, NULL, "Optimisation file for target specific operations",NULL },
     { "EZ80CLANGRULES", 0, SetStringConfig, &c_ez80clang_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/clang_rules.1"},
+    { "X80CCRULES", 0, SetStringConfig, &c_x80cc_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/x80cc_rules.1"},
     { "LLVMZ80EXE", 0, SetStringConfig, &c_llvmz80_exe, NULL, "Path to llvm-z80 clang" },
     { "80CCRULES", 0, SetStringConfig, &c_80cc_opt, NULL, "Options for 80cc", "DESTDIR/lib/80cc_rules.1"},
     { "XCCRULES", 0, SetStringConfig, &c_xcc_opt, NULL, "Options for xcc", "DESTDIR/lib/xcc_rules.1"},
@@ -583,7 +588,7 @@ static option options[] = {
     { 0, "isystem", OPT_FUNCTION|OPT_INCLUDE_OPT,  "Add a system include path for the preprocessor" , &cpparg, AddToArgs, 0},
 
     { 0, "", OPT_HEADER, "Compiler (all) options:", NULL, NULL, 0 },
-    { 0, "compiler", OPT_STRING,  "Set the compiler type from the command line (sccz80,sdcc,ez80clang,80cc,multi)" , &c_compiler_type, NULL, 0},
+    { 0, "compiler", OPT_STRING,  "Set the compiler type from the command line (sccz80,sdcc,ez80clang,80cc,multi,script)" , &c_compiler_type, NULL, 0},
     /* Double-dash. Do not use a -compiler-* name: option_parse matches prefixes. */
     { 0, "multi-compiler-metric", OPT_STRING|OPT_DOUBLE_DASH, "Metric for -compiler=multi: ticks (default) or size", &c_compiler_metric, NULL, 0},
     { 0, "multi-compiler-report", OPT_STRING|OPT_DOUBLE_DASH, "Write a TSV winner report for -compiler=multi", &c_compiler_multi_report, NULL, 0},
@@ -1902,7 +1907,7 @@ int main(int argc, char **argv)
                     compiler_arg = strdup(comparg);
                 }
 
-                if (process(".i", compiler_type == CC_LLVMZ80 ? ".asm" : ".opt",
+                if (process(".i", (compiler_type == CC_LLVMZ80 ) ? ".asm" : ".opt",
                             c_compiler, compiler_arg, compiler_style, i, YES, NO)) {
                     exit(1);
                 }
@@ -1986,6 +1991,14 @@ int main(int argc, char **argv)
     
                 rules[num_rules++] = c_xcc_opt;
                 rules[num_rules++] = c_sdccopt9;
+
+                apply_copt_rules(i, num_rules, rules, ".opt", ".op1", ".asm");
+
+            } else if (compiler_type == CC_X80CC) {
+                char  *rules[MAX_COPT_RULE_FILES];
+                int    num_rules = 0;
+    
+                rules[num_rules++] = c_x80cc_opt;
 
                 apply_copt_rules(i, num_rules, rules, ".opt", ".op1", ".asm");
 
@@ -4488,6 +4501,22 @@ static void configure_compiler(void)
         BuildOptions(&asmargs, "-D__COMPILER_MULTI");
         BuildOptions(&linkargs, "-D__COMPILER_MULTI");
         c_compiler = c_sccz80_exe;
+        compiler_style = outspecified_flag;
+    } else if (strcmp(c_compiler_type, "x80cc") == 0) {
+        preprocarg = " -D__X80CC";
+        BuildOptions(&cpparg, preprocarg);
+        BuildOptions(&asmargs, "-D__X80CC");
+        BuildOptions(&linkargs, "-D__X80CC");
+        add_option_to_compiler("--target=bin -S");
+//        snprintf(buf, sizeof(buf), "%s -zcc-opt=\"%s\"", select_cpu(CPU_MAP_TOOL_SCCZ80), zcc_opt_def);
+//        add_option_to_compiler(buf);
+        if (opt_code_size)
+            add_option_to_compiler("-O2");
+ //       if (c_generate_debug_info)
+ //          add_option_to_compiler("-debug-defc");
+
+        compiler_type = CC_X80CC;
+        c_compiler = c_x80cc_exe;
         compiler_style = outspecified_flag;
     } else if (strcmp(c_compiler_type, "llvmz80") == 0) {
         char *env_llvmz80 = getenv("LLVMZ80EXE");

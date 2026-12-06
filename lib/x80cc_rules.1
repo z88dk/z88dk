@@ -1,0 +1,85 @@
+; Rules for x80cc
+
+
+
+start:
+=
+IF 0
+start:
+
+	JP _exit
+	ENDIF
+	HALT
+=
+	JP _exit
+	ENDIF
+	HALT
+ENDIF
+
+	IFUSED %1
+=
+	IF 1	;%1
+
+
+.%1:%2
+=
+%1:%2
+
+
+	END
+=
+
+	JP .%1
+=
+	JP %1
+
+	CALL .%1
+=
+	EXTERN %1
+	CALL %1
+
+	JP %1,.%2
+=
+	JP %1,%2
+
+	CALL %1,.%2
+=
+	EXTERN %1
+	CALL %1,%2
+
+	CALL %"[a-zA-Z0-1_]*"1
+=
+	EXTERN %1
+	CALL %1	;done
+
+	DEFINE __X80_DEF%2
+=
+	GLOBAL %2
+
+__x80_bss_off = __x80_bss_off + %1
+%2 EQU __x80_bss_top - __x80_bss_off
+=
+%2:	defs	%1
+
+; ---- data ----
+=
+	SECTION	data_compiler
+
+; ---- zeros, below __x80_bss_top ----
+=
+	GLOBAL __sgoioblk
+	SECTION bss_compiler
+
+; ---- %1 ----
+=
+	SECTION code_compiler
+
+
+;; Fragile - do this better by exporting library symbols
+
+
+	CALL __x80_urem16
+=
+	GLOBAL l_div_u
+	CALL l_div_u
+	EX DE,HL
