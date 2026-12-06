@@ -6611,12 +6611,18 @@ int ir_opt_bswap_fold(Func *f)
    `qmul(64, y)` reaches the body as a call of l_mulu_32_16x16 whose argument is a
    constant, which the builder only sees for a literal in the expression. The call
    becomes `zx(other) << k`, which shift-product-fold then narrows if it can. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
 static int mc_const(const Func *f, const int *ndef, const Op **def, int v, int64_t *out)
 {
     for (int hop = 0; hop < 4; hop++) {
         if (v < 0 || v >= f->n_vregs || ndef[v] != 1 || !def[v]) return 0;
         const Op *d = def[v];
-        if (d->kind == IR_LD_IMM && !d->imm_sym) { *out = d->imm & 0xffff; return 1; }
+        if (d->kind == IR_LD_IMM && !d->imm_sym) {
+            int w = f->vregs[v].width;
+            *out = w >= 4 ? (d->imm & 0xffffffffLL) : w == 2 ? (d->imm & 0xffff) : (d->imm & 0xff);
+            return 1;
+        }
         if ((d->kind == IR_MOV || d->kind == IR_CONV_ZX) && d->dst == v
             && f->vregs[d->src[0] >= 0 ? d->src[0] : 0].width <= 2) { v = d->src[0]; continue; }
         return 0;
@@ -6639,18 +6645,26 @@ static int mulu32_const_once(Func *f)
                 if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; def[d[k]] = &f->bbs[b].ops[j]; }
         }
     /* A factor 2^p+1 (3, 5, 9, 17) is a shift and an add, about 70 T against the
-       software helper's 1000. Only where the helper is software (the plain z80)
-       and size is not what is asked for. */
-    int soft_mul = c_cpu == CPU_Z80 && !c_opt_code_size;
+       software helper's 1000. Only where the helper is software (the plain z80, the
+       8080 family and the gbz80) and size is not what is asked for. */
+    int soft_mul = (c_cpu == CPU_Z80 || IS_808x() || IS_GBZ80()) && !c_opt_code_size;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) { free(ndef); free(def); return 0; }
     int changed = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++) {
             Op *o = &bb->ops[j];
             if (o->kind != IR_HCALL || !o->hcall || !o->hcall->name
-                || strcmp(o->hcall->name, "l_mulu_32_16x16")
-                || o->hcall->n_args != 2 || o->hcall->n_stacked != 0
+                || o->hcall->n_args != 2
                 || o->dst < 0 || f->vregs[o->dst].width != 4) continue;
+            /* l_mulu_32_16x16 takes words; l_long_mult(_u) takes longs (the 8080
+               family and gbz80 widen a 16x16 product to it). The low 32 bits of a
+               product do not depend on the signedness, so both long helpers count. */
+            int narrow = !strcmp(o->hcall->name, "l_mulu_32_16x16");
+            if (!narrow && strcmp(o->hcall->name, "l_long_mult_u")
+                && strcmp(o->hcall->name, "l_long_mult")) continue;
+            if (narrow && o->hcall->n_stacked != 0) continue;
             int64_t k = 0; int ci = -1;
             for (int a = 0; a < 2 && ci < 0; a++)
                 if (mc_const(f, ndef, def, o->hcall->args[a], &k) && k >= 1) ci = a;
@@ -6661,9 +6675,30 @@ static int mulu32_const_once(Func *f)
             if (m > 1) {
                 if (!soft_mul || m > 17 || ((m - 1) & (m - 2))) continue;
                 while ((1LL << p) < m - 1) p++;
+                /* (x*m) << tz costs tz 32-bit shifts as well, which only pays when
+                   the product is shifted down by at least as much straight after,
+                   so the two shifts cancel (shift-product-fold). */
+                if (tz) {
+                    if (usecnt[o->dst] != 1) continue;
+                    const Op *u = NULL;
+                    for (int q = j + 1; q < bb->n_ops; q++) {
+                        const Op *c = &bb->ops[q];
+                        if (c->src[0] == o->dst || c->src[1] == o->dst) { u = c; break; }
+                        if (c->kind == IR_MOV && c->src[0] == o->dst) { u = c; break; }
+                    }
+                    /* through one copy */
+                    if (u && u->kind == IR_MOV && u->dst >= 0 && usecnt[u->dst] == 1) {
+                        int mv = u->dst; const Op *u2 = NULL;
+                        for (int q = (int)(u - bb->ops) + 1; q < bb->n_ops; q++)
+                            if (bb->ops[q].src[0] == mv || bb->ops[q].src[1] == mv) { u2 = &bb->ops[q]; break; }
+                        u = u2;
+                    }
+                    if (!u || u->kind != IR_SHR || u->src[1] != -1
+                        || u->imm < tz || u->imm >= 32) continue;
+                }
             }
             int other = o->hcall->args[1 - ci];
-            if (other < 0 || f->vregs[other].width != 2) continue;
+            if (other < 0 || f->vregs[other].width != (narrow ? 2 : 4)) continue;
             /* ops: zx; [shl p; add]; [shl tz]  -- the last op defines o->dst */
             int total = 1 + (m > 1 ? 2 : 0) + 1;
             if (bb->n_ops + total - 1 > bb->cap_ops) {
@@ -6688,7 +6723,7 @@ static int mulu32_const_once(Func *f)
             Op *q = &bb->ops[j];
             for (int t = 0; t < total; t++) { q[t] = orig; q[t].hcall = NULL; q[t].src[1] = -1; q[t].imm = 0; }
             int n = 0;
-            q[n].kind = IR_CONV_ZX; q[n].dst = z; q[n].src[0] = other; n++;
+            q[n].kind = narrow ? IR_CONV_ZX : IR_MOV; q[n].dst = z; q[n].src[0] = other; n++;
             int last = z;
             if (m > 1) {
                 q[n].kind = IR_SHL; q[n].dst = t1; q[n].src[0] = z; q[n].imm = p; n++;
@@ -6703,7 +6738,7 @@ static int mulu32_const_once(Func *f)
         }
     }
 done:
-    free(ndef); free(def);
+    free(ndef); free(def); free(usecnt);
     return changed;
 }
 

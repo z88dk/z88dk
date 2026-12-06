@@ -818,7 +818,8 @@ Func *ir_clone_func(const Func *s)
 }
 
 /* Bit i is set when the i-th parameter (counting PARAM vregs) is a word nothing
-   assigns that is handed to the 16x16->32 multiply helper. A call that passes a
+   assigns that is handed to the 16x16->32 multiply helper (or, zero-extended, to
+   l_long_mult). A call that passes a
    constant there lets the multiply become shifts once the body is inlined. */
 unsigned ir_param_mul_mask(const Func *c)
 {
@@ -827,16 +828,22 @@ unsigned ir_param_mul_mask(const Func *c)
 
     for (int i = 0; i < c->n_vregs && k < 32; i++) {
         if (!(c->vregs[i].flags & IR_VREG_PARAM)) continue;
-        int ord = k++, moved = 0, feeds = 0;
+        int ord = k++, moved = 0, feeds = 0, wide = -1;
         if (c->vregs[i].width != 2) continue;
         for (int b = 0; b < c->n_bbs && !moved; b++)
             for (int j = 0; j < c->bbs[b].n_ops; j++) {
                 const Op *o = &c->bbs[b].ops[j];
                 if (o->dst == i) { moved = 1; break; }
-                if (o->kind == IR_HCALL && o->hcall && o->hcall->name
-                    && !strcmp(o->hcall->name, "l_mulu_32_16x16"))
-                    for (int a = 0; a < o->hcall->n_args; a++)
-                        if (o->hcall->args[a] == i) feeds = 1;
+                /* the 8080 family and gbz80 widen it for l_long_mult(_u) */
+                if (o->kind == IR_CONV_ZX && o->src[0] == i) wide = o->dst;
+                if (o->kind == IR_HCALL && o->hcall && o->hcall->name)
+                    for (int a = 0; a < o->hcall->n_args; a++) {
+                        int v = o->hcall->args[a];
+                        if (v == i && !strcmp(o->hcall->name, "l_mulu_32_16x16")) feeds = 1;
+                        if (v >= 0 && v == wide
+                            && (!strcmp(o->hcall->name, "l_long_mult_u")
+                                || !strcmp(o->hcall->name, "l_long_mult"))) feeds = 1;
+                    }
             }
         if (!moved && feeds) mask |= 1u << ord;
     }

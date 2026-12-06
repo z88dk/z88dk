@@ -42,17 +42,33 @@ static unsigned long ref_w(unsigned int a, unsigned int b)
 static unsigned int vals[] = { 0, 1, 2, 3, 0x7f, 0x80, 0xff, 0x100, 0x1234, 0x7fff,
                                0x8000, 0x8001, 0xabcd, 0xfffe, 0xffff };
 
-/* constants the compiler can expand (a power of two, or 2^p+1 times one) */
+/* constants the compiler can expand: a power of two, 2^p+1, and 2^p+1 times a power
+   of two when the product is shifted down by at least that power straight after */
+#define W(x, K) ((unsigned long)(x) * (K))
 NI static unsigned long fast_one(unsigned int x)
 {
-    return widen(x, 2u) + widen(x, 3u) + widen(x, 5u) + widen(x, 9u) + widen(x, 17u)
-         + widen(x, 24u) + widen(x, 64u) + widen(x, 192u) + widen(x, 768u) + widen(3u, x);
+    return W(x, 2u) + W(x, 3u) + W(x, 5u) + W(x, 9u) + W(x, 17u) + W(x, 64u) + W(3u, x)
+         + (W(x, 24u) >> 3) + (W(x, 192u) >> 8) + (W(x, 768u) >> 9);
 }
 
 NI static unsigned long fast_ref(unsigned int x)
 {
     return ref_w(x, 2u) + ref_w(x, 3u) + ref_w(x, 5u) + ref_w(x, 9u) + ref_w(x, 17u)
-         + ref_w(x, 24u) + ref_w(x, 64u) + ref_w(x, 192u) + ref_w(x, 768u) + ref_w(x, 3u);
+         + ref_w(x, 64u) + ref_w(x, 3u)
+         + (ref_w(x, 24u) >> 3) + (ref_w(x, 192u) >> 8) + (ref_w(x, 768u) >> 9);
+}
+
+/* Three calls, two with a constant: those two are inlined (inline-const-mul) and the
+   third stays a call. */
+static unsigned int qscale(unsigned int a, unsigned int b)
+{
+    unsigned long p = (unsigned long)a * (unsigned long)b;
+    return (unsigned int)((p >> 8) & 0xffffu);
+}
+
+NI static unsigned int scaled(unsigned int x, unsigned int y)
+{
+    return qscale(192u, x) + qscale(y, 64u) + qscale(x, y);
 }
 
 NI static void run_one(unsigned int x)
@@ -62,6 +78,8 @@ NI static void run_one(unsigned int x)
     KW(1u); KW(2u); KW(3u); KW(5u); KW(9u); KW(17u); KW(40u); KW(64u); KW(192u);
     KW(256u); KW(768u); KW(0x8000u); KW(0xffffu); KW(7u); KW(100u);
     Assert(fast_one(x) == fast_ref(x), "expandable constants");
+    Assert(scaled(x, x ^ 0x5a5au) == (unsigned int)(ref_q(x, 192u) + ref_q(x ^ 0x5a5au, 64u)
+                                                     + ref_q(x, x ^ 0x5a5au)), "scaled");
 }
 
 static void test_mulconst(void)
