@@ -332,6 +332,7 @@ exists (ADR 0010).
 | `fastcall-slot-drop` | a register argument in a register home keeps its frame slot even when the render never reads it |
 | `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
 | `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
+| `fastcall1-fast` | a `__z88dk_fastcall(1)` entry always stashes HL in BC and places both arguments through DE, even when each could take one push or one move |
 | `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
 | `strlen-fold` | strlen of a string literal is a call, not a constant |
 | `fabs-inline` | fabs and fabsf16 of a 32-bit IEEE, 32-bit MBF, 64-bit MBF or float16 value are a library call, not a sign bit clear |

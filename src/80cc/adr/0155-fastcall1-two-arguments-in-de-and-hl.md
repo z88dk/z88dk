@@ -128,9 +128,47 @@ All fourteen bench configurations, `auto-fastcall` off → on; no bench fails on
 | gbz80        | 17 / 2          | 0.990         | −189  |
 | vm1          | 17 / 1          | 0.987         | −248  |
 
+### Fast entry: no stash, no save (`fastcall1-fast`)
+
+When each register argument is either spilled or in a slotless word home in DE,
+BC or an index register, the entry pushes the spilled ones at the top of the
+frame (B, the HL one, first: its slot sits above A's), where the push is both the
+store and part of the frame allocation, and moves the others into their homes
+with one instruction before the allocation, which touches neither BC, DE nor
+the index registers (`fc1_decide`, `fc1_move_from`). `add2` became `push hl; ld
+b,d; ld c,e`. Other shapes keep the general placement above. The decision is
+re-made after each re-render, because a slot dropped as unread can make the
+next one eligible.
+
+Automatic two-parameter use (`IR_AUTO_FASTCALL1`), off → on, with the fast entry:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 11 / 8          | 1.002         | −125  |
+| z80 fp mode  | 10 / 9          | 1.005         | −135  |
+| z80n         | 11 / 8          | 1.003         | −111  |
+| z180         | 12 / 7          | 1.002         | −142  |
+| ez80         | 11 / 7          | 1.004         | +6    |
+| r800         | 11 / 8          | 1.004         | −120  |
+| r2ka         | 8 / 11          | 1.007         | +8    |
+| r4k          | 6 / 13          | 1.006         | +17   |
+| r6k          | 6 / 13          | 1.006         | +17   |
+| kc160        | 5 / 14          | 1.007         | +131  |
+| 8080         | 8 / 11          | 1.003         | −7    |
+| 8085         | 6 / 13          | 1.003         | +45   |
+| gbz80        | 9 / 10          | 1.004         | −44   |
+| vm1          | 7 / 12          | 1.002         | +52   |
+
+Close to neutral (was +200 to +470 B, up to 1.5 % slower), still not a win, so it
+stays opt-in. The largest losses are `intbench` (+11 to +19 %) and `m4gcd` in fp
+mode: in `crc16_ccitt` the walking pointer `data` ends up spilled. `ir_lower_func`
+renders alternatives of a function and keeps the smallest, and with the cheaper
+entry the spilled-pointer version is the smaller one. That is a size-versus-speed
+choice in the picker, not the entry.
+
 ### Next
 
 The incoming registers as homes: the allocator preferring DE (and BC by one
-move) for a register argument, and the lowerer keeping such a home rather than
-treating it as reloadable, so the argument is placed without the stash and the
-save. That is what would make two arguments pay.
+move) for a register argument, the lowerer keeping such a home rather than
+treating it as reloadable (so no slot at all), and the render picker not trading a
+walking pointer's register home for bytes.

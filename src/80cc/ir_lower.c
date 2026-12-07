@@ -179,6 +179,7 @@ typedef struct {
        the orchestrator elected to keep in DE across a loop — MOVED to g_hc.de_home
        (step 3a). cur_home_region_lo/hi is the proven BB span it stays resident. */
     int cur_home_region_lo, cur_home_region_hi, cur_home_exit_flush_bb;
+    int fc1_fast;   /* __z88dk_fastcall(1) entry places each arg with one push or move */
     int cur_home_exit_lazy;   /* word home's exit block returns: its flush is deferred */
     int cur_home_exit_dead;   /* the home is dead at the region's sole exit block */
     int *bb_byte_out;
@@ -9475,6 +9476,63 @@ static int fclong_carry_pays(const Func *f, int v)
     return 0;
 }
 
+/* __z88dk_fastcall(1) fast entry: every register argument either spilled
+   (pushed at the top of the frame, its slot) or in a slotless word home in
+   DE, BC or an index register (one move before the frame allocation). Any
+   other shape takes the general placement in emit_prologue. Sets L.fc1_fast
+   and the auto-push flags; returns 1 if either changed (the slots then need
+   assigning again). */
+static int fc1_decide(Func *f)
+{
+    int was = L.fc1_fast;
+    int da = ir_fastcall_de_arg_vreg(f), ha = ir_fastcall_arg_vreg(f);
+    uint16_t fa = da >= 0 ? f->vregs[da].flags : 0, fh = ha >= 0 ? f->vregs[ha].flags : 0;
+    L.fc1_fast = 0;
+    if (da >= 0) {
+        f->vregs[da].flags &= ~IR_VREG_AUTOPUSH;
+        f->vregs[ha].flags &= ~IR_VREG_AUTOPUSH;
+    }
+    if (da >= 0 && autopush_param_on() && !opt_disabled("fastcall1-fast")) {
+        int ok = 1, r[2] = { da, ha };
+        for (int i = 0; i < 2 && ok; i++) {
+            int v = r[i], w = f->vregs[v].width;
+            PhysReg ph = ir_home_assigned(f, v);
+            if (w != 1 && w != 2) ok = 0;
+            else if (ph == IR_PR_SPILL) continue;
+            else if (w != 2 || ir_home_requires_slot(f, v)) ok = 0;
+            else if (!(ph == IR_PR_DE || ph == IR_PR_BC
+                       || ((ph == IR_PR_IX || ph == IR_PR_IY) && vreg_in_idx2(f, v))))
+                ok = 0;
+        }
+        if (ok) {
+            L.fc1_fast = 1;
+            for (int i = 0; i < 2; i++)
+                if (ir_home_assigned(f, r[i]) == IR_PR_SPILL)
+                    f->vregs[r[i]].flags |= IR_VREG_AUTOPUSH;
+        }
+    }
+    return was != L.fc1_fast
+        || (da >= 0 && (fa != f->vregs[da].flags || fh != f->vregs[ha].flags));
+}
+
+/* __z88dk_fastcall(1) fast entry: move a register argument from the pair it
+   arrived in ("hl" or "de") to its slotless word home (BC, DE or an index
+   register). */
+static void fc1_move_from(FILE *out, Func *f, int v, const char *pair)
+{
+    PhysReg ph = ir_home_assigned(f, v);
+    int from_hl = pair[0] == 'h';
+    if (ph == IR_PR_BC) {
+        if (from_hl) emit_hl_to_bc(out);
+        else { emit(out, "ld\tb,d"); emit(out, "ld\tc,e"); }
+    } else if (ph == IR_PR_DE) {
+        if (from_hl) emit_ex_de_hl(out);       /* only when DE is already free */
+    } else {                                   /* IX / IY */
+        emit(out, "push\t%s", pair);
+        emit(out, "pop\t%s", vreg_idx_name(f, v));
+    }
+}
+
 /* Place a register-passed argument, now in DE, in its allocated home: a
    register move (free when the home is DE), an index register, or a slot
    store. A register home that also has a slot (a ranged home, ADR 0027) gets
@@ -9610,7 +9668,23 @@ static void emit_prologue(FILE *out, Func *f)
     int fc_autopush = (fc_vreg >= 0)
                    && (f->vregs[fc_vreg].flags & IR_VREG_AUTOPUSH);
     int autopush_bytes = 0;
-    if (fc_autopush) {
+    if (L.fc1_fast) {
+        /* __z88dk_fastcall(1), A in DE and B in HL: push the spilled ones (B
+           first: its slot sits above A's), then move each register-homed one
+           into its home. The frame allocation below touches neither BC, DE nor
+           the index registers. B into DE waits for A to leave DE. */
+        int A = ir_fastcall_de_arg_vreg(f), B = fc_vreg;
+        int pa = (f->vregs[A].flags & IR_VREG_AUTOPUSH) != 0;
+        if (fc_autopush) { emit(out, "push\thl"); autopush_bytes += 2; }
+        if (pa)          { emit(out, "push\tde"); autopush_bytes += 2; }
+        if (!fc_autopush && ir_home_assigned(f, B) == IR_PR_DE) {
+            if (!pa) fc1_move_from(out, f, A, "de");
+            emit_ex_de_hl(out);
+        } else {
+            if (!fc_autopush) fc1_move_from(out, f, B, "hl");
+            if (!pa) fc1_move_from(out, f, A, "de");
+        }
+    } else if (fc_autopush) {
         /* Materialise the param on the stack at the TOP of the frame: push it
            here (after any IX setup, before the frame alloc) so it lands just
            below the return address / saved IX. width 4 → `push de; push hl`
@@ -9697,7 +9771,19 @@ static void emit_prologue(FILE *out, Func *f)
         }
     }
 
-    if (fc_autopush) {
+    if (L.fc1_fast) {
+        /* Both args are where they live: a pushed one is its slot, a moved one
+           its register. Only the beliefs are left to set. */
+        int A = ir_fastcall_de_arg_vreg(f), B = fc_vreg;
+        invalidate_hl_bc();
+        invalidate_de_cache();
+        for (int i = 0; i < 2; i++) {
+            int v = i ? B : A;
+            PhysReg ph = ir_home_assigned(f, v);
+            if (ph == IR_PR_BC) cache_bc(v);
+            else if (ph == IR_PR_DE) cache_de(v);
+        }
+    } else if (fc_autopush) {
         /* Already materialised on the stack (its slot IS the pushed word).
            `push hl` left the param in HL; whether it survives is down to the
            FRAME ALLOC, not the push: the `ld hl,-N` form destroys HL, but
@@ -11290,7 +11376,12 @@ static int ir_lower_func_body(FILE *out, Func *f)
        discarded) — the autopush machinery treats it as a 2-byte slot (naive: the
        byte is not consumed from the stack in the common single-use case, so a
        no-push register-resident form is a future refinement). */
-    if (autopush_param_on()) {
+    /* __z88dk_fastcall(1) fast entry: every register argument either spilled
+       (pushed at the top of the frame, its slot) or in a slotless word home in
+       DE, BC or an index register (one move before the frame allocation). Any
+       other shape takes the general placement in emit_prologue. */
+    fc1_decide(f);
+    if (autopush_param_on() && ir_fastcall_de_arg_vreg(f) < 0) {
         int fc = ir_fastcall_arg_vreg(f);
         /* Only when the fastcall arg is the SOLE parameter. With any caller-stack
            param (multi-arg fastcall: rightmost in HL, the rest pushed), the
@@ -11677,6 +11768,11 @@ static int ir_lower_func_body(FILE *out, Func *f)
         }
     }
  deadframe_retry:
+    /* A re-render can find a register argument's slot gone: decide again. */
+    if (fc1_decide(f)) {
+        ir_assign_slots(f);
+        L.cur_frameless = frameless_ok(f);
+    }
     if (retry_src_snap) {
         int q = 0;
         for (int b = 0; b < f->n_bbs; b++)
