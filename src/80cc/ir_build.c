@@ -3989,7 +3989,10 @@ static void inline_register(Func *f, SYMBOL *fn)
         if (ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) {
             /* Too big to inline blindly; kept for a call that passes the
                address of a global, where every field access becomes absolute. */
-            if (opt_disabled("inline-single-addr") || !ft->parameters) return;
+            /* Not on ez80: `ld rr,(ix+d)` is native there, so the field reads
+               through the pointer cost about what the absolute ones do, and
+               the bigger caller only loses (recordbench +4.8 %). */
+            if (opt_disabled("inline-single-addr") || IS_EZ80() || !ft->parameters) return;
             fieldmask = ir_param_field_base(f, 6);
             if (!fieldmask) return;
             big = 1;
