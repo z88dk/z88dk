@@ -2657,6 +2657,7 @@ static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
             || functype->return_type->kind == KIND_STRUCT)
             return;
         add |= FASTCALL1;
+        fn->auto_fc1 = 1;
     }
     functype->flags |= add;
     fn->ctype->flags |= add;

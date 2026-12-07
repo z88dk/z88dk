@@ -228,6 +228,7 @@ struct symbol_s {
         char func_defined;   /* The function has been defined */
         char inl_kept;       /* a body is kept for inlining (ADR 0144) */
         char pure_fn;        /* the body has no effect but its result (ADR 0145) */
+        char auto_fc1;       /* __z88dk_fastcall(1) applied automatically; may be backed out */
         int  refs;           /* uses of the name not yet inlined away */
         int  prior_refs;     /* uses already seen when the definition began */
         char constexpr_valid;/* constexpr integer object with a known value */

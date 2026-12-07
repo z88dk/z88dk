@@ -2,8 +2,8 @@
 
 Status: **Accepted** for the explicit attribute. Applying it automatically to
 two-parameter static functions is **opt-in** (`IR_AUTO_FASTCALL1=1`): first
-measured a net loss, now a gain on every CPU (see the last table), pending the
-remaining regressions. Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
+measured a net loss, now a gain on every CPU with no cell more than 0.4 %
+slower (see the last table). Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
 `REGALLOC_GAPS_PLAN.md`, second step after ADR 0154.
 
 ## Context
@@ -387,8 +387,60 @@ Automatic two-parameter use, off → on, with the two changes above:
 No cell is more than 1.2 % slower. Covered by `fc1swap.c`, whose asm checks
 fail with either change disabled.
 
+### Backing the promotion out (`fastcall1-backout`)
+
+Most of what was left is the callee keeping both arguments in its frame,
+whatever their arrival. That can be seen once the body is rendered, and it is
+not too late then: `auto_fastcall` requires that nothing used the function
+before its definition, so every call is compiled after the body. And the
+lowerer takes the whole argument layout from `f->flags` (`param_caller_off`,
+`ir_fastcall_arg_vreg`, the prologue), so the same IR renders under either
+convention.
+
+So an automatically promoted function (`SYMBOL.auto_fc1`; an explicit
+`__z88dk_fastcall(1)` is never touched) is rendered twice, with and without
+`FASTCALL|FASTCALL1`, and the stack form is kept when:
+
+- the register form's tick estimate is more than one push and one pop above
+  the stack form's (what each call saves at worst), or
+- the register form's entry pushes both arguments, unless it is clearly faster
+  than that. The estimate counts every exit path in full, so it undercounts a
+  shared `add hl,sp` teardown against the stack form's `pop af` at each `ret`
+  (`hashbench` `key_eq`: estimate +6 cycles, measured +1 %).
+
+Under `--opt-code-size` the comparison is in bytes, with two bytes per call
+site. Keeping the stack form clears the flags on the symbol, so later callers
+push. A function that calls itself is not considered (its own calls were built
+for the register form), nor one compiled with `-debug` (its parameter records
+use the declared layout). A backed-out function's asm says so in a comment.
+Covered by `fc1backout.c`.
+
+Automatic two-parameter use, off → on, with the back-out:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 14 / 1          | 0.991         | −318  |
+| z80 fp mode  | 14 / 1          | 0.989         | −307  |
+| z80n         | 13 / 1          | 0.990         | −307  |
+| z180         | 12 / 1          | 0.989         | −319  |
+| ez80         | 13 / 0          | 0.993         | −191  |
+| r800         | 12 / 0          | 0.987         | −321  |
+| r2ka         | 9 / 1           | 0.995         | −68   |
+| r4k          | 8 / 1           | 0.996         | −81   |
+| r6k          | 9 / 0           | 0.995         | −60   |
+| kc160        | 10 / 0          | 0.997         | −35   |
+| 8080         | 8 / 0           | 0.994         | −209  |
+| 8085         | 6 / 0           | 0.998         | −42   |
+| gbz80        | 10 / 0          | 0.996         | −177  |
+| vm1          | 8 / 0           | 0.994         | −196  |
+
+Six cells are slower, none by more than 0.4 % (`intbench` r4k +0.36 %,
+`maskbench` z80fp and z180, `lshiftbench` r2ka, about +0.2 %); `maskbench`
+is the caller's slot across a constant, which the callee cannot see.
+
 ### Next
 
-Decide whether two-parameter use goes on by default. Later: the allocator
-preferring the arrival registers as homes (`shiftbench`), and a value kept in
-HL across a rematerialised constant (`maskbench`).
+Decide whether two-parameter use goes on by default. Later: a value kept in HL
+across a rematerialised constant (`maskbench`), and the allocator preferring the
+arrival registers as homes, which would let more functions keep the register
+form.

@@ -141,7 +141,7 @@ int ir_lower_to_output(Func *f)
             return rcx;
         }
     }
-    int rc = ir_lower_func_flip(mem, f);
+    int rc = ir_lower_func_fc1(mem, f);
     if (rc == 0) {
         rewind(mem);
         ir_lower_fold_mulchain_de(output, mem);

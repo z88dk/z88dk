@@ -12596,6 +12596,17 @@ static void slot0_estimate(FILE *seeded, FILE *unseeded, const Func *f, long *ts
    pristine clone again without it and keep the alias render only when it is
    clearly smaller (the estimate misses what copt does afterwards). `--opt-disable=cse-alias-pick` keeps the alias
    render unconditionally. */
+/* What one call of this function costs, for the 808x render estimates of its
+   callers (callee_cost_of). */
+static void record_callee_cost(FILE *src, Func *f)
+{
+    if (!IS_808x() || !f->fn || opt_disabled("slot0-808x")) return;
+    long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
+    rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
+    callee_cost_put(ir_sym_name(f->fn), slot0_ticks(src, f));
+    rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
+}
+
 int ir_lower_func(FILE *out, Func *f)
 {
     if (!f || f->is_naked
@@ -12741,12 +12752,7 @@ int ir_lower_func(FILE *out, Func *f)
     char ch[4096]; size_t n;
     while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
     ir_slot0_veto = 0;
-    if (rc == 0 && IS_808x() && f->fn && !opt_disabled("slot0-808x")) {
-        long sv_t = rt_unknown_trips, sv_c = rt_wcap; int sv_k = rt_callees;
-        rt_unknown_trips = 256; rt_wcap = 1L << 24; rt_callees = 1;
-        callee_cost_put(ir_sym_name(f->fn), slot0_ticks(src, f));
-        rt_unknown_trips = sv_t; rt_wcap = sv_c; rt_callees = sv_k;
-    }
+    if (rc == 0) record_callee_cost(src, f);
     if (src != buf) fclose(src);
     if (s0buf && s0buf != src) fclose(s0buf);
     fclose(buf);
@@ -14913,4 +14919,107 @@ static const Op *byte_imm_origin(const Func *f, int v, int depth)
         || def->kind == IR_CONV_ZX || def->kind == IR_CONV_SX)
         return byte_imm_origin(f, def->src[0], depth + 1);
     return NULL;
+}
+
+/* Does f call itself? Its own calls were built for the convention it was
+   declared with, so that convention cannot change under them. */
+static int func_calls_itself(const Func *f)
+{
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->kind == IR_CALL && o->call && o->call->target == f->fn) return 1;
+        }
+    return 0;
+}
+
+/* Does the render open (after any IX frame setup) by pushing both register
+   arguments, DE and HL? */
+static int fc1_entry_pushes_both(FILE *fp)
+{
+    char ln[256];
+    int de = 0, hl = 0, n = 0;
+    rewind(fp);
+    while (n < 2 && fgets(ln, sizeof ln, fp)) {
+        if (ln[0] != '\t' || !strncmp(ln, "\tC_LINE", 7)) continue;
+        if (!strcmp(ln, "\tpush\tix\n") || !strcmp(ln, "\tld\tix,0\n")
+            || !strcmp(ln, "\tadd\tix,sp\n")) continue;    /* an IX frame first */
+        if (!strcmp(ln, "\tpush\tde\n")) de = 1;
+        else if (!strcmp(ln, "\tpush\thl\n")) hl = 1;
+        else break;
+        n++;
+    }
+    return de && hl;
+}
+
+/* [fastcall1-backout] __z88dk_fastcall(1) applied automatically (ADR 0155)
+   pays only when the callee keeps at least one argument where it arrives.
+   When both end up in frame slots anyway, the two pushes just move from the
+   caller into the callee, which also frees their four bytes, and the caller
+   saves no more than one push and one pop. Every caller comes after the
+   definition (auto_fastcall requires no earlier use), so nothing has been
+   built against the convention yet: render the body both ways and keep the
+   stack form, clearing the symbol's flags for the callers to come, unless the
+   register form is no slower than the stack form plus that one push and pop
+   per call (by estimate; under --opt-code-size, no bigger than the stack form
+   plus their bytes at each call site). A function that calls itself, or one
+   compiled with -debug (its parameter records use the declared layout), keeps
+   the convention it was given. */
+int ir_lower_func_fc1(FILE *out, Func *f)
+{
+    SYMBOL *fn = f ? f->fn : NULL;
+    if (!fn || !fn->auto_fc1 || !(f->flags & FASTCALL1) || c_debug_adb_defc
+        || opt_disabled("fastcall1-backout") || func_calls_itself(f))
+        return ir_lower_func_flip(out, f);
+    Func *st = ir_clone_func(f);
+    FILE *a = tmpfile(), *b = st ? tmpfile() : NULL;
+    if (!st || !a || !b) {
+        if (st) ir_free_cloned_func(st);
+        if (a) fclose(a);
+        if (b) fclose(b);
+        return ir_lower_func_flip(out, f);
+    }
+    st->flags &= ~(FASTCALL | FASTCALL1);
+    int rcb = ir_lower_func_flip(b, st);
+    int rca = ir_lower_func_flip(a, f);
+    int keep_stack = 0;
+    if (rca == 0 && rcb == 0) {
+        int k = ticks_kind(), fb = 0;
+        if (c_opt_code_size) {
+            long calls = use_calls(fn->name);
+            keep_stack = render_size(a) > render_size(b) + 2 * (calls > 0 ? calls : 1);
+        } else {
+            long allow = ticks_for_src(k, "push\thl", 0, &fb) + ticks_for_src(k, "pop\tbc", 0, &fb);
+            long ta = render_ticks(a, f), tb = render_ticks(b, st);
+            /* The estimate counts every exit path in full, so it undercounts a
+               shared teardown against the stack form's pops at each `ret`.
+               When the entry pushes both arguments anyway, the register form
+               must be clearly faster to stay. */
+            keep_stack = ta > 0 && tb > 0
+                && (ta > tb + allow || (fc1_entry_pushes_both(a) && ta + allow >= tb));
+        }
+        if (getenv("IR_FC1_LOG"))
+            fprintf(stderr, "FC1-BACKOUT %s fc1=%ld/%ldB stack=%ld/%ldB keep_stack=%d\n",
+                    ir_sym_name(fn), render_ticks(a, f), render_size(a),
+                    render_ticks(b, st), render_size(b), keep_stack);
+    } else if (rca != 0 && rcb == 0) {
+        keep_stack = 1;
+    }
+    FILE *src = keep_stack ? b : a;
+    if (keep_stack) {
+        fn->flags &= ~(FASTCALL | FASTCALL1);
+        if (fn->ctype) fn->ctype->flags &= ~(FASTCALL | FASTCALL1);
+        f->flags = st->flags;
+        f->frame_size = st->frame_size;
+        if (st->n_vregs == f->n_vregs && st->vreg_spill_slot && f->vreg_spill_slot)
+            memcpy(f->vreg_spill_slot, st->vreg_spill_slot, (size_t)f->n_vregs * sizeof(int));
+        fprintf(out, "; __z88dk_fastcall(1) backed out: both arguments stay on the stack\n");
+    }
+    record_callee_cost(src, f);
+    rewind(src);
+    char ch[4096]; size_t n;
+    while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
+    fclose(a); fclose(b);
+    ir_free_cloned_func(st);
+    return keep_stack ? rcb : rca;
 }

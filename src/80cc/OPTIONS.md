@@ -340,6 +340,7 @@ exists (ADR 0010).
 | `fastcall1-push` | a `__z88dk_fastcall(1)` call whose second argument needs computing keeps the first in a register or slot while the second is built, instead of pushing it and popping it into DE |
 | `pop-teardown-6` | a 5- or 6-byte frame is reclaimed with `ld hl,N; add hl,sp; ld sp,hl` (and `ex de,hl` around it) instead of `pop af`/`inc sp` |
 | `fastcall1-swap` | a `__z88dk_fastcall(1)` call whose second argument is in BC or a constant still pushes the first and pops it into DE, instead of `ex de,hl` |
+| `fastcall1-backout` | an automatically applied `__z88dk_fastcall(1)` is kept even when the callee would keep both arguments in its frame and the stack form renders no slower |
 | `fastcall1-slotted` | a `__z88dk_fastcall(1)` argument with a register home that also keeps a slot sends the entry to the general placement instead of a push and one move |
 | `apf-ticks` | in fp mode a fastcall function whose frame is only its pushed arguments always drops IX, however much slower the sp-relative accesses are |
 | `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
