@@ -8700,7 +8700,13 @@ static void rec_end(const Func *f)
             if (rec_slotwrite && !opt_disabled("fastcall-slot-drop"))
                 for (int v = 0; v < rec_nv && v < f->n_vregs; v++)
                     if (regarg_slot_unread(f, v, fs)) nregarg++;
-            if ((deadbytes > 0 || nwide > 0 || nregarg > 0) && deadbytes < fs
+            /* A wholly dead frame normally goes frameless instead, but not with an
+               auto-pushed parameter (see deadframe_retry): then drop what can go. */
+            int autopush = 0;
+            if (!opt_disabled("dead-slot-autopush"))
+                for (int v = 0; v < f->n_vregs; v++)
+                    if (f->vregs[v].flags & IR_VREG_AUTOPUSH) autopush = 1;
+            if ((deadbytes > 0 || nwide > 0 || nregarg > 0) && (deadbytes < fs || autopush)
                 && !opt_disabled("dead-slot-drop")) {
                 free(dsd_cand);
                 dsd_cand = malloc((size_t)f->n_vregs * sizeof(int));
@@ -10271,6 +10277,15 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
         && ir_bitset_get((const BitSet *)bb->live_out, op->dst);
     int addr_observable = (f->vregs[op->dst].flags
         & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) != 0;
+    /* [home-dst-live] A value homed in BC or DE must be written to its home: a
+       later op may read the home register rather than HL (an add whose other
+       operand is in a slot loads that into HL and adds the home). Skipping the
+       write left the home a step behind (idxderef fpcalls_sum, BC-homed sum,
+       once nop-drop put two adds side by side). */
+    if (f->vreg_to_phys && !opt_disabled("home-dst-live")
+        && (f->vreg_to_phys[op->dst] == IR_PR_BC
+            || f->vreg_to_phys[op->dst] == IR_PR_DE))
+        return 0;
     /* Byte copy-loop idiom `while ((*d++ = v))` — a width-1 dst stored then
        zero-branched, no other use: rides A across both (see the render). */
     if (!addr_observable && !live_out_dst
@@ -10971,6 +10986,23 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
     if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
+
+    /* [nop-drop] Remove the IR_NOPs the passes leave behind. They emit nothing,
+       but every "the next op reads it" test (op_dst_spill_is_dead, def_dst_dead,
+       the lowerer's one-op lookahead) looks at op j+1, so a NOP between a def and
+       its reader put the value through a slot. A block keeps one op. */
+    if (!opt_disabled("nop-drop"))
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            int n = 0;
+            for (int j = 0; j < bb->n_ops; j++)
+                if (bb->ops[j].kind != IR_NOP) {
+                    if (n != j) bb->ops[n] = bb->ops[j];
+                    n++;
+                }
+            if (n == 0 && bb->n_ops > 0) n = 1;   /* bb->ops[0] is still a NOP */
+            bb->n_ops = n;
+        }
 
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
        id-indexed analysis/allocation tables get built. Renumbers survivors;

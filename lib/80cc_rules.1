@@ -568,6 +568,28 @@
 	push	bc
 	ld	hl,%1
 
+%title #NDK constant into DE through HL when HL is popped next -> ld de,K (-1b, -4t)
+%not %1 "[(].*" "sp.*"
+	ld	hl,%1
+	ex	de,hl
+	pop	hl
+=
+	ld	de,%1
+	pop	hl
+
+%title #NDL add an index-slot word to HL through DE, not by parking HL in DE: both leave DE = sum after the ex (-1b, -4t)
+%not %2 (hl) "hl[+-][0-9]+" "[(]hl[+-][0-9]+[)]"
+	ex	de,hl
+	ld	hl,(ix%1)
+	add	hl,de
+	ex	de,hl
+	ld	hl,%2
+=
+	ld	de,(ix%1)
+	add	hl,de
+	ex	de,hl
+	ld	hl,%2
+
 %title #285n elide ex de,hl + reload same slot when DE gets overwritten (-4b)
 	ld	(ix%1),hl
 	ex	de,hl
