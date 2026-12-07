@@ -274,7 +274,55 @@ the Z80 line, `fixedbench` r800 −12 %. Largest losses left: `intbench` r2ka
 +4.9 % and kc160 +4.0 %, `queenbench` 8085 +4.6 %, `lshiftbench` on the
 Rabbits about +2 %.
 
+### The last four losses
+
+- **`intbench` kc160 and r2ka: the guard's margin.** The DE re-arbitration took
+  a render 4 % smaller and estimated 3 % slower, inside the 4 % allowance; it
+  ran 4-5 % slower, because the static sum counts all eight `if` arms of the CRC
+  loop at full weight and so understates a difference in the loop's spine. The
+  guard now refuses a render more than 1 % slower by estimate. On default
+  settings that moves two cells, both faster (kc160 `structbench` −1.6 %, r800
+  `vecbench` −0.4 %).
+- **`queenbench` 8085: the epilogue** (`pop-teardown-6`). A 6-byte frame was
+  reclaimed with `ex de,hl; ld hl,6; add hl,sp; ld sp,hl; ex de,hl`, 7 bytes and
+  34 cycles where three `pop af` take 3 and 30; and because the text-level DE
+  sweep reads `ex de,hl` as a use of DE, the loop above it kept a
+  `push de`/`pop de` around an 8085 `ld de,sp+N` load. Frames of 5 and 6 bytes
+  now take pops where the tick model says they are no slower
+  (`pop_teardown_pays`): the Z80, Z80N, 8080, 8085 and VM1, not the Z180, eZ80
+  or R800, where they cost a cycle or two. Without `fastcall(1)`: 8085 faster
+  on all 38 benches (geomean 0.997), Z80 and Z80N on all 38, about −180 to
+  −240 B on each of those; one 8080 cell (`divbench`) +0.4 % from a different
+  allocation pick. Covered by `popteardown.c`.
+- **`lshiftbench` Rabbits: the caller again.** `crc16_update(crc, buffer[i])`:
+  a plain variable first, a computed byte second; the byte was built first and
+  spilled to a new frame byte across the load of `crc`. `fastcall1-push` now
+  fires whenever the second argument needs computing.
+
+Automatic two-parameter use (`IR_AUTO_FASTCALL1`), off → on, on top of the above:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 16 / 3          | 0.990         | −309  |
+| z80 fp mode  | 16 / 3          | 0.990         | −290  |
+| z80n         | 15 / 4          | 0.990         | −296  |
+| z180         | 17 / 2          | 0.988         | −360  |
+| ez80         | 16 / 2          | 0.994         | −205  |
+| r800         | 16 / 3          | 0.987         | −339  |
+| r2ka         | 10 / 8          | 0.997         | −81   |
+| r4k          | 10 / 9          | 0.997         | −92   |
+| r6k          | 10 / 8          | 0.997         | −92   |
+| kc160        | 12 / 7          | 0.997         | −15   |
+| 8080         | 12 / 6          | 0.994         | −243  |
+| 8085         | 10 / 9          | 0.999         | −52   |
+| gbz80        | 13 / 6          | 0.997         | −204  |
+| vm1          | 11 / 7          | 0.994         | −164  |
+
+No cell is now more than 2.5 % slower (`m4kadane` 8085 +2.5 %, `queenbench`
+Rabbits and `hashbench` 8085 about +1.8 %).
+
 ### Next
 
-Look at the four remaining losses, then decide whether two-parameter use goes
-on by default. Later: the allocator preferring the arrival registers as homes.
+Decide whether two-parameter use goes on by default. Later: the allocator
+preferring the arrival registers as homes; the DE sweep treating `ex de,hl` as
+a swap rather than a read.

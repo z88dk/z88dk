@@ -158,6 +158,10 @@ NI unsigned char bsh(unsigned char v, int n) __z88dk_fastcall(1)
 {
     return (unsigned char)((unsigned char)(v << n) ^ (unsigned char)(v >> n));
 }
+NI unsigned int upd(unsigned int crc, unsigned char c) __z88dk_fastcall(1)
+{
+    return (unsigned int)((crc << 3) ^ (crc >> 13) ^ c);
+}
 NI static unsigned int three(unsigned int a, unsigned int b, unsigned int c)
 {
     return (unsigned int)(a + 2u * b + 4u * c);
@@ -175,6 +179,17 @@ static void test_pushed(void)
     }
     Assert(acc == ref, "byte pushed");
     Assert(ww(va + 1u, vb * 2u) == (unsigned int)(1001u * 3u - 74u), "word pushed");
+    /* A plain variable first, a computed byte second (lshiftbench's crc
+       update): the variable is pushed, the byte goes straight to L. */
+    {
+        unsigned int crc = 0xffffu, cref = 0xffffu;
+        for (i = 0; i < sizeof bytes; i++) bytes[i] = (unsigned char)(i * 29u + 3u);
+        for (i = 0; i < sizeof bytes; i++) {
+            crc = upd(crc, bytes[i]);
+            cref = (unsigned int)((cref << 3) ^ (cref >> 13) ^ bytes[i]);
+        }
+        Assert(crc == cref, "variable then byte");
+    }
     Assert(ww(ww(va + 1u, vb + 2u) + 1u, ww(vb + 1u, va - 2u) + 3u)
            == (unsigned int)((1001u * 3u - 39u + 1u) * 3u - (38u * 3u - 998u + 3u)), "nested");
     Assert(three(va + 1u, ww(va - 1u, vb + 1u), vb * 3u)

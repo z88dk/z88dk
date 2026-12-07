@@ -12683,7 +12683,7 @@ int ir_lower_func(FILE *out, Func *f)
            the estimate says so, unless size is what was asked for. */
         if (take && rc2 == 0 && !c_opt_code_size && !opt_disabled("rearb-ticks-guard")) {
             long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
-            if (t1 > 0 && t2 * 100 > t1 * 104) take = 0;
+            if (t1 > 0 && t2 * 100 > t1 * 101) take = 0;
         }
         if (take) {
             /* The veto render wins: render it for real, frame forms on. */
