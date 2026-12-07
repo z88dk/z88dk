@@ -1,4 +1,4 @@
-/* [fastcall1-backout] Two-argument auto-fastcall (IR_AUTO_FASTCALL1) is taken
+/* [fastcall1-backout] Two-argument auto-fastcall (on by default) is taken
    back when the callee keeps both arguments in frame slots anyway: the body is
    rendered both ways and the stack form kept, and the callers that follow
    push their arguments as normal.

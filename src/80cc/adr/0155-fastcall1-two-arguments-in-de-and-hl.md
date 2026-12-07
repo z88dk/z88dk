@@ -1,9 +1,10 @@
 # ADR 0155 — `__z88dk_fastcall(1)`: two arguments in DE and HL
 
-Status: **Accepted** for the explicit attribute. Applying it automatically to
-two-parameter static functions is **opt-in** (`IR_AUTO_FASTCALL1=1`): first
-measured a net loss, now a gain on every CPU; only `maskbench` is slower, by
-0.2 % at most (see the last table). Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
+Status: **Accepted**. Applying it automatically to two-parameter static
+functions was opt-in (`IR_AUTO_FASTCALL1=1`) while it lost on some benchmarks.
+It is **on by default** since ADR 0157 removed the last loss (`maskbench`): no
+slower bench cell on any of the 14 configurations; `--opt-disable=auto-fastcall1`
+turns it off. `IR_AUTO_FASTCALL1` in the tables below is that former opt-in. Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
 `REGALLOC_GAPS_PLAN.md`, second step after ADR 0154.
 
 ## Context

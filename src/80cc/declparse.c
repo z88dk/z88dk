@@ -2652,11 +2652,11 @@ static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
             return;
         if (arg->size != 1 && arg->size != 2 && arg->size != 4) return;
     } else {
-        /* Two parameters: __z88dk_fastcall(1), the first in DE. Opt-in
-           (IR_AUTO_FASTCALL1): measured a net loss, because a register argument
-           that does not get a register home has to be stored at entry, while a
-           stacked one is read in place (ADR 0155). */
-        if (!getenv("IR_AUTO_FASTCALL1") || opt_disabled("auto-fastcall1")) return;
+        /* Two parameters: __z88dk_fastcall(1), the first in DE. On by default
+           since ADR 0157 cleared its last loss (maskbench); the back-out keeps
+           the stack form where the registers do not pay (ADR 0155).
+           --opt-disable=auto-fastcall1 turns it off. */
+        if (opt_disabled("auto-fastcall1")) return;
         if (!fastcall1_param_ok(array_get_byindex(functype->parameters, 0))
             || !fastcall1_param_ok(array_get_byindex(functype->parameters, 1))
             || functype->return_type->kind == KIND_STRUCT)
