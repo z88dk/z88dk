@@ -589,6 +589,8 @@ typedef struct {
     int is_call;        /* jp/jr/djnz/call/rst — a successor may read BC */
 } InstrEffects;
 static InstrEffects instr_effects(const char *line);
+static void ex_swap_effects(char **lines, int n, const char *drop, int i,
+                            InstrEffects *e);
 
 /* Windowed byte A-carry: widen the A-cache carry window (a_cache_carry_safe)
    AND, as its correctness partner, invalidate the A-cache at the vemit chokepoint
@@ -1806,6 +1808,7 @@ static int de_fwd_walk(char **lines, int n, int start, int d_live, int e_live,
         if (j + 3 < n && !strcmp(lines[j], "\tpush\tde\n")
             && de_park_group(lines, j + 3, &poff2)) { j += 3; continue; }
         InstrEffects e = instr_effects(lines[j]);
+        ex_swap_effects(lines, n, NULL, j, &e);
         char tgt[64];
         int is_br = !e.is_boundary && xline_branch_target(lines[j], tgt, sizeof tgt);
         if (is_br) {
@@ -2646,6 +2649,7 @@ static void bc_live_at_labels(char **lines, int n, char **lbl,
             int poff;
             if (ldl && de_park_group(lines, i, &poff)) { i -= 3; continue; }
             InstrEffects e = instr_effects(lines[i]);
+            if (ldl) ex_swap_effects(lines, n, NULL, i, &e);
             char tgt[64];
             int has_tgt = xline_branch_target(lines[i], tgt, sizeof tgt);
             if (e.is_boundary) { b_live = c_live = f_live = 0;
@@ -3301,6 +3305,27 @@ static int gbwm_kills_hl(const char *line)
     if ((size_t)snprintf(buf, sizeof buf, "\tx\t%s", line + 7) >= sizeof buf)
         return 0;
     return !line_reads_pair(buf, "hl", 'h', 'l');
+}
+
+/* [ex-swap-dead] `ex de,hl` moves DE into HL. When the next line replaces HL
+   without reading it, the old DE dies right there, so the swap WRITES DE
+   rather than reading it. instr_effects sees one line and must call it a read,
+   which kept the park in front of the epilogue
+   `ex de,hl; ld hl,N; add hl,sp; ld sp,hl; ex de,hl` and made DE look live
+   back up into a loop above it. The DE liveness walks consult this for every
+   line; it changes nothing but the DE fields of an `ex de,hl`. */
+static void ex_swap_effects(char **lines, int n, const char *drop, int i,
+                            InstrEffects *e)
+{
+    if (strcmp(lines[i], "\tex\tde,hl\n") || opt_disabled("ex-swap-dead")) return;
+    for (int j = i + 1; j < n; j++) {
+        if ((drop && drop[j]) || !strncmp(lines[j], "\tC_LINE", 7)) continue;
+        if (lines[j][0] == '\t' && gbwm_kills_hl(lines[j])) {
+            e->d_read = e->e_read = 0;
+            e->d_write = e->e_write = 1;
+        }
+        return;
+    }
 }
 
 /* Writes both halves of DE without reading either. */
@@ -4102,7 +4127,11 @@ static int de_half_live_walk(char **lines, int n, const char *drop, int start,
         char m[16]; const char *o;
         if (!gw_split(lines[j], m, sizeof m, &o)) continue;
         if (!strcmp(m, "C_LINE")) continue;
-        if (!strcmp(m, "ex")) return 1;
+        if (!strcmp(m, "ex")) {
+            InstrEffects xe; memset(&xe, 0, sizeof xe);
+            ex_swap_effects(lines, n, drop, j, &xe);   /* [ex-swap-dead] */
+            return !xe.d_write;
+        }
         char tgt[64];
         if (xline_branch_target(lines[j], tgt, sizeof tgt)) {
             if (!strncmp(tgt, "ASMPC+", 6)) return 1;
@@ -4579,6 +4608,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
             }
             char bftgt[64];
             InstrEffects e = instr_effects(lines[i]);   /* single query (composes bc_line_effect) */
+            ex_swap_effects(lines, n, drop, i, &e);
             /* [xor-a] f_live here is the answer for the code AFTER line i,
                which is exactly what decides whether defining F costs anything.
                Rewrite first, then fold line i into the liveness. */
