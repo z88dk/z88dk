@@ -14989,7 +14989,19 @@ int ir_lower_func_fc1(FILE *out, Func *f)
             long calls = use_calls(fn->name);
             keep_stack = render_size(a) > render_size(b) + 2 * (calls > 0 ? calls : 1);
         } else {
-            long allow = ticks_for_src(k, "push\thl", 0, &fb) + ticks_for_src(k, "pop\tbc", 0, &fb);
+            /* What a call saves at worst: the second push and the caller's
+               cleanup of four bytes (`add sp,4` on the Rabbits and gbz80, two
+               `pop bc` elsewhere), less the `pop de` that stages the first
+               argument and, for a byte second parameter, the `ld h,0` the
+               register form needs and a push does not. */
+            long cleanup = (IS_RABBIT() || IS_GBZ80())
+                ? ticks_for_src(k, "add\tsp,4", 0, &fb)
+                : 2 * ticks_for_src(k, "pop\tbc", 0, &fb);
+            long allow = ticks_for_src(k, "push\thl", 0, &fb) + cleanup
+                       - ticks_for_src(k, "pop\tde", 0, &fb);
+            int hv = ir_fastcall_arg_vreg(f);
+            if (hv >= 0 && f->vregs[hv].width == 1)
+                allow -= ticks_for_src(k, "ld\th,0", 0, &fb);
             long ta = render_ticks(a, f), tb = render_ticks(b, st);
             /* The estimate counts every exit path in full, so it undercounts a
                shared teardown against the stack form's pops at each `ret`.

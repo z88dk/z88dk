@@ -401,8 +401,13 @@ So an automatically promoted function (`SYMBOL.auto_fc1`; an explicit
 `__z88dk_fastcall(1)` is never touched) is rendered twice, with and without
 `FASTCALL|FASTCALL1`, and the stack form is kept when:
 
-- the register form's tick estimate is more than one push and one pop above
-  the stack form's (what each call saves at worst), or
+- the register form's tick estimate is above the stack form's by more than
+  what each call saves at worst: the second push and the caller's cleanup of
+  four bytes (`add sp,4` on the Rabbits and gbz80, two `pop bc` elsewhere),
+  less the `pop de` that stages the first argument and, for a byte second
+  parameter, the `ld h,0` the register form needs. On the Rabbits that is 3
+  cycles, not a push and a pop (`lshiftbench` r2ka `crc16_update`: +0.18 %
+  until the allowance said so); or
 - the register form's entry pushes both arguments, unless it is clearly faster
   than that. The estimate counts every exit path in full, so it undercounts a
   shared `add hl,sp` teardown against the stack form's `pop af` at each `ret`
@@ -425,22 +430,26 @@ Automatic two-parameter use, off → on, with the back-out:
 | z180         | 12 / 1          | 0.989         | −319  |
 | ez80         | 13 / 0          | 0.993         | −191  |
 | r800         | 12 / 0          | 0.987         | −321  |
-| r2ka         | 9 / 1           | 0.995         | −68   |
-| r4k          | 8 / 1           | 0.996         | −81   |
-| r6k          | 9 / 0           | 0.995         | −60   |
+| r2ka         | 8 / 0           | 0.995         | −65   |
+| r4k          | 7 / 1           | 0.996         | −74   |
+| r6k          | 8 / 0           | 0.995         | −53   |
 | kc160        | 10 / 0          | 0.997         | −35   |
 | 8080         | 8 / 0           | 0.994         | −209  |
 | 8085         | 6 / 0           | 0.998         | −42   |
 | gbz80        | 10 / 0          | 0.996         | −177  |
 | vm1          | 8 / 0           | 0.994         | −196  |
 
-Six cells are slower, none by more than 0.4 % (`intbench` r4k +0.36 %,
-`maskbench` z80fp and z180, `lshiftbench` r2ka, about +0.2 %); `maskbench`
-is the caller's slot across a constant, which the callee cannot see.
+Five cells are slower, none by more than 0.4 %. `maskbench` (z80fp and z180
+about +0.2 %, z80 and z80n +0.02 %) is the caller's slot across a constant,
+which the callee cannot see. `intbench` r4k (+0.36 %) is the estimate: in
+`crc16_ccitt` the register form gives BC to the CRC value and puts the data
+pointer in a slot, and because every arm of the loop's eight `if`s counts in
+full the estimate rates that 16 cycles cheaper.
 
 ### Next
 
-Decide whether two-parameter use goes on by default. Later: a value kept in HL
-across a rematerialised constant (`maskbench`), and the allocator preferring the
+Decide whether two-parameter use goes on by default. Later: weighting the arms
+of a branch in the tick estimate (`intbench` r4k), a value kept in HL across a
+rematerialised constant (`maskbench`), and the allocator preferring the
 arrival registers as homes, which would let more functions keep the register
 form.
