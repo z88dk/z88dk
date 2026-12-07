@@ -3684,6 +3684,7 @@ static int cd_b_counter(const Func *f, int v);
 static int cmp_ne0_bc_shape_ok(const Func *f, const Op *o);
 static int mov_slot_to_park_ok(const Func *f, const Op *o);
 static int mov_home_to_slot_ok(const Func *f, const Op *o);
+static int bb_in_loop(const Func *f, const BB *bb);
 
 /* The walking-pointer DE home tested against a word bound: the bound reaches
    HL (a slot read or a BC copy), and `ld a,e; sub l; ld a,d; sbc a,h` leaves
@@ -4069,8 +4070,26 @@ static int mov_home_to_slot_ok(const Func *f, const Op *o)
     if (o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
     if (f->vregs[o->src[0]].width != 2 || fp_active(f)) return 0;
     if (ir_home_assigned(f, o->dst) != IR_PR_SPILL) return 0;
-    return !(f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE
-                                       | IR_VREG_ADDR_TAKEN));
+    if (f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE
+                                  | IR_VREG_ADDR_TAKEN))
+        return 0;
+    /* [de-homeslot-loopread] Only when b is read again inside a loop (fib's
+       rotating pair). A b read only after the loop (`j = i` then `return j`,
+       m4vcfe) pays a slot store every trip for nothing: without the DE home, BC
+       holds the value and b rides HL out of the loop. */
+    if (!opt_disabled("de-homeslot-loopread")) {
+        int read_in_loop = 0;
+        for (int b = 0; b < f->n_bbs && !read_in_loop; b++) {
+            const BB *bb = &f->bbs[b];
+            if (!bb_in_loop(f, bb)) continue;
+            for (int j = 0; j < bb->n_ops && !read_in_loop; j++) {
+                int u[16], nu = ir_op_uses(&bb->ops[j], u, 16);
+                for (int i = 0; i < nu; i++) if (u[i] == o->dst) read_in_loop = 1;
+            }
+        }
+        if (!read_in_loop) return 0;
+    }
+    return 1;
 }
 
 /* `t = b` where b is a frame word and t is a stack transient (pushed at its def,
