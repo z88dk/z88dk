@@ -50,12 +50,15 @@ ifdef PAGE_WINDOWS
 all:
 	@echo "ticks_page: skipped (POSIX-shell recipes; not run on Windows)"
 else
-all: z180_auto z180_explicit z180_flat z180_common rc_z80 rc_8085 rc_romsize \
+all: z180_auto z180_explicit z180_flat z180_common z180_dma rc_z80 rc_8085 rc_romsize \
 	rc_ramonly rc_fw_z80 rc_fw_8085 disk85 ez80_ed28 zxn_auto zxn_explicit zxn_flat
 endif
 
 z180_mmu.bin: z180_mmu.asm
 	z88dk-z80asm -mz180 -b z180_mmu.asm
+
+z180_dma.bin z180_dma.lis: z180_dma.asm
+	z88dk-z80asm -mz180 -b -l z180_dma.asm
 
 z180_flat.bin: z180_flat.asm
 	z88dk-z80asm -mz180 -b z180_flat.asm
@@ -104,6 +107,29 @@ z180_explicit: z180_mmu.bin
 		echo "$(GREEN)ticks_page z180 -b z180 passed$(RESET)"; \
 	else \
 		echo "$(RED)ticks_page z180 -b z180 failed: got '$$got'$(RESET)"; exit 1; \
+	fi
+
+# 66 bytes at 0x0100. See z180_dma.asm.
+# burst_out is 13 + 5*6 states. wait_out is 13 + 5*8 states.
+# rate_loop is 30 x ld a,a. 120 CPU states plus 40 bytes at 6 is 360.
+Z180_DMA = 32 c1 f0 40 0f 11 22 33 44 55 66 77 88 08 04 03 02 01 1f aa aa aa aa 40 00 32 ff 32 c3 01 02 03 04 05 f0 f0 f0 f0 f0 5a 00 a5 5a 00 00 00 00 73 00 73 a5 fb ff 11 22 33 44 55 00 61 62 63 64 65 00 00
+
+z180_dma: z180_dma.bin z180_dma.lis
+	@z88dk-ticks -mz180 -end 7e -output z180_dma.out z180_dma.bin > /dev/null
+	@got=$$(od -An -tx1 -j256 -N66 z180_dma.out | tr -s ' \n' ' ' | sed 's/^ //;s/ $$//'); \
+	if [ "$$got" = "$(Z180_DMA)" ]; then \
+		echo "$(GREEN)ticks_page z180 dma passed$(RESET)"; \
+	else \
+		echo "$(RED)ticks_page z180 dma failed: got '$$got'$(RESET)"; exit 1; \
+	fi
+	@set -- $$(awk '$$NF == "burst_out:" { getline; b = $$2; next } $$NF == "burst_end:" { getline; be = $$2; next } $$NF == "wait_out:" { getline; w = $$2; next } $$NF == "wait_end:" { getline; we = $$2; next } $$NF == "rate_loop:" { do { getline } while ($$2 !~ /^[0-9a-f][0-9a-f]+$$/); r = $$2; next } $$NF == "rate_end:" { getline; re = $$2; next } END { print b, be, w, we, r, re }' z180_dma.lis); \
+	burst=$$(z88dk-ticks -mz180 -start $$1 -end $$2 z180_dma.bin); \
+	wait=$$(z88dk-ticks -mz180 -start $$3 -end $$4 z180_dma.bin); \
+	rate=$$(z88dk-ticks -mz180 -start $$5 -end $$6 z180_dma.bin); \
+	if [ "$$burst" = "43" ] && [ "$$wait" = "53" ] && [ "$$rate" = "360" ]; then \
+		echo "$(GREEN)ticks_page z180 dma cycles passed$(RESET)"; \
+	else \
+		echo "$(RED)ticks_page z180 dma cycles failed: burst $$burst wait $$wait rate $$rate ($$1-$$2 $$3-$$4 $$5-$$6)$(RESET)"; exit 1; \
 	fi
 
 z180_flat: z180_flat.bin
@@ -275,6 +301,6 @@ zxn_flat: zxn_flat.bin
 clean:
 	rm -f *.bin *.o *.lis *.out *.sym *.map *.txt zcc_opt.def
 
-.PHONY: all clean z180_auto z180_explicit z180_flat z180_common \
+.PHONY: all clean z180_auto z180_explicit z180_flat z180_common z180_dma \
 	rc_z80 rc_8085 rc_romsize rc_ramonly rc_fw_z80 rc_fw_8085 rc_fw_check \
 	disk85 ez80_ed28 zxn_auto zxn_explicit zxn_flat
