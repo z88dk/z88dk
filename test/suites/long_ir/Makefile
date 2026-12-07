@@ -605,6 +605,24 @@ expairhl_asm.ok: expairhl_asm.asm
 	@awk '/^\._crc16_ccitt$$/{p=1;next} /^\._/{p=0} p&&ex&&/ld[[:space:]]+h,a$$/{bad=1} {ex=p&&/ex[[:space:]]+de,hl$$/} END{exit bad}' $< || { echo "an ex de,hl still parks the dead pointer"; exit 1; }
 	@touch $@
 all: expairhl_asm.ok
+$(call longir,slot0cond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80 sp: the buffer pointer, read every trip, owns offset 0 (pop hl; push hl)
+# rather than the class classify() returns, tested straight after the call.
+slot0cond_asm.asm: slot0cond.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+slot0cond_asm.ok: slot0cond_asm.asm
+	@awk '/^\._lex$$/{p=1;next} /^\._/{p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl push hl ld a,(hl) push bc ld l,a ld h,0 call _classify' || { echo "lex() pointer lost offset 0"; exit 1; }
+	@touch $@
+all: slot0cond_asm.ok
+$(call longir,jrbackcond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: count()'s bottom test is `jp c`, not `jr c` (taken 9,999 times in 10,000).
+jrbackcond_asm.asm: jrbackcond.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+jrbackcond_asm.ok: jrbackcond_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+jp[[:space:]]+c,' || { echo "count() back edge was relaxed to jr"; exit 1; }
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+jr[[:space:]]+c,' && { echo "count() back edge was relaxed to jr"; exit 1; } || true
+	@touch $@
+all: jrbackcond_asm.ok
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

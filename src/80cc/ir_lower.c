@@ -1467,6 +1467,110 @@ static void relax_note_fn(const Func *f)
             if (f->bbs[b].ops[o].kind == IR_ASM) relax_fn_has_asm = 1;
 }
 
+static unsigned char *relax_back;   /* [jr-back-cond] back edge p -> h, n*n */
+static int relax_back_n;
+
+/* [jr-back-cond] Single-latch loop headers of f: blocks h with exactly one
+   edge p -> h where h dominates p. hdr[] is n_bbs long; returns 0 when it
+   cannot tell (then no branch is treated as a back edge). */
+static int relax_loop_headers(const Func *f, char *hdr)
+{
+    int n = f ? f->n_bbs : 0;
+    if (n < 1 || n > 400) return 0;
+    for (int i = 0; i < n; i++) if (f->bbs[i].id != i) return 0;
+    unsigned char *dom = malloc((size_t)n * (size_t)n), *nd = malloc((size_t)n);
+    char *reach = calloc((size_t)n, 1);
+    int *work = malloc((size_t)n * sizeof(int));
+    int ok = dom && nd && reach && work;
+    if (ok) {
+        int sp = 0; reach[0] = 1; work[sp++] = 0;
+        while (sp) {
+            int x = work[--sp], ns = ir_bb_n_succ(&f->bbs[x]);
+            for (int k = 0; k < ns; k++) {
+                int t = ir_bb_succ_at(&f->bbs[x], k);
+                if (t >= 0 && t < n && !reach[t]) { reach[t] = 1; work[sp++] = t; }
+            }
+        }
+        memset(dom, 1, (size_t)n * (size_t)n);
+        for (int d = 1; d < n; d++) dom[d] = 0;
+        for (int again = 1, it = 0; again && it < 64; it++) {
+            again = 0;
+            for (int b = 1; b < n; b++) {
+                if (!reach[b]) continue;
+                memset(nd, 1, (size_t)n);
+                int np = 0;
+                for (int p = 0; p < n; p++) {
+                    if (!reach[p]) continue;
+                    int ns = ir_bb_n_succ(&f->bbs[p]), e = 0;
+                    for (int k = 0; k < ns; k++) if (ir_bb_succ_at(&f->bbs[p], k) == b) e = 1;
+                    if (!e) continue;
+                    np++;
+                    for (int d = 0; d < n; d++) nd[d] &= dom[p * n + d];
+                }
+                if (!np) memset(nd, 0, (size_t)n);
+                nd[b] = 1;
+                if (memcmp(nd, &dom[b * n], (size_t)n)) { memcpy(&dom[b * n], nd, (size_t)n); again = 1; }
+            }
+        }
+        /* Count the back edges into each header: a loop with one latch is a
+           counting loop whose bottom test is taken on almost every trip; a head
+           reached back from many places (an interpreter's dispatch, every
+           handler continuing to it) has branches back that are rarely taken. */
+        for (int p = 0; p < n; p++) {
+            if (!reach[p]) continue;
+            int ns = ir_bb_n_succ(&f->bbs[p]);
+            for (int k = 0; k < ns; k++) {
+                int h = ir_bb_succ_at(&f->bbs[p], k);
+                if (h >= 0 && h < n && dom[p * n + h] && hdr[h] < 2) hdr[h]++;
+            }
+        }
+        for (int h = 0; h < n; h++) hdr[h] = hdr[h] == 1;
+        /* keep which edges are back edges, for relax_is_back_edge */
+        free(relax_back); relax_back = calloc((size_t)n * (size_t)n, 1);
+        relax_back_n = relax_back ? n : 0;
+        for (int p = 0; relax_back && p < n; p++) {
+            if (!reach[p]) continue;
+            int ns = ir_bb_n_succ(&f->bbs[p]);
+            for (int k = 0; k < ns; k++) {
+                int h = ir_bb_succ_at(&f->bbs[p], k);
+                if (h >= 0 && h < n && dom[p * n + h]) relax_back[(size_t)p * n + h] = 1;
+            }
+        }
+    }
+    free(dom); free(nd); free(reach); free(work);
+    return ok;
+}
+
+/* The block id of a label `L_fN_bb_K` (exactly), or -1. */
+static long relax_bb_id(const char *lbl)
+{
+    const char *b = strstr(lbl, "_bb_");
+    if (!b || strncmp(lbl, "L_f", 3)) return -1;
+    char *e; long id = strtol(b + 4, &e, 10);
+    return *e == '\0' ? id : -1;
+}
+
+/* Is the branch at line i to `tgt` a loop's bottom test: back to a rotated body
+   label, or from a block P to the head H of a one-latch loop over an IR back
+   edge P -> H (P = the nearest block label above the branch)? A branch back that
+   is not on such an edge (a switch's range check threaded to the head) is not. */
+static int relax_is_back_edge(char **lines, int i, const char *tgt,
+                              const char *hdr, int n)
+{
+    size_t l = strlen(tgt);
+    if (l > 3 && !strcmp(tgt + l - 3, "_rb")) return 1;
+    long h = relax_bb_id(tgt);
+    if (!hdr || h < 0 || h >= n || !hdr[h] || !relax_back || relax_back_n != n) return 0;
+    for (int k = i - 1; k >= 0; k--) {
+        char lbl[256];
+        if (!relax_label_name(lines[k], lbl, sizeof lbl)) continue;
+        long p = relax_bb_id(lbl);
+        if (p < 0) continue;              /* a tail-merge or other label: keep looking */
+        return p < n && relax_back[(size_t)p * n + h];
+    }
+    return 0;
+}
+
 static void filter_relax_branches(FILE *out, FILE *src, const Func *f)
 {
     char **lines;
@@ -1476,6 +1580,8 @@ static void filter_relax_branches(FILE *out, FILE *src, const Func *f)
         return;
     }
     relax_note_fn(f);
+    char *hdr = (f && f->n_bbs > 0) ? calloc((size_t)f->n_bbs, 1) : NULL;
+    if (hdr && !relax_loop_headers(f, hdr)) { free(hdr); hdr = NULL; }
     int *size = malloc((size_t)(n > 0 ? n : 1) * sizeof(int));
     if (size) {
         for (int i = 0; i < n; i++) size[i] = relax_line_size(lines[i]);
@@ -1523,6 +1629,17 @@ static void filter_relax_branches(FILE *out, FILE *src, const Func *f)
                     }
                     free(rep); free(blank);
                 }
+                /* [jr-back-cond] A conditional branch back to a loop head is the
+                   loop's bottom test, taken on every trip but the last, so it is
+                   priced like an unconditional jump: on z80 / z80n `jr cc` taken
+                   is 12 T against `jp cc`'s 10 T (m4vcfe, three 10,000-trip
+                   loops). Not on the R800, where a taken `jr cc` is no slower
+                   (r800 strbench). A branch back to any other label (an inner loop's exit
+                   into the outer latch, listbench) is relaxed as before. */
+                if (cc[0] && t < i && !relax_uncond_ok() && !IS_R800()
+                    && !opt_disabled("jr-back-cond")
+                    && relax_is_back_edge(lines, i, tgt, hdr, f ? f->n_bbs : 0))
+                    continue;
                 if (cc[0]) snprintf(nl2, sizeof nl2, "\tjr\t%s,%s\n", cc, tgt);
                 else       snprintf(nl2, sizeof nl2, "\tjr\t%s\n", tgt);
                 char *rep = strdup(nl2);
@@ -1535,7 +1652,7 @@ static void filter_relax_branches(FILE *out, FILE *src, const Func *f)
         }
     }
     for (int i = 0; i < n; i++) { fputs(lines[i], out); free(lines[i]); }
-    free(lines); free(size);
+    free(lines); free(size); free(hdr);
 }
 
 /* [regcopy-flow] A GBZ80 store often restores HL from DE just before a loop
