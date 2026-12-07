@@ -2630,6 +2630,11 @@ static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
                         | SDCCDECL | SHORTCALL | SHORTCALL_HL | BANKED | HL_CALL
                         | FLOATINGDECL | LIBRARY | ASSIGNED_ADDR | SAVEFRAME;
     if (opt_disabled("auto-fastcall")) return;
+    /* Not under -debug (as ADR 0030 keeps DSE and loop reversal out): a
+       breakpoint on a function's first line stops before the entry stores the
+       register argument, and the debug info only describes the parameter's
+       stack home, so the debugger cannot read it (debuginfo brkline). */
+    if (c_debug_adb_defc) return;
     if (storage != LSTATIC || !use_scan_done()) return;
     if (fn->prior_refs != 0) return;
     if (use_total(fn->name) != use_calls(fn->name) || use_asm(fn->name)) return;
