@@ -308,7 +308,8 @@ static void z180_init(void)
     handle_out = z180_handle_out;
     handle_in = z180_handle_in;
     z180_dma_reset();
-    z180_dma_use_model(1);
+    /* -mz80 -b z180 keeps this map and does not run the DMA. */
+    z180_dma_use_model(isz180());
 }
 
 /* DMA addresses are physical. The MMU applies only to CPU fetches. */

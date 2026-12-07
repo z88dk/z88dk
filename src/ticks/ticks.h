@@ -140,7 +140,6 @@ extern void      z180_dma_use_model(int on);
 extern int       z180_dma_in(int off, int *value);
 extern int       z180_dma_out(int off, int value);
 extern void      z180_dma_after_insn(long long cpu_states);
-extern void      z180_dma_set_dreq(int channel, int asserted);
 
 // Rabbit registers
 #define RABBIT_EDMR  0x0420    // If 0xc0 then R4K mode, otherwise in R2K

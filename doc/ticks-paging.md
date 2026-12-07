@@ -62,11 +62,14 @@ SCZ180 sets ICR to `0xC0`, so BBR is port `0xF9`.
 
 DMA0 and DMA1 use offsets `0x20` to `0x32`.
 Addresses are 20-bit physical addresses. The MMU is not used.
+`BCR` holds the remaining count. A write replaces it.
 A BCR value of 0 is a length of 65536.
 Channel 0 copies between memory and memory, or between memory and a 16-bit I/O port.
 Channel 1 copies between memory and I/O only.
-Memory-to-memory burst mode finishes in the `DSTAT` write.
+Memory-to-memory burst mode finishes in the write that starts it.
 Cycle steal moves one byte for each 3 CPU states.
+States left over from one instruction count toward the next byte.
+Interrupt acknowledge is not a DMA slot.
 Each byte is 6 states plus the DCNTL waits on that byte.
 Memory waits are 0, 1, 2, or 3. I/O waits are 0, 2, 3, or 4.
 Those waits apply to a DMA byte only. CPU opcode times stay on the zero-wait table.
@@ -77,9 +80,13 @@ Both read back as 1.
 There is no `/DREQ` pin.
 A memory-to-memory transfer does not use `/DREQ`.
 A level-sensitive I/O channel runs while it is enabled.
-An edge-sensitive I/O channel waits until a device calls `z180_dma_set_dreq`.
+An edge-sensitive I/O channel does not transfer.
 `DIE0` and `DIE1` are stored. The interrupt is not taken.
+A halt that waits for it runs until `-counter`.
 `/TEND` and NMI are not modelled.
+`IAR1B` stores the written byte. Its `/DREQ`, `TOUT`, and alternating controls are not modelled.
+The model runs for `-mz180` with the Z180 map.
+`-b standard` leaves it off. `-mz80 -b z180` leaves it off.
 
 ASCI, PRT, and CSIO are not modelled.
 

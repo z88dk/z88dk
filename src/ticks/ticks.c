@@ -1047,8 +1047,6 @@ void cpu_run(long long counter, long long stint, int intr, int start, int end)
       st= 0,
       stint = intr;
     }
-    dma_st0 = st;
-
 
     if( intr && st>stint && ih && (alts == 0 && altd == 0 && ioi == 0 && ioe == 0 && vm1_prefix_pending() == 0)){
       stint= st+intr;
@@ -1072,6 +1070,8 @@ void cpu_run(long long counter, long long stint, int intr, int start, int end)
         }
       }
     }
+    /* After acknowledge. Those states are CPU bus time, not DMA slots. */
+    dma_st0 = st;
     r++;
     switch( (opc = get_memory_inst(pc++)) ){
       case 0x00: // NOP

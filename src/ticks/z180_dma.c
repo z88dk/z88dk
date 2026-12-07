@@ -3,24 +3,28 @@
  *
  * Channel 0 copies between 20-bit physical addresses, or between memory
  * and a 16-bit I/O port. Channel 1 is memory to or from I/O only.
- * Addresses bypass the MMU. BCR of 0 is a length of 65536.
+ * Addresses bypass the MMU. BCR holds the remaining count. A write
+ * replaces it, including while the channel is enabled. 0 means 65536.
  *
- * A memory-to-memory burst (DMODE MMOD) finishes in the DSTAT write and
- * adds 6 states per byte. Cycle steal moves one byte for each 3 CPU
- * states and adds the same 6. That is the manual's 6-state DMA cycle
- * plus one 3-state CPU cycle. DCNTL memory waits are added on each
- * memory cycle (0 to 3). I/O waits are 0, 2, 3, or 4. CPU opcode times
- * stay on the zero-wait table.
+ * A memory-to-memory burst (DMODE MMOD) finishes in the write that
+ * finds MMOD set and channel 0 enabled. Cycle steal moves one byte
+ * for each 3 CPU states. States left over from one instruction count
+ * toward the next byte. Each byte is 6 states plus the DCNTL waits
+ * on that byte. Memory waits are 0 to 3. I/O waits are 0, 2, 3, or 4.
+ * CPU opcode times stay on the zero-wait table.
  *
  * DWE1 and DWE0 must be written as 0 for that write to change DE1 or
- * DE0. Both read back as 1. DME is set when either DE bit is 1.
- * NMI, /TEND, and the DMA interrupt are not taken.
+ * DE0. Both read back as 1. DME is 1 while either DE bit is 1.
+ * NMI, /TEND, and the DMA interrupt are not taken. A program that
+ * waits for that interrupt runs until -counter.
  *
- * There is no /DREQ pin. Memory-to-memory does not use it.
- * A level-sensitive I/O channel runs while it is enabled.
- * An edge-sensitive I/O channel runs one byte after
- * z180_dma_set_dreq sees the line rise. A device that calls that
- * function owns the line from then on.
+ * There is no /DREQ pin. Memory-to-memory ignores DMS. Level-sensitive
+ * I/O runs while it is enabled. Edge-sensitive I/O does not transfer.
+ * IAR1B keeps the written byte. Its /DREQ, TOUT, and alternating
+ * controls are not modelled.
+ *
+ * A burst stops after 65536 bytes. A channel that writes its own BCR
+ * stays enabled. The host does not spin.
  */
 
 #include "ticks.h"
@@ -35,6 +39,7 @@
 static int      model_on;
 static int      in_dma;
 static long long charged;
+static int      slot_states;
 
 static uint32_t sar0, dar0, mar1;
 static uint16_t iar1, bcr0, bcr1;
@@ -42,10 +47,6 @@ static int      len0, len1;
 static uint8_t  de0, de1, die0, die1;
 static uint8_t  dmode, dcntl;
 static uint8_t  iar1b;
-
-static uint8_t  dreq_owned[2];
-static uint8_t  dreq_level[2];
-static uint8_t  dreq_edge[2];
 
 static int mem_wait(void)
 {
@@ -67,33 +68,10 @@ static uint32_t bump(uint32_t addr, int mode)
     return addr;
 }
 
-/* Level runs until a device owns the pin. Edge runs once per rise. */
-static int dreq_go(int ch)
+/* DMS selects edge. There is no /DREQ pin, so edge does not run. */
+static int io_runs(int ch)
 {
-    int edge = dcntl & (ch ? 0x08 : 0x04);
-
-    if ( !dreq_owned[ch] )
-        return edge ? 0 : 1;
-    if ( edge ) {
-        if ( !dreq_edge[ch] )
-            return 0;
-        dreq_edge[ch] = 0;
-        return 1;
-    }
-    return dreq_level[ch];
-}
-
-void z180_dma_set_dreq(int channel, int asserted)
-{
-    int ch = channel ? 1 : 0;
-    int level = asserted ? 1 : 0;
-
-    if ( level && !dreq_level[ch] )
-        dreq_edge[ch] = 1;
-    if ( !level )
-        dreq_edge[ch] = 0;
-    dreq_level[ch] = level;
-    dreq_owned[ch] = 1;
+    return (dcntl & (ch ? 0x08 : 0x04)) == 0;
 }
 
 void z180_dma_reset(void)
@@ -105,11 +83,9 @@ void z180_dma_reset(void)
     dmode = 0;
     dcntl = 0xf0; /* MWI and IWI are 1 at reset: 3 memory waits, 4 I/O waits */
     iar1b = 0;
-    dreq_owned[0] = dreq_owned[1] = 0;
-    dreq_level[0] = dreq_level[1] = 0;
-    dreq_edge[0] = dreq_edge[1] = 0;
     in_dma = 0;
     charged = 0;
+    slot_states = 0;
 }
 
 void z180_dma_use_model(int on)
@@ -173,7 +149,7 @@ static int step0(void)
         return 0;
     sm = ch0_sm();
     dm = ch0_dm();
-    if ( (sm == 3 || dm == 3) && !dreq_go(0) )
+    if ( (sm == 3 || dm == 3) && !io_runs(0) )
         return 0;
 
     waits = 0;
@@ -198,10 +174,10 @@ static int step0(void)
     dar0 = bump(dar0, dm);
     len0--;
     bcr0 = (uint16_t)len0;
-    if ( len0 == 0 )
-        finish0();
     st += 6 + waits;
     charged += 6 + waits;
+    if ( len0 == 0 )
+        finish0();
     return 1;
 }
 
@@ -212,7 +188,7 @@ static int step1(void)
 
     if ( in_dma || !model_on || !de1 || len1 <= 0 )
         return 0;
-    if ( !dreq_go(1) )
+    if ( !io_runs(1) )
         return 0;
 
     dim = dcntl & 3;
@@ -230,18 +206,21 @@ static int step1(void)
     mar1 = bump(mar1, (dim & 1) ? 1 : 0);
     len1--;
     bcr1 = (uint16_t)len1;
-    if ( len1 == 0 )
-        finish1();
     st += 6 + waits;
     charged += 6 + waits;
+    if ( len1 == 0 )
+        finish1();
     return 1;
 }
 
 static void burst0(void)
 {
+    int n;
+
     if ( in_dma || !de0 || !ch0_memmem() || !(dmode & 0x02) || !ch0_legal() )
         return;
-    while ( step0() )
+    /* 65536 is the longest count one enable can hold. */
+    for ( n = 0; n < 65536 && step0(); n++ )
         ;
 }
 
@@ -364,13 +343,24 @@ void z180_dma_after_insn(long long cpu_states)
         return;
     if ( cpu_states < 0 )
         cpu_states = 0;
+    /* charged is DMA time already added to st in this instruction.
+       Subtract it once so a burst does not also buy cycle-steal slots.
+       Cycle-steal time is added after this sample. Clearing charged
+       stops the next instruction from subtracting it. */
     if ( cpu_states > charged )
         cpu_states -= charged;
     else
         cpu_states = 0;
     charged = 0;
 
-    slots = (int)(cpu_states / 3);
+    if ( !de0 && !de1 ) {
+        slot_states = 0;
+        return;
+    }
+
+    slot_states += (int)cpu_states;
+    slots = slot_states / 3;
+    slot_states %= 3;
     for ( i = 0; i < slots; i++ ) {
         if ( step0() )
             continue;

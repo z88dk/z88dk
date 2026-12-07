@@ -219,6 +219,9 @@
     <ClCompile Include="..\..\src\ticks\z180_inst.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\ticks\z180_dma.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\ticks\zilog_inst.c">
       <Filter>Source Files</Filter>
     </ClCompile>

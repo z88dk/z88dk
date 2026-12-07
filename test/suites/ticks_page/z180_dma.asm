@@ -336,7 +336,7 @@ wait_end:
     in0 a, ($22)
     call stb                 ; 00
 
-    ; I/O to memory, edge /DREQ, no device. Memory-to-memory ignores /DREQ.
+    ; Edge /DREQ on an I/O channel. No pin, so the byte stays put.
     xor a
     ld hl, $003a
     ld c, $20
@@ -485,6 +485,33 @@ priplant:
     call stb                 ; 00
     xor a
     out0 ($32), a
+
+    ; 30 x ld a,a is 120 CPU states. The enabling out0 leaves 1 state.
+    ; 121 states move 40 bytes. The window is 120 + 40*6 = 360.
+    xor a
+    ld hl, $0c00
+    ld c, $20
+    call put24
+    xor a
+    ld hl, $0c80
+    ld c, $23
+    call put24
+    ld hl, 64
+    ld c, $26
+    call put16
+    xor a
+    out0 ($31), a
+    xor a
+    out0 ($32), a
+    ld a, $40
+    out0 ($30), a
+rate_loop:
+    REPT 30
+    ld a, a
+    ENDR
+rate_end:
+    xor a
+    out0 ($30), a
     jp stop
 
 stb:
