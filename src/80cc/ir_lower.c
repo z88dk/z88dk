@@ -6894,9 +6894,10 @@ static int frameless_ok(const Func *f)
    paths, exactly like a leaf fp-mode function with frame_size==0 (which also
    elides IX) but with a pushed arg. Excludes the special-framing entries
    (naked / interrupt / acc / sdcccall1 / idx3-saved). */
+static int apf_veto;   /* [apf-ticks] render with the IX frame instead */
 static int autopush_frameless(const Func *f)
 {
-    if (!autopush_param_on()) return 0;
+    if (!autopush_param_on() || apf_veto) return 0;
     if (c_framepointer_is_ix == -1) return 0;   /* sp-mode: no IX anyway */
     if (c_debug_adb_defc) return 0;   /* -debug: the records need the IX frame base */
     if (!f || f->is_naked || f->is_interrupt || f->uses_acc) return 0;
@@ -8270,12 +8271,17 @@ static int regarg_slot_unread(const Func *f, int v, int fs)
 {
     if (!rec_slotuse || !rec_slotwrite || v >= rec_nv || !f->vreg_spill_slot) return 0;
     if (!ir_is_reg_arg(f, v)) return 0;
-    if (!f->vreg_to_phys || ir_home_assigned(f, v) == IR_PR_SPILL) return 0;
+    if (!f->vreg_to_phys) return 0;
     if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_CALL_SPLIT))
         return 0;
     int off = f->vreg_spill_slot[v];
     if (off < 0 || off >= fs) return 0;
     if (f->vregs[v].width != 2) return 0;
+    /* A spilled one pushed at entry (__z88dk_fastcall(1)) whose slot the body
+       never touched: it can stay in the register it arrived in. */
+    if (ir_home_assigned(f, v) == IR_PR_SPILL)
+        return (f->vregs[v].flags & IR_VREG_AUTOPUSH) && L.fc1_fast
+            && rec_slotuse[v] == 0 && !opt_disabled("fastcall1-noslot");
     return rec_slotuse[v] - rec_slotwrite[v] == 0;
 }
 static int   ds_dead[512];
@@ -9482,6 +9488,16 @@ static int fclong_carry_pays(const Func *f, int v)
    other shape takes the general placement in emit_prologue. Sets L.fc1_fast
    and the auto-push flags; returns 1 if either changed (the slots then need
    assigning again). */
+/* Both __z88dk_fastcall(1) arguments homed in the same register: tenants of
+   it that reload from their slots (only possible when both keep one). */
+static int fc1_shared_home(const Func *f)
+{
+    int A = ir_fastcall_de_arg_vreg(f), B = ir_fastcall_arg_vreg(f);
+    if (A < 0 || B < 0 || !f->vreg_to_phys) return 0;
+    PhysReg pa = ir_home_assigned(f, A), pb = ir_home_assigned(f, B);
+    return pa != IR_PR_SPILL && pa == pb;
+}
+
 static int fc1_decide(Func *f)
 {
     int was = L.fc1_fast;
@@ -9493,21 +9509,38 @@ static int fc1_decide(Func *f)
         f->vregs[ha].flags &= ~IR_VREG_AUTOPUSH;
     }
     if (da >= 0 && autopush_param_on() && !opt_disabled("fastcall1-fast")) {
-        int ok = 1, r[2] = { da, ha };
+        int ok = 1, r[2] = { da, ha }, slotted[2] = { 0, 0 };
         for (int i = 0; i < 2 && ok; i++) {
             int v = r[i], w = f->vregs[v].width;
             PhysReg ph = ir_home_assigned(f, v);
             if (w != 1 && w != 2) ok = 0;
-            else if (ph == IR_PR_SPILL) continue;
-            else if (w != 2 || ir_home_requires_slot(f, v)) ok = 0;
+            else if (ph == IR_PR_SPILL) {
+                /* Slot dropped: it stays in the pair it arrived in, so the
+                   other argument must not move into that pair. */
+                if ((f->vregs[v].flags & IR_VREG_SLOT_UNUSED)
+                    && (w != 2 || (v == da && ir_home_assigned(f, ha) == IR_PR_DE)))
+                    ok = 0;
+                continue;
+            }
+            else if (w != 2) ok = 0;
             else if (!(ph == IR_PR_DE || ph == IR_PR_BC
                        || ((ph == IR_PR_IX || ph == IR_PR_IY) && vreg_in_idx2(f, v))))
                 ok = 0;
+            /* [fastcall1-slotted] A register home that keeps a slot: the push
+               writes the slot, then one move fills the home. */
+            else if (ir_home_requires_slot(f, v)) {
+                if (opt_disabled("fastcall1-slotted")) ok = 0;
+                else slotted[i] = 1;
+            }
         }
+        /* Sharing one register is only sound when both keep a slot: then
+           both are pushed and neither moves (see fc1_shared_home). */
+        if (ok && fc1_shared_home(f) && !(slotted[0] && slotted[1])) ok = 0;
         if (ok) {
             L.fc1_fast = 1;
             for (int i = 0; i < 2; i++)
-                if (ir_home_assigned(f, r[i]) == IR_PR_SPILL)
+                if (slotted[i] || (ir_home_assigned(f, r[i]) == IR_PR_SPILL
+                    && !(f->vregs[r[i]].flags & IR_VREG_SLOT_UNUSED)))
                     f->vregs[r[i]].flags |= IR_VREG_AUTOPUSH;
         }
     }
@@ -9677,12 +9710,17 @@ static void emit_prologue(FILE *out, Func *f)
         int pa = (f->vregs[A].flags & IR_VREG_AUTOPUSH) != 0;
         if (fc_autopush) { emit(out, "push\thl"); autopush_bytes += 2; }
         if (pa)          { emit(out, "push\tde"); autopush_bytes += 2; }
-        if (!fc_autopush && ir_home_assigned(f, B) == IR_PR_DE) {
-            if (!pa) fc1_move_from(out, f, A, "de");
+        /* A spilled one stays where it arrived (pushed or not); one with a
+           register home moves there, pushed too when it keeps a slot. */
+        int shared = fc1_shared_home(f);
+        int ra = ir_home_assigned(f, A) != IR_PR_SPILL && !shared;
+        int rb = ir_home_assigned(f, B) != IR_PR_SPILL && !shared;
+        if (rb && ir_home_assigned(f, B) == IR_PR_DE) {
+            if (ra) fc1_move_from(out, f, A, "de");
             emit_ex_de_hl(out);
         } else {
-            if (!fc_autopush) fc1_move_from(out, f, B, "hl");
-            if (!pa) fc1_move_from(out, f, A, "de");
+            if (rb) fc1_move_from(out, f, B, "hl");
+            if (ra) fc1_move_from(out, f, A, "de");
         }
     } else if (fc_autopush) {
         /* Materialise the param on the stack at the TOP of the frame: push it
@@ -9777,11 +9815,23 @@ static void emit_prologue(FILE *out, Func *f)
         int A = ir_fastcall_de_arg_vreg(f), B = fc_vreg;
         invalidate_hl_bc();
         invalidate_de_cache();
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 2 && !fc1_shared_home(f); i++) {
             int v = i ? B : A;
             PhysReg ph = ir_home_assigned(f, v);
             if (ph == IR_PR_BC) cache_bc(v);
             else if (ph == IR_PR_DE) cache_de(v);
+        }
+        /* A push leaves the register as it was: a pushed word is still in
+           the pair it arrived in. DE survives every frame allocation; HL only
+           the small forms (none, `push af`, `dec sp`), as for the one-argument
+           auto-push. */
+        if (!opt_disabled("fastcall1-keep")) {
+            int sa = ir_home_assigned(f, A) == IR_PR_SPILL;
+            int sb = ir_home_assigned(f, B) == IR_PR_SPILL;
+            if (sa && f->vregs[A].width == 2)
+                cache_de(A);
+            if (sb && f->vregs[B].width == 2 && alloc_size <= 4)
+                hl_about_to_change(B);
         }
     } else if (fc_autopush) {
         /* Already materialised on the stack (its slot IS the pushed word).
@@ -12118,6 +12168,32 @@ static int ir_lower_func_body(FILE *out, Func *f)
     int df_autopush = 0;
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vregs[v].flags & IR_VREG_AUTOPUSH) df_autopush = 1;
+    /* __z88dk_fastcall(1) arguments pushed at entry but never read from their
+       slots: with the slots marked unused the entry leaves them in the
+       registers they arrived in and pushes nothing, so the frame can go. */
+    if (deadframe_on() && !df_retry_done && rc == 0 && df_autopush && L.fc1_fast
+        && L.frame_fully_dead && rout != out && !opt_disabled("fastcall1-noslot")) {
+        int okk = 1, r[2] = { ir_fastcall_de_arg_vreg(f), ir_fastcall_arg_vreg(f) };
+        for (int v = 0; v < f->n_vregs; v++)
+            if ((f->vregs[v].flags & IR_VREG_AUTOPUSH)
+                && (!ir_is_reg_arg(f, v) || f->vregs[v].width != 2))
+                okk = 0;
+        if (okk) {
+            uint16_t sv[2] = { f->vregs[r[0]].flags, f->vregs[r[1]].flags };
+            for (int i = 0; i < 2; i++)
+                if (f->vregs[r[i]].flags & IR_VREG_AUTOPUSH)
+                    f->vregs[r[i]].flags |= IR_VREG_SLOT_UNUSED;
+            fc1_decide(f);
+            if (!L.fc1_fast) {
+                f->vregs[r[0]].flags = sv[0]; f->vregs[r[1]].flags = sv[1];
+                fc1_decide(f);
+            } else {
+                df_autopush = 0;
+                for (int v = 0; v < f->n_vregs; v++)
+                    if (f->vregs[v].flags & IR_VREG_AUTOPUSH) df_autopush = 1;
+            }
+        }
+    }
     if (deadframe_on() && !df_retry_done && rc == 0 && !df_autopush
         && L.frame_fully_dead && f->frame_size > 0 && rout != out) {
         df_retry_done = 1;
@@ -12574,6 +12650,13 @@ int ir_lower_func(FILE *out, Func *f)
             long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
             take = t1 > 0 && t2 * 100 <= t1 * 92;
         }
+        /* ...and the mirror: a vetoed render taken for its size can be much
+           slower (a walking pointer losing its register home). Refuse it when
+           the estimate says so, unless size is what was asked for. */
+        if (take && rc2 == 0 && !c_opt_code_size && !opt_disabled("rearb-ticks-guard")) {
+            long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
+            if (t1 > 0 && t2 * 100 > t1 * 104) take = 0;
+        }
         if (take) {
             /* The veto render wins: render it for real, frame forms on. */
             FILE *b3 = NULL; int rc3 = -1;
@@ -12647,7 +12730,43 @@ int ir_lower_func_flip(FILE *out, Func *f)
         if (fpbuf) fclose(fpbuf);
         return ir_lower_func(out, f);
     }
+    /* [apf-ticks] A fastcall function whose frame is only its pushed
+       arguments drops IX (autopush_frameless), which is smaller but leaves
+       every access sp-relative, slow for anything but the top of the stack.
+       Unless size is asked for, render it with the IX frame too and keep that
+       when it is clearly faster by estimate (the sp-flip's rule, reversed). */
+    int apf_try = !c_opt_code_size && !opt_disabled("apf-ticks")
+                  && (c_cpu == CPU_Z80 || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_KC160() || IS_RABBIT() || IS_R800());
+    Func *apc = apf_try ? ir_clone_func(f) : NULL;
     int rc = ir_lower_func(fpbuf, f);
+    if (apc && rc == 0 && autopush_frameless(f)) {
+        int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
+        FILE *ixbuf = tmpfile();
+        int rci = -1;
+        if (ixbuf) {
+            apf_veto = 1;
+            rci = ir_lower_func(ixbuf, apc);
+            apf_veto = 0;
+        }
+        int take = 0;
+        if (rci == 0) {
+            long ta = render_ticks(fpbuf, f), tb = render_ticks(ixbuf, apc);
+            long sa = render_size(fpbuf), sb = render_size(ixbuf);
+            take = ta > 0 && (tb * 100 <= ta * 98 || (tb <= ta && sb <= sa));
+            if (getenv("IR_SPFLIP_LOG"))
+                fprintf(stderr, "APF-DECIDE %s frameless=%ld/%ldB ix=%ld/%ldB take=%d\n", nm, ta, sa, tb, sb, take);
+        }
+        if (take) {
+            fclose(fpbuf); fpbuf = ixbuf;
+            f->frame_size = apc->frame_size;
+            if (apc->n_vregs == f->n_vregs && apc->vreg_spill_slot && f->vreg_spill_slot)
+                memcpy(f->vreg_spill_slot, apc->vreg_spill_slot, (size_t)f->n_vregs * sizeof(int));
+        } else {
+            if (ixbuf) fclose(ixbuf);
+            ds_ixaccess = sv_ix; ds_last_framed = sv_fr;
+        }
+    }
+    if (apc) ir_free_cloned_func(apc);
     /* Exclude uses_acc functions. Their helpers can clobber IX, and their save
        is not represented as a vreg home. */
     /* Also exclude the register-arg entry conventions (mirror frameless_ok):

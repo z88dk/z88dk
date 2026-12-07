@@ -1,8 +1,9 @@
 # ADR 0155 — `__z88dk_fastcall(1)`: two arguments in DE and HL
 
 Status: **Accepted** for the explicit attribute. Applying it automatically to
-two-parameter static functions is **opt-in** (`IR_AUTO_FASTCALL1=1`): measured a
-net loss. Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
+two-parameter static functions is **opt-in** (`IR_AUTO_FASTCALL1=1`): first
+measured a net loss, now a gain on every CPU (see the last table), pending the
+remaining regressions. Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
 `REGALLOC_GAPS_PLAN.md`, second step after ADR 0154.
 
 ## Context
@@ -166,9 +167,114 @@ renders alternatives of a function and keeps the smallest, and with the cheaper
 entry the spilled-pointer version is the smaller one. That is a size-versus-speed
 choice in the picker, not the entry.
 
+### Arguments that stay where they arrive, and the render picker
+
+Two more changes:
+
+- **The arrival registers as homes** (`fastcall1-keep`, `fastcall1-noslot`). A
+  push leaves its register unchanged, so after the fast entry the lowerer believes
+  DE (and HL, when the frame allocation spares it) still hold the pushed
+  arguments. Where the body never touches a pushed argument's slot, the slot and
+  the push go: `[dead-slot-drop]` takes such an argument, and when the whole frame
+  is dead the dead-frame path marks the slots unused and re-decides the entry
+  before clearing the frame. The value then simply stays in the register it
+  arrived in. The usual checks restore the slot if a re-render reaches it.
+  `fixedbench`'s `qmul(a, b)` became `ex de,hl; call l_mulu_32_16x16; ld l,h;
+  ld h,e; ret`.
+- **The DE re-arbitration's speed guard** (`rearb-ticks-guard`). `de-rearb` took
+  a DE-vetoed render whenever it was 3 % smaller, however much slower; it already
+  took a much faster render for a few more bytes, but not the converse. Now,
+  unless `--opt-code-size` is on, it refuses a smaller render whose static tick
+  estimate (`slot0_ticks`) is more than 4 % higher. In `intbench`'s `crc16_ccitt`
+  the vetoed render spilled the walking pointer: 10 % smaller, 19 % slower. On
+  default settings the guard changes 4 of about 260 bench cells, mixed: r800
+  `m4kadane` −5.4 % ticks, `vecbench` −0.4 %, `ptrbench` +0.5 % and +72 B, kc160
+  `m4josephus` +2.0 %.
+
+Automatic two-parameter use (`IR_AUTO_FASTCALL1`), off → on, with both:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 15 / 4          | 0.993         | −197  |
+| z80 fp mode  | 13 / 6          | 0.997         | −209  |
+| z80n         | 15 / 4          | 0.993         | −183  |
+| z180         | 16 / 3          | 0.993         | −229  |
+| ez80         | 13 / 5          | 0.998         | −64   |
+| r800         | 14 / 5          | 0.997         | −175  |
+| r2ka         | 9 / 9           | 1.003         | −20   |
+| r4k          | 7 / 11          | 1.002         | −16   |
+| r6k          | 7 / 10          | 1.002         | −16   |
+| kc160        | 8 / 11          | 1.003         | +73   |
+| 8080         | 11 / 8          | 0.997         | −68   |
+| 8085         | 7 / 12          | 1.002         | +24   |
+| gbz80        | 11 / 8          | 0.999         | −79   |
+| vm1          | 10 / 9          | 0.998         | +10   |
+
+A win on ten of fourteen. Still opt-in: the Rabbits, kc160 and 8085 lose
+slightly, and a few cells lose much (`intbench` r800 +15.9 %, `m4gcd` fp +12.3 %,
+`shiftbench` z80n +6.2 %), which is where to look next.
+
+### The large regressions
+
+Each of the three had a different cause, and only one was in the convention:
+
+- **`intbench` r800: the tick model.** The R800 table in
+  `src/common/ticks_model.c` read the newline that `fgets` leaves on a line as
+  an empty operand, missed every signature, and fell back to Z80 T-states
+  (`push` 11 instead of 4, `inc hl` 6 instead of 1). The compiler always passes
+  such lines, so every estimate-driven choice on the R800 (the picker, the
+  sp-flip, slot-0) was skewed: the spilled-pointer render of `crc16_ccitt`
+  scored as fast as the register one. Fixed; the ticks_model test now scores
+  every measured line with a trailing newline as well (91 R800 lines failed
+  that before). On default settings this changes 3 R800 cells, the ones the
+  speed guard above had moved: `m4kadane` back to its earlier time (its guard
+  gain came from the wrong model), `ptrbench` −0.5 %, net −97 B.
+- **`shiftbench` z80n: the caller** (`fastcall1-push`). With both arguments
+  computed, the first is live while the second is built and lost its register
+  to a new frame slot (frame −5 → −8, a store and a reload). Now it is pushed
+  at its producer, like a stacked argument, and `gen_call` loads HL and pops
+  it into DE: one push and one pop, no frame growth. +6.2 % → +0.75 %.
+- **`m4gcd` fp mode: dropping IX** (`apf-ticks`). A fastcall function whose
+  frame is only its pushed arguments drops the IX frame (`autopush_frameless`),
+  which is smaller but leaves every access sp-relative; `gcd_sub` loops on both
+  arguments. Now, unless `--opt-code-size`, the IX-framed render is made too and
+  kept when the estimate says it is clearly faster (the sp-flip's rule turned
+  round). +12.3 % → −5.8 %, and smaller.
+
+And one in the entry (`fastcall1-slotted`, `callbench` r4k): an argument with a
+register home that also keeps a slot sent the entry to the general placement
+(stash, store, reload). It now takes the fast entry: the push writes the slot,
+one move fills the home. The first version of this exposed a hazard: in
+`compose` both arguments are BC tenants that reload from their slots; moving
+both into BC left BC holding the first while the beliefs named the second.
+When both share a home, the entry now pushes both and moves neither
+(`fc1_shared_home`); `fastcall1.c` reads the second argument first to catch it.
+
+Automatic two-parameter use (`IR_AUTO_FASTCALL1`), off → on, after all of it:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 16 / 3          | 0.989         | −328  |
+| z80 fp mode  | 15 / 4          | 0.990         | −288  |
+| z80n         | 15 / 4          | 0.989         | −315  |
+| z180         | 17 / 2          | 0.989         | −363  |
+| ez80         | 15 / 3          | 0.994         | −205  |
+| r800         | 16 / 3          | 0.988         | −332  |
+| r2ka         | 10 / 9          | 0.999         | −77   |
+| r4k          | 9 / 10          | 0.998         | −78   |
+| r6k          | 9 / 9           | 0.998         | −78   |
+| kc160        | 10 / 9          | 0.999         | −20   |
+| 8080         | 12 / 7          | 0.994         | −225  |
+| 8085         | 9 / 10          | 0.999         | −48   |
+| gbz80        | 13 / 6          | 0.997         | −194  |
+| vm1          | 11 / 8          | 0.995         | −148  |
+
+Faster and smaller on all fourteen. Largest gains: `strbench` −10 to −14 % on
+the Z80 line, `fixedbench` r800 −12 %. Largest losses left: `intbench` r2ka
++4.9 % and kc160 +4.0 %, `queenbench` 8085 +4.6 %, `lshiftbench` on the
+Rabbits about +2 %.
+
 ### Next
 
-The incoming registers as homes: the allocator preferring DE (and BC by one
-move) for a register argument, the lowerer keeping such a home rather than
-treating it as reloadable (so no slot at all), and the render picker not trading a
-walking pointer's register home for bytes.
+Look at the four remaining losses, then decide whether two-parameter use goes
+on by default. Later: the allocator preferring the arrival registers as homes.

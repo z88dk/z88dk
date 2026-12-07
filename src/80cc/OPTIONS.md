@@ -333,6 +333,12 @@ exists (ADR 0010).
 | `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
 | `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
 | `fastcall1-fast` | a `__z88dk_fastcall(1)` entry always stashes HL in BC and places both arguments through DE, even when each could take one push or one move |
+| `fastcall1-keep` | after the `__z88dk_fastcall(1)` fast entry the lowerer forgets that a pushed argument is still in DE/HL |
+| `fastcall1-noslot` | a pushed `__z88dk_fastcall(1)` argument whose slot is never read keeps the slot and the push |
+| `rearb-ticks-guard` | the DE re-arbitration takes a 3 %-smaller vetoed render even when its tick estimate is much higher |
+| `fastcall1-push` | a `__z88dk_fastcall(1)` call whose two arguments both need computing keeps the first in a register or slot while the second is built, instead of pushing it and popping it into DE |
+| `fastcall1-slotted` | a `__z88dk_fastcall(1)` argument with a register home that also keeps a slot sends the entry to the general placement instead of a push and one move |
+| `apf-ticks` | in fp mode a fastcall function whose frame is only its pushed arguments always drops IX, however much slower the sp-relative accesses are |
 | `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
 | `strlen-fold` | strlen of a string literal is a call, not a constant |
 | `fabs-inline` | fabs and fabsf16 of a 32-bit IEEE, 32-bit MBF, 64-bit MBF or float16 value are a library call, not a sign bit clear |

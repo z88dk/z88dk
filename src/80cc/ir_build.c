@@ -5160,6 +5160,15 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             int n_to_push = is_fastcall ? n_args - ((fl & FASTCALL1) ? 2 : 1)
                           : is_sdcccall1 ? 0
                           : n_args;
+            /* [fastcall1-push] __z88dk_fastcall(1) with two computed arguments:
+               the first (for DE) would be live while the second is built and
+               often loses its register to a frame slot. Push it at its
+               producer instead; gen_call pops it into DE after loading HL. */
+            if (is_fastcall && (fl & FASTCALL1) && n_args == 2
+                && !arg_is_trivial(array_get_byindex(n->args, 0))
+                && !arg_is_trivial(array_get_byindex(n->args, 1))
+                && !opt_disabled("fastcall1-push"))
+                n_to_push = 1;
             /* control-flow arguments first */
             int pre_v[64];
             int reorder = 0, hoist = 0;

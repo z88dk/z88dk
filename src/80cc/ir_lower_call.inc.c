@@ -303,7 +303,25 @@ static int gen_call(FILE *out, Func *f, const Op *op)
            stack: first into HL and pushed, second into HL, `pop de`. */
         int adj = pushed_bytes + sp_adj_extra + fnptr_pushed;
         int a0 = ci->args[0], a1 = ci->args[1];
-        if (adj == 0 && f->vregs[a0].width == 2 && f->vregs[a1].width == 2
+        if (pre && fnptr_pushed) {
+            ir_lower_loc();
+            fprintf(stderr, "ir_lower: __z88dk_fastcall(1) pushed DE argument under a pushed function pointer\n");
+            return -1;
+        }
+        if (pre) {
+            /* [fastcall1-push] The first arg was pushed at its producer (the
+               load helpers add the push to every sp offset): HL, then `pop de`. */
+            if (f->vregs[a1].width == 1) {
+                load_byte_to_a(out, f, a1);
+                emit(out, "ld\tl,a");
+                emit(out, "ld\th,0");
+            } else {
+                load_to_hl_adj(out, f, a1, 0);
+            }
+            emit(out, "pop\tde");
+            L.cur_sp_adjust -= 2;
+            invalidate_de_cache();
+        } else if (adj == 0 && f->vregs[a0].width == 2 && f->vregs[a1].width == 2
             && !opt_disabled("fastcall1-direct")) {
             Op ld; memset(&ld, 0, sizeof ld);
             ld.kind = IR_SUB;               /* not commutative: no operand swap */
