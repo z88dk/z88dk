@@ -45,7 +45,9 @@ are fixed for explicit fastcall functions too:
    clobbered register home from the caller's slot; a fastcall argument has none,
    and `slot_off` returned −1, so the fp reload read `(ix-3)`, below the frame.
    `ir_home_requires_slot` now gives a fastcall argument with a register home a
-   frame slot when the function makes calls (`fastcall-arg-slot`). The alt-bank
+   frame slot (`fastcall-arg-slot`); ADR 0155 widened this from "when the
+   function makes calls" to every BC/DE home, drops the slot again where the
+   render never reads it, and restates the numbers for all fourteen configurations. The alt-bank
    (exx) home is not offered to a fastcall argument at all; its entry has no move.
 
 ## Consequences

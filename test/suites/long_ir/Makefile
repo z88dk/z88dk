@@ -551,6 +551,15 @@ autofc_off_fp.bin: $(SOURCES) autofc.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -Cc--opt-disable=auto-fastcall -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: autofc_off_fp.bin
+$(call longir,fastcall1,std fp 8080 8085 gbz80 r4k ez80 ez80_fp z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# ww is __z88dk_fastcall(1), and test_combos passes it both arguments in registers.
+fastcall1_asm.asm: fastcall1.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+fastcall1_asm.ok: fastcall1_asm.asm
+	@grep -q '^; Function ww flags .*__z88dk_fastcall(1)' $< || { echo "ww is not __z88dk_fastcall(1)"; exit 1; }
+	@awk '/^._test_combos$$/{p=1;next} /^\._/{p=0} p&&after&&/^[[:space:]]+pop[[:space:]]+bc$$/{n++} {after=0} p&&/call[[:space:]]+_ww/{c++; after=1} END{exit !(c>=2 && n==0)}' $< || { echo "test_combos pushes arguments for ww"; exit 1; }
+	@touch $@
+all: fastcall1_asm.ok
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c

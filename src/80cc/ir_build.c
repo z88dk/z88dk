@@ -5157,7 +5157,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             /* __sdcccall(1) passes its args in registers (loaded by
                gen_call), so none are pre-pushed — leave them in args[]. */
             int is_sdcccall1 = (fl & SDCCCALL1) != 0;
-            int n_to_push = is_fastcall ? n_args - 1
+            int n_to_push = is_fastcall ? n_args - ((fl & FASTCALL1) ? 2 : 1)
                           : is_sdcccall1 ? 0
                           : n_args;
             /* control-flow arguments first */
@@ -5570,7 +5570,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         /* Carry the stack-layout calling conventions onto ci so gen_call sees
            them via `& bit` (other dispatch flags like SHORTCALL/BANKED can't
            apply to a fnptr — they need a fixed symbol). */
-        ci->flags = flags & (SDCCCALL1 | SDCCDECL);
+        ci->flags = flags & (SDCCCALL1 | SDCCDECL | FASTCALL1);
         if (flags & FASTCALL)      ci->abi = IR_ABI_FASTCALL;
         else if (flags & SDCCCALL1) {
             /* sc1 cleanup is return-size dependent (same as the direct path):

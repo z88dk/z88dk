@@ -178,6 +178,7 @@ enum symbol_flags {
         DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
         INLINE_FN = 0x2000000,   /* `inline` / always_inline: a candidate for inlining */
         NOINLINE = 0x4000000,    /* noinline: never inlined */
+        FASTCALL1 = 0x8000000,   /* __z88dk_fastcall(1): last param in HL, the one before it in DE */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to

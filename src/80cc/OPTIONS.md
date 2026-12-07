@@ -325,7 +325,13 @@ exists (ADR 0010).
 | `mul-const-shift` | a 16x16->32 multiply (`l_mulu_32_16x16`, or `l_long_mult` on the 8080 family and gbz80) by a constant is a shift; where the multiply is software, `2^p+1` is a shift and an add, and so is `2^p+1` times a power of two shifted straight back down |
 | `inline-const-mul` | a static function that multiplies its parameters is inlined at a call that passes a constant there, though it is too big to inline everywhere |
 | `auto-fastcall` | a static function with one parameter, every reference to it a later call, is given `__z88dk_fastcall` (argument in HL / DEHL) |
-| `fastcall-arg-slot` | a fastcall argument with a register home gets no frame slot even when a call can clobber the home (the fp reload then reads below the frame: a miscompile, kept only to bisect) |
+| `fastcall-arg-slot` | a fastcall argument with a BC/DE home gets no frame slot (the reload after the pair is reused then reads below the frame: a miscompile, kept only to bisect) |
+| `auto-fastcall1` | with `IR_AUTO_FASTCALL1=1` set, a two-parameter static function is given `__z88dk_fastcall(1)` (opt-in: a net loss today, ADR 0155) |
+| `fastcall1-direct` | a `__z88dk_fastcall(1)` call whose two word arguments need nothing pushed loads DE/HL through the stack instead of as binop operands |
+| `tos-rmw-bc` | an in-place word add/subtract on the top-of-stack slot stages a BC-held operand through DE instead of `add/sbc hl,bc` |
+| `fastcall-slot-drop` | a register argument in a register home keeps its frame slot even when the render never reads it |
+| `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
+| `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
 | `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
 | `strlen-fold` | strlen of a string literal is a call, not a constant |
 | `fabs-inline` | fabs and fabsf16 of a 32-bit IEEE, 32-bit MBF, 64-bit MBF or float16 value are a library call, not a sign bit clear |

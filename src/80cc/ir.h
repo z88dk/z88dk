@@ -948,6 +948,8 @@ const char *ir_phys_name(PhysReg pr);
    physical-register mask. Shared with the allocator (ir_alloc.c) so the DE-local
    pack proves clean spans against the SAME model IR_VERIFY checks. */
 RegMask op_clobbers(const Func *f, const Op *op);
+int ir_fastcall_de_arg_vreg(const Func *f);
+int ir_is_reg_arg(const Func *f, int v);
 RegMask phys_regmask(const Func *f, int vreg);
 
 /* ----- Compiler-internal accessors ------------------------------------- */

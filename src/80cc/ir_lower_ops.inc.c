@@ -572,8 +572,27 @@ static int try_tos_rmw_reg(FILE *out, Func *f, const Op *op, int is_sub)
     int at_tos = fp_active(f) ? fp_tos_slot(f, v)
                : (tos_pushpop_ok(f) && L.cur_sp_adjust == 0 && slot_off(f, v) == 0);
     if (!at_tos) return 0;
+    /* The operand already in BC: `{add|and a;sbc} hl,bc`, DE untouched. */
+    int via_bc = bc_has(s) && CPU_HAS_SBC_HL() && !opt_disabled("tos-rmw-bc");
+    /* Otherwise the operand is staged through DE, which a resident word DE home
+       cannot allow: the region proof counted on the byte-wise fold or the BC
+       form, so leave it to those. */
+    if (!via_bc && g_hc.home_is_word && g_hc.func_whome >= 0
+        && L.cur_de_byte_home_vreg == g_hc.func_whome)
+        return 0;
     if (L.lazy_spill_on && L.pending_spill_v >= 0)
         pending_spill_resolve();
+    if (via_bc) {
+        ss_note_cache_read(f, s);
+        ss_note_reload(f, v);
+        ss_note_store(f, v);
+        emit_pop_hl(out);
+        if (is_sub) { emit(out, "and\ta"); emit(out, "sbc\thl,bc"); }
+        else        emit(out, "add\thl,bc");
+        emit(out, "push\thl");
+        invalidate_hl_cache();
+        return 1;
+    }
     load_to_de(out, f, op->src[1]);   /* DE = src; dst still parked; HL scratched */
     ss_note_reload(f, v);             /* pop reads the slot */
     ss_note_store(f, v);              /* push writes it back */

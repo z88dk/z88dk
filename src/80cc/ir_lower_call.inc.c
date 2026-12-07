@@ -122,7 +122,9 @@ static int gen_call(FILE *out, Func *f, const Op *op)
        (or DEHL for width 4) just before the call; that load is emitted below. */
     int pushed_bytes = 0;
     int is_fastcall = (ci->abi == IR_ABI_FASTCALL);
-    int n_to_push   = is_fastcall ? (ci->n_args - 1)
+    /* __z88dk_fastcall(1): the last two args ride DE and HL, none is pushed. */
+    int fc1 = is_fastcall && (ci->flags & FASTCALL1) && ci->n_args == 2;
+    int n_to_push   = is_fastcall ? (ci->n_args - (fc1 ? 2 : 1))
                     : sc1          ? (ci->n_args - sc1_n_reg)  /* stacked remainder */
                     : ci->n_args;
     /* sc1 stacked args use STDC order (R→L) regardless of the cleanup-driven
@@ -294,7 +296,41 @@ static int gen_call(FILE *out, Func *f, const Op *op)
     /* Fastcall: load the last arg into HL (width 1/2) or DEHL (width 4) just
        before the call. Must come AFTER all pushes — earlier pushes shift sp,
        compensated via the load helpers' sp_adj parameter. */
-    if (is_fastcall && ci->n_args > 0) {
+    if (fc1) {
+        /* DE = the first arg, HL = the second. Both words with nothing pushed
+           around the call: load them as a binop's operands, which knows the
+           HL/DE caches and the order that keeps both. Otherwise go through the
+           stack: first into HL and pushed, second into HL, `pop de`. */
+        int adj = pushed_bytes + sp_adj_extra + fnptr_pushed;
+        int a0 = ci->args[0], a1 = ci->args[1];
+        if (adj == 0 && f->vregs[a0].width == 2 && f->vregs[a1].width == 2
+            && !opt_disabled("fastcall1-direct")) {
+            Op ld; memset(&ld, 0, sizeof ld);
+            ld.kind = IR_SUB;               /* not commutative: no operand swap */
+            ld.dst = -1;
+            ld.src[0] = a1; ld.src[1] = a0;
+            load_binop_operands(out, f, &ld);
+        } else {
+            for (int k = 0; k < 2; k++) {
+                int v = ci->args[k];
+                if (f->vregs[v].width == 1 && adj == 0) {
+                    load_byte_to_a(out, f, v);
+                    emit(out, "ld\tl,a");
+                    emit(out, "ld\th,0");
+                } else {
+                    load_to_hl_adj(out, f, v, adj);
+                }
+                if (k == 0) {
+                    emit(out, "push\thl");
+                    invalidate_hl_cache();
+                    L.cur_sp_adjust += 2;   /* the load helpers add it */
+                }
+            }
+            emit(out, "pop\tde");
+            L.cur_sp_adjust -= 2;
+            invalidate_de_cache();
+        }
+    } else if (is_fastcall && ci->n_args > 0) {
         /* Pre-pushed args live in cur_sp_adjust (load helpers add it
            themselves). A ret-dispatch fnptr pushed above shifts slots +2. */
         int adj = pre ? 0 : pushed_bytes + sp_adj_extra + fnptr_pushed;
@@ -431,7 +467,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
             /* [de-call] as for a direct call below: the target reads DE only
                under __sdcccall(1), a 4-byte fastcall argument or a DE
                preserve. */
-            int de_arg = sc1;
+            int de_arg = sc1 || fc1;      /* __z88dk_fastcall(1): first arg in DE */
             if (is_fastcall && ci->n_args > 0
                 && f->vregs[ci->args[ci->n_args - 1]].width == 4)
                 de_arg = 1;
@@ -488,7 +524,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
            fastcall argument of exactly 4 bytes rides DE:HL. Everything else —
            the stacked ABIs, a 1/2-byte fastcall argument in HL, a >4-byte one
            in the memory accumulator — leaves DE dead into the call. */
-        int de_arg = sc1;
+        int de_arg = sc1 || fc1;          /* __z88dk_fastcall(1): first arg in DE */
         if (is_fastcall && ci->n_args > 0
             && f->vregs[ci->args[ci->n_args - 1]].width == 4)
             de_arg = 1;

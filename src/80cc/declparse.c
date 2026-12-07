@@ -1091,6 +1091,27 @@ static void attr_merge_into(Type *dst, const Type *src, uint32_t clear)
 }
 
 
+/* __z88dk_fastcall(1) takes two parameters of one or two bytes, the last in
+   HL and the other in DE. With one parameter it is plain __z88dk_fastcall. */
+static int fastcall1_param_ok(const Type *t)
+{
+    return t && !kind_is_floating(t->kind) && t->kind != KIND_STRUCT
+        && t->kind != KIND_LONGLONG && t->kind != KIND_ELLIPSES
+        && (t->size == 1 || t->size == 2);
+}
+static void check_fastcall1(Type *type)
+{
+    int n = type->parameters ? (int)array_len(type->parameters) : 0;
+    if (n <= 1) { type->flags &= ~FASTCALL1; return; }
+    if (n != 2 || type->funcattrs.hasva
+        || (type->return_type && type->return_type->kind == KIND_STRUCT)
+        || !fastcall1_param_ok(array_get_byindex(type->parameters, 0))
+        || !fastcall1_param_ok(array_get_byindex(type->parameters, 1))) {
+        errorfmt("__z88dk_fastcall(1) needs exactly two char/int/pointer parameters ('%s')", 1, type->name);
+        type->flags &= ~FASTCALL1;
+    }
+}
+
 /* Apply one function modifier whose keyword `kw` has already been consumed.
    Any parenthesised arguments are still in the stream. Shared by the
    __keyword spellings and the [[z88dk::name]] / __attribute__((name)) forms.
@@ -1110,6 +1131,24 @@ static int apply_modifier(Type *type, int kw)
         }
         type->flags |= FASTCALL;
         type->flags &= ~FLOATINGDECL;
+        /* __z88dk_fastcall(1): the parameter before the last rides DE. */
+        blanks();
+        if (kw == KW_Z88DK_FASTCALL && ch() == '(') {
+            int p = lptr + 1;
+            while (line[p] == ' ' || line[p] == '\t') p++;
+            if (isdigit((unsigned char)line[p])) {
+                double val = 0;
+                Kind   valtype;
+                needchar('(');
+                if (constexpr(&val, &valtype, 0) == 0)
+                    errorfmt("Expecting a convention number (0 or 1) for __z88dk_fastcall", 1);
+                needchar(')');
+                if ((int)val == 1)
+                    type->flags |= FASTCALL1;
+                else if ((int)val != 0)
+                    errorfmt("Unsupported __z88dk_fastcall(%d) (expected 0 or 1)", 1, (int)val);
+            }
+        }
     } else if (kw == KW_Z88DK_CALLEE || kw == KW_CALLEE_LEGACY) {
         type->flags |= CALLEE;
         type->flags &= ~FLOATINGDECL;
@@ -1837,10 +1876,13 @@ Type *dodeclare(enum storage_type storage)
 
         // Main is __stdc
         if ( strcmp(type->name,"main") == 0 && type->kind == KIND_FUNC) {
-            type->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL);
+            type->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL|FASTCALL1);
         }
 
-        if ( type->kind == KIND_FUNC && (type->flags & (FASTCALL|SMALLC)) == FASTCALL && array_len(type->parameters) > 1) {
+        if ( type->kind == KIND_FUNC && (type->flags & FASTCALL1) )
+            check_fastcall1(type);
+
+        if ( type->kind == KIND_FUNC && (type->flags & (FASTCALL|SMALLC|FASTCALL1)) == FASTCALL && array_len(type->parameters) > 1) {
             warningfmt("incorrect-function-declspec","Cannot define function '%s' as __z88dk_fastcall __stdc when it has more than 1 argument",type->name);
             type->flags ^= FASTCALL;
         }
@@ -2279,7 +2321,7 @@ void flags_describe(Type *type, int32_t flags, UT_string *output)
         utstring_printf(output,"__stdc ");
     }
     if ( flags & FASTCALL ) {
-        utstring_printf(output,"__z88dk_fastcall ");
+        utstring_printf(output, (flags & FASTCALL1) ? "__z88dk_fastcall(1) " : "__z88dk_fastcall ");
     }
     if ( flags & CALLEE ) {
         utstring_printf(output,"__z88dk_callee ");
@@ -2593,17 +2635,32 @@ static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
     if (use_total(fn->name) != use_calls(fn->name) || use_asm(fn->name)) return;
     if ((functype->flags | fn->flags | fn->ctype->flags) & conv) return;
     if (functype->funcattrs.hasva || functype->funcattrs.oldstyle) return;
-    if (!functype->parameters || array_len(functype->parameters) != 1) return;
-    if (fn->ctype->parameters && array_len(fn->ctype->parameters) != 1) return;
-    Type *arg = array_get_byindex(functype->parameters, 0);
-    if (kind_is_floating(arg->kind) || arg->kind == KIND_STRUCT
-        || arg->kind == KIND_LONGLONG || arg->kind == KIND_ELLIPSES)
-        return;
-    if (arg->size != 1 && arg->size != 2 && arg->size != 4) return;
+    int np = functype->parameters ? (int)array_len(functype->parameters) : 0;
+    if (np != 1 && np != 2) return;
+    if (fn->ctype->parameters && (int)array_len(fn->ctype->parameters) != np) return;
     if (functype->return_type->kind == KIND_LONGLONG) return;
-    functype->flags |= FASTCALL;
-    fn->ctype->flags |= FASTCALL;
-    fn->flags |= FASTCALL;
+    uint32_t add = FASTCALL;
+    if (np == 1) {
+        Type *arg = array_get_byindex(functype->parameters, 0);
+        if (kind_is_floating(arg->kind) || arg->kind == KIND_STRUCT
+            || arg->kind == KIND_LONGLONG || arg->kind == KIND_ELLIPSES)
+            return;
+        if (arg->size != 1 && arg->size != 2 && arg->size != 4) return;
+    } else {
+        /* Two parameters: __z88dk_fastcall(1), the first in DE. Opt-in
+           (IR_AUTO_FASTCALL1): measured a net loss, because a register argument
+           that does not get a register home has to be stored at entry, while a
+           stacked one is read in place (ADR 0155). */
+        if (!getenv("IR_AUTO_FASTCALL1") || opt_disabled("auto-fastcall1")) return;
+        if (!fastcall1_param_ok(array_get_byindex(functype->parameters, 0))
+            || !fastcall1_param_ok(array_get_byindex(functype->parameters, 1))
+            || functype->return_type->kind == KIND_STRUCT)
+            return;
+        add |= FASTCALL1;
+    }
+    functype->flags |= add;
+    fn->ctype->flags |= add;
+    fn->flags |= add;
 }
 
 
@@ -2835,8 +2892,19 @@ static void declfunc(Type *functype, enum storage_type storage)
             } else {
                 errorfmt("Something has gone very wrong, can't find parameter <%s>\n",1,fastarg->name);
             }
+            /* __z88dk_fastcall(1): the param before it arrives in DE and is
+               pushed at entry next to it. */
+            if ( (functype->flags & FASTCALL1) && array_len(functype->parameters) == 2 ) {
+                Type   *dearg = array_get_byindex(functype->parameters, 0);
+                SYMBOL *dptr = findloc(dearg->name);
+                if ( dptr ) {
+                    dptr->offset.i = -get_parameter_size(functype,fastarg)
+                                     - get_parameter_size(functype,dearg);
+                    where += 2;
+                }
+            }
 
-            if ( functype->flags & SMALLC ) {
+            if ( (functype->flags & SMALLC) && !(functype->flags & FASTCALL1) ) {
                 for ( i = 0; i < array_len(functype->parameters) - 1; i++ ) {
                     Type *arg = array_get_byindex(functype->parameters, i);
                     ptr = findloc(arg->name);

@@ -6653,6 +6653,21 @@ static int func_uses_params(const Func *f)
    register arg assuming a frame — UNLESS auto-push made the arg the whole
    frame, see autopush_frameless). */
 static int autopush_frameless(const Func *f);
+/* A fastcall argument that needs the frame: one with a slot (or spilled). An
+   argument held in a register home with no slot does not. */
+static int fastcall_arg_slotted(const Func *f)
+{
+    int r[2] = { ir_fastcall_arg_vreg(f), ir_fastcall_de_arg_vreg(f) };
+    for (int i = 0; i < 2; i++) {
+        int v = r[i];
+        if (v < 0) continue;
+        if (opt_disabled("fastcall-frameless")) return 1;
+        if (!f->vreg_spill_slot || !f->vreg_to_phys) return 1;
+        if (f->vreg_spill_slot[v] >= 0 || ir_home_assigned(f, v) == IR_PR_SPILL) return 1;
+        if (f->vregs[v].width > 2) return 1;
+    }
+    return 0;
+}
 static int frame_has_saved_fp(const Func *f)
 {
     if (!f) return 0;
@@ -6666,7 +6681,7 @@ static int frame_has_saved_fp(const Func *f)
        the WHOLE frame — no IX needed, address it sp-relative like sp-mode. */
     if (autopush_frameless(f)) return 0;
     if (f->frame_size == 0 && !f->uses_acc && !f->is_interrupt
-        && ir_fastcall_arg_vreg(f) < 0 && !L.cur_func_uses_params)
+        && !fastcall_arg_slotted(f) && !L.cur_func_uses_params)
         return 0;            /* no frame needed → no IX */
     return 1;
 }
@@ -6828,9 +6843,18 @@ static int frameless_ok(const Func *f)
     if (c_framepointer_is_ix == -1) return 0;    /* sp-mode is already frameless */
     if (f->is_naked || f->is_interrupt || f->uses_acc) return 0;
     if (f->frame_size != 0) return 0;
-    /* A fastcall arg arrives in registers (HL/DEHL), not on the caller stack;
-       it historically needed a slot, so a fastcall function is not frameless. */
-    if (ir_fastcall_arg_vreg(f) >= 0) return 0;
+    /* A fastcall arg arrives in registers (HL/DEHL), not on the caller stack.
+       One with a frame slot needs the frame; one held in a register home with
+       no slot (the slot dropped as never read) is checked with the params
+       below. */
+    {
+        int fc = ir_fastcall_arg_vreg(f), de = ir_fastcall_de_arg_vreg(f);
+        int fcs = fc >= 0 && (!f->vreg_spill_slot || f->vreg_spill_slot[fc] >= 0
+                              || ir_home_assigned(f, fc) == IR_PR_SPILL);
+        int des = de >= 0 && (!f->vreg_spill_slot || f->vreg_spill_slot[de] >= 0
+                              || ir_home_assigned(f, de) == IR_PR_SPILL);
+        if (fcs || des || (fc >= 0 && opt_disabled("fastcall-frameless"))) return 0;
+    }
     if (f->flags & SDCCCALL1) return 0;
     if (frame_has_saved_iy(f)) return 0;
     if (!f->vreg_to_phys) return 0;
@@ -6899,11 +6923,10 @@ static const char *frame_reg(void)
 
 static int param_caller_off(const Func *f, int vreg_id)
 {
-    int fc = ir_fastcall_arg_vreg(f);   /* in HL, not on the caller stack */
     int args_total = 0;
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
-        if ((v->flags & IR_VREG_PARAM) && v->id != fc) {
+        if ((v->flags & IR_VREG_PARAM) && !ir_is_reg_arg(f, v->id)) {
             int w = (v->width > 0) ? v->width : 2;
             if (w == 1 && !(f->flags & SDCCDECL)) w = 2; /* char→int (smallc) / 1B (sdccdecl) */
             args_total += w;
@@ -6941,7 +6964,7 @@ static int param_caller_off(const Func *f, int vreg_id)
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
         if (!(v->flags & IR_VREG_PARAM)) continue;
-        if (v->id == fc) continue;   /* fastcall arg: in a slot, not caller-pushed */
+        if (ir_is_reg_arg(f, v->id)) continue;   /* fastcall arg: in a slot, not caller-pushed */
         int width = (v->width > 0) ? v->width : 2;
         int caller_w = (width == 1)
                      ? ((f->flags & (SDCCDECL | SDCCCALL1)) ? 1 : 2) : width;
@@ -8237,6 +8260,23 @@ static int   frameprobe_on(void)
 /* [dead-store] dead-spill vreg ids found by the last render's read/write split
    (populated in rec_end, consumed by the driver to mark IR_VREG_DEAD_SPILL and
    re-lower). Per-function; reset at the top of rec_end. */
+/* [dead-slot-drop] A register-passed argument (fastcall) whose home is a
+   register and whose slot the render only wrote (the entry store) and never
+   read. Needs the per-vreg counts of the last render. */
+static int  *rec_slotuse, *rec_slotwrite;
+static int   rec_nv;
+static int regarg_slot_unread(const Func *f, int v, int fs)
+{
+    if (!rec_slotuse || !rec_slotwrite || v >= rec_nv || !f->vreg_spill_slot) return 0;
+    if (!ir_is_reg_arg(f, v)) return 0;
+    if (!f->vreg_to_phys || ir_home_assigned(f, v) == IR_PR_SPILL) return 0;
+    if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_CALL_SPLIT))
+        return 0;
+    int off = f->vreg_spill_slot[v];
+    if (off < 0 || off >= fs) return 0;
+    if (f->vregs[v].width != 2) return 0;
+    return rec_slotuse[v] - rec_slotwrite[v] == 0;
+}
 static int   ds_dead[512];
 static int   ds_ndead;
 
@@ -8550,12 +8590,23 @@ static void rec_end(const Func *f)
                     && wide_slot_untouched(v, f->vregs[v].width))
                     nwide++;
             }
-            if ((deadbytes > 0 || nwide > 0) && deadbytes < fs
+            /* A register-passed argument in a register home has a slot only in
+               case the home is reloaded; written at entry and never read, it
+               can go like any untouched slot. */
+            int nregarg = 0;
+            if (rec_slotwrite && !opt_disabled("fastcall-slot-drop"))
+                for (int v = 0; v < rec_nv && v < f->n_vregs; v++)
+                    if (regarg_slot_unread(f, v, fs)) nregarg++;
+            if ((deadbytes > 0 || nwide > 0 || nregarg > 0) && deadbytes < fs
                 && !opt_disabled("dead-slot-drop")) {
                 free(dsd_cand);
                 dsd_cand = malloc((size_t)f->n_vregs * sizeof(int));
                 dsd_wide = 0;
                 for (int v = 0; dsd_cand && v < rec_nv && v < f->n_vregs; v++) {
+                    if (nregarg && regarg_slot_unread(f, v, fs)) {
+                        dsd_cand[dsd_ncand++] = v;
+                        continue;
+                    }
                     int off = f->vreg_spill_slot[v];
                     if (off < 0 || off >= fs || rec_slotuse[v]) continue;
                     const VReg *vr = &f->vregs[v];
@@ -9379,7 +9430,6 @@ static void sdcccall1_params(const Func *f, int *p1, int *p2,
    fastcall arg and the __sdcccall(1) register params (1st, and 2nd-if-DE). */
 static int param_stack_width(const Func *f)
 {
-    int fc = ir_fastcall_arg_vreg(f);   /* not on the caller stack */
     int sc1p1 = -1, sc1p2 = -1;
     if (f->flags & SDCCCALL1) {
         Sc1Reg r1, r2; int ok;
@@ -9388,7 +9438,7 @@ static int param_stack_width(const Func *f)
     int total = 0;
     for (int i = 0; i < f->n_vregs; i++) {
         const VReg *v = &f->vregs[i];
-        if ((v->flags & IR_VREG_PARAM) && v->id != fc
+        if ((v->flags & IR_VREG_PARAM) && !ir_is_reg_arg(f, v->id)
             && v->id != sc1p1 && v->id != sc1p2) {
             int w = (v->width > 0) ? v->width : 2;
             /* char promoted to int (2 bytes) at the smallc call site — except
@@ -9423,6 +9473,60 @@ static int fclong_carry_pays(const Func *f, int v)
         }
     }
     return 0;
+}
+
+/* Place a register-passed argument, now in DE, in its allocated home: a
+   register move (free when the home is DE), an index register, or a slot
+   store. A register home that also has a slot (a ranged home, ADR 0027) gets
+   the slot written too. */
+static void place_reg_arg_from_de(FILE *out, Func *f, int v)
+{
+    /* A register home over part of the function (a ranged home, ADR 0027)
+       still reads the slot elsewhere: write it first. store_hl leaves the
+       value in DE, as the moves below expect. */
+    if (f->vregs[v].width == 2 && f->vreg_spill_slot
+        && f->vreg_spill_slot[v] >= 0
+        && (vreg_is_pr_de(f, v) || vreg_in_pr_bc(f, v)
+            || vreg_in_idx2(f, v)
+            || ir_home_assigned(f, v) == IR_PR_HL)) {
+        emit_ex_de_hl(out);
+        store_hl(out, f, v);
+    }
+    if (f->vregs[v].width == 1) {
+        emit(out, "ld\ta,e");                /* low byte */
+        if (vreg_in_register_pool(f, v) && !vreg_in_idx2(f, v)
+            && !vreg_in_exx(f, v))
+            cache_a(v);
+        else
+            store_a_byte(out, f, v);
+    } else if (vreg_is_pr_de(f, v)) {
+        cache_de(v);                   /* already in DE — no move */
+    } else if (vreg_in_pr_bc(f, v)) {
+        emit(out, "ld\tb,d");
+        emit(out, "ld\tc,e");
+        cache_bc(v);
+    } else if (vreg_in_idx2(f, v)) {
+        /* An index-register home (a read-only parameter): the body reads
+           the index register, never HL. */
+        emit_ex_de_hl(out);
+        emit_hl_to_idx_word(out, f, v);
+        invalidate_hl_cache();
+        cache_hl(v);
+    } else if (vreg_in_register_pool(f, v)) {   /* PR_HL */
+        emit_ex_de_hl(out);
+        cache_hl(v);
+    } else {                                 /* spill slot */
+        emit_ex_de_hl(out);
+        store_hl(out, f, v);
+    }
+}
+
+/* A vreg homed in DE or in one of its halves. */
+static int reg_arg_home_in_de(const Func *f, int v)
+{
+    if (vreg_is_pr_de(f, v)) return 1;
+    PhysReg p = byte_home_phys(f, v);
+    return p == IR_PR_E || p == IR_PR_D;
 }
 
 static void emit_prologue(FILE *out, Func *f)
@@ -9529,6 +9633,8 @@ static void emit_prologue(FILE *out, Func *f)
         int w = f->vregs[fc_vreg].width;
         if (w == 4) {
             emit_hl_to_bc(out);          /* low half → BC */
+        } else if (ir_fastcall_de_arg_vreg(f) >= 0) {
+            emit_hl_to_bc(out);          /* __z88dk_fastcall(1): DE holds the other arg */
         } else if (w <= 2) {
             emit_ex_de_hl(out);      /* arg → DE */
         }
@@ -9632,49 +9738,37 @@ static void emit_prologue(FILE *out, Func *f)
            home (DEHL register or slot). */
         emit_bc_to_hl(out);
         store_dehl_finalize(out, f, fc_vreg);
-    } else if (fc_vreg >= 0) {
-        /* The arg is now in DE (stashed before the frame alloc). Place it
-           in the param vreg's allocated home: a register move (FREE when
-           the allocator chose PR_DE — the register-residency win) or a
-           slot store. */
-        /* A register home over part of the function (a ranged home, ADR 0027)
-           still reads the slot elsewhere: write it first. store_hl leaves the
-           value in DE, as the moves below expect. */
-        if (f->vregs[fc_vreg].width == 2 && f->vreg_spill_slot
-            && f->vreg_spill_slot[fc_vreg] >= 0
-            && (vreg_is_pr_de(f, fc_vreg) || vreg_in_pr_bc(f, fc_vreg)
-                || vreg_in_idx2(f, fc_vreg)
-                || ir_home_assigned(f, fc_vreg) == IR_PR_HL)) {
-            emit_ex_de_hl(out);
-            store_hl(out, f, fc_vreg);
-        }
-        if (f->vregs[fc_vreg].width == 1) {
-            emit(out, "ld\ta,e");                /* low byte */
-            if (vreg_in_register_pool(f, fc_vreg) && !vreg_in_idx2(f, fc_vreg)
-                && !vreg_in_exx(f, fc_vreg))
-                cache_a(fc_vreg);
-            else
-                store_a_byte(out, f, fc_vreg);
-        } else if (vreg_is_pr_de(f, fc_vreg)) {
-            cache_de(fc_vreg);                   /* already in DE — no move */
-        } else if (vreg_in_pr_bc(f, fc_vreg)) {
-            emit(out, "ld\tb,d");
-            emit(out, "ld\tc,e");
-            cache_bc(fc_vreg);
-        } else if (vreg_in_idx2(f, fc_vreg)) {
-            /* An index-register home (a read-only parameter): the body reads
-               the index register, never HL. */
-            emit_ex_de_hl(out);
-            emit_hl_to_idx_word(out, f, fc_vreg);
+    } else if (fc_vreg >= 0 && ir_fastcall_de_arg_vreg(f) >= 0) {
+        /* __z88dk_fastcall(1): the first arg is in DE, the second was stashed
+           in BC before the frame alloc. Place them one at a time through DE;
+           the one whose home is DE goes last. */
+        int da = ir_fastcall_de_arg_vreg(f);
+        /* The saved arg sits on top of the frame while the other is placed:
+           sp-relative slot accesses must step over it. */
+        if (reg_arg_home_in_de(f, da)) {
+            emit(out, "push\tde");
+            L.cur_sp_adjust += 2;
+            emit(out, "ld\td,b");
+            emit(out, "ld\te,c");
+            place_reg_arg_from_de(out, f, fc_vreg);
             invalidate_hl_cache();
-            cache_hl(fc_vreg);
-        } else if (vreg_in_register_pool(f, fc_vreg)) {   /* PR_HL */
-            emit_ex_de_hl(out);
-            cache_hl(fc_vreg);
-        } else {                                 /* spill slot */
-            emit_ex_de_hl(out);
-            store_hl(out, f, fc_vreg);
+            emit(out, "pop\tde");
+            L.cur_sp_adjust -= 2;
+            invalidate_de_cache();
+            place_reg_arg_from_de(out, f, da);
+        } else {
+            emit(out, "push\tbc");
+            L.cur_sp_adjust += 2;
+            place_reg_arg_from_de(out, f, da);
+            invalidate_hl_cache();
+            emit(out, "pop\tde");
+            L.cur_sp_adjust -= 2;
+            invalidate_de_cache();
+            place_reg_arg_from_de(out, f, fc_vreg);
         }
+    } else if (fc_vreg >= 0) {
+        /* The arg is now in DE (stashed before the frame alloc). */
+        place_reg_arg_from_de(out, f, fc_vreg);
     }
 
     /* __sdcccall(1) register args → their (forced) spill slots. Place the
@@ -9743,7 +9837,7 @@ static void emit_prologue(FILE *out, Func *f)
     for (int i = 0; i < f->n_vregs; i++) {
         VReg *v = &f->vregs[i];
         if (!(v->flags & IR_VREG_PARAM)) continue;
-        if (v->id == fc_vreg) continue;  /* fastcall arg: stored from HL above */
+        if (ir_is_reg_arg(f, v->id)) continue;  /* fastcall arg(s): placed from HL/DE above */
         if (sc1 && sc1_ok && (v->id == sc1_p1 || v->id == sc1_p2))
             continue;                     /* sc1 register arg: placed above */
         param_count++;
@@ -12476,7 +12570,8 @@ int ir_lower_func_flip(FILE *out, Func *f)
     int by_size = metric != 0;
     int candidate = (rc == 0 && ds_last_framed && (cheap || by_size)
                      && !f->uses_acc
-                     && ir_fastcall_arg_vreg(f) < 0 && !(f->flags & SDCCCALL1));
+                     && (ir_fastcall_arg_vreg(f) < 0 || !opt_disabled("sp-flip-fastcall"))
+                     && !(f->flags & SDCCCALL1));
     if (candidate) {
         extern int ir_idx2_reg(void); extern int ir_idx3_reg(void); extern int ir_exx_reg(void);
         int save = c_framepointer_is_ix;
