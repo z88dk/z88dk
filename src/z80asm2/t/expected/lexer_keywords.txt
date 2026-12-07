@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_keywords.asm
+% z88dk-z80asm2 -d3 t//input/lexer_keywords.asm
 Scan source file: t//input/lexer_keywords.asm
 t//input/lexer_keywords.asm:1:0: Identifier(A,a) [a]
 t//input/lexer_keywords.asm:1:2: Identifier(A',a') [a']

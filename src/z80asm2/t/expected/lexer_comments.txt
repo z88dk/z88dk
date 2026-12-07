@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_comments.asm
+% z88dk-z80asm2 -d3 t//input/lexer_comments.asm
 Scan source file: t//input/lexer_comments.asm
 t//input/lexer_comments.asm:1:0: Identifier(LD,ld) [ld]
 t//input/lexer_comments.asm:1:6: Identifier(A,a) [a]

@@ -5,4 +5,4 @@ t//input/lexer_errors.asm:4: error: Invalid digit 'a' in base 10
 t//input/lexer_errors.asm:5: error: Empty character literal
 t//input/lexer_errors.asm:6: error: Invalid character literal
 t//input/lexer_errors.asm:7: error: Unterminated character literal
-% z88dk-z80asm2 -d2 t//input/lexer_errors.asm
+% z88dk-z80asm2 -d3 t//input/lexer_errors.asm

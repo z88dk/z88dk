@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_strings.asm
+% z88dk-z80asm2 -d3 t//input/lexer_strings.asm
 Scan source file: t//input/lexer_strings.asm
 t//input/lexer_strings.asm:1:0: String="" [""]
 t//input/lexer_strings.asm:1:3: String="hello" ["hello"]

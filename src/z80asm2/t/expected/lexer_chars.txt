@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_chars.asm
+% z88dk-z80asm2 -d3 t//input/lexer_chars.asm
 Scan source file: t//input/lexer_chars.asm
 t//input/lexer_chars.asm:1:0: Integer=9 ['\t']
 t//input/lexer_chars.asm:1:5: Integer=13 ['\r']

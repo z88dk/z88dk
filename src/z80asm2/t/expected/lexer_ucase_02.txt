@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -ucase -d2 t//input/lexer_ucase_02.asm
+% z88dk-z80asm2 -ucase -d3 t//input/lexer_ucase_02.asm
 Scan source file: t//input/lexer_ucase_02.asm
 t//input/lexer_ucase_02.asm:1:0: Identifier(,HELLO) [hello]
 t//input/lexer_ucase_02.asm:1:6: Identifier(,HELLO) [hello]

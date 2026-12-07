@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdio.h>
 
 typedef struct file_entry_t {
     const char* filename;       // stored in string pool
@@ -26,3 +27,4 @@ typedef struct options_t {
 extern Options g_options;
 
 bool parse_args(int argc, char* argv[]);
+void dump_args(FILE* fp);

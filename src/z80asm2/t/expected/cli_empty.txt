@@ -1,0 +1,8 @@
+% z88dk-z80asm2 -d1 t//input/empty.asm
+Command line arguments:
+  Verbose: false
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+File: t//input/empty.asm

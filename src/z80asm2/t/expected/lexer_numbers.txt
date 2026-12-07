@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_numbers.asm
+% z88dk-z80asm2 -d3 t//input/lexer_numbers.asm
 Scan source file: t//input/lexer_numbers.asm
 t//input/lexer_numbers.asm:1:0: Integer=1 [1]
 t//input/lexer_numbers.asm:1:2: Integer=2 [2d]

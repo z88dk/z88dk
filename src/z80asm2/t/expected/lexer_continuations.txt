@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_continuations.asm
+% z88dk-z80asm2 -d3 t//input/lexer_continuations.asm
 Scan source file: t//input/lexer_continuations.asm
 t//input/lexer_continuations.asm:1:33: End of Line
 t//input/lexer_continuations.asm:3:0: Identifier(LD,ld) [ld]

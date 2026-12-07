@@ -538,3 +538,304 @@ bool expr_parse_text(Expr* expr, const char* text, const char* error_filename,
 
     return result;
 }
+
+//-----------------------------------------------------------------------------
+// Evaluation functions
+//-----------------------------------------------------------------------------
+bool int_pow(int base, int exp, int* result,
+             const char* error_filename, int error_line_num
+            ) {
+    if (exp < 0) {
+        error_at_filename(error_filename, error_line_num,
+                          "Negative exponent in integer is not defined");
+        return false;
+    }
+    if (base == 0 && exp == 0) {
+        error_at_filename(error_filename, error_line_num,
+                          "Zero raised to the power of zero is not defined");
+        return false;
+    }
+
+    int x = 1;
+    while (exp > 0) {
+        x *= base;
+        exp--;
+    }
+
+    *result = x;
+    return true;
+}
+
+bool int_divide(int a, int b, int* result,
+                const char* error_filename, int error_line_num
+               ) {
+    if (b == 0) {
+        error_at_filename(error_filename, error_line_num,
+                          "Division by zero is not defined");
+        return false;
+    }
+
+    *result = a / b;
+    return true;
+}
+
+bool int_modulo(int a, int b, int* result,
+                const char* error_filename, int error_line_num
+               ) {
+    if (b == 0) {
+        error_at_filename(error_filename, error_line_num,
+                          "Modulo by zero is not defined");
+        return false;
+    }
+
+    *result = a % b;
+    return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Expression evaluation
+//-----------------------------------------------------------------------------
+bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
+    int* stack = NULL;
+    size_t stack_size = 0;
+    size_t stack_capacity = 0;
+
+    for (ExprNode* node = expr->rpn; node != NULL; node = node->next) {
+        switch (node->op) {
+        case OP_INT:
+            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
+            stack[stack_size++] = node->value.int_value;
+            break;
+
+        case OP_ASMPC: {
+            int value = 0;
+            switch (ctx->mode) {
+            case EXPR_EVAL_CONST:
+                error_at_filename(expr->filename, expr->line_num,
+                                  "Assembler program counter ($) is not supported in constant expressions");
+                xfree(stack);
+                return false;
+
+            case EXPR_EVAL_IF:
+                error_at_filename(expr->filename, expr->line_num,
+                                  "Assembler program counter ($) is not supported in preprocessor expressions");
+                xfree(stack);
+                return false;
+
+            case EXPR_EVAL_ASSEMBLER:
+                error_at_filename(expr->filename, expr->line_num,
+                                  "Assembler program counter ($) not yet implemented");
+                xfree(stack);
+                return false;
+
+            default:
+                xassert(0);
+            }
+
+            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
+            stack[stack_size++] = value;
+            break;
+        }
+        case OP_IDENT: {
+            int value = 0;
+            const ConstSymbol* symbol = const_symbols_lookup(&ctx->symbols,
+                                        node->value.symbol_name);
+            if (symbol == NULL) {
+                switch (ctx->mode) {
+                case EXPR_EVAL_CONST:
+                    error_at_filename(expr->filename, expr->line_num,
+                                      "Undefined constant symbol '%s'", node->value.symbol_name);
+                    xfree(stack);
+                    return false;
+
+                case EXPR_EVAL_IF:
+                    value = 0; // undefined symbols are treated as 0 in preprocessor expressions
+                    break;
+
+                case EXPR_EVAL_ASSEMBLER:
+                    error_at_filename(expr->filename, expr->line_num,
+                                      "Undefined symbol '%s'", node->value.symbol_name);
+                    xfree(stack);
+                    return false;
+
+                default:
+                    xassert(0);
+                }
+                break;
+            }
+            else {
+                value = symbol->value;
+            }
+
+            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
+            stack[stack_size++] = value;
+            break;
+        }
+        case OP_UNARY_MINUS:
+            xassert(stack_size >= 1);
+            stack[stack_size - 1] = -stack[stack_size - 1];
+            break;
+
+        case OP_UNARY_NOT:
+            xassert(stack_size >= 1);
+            stack[stack_size - 1] = !stack[stack_size - 1];
+            break;
+
+        case OP_UNARY_BITWISE_NOT:
+            xassert(stack_size >= 1);
+            stack[stack_size - 1] = ~stack[stack_size - 1];
+            break;
+
+        case OP_POWER:
+            xassert(stack_size >= 2);
+            if (!int_pow(stack[stack_size - 2], stack[stack_size - 1],
+                         &stack[stack_size - 2],
+                         expr->filename, expr->line_num)) {
+                xfree(stack);
+                return false;
+            }
+            stack_size--;
+            break;
+
+        case OP_MULTIPLY:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] * stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_DIVIDE:
+            xassert(stack_size >= 2);
+            if (!int_divide(stack[stack_size - 2], stack[stack_size - 1],
+                            &stack[stack_size - 2],
+                            expr->filename, expr->line_num)) {
+                xfree(stack);
+                return false;
+            }
+            stack_size--;
+            break;
+
+        case OP_MODULO:
+            xassert(stack_size >= 2);
+            if (!int_modulo(stack[stack_size - 2], stack[stack_size - 1],
+                            &stack[stack_size - 2],
+                            expr->filename, expr->line_num)) {
+                xfree(stack);
+                return false;
+            }
+            stack_size--;
+            break;
+
+        case OP_PLUS:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] + stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_MINUS:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] - stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LEFT_SHIFT:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] << stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_RIGHT_SHIFT:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] >> stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_BITWISE_AND:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] & stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_BITWISE_XOR:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] ^ stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_BITWISE_OR:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] | stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LOGICAL_AND:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] && stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LOGICAL_XOR:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] != stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LOGICAL_OR:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] || stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_EQUAL:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] == stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_NOT_EQUAL:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] != stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LESS_THAN:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] < stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_LESS_THAN_EQUAL:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] <= stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_GREATER_THAN:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] > stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_GREATER_THAN_EQUAL:
+            xassert(stack_size >= 2);
+            stack[stack_size - 2] = stack[stack_size - 2] >= stack[stack_size - 1];
+            stack_size--;
+            break;
+
+        case OP_TERNARY_CONDITIONAL:
+            xassert(stack_size >= 3);
+            stack[stack_size - 3] = stack[stack_size - 3] ? stack[stack_size - 2] :
+                                    stack[stack_size - 1];
+            stack_size -= 2;
+            break;
+
+        default:
+            xassert(0);
+        }
+    }
+
+    xassert(stack_size == 1);
+    *result = stack[0];
+    xfree(stack);
+    return true;
+}

@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_integration_basic.asm
+% z88dk-z80asm2 -d3 t//input/lexer_integration_basic.asm
 Scan source file: t//input/lexer_integration_basic.asm
 t//input/lexer_integration_basic.asm:1:0: Identifier(,start) [start]
 t//input/lexer_integration_basic.asm:1:5: : [:]

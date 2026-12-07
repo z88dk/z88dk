@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -IXIY -d2 t//input/lexer_swap_ixiy_02.asm
+% z88dk-z80asm2 -IXIY -d3 t//input/lexer_swap_ixiy_02.asm
 Scan source file: t//input/lexer_swap_ixiy_02.asm
 t//input/lexer_swap_ixiy_02.asm:1:0: Identifier(LD,ld) [ld]
 t//input/lexer_swap_ixiy_02.asm:1:3: Identifier(AIY,aiy) [aix]

@@ -142,3 +142,17 @@ bool parse_args(int argc, char* argv[]) {
 
     return true;
 }
+
+void dump_args(FILE* fp) {
+    printf("Command line arguments:\n");
+    printf("  Verbose: %s\n", g_options.verbose ? "true" : "false");
+    printf("  Upper case identifiers: %s\n",
+           g_options.ucase_ident ? "true" : "false");
+    printf("  Raw strings: %s\n", g_options.raw_strings ? "true" : "false");
+    printf("  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
+    printf("  Dump level: %d\n", g_options.dump_level);
+    FileEntry* entry = NULL;
+    DL_FOREACH(g_options.files, entry) {
+        fprintf(fp, "File: %s\n", entry->filename);
+    }
+}

@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_local_labels.asm
+% z88dk-z80asm2 -d3 t//input/lexer_local_labels.asm
 Scan source file: t//input/lexer_local_labels.asm
 t//input/lexer_local_labels.asm:1:0: Identifier(,aaa) [aaa]
 t//input/lexer_local_labels.asm:1:3: End of Line

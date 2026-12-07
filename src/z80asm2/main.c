@@ -23,8 +23,14 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // dump source content
+    // dump command line arguments
     if (g_options.dump_level == 1) {
+        dump_args(stdout);
+        return EXIT_SUCCESS;
+    }
+
+    // dump source content
+    if (g_options.dump_level == 2) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
             SourceLine* lines = NULL;
@@ -41,7 +47,7 @@ int main(int argc, char* argv[]) {
     }
 
     // scan the source files
-    if (g_options.dump_level == 2) {
+    if (g_options.dump_level == 3) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
             SourceLine* lines = NULL;

@@ -1,2 +1,2 @@
-% z88dk-z80asm2 -d1 t//input/source_empty.asm
+% z88dk-z80asm2 -d2 t//input/source_empty.asm
 Read source file: t//input/source_empty.asm

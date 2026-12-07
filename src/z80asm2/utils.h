@@ -11,7 +11,7 @@
 #include <string.h>
 
 // assertions
-#define xassert(f)      ((void)((!!(f)) || xassert_(#f, __FILE__, __LINE__)))
+#define xassert(f)      do { if (!(f)) xassert_(#f, __FILE__, __LINE__); } while (0)
 
 void save_progname(const char* progname);
 void xassert_(const char* expr, const char* file, int line_num);

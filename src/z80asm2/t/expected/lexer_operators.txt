@@ -1,4 +1,4 @@
-% z88dk-z80asm2 -d2 t//input/lexer_operators.asm
+% z88dk-z80asm2 -d3 t//input/lexer_operators.asm
 Scan source file: t//input/lexer_operators.asm
 t//input/lexer_operators.asm:1:0: < [<]
 t//input/lexer_operators.asm:1:2: <= [<=]

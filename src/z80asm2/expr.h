@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "lexer.h"
+#include "const_symbols.h"
 #include "utstring.h"
 #include <stdbool.h>
 
@@ -45,3 +45,30 @@ void expr_free(Expr* expr);
 bool expr_parse_tokens(Expr* expr, const Token** cur_token);
 bool expr_parse_text(Expr* expr, const char* text,
                      const char* error_filename, int error_line_num);
+
+
+// expression evaluation for constant expressions
+bool int_pow(int base, int exp, int* result,
+             const char* error_filename, int error_line_num);
+bool int_divide(int a, int b, int* result,
+                const char* error_filename, int error_line_num);
+bool int_modulo(int a, int b, int* result,
+                const char* error_filename, int error_line_num);
+
+typedef enum {
+    EXPR_EVAL_CONST,
+    EXPR_EVAL_IF,
+    EXPR_EVAL_ASSEMBLER,
+} ExprEvalMode;
+
+typedef struct {
+    ExprEvalMode mode;
+    const ConstSymbol* symbols;
+} ExprEvalContext;
+
+bool expr_eval(
+    const Expr* expr,
+    const ExprEvalContext* ctx,
+    int* result);
+
+bool expr_eval_const(const Expr* expr, const ConstSymbol* symbols, int* result);
