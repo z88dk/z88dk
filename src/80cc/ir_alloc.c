@@ -415,6 +415,7 @@ int ir_home_reg_is_slotbacked(PhysReg pr)
     return pr == IR_PR_E || pr == IR_PR_D;
 }
 
+static int func_is_call_free(const Func *f);
 int ir_home_requires_slot(const Func *f, int v)
 {
     if (!f || v < 0 || v >= f->n_vregs) return 0;
@@ -435,6 +436,13 @@ int ir_home_requires_slot(const Func *f, int v)
     /* [call-split] BC only inside the call-free span; the slot stays the
        canonical home outside it and for the entry reload. */
     if (f->vregs[v].flags & IR_VREG_CALL_SPLIT) needs = 1;
+
+    /* The __z88dk_fastcall arg arrives in HL, so unlike a pushed param it has
+       no caller slot to reload from: a register home a call can clobber keeps
+       a frame slot, which the prologue writes. */
+    if (needs == 0 && pr != IR_PR_SPILL && v == ir_fastcall_arg_vreg(f)
+        && !func_is_call_free(f) && !opt_disabled("fastcall-arg-slot"))
+        needs = 1;
 
     /* A read-only param lives in the caller's pushed-arg slot, and slot_off
        returns that caller offset directly — no frame slot of its own. */
@@ -1444,6 +1452,7 @@ static int exx_home_realizable(const Func *f, int v, const int *use_count,
     if (!wd_lread[v] || wd_ldef[v]) return 0;   /* read in loop, never written */
     if (wd_base[v]) return 0;                    /* deref base wants a gp reg */
     if (use_count[v] < 4) return 0;
+    if (v == ir_fastcall_arg_vreg(f)) return 0;  /* arrives in HL: the entry has no alt-bank move */
     /* Every use must be an ordered/equality compare operand — an invariant used
        in address arithmetic / general ALU gains nothing and needs an expensive
        materialize; home it in a gp reg instead. */

@@ -2578,6 +2578,34 @@ static int get_parameter_size(Type *functype, Type *type)
 
 }
 
+/* A static function with one parameter whose every reference in the file is a
+   call after its definition takes the argument in HL (DEHL for a long), as
+   __z88dk_fastcall does: nothing else can see its convention, so the push, the
+   caller's pop and the callee's stack read go (auto-fastcall). */
+static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
+{
+    const uint32_t conv = FASTCALL | CALLEE | NAKED | CRITICAL | INTERRUPT | SDCCCALL1
+                        | SDCCDECL | SHORTCALL | SHORTCALL_HL | BANKED | HL_CALL
+                        | FLOATINGDECL | LIBRARY | ASSIGNED_ADDR | SAVEFRAME;
+    if (opt_disabled("auto-fastcall")) return;
+    if (storage != LSTATIC || !use_scan_done()) return;
+    if (fn->prior_refs != 0) return;
+    if (use_total(fn->name) != use_calls(fn->name) || use_asm(fn->name)) return;
+    if ((functype->flags | fn->flags | fn->ctype->flags) & conv) return;
+    if (functype->funcattrs.hasva || functype->funcattrs.oldstyle) return;
+    if (!functype->parameters || array_len(functype->parameters) != 1) return;
+    if (fn->ctype->parameters && array_len(fn->ctype->parameters) != 1) return;
+    Type *arg = array_get_byindex(functype->parameters, 0);
+    if (kind_is_floating(arg->kind) || arg->kind == KIND_STRUCT
+        || arg->kind == KIND_LONGLONG || arg->kind == KIND_ELLIPSES)
+        return;
+    if (arg->size != 1 && arg->size != 2 && arg->size != 4) return;
+    if (functype->return_type->kind == KIND_LONGLONG) return;
+    functype->flags |= FASTCALL;
+    fn->ctype->flags |= FASTCALL;
+    fn->flags |= FASTCALL;
+}
+
 
 static void declfunc(Type *functype, enum storage_type storage)
 {
@@ -2659,6 +2687,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     currfn->prior_refs = currfn->refs;      /* uses before the definition began */
     currfn->func_defined = 1; 
+    auto_fastcall(currfn, functype, storage);
     
 
     // Reset all local variables

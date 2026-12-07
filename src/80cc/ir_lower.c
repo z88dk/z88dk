@@ -9637,9 +9637,21 @@ static void emit_prologue(FILE *out, Func *f)
            in the param vreg's allocated home: a register move (FREE when
            the allocator chose PR_DE — the register-residency win) or a
            slot store. */
+        /* A register home over part of the function (a ranged home, ADR 0027)
+           still reads the slot elsewhere: write it first. store_hl leaves the
+           value in DE, as the moves below expect. */
+        if (f->vregs[fc_vreg].width == 2 && f->vreg_spill_slot
+            && f->vreg_spill_slot[fc_vreg] >= 0
+            && (vreg_is_pr_de(f, fc_vreg) || vreg_in_pr_bc(f, fc_vreg)
+                || vreg_in_idx2(f, fc_vreg)
+                || ir_home_assigned(f, fc_vreg) == IR_PR_HL)) {
+            emit_ex_de_hl(out);
+            store_hl(out, f, fc_vreg);
+        }
         if (f->vregs[fc_vreg].width == 1) {
             emit(out, "ld\ta,e");                /* low byte */
-            if (vreg_in_register_pool(f, fc_vreg))
+            if (vreg_in_register_pool(f, fc_vreg) && !vreg_in_idx2(f, fc_vreg)
+                && !vreg_in_exx(f, fc_vreg))
                 cache_a(fc_vreg);
             else
                 store_a_byte(out, f, fc_vreg);
@@ -9649,6 +9661,13 @@ static void emit_prologue(FILE *out, Func *f)
             emit(out, "ld\tb,d");
             emit(out, "ld\tc,e");
             cache_bc(fc_vreg);
+        } else if (vreg_in_idx2(f, fc_vreg)) {
+            /* An index-register home (a read-only parameter): the body reads
+               the index register, never HL. */
+            emit_ex_de_hl(out);
+            emit_hl_to_idx_word(out, f, fc_vreg);
+            invalidate_hl_cache();
+            cache_hl(fc_vreg);
         } else if (vreg_in_register_pool(f, fc_vreg)) {   /* PR_HL */
             emit_ex_de_hl(out);
             cache_hl(fc_vreg);

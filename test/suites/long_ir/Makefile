@@ -501,7 +501,7 @@ $(call longir,shiftprod,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc1
 shiftprod_asm.asm: shiftprod.c
 	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
 shiftprod_asm.ok: shiftprod_asm.asm
-	@awk '/^._q_down$$/{p=1;next} /^\._/{p=0} p&&/shr_loop|shl_loop|call/{bad=1} END{exit bad}' $< || { echo "q_down still shifts a long"; exit 1; }
+	@awk '/^._q_down$$/{p=1;next} /^\._/{p=0} p&&!/^;/&&/shr_loop|shl_loop|call/{bad=1} END{exit bad}' $< || { echo "q_down still shifts a long"; exit 1; }
 	@touch $@
 all: shiftprod_asm.ok
 shiftprod_off.bin: $(SOURCES) shiftprod.c
@@ -534,6 +534,23 @@ bccmpk_off.bin: $(SOURCES) bccmpk.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-home-cmpk -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bccmpk_off.bin
+$(call longir,autofc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# step() and place() take their argument in HL (auto-fastcall).
+autofc_asm.asm: autofc.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+autofc_asm.ok: autofc_asm.asm
+	@grep -q '^; Function step flags .*__z88dk_fastcall' $< || { echo "step is not fastcall"; exit 1; }
+	@grep -q '^; Function place flags .*__z88dk_fastcall' $< || { echo "place is not fastcall"; exit 1; }
+	@touch $@
+all: autofc_asm.ok
+autofc_off.bin: $(SOURCES) autofc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=auto-fastcall -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: autofc_off.bin
+autofc_off_fp.bin: $(SOURCES) autofc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -Cc--opt-disable=auto-fastcall -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: autofc_off_fp.bin
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c
