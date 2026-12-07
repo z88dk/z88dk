@@ -646,6 +646,9 @@ typedef struct {
     int         line;
     int         level;      /* the line's nesting level and block, for C_LINE */
     int         block;
+    unsigned char remat_hoisted; /* [hcall-const-hl] an LD_IMM moved up to a block
+                                    boundary; its def emits nothing, readers
+                                    rematerialise it */
 } Op;
 
 /* Phantom zero-trip guard: a BR_ZERO whose tested counter is a proven NONZERO

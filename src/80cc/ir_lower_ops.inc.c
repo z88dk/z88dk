@@ -46,6 +46,10 @@ static const char *cd_dec_b_text(void)
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
+    /* [hcall-const-hl] A constant moved up for a helper call: its readers
+       rematerialise it, so the def emits nothing. */
+    if (op->remat_hoisted && L.la.cur_remat_def_dead && vreg_is_remat(f, op->dst))
+        return 0;
     if (dst_w == 4) {
         /* [remat-imm32] every read rebuilds it (load_to_dehl) */
         if (vreg_is_remat(f, op->dst)) return 0;

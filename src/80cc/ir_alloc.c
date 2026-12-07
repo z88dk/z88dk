@@ -270,10 +270,60 @@ int ir_st_byte_keeps_hl(const Func *f, const BB *bb, int j)
         && uo->src[0] >= 0 && uo->src[0] != v && f->vregs[uo->src[0]].width == 1;
 }
 
+/* [hcall-const-hl] Is v a word constant the lowerer rematerialises at every
+   read (its remat table: one def, an LD_IMM, not addr-taken, volatile, a
+   parameter or a store base)? Structural, so the allocator and the lowerer
+   give the same answer before the table exists. */
+int ir_remat_imm_word(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
+        return 0;
+    if (opt_disabled("remat")) return 0;
+    int ndef = 0, imm = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int d[8]; int nd = ir_op_defs(o, d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] == v) { ndef++; imm = o->kind == IR_LD_IMM && o->dst == v; }
+            if (o->kind == IR_ST_MEM && o->mem.kind == IR_MEM_VREG && o->mem.base == v)
+                return 0;
+        }
+    return ndef == 1 && imm;
+}
+
+/* [hcall-const-hl] Is `use` a call that takes v first, from HL, and a
+   rematerialised constant K as its other argument? Returns K, or -1.
+   - A two-register helper call: it loads DE first (`ld de,K`, HL untouched),
+     then takes v from HL.
+   - [fc1-const-hl] A direct __z88dk_fastcall(1) call with nothing pushed: v
+     goes to DE through HL (`ex de,hl`, fastcall1-swap), then `ld hl,K`. */
+int ir_hl_arg_const(const Func *f, const Op *use, int v)
+{
+    if (opt_disabled("hcall-const-hl") || v < 0 || f->vregs[v].width != 2) return -1;
+    int k = -1;
+    if (use->kind == IR_HCALL && use->hcall) {
+        const HelperInfo *hi = use->hcall;
+        if (hi->n_stacked == 0 && hi->n_args == 2 && hi->args[0] == v)
+            k = hi->args[1];
+    } else if (use->kind == IR_CALL && use->call && !opt_disabled("fc1-const-hl")) {
+        const CallInfo *ci = use->call;
+        if (ci->target && ci->fnptr_vreg < 0 && ci->abi == IR_ABI_FASTCALL
+            && (ci->flags & FASTCALL1) && !(ci->flags & (SHORTCALL | SHORTCALL_HL
+                                                          | HL_CALL | BANKED))
+            && ci->n_args == 2 && ci->pre_pushed == 0 && !ci->ret_longlong
+            && ci->args[0] == v)
+            k = ci->args[1];
+    }
+    if (k < 0 || k == v || !ir_remat_imm_word(f, k)) return -1;
+    return k;
+}
+
 /* Returns 1 if the spill of op->dst at bb->ops[op_idx] is dead — its
    value is never read from the frame, only consumed via the HL cache
    by the immediately-following op. Requires liveness computed. */
-static int op_dst_spill_is_dead(const BB *bb, int op_idx)
+static int op_dst_spill_is_dead(const Func *f, const BB *bb, int op_idx)
 {
     const Op *op = &bb->ops[op_idx];
     if (op->dst < 0) return 0;
@@ -304,6 +354,7 @@ static int op_dst_spill_is_dead(const BB *bb, int op_idx)
                      && use->mem.post_step == 0
                      && use->src[0] != op->dst
                      && use->src[1] != op->dst)
+                 || ir_hl_arg_const(f, use, op->dst) >= 0
                  /* zero-arg near indirect call: target still in HL */
                  || (use->kind == IR_CALL && use->call
                      && use->call->fnptr_vreg == op->dst
@@ -3703,7 +3754,7 @@ static int collect_bc_temp_cands(const Func *f, const int *bb_first_op,
            use), a register home saves nothing and the stamp is pure overhead.
            Requiring a live spill captures exactly the store/reload the home
            eliminates. */
-        if (op_dst_spill_is_dead(&f->bbs[itbb[v]], itdop[v])) continue;
+        if (op_dst_spill_is_dead(f, &f->bbs[itbb[v]], itdop[v])) continue;
         /* A value used as a MEM_VREG deref base wants to be in HL (`ld a,(hl)` /
            `ld (hl),a`), not a spare pair/index: a home forces a copy at the def
            and the deref still uses HL, so the stamp is wasted — UNLESS slots are
@@ -4289,7 +4340,7 @@ static void ir_stack_spill(Func *f, const int *bb_first_op, const int *def_kind,
         int nuse = sh[v].uses;
 
         const BB *bb = &f->bbs[bb_of];
-        if (op_dst_spill_is_dead(bb, lo)) continue;   /* value rides HL — no win */
+        if (op_dst_spill_is_dead(f, bb, lo)) continue;   /* value rides HL — no win */
         /* A value consumed by an IMMEDIATELY-following COMMUTATIVE binop rides a
            register straight into it (the lowering swaps it into the HL operand
            position), so it never needs a slot — parking is pure overhead.
@@ -5579,7 +5630,7 @@ static void bytepack_pack(Func *f)
             int def_j = -1;
             for (int j = 0; j < f->bbs[bb_of].n_ops; j++)
                 if (f->bbs[bb_of].ops[j].dst == v) { def_j = j; break; }
-            if (def_j < 0 || op_dst_spill_is_dead(&f->bbs[bb_of], def_j)) continue;
+            if (def_j < 0 || op_dst_spill_is_dead(f, &f->bbs[bb_of], def_j)) continue;
             lo = bb_first + def_j;
         }
         /* Include the producer window when classifying a mixed D candidate.
@@ -5834,7 +5885,7 @@ void ir_alloc(Func *f)
                 break;
             }
             int dst_w = f->vregs[op->dst].width;
-            if (dst_w != 2 || !eligible_kind || !op_dst_spill_is_dead(bb, j))
+            if (dst_w != 2 || !eligible_kind || !op_dst_spill_is_dead(f, bb, j))
                 cacheable[op->dst] = 0;
         }
     }
@@ -7376,7 +7427,7 @@ void ir_alloc(Func *f)
                     eligible = 0; break;
                 }
                 if (f->vregs[op->dst].width != 4 || !eligible
-                    || !op_dst_spill_is_dead(bb, j))
+                    || !op_dst_spill_is_dead(f, bb, j))
                     dehl_ok[op->dst] = 0;
             }
         }

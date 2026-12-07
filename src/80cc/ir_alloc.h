@@ -34,6 +34,8 @@ int  ir_alloc_word_home_clashes(int *out, int max);
    here. Pair it with ir_alloc_veto_add so a re-arbitration offers the freed
    register to the next candidate. */
 int ir_alloc_demote_home(Func *f, int v);
+int ir_remat_imm_word(const Func *f, int v);
+int ir_hl_arg_const(const Func *f, const Op *use, int v);
 
 /* [home-rearb] The lowerer proved a register home unrealizable: veto the value
    so a re-run of ir_alloc offers its register to the next candidate instead of

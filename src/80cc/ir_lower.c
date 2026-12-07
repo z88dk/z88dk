@@ -10349,7 +10349,7 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
                     k == j + 1 &&
                     !slot_cmp &&
                     !k_redefs_dst &&
-                    (conv_served ||
+                    (conv_served || ir_hl_arg_const(f, ko, op->dst) >= 0 ||
                      (ko->src[cache_pos] == op->dst &&
                       ko->src[1 - cache_pos] != op->dst));
                 if (!cache_served) { safe = 0; break; }
@@ -10517,6 +10517,10 @@ static int remat_def_materialization_dead(const Func *f, const BB *bb, int j)
 {
     const Op *op = &bb->ops[j];
     if (op->dst < 0 || !vreg_is_remat(f, op->dst)) return 0;
+    /* [hcall-const-hl] Moved up to a block boundary (see the hoist before
+       allocation): the ops after it overwrite HL, and the helper call
+       rematerialises K into DE itself. */
+    if (op->kind == IR_LD_IMM && op->remat_hoisted) return 1;
     for (int k = j + 1; k < bb->n_ops; k++) {
         int u[16];
         int nu = ir_op_uses(&bb->ops[k], u, (int)(sizeof u / sizeof u[0]));
@@ -11002,6 +11006,37 @@ static int ir_lower_func_body(FILE *out, Func *f)
                 }
             if (n == 0 && bb->n_ops > 0) n = 1;   /* bb->ops[0] is still a NOP */
             bb->n_ops = n;
+        }
+
+    /* [hcall-const-hl] `x = ...; K = const; helper(x, K)`: move the constant load
+       up, so x's one reader is the next op and x rides HL into the call instead
+       of a slot. It goes above the chain of ops that each feed the next, so it
+       splits no other def from its reader. The constant has no operands, so
+       loading it earlier changes nothing else, and its def then emits nothing. */
+    if (!opt_disabled("hcall-const-hl"))
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            for (int j = 0; j + 2 < bb->n_ops; j++) {
+                const Op *a = &bb->ops[j], *k = &bb->ops[j + 1];
+                const Op *c = &bb->ops[j + 2];
+                if (k->kind != IR_LD_IMM || a->dst < 0 || a->dst == k->dst) continue;
+                if (ir_hl_arg_const(f, c, a->dst) != k->dst) continue;
+                /* Up past every op whose result the op after it reads, so the
+                   constant splits no def from its next-op reader. */
+                int at = j;
+                while (at > 0 && bb->ops[at - 1].kind != IR_PHI) {
+                    const Op *p = &bb->ops[at - 1];
+                    int u[16], nu = ir_op_uses(&bb->ops[at], u, 16), feeds = 0;
+                    for (int i = 0; i < nu; i++) if (p->dst >= 0 && u[i] == p->dst) feeds = 1;
+                    if (!feeds) break;
+                    at--;
+                }
+                Op kk = *k;
+                kk.remat_hoisted = 1;
+                memmove(&bb->ops[at + 1], &bb->ops[at], (size_t)(j + 1 - at) * sizeof(Op));
+                bb->ops[at] = kk;
+                j += 1;
+            }
         }
 
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
