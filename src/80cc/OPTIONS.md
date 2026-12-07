@@ -141,6 +141,7 @@ exists (ADR 0010).
 | `fp-de-store` | fp-mode word store from DE goes through `ld hl,N; add hl,sp` instead of two `ld (ix+d),r` |
 | `dead-ex-de-hl` | an `ex de,hl` after which neither HL nor DE is read is kept |
 | `ex-swap-dead` | the DE liveness walks count an `ex de,hl` whose next line replaces HL as a read of DE, not a write |
+| `ex-pair-hl` | `ex de,hl; <rebuild HL>; ex de,hl` keeps its first swap when HL is replaced right after |
 | `dead-ld-hl-a` | an `ld h,a; ld l,a` pair whose HL is rewritten before it is read is kept |
 | `st-pop-de` | a word store through a pointer in HL pops a stack-parked value through HL (and reloads the pointer) instead of `pop de` |
 | `cond-value` | `a && b` and `a || b` used as a value build each leg as a stored boolean instead of branching straight to a 0/1 join |

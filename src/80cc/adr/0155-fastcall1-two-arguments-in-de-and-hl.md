@@ -2,8 +2,8 @@
 
 Status: **Accepted** for the explicit attribute. Applying it automatically to
 two-parameter static functions is **opt-in** (`IR_AUTO_FASTCALL1=1`): first
-measured a net loss, now a gain on every CPU with no cell more than 0.4 %
-slower (see the last table). Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
+measured a net loss, now a gain on every CPU; only `maskbench` is slower, by
+0.2 % at most (see the last table). Covered by `test/suites/long_ir/fastcall1.c`. Item 5 of
 `REGALLOC_GAPS_PLAN.md`, second step after ADR 0154.
 
 ## Context
@@ -439,17 +439,57 @@ Automatic two-parameter use, off → on, with the back-out:
 | gbz80        | 10 / 0          | 0.996         | −177  |
 | vm1          | 8 / 0           | 0.994         | −196  |
 
-Five cells are slower, none by more than 0.4 %. `maskbench` (z80fp and z180
-about +0.2 %, z80 and z80n +0.02 %) is the caller's slot across a constant,
-which the callee cannot see. `intbench` r4k (+0.36 %) is the estimate: in
-`crc16_ccitt` the register form gives BC to the CRC value and puts the data
-pointer in a slot, and because every arm of the loop's eight `if`s counts in
-full the estimate rates that 16 cycles cheaper.
+### `intbench` on the Rabbits
+
+In `crc16_ccitt` the register form gives BC to the CRC value and keeps the
+data pointer in a slot. Two things made it lose:
+
+- **An `ex de,hl` pair around a dead HL** (`ex-pair-hl`). The byte shifted up
+  for the xor was built in HL while HL still held the pointer just stored, so
+  the lowerer bracketed it with `ex de,hl ... ex de,hl` before `ld hl,bc`. The
+  first swap only kept a value that is overwritten straight after; a peephole
+  drops it, 2 cycles a byte. It never fires in default code on the benches
+  (identical on all 14 CPUs). r4k: +0.36 % → −0.42 %.
+- **Loops of unknown length.** On the r6k a stack load is 10 cycles, not 9,
+  so the register form is a cycle a byte slower even then, against about 35
+  saved at entry. The estimate scores a loop with an unknown bound at 32
+  trips, which favours the entry; the back-out now scores it at 256, as the
+  8085 callee costs do, since what it weighs is a once-per-call saving against
+  a per-trip cost. r6k backs out.
+
+Weighting the two arms of a branch in the estimate was tried here as well. It
+was not the cause (the eight `if` arms are the same in both forms), and on
+default code it kept the IX frame in small branchy functions that are faster
+without it (`predbench` z80fp +0.6 %, every z80fp bench 6 bytes larger,
+through the test framework): the full count of every exit path had been
+favouring the right answer there. Not kept.
+
+Automatic two-parameter use, off → on, now:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 14 / 1          | 0.991         | −318  |
+| z80 fp mode  | 14 / 1          | 0.989         | −307  |
+| z80n         | 13 / 1          | 0.990         | −307  |
+| z180         | 12 / 1          | 0.989         | −319  |
+| ez80         | 13 / 0          | 0.993         | −191  |
+| r800         | 12 / 0          | 0.987         | −321  |
+| r2ka         | 8 / 0           | 0.995         | −65   |
+| r4k          | 8 / 0           | 0.995         | −75   |
+| r6k          | 8 / 0           | 0.995         | −53   |
+| kc160        | 10 / 0          | 0.997         | −35   |
+| 8080         | 8 / 0           | 0.994         | −209  |
+| 8085         | 6 / 0           | 0.998         | −42   |
+| gbz80        | 10 / 0          | 0.996         | −177  |
+| vm1          | 8 / 0           | 0.994         | −196  |
+
+The only slower cells are `maskbench` z80fp and z180 (about +0.2 %) and z80
+and z80n (+0.02 %): the caller's slot across a constant, which the callee
+cannot see. Covered by `expairhl.c`.
 
 ### Next
 
-Decide whether two-parameter use goes on by default. Later: weighting the arms
-of a branch in the tick estimate (`intbench` r4k), a value kept in HL across a
-rematerialised constant (`maskbench`), and the allocator preferring the
+Decide whether two-parameter use goes on by default. Later: a value kept in HL
+across a rematerialised constant (`maskbench`), and the allocator preferring the
 arrival registers as homes, which would let more functions keep the register
 form.

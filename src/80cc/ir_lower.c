@@ -3899,6 +3899,48 @@ static void fold_dead_ex_de_hl(char **lines, char *drop, int n)
     }
 }
 
+/* [ex-pair-hl] `ex de,hl; <rebuild HL>; ex de,hl` where HL is replaced right
+   after: the first swap only kept the old HL safe in DE across the rebuild, to
+   put it back in HL for a line that overwrites it. Drop it. The rebuild then
+   overwrites the old HL directly, and the second swap still leaves the new
+   value in DE; the old DE, which the first swap had parked in HL for the
+   rebuild to overwrite, now goes to HL and is overwritten there instead.
+   The rebuild is a few `ld h,..` / `ld l,..` from A, B, C or a constant, or
+   from H or L once written, plus `add hl,hl` once both are: it reads neither
+   D, E nor the old HL. Seen where HL held a value already stored to its slot
+   (intbench crc16_ccitt under fastcall(1), 2 cycles a byte). */
+static void fold_ex_pair_dead_hl(char **lines, char *drop, int n)
+{
+    if (IS_GBZ80() || opt_disabled("ex-pair-hl")) return;
+    for (int i = 0; i < n; i++) {
+        if (drop[i] || strcmp(lines[i], "\tex\tde,hl\n")) continue;
+        int wh = 0, wl = 0, k = -1;
+        for (int j = i + 1, cnt = 0; j < n && cnt < 8; j++) {
+            if (drop[j] || !strncmp(lines[j], "\tC_LINE", 7)) continue;
+            cnt++;
+            const char *l = lines[j];
+            if (!strcmp(l, "\tex\tde,hl\n")) { if (wh && wl) k = j; break; }
+            if (!strcmp(l, "\tadd\thl,hl\n")) { if (wh && wl) continue; break; }
+            if (strncmp(l, "\tld\t", 4) || (l[4] != 'h' && l[4] != 'l') || l[5] != ',') break;
+            const char *src = l + 6;
+            size_t len = strcspn(src, "\n");
+            int ok = 0;
+            if (len == 1 && strchr("abc", src[0])) ok = 1;
+            else if (len == 1 && src[0] == 'h') ok = wh;
+            else if (len == 1 && src[0] == 'l') ok = wl;
+            else if (len >= 1 && isdigit((unsigned char)src[0]) && strspn(src, "0123456789") == len) ok = 1;
+            if (!ok) break;
+            if (l[4] == 'h') wh = 1; else wl = 1;
+        }
+        if (k < 0) continue;
+        for (int j = k + 1; j < n; j++) {
+            if (drop[j] || !strncmp(lines[j], "\tC_LINE", 7)) continue;
+            if (lines[j][0] == '\t' && gbwm_kills_hl(lines[j])) drop[i] = 1;
+            break;
+        }
+    }
+}
+
 /* [dead-ld-hl-a] `ld h,a; ld l,a` (either order) whose H and L are each
    rewritten before being read: the sign-mask widen ahead of a `& K` leaves it
    behind. Drop the pair; A is untouched either way. */
@@ -4487,6 +4529,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
         fold_dead_de_reload(lines, drop, n);
         fold_dead_sp_addr(lines, drop, n);
         fold_dead_ex_de_hl(lines, drop, n);
+        fold_ex_pair_dead_hl(lines, drop, n);
         fold_arg_pop_hl(lines, drop, n);
         fold_dead_ld_hl_a(lines, drop, n);
         fold_slot_park_de(lines, drop, n);
@@ -15002,7 +15045,15 @@ int ir_lower_func_fc1(FILE *out, Func *f)
             int hv = ir_fastcall_arg_vreg(f);
             if (hv >= 0 && f->vregs[hv].width == 1)
                 allow -= ticks_for_src(k, "ld\th,0", 0, &fb);
+            /* The register form mostly saves once per call, at entry, while
+               what it costs inside a loop is paid every trip: score a loop of
+               unknown length at 256 trips, as callee_cost_put does, not 32
+               (intbench r6k crc16_ccitt: 35 cycles saved per call, 1 lost per
+               byte, 1024 bytes). */
+            long sv_trips = rt_unknown_trips;
+            rt_unknown_trips = 256;
             long ta = render_ticks(a, f), tb = render_ticks(b, st);
+            rt_unknown_trips = sv_trips;
             /* The estimate counts every exit path in full, so it undercounts a
                shared teardown against the stack form's pops at each `ret`.
                When the entry pushes both arguments anyway, the register form
