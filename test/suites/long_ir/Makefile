@@ -560,6 +560,14 @@ fastcall1_asm.ok: fastcall1_asm.asm
 	@awk '/^._test_combos$$/{p=1;next} /^\._/{p=0} p&&after&&/^[[:space:]]+pop[[:space:]]+bc$$/{n++} {after=0} p&&/call[[:space:]]+_ww/{c++; after=1} END{exit !(c>=2 && n==0)}' $< || { echo "test_combos pushes arguments for ww"; exit 1; }
 	@touch $@
 all: fastcall1_asm.ok
+$(call longir,popteardown,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# i6's 6-byte frame is reclaimed with three `pop af`, not the add-hl-sp restore.
+popteardown_asm.asm: popteardown.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+popteardown_asm.ok: popteardown_asm.asm
+	@awk '/^\._i6$$/{p=1;next} /^\._/{p=0} p&&/pop[[:space:]]+af$$/{n++} p&&/ld[[:space:]]+sp,hl$$/{s++} p&&/ret$$/{exit} END{exit !(n==3)}' $< || { echo "i6 is not torn down with three pops"; exit 1; }
+	@touch $@
+all: popteardown_asm.ok
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c

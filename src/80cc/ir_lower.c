@@ -7199,15 +7199,38 @@ static long callee_cost_of(const char *ins)
     return 0;
 }
 
+/* The tick model's name for the CPU being compiled for. */
+static int ticks_kind(void)
+{
+    return c_cpu == CPU_Z180 ? TICKS_CPU_Z180 : IS_EZ80() ? TICKS_CPU_EZ80 : IS_KC160() ? TICKS_CPU_KC160 : IS_Z80N() ? TICKS_CPU_Z80N
+         : IS_8085() ? TICKS_CPU_8085 : IS_GBZ80() ? TICKS_CPU_GBZ80
+         : IS_808x() ? TICKS_CPU_8080
+         : IS_R6K() ? TICKS_CPU_R6K : IS_RABBIT4K() ? TICKS_CPU_R4K : IS_RABBIT() ? TICKS_CPU_R2KA
+         : IS_R800() ? TICKS_CPU_R800
+         : TICKS_CPU_Z80;
+}
+
+/* [pop-teardown-6] Are `pop af` x n/2 (+ `inc sp`) no slower than the
+   `ex de,hl; ld hl,n; add hl,sp; ld sp,hl; ex de,hl` restore here? They are
+   always smaller; on the Z80, Z80N and the 808x they are also faster, on
+   the Z180, eZ80 and R800 a cycle or two slower. */
+static int pop_teardown_pays(int n)
+{
+    if (c_opt_code_size) return 1;
+    int k = ticks_kind(), fb = 0;
+    char ld[24];
+    snprintf(ld, sizeof ld, "ld\thl,%d", n);
+    long pops = (long)(n / 2) * ticks_for_src(k, "pop\taf", 0, &fb)
+              + (long)(n & 1) * ticks_for_src(k, "inc\tsp", 0, &fb);
+    long alt = 2L * ticks_for_src(k, "ex\tde,hl", 0, &fb) + ticks_for_src(k, ld, 0, &fb)
+             + ticks_for_src(k, "add\thl,sp", 0, &fb) + ticks_for_src(k, "ld\tsp,hl", 0, &fb);
+    return pops <= alt;
+}
+
 static long render_ticks(FILE *fp, const Func *f)
 {
     char ln[1024];
-    int kind = c_cpu == CPU_Z180 ? TICKS_CPU_Z180 : IS_EZ80() ? TICKS_CPU_EZ80 : IS_KC160() ? TICKS_CPU_KC160 : IS_Z80N() ? TICKS_CPU_Z80N
-             : IS_8085() ? TICKS_CPU_8085 : IS_GBZ80() ? TICKS_CPU_GBZ80
-             : IS_808x() ? TICKS_CPU_8080
-             : IS_R6K() ? TICKS_CPU_R6K : IS_RABBIT4K() ? TICKS_CPU_R4K : IS_RABBIT() ? TICKS_CPU_R2KA
-             : IS_R800() ? TICKS_CPU_R800
-             : TICKS_CPU_Z80;
+    int kind = ticks_kind();
     int cap = 256, n = 0;
     char **src = malloc(cap * sizeof *src);     /* instruction text, or NULL */
     char **lab = malloc(cap * sizeof *lab);     /* label defined at this line, or NULL */
@@ -9188,11 +9211,16 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
             emit_add_sp_chain(out, f->frame_size);
         } else if (small_teardown(out, f, f->frame_size, is_acc, width)) {
             /* emitted */
-        } else if (f->frame_size <= 4 && tos_pushpop_ok(f)) {
+        } else if ((f->frame_size <= 4
+                    || (f->frame_size <= 6 && !opt_disabled("pop-teardown-6")
+                        && pop_teardown_pays(f->frame_size)))
+                   && tos_pushpop_ok(f)) {
             /* Small frame: reclaim with `pop af` (2 bytes) / `inc sp` (1) — both
                preserve HL/DE/BC, so the return value (HL / DE:HL) survives with
                NO ex-de-hl / bc stash, and it is smaller AND faster than the
-               `ld hl,N; add hl,sp; ld sp,hl` restore. `pop af` clobbers only AF,
+               `ld hl,N; add hl,sp; ld sp,hl` restore with its two `ex de,hl`. Five
+               or six bytes take three pops where the tick model says they are no
+               slower (pop_teardown_pays). `pop af` clobbers only AF,
                which never holds a return value (HL / DEHL / memory-acc).
                Gated to tos_pushpop_ok CPUs: kc160 has dear push/pop and cheap
                sp addressing, so `pop af` there is a byte win but a tick loss. */

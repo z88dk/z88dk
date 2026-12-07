@@ -337,6 +337,7 @@ exists (ADR 0010).
 | `fastcall1-noslot` | a pushed `__z88dk_fastcall(1)` argument whose slot is never read keeps the slot and the push |
 | `rearb-ticks-guard` | the DE re-arbitration takes a 3 %-smaller vetoed render even when its tick estimate is much higher |
 | `fastcall1-push` | a `__z88dk_fastcall(1)` call whose two arguments both need computing keeps the first in a register or slot while the second is built, instead of pushing it and popping it into DE |
+| `pop-teardown-6` | a 5- or 6-byte frame is reclaimed with `ld hl,N; add hl,sp; ld sp,hl` (and `ex de,hl` around it) instead of `pop af`/`inc sp` |
 | `fastcall1-slotted` | a `__z88dk_fastcall(1)` argument with a register home that also keeps a slot sends the entry to the general placement instead of a push and one move |
 | `apf-ticks` | in fp mode a fastcall function whose frame is only its pushed arguments always drops IX, however much slower the sp-relative accesses are |
 | `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
