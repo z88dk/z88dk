@@ -62,6 +62,7 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
     const Token* token = *cur_token;
     switch (token->type) {
     case TK_ASMPC:
+    case TK_DOLLAR:
         expr_node_alloc(expr, OP_ASMPC);
         *cur_token = (*cur_token)->next; // consume '$'
         return true;
@@ -79,8 +80,9 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
         return true;
 
     default:
-        error_at_line(token->line, "Unexpected token '%s' in expression",
-                      token_type_to_string(token->type));
+        error_at_filename(token->filename, token->line_num,
+                          "Unexpected token '%s' in expression",
+                          token_type_to_string(token->type));
         return false;
     }
 }
@@ -377,15 +379,33 @@ static bool expr_parse_bitwise_and(Expr* expr, const Token** cur_token) {
     return true;
 }
 
-static bool expr_parse_bitwise_or(Expr* expr, const Token** cur_token) {
+static bool expr_parse_bitwise_xor(Expr* expr, const Token** cur_token) {
     if (!expr_parse_bitwise_and(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_BITWISE_XOR) {
+        *cur_token = (*cur_token)->next; // consume '^'
+
+        if (!expr_parse_bitwise_and(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_BITWISE_XOR);
+    }
+
+    return true;
+}
+
+static bool expr_parse_bitwise_or(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_bitwise_xor(expr, cur_token)) {
         return false;
     }
 
     while (*cur_token != NULL && (*cur_token)->type == TK_BITWISE_OR) {
         *cur_token = (*cur_token)->next; // consume '|'
 
-        if (!expr_parse_bitwise_and(expr, cur_token)) {
+        if (!expr_parse_bitwise_xor(expr, cur_token)) {
             return false;
         }
 
@@ -413,15 +433,33 @@ static bool expr_parse_logical_and(Expr* expr, const Token** cur_token) {
     return true;
 }
 
-static bool expr_parse_logical_or(Expr* expr, const Token** cur_token) {
+static bool expr_parse_logical_xor(Expr* expr, const Token** cur_token) {
     if (!expr_parse_logical_and(expr, cur_token)) {
+        return false;
+    }
+
+    while (*cur_token != NULL && (*cur_token)->type == TK_LOGICAL_XOR) {
+        *cur_token = (*cur_token)->next; // consume '^^'
+
+        if (!expr_parse_logical_and(expr, cur_token)) {
+            return false;
+        }
+
+        expr_node_alloc(expr, OP_LOGICAL_XOR);
+    }
+
+    return true;
+}
+
+static bool expr_parse_logical_or(Expr* expr, const Token** cur_token) {
+    if (!expr_parse_logical_xor(expr, cur_token)) {
         return false;
     }
 
     while (*cur_token != NULL && (*cur_token)->type == TK_LOGICAL_OR) {
         *cur_token = (*cur_token)->next; // consume '||'
 
-        if (!expr_parse_logical_and(expr, cur_token)) {
+        if (!expr_parse_logical_xor(expr, cur_token)) {
             return false;
         }
 
@@ -444,7 +482,8 @@ static bool expr_parse_ternary(Expr* expr, const Token** cur_token) {
         }
 
         if (*cur_token == NULL || (*cur_token)->type != TK_COLON) {
-            error_at_line(question_token->line, "Expected ':' in ternary expression");
+            error_at_filename(question_token->filename, question_token->line_num,
+                              "Expected ':' in ternary expression");
             return false;
         }
 
@@ -464,8 +503,8 @@ bool expr_parse_tokens(Expr* expr, const Token** cur_token) {
 
     // get filename and line number from the first token
     if (head) {
-        expr->filename = head->line ? head->line->filename : NULL;
-        expr->line_num = head->line ? head->line->line_num : 0;
+        expr->filename = head->filename;
+        expr->line_num = head->line_num;
     }
     else {
         expr->filename = NULL;
@@ -645,7 +684,7 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
                 switch (ctx->mode) {
                 case EXPR_EVAL_CONST:
                     error_at_filename(expr->filename, expr->line_num,
-                                      "Undefined constant symbol '%s'", node->value.symbol_name);
+                                      "Undefined symbol '%s'", node->value.symbol_name);
                     xfree(stack);
                     return false;
 
@@ -776,7 +815,7 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
 
         case OP_LOGICAL_XOR:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] != stack[stack_size - 1];
+            stack[stack_size - 2] = !!stack[stack_size - 2] != !!stack[stack_size - 1];
             stack_size--;
             break;
 
@@ -838,4 +877,12 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
     *result = stack[0];
     xfree(stack);
     return true;
+}
+
+bool expr_eval_const(const Expr* expr, const ConstSymbol* symbols,
+                     int* result) {
+    ExprEvalContext ctx;
+    ctx.mode = EXPR_EVAL_CONST;
+    ctx.symbols = symbols;
+    return expr_eval(expr, &ctx, result);
 }

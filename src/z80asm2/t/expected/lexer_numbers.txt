@@ -1,38 +1,40 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_numbers.asm
+Add input file: t//input/lexer_numbers.asm
 Scan source file: t//input/lexer_numbers.asm
-t//input/lexer_numbers.asm:1:0: Integer=1 [1]
-t//input/lexer_numbers.asm:1:2: Integer=2 [2d]
-t//input/lexer_numbers.asm:1:5: Integer=3 [3D]
+t//input/lexer_numbers.asm:1:0: Integer=1 text="1" (col=0, len=1)
+t//input/lexer_numbers.asm:1:2: Integer=2 text="2d" (col=2, len=2)
+t//input/lexer_numbers.asm:1:5: Integer=3 text="3D" (col=5, len=2)
 t//input/lexer_numbers.asm:1:7: End of Line
-t//input/lexer_numbers.asm:2:0: Integer=31 [$1f]
-t//input/lexer_numbers.asm:2:4: Integer=31 [0x1f]
-t//input/lexer_numbers.asm:2:9: Integer=31 [0X1F]
-t//input/lexer_numbers.asm:2:14: Integer=31 [1fh]
-t//input/lexer_numbers.asm:2:18: Integer=31 [1FH]
+t//input/lexer_numbers.asm:2:0: Integer=31 text="$1f" (col=0, len=3)
+t//input/lexer_numbers.asm:2:4: Integer=31 text="0x1f" (col=4, len=4)
+t//input/lexer_numbers.asm:2:9: Integer=31 text="0X1F" (col=9, len=4)
+t//input/lexer_numbers.asm:2:14: Integer=31 text="1fh" (col=14, len=3)
+t//input/lexer_numbers.asm:2:18: Integer=31 text="1FH" (col=18, len=3)
 t//input/lexer_numbers.asm:2:21: End of Line
-t//input/lexer_numbers.asm:3:0: Integer=0 [0b]
-t//input/lexer_numbers.asm:3:3: Integer=1 [1B]
-t//input/lexer_numbers.asm:3:6: Integer=10 [0b1010]
-t//input/lexer_numbers.asm:3:13: Integer=10 [0B1010]
-t//input/lexer_numbers.asm:3:20: Integer=10 [1010b]
-t//input/lexer_numbers.asm:3:26: Integer=10 [1010B]
-t//input/lexer_numbers.asm:3:32: Integer=10 [%1010]
-t//input/lexer_numbers.asm:3:38: Integer=10 [@1010]
-t//input/lexer_numbers.asm:3:44: Integer=10 [%"#-#-"]
-t//input/lexer_numbers.asm:3:52: Integer=10 [@"#-#-"]
+t//input/lexer_numbers.asm:3:0: Integer=0 text="0b" (col=0, len=2)
+t//input/lexer_numbers.asm:3:3: Integer=1 text="1B" (col=3, len=2)
+t//input/lexer_numbers.asm:3:6: Integer=10 text="0b1010" (col=6, len=6)
+t//input/lexer_numbers.asm:3:13: Integer=10 text="0B1010" (col=13, len=6)
+t//input/lexer_numbers.asm:3:20: Integer=10 text="1010b" (col=20, len=5)
+t//input/lexer_numbers.asm:3:26: Integer=10 text="1010B" (col=26, len=5)
+t//input/lexer_numbers.asm:3:32: Integer=10 text="%1010" (col=32, len=5)
+t//input/lexer_numbers.asm:3:38: Integer=10 text="@1010" (col=38, len=5)
+t//input/lexer_numbers.asm:3:44: Integer=10 text="%"#-#-"" (col=44, len=7)
+t//input/lexer_numbers.asm:3:52: Integer=10 text="@"#-#-"" (col=52, len=7)
 t//input/lexer_numbers.asm:3:59: End of Line
-t//input/lexer_numbers.asm:4:0: Float=1 [1.]
-t//input/lexer_numbers.asm:4:3: Float=0.1 [.1]
-t//input/lexer_numbers.asm:4:6: Float=1.1 [1.1]
-t//input/lexer_numbers.asm:4:10: Float=10 [1.e1]
-t//input/lexer_numbers.asm:4:15: Float=0.1 [1.e-1]
-t//input/lexer_numbers.asm:4:21: Float=10 [1.e+1]
-t//input/lexer_numbers.asm:4:27: Float=1 [.1e1]
-t//input/lexer_numbers.asm:4:32: Float=0.1 [1.e-1]
-t//input/lexer_numbers.asm:4:38: Float=10 [1.e+1]
-t//input/lexer_numbers.asm:4:44: Float=10 [1e1]
+t//input/lexer_numbers.asm:4:0: Float=1 text="1." (col=0, len=2)
+t//input/lexer_numbers.asm:4:3: Float=0.1 text=".1" (col=3, len=2)
+t//input/lexer_numbers.asm:4:6: Float=1.1 text="1.1" (col=6, len=3)
+t//input/lexer_numbers.asm:4:10: Float=10 text="1.e1" (col=10, len=4)
+t//input/lexer_numbers.asm:4:15: Float=0.1 text="1.e-1" (col=15, len=5)
+t//input/lexer_numbers.asm:4:21: Float=10 text="1.e+1" (col=21, len=5)
+t//input/lexer_numbers.asm:4:27: Float=1 text=".1e1" (col=27, len=4)
+t//input/lexer_numbers.asm:4:32: Float=0.1 text="1.e-1" (col=32, len=5)
+t//input/lexer_numbers.asm:4:38: Float=10 text="1.e+1" (col=38, len=5)
+t//input/lexer_numbers.asm:4:44: Float=10 text="1e1" (col=44, len=3)
 t//input/lexer_numbers.asm:4:47: End of Line
-t//input/lexer_numbers.asm:5:0: Integer=2147483647 [0x7fffffff]
-t//input/lexer_numbers.asm:5:11: Integer=-2147483648 [0x80000000]
-t//input/lexer_numbers.asm:5:22: Integer=-1 [0xffffffff]
+t//input/lexer_numbers.asm:5:0: Integer=2147483647 text="0x7fffffff" (col=0, len=10)
+t//input/lexer_numbers.asm:5:11: Integer=-2147483648 text="0x80000000" (col=11, len=10)
+t//input/lexer_numbers.asm:5:22: Integer=-1 text="0xffffffff" (col=22, len=10)
 t//input/lexer_numbers.asm:5:32: End of Line

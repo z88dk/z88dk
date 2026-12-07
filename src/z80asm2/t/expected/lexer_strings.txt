@@ -1,18 +1,20 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_strings.asm
+Add input file: t//input/lexer_strings.asm
 Scan source file: t//input/lexer_strings.asm
-t//input/lexer_strings.asm:1:0: String="" [""]
-t//input/lexer_strings.asm:1:3: String="hello" ["hello"]
-t//input/lexer_strings.asm:1:11: String="hello world" ["hello world"]
+t//input/lexer_strings.asm:1:0: String="" text="""" (col=0, len=2)
+t//input/lexer_strings.asm:1:3: String="hello" text=""hello"" (col=3, len=7)
+t//input/lexer_strings.asm:1:11: String="hello world" text=""hello world"" (col=11, len=13)
 t//input/lexer_strings.asm:1:24: End of Line
-t//input/lexer_strings.asm:2:0: String="\x09\x0d\x0a" ["\t\r\n"]
-t//input/lexer_strings.asm:2:9: String="\x09" ["\11"]
-t//input/lexer_strings.asm:2:15: String=" " ["\x20"]
-t//input/lexer_strings.asm:2:22: String="\" ["\\"]
-t//input/lexer_strings.asm:2:27: String=""" ["\""]
+t//input/lexer_strings.asm:2:0: String="\x09\x0d\x0a" text=""\t\r\n"" (col=0, len=8)
+t//input/lexer_strings.asm:2:9: String="\x09" text=""\11"" (col=9, len=5)
+t//input/lexer_strings.asm:2:15: String=" " text=""\x20"" (col=15, len=6)
+t//input/lexer_strings.asm:2:22: String="\" text=""\\"" (col=22, len=4)
+t//input/lexer_strings.asm:2:27: String=""" text=""\""" (col=27, len=4)
 t//input/lexer_strings.asm:2:32: End of Line
-t//input/lexer_strings.asm:3:0: Identifier(INCLUDE,include) [include]
-t//input/lexer_strings.asm:3:8: String="dir\file" ["dir\file"]
+t//input/lexer_strings.asm:3:0: Identifier(kw=INCLUDE,str="include") text="include" (col=0, len=7)
+t//input/lexer_strings.asm:3:8: String="dir\file" text=""dir\file"" (col=8, len=10)
 t//input/lexer_strings.asm:3:18: End of Line
-t//input/lexer_strings.asm:4:0: Identifier(BINARY,binary) [binary]
-t//input/lexer_strings.asm:4:7: String="dir/file" [<dir/file>]
+t//input/lexer_strings.asm:4:0: Identifier(kw=BINARY,str="binary") text="binary" (col=0, len=6)
+t//input/lexer_strings.asm:4:7: String="dir/file" text="<dir/file>" (col=7, len=10)
 t//input/lexer_strings.asm:4:17: End of Line

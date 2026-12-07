@@ -1,36 +1,38 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_comments.asm
+Add input file: t//input/lexer_comments.asm
 Scan source file: t//input/lexer_comments.asm
-t//input/lexer_comments.asm:1:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:1:6: Identifier(A,a) [a]
-t//input/lexer_comments.asm:1:11: , [,]
-t//input/lexer_comments.asm:1:16: Integer=12 [12]
+t//input/lexer_comments.asm:1:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:1:6: Identifier(kw=A,str="a") text="a" (col=6, len=1)
+t//input/lexer_comments.asm:1:11: , text="," (col=11, len=1)
+t//input/lexer_comments.asm:1:16: Integer=12 text="12" (col=16, len=2)
 t//input/lexer_comments.asm:1:18: End of Line
-t//input/lexer_comments.asm:2:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:2:3: Identifier(A,a) [a]
-t//input/lexer_comments.asm:2:5: , [,]
-t//input/lexer_comments.asm:2:7: Integer=12 [12]
+t//input/lexer_comments.asm:2:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:2:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
+t//input/lexer_comments.asm:2:5: , text="," (col=5, len=1)
+t//input/lexer_comments.asm:2:7: Integer=12 text="12" (col=7, len=2)
 t//input/lexer_comments.asm:2:9: End of Line
 t//input/lexer_comments.asm:3:0: End of Line
-t//input/lexer_comments.asm:4:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:4:3: Identifier(A,a) [a]
-t//input/lexer_comments.asm:4:4: , [,]
-t//input/lexer_comments.asm:4:6: Integer=12 [12]
+t//input/lexer_comments.asm:4:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:4:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
+t//input/lexer_comments.asm:4:4: , text="," (col=4, len=1)
+t//input/lexer_comments.asm:4:6: Integer=12 text="12" (col=6, len=2)
 t//input/lexer_comments.asm:4:17: End of Line
-t//input/lexer_comments.asm:5:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:5:3: Identifier(A,a) [a]
-t//input/lexer_comments.asm:5:4: , [,]
-t//input/lexer_comments.asm:5:6: Integer=12 [12]
+t//input/lexer_comments.asm:5:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:5:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
+t//input/lexer_comments.asm:5:4: , text="," (col=4, len=1)
+t//input/lexer_comments.asm:5:6: Integer=12 text="12" (col=6, len=2)
 t//input/lexer_comments.asm:5:18: End of Line
 t//input/lexer_comments.asm:6:0: End of Line
-t//input/lexer_comments.asm:7:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:7:3: Identifier(A,a) [a]
-t//input/lexer_comments.asm:7:4: , [,]
-t//input/lexer_comments.asm:10:9: Integer=12 [12]
+t//input/lexer_comments.asm:7:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:7:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
+t//input/lexer_comments.asm:7:4: , text="," (col=4, len=1)
+t//input/lexer_comments.asm:10:9: Integer=12 text="12" (col=9, len=2)
 t//input/lexer_comments.asm:10:11: End of Line
-t//input/lexer_comments.asm:11:0: Identifier(LD,ld) [ld]
-t//input/lexer_comments.asm:11:3: Identifier(A,a) [a]
-t//input/lexer_comments.asm:11:4: , [,]
-t//input/lexer_comments.asm:11:7: Integer=12 [12]
+t//input/lexer_comments.asm:11:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_comments.asm:11:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
+t//input/lexer_comments.asm:11:4: , text="," (col=4, len=1)
+t//input/lexer_comments.asm:11:7: Integer=12 text="12" (col=7, len=2)
 t//input/lexer_comments.asm:11:9: End of Line
-t//input/lexer_comments.asm:14:0: String="string /* with */ comment;" ["string /* with */ comment;"]
+t//input/lexer_comments.asm:14:0: String="string /* with */ comment;" text=""string /* with */ comment;"" (col=0, len=28)
 t//input/lexer_comments.asm:14:28: End of Line

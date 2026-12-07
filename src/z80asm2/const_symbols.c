@@ -6,6 +6,7 @@
 
 #include "const_symbols.h"
 #include "errors.h"
+#include "options.h"
 #include "uthash.h"
 #include "utils.h"
 
@@ -18,7 +19,8 @@ void const_symbols_free_all(ConstSymbol** head) {
 }
 
 static void const_symbols_add_internal(ConstSymbol** head, const char* name,
-                                       const char* filename, int line_num, int value,
+                                       int value,
+                                       const char* filename, int line_num,
                                        bool replace
                                       ) {
     ConstSymbol* elem;
@@ -29,6 +31,11 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
             elem->filename = spool_add(filename);
             elem->line_num = line_num;
             elem->value = value;
+
+            if (g_options.verbose) {
+                printf("Replace constant: %-8s = %8s at %s:%d\n",
+                       name, format_number(value), filename, line_num);
+            }
         }
         else {
             error_at_filename(filename, line_num,
@@ -44,18 +51,23 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
     elem->line_num = line_num;
     elem->value = value;
     HASH_ADD_STR(*head, name, elem);
+
+    if (g_options.verbose) {
+        printf("Define constant:  %-8s = %8s at %s:%d\n",
+               name, format_number(value), filename, line_num);
+    }
 }
 
-void const_symbols_add(ConstSymbol** head, const char* name,
-                       const char* filename, int line_num, int value
+void const_symbols_add(ConstSymbol** head, const char* name, int value,
+                       const char* filename, int line_num
                       ) {
-    const_symbols_add_internal(head, name, filename, line_num, value, false);
+    const_symbols_add_internal(head, name, value, filename, line_num, false);
 }
 
-void const_symbols_replace(ConstSymbol** head, const char* name,
-                           const char* filename, int line_num, int value
+void const_symbols_replace(ConstSymbol** head, const char* name, int value,
+                           const char* filename, int line_num
                           ) {
-    const_symbols_add_internal(head, name, filename, line_num, value, true);
+    const_symbols_add_internal(head, name, value, filename, line_num, true);
 }
 
 const ConstSymbol* const_symbols_lookup(const ConstSymbol* const* head,

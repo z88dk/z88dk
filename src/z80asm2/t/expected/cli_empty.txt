@@ -1,8 +1,11 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 t//input/empty.asm
+Add input file: t//input/empty.asm
 Command line arguments:
-  Verbose: false
+  Verbose: true
   Upper case identifiers: false
   Raw strings: false
   Swap IX and IY: false
   Dump level: 1
+  Defines:
 File: t//input/empty.asm

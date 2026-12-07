@@ -1,182 +1,184 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_swap_ixiy_01.asm
+Add input file: t//input/lexer_swap_ixiy_01.asm
 Scan source file: t//input/lexer_swap_ixiy_01.asm
-t//input/lexer_swap_ixiy_01.asm:1:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:1:3: Identifier(AIX,aix) [aix]
-t//input/lexer_swap_ixiy_01.asm:1:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:1:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:1:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:1:3: Identifier(kw=AIX,str="aix") text="aix" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:1:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:1:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:1:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:2:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:2:3: Identifier(AIY,aiy) [aiy]
-t//input/lexer_swap_ixiy_01.asm:2:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:2:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:2:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:2:3: Identifier(kw=AIY,str="aiy") text="aiy" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:2:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:2:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:2:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:3:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:3:3: Identifier(IX,ix) [ix]
-t//input/lexer_swap_ixiy_01.asm:3:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:3:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:3:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:3:3: Identifier(kw=IX,str="ix") text="ix" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:3:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:3:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:3:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:4:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:4:3: Identifier(IXH,ixh) [ixh]
-t//input/lexer_swap_ixiy_01.asm:4:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:4:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:4:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:4:3: Identifier(kw=IXH,str="ixh") text="ixh" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:4:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:4:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:4:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:5:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:5:3: Identifier(IXL,ixl) [ixl]
-t//input/lexer_swap_ixiy_01.asm:5:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:5:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:5:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:5:3: Identifier(kw=IXL,str="ixl") text="ixl" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:5:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:5:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:5:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:6:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:6:3: Identifier(IY,iy) [iy]
-t//input/lexer_swap_ixiy_01.asm:6:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:6:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:6:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:6:3: Identifier(kw=IY,str="iy") text="iy" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:6:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:6:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:6:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:7:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:7:3: Identifier(IYH,iyh) [iyh]
-t//input/lexer_swap_ixiy_01.asm:7:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:7:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:7:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:7:3: Identifier(kw=IYH,str="iyh") text="iyh" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:7:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:7:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:7:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:8:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:8:3: Identifier(IYL,iyl) [iyl]
-t//input/lexer_swap_ixiy_01.asm:8:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:8:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:8:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:8:3: Identifier(kw=IYL,str="iyl") text="iyl" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:8:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:8:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:8:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:9:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:9:3: Identifier(PIX,pix) [pix]
-t//input/lexer_swap_ixiy_01.asm:9:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:9:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:9:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:9:3: Identifier(kw=PIX,str="pix") text="pix" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:9:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:9:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:9:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:10:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:10:3: Identifier(PIY,piy) [piy]
-t//input/lexer_swap_ixiy_01.asm:10:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:10:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:10:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:10:3: Identifier(kw=PIY,str="piy") text="piy" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:10:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:10:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:10:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:11:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:11:3: Identifier(XIX,xix) [xix]
-t//input/lexer_swap_ixiy_01.asm:11:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:11:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:11:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:11:3: Identifier(kw=XIX,str="xix") text="xix" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:11:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:11:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:11:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:12:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:12:3: Identifier(XIY,xiy) [xiy]
-t//input/lexer_swap_ixiy_01.asm:12:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:12:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:12:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:12:3: Identifier(kw=XIY,str="xiy") text="xiy" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:12:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:12:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:12:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:13:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:13:3: Identifier(YIX,yix) [yix]
-t//input/lexer_swap_ixiy_01.asm:13:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:13:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:13:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:13:3: Identifier(kw=YIX,str="yix") text="yix" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:13:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:13:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:13:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:14:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:14:3: Identifier(YIY,yiy) [yiy]
-t//input/lexer_swap_ixiy_01.asm:14:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:14:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:14:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:14:3: Identifier(kw=YIY,str="yiy") text="yiy" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:14:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:14:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:14:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:15:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:15:3: Identifier(ZIX,zix) [zix]
-t//input/lexer_swap_ixiy_01.asm:15:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:15:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:15:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:15:3: Identifier(kw=ZIX,str="zix") text="zix" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:15:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:15:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:15:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:16:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:16:3: Identifier(ZIY,ziy) [ziy]
-t//input/lexer_swap_ixiy_01.asm:16:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:16:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:16:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:16:3: Identifier(kw=ZIY,str="ziy") text="ziy" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:16:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:16:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:16:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:17:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:17:3: Identifier(,xx) [xx]
-t//input/lexer_swap_ixiy_01.asm:17:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:17:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:17:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:17:3: Identifier(kw=,str="xx") text="xx" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:17:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:17:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:17:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:18:0: Identifier(LD,ld) [ld]
-t//input/lexer_swap_ixiy_01.asm:18:3: Identifier(,yy) [yy]
-t//input/lexer_swap_ixiy_01.asm:18:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:18:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:18:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:18:3: Identifier(kw=,str="yy") text="yy" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:18:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:18:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:18:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:19:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:19:3: Identifier(AIX,AIX) [AIX]
-t//input/lexer_swap_ixiy_01.asm:19:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:19:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:19:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:19:3: Identifier(kw=AIX,str="AIX") text="AIX" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:19:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:19:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:19:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:20:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:20:3: Identifier(AIY,AIY) [AIY]
-t//input/lexer_swap_ixiy_01.asm:20:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:20:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:20:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:20:3: Identifier(kw=AIY,str="AIY") text="AIY" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:20:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:20:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:20:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:21:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:21:3: Identifier(IX,IX) [IX]
-t//input/lexer_swap_ixiy_01.asm:21:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:21:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:21:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:21:3: Identifier(kw=IX,str="IX") text="IX" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:21:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:21:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:21:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:22:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:22:3: Identifier(IXH,IXH) [IXH]
-t//input/lexer_swap_ixiy_01.asm:22:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:22:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:22:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:22:3: Identifier(kw=IXH,str="IXH") text="IXH" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:22:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:22:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:22:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:23:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:23:3: Identifier(IXL,IXL) [IXL]
-t//input/lexer_swap_ixiy_01.asm:23:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:23:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:23:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:23:3: Identifier(kw=IXL,str="IXL") text="IXL" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:23:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:23:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:23:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:24:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:24:3: Identifier(IY,IY) [IY]
-t//input/lexer_swap_ixiy_01.asm:24:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:24:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:24:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:24:3: Identifier(kw=IY,str="IY") text="IY" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:24:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:24:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:24:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:25:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:25:3: Identifier(IYH,IYH) [IYH]
-t//input/lexer_swap_ixiy_01.asm:25:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:25:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:25:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:25:3: Identifier(kw=IYH,str="IYH") text="IYH" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:25:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:25:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:25:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:26:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:26:3: Identifier(IYL,IYL) [IYL]
-t//input/lexer_swap_ixiy_01.asm:26:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:26:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:26:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:26:3: Identifier(kw=IYL,str="IYL") text="IYL" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:26:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:26:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:26:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:27:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:27:3: Identifier(PIX,PIX) [PIX]
-t//input/lexer_swap_ixiy_01.asm:27:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:27:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:27:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:27:3: Identifier(kw=PIX,str="PIX") text="PIX" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:27:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:27:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:27:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:28:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:28:3: Identifier(PIY,PIY) [PIY]
-t//input/lexer_swap_ixiy_01.asm:28:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:28:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:28:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:28:3: Identifier(kw=PIY,str="PIY") text="PIY" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:28:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:28:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:28:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:29:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:29:3: Identifier(XIX,XIX) [XIX]
-t//input/lexer_swap_ixiy_01.asm:29:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:29:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:29:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:29:3: Identifier(kw=XIX,str="XIX") text="XIX" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:29:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:29:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:29:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:30:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:30:3: Identifier(XIY,XIY) [XIY]
-t//input/lexer_swap_ixiy_01.asm:30:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:30:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:30:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:30:3: Identifier(kw=XIY,str="XIY") text="XIY" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:30:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:30:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:30:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:31:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:31:3: Identifier(YIX,YIX) [YIX]
-t//input/lexer_swap_ixiy_01.asm:31:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:31:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:31:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:31:3: Identifier(kw=YIX,str="YIX") text="YIX" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:31:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:31:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:31:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:32:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:32:3: Identifier(YIY,YIY) [YIY]
-t//input/lexer_swap_ixiy_01.asm:32:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:32:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:32:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:32:3: Identifier(kw=YIY,str="YIY") text="YIY" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:32:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:32:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:32:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:33:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:33:3: Identifier(ZIX,ZIX) [ZIX]
-t//input/lexer_swap_ixiy_01.asm:33:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:33:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:33:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:33:3: Identifier(kw=ZIX,str="ZIX") text="ZIX" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:33:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:33:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:33:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:34:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:34:3: Identifier(ZIY,ZIY) [ZIY]
-t//input/lexer_swap_ixiy_01.asm:34:6: , [,]
-t//input/lexer_swap_ixiy_01.asm:34:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:34:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:34:3: Identifier(kw=ZIY,str="ZIY") text="ZIY" (col=3, len=3)
+t//input/lexer_swap_ixiy_01.asm:34:6: , text="," (col=6, len=1)
+t//input/lexer_swap_ixiy_01.asm:34:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:34:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:35:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:35:3: Identifier(,XX) [XX]
-t//input/lexer_swap_ixiy_01.asm:35:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:35:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:35:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:35:3: Identifier(kw=,str="XX") text="XX" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:35:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:35:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:35:9: End of Line
-t//input/lexer_swap_ixiy_01.asm:36:0: Identifier(LD,LD) [LD]
-t//input/lexer_swap_ixiy_01.asm:36:3: Identifier(,YY) [YY]
-t//input/lexer_swap_ixiy_01.asm:36:5: , [,]
-t//input/lexer_swap_ixiy_01.asm:36:8: Integer=1 [1]
+t//input/lexer_swap_ixiy_01.asm:36:0: Identifier(kw=LD,str="LD") text="LD" (col=0, len=2)
+t//input/lexer_swap_ixiy_01.asm:36:3: Identifier(kw=,str="YY") text="YY" (col=3, len=2)
+t//input/lexer_swap_ixiy_01.asm:36:5: , text="," (col=5, len=1)
+t//input/lexer_swap_ixiy_01.asm:36:8: Integer=1 text="1" (col=8, len=1)
 t//input/lexer_swap_ixiy_01.asm:36:9: End of Line

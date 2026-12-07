@@ -1,0 +1,14 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d1 @t//input/expr_error_undef.lst t//input/empty.asm
+t//input/expr_error_undef.lst:1: error: Undefined symbol 'FOO'
+t//input/expr_error_undef.lst:2: error: Undefined symbol 'BAR'
+t//input/expr_error_undef.lst:3: error: Undefined symbol 'BAZ'
+Add input file: t//input/empty.asm
+Command line arguments:
+  Verbose: true
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+  Defines:
+File: t//input/empty.asm

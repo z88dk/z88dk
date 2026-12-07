@@ -1,0 +1,21 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d1 @t//input/expr_bitwise.lst t//input/empty.asm
+Define constant:  E00      =        1 at t//input/expr_bitwise.lst:1
+Define constant:  E01      =        7 at t//input/expr_bitwise.lst:2
+Define constant:  E02      =        4 at t//input/expr_bitwise.lst:3
+Define constant:  E03      =        8 at t//input/expr_bitwise.lst:4
+Define constant:  E04      =        4 at t//input/expr_bitwise.lst:5
+Add input file: t//input/empty.asm
+Command line arguments:
+  Verbose: true
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+  Defines:
+    E00      =        1
+    E01      =        7
+    E02      =        4
+    E03      =        8
+    E04      =        4
+File: t//input/empty.asm

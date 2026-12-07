@@ -126,14 +126,11 @@ void token_dump(const Token* token, FILE* fp) {
         return;
     }
 
-    const char* filename = token->line ? token->line->filename : "";
-    int line_num = token->line ? token->line->line_num : 0;
-
-    fprintf(fp, "%s:%d:%d: %s", filename, line_num, token->column,
+    fprintf(fp, "%s:%d:%d: %s", token->filename, token->line_num, token->column,
             token_type_to_string(token->type));
 
     if (token->type == TK_IDENT) {
-        fprintf(fp, "(%s,%s)", keyword_type_to_string(token->keyword),
+        fprintf(fp, "(kw=%s,str=\"%s\")", keyword_type_to_string(token->keyword),
                 token->value.str_value ? token->value.str_value : "");
     }
     else if (token->type == TK_INT) {
@@ -149,8 +146,9 @@ void token_dump(const Token* token, FILE* fp) {
         fprintf(fp, "\"");
     }
 
-    if (token->line && token->line->text && token->length > 0) {
-        fprintf(fp, " [%.*s]", token->length, token->line->text + token->column);
+    if (token->text && token->length > 0) {
+        fprintf(fp, " text=\"%s\" (col=%d, len=%d)", token->text, token->column,
+                token->length);
     }
 
     fprintf(fp, "\n");
@@ -673,7 +671,9 @@ static Token* emit_token(
 
     t->type = type;
     t->keyword = KW_NONE;
-    t->line = line;
+    t->text = spool_add_n(start, end - start);
+    t->filename = line->filename;
+    t->line_num = line->line_num;
     t->column = (int)(start - p0);
     t->length = (int)(end - start);
 

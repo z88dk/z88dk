@@ -19,6 +19,10 @@ void save_progname(const char* progname) {
     g_progname = progname;
 }
 
+const char* get_progname(void) {
+    return g_progname;
+}
+
 void xassert_(const char* expr, const char* file, int line_num) {
     if (g_progname && strlen(g_progname)) {
         fprintf(stderr, "%s: ", g_progname);
@@ -101,6 +105,20 @@ static const char* file_last_dot(const char* filename) {
         }
     }
     return NULL;
+}
+
+const char* format_number(int value) {
+    char buffer[32];
+    if (abs(value) < 10) {
+        snprintf(buffer, sizeof(buffer), "%d", value);
+    }
+    else if (value < 0) {
+        snprintf(buffer, sizeof(buffer), "-$%04x", -value);
+    }
+    else {
+        snprintf(buffer, sizeof(buffer), "$%04x", value);
+    }
+    return spool_add(buffer);
 }
 
 const char* file_stem(const char* filename) {

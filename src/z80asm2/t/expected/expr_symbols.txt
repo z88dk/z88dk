@@ -1,0 +1,27 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d1 @t//input/expr_symbols.lst t//input/empty.asm
+Define constant:  A        =        5 at t//input/expr_symbols.lst:1
+Define constant:  B        =        2 at t//input/expr_symbols.lst:2
+Define constant:  C        =       -3 at t//input/expr_symbols.lst:3
+Define constant:  E00      =        7 at t//input/expr_symbols.lst:4
+Define constant:  E01      =        7 at t//input/expr_symbols.lst:5
+Define constant:  E02      =       -5 at t//input/expr_symbols.lst:6
+Define constant:  E03      =        1 at t//input/expr_symbols.lst:7
+Define constant:  E04      =        1 at t//input/expr_symbols.lst:8
+Add input file: t//input/empty.asm
+Command line arguments:
+  Verbose: true
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+  Defines:
+    A        =        5
+    B        =        2
+    C        =       -3
+    E00      =        7
+    E01      =        7
+    E02      =       -5
+    E03      =        1
+    E04      =        1
+File: t//input/empty.asm

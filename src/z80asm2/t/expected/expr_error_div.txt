@@ -1,0 +1,18 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d1 @t//input/expr_error_div.lst t//input/empty.asm
+Define constant:  A        =        5 at t//input/expr_error_div.lst:1
+Define constant:  B        =        2 at t//input/expr_error_div.lst:2
+t//input/expr_error_div.lst:3: error: Division by zero is not defined
+t//input/expr_error_div.lst:4: error: Modulo by zero is not defined
+t//input/expr_error_div.lst:5: error: Division by zero is not defined
+Add input file: t//input/empty.asm
+Command line arguments:
+  Verbose: true
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+  Defines:
+    A        =        5
+    B        =        2
+File: t//input/empty.asm

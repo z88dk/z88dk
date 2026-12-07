@@ -34,8 +34,9 @@ Keyword keyword_lookup(const char* text, size_t size);
 typedef struct token_t {
     TokenType type;         // token type
     Keyword keyword;        // valid if type == TK_IDENT
-
-    const SourceLine* line; // source line this token belongs to
+    const char* text;       // token text in source line, in string pool
+    const char* filename;   // source file this token belongs to, in string pool
+    int line_num;           // line number of token in source file
     int column;             // column of token in source line
     int length;             // length of token in source line
 

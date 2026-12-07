@@ -9,6 +9,7 @@ Help Options:
 
 Preprocessor Options:
   -IXIY                 Swap IX and IY registers
+  -D[=]SYMBOL[=VALUE]   Define a static symbol in decimal or hex
   -ucase                Convert identifiers to upper case
   -raw-strings          Double-quoted strings may include any character
                         except double quotes

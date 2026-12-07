@@ -1329,7 +1329,6 @@ Usage:
 
 Preprocessor Options:
   -I[=]DIR              Add directory to include search path
-  -D[=]SYMBOL[=VALUE]   Define a static symbol in decimal or hex
   -m4[=]OPTIONS         Pass options to the m4 subprocess
 
 Code Generation Options:

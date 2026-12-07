@@ -1,2 +1,4 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d2 t//input/source_empty.asm
+Add input file: t//input/source_empty.asm
 Read source file: t//input/source_empty.asm

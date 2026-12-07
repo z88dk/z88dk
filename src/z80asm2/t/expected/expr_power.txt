@@ -1,0 +1,23 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d1 @t//input/expr_power.lst t//input/empty.asm
+Define constant:  E00      =        8 at t//input/expr_power.lst:1
+Define constant:  E01      =        1 at t//input/expr_power.lst:2
+Define constant:  E02      =       -8 at t//input/expr_power.lst:3
+Define constant:  E03      =    $0010 at t//input/expr_power.lst:4
+Define constant:  E04      =    $0200 at t//input/expr_power.lst:5
+Define constant:  E05      =    $0040 at t//input/expr_power.lst:6
+Add input file: t//input/empty.asm
+Command line arguments:
+  Verbose: true
+  Upper case identifiers: false
+  Raw strings: false
+  Swap IX and IY: false
+  Dump level: 1
+  Defines:
+    E00      =        8
+    E01      =        1
+    E02      =       -8
+    E03      =    $0010
+    E04      =    $0200
+    E05      =    $0040
+File: t//input/empty.asm

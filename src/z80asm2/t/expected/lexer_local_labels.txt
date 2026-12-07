@@ -1,11 +1,13 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_local_labels.asm
+Add input file: t//input/lexer_local_labels.asm
 Scan source file: t//input/lexer_local_labels.asm
-t//input/lexer_local_labels.asm:1:0: Identifier(,aaa) [aaa]
+t//input/lexer_local_labels.asm:1:0: Identifier(kw=,str="aaa") text="aaa" (col=0, len=3)
 t//input/lexer_local_labels.asm:1:3: End of Line
-t//input/lexer_local_labels.asm:2:0: Identifier(,aaa@bbb) [aaa@bbb]
+t//input/lexer_local_labels.asm:2:0: Identifier(kw=,str="aaa@bbb") text="aaa@bbb" (col=0, len=7)
 t//input/lexer_local_labels.asm:2:7: End of Line
-t//input/lexer_local_labels.asm:3:0: Identifier(,@bbb) [@bbb]
+t//input/lexer_local_labels.asm:3:0: Identifier(kw=,str="@bbb") text="@bbb" (col=0, len=4)
 t//input/lexer_local_labels.asm:3:4: End of Line
-t//input/lexer_local_labels.asm:4:0: Identifier(,aaa@bbb) [aaa@bbb]
-t//input/lexer_local_labels.asm:4:7: Identifier(,@ccc) [@ccc]
+t//input/lexer_local_labels.asm:4:0: Identifier(kw=,str="aaa@bbb") text="aaa@bbb" (col=0, len=7)
+t//input/lexer_local_labels.asm:4:7: Identifier(kw=,str="@ccc") text="@ccc" (col=7, len=4)
 t//input/lexer_local_labels.asm:4:58: End of Line

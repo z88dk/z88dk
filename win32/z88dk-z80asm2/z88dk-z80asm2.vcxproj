@@ -140,8 +140,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\z80asm2\const_symbols.c" />
+    <ClCompile Include="..\..\src\z80asm2\cpu.c" />
     <ClCompile Include="..\..\src\z80asm2\errors.c" />
     <ClCompile Include="..\..\src\z80asm2\expr.c" />
+    <ClCompile Include="..\..\src\z80asm2\float.c" />
     <ClCompile Include="..\..\src\z80asm2\lexer.c" />
     <ClCompile Include="..\..\src\z80asm2\main.c" />
     <ClCompile Include="..\..\src\z80asm2\options.c" />
@@ -150,8 +152,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\src\z80asm2\const_symbols.h" />
+    <ClInclude Include="..\..\src\z80asm2\cpu.h" />
     <ClInclude Include="..\..\src\z80asm2\errors.h" />
     <ClInclude Include="..\..\src\z80asm2\expr.h" />
+    <ClInclude Include="..\..\src\z80asm2\float.h" />
     <ClInclude Include="..\..\src\z80asm2\lexer.h" />
     <ClInclude Include="..\..\src\z80asm2\options.h" />
     <ClInclude Include="..\..\src\z80asm2\source.h" />

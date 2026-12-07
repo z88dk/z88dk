@@ -7,6 +7,7 @@
 #pragma once
 
 #include "const_symbols.h"
+#include "lexer.h"
 #include "utstring.h"
 #include <stdbool.h>
 

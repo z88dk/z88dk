@@ -6,8 +6,11 @@
 
 #pragma once
 
+#include "const_symbols.h"
 #include <stdbool.h>
 #include <stdio.h>
+
+#define MAX_SOURCE_FILE_PATH 1024
 
 typedef struct file_entry_t {
     const char* filename;       // stored in string pool
@@ -15,11 +18,12 @@ typedef struct file_entry_t {
 } FileEntry;
 
 typedef struct options_t {
-    bool verbose;
-    bool ucase_ident;
-    bool raw_strings;
-    bool swap_ixiy;
-    int dump_level;
+    bool verbose;               // -v option
+    bool ucase_ident;           // -ucase option
+    bool raw_strings;           // -raw-strings option
+    bool swap_ixiy;             // -IXIY option
+    int dump_level;             // -d option
+    ConstSymbol* defines;       // -D option defines
 
     FileEntry* files;
 } Options;

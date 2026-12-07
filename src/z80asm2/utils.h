@@ -10,10 +10,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+void save_progname(const char* progname);
+const char* get_progname(void);
+
 // assertions
 #define xassert(f)      do { if (!(f)) xassert_(#f, __FILE__, __LINE__); } while (0)
 
-void save_progname(const char* progname);
 void xassert_(const char* expr, const char* file, int line_num);
 
 
@@ -87,6 +89,10 @@ static inline int ascii_digit_value(int c) {
            c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
+
+// format a number in decimal if < 10, in hex otherwise
+// insert a minus sign if negative, and return the string in the string pool
+const char* format_number(int value);
 
 // file pathname manipulations; return strings in string pool
 const char* file_stem(const char* filename);

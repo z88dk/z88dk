@@ -13,6 +13,9 @@
 #include <stdlib.h>
 
 int main(int argc, char* argv[]) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+
     if (!parse_args(argc, argv)) {
         return EXIT_FAILURE;
     }
