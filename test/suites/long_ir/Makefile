@@ -568,6 +568,19 @@ popteardown_asm.ok: popteardown_asm.asm
 	@awk '/^\._i6$$/{p=1;next} /^\._/{p=0} p&&/pop[[:space:]]+af$$/{n++} p&&/ld[[:space:]]+sp,hl$$/{s++} p&&/ret$$/{exit} END{exit !(n==3)}' $< || { echo "i6 is not torn down with three pops"; exit 1; }
 	@touch $@
 all: popteardown_asm.ok
+$(call longir,fc1swap,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# On the 8085: safe() gets its first argument by `ex de,hl`, not a pop, and
+# kadane()'s loop head forms its slot address with LDSI (`ld de,sp+N`).
+fc1swap_asm.asm: fc1swap.c
+	zcc +test -vn -clib=8085 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+fc1swap_asm.ok: fc1swap_asm.asm fc1swap80_asm.asm
+	@awk '/^\._place$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+_safe$$/{exit !(prev !~ /pop[[:space:]]+de$$/)} p{prev=$$0}' fc1swap_asm.asm || { echo "safe's first argument is popped into DE"; exit 1; }
+	@awk '/^\._kadane$$/{p=1;next} /^\._/{p=0} p&&nxt{ok=($$0 ~ /ld[[:space:]]+de,sp\+/); exit} p&&/^L_f[0-9]+_bb_1:$$/{nxt=1} END{exit !ok}' fc1swap_asm.asm || { echo "kadane's loop head does not use ld de,sp+N"; exit 1; }
+	@awk '/call[[:space:]]+_look$$/{exit !(prev !~ /pop[[:space:]]+de$$/)} {prev=$$0}' fc1swap80_asm.asm || { echo "look's first argument is popped into DE"; exit 1; }
+	@touch $@
+fc1swap80_asm.asm: fc1swap.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+all: fc1swap_asm.ok
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c

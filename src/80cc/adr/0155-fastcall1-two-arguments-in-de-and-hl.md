@@ -321,8 +321,74 @@ Automatic two-parameter use (`IR_AUTO_FASTCALL1`), off → on, on top of the abo
 No cell is now more than 2.5 % slower (`m4kadane` 8085 +2.5 %, `queenbench`
 Rabbits and `hashbench` 8085 about +1.8 %).
 
+### Every remaining loss, explained
+
+- **`m4kadane` 8085: `ex de,hl` is a swap** (`ex-swap-dead`). With both
+  arguments in its frame, `kadane`'s 10-byte frame is torn down with
+  `ex de,hl; ld hl,10; add hl,sp; ld sp,hl; ex de,hl`. The text-level DE
+  liveness walks read that first `ex de,hl` as a use of DE, so a
+  `push de`/`pop de` park stayed in front of it and DE looked live back up into
+  the loop, where the loop head lost its LDSI form (`ld de,sp+4; ex de,hl`, 14
+  cycles) for `ld hl,4; add hl,sp` (20). An `ex de,hl` whose next line replaces
+  HL now counts as a write of DE in all four walks. +2.5 % → 0. On default code
+  it is faster in 137 cells and slower in one, −732 B (`histbench` z80n −3.0 %,
+  `matrixbench` gbz80 −4.5 %, `sortbench` 8085 −2.5 %). The one slower cell,
+  `divbench` r800 +0.4 %, is the slot-order picker choosing differently in
+  `_sdiv`; that pick runs on the static tick estimate. The multiply fold's own
+  look-ahead (`de_halves_dead_after`) needed the same rule, or an earlier
+  rewrite that the rule allows hid the DE write it relied on.
+- **`queenbench`, `callbench`, `maskbench`: the caller's shuffle**
+  (`fastcall1-swap`). With BC saved around the call, the general placement put
+  the first argument into HL, pushed it, loaded the second, and popped DE. When
+  the second is in BC or a constant, loading it leaves DE alone, so the first
+  now goes into HL and `ex de,hl` moves it. `callbench` is no longer slower on
+  any CPU, and `queenbench` is clear on the Rabbits.
+- **What is left: both arguments end up in memory anyway.** When the callee
+  keeps both arguments in frame slots, `fastcall(1)` moves the two pushes from
+  the caller into the callee, and the callee also frees their four bytes. The
+  caller saves one push and one pop at best, and nothing when it has to stage
+  the first argument through the stack. That is `queenbench` 8085 (+0.6 %),
+  `hashbench` 8085 (+1.0 %; the caller's own LDSI loads need DE, so the first
+  argument still goes by push/pop), `m4gcd` on the Rabbits and `bitfieldbench`
+  8085. The choice of convention is made at the declaration, before the body
+  is compiled, so it cannot see this.
+- **`shiftbench` Rabbits and z80n: arrivals not used.** `bvshift` pushes both
+  arguments at entry and reads both back from their slots straight away,
+  although each was still in its register. This is the allocator not
+  preferring the arrival registers as homes.
+- **`maskbench`: a slot across a constant.** `idx = look(key, 0x7ff)`: `key`
+  is computed, then the constant is loaded, then the call. The allocator keeps
+  a value in HL only when its very next op reads it, so `key` gets a frame
+  slot. Seeing past the constant needs the allocator and the lowerer to agree
+  on which constants are rematerialised, and the lowerer decides that only
+  after allocation; tried and backed out.
+- **`intbench` r6k (+1.1 %): a different allocation.** In `crc16_ccitt` the
+  data pointer lost BC to a slot once the arguments arrived in registers.
+
+Automatic two-parameter use, off → on, with the two changes above:
+
+| CPU          | faster / slower | geomean ticks | bytes |
+|--------------|-----------------|---------------|-------|
+| z80          | 17 / 1          | 0.990         | −332  |
+| z80 fp mode  | 17 / 1          | 0.989         | −311  |
+| z80n         | 16 / 2          | 0.990         | −319  |
+| z180         | 17 / 1          | 0.988         | −383  |
+| ez80         | 17 / 2          | 0.993         | −213  |
+| r800         | 17 / 1          | 0.986         | −362  |
+| r2ka         | 13 / 6          | 0.996         | −99   |
+| r4k          | 12 / 6          | 0.996         | −111  |
+| r6k          | 13 / 6          | 0.996         | −111  |
+| kc160        | 14 / 5          | 0.997         | −36   |
+| 8080         | 13 / 3          | 0.993         | −272  |
+| 8085         | 11 / 7          | 0.998         | −87   |
+| gbz80        | 15 / 3          | 0.996         | −221  |
+| vm1          | 12 / 5          | 0.994         | −182  |
+
+No cell is more than 1.2 % slower. Covered by `fc1swap.c`, whose asm checks
+fail with either change disabled.
+
 ### Next
 
 Decide whether two-parameter use goes on by default. Later: the allocator
-preferring the arrival registers as homes; the DE sweep treating `ex de,hl` as
-a swap rather than a read.
+preferring the arrival registers as homes (`shiftbench`), and a value kept in
+HL across a rematerialised constant (`maskbench`).

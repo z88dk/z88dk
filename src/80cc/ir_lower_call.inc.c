@@ -328,6 +328,27 @@ static int gen_call(FILE *out, Func *f, const Op *op)
             ld.dst = -1;
             ld.src[0] = a1; ld.src[1] = a0;
             load_binop_operands(out, f, &ld);
+        } else if (f->vregs[a1].width == 2 && !opt_disabled("fastcall1-swap")
+                   && (ir_home_at(f, a1) == IR_PR_BC
+                       || (g_hc.remat_def && g_hc.remat_def[a1]
+                           && (g_hc.remat_def[a1]->kind == IR_LD_IMM
+                               || g_hc.remat_def[a1]->kind == IR_LD_SYM
+                               || g_hc.remat_def[a1]->kind == IR_LD_STR)))) {
+            /* [fastcall1-swap] The second arg lives in BC or is a constant, so
+               loading it into HL leaves DE alone: take the first into HL and
+               swap it into DE, instead of pushing it and popping it back after
+               the second. */
+            if (f->vregs[a0].width == 1 && adj == 0) {
+                load_byte_to_a(out, f, a0);
+                emit(out, "ld\tl,a");
+                emit(out, "ld\th,0");
+            } else {
+                load_to_hl_adj(out, f, a0, adj);
+            }
+            emit(out, "ex\tde,hl");
+            invalidate_hl_cache();
+            invalidate_de_cache();
+            load_to_hl_adj(out, f, a1, adj);
         } else {
             for (int k = 0; k < 2; k++) {
                 int v = ci->args[k];
