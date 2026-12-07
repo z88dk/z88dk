@@ -521,6 +521,19 @@ condinc_off.bin: $(SOURCES) condinc.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cse-synth-rhs -Cc--opt-disable=cond-inc -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: condinc_off.bin
+$(call longir,bccmpk,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# In scan: the BC counter is compared in place, never copied to HL first.
+bccmpk_asm.asm: bccmpk.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+bccmpk_asm.ok: bccmpk_asm.asm
+	@awk '/^._scan$$/{p=1;next} /^\._/{p=0} p&&/or[[:space:]]+b$$/{n++} END{exit !(n>=3)}' $< || { echo "scan: BC not compared in place"; exit 1; }
+	@awk '/^._scan$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+hl,bc$$/{n++} END{exit !(n==0)}' $< || { echo "scan: BC copied to HL to compare"; exit 1; }
+	@touch $@
+all: bccmpk_asm.ok
+bccmpk_off.bin: $(SOURCES) bccmpk.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-home-cmpk -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bccmpk_off.bin
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
 shrdehl_asm.asm: shrdehl.c

@@ -346,6 +346,7 @@ exists (ADR 0010).
 | `cd-counter-idxhalf` | a reversed-loop counter that did not win a register is narrowed to a byte before the index-half pass, so IXL/IXH/IYL/IYH can hold it (sp mode, z80/z80n/ez80/r800; ADR 0150) |
 | `idxhalf-step` | a byte in an index half steps in place with `inc`/`dec iyl` (and leaves Z set) instead of load, step and store through A (ADR 0150) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
+| `bc-home-cmpk` | a word the lowerer believes BC holds, compared with a byte constant for a branch, goes through HL (`ld hl,bc; ld a,l; sub K; or h`) instead of `ld a,c; sub K; or b` |
 | `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |
 | `de-clean-homeslot` | the DE-home proof accepts `b = a` (the word DE home stored to a frame word) as DE-clean, and `gen_mov` stores DE straight to the slot through HL |

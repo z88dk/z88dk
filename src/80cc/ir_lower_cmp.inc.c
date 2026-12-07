@@ -1325,12 +1325,21 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
                same value reloads nothing). Only the Z flag is consumed here
                (branch-fused), so HL = x rather than the sbc form's x-K is fine
                on every CPU, including Rabbit (its bool hl is value-path only). */
+            if (!hl_has(op->src[0]) && bc_has(op->src[0])
+                && !opt_disabled("bc-home-cmpk")) {
+                /* BC holds x: compare its halves where they are, HL untouched. */
+                ss_note_cache_read(f, op->src[0]);
+                emit(out, "ld\ta,c");
+                emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+                emit(out, "or\tb");
+            } else {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
             emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
             emit(out, "or\th");
-            invalidate_a_cache();
             cmp_hl_holds_src0 = 1;
+            }
+            invalidate_a_cache();
         } else {
             load_binop_operands(out, f, op);
             emit(out, "or\ta");
@@ -1344,6 +1353,17 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
         ss_note_cache_read(f, op->src[0]);
         emit(out, "ld\ta,b");
         emit(out, "or\tc");
+        invalidate_a_cache();
+    } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
+               && ((uint16_t)op->imm & 0xff00) == 0 && g_hc.branch_test_kind != 0
+               && !hl_has(op->src[0]) && bc_has(op->src[0])
+               && !opt_disabled("bc-home-cmpk")) {
+        /* x == K (K a byte) feeding a branch, BC holding x: as on the Z80
+           side above. */
+        ss_note_cache_read(f, op->src[0]);
+        emit(out, "ld\ta,c");
+        emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+        emit(out, "or\tb");
         invalidate_a_cache();
     } else if (op->src[1] == -1 && !op->imm_sym) {
         uint16_t k = (uint16_t)op->imm;
