@@ -46,7 +46,6 @@ OBJS =	callfunc.o     	\
 	ir_opt.o	\
 	ir_match.o	\
 	ir_compiler_glue.o \
-	cc_tmpfile.o \
 	../common/ticks_model.o \
 	tokeniser.o
 
