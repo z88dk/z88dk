@@ -2104,6 +2104,7 @@ $(call longir,designated,std fp 8080 gbz80 r2ka z180,-lm)
 $(call longir,complit,std fp 8080 gbz80 r2ka z180,-lm)
 $(call longir,preproc,std fp 8080 gbz80,-lm)
 $(call longir,ppfeatures,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,stdheaders,std fp 8080 gbz80 r4k ez80,-lm)
 
 $(call longir,noreturn,std fp 8080 gbz80 r2ka z180,-lm)
 
