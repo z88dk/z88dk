@@ -79,5 +79,9 @@ m4bitcount -1.2 %; ptrbench -0.9 % (z80, fp, z80n). Corpus +503 B over 264
 builds: every hot back edge kept as `jp` is one byte larger. long_ir: only the
 known failures.
 
-m4vcfe now: z80 1.45M, back to the old matrix figure; 8080 1.72M against 1.51M.
-The 8080 rest is the inlined counter that `bc-ranged-long` would have fixed.
+m4vcfe now (matrix at `b471ce76c1`): z80 1.57M against the old 1.45M, 8080 1.72M
+against 1.51M, gbz80 2.13M against 1.69M. All of the rest is the inlined counter
+that `bc-ranged-long` fixed before it was backed out: with automatic inlining off,
+m4vcfe is at or below the old figures on every CPU (z80 1.45M, 8080 1.51M). An
+earlier version of this ADR said z80 was back to 1.45M; that figure came from a
+build that still had `bc-ranged-long`.
