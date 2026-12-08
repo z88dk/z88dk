@@ -302,6 +302,10 @@ int ir_remat_imm_word(const Func *f, int v)
 int ir_hl_arg_const(const Func *f, const Op *use, int v)
 {
     if (opt_disabled("hcall-const-hl") || v < 0 || f->vregs[v].width != 2) return -1;
+    /* Not under -debug: a named local whose one reader is the call would lose
+       its store, and the debugger reads its slot (rabbit_mmu backtrace:
+       `int i = b + 1; return i * 3;`). */
+    if (c_debug_adb_defc) return -1;
     int k = -1;
     if (use->kind == IR_HCALL && use->hcall) {
         const HelperInfo *hi = use->hcall;
