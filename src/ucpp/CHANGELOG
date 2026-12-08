@@ -1,3 +1,10 @@
+z88dk
+* Added #elifdef and #elifndef (C23).
+* Added the __COUNTER__ predefined macro (C2y).
+* Added __VA_OPT__ (C23): in a variadic macro body, __VA_OPT__(tokens) is the
+  tokens when the variable arguments hold at least one token, nothing otherwise.
+* The variable arguments of a variadic macro may be omitted altogether (C23).
+
 ucpp-1.3.2
 * Fixed Issue 8, Included files missing  a "terminating carriage
   return character" will interrupt preprocessing in sample.c/LEXER
