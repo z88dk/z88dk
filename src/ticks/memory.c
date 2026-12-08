@@ -203,6 +203,7 @@ void memory_reset_paging()
     z180_CBR = 0x00;
     z180_BBR = 0x00;
     z180_ICR = 0x00;
+    z180_dma_reset();
     rc_page = rc_reset_page;
     rc_rom_on = rc_reset_rom_on;
 }
@@ -252,7 +253,11 @@ static uint8_t *z180_get_memory_addr(uint32_t pc, memtype type)
 
 static void z180_handle_out(int port, int value)
 {
-    switch ( z180_internal_offset(port) ) {
+    int off = z180_internal_offset(port);
+
+    if ( z180_dma_out(off, value) )
+        return;
+    switch ( off ) {
     case Z180_OFF_CBR:
         z180_CBR = (uint8_t)value;
         break;
@@ -272,7 +277,12 @@ static void z180_handle_out(int port, int value)
 
 static int z180_handle_in(int port)
 {
-    switch ( z180_internal_offset(port) ) {
+    int off = z180_internal_offset(port);
+    int v;
+
+    if ( z180_dma_in(off, &v) )
+        return v;
+    switch ( off ) {
     case Z180_OFF_CBR:
         return z180_CBR;
     case Z180_OFF_BBR:
@@ -297,6 +307,24 @@ static void z180_init(void)
     get_mem_addr = z180_get_memory_addr;
     handle_out = z180_handle_out;
     handle_in = z180_handle_in;
+    z180_dma_reset();
+    /* -mz80 -b z180 keeps this map and does not run the DMA. */
+    z180_dma_use_model(isz180());
+}
+
+/* DMA addresses are physical. The MMU applies only to CPU fetches. */
+uint8_t z180_phys_read(uint32_t addr)
+{
+    if ( z180_mem == NULL )
+        return 0xff;
+    return z180_mem[addr & 0xfffff];
+}
+
+void z180_phys_write(uint32_t addr, uint8_t value)
+{
+    if ( z180_mem == NULL )
+        return;
+    z180_mem[addr & 0xfffff] = value;
 }
 
 /* The SCZ180 preamble sets CBAR to 0xE0 and CBR to 0xF0. Logical

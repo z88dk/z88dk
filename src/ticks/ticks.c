@@ -1031,6 +1031,7 @@ void setf(int a){
 void cpu_run(long long counter, long long stint, int intr, int start, int end)
 {
   uint8_t opc;
+  long long dma_st0 = 0;
   int lua_vec = -1;                 /* the data bus byte of an interrupt: -1 is the Spectrum's floating $FF */
 
   do{
@@ -1045,8 +1046,7 @@ void cpu_run(long long counter, long long stint, int intr, int start, int end)
     if( pc==start ) {
       st= 0,
       stint = intr;
-    } 
-
+    }
 
     if( intr && st>stint && ih && (alts == 0 && altd == 0 && ioi == 0 && ioe == 0 && vm1_prefix_pending() == 0)){
       stint= st+intr;
@@ -1070,6 +1070,8 @@ void cpu_run(long long counter, long long stint, int intr, int start, int end)
         }
       }
     }
+    /* After acknowledge. Those states are CPU bus time, not DMA slots. */
+    dma_st0 = st;
     r++;
     switch( (opc = get_memory_inst(pc++)) ){
       case 0x00: // NOP
@@ -3191,6 +3193,7 @@ void cpu_run(long long counter, long long stint, int intr, int start, int end)
         ih=1;altd=0,alts=0;ioi=0;ioe=0;//break;
     }
     if ( isvm1() ) vm1_prefix_step();
+    if ( isz180() ) z180_dma_after_insn(st - dma_st0);
   } while ( pc != end && st < counter  );
 
   /* Default -end is 0; +test programs leave 0000 after the first JP.

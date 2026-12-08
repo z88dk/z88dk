@@ -112,13 +112,6 @@ jobs:
       run: |
         export PATH=/opt/homebrew/opt/m4/bin:/usr/local/bin:$PATH
         eval $(perl -I ~/perl5/lib/perl5/ -Mlocal::lib)
-        # Intentionally disable parallel make.
-        #
-        # The time savings are modest on most platforms and interleaved
-        # output makes CI failures significantly harder to diagnose.
-        # Keeping builds sequential improves readability of logs and
-        # reduces debugging time when a platform-specific failure occurs.
-        #
-        # See issue #243.
-        # MAKE_CONCURRENCY=-j3 ./build.sh -v -b -l -t
-        ./build.sh -v -b -l -t
+        # Parallel; build.sh groups output per target (--output-sync) so failures
+        # stay readable (issue 243).
+        MAKE_CONCURRENCY=-j3 ./build.sh -v -b -l -t
