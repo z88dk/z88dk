@@ -614,6 +614,7 @@ slot0cond_asm.ok: slot0cond_asm.asm
 	@awk '/^\._lex$$/{p=1;next} /^\._/{p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl push hl ld a,(hl) push bc ld l,a ld h,0 call _classify' || { echo "lex() pointer lost offset 0"; exit 1; }
 	@touch $@
 all: slot0cond_asm.ok
+$(call longir,bclong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,jrbackcond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 # z80: count()'s bottom test is `jp c`, not `jr c` (taken 9,999 times in 10,000).
 jrbackcond_asm.asm: jrbackcond.c
