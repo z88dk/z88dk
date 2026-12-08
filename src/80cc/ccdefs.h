@@ -107,6 +107,7 @@ extern int        qstr(double *val);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
 extern void       count_of(LVALUE *lval);
+extern int        generic_selection(LVALUE *lval);
 extern int        ext_check(const char *name, const char *group, const char *what);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);

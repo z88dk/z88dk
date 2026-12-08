@@ -708,6 +708,8 @@ static Type *parse_type(void)
         typed = 1;
     }
 
+    int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
+
     if ( swallow(KW_CHAR))  {
         type->kind = KIND_CHAR;
         type->size = 1;
@@ -722,6 +724,7 @@ static Type *parse_type(void)
             swallow(KW_INT);
             type->kind = KIND_INT;
             type->size = 2;
+            type->isshort = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
         if ( swallow(KW_DOUBLE)) {

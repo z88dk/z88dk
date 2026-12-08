@@ -88,6 +88,7 @@ struct type_s {
     char      isvolatile;
     char      isconstexpr;  // declared constexpr (C23)
     char      isbool;       // bool / _Bool: a value converts to 0 or 1
+    char      isshort;      // declared `short`: the same size as int, but a different type for _Generic
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 

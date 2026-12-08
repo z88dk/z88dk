@@ -110,6 +110,8 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Generic") == 0 ) {
+            return generic_selection(lval);
         } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
             count_of(lval);
             return (0);

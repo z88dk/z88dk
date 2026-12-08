@@ -2107,6 +2107,7 @@ $(call longir,ppfeatures,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,stdheaders,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,countof,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,cext,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,generic,std fp 8080 gbz80 r4k ez80,-lm)
 # --reject=<feature or group> turns a feature away with an error that names the option;
 # without it, or with an unrelated name, the feature compiles.
 all: cext_reject.ok
