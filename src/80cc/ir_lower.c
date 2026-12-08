@@ -7454,6 +7454,14 @@ static long render_ticks(FILE *fp, const Func *f)
     for (int i = 0; i < n; i++) {
         if (src[i]) {
             int fb = 0;
+            /* [rt-pushpop] copt (#AF) deletes an adjacent `push R; pop R`: do not count it. */
+            if (i + 1 < n && src[i + 1] && !strncmp(src[i], "push", 4) && !strncmp(src[i + 1], "pop", 3)
+                && !strcmp(src[i] + strcspn(src[i], "\t "), src[i + 1] + strcspn(src[i + 1], "\t "))
+                && !opt_disabled("rt-pushpop")) {
+                free(src[i]); free(lab[i]); i++;
+                free(src[i]); free(lab[i]);
+                continue;
+            }
             total += ((long)ticks_for_src(kind, src[i], 0, &fb) + callee_cost_of(src[i])) * w[i];
         }
         free(src[i]); free(lab[i]);

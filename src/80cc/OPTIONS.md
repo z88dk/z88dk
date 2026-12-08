@@ -340,6 +340,8 @@ exists (ADR 0010).
 | `rearb-ticks-guard` | the DE re-arbitration takes a 3 %-smaller vetoed render even when its tick estimate is much higher |
 | `fastcall1-push` | a `__z88dk_fastcall(1)` call whose second argument needs computing keeps the first in a register or slot while the second is built, instead of pushing it and popping it into DE |
 | `pop-teardown-6` | a 5- or 6-byte frame is reclaimed with `ld hl,N; add hl,sp; ld sp,hl` (and `ex de,hl` around it) instead of `pop af`/`inc sp` |
+| `rearb-margin` | the DE re-arbitration needs the vetoed render's tick estimate to be 8 % lower, instead of no higher, to take it |
+| `rt-pushpop` | the render tick estimate counts an adjacent `push R; pop R` pair, which copt deletes |
 | `fastcall1-swap` | a `__z88dk_fastcall(1)` call whose second argument is in BC or a constant still pushes the first and pops it into DE, instead of `ex de,hl` |
 | `fastcall1-backout` | an automatically applied `__z88dk_fastcall(1)` is kept even when the callee would keep both arguments in its frame and the stack form renders no slower |
 | `fastcall1-slotted` | a `__z88dk_fastcall(1)` argument with a register home that also keeps a slot sends the entry to the general placement instead of a push and one move |
