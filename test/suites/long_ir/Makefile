@@ -2108,11 +2108,18 @@ $(call longir,stdheaders,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,countof,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,cext,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,generic,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,utf8id,std fp 8080 gbz80 r4k ez80,-lm)
+# The assembler takes ASCII names only: the generated assembly holds no byte above 0x7f.
+all: utf8id_ascii.ok
+utf8id_ascii.ok: utf8id.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o utf8id_ascii.asm
+	@test $$(LC_ALL=C tr -d '\11\12\15\40-\176' < utf8id_ascii.asm | wc -c) -eq 0 || { echo "utf8id: non-ASCII bytes in the assembly"; exit 1; }
+	@touch $@
 # --reject=<feature or group> turns a feature away with an error that names the option;
 # without it, or with an unrelated name, the feature compiles.
 all: cext_reject.ok
 cext_reject.ok: cext_reject.c
-	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y; do \
+	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y utf8-identifiers:c23; do \
 	  name=$${t%%:*}; group=$${t##*:}; def=T_$$(echo $$name | tr 'a-z-' 'A-Z_'); \
 	  zcc +test -vn -compiler=80cc -D$$def -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name does not compile by default"; exit 1; }; \
 	  zcc +test -vn -compiler=80cc -D$$def -Cc--reject=unrelated -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name rejected by an unrelated name"; exit 1; }; \

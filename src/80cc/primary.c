@@ -154,8 +154,12 @@ int primary(LVALUE* lval)
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
-            size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &offs);
+            char   fname[NAMESIZE * 2];
+            size_t len;
+
+            tk_demangle_ident(currfn->name, fname, sizeof fname);
+            len = strlen(fname);
+            storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
             lval->ltype = make_pointer(type_char);

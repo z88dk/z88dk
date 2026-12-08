@@ -11,6 +11,8 @@ int f(void) { return 0o17; }
 int f(void) { return '\x{41}'; }
 #elif defined(T_COUNTOF)
 int f(void) { int a[3]; return _Countof(a); }
+#elif defined(T_UTF8_IDENTIFIERS)
+int f(void) { int café = 1; return café; }
 #else
 #error "no feature selected"
 #endif

@@ -109,6 +109,8 @@ typedef enum {
    keyword. Used by lex_ident, exposed for the dump driver. */
 extern int c_c23;   /* C23 keywords and literals enabled (--no-c23 clears) */
 int tk_lookup_keyword(const char *name);
+/* Undo the _xHH mangling of non-ASCII identifier bytes (see lex_ident). */
+void tk_demangle_ident(const char *src, char *dst, size_t size);
 const char *tk_keyword_name(int kw_id);
 
 typedef enum {

@@ -273,8 +273,11 @@ static Token *tk_alloc(Tokeniser *t)
 
 /* ---------- per-token lexers ---------- */
 
-static int is_ident_start(int c) { return isalpha(c) || c == '_'; }
-static int is_ident_cont(int c)  { return isalnum(c) || c == '_'; }
+/* A byte of a UTF-8 sequence (0x80 and up) is an identifier character: C23 allows the
+   Unicode XID characters, and the whole sequence is kept as written. Any non-ASCII
+   byte is accepted; which characters Unicode allows is not checked. */
+static int is_ident_start(int c) { return isalpha(c) || c == '_' || (c >= 0x80 && c <= 0xff); }
+static int is_ident_cont(int c)  { return isalnum(c) || c == '_' || (c >= 0x80 && c <= 0xff); }
 static void lex_asm_block(Tokeniser *t, Token *tok, const char *terminator);
 
 static void lex_skip_whitespace_and_comments(Tokeniser *t)
@@ -312,17 +315,67 @@ static void lex_skip_whitespace_and_comments(Tokeniser *t)
 static void lex_char(Tokeniser *t, Token *tok);
 static void lex_string(Tokeniser *t, Token *tok);
 
+/* The reverse of the mangling in lex_ident: _xHH with HH from 80 to FF is one byte, so
+   that __func__ gives the name as it was written. */
+void tk_demangle_ident(const char *src, char *dst, size_t size)
+{
+    size_t n = 0;
+
+    while (*src && n + 1 < size) {
+        if (src[0] == '_' && src[1] == 'x' && isxdigit((unsigned char)src[2]) && isxdigit((unsigned char)src[3])
+            && !islower((unsigned char)src[2]) && !islower((unsigned char)src[3])) {
+            int v = (isdigit((unsigned char)src[2]) ? src[2] - '0' : src[2] - 'A' + 10) * 16
+                  + (isdigit((unsigned char)src[3]) ? src[3] - '0' : src[3] - 'A' + 10);
+
+            if (v >= 0x80) {
+                dst[n++] = (char)v;
+                src += 4;
+                continue;
+            }
+        }
+        dst[n++] = *src++;
+    }
+    dst[n] = 0;
+}
+
 static void lex_ident(Tokeniser *t, Token *tok, int first)
 {
     char buf[TK_NAME_MAX + 1];
     int len = 0;
     buf[len++] = (char)first;
-    int c;
+    int c, non_ascii = (first >= 0x80);
     while ((c = tk_getc(t)) >= 0 && is_ident_cont(c)) {
+        if (c >= 0x80) non_ascii = 1;
         if (len < TK_NAME_MAX) buf[len++] = (char)c;
     }
+    if (non_ascii) ext_check("utf8-identifiers", "c23", "a non-ASCII identifier");
     if (c >= 0) tk_ungetc(t, c);
     buf[len] = 0;
+    if (non_ascii) {
+        /* The assembler takes ASCII names only, so each byte from 0x80 up becomes _xHH.
+           Every later stage, and the other modules of the program, see the same name. */
+        static const char hex[] = "0123456789ABCDEF";
+        char mang[TK_NAME_MAX + 1];
+        int  m = 0, i;
+
+        for (i = 0; i < len; i++) {
+            unsigned char b = (unsigned char)buf[i];
+
+            if (b >= 0x80) {
+                if (m + 4 > TK_NAME_MAX) break;
+                mang[m++] = '_';
+                mang[m++] = 'x';
+                mang[m++] = hex[b >> 4];
+                mang[m++] = hex[b & 15];
+            } else {
+                if (m + 1 > TK_NAME_MAX) break;
+                mang[m++] = (char)b;
+            }
+        }
+        mang[m] = 0;
+        memcpy(buf, mang, (size_t)m + 1);
+        len = m;
+    }
     /* u8"text" and u8'c' (C11 / C23): the source bytes are already UTF-8 and
        nothing is converted, so the prefix only has to be accepted. A u8
        character constant is an unsigned char holding one ASCII character. */
