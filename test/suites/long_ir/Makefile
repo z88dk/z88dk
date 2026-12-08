@@ -623,6 +623,14 @@ jrbackcond_asm.ok: jrbackcond_asm.asm
 	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+jr[[:space:]]+c,' && { echo "count() back edge was relaxed to jr"; exit 1; } || true
 	@touch $@
 all: jrbackcond_asm.ok
+# [bc-ranged-long] count()'s counter lives beside long arithmetic but its range
+# holds no long op: it steps in BC (inc bc) on z80 and 8080.
+jrbackcond_bc.ok: jrbackcond_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+inc[[:space:]]+bc' || { echo "count() counter is not in BC (z80)"; exit 1; }
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S jrbackcond.c -o jrbackcond_8080_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' jrbackcond_8080_asm.asm | grep -qE '^[[:space:]]+inc[[:space:]]+bc' || { echo "count() counter is not in BC (8080)"; exit 1; }
+	@touch $@
+all: jrbackcond_bc.ok
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

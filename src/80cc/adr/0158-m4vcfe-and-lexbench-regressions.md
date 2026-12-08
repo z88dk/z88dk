@@ -1,7 +1,7 @@
 # ADR 0158 — Three regressions in m4vcfe and lexbench
 
-Status: **Accepted**. `de-homeslot-loopread`, `jr-back-cond` and
-`slot0-adjacent` are on by default. Tests: `test/suites/long_ir/tosswap.c`
+Status: **Accepted**. `de-homeslot-loopread`, `jr-back-cond`, `slot0-adjacent`,
+`bc-ranged-long` and `callbc-dehl-fresh` are on by default. Tests: `test/suites/long_ir/tosswap.c`
 (fib keeps the DE home), `jrbackcond.c` and `slot0cond.c` (both with asm checks).
 
 ## Context
@@ -60,14 +60,32 @@ result outranks the buffer pointer for offset 0.
 - **`slot0-cond`**: halve offset-0 weights per conditional branch, as the
   allocator's `[mwbc]` weighting does. It made sieve 4.5-5.9 % slower on every
   CPU and was not needed for lexbench.
-- **`bc-ranged-long`**: in a function that handles a long (BC vetoed for the
-  whole function), keep a candidate's BC class when no op in its live range
-  clobbers BC and the range is call-free. It recovered m4vcfe in full (z80
-  1.448M, 8080 1.511M) but miscompiled `lcallflags`, `packregs` and `umaxd` in
-  long_ir. The DEHL cache keeps "BC holds the low half" across ops, which
-  `op_clobbers` does not model; the whole-function veto exists for that.
-  Without it, m4vcfe's inlined counter (in a function that handles a long)
-  stays in IX on z80 and in a slot on 8080.
+
+## Addendum: `bc-ranged-long`, with the stale belief fixed
+
+In a function that handles a long, BC is vetoed for the whole function (the
+long ops stage their low half through BC). **`bc-ranged-long`** keeps a
+candidate's BC class there when no op in its live range clobbers BC
+(`vreg_bc_clean`) and the range is call-free; with no index home to offer
+(8080, Rabbit, kc160) the general picker now runs for those candidates alone.
+
+Its first version miscompiled `lcallflags`, `packregs` and `umaxd`. The cause
+was one stale belief, in `gen_call`: after a pre-pushed call in a function with
+a plain BC tenant, when no BC save was needed, the cache was invalidated because
+the callee clobbered BC. That ran after the call's long result had been
+committed with the low half stashed in BC and its store skipped on the DEHL
+claim (`cur_dehl_dst_dead_safe`). The claim was dropped, and the next op read
+the never-written slot. **`callbc-dehl-fresh`** keeps a fresh DEHL result claim
+there, as `callbc_fresh_stamp` already did for a word result in BC. The path was
+unreachable while the whole-function veto kept plain BC tenants out of long
+functions.
+
+Against both off, 41 benchmarks x 14 configurations: no failure, nothing slower;
+m4vcfe -7.7 % z80, -12.2 % 8080, -26.3 % gbz80, -21.1 % r2ka, -20.6 % kc160;
+md5 -1.2 % to -1.9 % on the Rabbits and kc160. Corpus -518 B over 123 builds.
+long_ir: only the known failures. m4vcfe is now at or below the old matrix on
+every CPU (z80 1.448M, 8080 1.511M, gbz80 1.570M, r2ka 0.746M). Test:
+`jrbackcond.c` (asm check that count()'s counter steps in BC on z80 and 8080).
 
 ## Results
 
@@ -79,9 +97,5 @@ m4bitcount -1.2 %; ptrbench -0.9 % (z80, fp, z80n). Corpus +503 B over 264
 builds: every hot back edge kept as `jp` is one byte larger. long_ir: only the
 known failures.
 
-m4vcfe now (matrix at `b471ce76c1`): z80 1.57M against the old 1.45M, 8080 1.72M
-against 1.51M, gbz80 2.13M against 1.69M. All of the rest is the inlined counter
-that `bc-ranged-long` fixed before it was backed out: with automatic inlining off,
-m4vcfe is at or below the old figures on every CPU (z80 1.45M, 8080 1.51M). An
-earlier version of this ADR said z80 was back to 1.45M; that figure came from a
-build that still had `bc-ranged-long`.
+m4vcfe at `b471ce76c1`: z80 1.57M against the old 1.45M, 8080 1.72M against
+1.51M; the rest was the inlined counter, fixed by the addendum.

@@ -1670,6 +1670,18 @@ static int span_call_free(const Func *f, int lo, int hi)
     return 1;
 }
 
+/* [bc-ranged-long] Can v hold BC over its whole live range in a function
+   whose long ops otherwise veto BC: nothing in the range clobbers BC
+   (vreg_bc_clean, as bc-per-cand asks for ir_bc_pack), and the range is
+   call-free (this home has no slot to reload from). */
+static int vreg_bc_clean(const Func *f, int v);
+static int bc_range_clean(const Func *f, int v)
+{
+    const LiveRange *lr = ir_live_range(f, v);
+    if (!lr || lr->start < 0) return 0;
+    return vreg_bc_clean(f, v) && span_call_free(f, lr->start, lr->end);
+}
+
 /* A byte home in B/C switches off ir_bc_pack for the whole function. Is there a
    single-block word temporary it would have packed into BC? */
 static int bc_pack_contended(const Func *f, const int *write_count)
@@ -6225,7 +6237,13 @@ void ir_alloc(Func *f)
        "no IY packing at all" — the opt-out has to be a revert, not a third
        behaviour. */
     int iy_region_ok = iylong_off() ? bc_region_ok : !has_iy_clobber;
-    if (bc_region_ok || iy_region_ok || idx_only_region) {
+    /* [bc-ranged-long] The same with no index home to offer (8080, Rabbit,
+       kc160, or IX in use): run the general picker for the BC candidates whose
+       live range the long ops do not touch. */
+    int bc_ranged_region = !bc_region_ok && !idx_only_region
+                        && (has_long || has_bc_clobber)
+                        && !opt_disabled("bc-ranged-long");
+    if (bc_region_ok || iy_region_ok || idx_only_region || bc_ranged_region) {
         /* Per-vreg write count: any op with dst == v writes the vreg.
            Lowerer's PR_BC short-circuit only handles reads (load_to_hl
            / load_to_de copy from BC); it doesn't update BC on writes.
@@ -6843,7 +6861,7 @@ void ir_alloc(Func *f)
            interactions the unified allocator is consolidating.) */
         {
             /* General picker: BC region only — see the note on the gate. */
-            Cand *pool = (bc_region_ok || idx_only_region)
+            Cand *pool = (bc_region_ok || idx_only_region || bc_ranged_region)
                 ? calloc(cand_pool_len(f), sizeof(Cand))
                 : NULL;
             if (pool) {
@@ -6856,13 +6874,22 @@ void ir_alloc(Func *f)
                                                  bb_in_loop, bb_loop_depth, bb_cond_shift,
                                                  first_use, last_use,
                                                  pool, (int)cand_pool_len(f));
-                if (idx_only_region) {
+                if (idx_only_region || bc_ranged_region) {
                     int k = 0;
-                    for (int i = 0; i < np; i++)
-                        if (pool[i].allowed & RC_IDX2) {
-                            pool[i].allowed = RC_IDX2;
+                    for (int i = 0; i < np; i++) {
+                        /* [bc-ranged-long] The long ops that veto BC for the whole
+                           function clobber it only where they run: a candidate
+                           whose live range holds none of them, and no call, keeps
+                           BC (m4vcfe's inlined countup next to a long counter). */
+                        unsigned keep = idx_only_region ? (pool[i].allowed & RC_IDX2) : 0;
+                        if ((pool[i].allowed & RC_BC) && !opt_disabled("bc-ranged-long")
+                            && bc_range_clean(f, pool[i].vreg))
+                            keep |= RC_BC;
+                        if (keep) {
+                            pool[i].allowed = keep;
                             pool[k++] = pool[i];
                         }
+                    }
                     np = k;
                 }
                 /* Rank each candidate by the grounded interval_benefit of its best

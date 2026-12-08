@@ -749,9 +749,15 @@ static int gen_call(FILE *out, Func *f, const Op *op)
             clob_call_bc_restored = 1;
             L.rs.bc = tenant;
             L.cur_sp_adjust -= 2;
-        } else if (!callbc_fresh_stamp) {
+        } else if (!callbc_fresh_stamp
+                   && !(ci->ret_vreg >= 0 && L.rs.dehl == ci->ret_vreg
+                        && !opt_disabled("callbc-dehl-fresh"))) {
             /* [callbc] No tenant was saved, but keep this call's own fresh
-               result stamp: dropping it loses the value before its first use. */
+               result stamp: dropping it loses the value before its first use.
+               [callbc-dehl-fresh] The same for a long result the DEHL cache
+               holds (BC = its low half, stashed after the call): its store
+               may have been skipped on that claim (lcallflags, once a BC
+               tenant could live in a function that handles a long). */
             invalidate_bc_cache();
         }
     }

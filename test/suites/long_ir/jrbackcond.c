@@ -4,7 +4,9 @@
    back edge counts: an inner loop's exit into the outer latch, or a switch's
    range check back to an interpreter's dispatch, is relaxed as before. count()
    is m4vcfe's countup next to a long counter; mixed() runs long arithmetic in a
-   loop. The asm check is in the Makefile.
+   loop. [bc-ranged-long] count()'s counter is born after the long store and
+   dies before the long add, so it may take BC although the function handles a
+   long. The asm checks are in the Makefile.
  */
 #include "test.h"
 
