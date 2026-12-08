@@ -159,8 +159,8 @@ jobs:
         export PATH=/mingw64/bin:/usr/bin:/bin:/c/Strawberry/perl/bin
         export PERL5LIB="/mingw64/lib/perl5/site_perl:/c/Strawberry/perl/site/lib:/c/Strawberry/perl/vendor/lib"
         hash -r
-        # test/suites run here too (80cc-opts-misc): they caught a code difference
-        # between parallel runs, from tmpfile() on Windows (cc_tmpfile.c).
+        # test/suites run here too (80cc-opts-misc): long_ir's asm checks broke
+        # on CRLF line ends here, which no other job sees.
         # Parallel; build.sh groups output per target (--output-sync) so failures
         # stay readable (issue 243).
         MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t
