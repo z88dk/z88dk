@@ -106,6 +106,7 @@ static void SetUndefine(option *arg, char *val);
 static void SetIncludePath(option *arg, char *val);
 static void DispInfo(option *arg, char *val);
 static void opt_disable(option *arg, char *val);
+static void opt_reject(option *arg, char *val);
 static void opt_code_speed_inert(option *arg, char *val);
 static void atexit_deallocate(void);
 
@@ -157,6 +158,7 @@ static option  sccz80_opts[] = {
     { 0, "initseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the initialisation section name", &c_init_section, NULL, 0 },
     { 0, "gcline", OPT_BOOL, "Generate C_LINE directives", &c_cline_directive, NULL, 0 },
     { 0, "opt-disable", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Disable named optimisations (comma-separated). `all` disables every one; pattern:<name> disables one IR pattern-matcher entry. Every name is listed and described in src/80cc/OPTIONS.md; the same registry is reachable as IR_OFF=<list> in the environment, which is how the corpus scans measure it. Useful for bisecting miscompiles.", NULL, opt_disable, 0 },
+    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes) or a group: gnu (GNU extensions), c23, c2y. `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
     { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "(inert) Accepted for --math16 alias / sccz80-family CLI compatibility; no effect in the IR back end", NULL, opt_code_speed_inert, 0 },
     { 0, "opt-code-size", OPT_BOOL|OPT_DOUBLE_DASH, "Prefer shorter library-helper calls to longer inline sequences (slower)", &c_opt_code_size, NULL, 0 },
     { 0, "opt-jr-uncond", OPT_BOOL|OPT_DOUBLE_DASH, "Relax unconditional jp to jr on every CPU that has jr (smaller, slower on z80/z80n); implied by --opt-code-size", &c_opt_jr_uncond, NULL, 0 },
@@ -1148,6 +1150,52 @@ static void opt_disable(option *arg, char *val)
             ptr += matched;
         }
     }
+}
+
+/* --reject=<list>: language features that 80cc accepts by default and that a build may
+   want to turn away (GNU extensions, and C23/C2y additions to an older dialect). Kept
+   apart from --opt-disable, which is for optimisations. */
+static opt_name *ext_rejected_names;
+
+static void opt_reject(option *arg, char *val)
+{
+    (void)arg;
+    if (!val) return;
+    char *ptr = val;
+    while (*ptr) {
+        while (*ptr == ',' || *ptr == ' ') ptr++;
+        if (!*ptr) break;
+        size_t n = 0;
+        while (ptr[n] && ptr[n] != ',' && ptr[n] != ' ') n++;
+        char *nm = malloc(n + 1);
+        opt_name *e = malloc(sizeof *e), *dup;
+        if (nm && e) {
+            memcpy(nm, ptr, n);
+            nm[n] = 0;
+            HASH_FIND_STR(ext_rejected_names, nm, dup);
+            if (dup) { free(nm); free(e); }
+            else {
+                e->name = nm;
+                HASH_ADD_KEYPTR(hh, ext_rejected_names, e->name, strlen(e->name), e);
+            }
+        }
+        ptr += n;
+    }
+}
+
+/* Reports an error when `name` (or its `group`, or `all`) was rejected on the command
+   line; `what` says what was written. Returns 1 when rejected. */
+int ext_check(const char *name, const char *group, const char *what)
+{
+    opt_name *f;
+
+    if (!ext_rejected_names) return 0;
+    HASH_FIND_STR(ext_rejected_names, name, f);
+    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
+    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
+    if (!f) return 0;
+    errorfmt("%s is not accepted (--reject=%s)", 1, what, f->name);
+    return 1;
 }
 
 void SetDefine(option *arg, char* val)

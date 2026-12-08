@@ -59,6 +59,7 @@ static const KeywordEntry tk_keywords[] = {
     {"_Alignof",    KW_ALIGNOF},  {"alignof",     KW_ALIGNOF},
     {"__alignof__", KW_ALIGNOF},  {"__alignof",   KW_ALIGNOF},
     {"_Alignas",    KW_ALIGNAS},  {"alignas",     KW_ALIGNAS},
+    {"_Thread_local", KW_THREAD_LOCAL}, {"thread_local", KW_THREAD_LOCAL},
     {"bool",        KW_BOOL},     {"_Bool",       KW_BOOL},
     {"_Accum",      KW_ACCUM},    {"_Float16",    KW_FLOAT16},
     /* A4 */
@@ -111,6 +112,7 @@ static int keyword_hidden_by_std(const KeywordEntry *e)
         || (e->kw_id == KW_BOOL && e->name[0] == 'b')
         || (e->kw_id == KW_STATIC_ASSERT && e->name[0] == 's')
         || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a')
+        || (e->kw_id == KW_THREAD_LOCAL && e->name[0] == 't')
         || ((e->kw_id == KW_TYPEOF || e->kw_id == KW_TYPEOF_UNQUAL) && e->name[0] == 't');
 }
 
@@ -490,6 +492,48 @@ static void lex_float_tail(Tokeniser *t, Token *tok,
     tok->fkind = fkind;
 }
 
+/* Hexadecimal floating constant (C99): 0x1.8p3. `digit_buf` holds `0x` and the
+   integer digits read so far; the next character is `.` or `p`/`P`. The exponent is
+   required. Parsed by strtold, which reads the hex form. */
+static void lex_hexfloat_tail(Tokeniser *t, Token *tok, char *digit_buf, int digit_len)
+{
+    int len = digit_len;
+
+    ext_check("hex-float", NULL, "a hexadecimal floating constant");
+    int c = tk_getc(t);
+
+    if (c == '.') {
+        if (len < TK_NAME_MAX) digit_buf[len++] = '.';
+        c = tk_getc(t);
+        while (c >= 0 && isxdigit(c)) {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+    }
+    if (c == 'p' || c == 'P') {
+        if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+        c = tk_getc(t);
+        if (c == '+' || c == '-') {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+        if (c < 0 || !isdigit(c))
+            errorfmt("hexadecimal floating constant has no exponent digits", 1);
+        while (c >= 0 && isdigit(c)) {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+    } else {
+        errorfmt("hexadecimal floating constant needs a 'p' exponent", 1);
+    }
+    if (c >= 0) tk_ungetc(t, c);
+    digit_buf[len] = 0;
+    int fkind = lex_float_suffix(t);
+    tok->kind = TK_FLOAT;
+    tok->fval = (zdouble)strtold(digit_buf, NULL);
+    tok->fkind = fkind;
+}
+
 /* Integer literal parse. Decimal / 0x hex / 0 octal. Promotes to
    a float literal if a `.` / `e` / `E` follows the integer digits
    (only valid for decimal — hex floats deferred). Integer suffix
@@ -520,6 +564,13 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
             digit_buf[digit_len++] = '0';
             digit_buf[digit_len++] = (char)tk_getc(t);
             base = 2;
+            c = tk_getc(t);
+        } else if (n == 'o' || n == 'O') {
+            /* C2y octal prefix: 0o17 is 15. */
+            ext_check("octal-prefix", "c2y", "the 0o octal prefix");
+            digit_buf[digit_len++] = '0';
+            digit_buf[digit_len++] = (char)tk_getc(t);
+            base = 8;
             c = tk_getc(t);
         } else if (n >= '0' && n <= '7') {
             digit_buf[digit_len++] = '0';
@@ -590,6 +641,12 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
         value = (int64_t)((uint64_t)value * (uint64_t)base + (uint64_t)d);
         c = tk_getc(t);
     }
+    /* Hexadecimal floating constant: 0x1.8p3, 0x1p-2. */
+    if (base == 16 && (c == '.' || c == 'p' || c == 'P')) {
+        tk_ungetc(t, c);
+        lex_hexfloat_tail(t, tok, digit_buf, digit_len);
+        return;
+    }
     /* Float fall-through: decimal `.` / `e` / `E` after digits. */
     if (base == 10 && (c == '.' || c == 'e' || c == 'E')) {
         tk_ungetc(t, c);
@@ -643,6 +700,22 @@ static int lex_escape(Tokeniser *t)
     case '?':  return '?';  /* literal `?` — disables trigraphs */
     case 'x': {
         int v = 0, digits = 0;
+        if (tk_peekc(t) == '{') {
+            /* C2y delimited escape: \x{41}, any number of digits. */
+            ext_check("delimited-escapes", "c2y", "a delimited escape sequence");
+            tk_getc(t);
+            for (;;) {
+                int d = tk_peekc(t);
+                if (!isxdigit(d)) break;
+                tk_getc(t);
+                v = v * 16 + (isdigit(d) ? d - '0' : (d | 0x20) - 'a' + 10);
+                digits++;
+            }
+            if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\x{...} escape", 1);
+            else tk_getc(t);
+            if (v > 255) warningfmt("parser", "Hex escape sequence out of range");
+            return v & 0xff;
+        }
         for (int i = 0; i < 2; i++) {
             int d = tk_peekc(t);
             if (isxdigit(d)) {
@@ -659,6 +732,27 @@ static int lex_escape(Tokeniser *t)
             while (isxdigit(tk_peekc(t))) tk_getc(t);
         }
         return v;
+    }
+    case 'o': {
+        /* C2y delimited octal escape: \o{101}. */
+        int v = 0, digits = 0;
+        if (tk_peekc(t) != '{') {
+            warningfmt("parser", "Unknown escape sequence \\%c", c);
+            return c;
+        }
+        ext_check("delimited-escapes", "c2y", "a delimited escape sequence");
+        tk_getc(t);
+        for (;;) {
+            int d = tk_peekc(t);
+            if (d < '0' || d > '7') break;
+            tk_getc(t);
+            v = v * 8 + (d - '0');
+            digits++;
+        }
+        if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\o{...} escape", 1);
+        else tk_getc(t);
+        if (v > 255) warningfmt("parser", "Octal escape sequence out of range");
+        return v & 0xff;
     }
     case '0': case '1': case '2': case '3':
     case '4': case '5': case '6': case '7': {

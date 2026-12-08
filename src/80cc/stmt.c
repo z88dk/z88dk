@@ -838,6 +838,36 @@ Node *docase(void)
     constexpr(&value,&valtype, 1);
     if ( kind_is_decimal(valtype))
         warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
+    if ( match("...") ) {
+        /* GNU case range: `case 1 ... 5:` is a case for each value, all at one label. */
+        double hi;
+        Kind   hitype;
+        int    label = swnext->label;
+        long   v, lo = (long)value, top;
+
+        ext_check("case-ranges", "gnu", "a case range");
+        constexpr(&hi, &hitype, 1);
+        top = (long)hi;
+        if ( top < lo ) {
+            errorfmt("Empty case range", 0);
+            top = lo;
+        }
+        if ( top - lo >= 256 ) {
+            errorfmt("A case range may hold at most 256 values", 0);
+            top = lo + 255;
+        }
+        for ( v = lo; v <= top; v++ ) {
+            if ( swnext > swend ) {
+                errorfmt("Too many cases", 0);
+                break;
+            }
+            swnext->label = label;
+            swnext->value = v;
+            ++swnext;
+        }
+        needchar(':');
+        return ast_label(label, NULL);
+    }
     swnext->value = value;
     needchar(':');
     ++swnext;

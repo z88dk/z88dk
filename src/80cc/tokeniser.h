@@ -61,6 +61,7 @@ typedef enum {
     KW_NORETURN,         /* _Noreturn */
     KW_ALIGNOF,          /* _Alignof / alignof (C23) */
     KW_ALIGNAS,          /* _Alignas / alignas (C23) */
+    KW_THREAD_LOCAL,     /* _Thread_local / thread_local (C23) */
 
     /* A4 — sccz80 storage / placement / qualifier extensions. */
     KW_ADDRESSMOD,       /* __addressmod */

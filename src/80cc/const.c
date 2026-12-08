@@ -511,6 +511,7 @@ void count_of(LVALUE* lval)
     SYMBOL *ptr;
     int brackets = 0;
 
+    ext_check("countof", "c2y", "_Countof");
     if ( rcmatch('(')) {
         brackets = 1;
         needchar('(');

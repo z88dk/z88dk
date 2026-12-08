@@ -2106,6 +2106,23 @@ $(call longir,preproc,std fp 8080 gbz80,-lm)
 $(call longir,ppfeatures,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,stdheaders,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,countof,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,cext,std fp 8080 gbz80 r4k ez80,-lm)
+# --reject=<feature or group> turns a feature away with an error that names the option;
+# without it, or with an unrelated name, the feature compiles.
+all: cext_reject.ok
+cext_reject.ok: cext_reject.c
+	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y; do \
+	  name=$${t%%:*}; group=$${t##*:}; def=T_$$(echo $$name | tr 'a-z-' 'A-Z_'); \
+	  zcc +test -vn -compiler=80cc -D$$def -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name does not compile by default"; exit 1; }; \
+	  zcc +test -vn -compiler=80cc -D$$def -Cc--reject=unrelated -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name rejected by an unrelated name"; exit 1; }; \
+	  for r in $$name all $$group; do \
+	    [ $$r = c99 ] && continue; \
+	    out=$$(zcc +test -vn -compiler=80cc -D$$def -Cc--reject=$$r -c $< -o cext_reject.o 2>&1); \
+	    echo "$$out" | grep -q 'is not accepted (--reject=' || { echo "$$name not rejected by --reject=$$r"; exit 1; }; \
+	  done; \
+	done
+	@rm -f cext_reject.o
+	@touch $@
 
 $(call longir,noreturn,std fp 8080 gbz80 r2ka z180,-lm)
 

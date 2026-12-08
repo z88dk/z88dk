@@ -1,0 +1,16 @@
+/* One feature per -DT_<name>: --reject=<name> or its group must turn it away. */
+#if defined(T_CASE_RANGES)
+int f(int v) { switch (v) { case 1 ... 3: return 1; } return 0; }
+#elif defined(T_ELVIS)
+int f(int v) { return v ?: 2; }
+#elif defined(T_HEX_FLOAT)
+int f(void) { return (int)0x1p3; }
+#elif defined(T_OCTAL_PREFIX)
+int f(void) { return 0o17; }
+#elif defined(T_DELIMITED_ESCAPES)
+int f(void) { return '\x{41}'; }
+#elif defined(T_COUNTOF)
+int f(void) { int a[3]; return _Countof(a); }
+#else
+#error "no feature selected"
+#endif
