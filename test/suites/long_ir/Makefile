@@ -637,6 +637,18 @@ jrbackcond_bc.ok: jrbackcond_asm.asm
 	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' jrbackcond_8080_asm.asm | grep -qE '^[[:space:]]+inc[[:space:]]+bc' || { echo "count() counter is not in BC (8080)"; exit 1; }
 	@touch $@
 all: jrbackcond_bc.ok
+$(call longir,rearbmargin,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: josephus_no_mod keeps survivor in IY (add iy,de), not in a stack slot.
+rearbmargin_asm.asm: rearbmargin.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+rearbmargin_asm.ok: rearbmargin_asm.asm
+	@awk '/^\._josephus_no_mod$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+iy,de' || { echo "josephus_no_mod: survivor is not in IY"; exit 1; }
+	@touch $@
+all: rearbmargin_asm.ok
+rearbmargin_off.bin: $(SOURCES) rearbmargin.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=rearb-margin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: rearbmargin_off.bin
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

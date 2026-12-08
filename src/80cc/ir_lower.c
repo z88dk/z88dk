@@ -12944,7 +12944,7 @@ int ir_lower_func(FILE *out, Func *f)
         if (!take && rc2 == 0 && so >= 0 && !c_opt_code_size && !opt_disabled("rearb-ticks")
             && sn <= so + so / 20) {
             long t1 = slot0_ticks(bp ? bp : src, f), t2 = slot0_ticks(b2, f);
-            take = t1 > 0 && t2 * 100 <= t1 * 92;
+            take = t1 > 0 && t2 * 100 <= t1 * (opt_disabled("rearb-margin") ? 92 : 100);
         }
         /* ...and the mirror: a vetoed render taken for its size can be much
            slower (a walking pointer losing its register home). Refuse it when
