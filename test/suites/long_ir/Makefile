@@ -661,6 +661,18 @@ rtpushpop_off.bin: $(SOURCES) rtpushpop.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=rt-pushpop -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: rtpushpop_off.bin
+$(call longir,bborder,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: classify() keeps its argument in HL down to the digit test, no stack read.
+bborder_asm.asm: bborder.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bborder_asm.ok: bborder_asm.asm
+	@awk '/^\._classify$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+hl,sp' && { echo "classify still reads its argument from the stack"; exit 1; } || true
+	@touch $@
+all: bborder_asm.ok
+bborder_off.bin: $(SOURCES) bborder.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bb-order -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bborder_off.bin
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

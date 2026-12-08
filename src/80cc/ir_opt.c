@@ -1061,6 +1061,117 @@ int ir_opt_prune_unreachable(Func *f)
     return removed;
 }
 
+/* [bb-order] Reorder the blocks so each follows its forward predecessors, moving as
+   little as possible. The lowerer walks blocks in id order and carries HL/BC/DE
+   beliefs only from predecessors it has already lowered, so a block whose
+   predecessor has a higher id starts cold (lexbench's classify: the digit test reads
+   its argument from a stack slot, though HL is intact on the one path in). The new
+   order is a topological order of the forward edges (back edges, found by a depth
+   first walk from the entry, are ignored) that always takes the lowest current id
+   among the blocks whose forward predecessors are placed; an order that already has
+   every block behind its forward predecessors is left alone. Returns 1 when blocks
+   moved. `--opt-disable=bb-order` opts out. */
+/* Set when the pass moved blocks; the lowerer then renders the function again with
+   the veto on and keeps the render the tick estimate prefers (ir_lower_func). */
+int ir_bb_order_fired;
+int ir_bb_order_veto;
+
+int ir_opt_bb_order(Func *f)
+{
+    if (!f || f->n_bbs < 3 || ir_bb_order_veto || opt_disabled("bb-order")) return 0;
+    int n = f->n_bbs, rc = 0;
+    int *tg = malloc((size_t)n * 64 * sizeof(int));     /* unique targets, <= 64 per block */
+    char *bk = calloc((size_t)n * 64, 1);               /* that edge is a back edge */
+    int *nt = calloc((size_t)n, sizeof(int));
+    int *state = calloc((size_t)n, sizeof(int));        /* 0 new, 1 on stack, 2 done */
+    int *stk = malloc((size_t)n * sizeof(int)), *pos = calloc((size_t)n, sizeof(int));
+    int *indeg = calloc((size_t)n, sizeof(int)), *remap = malloc((size_t)n * sizeof(int));
+    int *placed = calloc((size_t)n, sizeof(int)), *ord = malloc((size_t)n * sizeof(int));
+    BB *nb = NULL;
+    if (!tg || !bk || !nt || !state || !stk || !pos || !indeg || !remap || !placed || !ord) goto out;
+    for (int b = 0; b < n; b++) {
+        const BB *bb = &f->bbs[b];
+        int *t = tg + (size_t)b * 64, k = 0, over = 0;
+        #define BO_ADD(x) do { int _x = (x); if (_x >= 0 && _x < n) { int _d = 0; \
+            for (int _q = 0; _q < k; _q++) if (t[_q] == _x) _d = 1; \
+            if (!_d) { if (k < 64) t[k++] = _x; else over = 1; } } } while (0)
+        for (int j = 0; j < bb->n_ops; j++) {
+            const Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) BO_ADD(o->label);
+            else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++) BO_ADD(o->sw->target_bb[c]);
+                BO_ADD(o->sw->default_bb);
+            }
+        }
+        BO_ADD(bb->succ[0]); BO_ADD(bb->succ[1]);
+        #undef BO_ADD
+        if (over) goto out;
+        nt[b] = k;
+    }
+    /* Depth first from the entry, lowest id first: an edge to a block still on the
+       stack is a back edge. */
+    int sp = 0, reached = 1;
+    stk[sp++] = 0; state[0] = 1;
+    while (sp > 0) {
+        int b = stk[sp - 1];
+        if (pos[b] < nt[b]) {
+            int e = pos[b]++, t = tg[(size_t)b * 64 + e];
+            if (state[t] == 1) bk[(size_t)b * 64 + e] = 1;
+            else if (state[t] == 0) { state[t] = 1; stk[sp++] = t; reached++; }
+        } else {
+            state[b] = 2; sp--;
+        }
+    }
+    if (reached != n) goto out;                          /* an unreachable block: leave it */
+    for (int b = 0; b < n; b++)
+        for (int e = 0; e < nt[b]; e++)
+            if (!bk[(size_t)b * 64 + e]) indeg[tg[(size_t)b * 64 + e]]++;
+    int moved = 0;
+    for (int k = 0; k < n; k++) {
+        int pick = -1;
+        for (int b = 0; b < n && pick < 0; b++)
+            if (!placed[b] && indeg[b] == 0) pick = b;
+        if (pick < 0) goto out;                          /* a cycle of forward edges: give up */
+        placed[pick] = 1; ord[k] = pick; remap[pick] = k;
+        if (pick != k) moved = 1;
+        for (int e = 0; e < nt[pick]; e++)
+            if (!bk[(size_t)pick * 64 + e]) indeg[tg[(size_t)pick * 64 + e]]--;
+    }
+    if (!moved) goto out;
+    nb = malloc((size_t)n * sizeof *nb);
+    if (!nb) goto out;
+    for (int old = 0; old < n; old++) nb[remap[old]] = f->bbs[old];
+    memcpy(f->bbs, nb, (size_t)n * sizeof *nb);
+    for (int i = 0; i < n; i++) {
+        BB *bb = &f->bbs[i];
+        bb->id = i;
+        for (int s2 = 0; s2 < 2; s2++)
+            if (bb->succ[s2] >= 0 && bb->succ[s2] < n) bb->succ[s2] = remap[bb->succ[s2]];
+        for (int q = 0; bb->pred && q < bb->n_pred; q++)
+            if (bb->pred[q] >= 0 && bb->pred[q] < n) bb->pred[q] = remap[bb->pred[q]];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) {
+                if (o->label >= 0 && o->label < n) o->label = remap[o->label];
+            } else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++)
+                    if (o->sw->target_bb[c] >= 0 && o->sw->target_bb[c] < n)
+                        o->sw->target_bb[c] = remap[o->sw->target_bb[c]];
+                if (o->sw->default_bb >= 0 && o->sw->default_bb < n)
+                    o->sw->default_bb = remap[o->sw->default_bb];
+            }
+        }
+    }
+    rc = 1;
+    ir_bb_order_fired = 1;
+out:
+    free(tg); free(bk); free(nt); free(state); free(stk); free(pos); free(indeg);
+    free(remap); free(placed); free(ord); free(nb);
+    return rc;
+}
+
 int ir_opt_licm(Func *f)
 {
     if (!f || f->n_bbs <= 0) return 0;

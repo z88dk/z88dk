@@ -11167,6 +11167,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     /* Drop orphan vregs (abandoned builder temps — in no op slot) before the
        id-indexed analysis/allocation tables get built. Renumbers survivors;
        order-preserving so allocation is unaffected. */
+    (void)ir_opt_bb_order(f);
     int n_orphans = ir_compact_vregs(f);
     if (n_orphans && getenv("IR_DEAD"))
         fprintf(stderr, "ir_compact: removed %d orphan vreg(s)\n", n_orphans);
@@ -12857,11 +12858,57 @@ int ir_lower_func(FILE *out, Func *f)
     sff_used = 0;
     ir_cse_alias_fired = 0;
     ir_slot0_fired = 0;
+    ir_bb_order_fired = 0;
+    ir_bb_order_veto = 0;
     int rc = ir_lower_func_body(buf, f);
     long so = render_size(buf) + rearb_bias;
     FILE *src = buf;
     Func *fin = NULL;
     int alias_off = 0;
+    /* [bb-order-pick] The blocks were renumbered so each follows its forward
+       predecessors (ir_opt_bb_order). That lets the lowerer carry HL/BC/DE into
+       blocks it used to enter cold, but it also moves which variable gets
+       slot offset 0. Render the original order too and keep the new one only when
+       the tick estimate says it is at least 5% faster (the estimate was wrong in
+       sign for a 1.4% gap: lexbench's lex() on the z80). The veto stays on for the
+       renders below when the original order is kept. `--opt-disable=bb-order-pick`
+       keeps the new order unconditionally. */
+    FILE *bobuf = NULL;
+    Func *bofin = NULL;
+    if (rc == 0 && ir_bb_order_fired && !opt_disabled("bb-order-pick")) {
+        Func *cb = ir_clone_func(c);
+        FILE *bb2 = cb ? tmpfile() : NULL;
+        if (bb2) {
+            int sv_wr = whome_rejected, sv_sff = sff_used;
+            int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
+            int sv_cse = ir_cse_alias_fired, sv_s0 = ir_slot0_fired;
+            long sv_bias = rearb_bias;
+            ir_bb_order_veto = 1;
+            int rcb = ir_lower_func_body(bb2, cb);
+            long tn = slot0_ticks(buf, f);
+            long to = rcb == 0 ? slot0_ticks(bb2, cb) : 0;
+            int keep_old = rcb == 0 && tn > 0 && to > 0 && tn * 100 > to * 95;
+            if (keep_old) {
+                src = bb2; bobuf = bb2; bofin = cb; so = render_size(bb2) + rearb_bias;
+                f->frame_size = cb->frame_size;
+                /* The later estimates read f's loop trip counts by block id. */
+                if (cb->n_bbs == f->n_bbs)
+                    for (int k = 0; k < f->n_bbs; k++) f->bbs[k].trips = cb->bbs[k].trips;
+                if (cb->n_vregs == f->n_vregs && cb->vreg_spill_slot && f->vreg_spill_slot)
+                    memcpy(f->vreg_spill_slot, cb->vreg_spill_slot,
+                           (size_t)f->n_vregs * sizeof(int));
+            } else {
+                ir_bb_order_veto = 0;
+                fclose(bb2);
+                ir_free_cloned_func(cb);
+                whome_rejected = sv_wr; sff_used = sv_sff; rearb_bias = sv_bias;
+                ds_ixaccess = sv_ix; ds_last_framed = sv_fr;
+                ir_cse_alias_fired = sv_cse; ir_slot0_fired = sv_s0;
+            }
+        } else if (cb) {
+            ir_free_cloned_func(cb);
+        }
+    }
     if (rc == 0 && ir_cse_alias_fired && !opt_disabled("cse-alias-pick")) {
         Func *ca = ir_clone_func(c);
         FILE *ba = ca ? tmpfile() : NULL;
@@ -12987,11 +13034,14 @@ int ir_lower_func(FILE *out, Func *f)
     char ch[4096]; size_t n;
     while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
     ir_slot0_veto = 0;
+    ir_bb_order_veto = 0;
     if (rc == 0) record_callee_cost(src, f);
     if (src != buf) fclose(src);
     if (s0buf && s0buf != src) fclose(s0buf);
     fclose(buf);
     if (s0fin) ir_free_cloned_func(s0fin);
+    if (bobuf && bobuf != src) fclose(bobuf);
+    if (bofin) ir_free_cloned_func(bofin);
     if (alias_off && fin) ir_free_cloned_func(fin);
     ir_free_cloned_func(c);
     return rc;
