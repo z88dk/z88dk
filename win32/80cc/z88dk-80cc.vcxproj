@@ -157,6 +157,7 @@
     <ClCompile Include="..\..\src\80cc\ir_opt.c" />
     <ClCompile Include="..\..\src\80cc\ir_match.c" />
     <ClCompile Include="..\..\src\80cc\ir_compiler_glue.c" />
+    <ClCompile Include="..\..\src\80cc\cc_tmpfile.c" />
     <ClCompile Include="..\..\src\common\ticks_model.c" />
     <ClCompile Include="..\..\src\80cc\tokeniser.c" />
   </ItemGroup>

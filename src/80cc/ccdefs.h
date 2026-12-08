@@ -15,6 +15,10 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+/* Scratch files go through cc_tmpfile (cc_tmpfile.c): a robust Windows path,
+   and a warning when none can be made. */
+extern FILE *cc_tmpfile(void);
+#define tmpfile() cc_tmpfile()
 #include <ctype.h>
 #include <math.h>
 
