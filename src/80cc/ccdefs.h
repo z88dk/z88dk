@@ -106,6 +106,7 @@ extern int        storeq(int length, unsigned char *queue,int32_t *val);
 extern int        qstr(double *val);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
+extern void       count_of(LVALUE *lval);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);
 extern void       write_constant_queue(void);

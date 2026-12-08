@@ -110,6 +110,9 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
+            count_of(lval);
+            return (0);
         } else if ( strcmp(sname, "_Alignof") == 0 || strcmp(sname, "__alignof__") == 0 ||
                     strcmp(sname, "__alignof") == 0 || (c_c23 && strcmp(sname, "alignof") == 0) ) {
             /* Nothing is padded for alignment, so every type has alignment 1 */

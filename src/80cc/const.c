@@ -500,6 +500,64 @@ void size_of(LVALUE* lval)
     /* The sizeof value is emitted from the AST_LITERAL node. */
 }
 
+/* C2y _Countof: the number of elements of an array, as a constant. The operand is a
+   type name (`_Countof(int[4])`) or an object, optionally indexed with constants and
+   followed by member accesses (`_Countof(m[0])`, `_Countof(s.a)`). There are no
+   variable-length arrays, so the count is always a constant. */
+void count_of(LVALUE* lval)
+{
+    char sname[NAMESIZE];
+    Type *type = NULL;
+    SYMBOL *ptr;
+    int brackets = 0;
+
+    if ( rcmatch('(')) {
+        brackets = 1;
+        needchar('(');
+    }
+    if ( (type = parse_expr_type()) == NULL && symname(sname) ) {
+        if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
+            type = ptr->ctype;
+            for ( ;; ) {
+                if ( rcmatch('[') && type && (type->kind == KIND_ARRAY || ispointer(type)) ) {
+                    double val;
+                    Kind valtype;
+                    needchar('[');
+                    constexpr(&val, &valtype, 1);
+                    needchar(']');
+                    type = type->ptr;
+                } else if ( type && (rcmatch('.') || rmatch2("->"))
+                            && (type->kind == KIND_STRUCT || (ispointer(type) && type->ptr && type->ptr->kind == KIND_STRUCT)) ) {
+                    Type *mptr = get_member(type->kind == KIND_STRUCT ? type->tag : type->ptr->tag);
+
+                    if ( mptr == NULL ) {
+                        type = NULL;
+                        break;
+                    }
+                    type = mptr;
+                } else {
+                    break;
+                }
+            }
+        } else {
+            errorfmt("Unknown symbol: %s", 1, sname);
+        }
+    }
+    if ( brackets )
+        needchar(')');
+    if ( type == NULL || type->kind != KIND_ARRAY ) {
+        errorfmt("_Countof needs an array", 1);
+        lval->const_val = 0;
+    } else {
+        lval->const_val = type->len;
+    }
+    lval->is_const = 1;
+    lval->val_type = KIND_INT;
+    lval->ptr_type = KIND_NONE;
+    lval->ltype = type_int;
+    lval->node = ast_literal(lval->ltype, lval->const_val);
+}
+
 static Type *get_member(Type *tag)
 {
     char sname[NAMESIZE];
