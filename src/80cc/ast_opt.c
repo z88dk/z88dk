@@ -4538,12 +4538,28 @@ static int subtree_reads_modified(Node *expr, sym_set *modified, int has_call)
 /* Collect candidate invariant subtrees. A candidate is the LARGEST
    invariant subtree at its location: we don't recurse into a subtree
    we've already classified as invariant. */
+/* [licm-store-addr] a candidate found in a store target's address has to contain a scaled
+   index (a shift or a multiply): a bare `p + constant` is folded into the access by the code
+   generator, so hoisting it only adds a setup and a slot. */
+static int licm_store_addr_mode;
+
+static int has_scaled_index(Node *n)
+{
+    if (!n) return 0;
+    if (n->ast_type == OP_SSHL || n->ast_type == OP_USHL || n->ast_type == OP_MULT) return 1;
+    if (n->ast_type == OP_DEREF || n->ast_type == AST_DEREF || n->ast_type == OP_CAST
+        || n->ast_type == OP_ADD || n->ast_type == OP_SUB)
+        return has_scaled_index(n->operand) || has_scaled_index(n->left) || has_scaled_index(n->right);
+    return 0;
+}
+
 static void licm_collect_invariants(Node *node, sym_set *modified, int has_call, array *bag)
 {
     if (!node) return;
     if (is_cse_interesting(node)
         && is_safe_to_hoist(node)
-        && !subtree_reads_modified(node, modified, has_call)) {
+        && !subtree_reads_modified(node, modified, has_call)
+        && (!licm_store_addr_mode || has_scaled_index(node))) {
         /* Under --opt-code-size a small invariant is cheaper recomputed than
            stored to a temporary at the loop entry and reloaded at each use. */
         if (c_opt_code_size && !opt_disabled("licm-min-size")
@@ -4598,12 +4614,14 @@ static void licm_collect_invariants(Node *node, sym_set *modified, int has_call,
            [licm-store-addr] */
         if (node->right) licm_collect_invariants(node->right, modified, has_call, bag);
         if (node->left && !opt_disabled("licm-store-addr")) {
+            licm_store_addr_mode = 1;
             if ((node->left->ast_type == OP_DEREF || node->left->ast_type == AST_DEREF)
                 && node->left->operand)
                 licm_collect_invariants(node->left->operand, modified, has_call, bag);
             else if (node->ast_type == OP_ASSIGN && node->left->ast_type != AST_LOCAL_VAR
                      && node->left->ast_type != AST_GLOBAL_VAR)
                 licm_collect_invariants(node->left, modified, has_call, bag);  /* an address */
+            licm_store_addr_mode = 0;
         }
         return;
     case OP_PRE_INC: case OP_POST_INC: case OP_PRE_DEC: case OP_POST_DEC:
