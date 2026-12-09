@@ -603,7 +603,9 @@ typedef struct {
 
 /* IR_SWITCH payload. Lowering route:
    is_char   → inline `ld a,l` + cp/jp z chain (cp is cheap);
-   width-2   → `call l_case`     + defw target,value entries;
+   width-2   → an indexed jump table when dense (switch-table), else an inline
+               compare chain when no larger, else `call l_case` + defw target,value
+               entries;
    width-4   → `call l_long_case`+ defw target,value_lo,value_hi.
    Table is emitted inline after the call (the helper pops its return
    address as the table pointer); a `jp default` follows the defw 0
@@ -644,6 +646,9 @@ typedef struct {
     int         line;
     int         level;      /* the line's nesting level and block, for C_LINE */
     int         block;
+    unsigned char remat_hoisted; /* [hcall-const-hl] an LD_IMM moved up to a block
+                                    boundary; its def emits nothing, readers
+                                    rematerialise it */
 } Op;
 
 /* Phantom zero-trip guard: a BR_ZERO whose tested counter is a proven NONZERO
@@ -873,6 +878,8 @@ Func *ir_clone_func(const Func *s);
    to continue emitting in, or -1. */
 int ir_inline_ok(const Func *c, int max_ops);
 int ir_inline_cost(const Func *c, int w4_cost);
+unsigned ir_param_field_base(const Func *c, int min_uses);
+unsigned ir_param_mul_mask(const Func *c);
 int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
                    int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);
@@ -944,6 +951,8 @@ const char *ir_phys_name(PhysReg pr);
    physical-register mask. Shared with the allocator (ir_alloc.c) so the DE-local
    pack proves clean spans against the SAME model IR_VERIFY checks. */
 RegMask op_clobbers(const Func *f, const Op *op);
+int ir_fastcall_de_arg_vreg(const Func *f);
+int ir_is_reg_arg(const Func *f, int v);
 RegMask phys_regmask(const Func *f, int vreg);
 
 /* ----- Compiler-internal accessors ------------------------------------- */

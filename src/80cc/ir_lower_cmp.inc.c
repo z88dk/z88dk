@@ -718,6 +718,30 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "sbc\ta,(%s%+d)", frame_reg(), ix + 1);
         } else {
             int off = slot_sp_off(f, s1);
+            if (hlpin.on && cur_bb && cur_bb->id == hlpin.cmp_bb && cur_op_idx == hlpin.cmp_j
+                && s1 == hlpin.bound) {
+                /* [hl-pin] the bound is already in HL: the preheader put it there
+                   and nothing in the loop writes HL. */
+                L.hlpin_exempt = 1;
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                L.hlpin_exempt = 0;
+                L.hlpin_used = 1;
+                invalidate_hl_cache();
+            } else if (off == 0 && !opt_disabled("tos-bound-cmp")) {
+                /* The bound is the top word of the stack: `pop hl; push hl`
+                   puts it in HL, and the subtract is register to register.
+                   12 T and 3 bytes under the address walk. */
+                emit_sp(out, -2, "pop\thl");
+                emit_sp(out, 2, "push\thl");
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                invalidate_hl_cache();     /* HL holds the bound, not a vreg */
+            } else {
             emit(out, "ld\thl,%d", off);
             emit(out, "add\thl,sp");
             emit(out, "ld\ta,c");
@@ -726,6 +750,7 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "ld\ta,b");
             emit(out, "sbc\ta,(hl)");
             invalidate_hl_cache();     /* HL now holds the slot address */
+            }
         }
         int br_true = (g_hc.branch_test_kind == IR_BR_COND);
         int want_carry = (cf_true_long == br_true);
@@ -1300,12 +1325,21 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
                same value reloads nothing). Only the Z flag is consumed here
                (branch-fused), so HL = x rather than the sbc form's x-K is fine
                on every CPU, including Rabbit (its bool hl is value-path only). */
+            if (!hl_has(op->src[0]) && bc_has(op->src[0])
+                && !opt_disabled("bc-home-cmpk")) {
+                /* BC holds x: compare its halves where they are, HL untouched. */
+                ss_note_cache_read(f, op->src[0]);
+                emit(out, "ld\ta,c");
+                emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+                emit(out, "or\tb");
+            } else {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
             emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
             emit(out, "or\th");
-            invalidate_a_cache();
             cmp_hl_holds_src0 = 1;
+            }
+            invalidate_a_cache();
         } else {
             load_binop_operands(out, f, op);
             emit(out, "or\ta");
@@ -1319,6 +1353,17 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
         ss_note_cache_read(f, op->src[0]);
         emit(out, "ld\ta,b");
         emit(out, "or\tc");
+        invalidate_a_cache();
+    } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
+               && ((uint16_t)op->imm & 0xff00) == 0 && g_hc.branch_test_kind != 0
+               && !hl_has(op->src[0]) && bc_has(op->src[0])
+               && !opt_disabled("bc-home-cmpk")) {
+        /* x == K (K a byte) feeding a branch, BC holding x: as on the Z80
+           side above. */
+        ss_note_cache_read(f, op->src[0]);
+        emit(out, "ld\ta,c");
+        emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+        emit(out, "or\tb");
         invalidate_a_cache();
     } else if (op->src[1] == -1 && !op->imm_sym) {
         uint16_t k = (uint16_t)op->imm;
@@ -1950,6 +1995,10 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             goto shr_long_bit_shift;
         }
         load_to_dehl(out, f, op->src[0]);
+        {
+            int tw = shr_trunc_dehl_moves(out, count, 0);
+            if (tw) { active = tw; goto shr_long_bit_shift; }
+        }
         /* Byte shift right, strength-reduced. Layout D=byte3 E=byte2
            H=byte1 L=byte0; each byte moves down `byte_shift` and the top
            `byte_shift` bytes zero. One 4-instruction sequence per case. */

@@ -31,6 +31,7 @@ exists (ADR 0010).
 | `strength-reduce` | no AST-level strength reduction |
 | `cse` | no common-subexpression elimination |
 | `cse-synth` | no synthesised temporaries for CSE |
+| `cse-synth-rhs` | synthesised CSE temporaries also collect from the right operand of `&&` / `||`, hoisting a load that only runs when the left does not decide the result |
 | `licm` | no loop-invariant code motion |
 | `dse` | no dead-store elimination on the AST |
 | `dead-code` | keep statically unreachable statements |
@@ -139,6 +140,8 @@ exists (ADR 0010).
 | `lea-frame-addr` | ez80 fp-mode frame addresses go through `add hl,sp` instead of `lea hl,ix+d` |
 | `fp-de-store` | fp-mode word store from DE goes through `ld hl,N; add hl,sp` instead of two `ld (ix+d),r` |
 | `dead-ex-de-hl` | an `ex de,hl` after which neither HL nor DE is read is kept |
+| `ex-swap-dead` | the DE liveness walks count an `ex de,hl` whose next line replaces HL as a read of DE, not a write |
+| `ex-pair-hl` | `ex de,hl; <rebuild HL>; ex de,hl` keeps its first swap when HL is replaced right after |
 | `dead-ld-hl-a` | an `ld h,a; ld l,a` pair whose HL is rewritten before it is read is kept |
 | `st-pop-de` | a word store through a pointer in HL pops a stack-parked value through HL (and reloads the pointer) instead of `pop de` |
 | `cond-value` | `a && b` and `a || b` used as a value build each leg as a stored boolean instead of branching straight to a 0/1 join |
@@ -311,6 +314,7 @@ exists (ADR 0010).
 | `trunc-res` | a truncated result is materialised at full width first |
 | `gwiden` | no A-liveness-driven widening fold |
 | `shr-narrow` | a right-shift result is materialised wide before its narrow use |
+| `shr-narrow-dehl` | a truncated long `>>` whose source is already in DEHL moves every byte down and clears the high word, not just the kept bytes |
 | `xor-a` | zero is loaded with `ld a,0` instead of `xor a` |
 | `add-bc` | `add hl,bc` is not used when one operand is BC-resident |
 | `dsub` | no `sbc hl,bc` on the CPUs that have it |
@@ -319,6 +323,32 @@ exists (ADR 0010).
 | `bswap-fuse` | a four-byte load through HL followed by its byte reverse is a load and a separate six-instruction reverse, not one read in reverse order |
 | `bswap-bc` | a four-byte byte reverse is the six-instruction swap through A in DE:HL, not four moves that leave the result in DE:BC |
 | `bswap-fold` | a byte reverse of a byte reverse is two operations, not a copy |
+| `shift-product-fold` | `((unsigned long)x << a) >> b` is one shift of `x`; a truncation sees through a covering mask and a right shift of a zero-extension |
+| `mul-const-shift` | a 16x16->32 multiply (`l_mulu_32_16x16`, or `l_long_mult` on the 8080 family and gbz80) by a constant is a shift; where the multiply is software, `2^p+1` is a shift and an add, and so is `2^p+1` times a power of two shifted straight back down |
+| `inline-const-mul` | a static function that multiplies its parameters is inlined at a call that passes a constant there, though it is too big to inline everywhere |
+| `auto-fastcall` | a static function with one parameter, every reference to it a later call, is given `__z88dk_fastcall` (argument in HL / DEHL) |
+| `fastcall-arg-slot` | a fastcall argument with a BC/DE home gets no frame slot (the reload after the pair is reused then reads below the frame: a miscompile, kept only to bisect) |
+| `auto-fastcall1` | with `IR_AUTO_FASTCALL1=1` set, a two-parameter static function is given `__z88dk_fastcall(1)` (opt-in: a net loss today, ADR 0155) |
+| `fastcall1-direct` | a `__z88dk_fastcall(1)` call whose two word arguments need nothing pushed loads DE/HL through the stack instead of as binop operands |
+| `tos-rmw-bc` | an in-place word add/subtract on the top-of-stack slot stages a BC-held operand through DE instead of `add/sbc hl,bc` |
+| `fastcall-slot-drop` | a register argument in a register home keeps its frame slot even when the render never reads it |
+| `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
+| `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
+| `fastcall1-fast` | a `__z88dk_fastcall(1)` entry always stashes HL in BC and places both arguments through DE, even when each could take one push or one move |
+| `fastcall1-keep` | after the `__z88dk_fastcall(1)` fast entry the lowerer forgets that a pushed argument is still in DE/HL |
+| `fastcall1-noslot` | a pushed `__z88dk_fastcall(1)` argument whose slot is never read keeps the slot and the push |
+| `rearb-ticks-guard` | the DE re-arbitration takes a 3 %-smaller vetoed render even when its tick estimate is much higher |
+| `fastcall1-push` | a `__z88dk_fastcall(1)` call whose second argument needs computing keeps the first in a register or slot while the second is built, instead of pushing it and popping it into DE |
+| `pop-teardown-6` | a 5- or 6-byte frame is reclaimed with `ld hl,N; add hl,sp; ld sp,hl` (and `ex de,hl` around it) instead of `pop af`/`inc sp` |
+| `rearb-margin` | the DE re-arbitration needs the vetoed render's tick estimate to be 8 % lower, instead of no higher, to take it |
+| `rt-pushpop` | the render tick estimate counts an adjacent `push R; pop R` pair, which copt deletes |
+| `bb-order` | blocks keep the builder's id order, so a block whose forward predecessor has a higher id is lowered before it and starts without the HL/BC/DE beliefs it could have carried |
+| `bb-order-pick` | the renumbered block order is kept without a second render and the estimate comparison |
+| `fastcall1-swap` | a `__z88dk_fastcall(1)` call whose second argument is in BC or a constant still pushes the first and pops it into DE, instead of `ex de,hl` |
+| `fastcall1-backout` | an automatically applied `__z88dk_fastcall(1)` is kept even when the callee would keep both arguments in its frame and the stack form renders no slower |
+| `fastcall1-slotted` | a `__z88dk_fastcall(1)` argument with a register home that also keeps a slot sends the entry to the general placement instead of a push and one move |
+| `apf-ticks` | in fp mode a fastcall function whose frame is only its pushed arguments always drops IX, however much slower the sp-relative accesses are |
+| `cond-inc` | `n += (a && b)` builds the 0 or 1 and adds it, instead of incrementing n on the true path |
 | `strlen-fold` | strlen of a string literal is a call, not a constant |
 | `fabs-inline` | fabs and fabsf16 of a 32-bit IEEE, 32-bit MBF, 64-bit MBF or float16 value are a library call, not a sign bit clear |
 | `fabs-fa-clear` | fabs of a 64-bit MBF value calls the library routine, not a sign bit clear in the accumulator (--opt-code-size also calls) |
@@ -332,7 +362,15 @@ exists (ADR 0010).
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
+| `tos-bound-cmp` | a `ptr < end` loop test whose `end` is the top word of the stack reads it with `pop hl; push hl` and subtracts through HL, not through an address walk: 12 T and 3 bytes less per iteration |
+| `hl-pin` | a `ptr < end` loop whose bound is spilled and which nothing else writes HL in loads the bound into HL once, in the preheader, and tests with `sub l / sbc a,h`; a write to HL found while lowering, or an unused pin, re-lowers the function without it (ADR 0146) |
+| `div-byte-const` | unsigned 16-bit `/` and `%` by a constant 2..255 call `l_divu_16_16x8` (HL = dividend, E = divisor) instead of `l_div_u`, skipping its zero test and width dispatch; not on 8080/8085/vm1/gbz80 (no such helper) or kc160 (its helper has an 8-bit quotient) |
+| `long-shift-inline` | plain 8080, speed mode: inside a loop, a constant long shift whose residual is 1..3 (left) or 1..2 (right) bits is done through A instead of calling `l_lsl_dehl` / `l_lsr_dehl`; outside loops it stays a call, since one-off shifts cost more bytes than they save (md5) (the 8085 already had its own `rl de` form) |
+| `inline-single-addr` | a `static` function called once is inlined whatever its size when the call passes the address of a global (`&g`, or a global array) for a pointer parameter the body uses at least 6 times and never moves (ADR 0149); every other large single-call function keeps the cost-12 limit |
+| `cd-counter-idxhalf` | a reversed-loop counter that did not win a register is narrowed to a byte before the index-half pass, so IXL/IXH/IYL/IYH can hold it (sp mode, z80/z80n/ez80/r800; ADR 0150) |
+| `idxhalf-step` | a byte in an index half steps in place with `inc`/`dec iyl` (and leaves Z set) instead of load, step and store through A (ADR 0150) |
 | `bc-home-zero` | a word the lowerer believes BC holds is zero-tested with `ld a,b; or c`, not through HL |
+| `bc-home-cmpk` | a word the lowerer believes BC holds, compared with a byte constant for a branch, goes through HL (`ld hl,bc; ld a,l; sub K; or h`) instead of `ld a,c; sub K; or b` |
 | `de-clean-ne0` | the DE-home proof accepts a branch-fused `counter != 0` test on a BC counter (what `countdown` leaves) as DE-clean |
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |
 | `de-clean-homeslot` | the DE-home proof accepts `b = a` (the word DE home stored to a frame word) as DE-clean, and `gen_mov` stores DE straight to the slot through HL |
@@ -421,6 +459,7 @@ exists (ADR 0010).
 | `dehome-dead-exit` | a general DE home is not kept resident in a loop whose leaving edge follows a redefinition of the home, even when the home is dead at the exit |
 | `word-ztest` | a word zero test uses the baseline sequence |
 | `switch-chain` | a small word switch calls `l_case` with a case table instead of an inline `dec hl` / zero-test chain, even when the chain is no larger |
+| `switch-table` | a dense word switch (3 or more cases over a span of at most 256) calls `l_case` or uses the compare chain, searching one case at a time, instead of a bias, a bounds check and an indexed table of targets with `jp (hl)` |
 | `switch-byte-a` | a `char` switch scrutinee is widened to HL instead of staying in A |
 | `gpderef` | no general-pointer dereference form |
 | `lhlx-deref` | no `ld hl,(de)` dereference on the CPUs that have it |

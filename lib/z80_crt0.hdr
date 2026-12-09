@@ -133,6 +133,7 @@
 	EXTERN	l_mult_u	;Integer unsigned *
 	EXTERN	l_div		;Integer signed / hl=de/hl, de=de%hl
 	EXTERN	l_div_u		;Integer unsigned /
+	EXTERN	l_divu_16_16x8	;hl = hl / e, de = hl % e (constant byte divisor)
 	EXTERN	l_mod		;Integer % (for gbz80) hl=de%hl
 	EXTERN	l_mod_u		;Integer unsigned % (for gbz80)
 

@@ -175,6 +175,10 @@ int ir_opt_long_mask_byte(Func *f);
  * every later pass sees a clean CFG. IR_NO_PRUNE opts out. Returns the
  * number of blocks removed. */
 int ir_opt_prune_unreachable(Func *f);
+/* Renumber the blocks into reverse postorder (predecessors before successors) when the
+ * current order is not; see ir_opt.c. `--opt-disable=bb-order` opts out. */
+int ir_opt_bb_order(Func *f);
+extern int ir_bb_order_fired, ir_bb_order_veto;
 /* Record in BB.trips the body count of each loop whose bound is a compile-time
  * constant (a counter set from a constant, stepped by a constant, tested against
  * a constant), before the strength reducers rewrite the test. Analysis only. */
@@ -242,6 +246,9 @@ int ir_opt_coalesce_copies(Func *f);
  * acc op= …` idiom (e.g. `main`'s `res += f()`). Returns ops simplified. */
 int ir_opt_const_fold(Func *f);
 int ir_opt_bswap_fold(Func *f);
+int ir_opt_shift_product_fold(Func *f);
+int ir_opt_mulu32_const(Func *f);
+int ir_opt_cond_inc(Func *f);
 
 /* Reassociate a reduction's left-leaning add-tree (`acc += x0+x1+…+xk`)
    into k+1 direct accumulates `acc += xi`, in place (no op insertion). Frees

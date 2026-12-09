@@ -1860,7 +1860,8 @@ static int r800_time(const char *mnem, const char *rest, int taken)
     const char *p = rest;
     int n = 0, k[2] = { OP_EMPTY, OP_EMPTY }, i;
 
-    while (n < 2 && *skip_ws(p) && *skip_ws(p) != ';') {
+    /* The operands end at a comment or the end of the line (callers pass fgets lines). */
+    while (n < 2 && *skip_ws(p) && *skip_ws(p) != ';' && *skip_ws(p) != '\n') {
         p = copy_op(p, t[n], sizeof(t[n]));
         k[n] = classify(t[n], NULL);
         n++;

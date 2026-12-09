@@ -44,6 +44,11 @@ spflipticks_r800_fp.bin: CFLAGS += -lm
 # CFLAGS are extra compiler flags for those binaries. A token names a recipe LR_<token>.
 # Rules that run their own checks (fuzzp, widestep_calls ...) stay written out below.
 
+# The asm checks below read the -S output as text. On Windows (msys2) it has
+# CRLF line ends, and a check flattened with `tr` or anchored with `$` never
+# matched (tosbound_asm.ok). Strip the CRs where the file is made.
+ASM_LF = && tr -d '\r' < $@ > $@.lf && mv -f $@.lf $@
+
 define LR_std
 $(call compile,$(LRX))
 $(runtest)
@@ -320,6 +325,39 @@ $(call longir,decallasm_keep,std,-Cc--opt-disable=de-call-asm -lm,decallasm.c)
 all:	decallasm_8085_keep.bin
 $(call longir,switchchain,std fp gbz80 8080 8085 r4k,-lm)
 $(call longir,switchchain_keep,std,-Cc--opt-disable=switch-chain -lm,switchchain.c)
+$(call longir,switchtable,std fp gbz80 8080 8085 vm1 z180 z180_fp ez80 ez80_fp r2ka r2ka_fp r4k r4k_fp r6k r6k_fp kc160 kc160_fp z80n z80n_fp r800,-lm)
+$(call longir,switchtable_keep,std,-Cc--opt-disable=switch-table -lm,switchtable.c)
+
+# [switch-table] The result checks above pass with the optimisation off as well, so count
+# what the code generator emitted for switchtable.c: 11 of its 13 switches are indexed
+# tables, and the 2 that are too wide or too sparse (wide, far) still call l_case. With the
+# opt-out all 13 call l_case. A change to the size rule moves these counts; change them with it.
+switchtable_z80.asm: switchtable.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_8080.asm: switchtable.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_gbz80.asm: switchtable.c
+	zcc +test -vn -clib=gbz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_r4k.asm: switchtable.c
+	zcc +test -vn -clib=rabbit4k -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_keep_z80.asm: switchtable.c
+	zcc +test -vn -compiler=80cc -Cc--opt-disable=switch-table -I$(FRAMEWORK_DIR) -S $< -o $@
+
+switchtable_z80.ok switchtable_8080.ok switchtable_gbz80.ok switchtable_r4k.ok: %.ok: %.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 11 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 11 table dispatches $(RESET)" ; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 2 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 2 l_case calls $(RESET)" ; exit 1; }
+	@touch $@
+
+switchtable_keep_z80.ok: switchtable_keep_z80.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 0 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< has a table dispatch with switch-table off $(RESET)" ; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 13 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< does not have 13 l_case calls $(RESET)" ; exit 1; }
+	@touch $@
+
+all:	switchtable_z80.ok switchtable_8080.ok switchtable_gbz80.ok switchtable_r4k.ok switchtable_keep_z80.ok
 $(call longir,gbstorea,std gbz80 8080,-lm)
 all:	gbstorea_gbz80_keep.bin
 $(call longir,hlconst,std fp gbz80 8080 8085 r4k,-lm)
@@ -383,7 +421,7 @@ $(call longir,fileasm,gbz80 8080 8085,-lm)
 $(call longir,deadloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 all: deadloop_asm.ok
 deadloop_asm.asm: deadloop.c
-	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 deadloop_asm.ok: deadloop_asm.asm
 	@for f in dead_empty dead_nested dead_sum dead_const dead_while dead_nest_const; do \
 	  n=$$(awk -v f="._$$f" '$$0 == f {p=1; next} p && /^\._/ {p=0} p' $< | grep -cE '^[[:space:]]+(jr|jp|djnz)[[:space:]]' || true); \
@@ -407,6 +445,270 @@ tosswap_off.bin: $(SOURCES) tosswap.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-swap -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: tosswap_off.bin
+$(call longir,tosbound,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The loop test reads its bound with pop hl; push hl, then subtracts through HL; where nothing else
+# in the loop writes HL the bound is loaded once, before the loop (hl-pin).
+tosbound_asm.asm: tosbound.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tosbound_asm.ok: tosbound_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l ld a,b sbc a,h' || { echo "no pop/push bound compare"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'bb_[0-9]+: ld a,c sub l ld a,b sbc a,h' || { echo "no HL-resident bound compare"; exit 1; }
+	@touch $@
+all: tosbound_asm.ok
+tosbound_off.bin: $(SOURCES) tosbound.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-bound-cmp -Cc--opt-disable=hl-pin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: tosbound_off.bin
+$(call longir,divbyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Constant byte divisors call l_divu_16_16x8 on the Z80 family.
+divbyte_asm.asm: divbyte.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divbyte_asm.ok: divbyte_asm.asm
+	@grep -q 'call.l_divu_16_16x8' $< || { echo "no byte-divisor helper call"; exit 1; }
+	@touch $@
+all: divbyte_asm.ok
+divbyte_off.bin: $(SOURCES) divbyte.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=div-byte-const -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: divbyte_off.bin
+$(call longir,longshiftc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+longshiftc_off.bin: $(SOURCES) longshiftc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=long-shift-inline -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: longshiftc_off.bin
+$(call longir,inlfield,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# A large single-call static taking the address of a global is inlined when it only uses the
+# pointer at fixed offsets; the call must be gone.
+inlfield_asm.asm: inlfield.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+inlfield_asm.ok: inlfield_asm.asm
+	@if grep -qE 'call[[:space:]]+_churn$$' $<; then echo "churn was not inlined"; exit 1; fi
+	@touch $@
+all: inlfield_asm.ok
+inlfield_off.bin: $(SOURCES) inlfield.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=inline-single-addr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: inlfield_off.bin
+$(call longir,idxcount,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The loop counter lives in an index half and steps with `dec iyl` / `dec iyh` (z80 family).
+idxcount_asm.asm: idxcount.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idxcount_asm.ok: idxcount_asm.asm
+	@grep -qE '(dec|inc)[[:space:]]+i[xy][lh]' $< || { echo "no index-half step"; exit 1; }
+	@touch $@
+all: idxcount_asm.ok
+idxcount_off.bin: $(SOURCES) idxcount.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cd-counter-idxhalf -Cc--opt-disable=idxhalf-step -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: idxcount_off.bin
+$(call longir,shiftprod,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# `(x*64 >> 8)` of an unsigned int is a 16-bit shift: no 32-bit shift loop in q_down.
+shiftprod_asm.asm: shiftprod.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shiftprod_asm.ok: shiftprod_asm.asm
+	@awk '/^._q_down$$/{p=1;next} /^\._/{p=0} p&&!/^;/&&/shr_loop|shl_loop|call/{bad=1} END{exit bad}' $< || { echo "q_down still shifts a long"; exit 1; }
+	@touch $@
+all: shiftprod_asm.ok
+shiftprod_off.bin: $(SOURCES) shiftprod.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shift-product-fold -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: shiftprod_off.bin
+$(call longir,condinc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# In arms: no load hoisted out of an && into a stack slot, and no 0/1 built to add.
+condinc_asm.asm: condinc.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+condinc_asm.ok: condinc_asm.asm
+	@awk '/^._arms$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+\(hl\),a/{n++} END{exit !(n==0)}' $< || { echo "arms: a load was hoisted out of an && chain"; exit 1; }
+	@awk '/^._arms$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+hl,[01]$$/{n++} END{exit !(n==0)}' $< || { echo "arms: the 0/1 is still built and added"; exit 1; }
+	@touch $@
+all: condinc_asm.ok
+condinc_off.bin: $(SOURCES) condinc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cse-synth-rhs -Cc--opt-disable=cond-inc -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: condinc_off.bin
+$(call longir,bccmpk,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# In scan: the BC counter is compared in place, never copied to HL first.
+bccmpk_asm.asm: bccmpk.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bccmpk_asm.ok: bccmpk_asm.asm
+	@awk '/^._scan$$/{p=1;next} /^\._/{p=0} p&&/or[[:space:]]+b$$/{n++} END{exit !(n>=3)}' $< || { echo "scan: BC not compared in place"; exit 1; }
+	@awk '/^._scan$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+hl,bc$$/{n++} END{exit !(n==0)}' $< || { echo "scan: BC copied to HL to compare"; exit 1; }
+	@touch $@
+all: bccmpk_asm.ok
+bccmpk_off.bin: $(SOURCES) bccmpk.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-home-cmpk -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bccmpk_off.bin
+$(call longir,autofc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# step() and place() take their argument in HL (auto-fastcall).
+autofc_asm.asm: autofc.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+autofc_asm.ok: autofc_asm.asm
+	@grep -q '^; Function step flags .*__z88dk_fastcall' $< || { echo "step is not fastcall"; exit 1; }
+	@grep -q '^; Function place flags .*__z88dk_fastcall' $< || { echo "place is not fastcall"; exit 1; }
+	@touch $@
+all: autofc_asm.ok
+autofc_off.bin: $(SOURCES) autofc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=auto-fastcall -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: autofc_off.bin
+autofc_off_fp.bin: $(SOURCES) autofc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -Cc--opt-disable=auto-fastcall -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: autofc_off_fp.bin
+$(call longir,fastcall1,std fp 8080 8085 gbz80 r4k ez80 ez80_fp z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# ww is __z88dk_fastcall(1), and test_combos passes it both arguments in registers.
+fastcall1_asm.asm: fastcall1.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+fastcall1_asm.ok: fastcall1_asm.asm
+	@grep -q '^; Function ww flags .*__z88dk_fastcall(1)' $< || { echo "ww is not __z88dk_fastcall(1)"; exit 1; }
+	@awk '/^._test_combos$$/{p=1;next} /^\._/{p=0} p&&after&&/^[[:space:]]+pop[[:space:]]+bc$$/{n++} {after=0} p&&/call[[:space:]]+_ww/{c++; after=1} END{exit !(c>=2 && n==0)}' $< || { echo "test_combos pushes arguments for ww"; exit 1; }
+	@touch $@
+all: fastcall1_asm.ok
+$(call longir,popteardown,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# i6's 6-byte frame is reclaimed with three `pop af`, not the add-hl-sp restore.
+popteardown_asm.asm: popteardown.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+popteardown_asm.ok: popteardown_asm.asm
+	@awk '/^\._i6$$/{p=1;next} /^\._/{p=0} p&&/pop[[:space:]]+af$$/{n++} p&&/ld[[:space:]]+sp,hl$$/{s++} p&&/ret$$/{exit} END{exit !(n==3)}' $< || { echo "i6 is not torn down with three pops"; exit 1; }
+	@touch $@
+all: popteardown_asm.ok
+$(call longir,fc1swap,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# On the 8085: safe() gets its first argument by `ex de,hl`, not a pop, and
+# kadane()'s loop head forms its slot address with LDSI (`ld de,sp+N`).
+fc1swap_asm.asm: fc1swap.c
+	zcc +test -vn -clib=8085 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+fc1swap_asm.ok: fc1swap_asm.asm fc1swap80_asm.asm
+	@awk '/^\._place$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+_safe$$/{exit !(prev !~ /pop[[:space:]]+de$$/)} p{prev=$$0}' fc1swap_asm.asm || { echo "safe's first argument is popped into DE"; exit 1; }
+	@awk '/^\._kadane$$/{p=1;next} /^\._/{p=0} p&&nxt{ok=($$0 ~ /ld[[:space:]]+de,sp\+/); exit} p&&/^L_f[0-9]+_bb_1:$$/{nxt=1} END{exit !ok}' fc1swap_asm.asm || { echo "kadane's loop head does not use ld de,sp+N"; exit 1; }
+	@awk '/call[[:space:]]+_look$$/{exit !(prev !~ /pop[[:space:]]+de$$/)} {prev=$$0}' fc1swap80_asm.asm || { echo "look's first argument is popped into DE"; exit 1; }
+	@touch $@
+fc1swap80_asm.asm: fc1swap.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+all: fc1swap_asm.ok
+$(call longir,fc1backout,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# Two-argument auto-fastcall (the default): safe() is backed out to the stack form,
+# shr() keeps its registers, rgcd() (recursive) is never considered.
+fc1backout_auto.bin: $(SOURCES) fc1backout.c
+	$(compile)
+	$(runtest)
+fc1backout_auto_8085.bin: $(SOURCES) fc1backout.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) $(FPFLAG) -clib=8085 -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE) -m8085 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+fc1backout_asm.asm: fc1backout.c
+	zcc +test -vn -clib=8085 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+fc1backout_asm.ok: fc1backout_asm.asm
+	@awk '/^\._/{last=$$0} /backed out/{out=out" "last} END{exit !(out==" ._safe")}' $< || { echo "back-out did not take exactly safe()"; exit 1; }
+	@touch $@
+all: fc1backout_auto.bin fc1backout_auto_8085.bin fc1backout_asm.ok
+$(call longir,expairhl,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# On the r4k the shifted byte is built in HL straight over the dead pointer:
+# no `ex de,hl` in front of `ld h,a`.
+expairhl_asm.asm: expairhl.c
+	zcc +test -vn -clib=rabbit4k -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+expairhl_asm.ok: expairhl_asm.asm
+	@awk '/^\._crc16_ccitt$$/{p=1;next} /^\._/{p=0} p&&ex&&/ld[[:space:]]+h,a$$/{bad=1} {ex=p&&/ex[[:space:]]+de,hl$$/} END{exit bad}' $< || { echo "an ex de,hl still parks the dead pointer"; exit 1; }
+	@touch $@
+all: expairhl_asm.ok
+$(call longir,slot0cond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80 sp: the buffer pointer, read every trip, owns offset 0 (pop hl; push hl)
+# rather than the class classify() returns, tested straight after the call.
+slot0cond_asm.asm: slot0cond.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+slot0cond_asm.ok: slot0cond_asm.asm
+	@awk '/^\._lex$$/{p=1;next} /^\._/{p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl push hl ld a,(hl) push bc ld l,a ld h,0 call _classify' || { echo "lex() pointer lost offset 0"; exit 1; }
+	@touch $@
+all: slot0cond_asm.ok
+$(call longir,bclong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,jrbackcond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: count()'s bottom test is `jp c`, not `jr c` (taken 9,999 times in 10,000).
+jrbackcond_asm.asm: jrbackcond.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+jrbackcond_asm.ok: jrbackcond_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+jp[[:space:]]+c,' || { echo "count() back edge was relaxed to jr"; exit 1; }
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+jr[[:space:]]+c,' && { echo "count() back edge was relaxed to jr"; exit 1; } || true
+	@touch $@
+all: jrbackcond_asm.ok
+# [bc-ranged-long] count()'s counter lives beside long arithmetic but its range
+# holds no long op: it steps in BC (inc bc) on z80 and 8080.
+jrbackcond_bc.ok: jrbackcond_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+inc[[:space:]]+bc' || { echo "count() counter is not in BC (z80)"; exit 1; }
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S jrbackcond.c -o jrbackcond_8080_asm.asm && tr -d '\r' < jrbackcond_8080_asm.asm > jrbackcond_8080_asm.lf && mv -f jrbackcond_8080_asm.lf jrbackcond_8080_asm.asm
+	@awk '/^\._count$$/{p=1;next} /^\._/{p=0} p' jrbackcond_8080_asm.asm | grep -qE '^[[:space:]]+inc[[:space:]]+bc' || { echo "count() counter is not in BC (8080)"; exit 1; }
+	@touch $@
+all: jrbackcond_bc.ok
+$(call longir,rearbmargin,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: josephus_no_mod keeps survivor in IY (add iy,de), not in a stack slot.
+rearbmargin_asm.asm: rearbmargin.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+rearbmargin_asm.ok: rearbmargin_asm.asm
+	@awk '/^\._josephus_no_mod$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+iy,de' || { echo "josephus_no_mod: survivor is not in IY"; exit 1; }
+	@touch $@
+all: rearbmargin_asm.ok
+rearbmargin_off.bin: $(SOURCES) rearbmargin.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=rearb-margin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: rearbmargin_off.bin
+$(call longir,rtpushpop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: sieve_count keeps i_sq in IY (add iy,de), not in a stack slot.
+rtpushpop_asm.asm: rtpushpop.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+rtpushpop_asm.ok: rtpushpop_asm.asm
+	@awk '/^\._sieve_count$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+iy,de' || { echo "sieve_count: i_sq is not in IY"; exit 1; }
+	@touch $@
+all: rtpushpop_asm.ok
+rtpushpop_off.bin: $(SOURCES) rtpushpop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=rt-pushpop -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: rtpushpop_off.bin
+$(call longir,bborder,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: classify() keeps its argument in HL down to the digit test, no stack read.
+bborder_asm.asm: bborder.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bborder_asm.ok: bborder_asm.asm
+	@awk '/^\._classify$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+hl,sp' && { echo "classify still reads its argument from the stack"; exit 1; } || true
+	@touch $@
+all: bborder_asm.ok
+bborder_off.bin: $(SOURCES) bborder.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bb-order -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bborder_off.bin
+$(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# `(unsigned)(p >> 8)` of a product in DEHL moves two bytes down and leaves D, E alone.
+shrdehl_asm.asm: shrdehl.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shrdehl_asm.ok: shrdehl_asm.asm
+	@awk '/^._mid8$$/{p=1;next} /^\._/{p=0} p&&/ld[[:space:]]+(e,d|d,0)/{n++} END{exit !(n==0)}' $< || { echo "mid8 still sets the dead high word"; exit 1; }
+	@touch $@
+all: shrdehl_asm.ok
+shrdehl_off.bin: $(SOURCES) shrdehl.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shr-narrow-dehl -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: shrdehl_off.bin
+$(call longir,mulwide,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The constant multiplies are shifts, not calls of the multiply helper, and the two
+# constant calls of qscale are inlined.
+mulwide_asm.asm: mulwide.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+mulwide_asm.ok: mulwide_asm.asm
+	@awk '/^._fast_one$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+l_mulu_32_16x16/{n++} END{exit !(n==0)}' $< || { echo "fast_one still calls l_mulu_32_16x16"; exit 1; }
+	@awk '/^._scaled$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+_qscale/{n++} END{exit !(n==1)}' $< || { echo "scaled: the constant calls of qscale are not inlined"; exit 1; }
+	@touch $@
+all: mulwide_asm.ok
+# The same on the 8080, where the product goes through l_long_mult_u.
+mulwide_asm8080.asm: mulwide.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+mulwide_asm8080.ok: mulwide_asm8080.asm
+	@awk '/^._fast_one$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+l_long_mult/{n++} END{exit !(n==0)}' $< || { echo "fast_one still calls l_long_mult on the 8080"; exit 1; }
+	@awk '/^._scaled$$/{p=1;next} /^\._/{p=0} p&&/call[[:space:]]+_qscale/{n++} END{exit !(n==1)}' $< || { echo "scaled: the constant calls of qscale are not inlined on the 8080"; exit 1; }
+	@touch $@
+all: mulwide_asm8080.ok
+mulwide_off.bin: $(SOURCES) mulwide.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mul-const-shift -Cc--opt-disable=inline-const-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: mulwide_off.bin
 $(call longir,countdown,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

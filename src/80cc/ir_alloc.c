@@ -50,6 +50,25 @@ int ir_fastcall_arg_vreg(const Func *f)
     return last >= 0 ? last : hidden;
 }
 
+/* The __z88dk_fastcall(1) arg that arrives in DE: the param before the HL one
+   (the two highest-indexed named PARAM vregs). -1 otherwise. */
+int ir_fastcall_de_arg_vreg(const Func *f)
+{
+    if ((f->flags & (FASTCALL | FASTCALL1)) != (FASTCALL | FASTCALL1)) return -1;
+    int hl = ir_fastcall_arg_vreg(f), de = -1;
+    for (int i = 0; i < f->n_vregs; i++)
+        if ((f->vregs[i].flags & IR_VREG_PARAM) && f->vregs[i].sym && i != hl)
+            de = i;
+    return de;
+}
+
+/* Does param v arrive in a register (HL, or DE under __z88dk_fastcall(1))
+   rather than on the caller's stack? */
+int ir_is_reg_arg(const Func *f, int v)
+{
+    return v >= 0 && (v == ir_fastcall_arg_vreg(f) || v == ir_fastcall_de_arg_vreg(f));
+}
+
 /* -1 = sp mode (no IX/IY frame pointer); else the frame register is live. */
 extern int c_framepointer_is_ix;
 /* When set the platform reserves IY — no IY residency (LRA-IY, idx2/idx3). */
@@ -251,10 +270,64 @@ int ir_st_byte_keeps_hl(const Func *f, const BB *bb, int j)
         && uo->src[0] >= 0 && uo->src[0] != v && f->vregs[uo->src[0]].width == 1;
 }
 
+/* [hcall-const-hl] Is v a word constant the lowerer rematerialises at every
+   read (its remat table: one def, an LD_IMM, not addr-taken, volatile, a
+   parameter or a store base)? Structural, so the allocator and the lowerer
+   give the same answer before the table exists. */
+int ir_remat_imm_word(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
+        return 0;
+    if (opt_disabled("remat")) return 0;
+    int ndef = 0, imm = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int d[8]; int nd = ir_op_defs(o, d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] == v) { ndef++; imm = o->kind == IR_LD_IMM && o->dst == v; }
+            if (o->kind == IR_ST_MEM && o->mem.kind == IR_MEM_VREG && o->mem.base == v)
+                return 0;
+        }
+    return ndef == 1 && imm;
+}
+
+/* [hcall-const-hl] Is `use` a call that takes v first, from HL, and a
+   rematerialised constant K as its other argument? Returns K, or -1.
+   - A two-register helper call: it loads DE first (`ld de,K`, HL untouched),
+     then takes v from HL.
+   - [fc1-const-hl] A direct __z88dk_fastcall(1) call with nothing pushed: v
+     goes to DE through HL (`ex de,hl`, fastcall1-swap), then `ld hl,K`. */
+int ir_hl_arg_const(const Func *f, const Op *use, int v)
+{
+    if (opt_disabled("hcall-const-hl") || v < 0 || f->vregs[v].width != 2) return -1;
+    /* Not under -debug: a named local whose one reader is the call would lose
+       its store, and the debugger reads its slot (rabbit_mmu backtrace:
+       `int i = b + 1; return i * 3;`). */
+    if (c_debug_adb_defc) return -1;
+    int k = -1;
+    if (use->kind == IR_HCALL && use->hcall) {
+        const HelperInfo *hi = use->hcall;
+        if (hi->n_stacked == 0 && hi->n_args == 2 && hi->args[0] == v)
+            k = hi->args[1];
+    } else if (use->kind == IR_CALL && use->call && !opt_disabled("fc1-const-hl")) {
+        const CallInfo *ci = use->call;
+        if (ci->target && ci->fnptr_vreg < 0 && ci->abi == IR_ABI_FASTCALL
+            && (ci->flags & FASTCALL1) && !(ci->flags & (SHORTCALL | SHORTCALL_HL
+                                                          | HL_CALL | BANKED))
+            && ci->n_args == 2 && ci->pre_pushed == 0 && !ci->ret_longlong
+            && ci->args[0] == v)
+            k = ci->args[1];
+    }
+    if (k < 0 || k == v || !ir_remat_imm_word(f, k)) return -1;
+    return k;
+}
+
 /* Returns 1 if the spill of op->dst at bb->ops[op_idx] is dead — its
    value is never read from the frame, only consumed via the HL cache
    by the immediately-following op. Requires liveness computed. */
-static int op_dst_spill_is_dead(const BB *bb, int op_idx)
+static int op_dst_spill_is_dead(const Func *f, const BB *bb, int op_idx)
 {
     const Op *op = &bb->ops[op_idx];
     if (op->dst < 0) return 0;
@@ -285,6 +358,7 @@ static int op_dst_spill_is_dead(const BB *bb, int op_idx)
                      && use->mem.post_step == 0
                      && use->src[0] != op->dst
                      && use->src[1] != op->dst)
+                 || ir_hl_arg_const(f, use, op->dst) >= 0
                  /* zero-arg near indirect call: target still in HL */
                  || (use->kind == IR_CALL && use->call
                      && use->call->fnptr_vreg == op->dst
@@ -435,6 +509,16 @@ int ir_home_requires_slot(const Func *f, int v)
     /* [call-split] BC only inside the call-free span; the slot stays the
        canonical home outside it and for the entry reload. */
     if (f->vregs[v].flags & IR_VREG_CALL_SPLIT) needs = 1;
+
+    /* A fastcall argument arrives in a register, so unlike a pushed param it
+       has no caller slot to reload from. The lowerer treats a word BC/DE home
+       as reloadable (it reuses the pair and reloads, even in a call-free
+       function), so such a home keeps a frame slot, which the prologue writes.
+       An index-register home is never reloaded and needs none. */
+    if (needs == 0 && pr != IR_PR_SPILL && ir_is_reg_arg(f, v)
+        && pr != IR_PR_IX && pr != IR_PR_IY && pr != IR_PR_HL_ALT
+        && !opt_disabled("fastcall-arg-slot"))
+        needs = 1;
 
     /* A read-only param lives in the caller's pushed-arg slot, and slot_off
        returns that caller offset directly — no frame slot of its own. */
@@ -1444,6 +1528,7 @@ static int exx_home_realizable(const Func *f, int v, const int *use_count,
     if (!wd_lread[v] || wd_ldef[v]) return 0;   /* read in loop, never written */
     if (wd_base[v]) return 0;                    /* deref base wants a gp reg */
     if (use_count[v] < 4) return 0;
+    if (ir_is_reg_arg(f, v)) return 0;  /* arrives in HL/DE: the entry has no alt-bank move */
     /* Every use must be an ordered/equality compare operand — an invariant used
        in address arithmetic / general ALU gains nothing and needs an expensive
        materialize; home it in a gp reg instead. */
@@ -1583,6 +1668,18 @@ static int span_call_free(const Func *f, int lo, int hi)
                 && CPU_HAS_DI_SAVE()) return 0;
         }
     return 1;
+}
+
+/* [bc-ranged-long] Can v hold BC over its whole live range in a function
+   whose long ops otherwise veto BC: nothing in the range clobbers BC
+   (vreg_bc_clean, as bc-per-cand asks for ir_bc_pack), and the range is
+   call-free (this home has no slot to reload from). */
+static int vreg_bc_clean(const Func *f, int v);
+static int bc_range_clean(const Func *f, int v)
+{
+    const LiveRange *lr = ir_live_range(f, v);
+    if (!lr || lr->start < 0) return 0;
+    return vreg_bc_clean(f, v) && span_call_free(f, lr->start, lr->end);
 }
 
 /* A byte home in B/C switches off ir_bc_pack for the whole function. Is there a
@@ -3673,7 +3770,7 @@ static int collect_bc_temp_cands(const Func *f, const int *bb_first_op,
            use), a register home saves nothing and the stamp is pure overhead.
            Requiring a live spill captures exactly the store/reload the home
            eliminates. */
-        if (op_dst_spill_is_dead(&f->bbs[itbb[v]], itdop[v])) continue;
+        if (op_dst_spill_is_dead(f, &f->bbs[itbb[v]], itdop[v])) continue;
         /* A value used as a MEM_VREG deref base wants to be in HL (`ld a,(hl)` /
            `ld (hl),a`), not a spare pair/index: a home forces a copy at the def
            and the deref still uses HL, so the stamp is wasted — UNLESS slots are
@@ -4259,7 +4356,7 @@ static void ir_stack_spill(Func *f, const int *bb_first_op, const int *def_kind,
         int nuse = sh[v].uses;
 
         const BB *bb = &f->bbs[bb_of];
-        if (op_dst_spill_is_dead(bb, lo)) continue;   /* value rides HL — no win */
+        if (op_dst_spill_is_dead(f, bb, lo)) continue;   /* value rides HL — no win */
         /* A value consumed by an IMMEDIATELY-following COMMUTATIVE binop rides a
            register straight into it (the lowering swaps it into the HL operand
            position), so it never needs a slot — parking is pure overhead.
@@ -5141,6 +5238,26 @@ static int idxhalf_enabled(void)
 {
     return !opt_disabled("idxhalf");   /* default on; --opt-disable=idxhalf opts out */
 }
+/* A loop counter: defined twice, by an immediate in the ENTRY block (which
+   dominates every use, so the half is always valid at a read) and by a step of
+   itself (inc/dec/add or sub of an immediate) anywhere. The usual
+   single-definition rule exists for dominance; this shape has the same
+   guarantee from its entry-block init. */
+static int idxhalf_counter_shape(const Func *f, int v)
+{
+    int init = 0, step = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst != v) continue;
+            if (o->kind == IR_LD_IMM && b == 0) init++;
+            else if ((o->kind == IR_INC || o->kind == IR_DEC) && o->src[0] == v)
+                step++;
+            else return 0;
+        }
+    return init == 1 && step == 1;
+}
+
 static void assign_idxhalf_homes(Func *f)
 {
     if (!idxhalf_enabled()) return;                 /* default on; --opt-disable=idxhalf opts out */
@@ -5238,7 +5355,8 @@ static void assign_idxhalf_homes(Func *f)
                (and ndef counts only its in-body redefs, hiding this). Exclude. */
             if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
                 continue;
-            if (ndef[v] != 1) continue;                        /* SSA dominance */
+            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v)))
+                continue;                                      /* SSA dominance */
             if (wuse[v] < 8) continue;                         /* hot: ≥1 loop use */
             if (last[v] < 0) continue;                         /* dead */
             /* NET-BYTE gate (sp): home only when the index-half saves code.
@@ -5528,7 +5646,7 @@ static void bytepack_pack(Func *f)
             int def_j = -1;
             for (int j = 0; j < f->bbs[bb_of].n_ops; j++)
                 if (f->bbs[bb_of].ops[j].dst == v) { def_j = j; break; }
-            if (def_j < 0 || op_dst_spill_is_dead(&f->bbs[bb_of], def_j)) continue;
+            if (def_j < 0 || op_dst_spill_is_dead(f, &f->bbs[bb_of], def_j)) continue;
             lo = bb_first + def_j;
         }
         /* Include the producer window when classifying a mixed D candidate.
@@ -5715,7 +5833,7 @@ void ir_alloc(Func *f)
     for (int v = 0; v < f->n_vregs; v++) {
         VReg *vr = &f->vregs[v];
         if (!(vr->flags & IR_VREG_PARAM)) continue;
-        if (v == fc_param) continue;
+        if (v == fc_param || v == ir_fastcall_de_arg_vreg(f)) continue;
         /* __sdcccall(1) params (flagged VOLATILE by ir_build) are NOT on the
            caller stack — register args arrive in A/HL/DE, and even the
            stacked remainder is placed into local slots by emit_prologue.
@@ -5783,7 +5901,7 @@ void ir_alloc(Func *f)
                 break;
             }
             int dst_w = f->vregs[op->dst].width;
-            if (dst_w != 2 || !eligible_kind || !op_dst_spill_is_dead(bb, j))
+            if (dst_w != 2 || !eligible_kind || !op_dst_spill_is_dead(f, bb, j))
                 cacheable[op->dst] = 0;
         }
     }
@@ -6119,7 +6237,13 @@ void ir_alloc(Func *f)
        "no IY packing at all" — the opt-out has to be a revert, not a third
        behaviour. */
     int iy_region_ok = iylong_off() ? bc_region_ok : !has_iy_clobber;
-    if (bc_region_ok || iy_region_ok || idx_only_region) {
+    /* [bc-ranged-long] The same with no index home to offer (8080, Rabbit,
+       kc160, or IX in use): run the general picker for the BC candidates whose
+       live range the long ops do not touch. */
+    int bc_ranged_region = !bc_region_ok && !idx_only_region
+                        && (has_long || has_bc_clobber)
+                        && !opt_disabled("bc-ranged-long");
+    if (bc_region_ok || iy_region_ok || idx_only_region || bc_ranged_region) {
         /* Per-vreg write count: any op with dst == v writes the vreg.
            Lowerer's PR_BC short-circuit only handles reads (load_to_hl
            / load_to_de copy from BC); it doesn't update BC on writes.
@@ -6737,7 +6861,7 @@ void ir_alloc(Func *f)
            interactions the unified allocator is consolidating.) */
         {
             /* General picker: BC region only — see the note on the gate. */
-            Cand *pool = (bc_region_ok || idx_only_region)
+            Cand *pool = (bc_region_ok || idx_only_region || bc_ranged_region)
                 ? calloc(cand_pool_len(f), sizeof(Cand))
                 : NULL;
             if (pool) {
@@ -6750,13 +6874,22 @@ void ir_alloc(Func *f)
                                                  bb_in_loop, bb_loop_depth, bb_cond_shift,
                                                  first_use, last_use,
                                                  pool, (int)cand_pool_len(f));
-                if (idx_only_region) {
+                if (idx_only_region || bc_ranged_region) {
                     int k = 0;
-                    for (int i = 0; i < np; i++)
-                        if (pool[i].allowed & RC_IDX2) {
-                            pool[i].allowed = RC_IDX2;
+                    for (int i = 0; i < np; i++) {
+                        /* [bc-ranged-long] The long ops that veto BC for the whole
+                           function clobber it only where they run: a candidate
+                           whose live range holds none of them, and no call, keeps
+                           BC (m4vcfe's inlined countup next to a long counter). */
+                        unsigned keep = idx_only_region ? (pool[i].allowed & RC_IDX2) : 0;
+                        if ((pool[i].allowed & RC_BC) && !opt_disabled("bc-ranged-long")
+                            && bc_range_clean(f, pool[i].vreg))
+                            keep |= RC_BC;
+                        if (keep) {
+                            pool[i].allowed = keep;
                             pool[k++] = pool[i];
                         }
+                    }
                     np = k;
                 }
                 /* Rank each candidate by the grounded interval_benefit of its best
@@ -7325,7 +7458,7 @@ void ir_alloc(Func *f)
                     eligible = 0; break;
                 }
                 if (f->vregs[op->dst].width != 4 || !eligible
-                    || !op_dst_spill_is_dead(bb, j))
+                    || !op_dst_spill_is_dead(f, bb, j))
                     dehl_ok[op->dst] = 0;
             }
         }
@@ -7460,6 +7593,15 @@ void ir_alloc(Func *f)
                     lr ? lr->start : -1, lr ? lr->end : -1, f->vregs[v].flags);
         }
     reconcile_bc_byte_homes(f);
+    /* A reversed-loop counter that did not win a register becomes the byte it
+       would have been, here so an index-register half can take it. */
+    if (!opt_disabled("cd-counter-idxhalf"))
+        for (int v = 0; v < f->n_vregs; v++)
+            if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && f->vregs[v].width == 2
+                && f->vreg_to_phys && f->vreg_to_phys[v] == IR_PR_SPILL) {
+                f->vregs[v].width = 1;
+                f->vregs[v].kind  = KIND_CHAR;
+            }
     assign_idxhalf_homes(f);
     bytepack_verify(f);   /* size the spill candidates before placement */
     bytepack_pack(f);

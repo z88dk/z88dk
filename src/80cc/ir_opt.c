@@ -1061,6 +1061,117 @@ int ir_opt_prune_unreachable(Func *f)
     return removed;
 }
 
+/* [bb-order] Reorder the blocks so each follows its forward predecessors, moving as
+   little as possible. The lowerer walks blocks in id order and carries HL/BC/DE
+   beliefs only from predecessors it has already lowered, so a block whose
+   predecessor has a higher id starts cold (lexbench's classify: the digit test reads
+   its argument from a stack slot, though HL is intact on the one path in). The new
+   order is a topological order of the forward edges (back edges, found by a depth
+   first walk from the entry, are ignored) that always takes the lowest current id
+   among the blocks whose forward predecessors are placed; an order that already has
+   every block behind its forward predecessors is left alone. Returns 1 when blocks
+   moved. `--opt-disable=bb-order` opts out. */
+/* Set when the pass moved blocks; the lowerer then renders the function again with
+   the veto on and keeps the render the tick estimate prefers (ir_lower_func). */
+int ir_bb_order_fired;
+int ir_bb_order_veto;
+
+int ir_opt_bb_order(Func *f)
+{
+    if (!f || f->n_bbs < 3 || ir_bb_order_veto || opt_disabled("bb-order")) return 0;
+    int n = f->n_bbs, rc = 0;
+    int *tg = malloc((size_t)n * 64 * sizeof(int));     /* unique targets, <= 64 per block */
+    char *bk = calloc((size_t)n * 64, 1);               /* that edge is a back edge */
+    int *nt = calloc((size_t)n, sizeof(int));
+    int *state = calloc((size_t)n, sizeof(int));        /* 0 new, 1 on stack, 2 done */
+    int *stk = malloc((size_t)n * sizeof(int)), *pos = calloc((size_t)n, sizeof(int));
+    int *indeg = calloc((size_t)n, sizeof(int)), *remap = malloc((size_t)n * sizeof(int));
+    int *placed = calloc((size_t)n, sizeof(int)), *ord = malloc((size_t)n * sizeof(int));
+    BB *nb = NULL;
+    if (!tg || !bk || !nt || !state || !stk || !pos || !indeg || !remap || !placed || !ord) goto out;
+    for (int b = 0; b < n; b++) {
+        const BB *bb = &f->bbs[b];
+        int *t = tg + (size_t)b * 64, k = 0, over = 0;
+        #define BO_ADD(x) do { int _x = (x); if (_x >= 0 && _x < n) { int _d = 0; \
+            for (int _q = 0; _q < k; _q++) if (t[_q] == _x) _d = 1; \
+            if (!_d) { if (k < 64) t[k++] = _x; else over = 1; } } } while (0)
+        for (int j = 0; j < bb->n_ops; j++) {
+            const Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) BO_ADD(o->label);
+            else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++) BO_ADD(o->sw->target_bb[c]);
+                BO_ADD(o->sw->default_bb);
+            }
+        }
+        BO_ADD(bb->succ[0]); BO_ADD(bb->succ[1]);
+        #undef BO_ADD
+        if (over) goto out;
+        nt[b] = k;
+    }
+    /* Depth first from the entry, lowest id first: an edge to a block still on the
+       stack is a back edge. */
+    int sp = 0, reached = 1;
+    stk[sp++] = 0; state[0] = 1;
+    while (sp > 0) {
+        int b = stk[sp - 1];
+        if (pos[b] < nt[b]) {
+            int e = pos[b]++, t = tg[(size_t)b * 64 + e];
+            if (state[t] == 1) bk[(size_t)b * 64 + e] = 1;
+            else if (state[t] == 0) { state[t] = 1; stk[sp++] = t; reached++; }
+        } else {
+            state[b] = 2; sp--;
+        }
+    }
+    if (reached != n) goto out;                          /* an unreachable block: leave it */
+    for (int b = 0; b < n; b++)
+        for (int e = 0; e < nt[b]; e++)
+            if (!bk[(size_t)b * 64 + e]) indeg[tg[(size_t)b * 64 + e]]++;
+    int moved = 0;
+    for (int k = 0; k < n; k++) {
+        int pick = -1;
+        for (int b = 0; b < n && pick < 0; b++)
+            if (!placed[b] && indeg[b] == 0) pick = b;
+        if (pick < 0) goto out;                          /* a cycle of forward edges: give up */
+        placed[pick] = 1; ord[k] = pick; remap[pick] = k;
+        if (pick != k) moved = 1;
+        for (int e = 0; e < nt[pick]; e++)
+            if (!bk[(size_t)pick * 64 + e]) indeg[tg[(size_t)pick * 64 + e]]--;
+    }
+    if (!moved) goto out;
+    nb = malloc((size_t)n * sizeof *nb);
+    if (!nb) goto out;
+    for (int old = 0; old < n; old++) nb[remap[old]] = f->bbs[old];
+    memcpy(f->bbs, nb, (size_t)n * sizeof *nb);
+    for (int i = 0; i < n; i++) {
+        BB *bb = &f->bbs[i];
+        bb->id = i;
+        for (int s2 = 0; s2 < 2; s2++)
+            if (bb->succ[s2] >= 0 && bb->succ[s2] < n) bb->succ[s2] = remap[bb->succ[s2]];
+        for (int q = 0; bb->pred && q < bb->n_pred; q++)
+            if (bb->pred[q] >= 0 && bb->pred[q] < n) bb->pred[q] = remap[bb->pred[q]];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) {
+                if (o->label >= 0 && o->label < n) o->label = remap[o->label];
+            } else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++)
+                    if (o->sw->target_bb[c] >= 0 && o->sw->target_bb[c] < n)
+                        o->sw->target_bb[c] = remap[o->sw->target_bb[c]];
+                if (o->sw->default_bb >= 0 && o->sw->default_bb < n)
+                    o->sw->default_bb = remap[o->sw->default_bb];
+            }
+        }
+    }
+    rc = 1;
+    ir_bb_order_fired = 1;
+out:
+    free(tg); free(bk); free(nt); free(state); free(stk); free(pos); free(indeg);
+    free(remap); free(placed); free(ord); free(nb);
+    return rc;
+}
+
 int ir_opt_licm(Func *f)
 {
     if (!f || f->n_bbs <= 0) return 0;
@@ -6605,6 +6716,343 @@ int ir_opt_bswap_fold(Func *f)
         }
     free(ndef); free(def);
     return changed;
+}
+
+/* `n += (a && b)` builds the 0 or 1 in two blocks and adds it where they meet:
+       T: t = 1; br J      F: t = 0; br J      J: n = n + t; ...
+   The add moves into the blocks as `n = n + 1` on the true side and nothing (or a
+   copy) on the false side, so the 0/1 is never made: a conditional increment.
+   Also `n - t`. J must have exactly T and F as predecessors and begin with the add,
+   and t must be read nowhere else. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+int ir_opt_cond_inc(Func *f)
+{
+    if (!f || opt_disabled("cond-inc")) return 0;
+    int nv = f->n_vregs, nb = f->n_bbs;
+    if (nv <= 0 || nb < 3) return 0;
+    int *usecnt = NULL, *ndef = NULL;
+    if (!count_uses_defs(f, &usecnt, &ndef)) return 0;
+    int *npred = calloc((size_t)nb, sizeof(int));
+    if (!npred) { free(usecnt); free(ndef); return 0; }
+    for (int b = 0; b < nb; b++)
+        for (int k = 0; k < 2; k++) {
+            int s = f->bbs[b].succ[k];
+            if (s >= 0 && s < nb && !(k == 1 && s == f->bbs[b].succ[0])) npred[s]++;
+        }
+    int changed = 0;
+    for (int jb = 0; jb < nb; jb++) {
+        BB *J = &f->bbs[jb];
+        if (J->n_ops < 1 || npred[jb] != 2) continue;
+        Op *a = &J->ops[0];
+        if ((a->kind != IR_ADD && a->kind != IR_SUB) || a->src[1] < 0 || a->dst < 0) continue;
+        int t = a->src[1], n = a->src[0];
+        if (a->kind == IR_ADD && (t < 0 || t >= nv || ndef[t] != 2)) { int x = t; t = n; n = x; }
+        if (t < 0 || t >= nv || n < 0 || n >= nv || t == n) continue;
+        if (ndef[t] != 2 || usecnt[t] != 1) continue;
+        if (f->vregs[a->dst].width != f->vregs[n].width) continue;
+        /* the two blocks that set t */
+        int tb = -1, fb = -1;
+        for (int b = 0; b < nb; b++) {
+            BB *P = &f->bbs[b];
+            if (P->succ[0] != jb || P->succ[1] != -1 || P->n_ops != 2) continue;
+            const Op *li = &P->ops[0], *br = &P->ops[1];
+            if (li->kind != IR_LD_IMM || li->dst != t || li->imm_sym || br->kind != IR_BR) continue;
+            if (li->imm == 1 && tb < 0) tb = b;
+            else if (li->imm == 0 && fb < 0) fb = b;
+        }
+        if (tb < 0 || fb < 0) continue;
+        Op add = *a;
+        BB *T = &f->bbs[tb], *F = &f->bbs[fb];
+        T->ops[0] = add;
+        T->ops[0].src[0] = n; T->ops[0].src[1] = -1; T->ops[0].imm = 1;
+        if (add.dst == n) {
+            F->ops[0] = F->ops[1];
+            F->n_ops = 1;
+        } else {
+            F->ops[0] = add;
+            F->ops[0].kind = IR_MOV; F->ops[0].src[0] = n; F->ops[0].src[1] = -1; F->ops[0].imm = 0;
+        }
+        memmove(&J->ops[0], &J->ops[1], (size_t)(J->n_ops - 1) * sizeof(Op));
+        J->n_ops--;
+        changed++;
+    }
+    free(npred); free(usecnt); free(ndef);
+    return changed;
+}
+
+/* A 16x16->32 multiply by a constant power of two is a shift. After inlining,
+   `qmul(64, y)` reaches the body as a call of l_mulu_32_16x16 whose argument is a
+   constant, which the builder only sees for a literal in the expression. The call
+   becomes `zx(other) << k`, which shift-product-fold then narrows if it can. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+static int mc_const(const Func *f, const int *ndef, const Op **def, int v, int64_t *out)
+{
+    for (int hop = 0; hop < 4; hop++) {
+        if (v < 0 || v >= f->n_vregs || ndef[v] != 1 || !def[v]) return 0;
+        const Op *d = def[v];
+        if (d->kind == IR_LD_IMM && !d->imm_sym) {
+            int w = f->vregs[v].width;
+            *out = w >= 4 ? (d->imm & 0xffffffffLL) : w == 2 ? (d->imm & 0xffff) : (d->imm & 0xff);
+            return 1;
+        }
+        if ((d->kind == IR_MOV || d->kind == IR_CONV_ZX) && d->dst == v
+            && f->vregs[d->src[0] >= 0 ? d->src[0] : 0].width <= 2) { v = d->src[0]; continue; }
+        return 0;
+    }
+    return 0;
+}
+
+static int mulu32_const_once(Func *f)
+{
+    if (!f || opt_disabled("mul-const-shift")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    const Op **def = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !def) { free(ndef); free(def); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; def[d[k]] = &f->bbs[b].ops[j]; }
+        }
+    /* A factor 2^p+1 (3, 5, 9, 17) is a shift and an add, about 70 T against the
+       software helper's 1000. Only where the helper is software (the plain z80, the
+       8080 family and the gbz80) and size is not what is asked for. */
+    int soft_mul = (c_cpu == CPU_Z80 || IS_808x() || IS_GBZ80()) && !c_opt_code_size;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) { free(ndef); free(def); return 0; }
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind != IR_HCALL || !o->hcall || !o->hcall->name
+                || o->hcall->n_args != 2
+                || o->dst < 0 || f->vregs[o->dst].width != 4) continue;
+            /* l_mulu_32_16x16 takes words; l_long_mult(_u) takes longs (the 8080
+               family and gbz80 widen a 16x16 product to it). The low 32 bits of a
+               product do not depend on the signedness, so both long helpers count. */
+            int narrow = !strcmp(o->hcall->name, "l_mulu_32_16x16");
+            if (!narrow && strcmp(o->hcall->name, "l_long_mult_u")
+                && strcmp(o->hcall->name, "l_long_mult")) continue;
+            if (narrow && o->hcall->n_stacked != 0) continue;
+            int64_t k = 0; int ci = -1;
+            for (int a = 0; a < 2 && ci < 0; a++)
+                if (mc_const(f, ndef, def, o->hcall->args[a], &k) && k >= 1) ci = a;
+            if (ci < 0) continue;
+            int tz = 0; while (!((k >> tz) & 1)) tz++;
+            int64_t m = k >> tz;
+            int p = 0;
+            if (m > 1) {
+                if (!soft_mul || m > 17 || ((m - 1) & (m - 2))) continue;
+                while ((1LL << p) < m - 1) p++;
+                /* (x*m) << tz costs tz 32-bit shifts as well, which only pays when
+                   the product is shifted down by at least as much straight after,
+                   so the two shifts cancel (shift-product-fold). */
+                if (tz) {
+                    if (usecnt[o->dst] != 1) continue;
+                    const Op *u = NULL;
+                    for (int q = j + 1; q < bb->n_ops; q++) {
+                        const Op *c = &bb->ops[q];
+                        if (c->src[0] == o->dst || c->src[1] == o->dst) { u = c; break; }
+                        if (c->kind == IR_MOV && c->src[0] == o->dst) { u = c; break; }
+                    }
+                    /* through one copy */
+                    if (u && u->kind == IR_MOV && u->dst >= 0 && usecnt[u->dst] == 1) {
+                        int mv = u->dst; const Op *u2 = NULL;
+                        for (int q = (int)(u - bb->ops) + 1; q < bb->n_ops; q++)
+                            if (bb->ops[q].src[0] == mv || bb->ops[q].src[1] == mv) { u2 = &bb->ops[q]; break; }
+                        u = u2;
+                    }
+                    if (!u || u->kind != IR_SHR || u->src[1] != -1
+                        || u->imm < tz || u->imm >= 32) continue;
+                }
+            }
+            int other = o->hcall->args[1 - ci];
+            if (other < 0 || f->vregs[other].width != (narrow ? 2 : 4)) continue;
+            /* ops: zx; [shl p; add]; [shl tz]  -- the last op defines o->dst */
+            int total = 1 + (m > 1 ? 2 : 0) + 1;
+            if (bb->n_ops + total - 1 > bb->cap_ops) {
+                int nc = bb->cap_ops ? bb->cap_ops * 2 : 8;
+                while (nc < bb->n_ops + total) nc *= 2;
+                Op *nops = realloc(bb->ops, (size_t)nc * sizeof(Op));
+                if (!nops) continue;
+                memset(&nops[bb->cap_ops], 0, (size_t)(nc - bb->cap_ops) * sizeof(Op));
+                bb->ops = nops; bb->cap_ops = nc;
+                o = &bb->ops[j];
+            }
+            int z = ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0);
+            int t1 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            int t2 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            if (z < 0 || (m > 1 && (t1 < 0 || t2 < 0))) continue;
+            f->vregs[z].width = 4;
+            if (m > 1) { f->vregs[t1].width = 4; f->vregs[t2].width = 4; }
+            o = &bb->ops[j];
+            Op orig = *o;
+            memmove(&bb->ops[j + total], &bb->ops[j + 1], (size_t)(bb->n_ops - j - 1) * sizeof(Op));
+            bb->n_ops += total - 1;
+            Op *q = &bb->ops[j];
+            for (int t = 0; t < total; t++) { q[t] = orig; q[t].hcall = NULL; q[t].src[1] = -1; q[t].imm = 0; }
+            int n = 0;
+            q[n].kind = narrow ? IR_CONV_ZX : IR_MOV; q[n].dst = z; q[n].src[0] = other; n++;
+            int last = z;
+            if (m > 1) {
+                q[n].kind = IR_SHL; q[n].dst = t1; q[n].src[0] = z; q[n].imm = p; n++;
+                q[n].kind = IR_ADD; q[n].dst = t2; q[n].src[0] = t1; q[n].src[1] = z; n++;
+                last = t2;
+            }
+            if (tz) { q[n].kind = IR_SHL; q[n].dst = orig.dst; q[n].src[0] = last; q[n].imm = tz; n++; }
+            else    { q[n].kind = IR_MOV; q[n].dst = orig.dst; q[n].src[0] = last; n++; }
+            free(orig.hcall->args); free(orig.hcall);
+            changed = 1;
+            goto done;     /* the def[] pointers moved with the ops: start again */
+        }
+    }
+done:
+    free(ndef); free(def); free(usecnt);
+    return changed;
+}
+
+int ir_opt_mulu32_const(Func *f)
+{
+    int total = 0;
+    while (total < 32 && mulu32_const_once(f)) total++;
+    return total;
+}
+
+/* A shift of a zero-extended value, then a shift back, loses nothing:
+       (zx(v) << a) >> b   ==   zx(v) >> (b-a)         (a <= b, a + width(v) <= width)
+   and so on for b < a. A truncation of a mask that keeps every bit it takes, or
+   of a right shift of a zero-extended value, needs no wide operation at all:
+       (unsigned)((p >> 8) & 0xffff)   with p = (unsigned long)x << 6
+   is `x >> 2` in 16 bits. Every source has to be unchanged between its single
+   definition and the use, so each is a single-definition vreg set earlier in the
+   same block, or a parameter nothing assigns. */
+static int sp_stable(const Func *f, const int *ndef, const int *defb, const int *defj,
+                     int v, int b, int j)
+{
+    if (v < 0 || v >= f->n_vregs) return 0;
+    if (ndef[v] == 0) return (f->vregs[v].flags & IR_VREG_PARAM) != 0;
+    return ndef[v] == 1 && defb[v] == b && defj[v] < j;
+}
+
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+/* An upper bound on the number of significant bits of v, from its single definition. */
+static int sp_bits(const Func *f, const int *ndef, const Op *const *dop, int v, int depth)
+{
+    int w = (v >= 0 && v < f->n_vregs) ? f->vregs[v].width * 8 : 32;
+    if (v < 0 || v >= f->n_vregs || depth > 4 || ndef[v] != 1 || !dop[v]) return w;
+    const Op *d = dop[v];
+    int r = w;
+    switch (d->kind) {
+    case IR_CONV_ZX: r = f->vregs[d->src[0]].width * 8; break;
+    case IR_MOV:     r = sp_bits(f, ndef, dop, d->src[0], depth + 1); break;
+    case IR_SHL:
+        if (d->src[1] == -1 && d->imm >= 0 && d->imm < 32)
+            r = sp_bits(f, ndef, dop, d->src[0], depth + 1) + (int)d->imm;
+        break;
+    case IR_ADD:
+        if (d->src[1] >= 0)
+            r = 1 + (sp_bits(f, ndef, dop, d->src[0], depth + 1) > sp_bits(f, ndef, dop, d->src[1], depth + 1)
+                     ? sp_bits(f, ndef, dop, d->src[0], depth + 1) : sp_bits(f, ndef, dop, d->src[1], depth + 1));
+        break;
+    default: break;
+    }
+    return r < w ? r : w;
+}
+
+static int shift_product_once(Func *f)
+{
+    if (!f || opt_disabled("shift-product-fold")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    int *defb = calloc((size_t)nv, sizeof(int));
+    int *defj = calloc((size_t)nv, sizeof(int));
+    const Op **dop = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !defb || !defj || !dop) { free(ndef); free(defb); free(defj); free(dop); free(usecnt); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; defb[d[k]] = b; defj[d[k]] = j; dop[d[k]] = &f->bbs[b].ops[j]; }
+        }
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *o = &f->bbs[b].ops[j];
+            int d = o->dst, s = o->src[0];
+            if (d < 0 || d >= nv || s < 0 || s >= nv) continue;
+            if (ndef[s] != 1 || defb[s] != b || defj[s] >= j) continue;
+            /* The intermediate dies with this use, or the fold keeps two values live. */
+            if (usecnt[s] != 1) continue;
+            Op *so = &f->bbs[b].ops[defj[s]];
+            if (so->dst != s) continue;
+            /* look through the copies inlining leaves between the operations */
+            for (int hop = 0; hop < 3 && so->kind == IR_MOV; hop++) {
+                int t = so->src[0];
+                if (t < 0 || t >= nv || ndef[t] != 1 || defb[t] != b || defj[t] >= defj[s]
+                    || usecnt[t] != 1 || f->vregs[t].width != f->vregs[s].width) break;
+                s = t;
+                so = &f->bbs[b].ops[defj[s]];
+                if (so->dst != s) break;
+            }
+            int dw = f->vregs[d].width;
+            if (o->kind == IR_SHR && o->src[1] == -1 && o->imm >= 0 && o->imm < 32
+                && so->kind == IR_SHL && so->src[1] == -1 && so->imm >= 0 && so->imm < 32) {
+                /* shift right of a shift left of a zero-extension */
+                int z = so->src[0];
+                if (!sp_stable(f, ndef, defb, defj, z, b, defj[s])) continue;
+                if (ndef[z] != 1 || defb[z] != b) continue;
+                if (f->vregs[z].width != dw || f->vregs[s].width != dw) continue;
+                if (sp_bits(f, ndef, dop, z, 0) + (int)so->imm > dw * 8) continue;
+                int a = (int)so->imm, sh = (int)o->imm;
+                o->src[0] = z;
+                if (sh == a) { o->kind = IR_MOV; o->imm = 0; }
+                else if (sh > a) o->imm = sh - a;
+                else { o->kind = IR_SHL; o->imm = a - sh; }
+                changed++;
+            } else if (o->kind == IR_CONV_TRUNC && o->src[1] == -1 && o->imm == 0
+                       && f->vregs[s].width > dw) {
+                if (so->kind == IR_AND && so->src[1] == -1 && so->imm >= 0
+                    && (so->imm & ((1LL << (dw * 8)) - 1)) == ((1LL << (dw * 8)) - 1)) {
+                    /* the mask keeps every bit the truncation takes */
+                    int x = so->src[0];
+                    if (!sp_stable(f, ndef, defb, defj, x, b, defj[s])) continue;
+                    o->src[0] = x;
+                    changed++;
+                } else if (so->kind == IR_SHR && so->src[1] == -1 && so->imm > 0 && so->imm < dw * 8) {
+                    /* the low bits of a right shift of a zero-extension */
+                    int z = so->src[0];
+                    if (ndef[z] != 1 || defb[z] != b || defj[z] >= defj[s]) continue;
+                    Op *zo = &f->bbs[b].ops[defj[z]];
+                    if (zo->kind != IR_CONV_ZX || zo->dst != z) continue;
+                    int v = zo->src[0];
+                    if (f->vregs[v].width != dw) continue;
+                    if (!sp_stable(f, ndef, defb, defj, v, b, defj[z])) continue;
+                    o->kind = IR_SHR; o->src[0] = v; o->imm = so->imm;
+                    changed++;
+                }
+            }
+        }
+    free(ndef); free(defb); free(defj); free(dop); free(usecnt);
+    return changed;
+}
+
+int ir_opt_shift_product_fold(Func *f)
+{
+    int total = 0, n;
+    for (int pass = 0; pass < 4 && (n = shift_product_once(f)) > 0; pass++) {
+        total += n;
+        ir_opt_dce(f);                  /* the dead intermediate would count as a use */
+    }
+    return total;
 }
 
 /* Function-wide use counts per vreg, and def counts when defcnt != NULL.

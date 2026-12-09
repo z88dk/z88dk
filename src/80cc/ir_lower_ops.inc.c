@@ -46,6 +46,10 @@ static const char *cd_dec_b_text(void)
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
+    /* [hcall-const-hl] A constant moved up for a helper call: its readers
+       rematerialise it, so the def emits nothing. */
+    if (op->remat_hoisted && L.la.cur_remat_def_dead && vreg_is_remat(f, op->dst))
+        return 0;
     if (dst_w == 4) {
         /* [remat-imm32] every read rebuilds it (load_to_dehl) */
         if (vreg_is_remat(f, op->dst)) return 0;
@@ -572,8 +576,27 @@ static int try_tos_rmw_reg(FILE *out, Func *f, const Op *op, int is_sub)
     int at_tos = fp_active(f) ? fp_tos_slot(f, v)
                : (tos_pushpop_ok(f) && L.cur_sp_adjust == 0 && slot_off(f, v) == 0);
     if (!at_tos) return 0;
+    /* The operand already in BC: `{add|and a;sbc} hl,bc`, DE untouched. */
+    int via_bc = bc_has(s) && CPU_HAS_SBC_HL() && !opt_disabled("tos-rmw-bc");
+    /* Otherwise the operand is staged through DE, which a resident word DE home
+       cannot allow: the region proof counted on the byte-wise fold or the BC
+       form, so leave it to those. */
+    if (!via_bc && g_hc.home_is_word && g_hc.func_whome >= 0
+        && L.cur_de_byte_home_vreg == g_hc.func_whome)
+        return 0;
     if (L.lazy_spill_on && L.pending_spill_v >= 0)
         pending_spill_resolve();
+    if (via_bc) {
+        ss_note_cache_read(f, s);
+        ss_note_reload(f, v);
+        ss_note_store(f, v);
+        emit_pop_hl(out);
+        if (is_sub) { emit(out, "and\ta"); emit(out, "sbc\thl,bc"); }
+        else        emit(out, "add\thl,bc");
+        emit(out, "push\thl");
+        invalidate_hl_cache();
+        return 1;
+    }
     load_to_de(out, f, op->src[1]);   /* DE = src; dst still parked; HL scratched */
     ss_note_reload(f, v);             /* pop reads the slot */
     ss_note_store(f, v);              /* push writes it back */
@@ -661,6 +684,14 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
        bytes — clobbering the adjacent packed char slot. */
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
         if (try_inplace_home_unop(out, f, op, mnem, 0)) return 0;
+        /* A byte in an index half steps in place: `dec iyl` is one instruction
+           (two bytes, 8 T) and sets Z, where the A route is load, step, store. */
+        if (op->src[0] == op->dst && idxhalf_phys(f, op->dst) != IR_PR_NONE
+            && !opt_disabled("idxhalf-step") && !a_has(op->dst)) {
+            emit(out, "%s\t%s", mnem, idxhalf_reg(idxhalf_phys(f, op->dst)));
+            L.rs.z_from_v = op->dst + 1;
+            return 0;
+        }
         /* A plain frame-slot byte stepped onto itself: step the slot in place
            (`dec (ix+d)`, or `dec (hl)` with the slot address in HL) and leave
            Z for a following zero test. Only when no register holds the value
@@ -1654,11 +1685,11 @@ static int switch_index_in_range(const Func *f, int v, int hi)
     return seen;
 }
 
-/* [switch-chain] Bytes of the inline compare chain for a word switch
-   against `call l_case` + table + `jp default` (8 + 4 per case). */
-static int switch_chain_ok(const SwitchInfo *sw)
+/* [switch-chain] Bytes of the inline compare chain for a word switch, or -1 when
+   the chain is not available (switched off, or more than 64 cases). */
+static int switch_chain_bytes(const SwitchInfo *sw)
 {
-    if (opt_disabled("switch-chain") || sw->n_cases > 64) return 0;
+    if (opt_disabled("switch-chain") || sw->n_cases > 64) return -1;
     int64_t v[64];
     for (int i = 0; i < sw->n_cases; i++) v[i] = (int16_t)sw->values[i];
     for (int i = 1; i < sw->n_cases; i++)
@@ -1674,7 +1705,51 @@ static int switch_chain_ok(const SwitchInfo *sw)
         chain += IS_RABBIT4K() ? 4 : 5;         /* test hl | ld a,h; or l; jp z */
         cur = x;
     }
-    return chain <= 8 + 4 * sw->n_cases;
+    return chain;
+}
+
+/* [switch-chain] The chain against `call l_case` + table + `jp default`
+   (8 + 4 per case). */
+static int switch_chain_ok(const SwitchInfo *sw)
+{
+    int chain = switch_chain_bytes(sw);
+    return chain >= 0 && chain <= 8 + 4 * sw->n_cases;
+}
+
+/* [switch-table] A word switch whose case values are dense: a bias, a bounds
+   check and an indexed table of targets, `jp (hl)`, instead of `call l_case`
+   (which searches its table of value/target pairs one entry at a time) or a
+   compare chain. About 25 + 2 * span bytes. Taken only when no larger than both
+   of those, so it costs no size and the dispatch is a fixed ~80 T-states. The
+   case values are read as 16-bit and the index is (v - min) & 0xFFFF, so signed
+   and unsigned selectors alike are in range exactly when index < span. */
+static int switch_bias_bytes(int mn)
+{
+    int a = mn < 0 ? -mn : mn;
+    return mn == 0 ? 0 : (a <= 3 ? a : 4);      /* inc/dec hl, or ld de / add hl,de */
+}
+
+static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
+{
+    if (opt_disabled("switch-table") || sw->n_cases < 3) return 0;
+    int mn = (int16_t)sw->values[0], mx = mn;
+    for (int i = 1; i < sw->n_cases; i++) {
+        int v = (int16_t)sw->values[i];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+    }
+    int span = mx - mn + 1;
+    if (span > 256) return 0;
+    /* bias + bounds (a whole byte of index needs only the high-byte test) + the
+       index, load and jump + the table */
+    int bytes = switch_bias_bytes(mn) + (span < 256 ? 11 : 5) + 10 + 2 * span;
+    int other = 8 + 4 * sw->n_cases;
+    int chain = switch_chain_bytes(sw);
+    if (chain >= 0 && chain < other) other = chain;
+    if (bytes > other) return 0;
+    *mn_out = mn;
+    *span_out = span;
+    return 1;
 }
 
 static int gen_switch(FILE *out, Func *f, const Op *op)
@@ -1807,6 +1882,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
        terminator — the `jp default` continuation. Entry layout:
          l_case:      defw target ; defw value
          l_long_case: defw target ; defw value_lo ; defw value_hi */
+    int tbl_mn = 0, tbl_span = 0;
     if (is_long) {
         load_to_dehl(out, f, op->src[0]);
         emit(out, "call\tl_long_case");
@@ -1816,6 +1892,46 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
             emit(out, "defw\t%d", (int)(sw->values[i] & 0xFFFF));
             emit(out, "defw\t%d", (int)((sw->values[i] >> 16) & 0xFFFF));
         }
+    } else if (switch_table_plan(sw, &tbl_mn, &tbl_span)) {
+        /* [switch-table] bias, bounds, indexed table, jp (hl). */
+        int jt = L.cmp_label_counter++;
+        load_to_hl(out, f, op->src[0]);
+        hl_about_to_change(-1);
+        invalidate_de_cache();
+        L.rs.a = -1;
+        if (tbl_mn != 0) {
+            int a = tbl_mn < 0 ? -tbl_mn : tbl_mn;
+            if (a <= 3)
+                for (int k = 0; k < a; k++) emit(out, tbl_mn > 0 ? "dec\thl" : "inc\thl");
+            else {
+                emit(out, "ld\tde,%d", (int)((0x10000u - (unsigned)tbl_mn) & 0xFFFFu));
+                emit(out, "add\thl,de");
+            }
+        }
+        emit(out, "ld\ta,h");
+        emit(out, "or\ta");
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        if (tbl_span < 256) {
+            emit(out, "ld\ta,l");
+            emit(out, "cp\t%d", tbl_span);
+            emit(out, "jp\tnc,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        }
+        emit(out, "add\thl,hl");
+        emit(out, "ld\tde,L_f%d_jt_%d", L.func_emit_idx, jt);
+        emit(out, "add\thl,de");
+        emit(out, "ld\ta,(hl)");
+        emit(out, "inc\thl");
+        emit(out, "ld\th,(hl)");
+        emit(out, "ld\tl,a");
+        emit(out, "jp\t(hl)");
+        fprintf(out, "L_f%d_jt_%d:\n", L.func_emit_idx, jt);
+        for (int val = tbl_mn; val < tbl_mn + tbl_span; val++) {
+            int tgt = sw->default_bb;
+            for (int i = 0; i < sw->n_cases; i++)
+                if ((int16_t)sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
+            emit(out, "defw\tL_f%d_bb_%d", L.func_emit_idx, tgt);
+        }
+        return 0;
     } else if (switch_chain_ok(sw)) {
         /* [switch-chain] Walk HL down through the sorted case values and test
            for zero at each: `dec hl` (step <= 3) or `ld de,-d; add hl,de`, then
@@ -3095,6 +3211,23 @@ static int try_const_barrel(FILE *out, Func *f, const Op *op, int is_shr)
     return 1;
 }
 
+/* True when block `b` lies inside a loop, judged from back edges in layout
+   order: some block at or after `b` branches to one at or before it. Cheap and
+   slightly generous (an irreducible shape counts as a loop), which only costs
+   a missed saving or a few bytes, never correctness. */
+static int bb_in_back_edge_span(const Func *f, int b)
+{
+    for (int t = b; t < f->n_bbs; t++) {
+        const BB *bb = &f->bbs[t];
+        int ns = ir_bb_n_succ(bb);
+        for (int k = 0; k < ns; k++) {
+            int h = ir_bb_succ_at(bb, k);
+            if (h >= 0 && h <= b) return 1;
+        }
+    }
+    return 0;
+}
+
 /* 8080/8085 constant long (width-4) shift. Whole-byte shifts are free
    register moves (no CB ops); only the count%8 residual goes to the
    l_lsl_dehl/l_lsr_dehl bit-loop. Without this split a `>>25` would loop
@@ -3123,7 +3256,9 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
         /* Cached: DEHL/BC hold src (L=b0,H=b1,E=b2,D=b3). Move whole
            bytes in registers toward LSB (shr) or MSB (shl). */
         load_to_dehl(out, f, op->src[0]);
-        if (is_shr) {
+        if (is_shr && shr_trunc_dehl_moves(out, count, bit_shift != 0)) {
+            /* only the bytes the truncation keeps were moved */
+        } else if (is_shr) {
             switch (byte_shift) {
             case 1: emit(out,"ld\tl,h"); emit(out,"ld\th,e");
                     emit(out,"ld\te,d"); emit(out,"ld\td,0"); break;
@@ -3154,7 +3289,17 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
        shifts bloat with no real gain and keep the helper call. */
     int inline_8085 = IS_8085()
         && (is_shr ? (bit_shift == 1) : (bit_shift <= 3));
-    if (bit_shift && inline_8085) {
+    /* Plain 8080 (no RDEL): the same chains through A. Per bit the helper loop
+       costs the call, the count tests and the loop branch on top of the very
+       same 7 (left) / 13 (right) instructions, so a few unrolled bits are far
+       cheaper. Speed mode, up to 3 left / 2 right bits, inside a loop only. A left bit is 7 bytes against the helper call's 5, a
+       right bit 13, so one-off shifts outside any loop (md5's rotates) cost
+       more bytes than the ticks they save. */
+    int inline_8080 = !IS_8085() && !c_opt_code_size
+        && !opt_disabled("long-shift-inline")
+        && (is_shr ? (bit_shift <= 2) : (bit_shift <= 3))
+        && cur_bb && bb_in_back_edge_span(f, cur_bb->id);
+    if (bit_shift && (inline_8085 || inline_8080)) {
         for (int i = 0; i < bit_shift; i++) {
             if (is_shr) {
                 emit(out, "or\ta");            /* CY=0 → logical 0 into MSB */
@@ -3162,12 +3307,16 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
                 emit(out, "ld\ta,e"); emit(out, "rra"); emit(out, "ld\te,a");
                 emit(out, "ld\ta,h"); emit(out, "rra"); emit(out, "ld\th,a");
                 emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a");
-            } else {
+            } else if (inline_8085) {
                 emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
                 emit(out, "rl\tde");            /* RDEL: high16<<1 through CY */
+            } else {
+                emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
+                emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a");
             }
         }
-        if (is_shr) invalidate_a_cache();
+        if (is_shr || inline_8080) invalidate_a_cache();
     } else if (bit_shift) {
         emit(out, "ld\ta,%d", bit_shift);
         emit(out, is_shr ? "call\tl_lsr_dehl" : "call\tl_lsl_dehl");

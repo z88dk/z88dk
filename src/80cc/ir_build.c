@@ -3720,7 +3720,7 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
    and kept here; a later direct call to it is spliced in by build_inline_call
    instead of emitted. Phase 1 handles integer and pointer parameters and
    returns of up to four bytes. */
-typedef struct { SYMBOL *sym; Func *body; } InlineEntry;
+typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;  /* big: 1 address, 2 constant */
 static InlineEntry *inline_tab;
 static int          inline_n, inline_cap;
 
@@ -3739,6 +3739,37 @@ static Func *inline_lookup(const SYMBOL *s)
     return NULL;
 }
 
+/* A body kept only for a call that passes the address of a global (ADR 0149). */
+static unsigned inline_big_mask(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big ? inline_tab[i].fieldmask : ~0u;
+    return ~0u;
+}
+
+/* `&g`, or a global array decaying to a pointer, possibly cast. */
+static int inline_big_kind(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big;
+    return 0;
+}
+static int inline_arg_literal(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    return a && a->ast_type == AST_LITERAL;
+}
+static int inline_arg_global_addr(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    if (!a) return 0;
+    if ((a->ast_type == OP_ADDR || a->ast_type == AST_ADDR)
+        && a->operand && a->operand->ast_type == AST_GLOBAL_VAR)
+        return 1;
+    return a->ast_type == AST_GLOBAL_VAR && a->type
+        && a->type->kind == KIND_ARRAY;
+}
+
 /* Largest body, in ir_inline_cost units, that is inlined without being asked.
    Measured over the long_ir corpus (2317 binaries, ADR 0144): 4 saves 0.42 %,
    6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
@@ -3753,6 +3784,9 @@ static Func *inline_lookup(const SYMBOL *s)
 #define INLINE_SINGLE_MAX_COST 12
 /* The most calls a static function may have and still be inlined at the lighter
    weight: with more, the copies outgrow the body that is dropped. */
+/* The largest body (ir_inline_cost) kept to be inlined at a call that passes a constant
+   to a multiplicand: a 32-bit multiply costs more than a plain operation. */
+#define INLINE_CONSTMUL_MAX_COST 24
 #define INLINE_STATIC_MAX_CALLS 4
 static int inline_auto_max(void)
 {
@@ -3948,9 +3982,21 @@ static void inline_register(Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
+    int big = 0;
+    unsigned fieldmask = 0;
     if (single && !explicit_inline) {
-        if (!ir_inline_ok(f, max_ops)
-            || ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) return;
+        if (!ir_inline_ok(f, max_ops)) return;
+        if (ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) {
+            /* Too big to inline blindly; kept for a call that passes the
+               address of a global, where every field access becomes absolute. */
+            /* Not on ez80: `ld rr,(ix+d)` is native there, so the field reads
+               through the pointer cost about what the absolute ones do, and
+               the bigger caller only loses (recordbench +4.8 %). */
+            if (opt_disabled("inline-single-addr") || IS_EZ80() || !ft->parameters) return;
+            fieldmask = ir_param_field_base(f, 6);
+            if (!fieldmask) return;
+            big = 1;
+        }
     } else if (single || explicit_inline) {
         if (!ir_inline_ok(f, max_ops)) return;
     } else {
@@ -3964,7 +4010,15 @@ static void inline_register(Func *f, SYMBOL *fn)
                       && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
         if (!ir_inline_ok(f, 60)) return;
         if (ir_inline_cost(f, 8) > max_ops
-            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) return;
+            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+            /* Too big to inline everywhere, but a call that passes a constant to a
+               parameter feeding the 16x16->32 multiply turns it into shifts. */
+            if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
+            if (ir_inline_cost(f, 3) > INLINE_CONSTMUL_MAX_COST) return;
+            fieldmask = ir_param_mul_mask(f);
+            if (!fieldmask) return;
+            big = 2;
+        }
     }
 
     Func *cl = ir_clone_func(f);
@@ -3988,6 +4042,8 @@ static void inline_register(Func *f, SYMBOL *fn)
     fn->inl_kept = 1;
     inline_tab[inline_n].sym  = fn;
     inline_tab[inline_n].body = cl;
+    inline_tab[inline_n].big  = big;
+    inline_tab[inline_n].fieldmask = fieldmask;
     inline_n++;
 }
 
@@ -4005,6 +4061,17 @@ static Func *inline_candidate(const Node *n)
     if (!ft || (ft->flags & NOINLINE)) return NULL;
     np = ft->parameters ? (int)array_len(ft->parameters) : 0;
     if (np != (n->args ? (int)array_len(n->args) : 0)) return NULL;
+    unsigned fm = inline_big_mask(n->sym);
+    if (fm != ~0u) {
+        int any = 0;
+        for (i = 0; i < np && i < 32; i++)
+            if ((fm >> i & 1)
+                && (inline_big_kind(n->sym) == 2
+                        ? inline_arg_literal(array_get_byindex(n->args, i))
+                        : inline_arg_global_addr(array_get_byindex(n->args, i))))
+                any = 1;
+        if (!any) return NULL;
+    }
     for (i = 0; i < np; i++) {
         Node *a = array_get_byindex(n->args, i);
         if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;
@@ -5093,9 +5160,19 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             /* __sdcccall(1) passes its args in registers (loaded by
                gen_call), so none are pre-pushed — leave them in args[]. */
             int is_sdcccall1 = (fl & SDCCCALL1) != 0;
-            int n_to_push = is_fastcall ? n_args - 1
+            int n_to_push = is_fastcall ? n_args - ((fl & FASTCALL1) ? 2 : 1)
                           : is_sdcccall1 ? 0
                           : n_args;
+            /* [fastcall1-push] __z88dk_fastcall(1) whose second argument needs
+               computing: the first (for DE) would be live while the second is
+               built, and one of the two often loses its register to a frame
+               slot (a byte second argument, the first a plain variable). Push
+               the first at its producer instead; gen_call loads HL and pops it
+               into DE. */
+            if (is_fastcall && (fl & FASTCALL1) && n_args == 2
+                && !arg_is_trivial(array_get_byindex(n->args, 1))
+                && !opt_disabled("fastcall1-push"))
+                n_to_push = 1;
             /* control-flow arguments first */
             int pre_v[64];
             int reorder = 0, hoist = 0;
@@ -5506,7 +5583,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         /* Carry the stack-layout calling conventions onto ci so gen_call sees
            them via `& bit` (other dispatch flags like SHORTCALL/BANKED can't
            apply to a fnptr — they need a fixed symbol). */
-        ci->flags = flags & (SDCCCALL1 | SDCCDECL);
+        ci->flags = flags & (SDCCCALL1 | SDCCDECL | FASTCALL1);
         if (flags & FASTCALL)      ci->abi = IR_ABI_FASTCALL;
         else if (flags & SDCCCALL1) {
             /* sc1 cleanup is return-size dependent (same as the direct path):
@@ -7780,6 +7857,18 @@ static int build_muldiv_integer(Builder *b, Node *n)
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = r;            /* RHS → HL (primary) */
         args[1] = l;            /* LHS → DE (secondary) */
+        if (unsigned_op && width == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* A constant byte divisor: l_divu_16_16x8 takes HL = dividend,
+               E = divisor, and skips both zero tests and the width dispatch
+               l_div_u does. Same results: HL = quotient, DE = remainder. Not kc160:
+               its helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = l;        /* dividend → HL */
+            args[1] = r;        /* divisor → DE (E) */
+        }
         if (n->ast_type == OP_MOD) ret_in_de = 1;
     }
     int dst = new_temp(b, width);

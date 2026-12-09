@@ -3882,9 +3882,18 @@ static void collect_sef_subtrees(Node *node, array *bag)
     case OP_EQ:  case OP_NE:
     case OP_LT:  case OP_LE: case OP_GT: case OP_GE:
     case OP_SSHR: case OP_SSHL: case OP_USHR: case OP_USHL:
-    case OP_OROR: case OP_ANDAND:
         collect_sef_subtrees(node->left, bag);
         collect_sef_subtrees(node->right, bag);
+        return;
+    case OP_OROR: case OP_ANDAND:
+        /* The right operand runs only when the left one does not decide the
+           result, so it is an arm, like an IF's: hoisting a subexpression out of
+           it computes it on every path and keeps it live across the chain. A run
+           of `n += (rc == K && p[i] == K && p[j] != K)` had all its p[j] loads
+           hoisted to the top of the function and slotted (cmpbench). */
+        collect_sef_subtrees(node->left, bag);
+        if (opt_disabled("cse-synth-rhs"))
+            collect_sef_subtrees(node->right, bag);
         return;
     default:
         return;
