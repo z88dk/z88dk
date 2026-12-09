@@ -6240,13 +6240,18 @@ void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromun
 
 void zwiden_stack_to_llong(LVALUE *lval)
 {
-    // We have a value in _i64_acc already
-    pop("hl");
-    push("hl");
+    // The RHS is in __i64_acc; the LHS is on the stack with its low word on
+    // top. Push the extension words first so that the value stays little
+    // endian (low word at the lowest address), as l_i64_push expects.
+    int islong = ( lval->val_type == KIND_LONG || lval->val_type == KIND_CPTR );
+    pop("de");
+    if ( islong ) {
+        pop("bc");
+    }
     if ( lval->ltype->isunsigned ) {
         vconst(0);
     } else {
-        ol("ld\ta,h");
+        ol(islong ? "ld\ta,b" : "ld\ta,d");
         ol("rlca");
         ol("sbc\ta");
         ol("ld\tl,a");
@@ -6254,9 +6259,12 @@ void zwiden_stack_to_llong(LVALUE *lval)
     }
     push("hl");
     push("hl");
-    if ( lval->val_type != KIND_LONG ) {
-       push("hl");
+    if ( islong ) {
+        push("bc");
+    } else {
+        push("hl");
     }
+    push("de");
 }
 
 void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {
