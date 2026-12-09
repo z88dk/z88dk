@@ -3558,6 +3558,15 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
     return dst;
 }
 
+/* The 16-bit multiply helper. The low 16 bits of a product do not depend on the operands'
+   signs, so the unsigned routine serves every 16-bit multiply. On the Z80 `l_mult` is the
+   signed wrapper (absolute values in, negate out) around the same core, which `l_mult_u`
+   calls directly. */
+static const char *mult16_helper(void)
+{
+    return opt_disabled("mult-unsigned") ? "l_mult" : "l_mult_u";
+}
+
 /* Integer compound *= /= %= RMW: load lvalue, l_mult/l_long_mult/l_div,
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
@@ -3641,7 +3650,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
             helper = unsigned_op ? "l_long_mod_u" : "l_long_mod";
         args[0] = lhs_v; args[1] = rhs_v; n_stacked = 1;
     } else if (n->ast_type == OP_AMULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = lhs_v; args[1] = rhs_v;
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
@@ -3810,7 +3819,7 @@ static int inline_auto_max(void)
 static int pure_helper(const char *nm)
 {
     static const char *const exact[] = {
-        "l_mult", "l_mulu_32_16x16", "l_div", "l_div_u",
+        "l_mult", "l_mult_u", "l_mulu_32_16x16", "l_div", "l_div_u",
         "l_long_mult", "l_long_mult_u", "l_long_div", "l_long_div_u",
         "l_long_mod", "l_long_mod_u", NULL };
     if (!nm) return 0;
@@ -7893,7 +7902,7 @@ static int build_muldiv_integer(Builder *b, Node *n)
         args[1] = r;            /* DEHL */
         n_stacked = 1;
     } else if (n->ast_type == OP_MULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = l; args[1] = r;
     } else {
         /* l_div / l_div_u: hl = de/hl (quot in HL, rem in DE). */

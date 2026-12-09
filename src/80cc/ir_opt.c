@@ -8390,7 +8390,7 @@ int ir_opt_self_ops(Func *f)
                 int x = hi->args[0], y = hi->args[1];
                 if (!SO_OK(x) || !SO_OK(y) || f->vregs[x].width != 2
                     || f->vregs[y].width != 2) break;
-                if (!strcmp(hi->name, "l_mult")) {
+                if (!strcmp(hi->name, "l_mult") || !strcmp(hi->name, "l_mult_u")) {
                     if (kn[x] && kv[x] == 1)      { fold = 1; fr = y; }
                     else if (kn[y] && kv[y] == 1) { fold = 1; fr = x; }
                     else if ((kn[x] && kv[x] == 0) || (kn[y] && kv[y] == 0))

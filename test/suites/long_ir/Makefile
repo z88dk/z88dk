@@ -722,6 +722,18 @@ smulwide_off.bin: $(SOURCES) smulwide.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=signed-widen-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: smulwide_off.bin
+$(call longir,multu,std fp 8080 gbz80 r4k ez80,-lm)
+# smul() calls l_mult_u, not the signed l_mult wrapper.
+all: multu_asm.ok
+multu_asm.asm: multu.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+multu_asm.ok: multu_asm.asm
+	@test $$(awk '/^\._smul$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_mult_u$$') -eq 1 || { echo "smul() does not call l_mult_u"; exit 1; }
+	@touch $@
+multu_off.bin: $(SOURCES) multu.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mult-unsigned -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: multu_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)
