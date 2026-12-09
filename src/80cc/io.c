@@ -88,13 +88,13 @@ void postlabel(int label)
 /* Test if given character is alpha */
 int alpha(char c)
 {
-    return isalpha(c) || c == '_';
+    return isalpha((unsigned char)c) || c == '_' || (unsigned char)c >= 0x80;
 }
 
 /* Test if given character is numeric */
 int numeric(char c)
 {
-    return isdigit(c);
+    return isdigit((unsigned char)c);
 }
 
 /* Test if given character is alphanumeric */

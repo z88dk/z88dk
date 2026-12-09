@@ -2238,10 +2238,12 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				ls->condmet = 1;
 				ls->condnest = ls->ifnest - 1;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
 				if (ls->ifnest == 0
 					|| condfval(ls->ifnest - 1)) {
-					error(l, "rogue #elif");
+					error(l, "rogue #%s", ls->ctok->name);
 					ret = 1;
 					goto handle_warp_ign;
 				}
@@ -2338,17 +2340,24 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				condfset(ls->ifnest - 1);
 				if (ls->ifnest == 1) protect_detect.state = 0;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
+				int kind = ls->ctok->name[4] == 0 ? 0
+					: ls->ctok->name[7] == 0 ? 1 : 2;
+
 				if (condfval(ls->ifnest - 1)
 					&& (ls->flags & WARN_STANDARD)) {
-					warning(l, "rogue #elif in code "
-						"compiled out");
+					warning(l, "rogue #%s in code "
+						"compiled out", ls->ctok->name);
 				}
 				if (ls->condnest != ls->ifnest - 1
 					|| ls->condmet)
 					goto handle_warp_ign;
 				if (ls->ifnest == 1) protect_detect.state = 0;
-				ret = handle_if(ls);
+				ret = kind == 0 ? handle_if(ls)
+					: kind == 1 ? handle_ifdef(ls)
+					: handle_ifndef(ls);
 				if (ret > 0) {
 					ls->condcomp = 1;
 					ls->condmet = 1;

@@ -110,6 +110,11 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Generic") == 0 ) {
+            return generic_selection(lval);
+        } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
+            count_of(lval);
+            return (0);
         } else if ( strcmp(sname, "_Alignof") == 0 || strcmp(sname, "__alignof__") == 0 ||
                     strcmp(sname, "__alignof") == 0 || (c_c23 && strcmp(sname, "alignof") == 0) ) {
             /* Nothing is padded for alignment, so every type has alignment 1 */
@@ -149,8 +154,12 @@ int primary(LVALUE* lval)
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
-            size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &offs);
+            char   fname[NAMESIZE * 2];
+            size_t len;
+
+            tk_demangle_ident(currfn->name, fname, sizeof fname);
+            len = strlen(fname);
+            storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
             lval->ltype = make_pointer(type_char);

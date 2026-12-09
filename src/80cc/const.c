@@ -378,6 +378,100 @@ void types_compatible_p(LVALUE *lval)
     lval->node = ast_literal(lval->ltype, lval->const_val);
 }
 
+/* Two types are the same for _Generic: the same kind, qualifiers and bool-ness, and
+   type_matches (which only compares in one direction) both ways round. */
+static int generic_same_type(Type *a, Type *b)
+{
+    return a->kind == b->kind
+        && a->isconst == b->isconst
+        && a->isvolatile == b->isvolatile
+        && a->isbool == b->isbool
+        && a->isshort == b->isshort
+        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)
+        && type_matches(a, b)
+        && type_matches(b, a);
+}
+
+/* C11 _Generic(controlling, type: expression, ..., default: expression). The controlling
+   operand is parsed for its type and not evaluated. For an expression it undergoes
+   lvalue conversion first: an array or a function becomes a pointer, and the top-level
+   qualifiers go. C2y also lets it be a type name, which is used as written. Only the
+   selected association's expression is kept; the other expressions are parsed and
+   dropped. Returns what primary() returns, the selected expression's lvalue flag. */
+int generic_selection(LVALUE *lval)
+{
+    Type   *ctype, *ccopy;
+    LVALUE  chosen = {0}, dflt = {0};
+    int     have_chosen = 0, have_default = 0, k_chosen = 0, k_default = 0;
+
+    needchar('(');
+    if ( (ctype = parse_expr_type()) == NULL ) {
+        LVALUE operand = {0};
+
+        heir1(&operand);
+        ctype = operand.ltype;
+        if ( ctype == NULL ) {
+            errorfmt("_Generic needs a controlling expression", 1);
+            ctype = type_int;
+        }
+        ccopy = CALLOC(1, sizeof(*ccopy));
+        if ( ctype->kind == KIND_ARRAY )
+            *ccopy = *make_pointer(ctype->ptr);
+        else if ( ctype->kind == KIND_FUNC )
+            *ccopy = *make_pointer(ctype);
+        else
+            *ccopy = *ctype;
+        ccopy->isconst = 0;
+        ccopy->isvolatile = 0;
+        ctype = ccopy;
+    }
+    needchar(',');
+    for ( ;; ) {
+        Type  *assoc = NULL;
+        int    is_default = 0, k;
+        LVALUE e = {0};
+
+        if ( swallow(KW_DEFAULT) ) {
+            is_default = 1;
+        } else if ( (assoc = parse_expr_type()) == NULL ) {
+            errorfmt("_Generic expects a type name or default", 1);
+            break;
+        }
+        needchar(':');
+        k = heir1(&e);
+        if ( is_default ) {
+            if ( have_default )
+                errorfmt("_Generic has more than one default association", 1);
+            dflt = e;
+            k_default = k;
+            have_default = 1;
+        } else if ( !have_chosen && generic_same_type(ctype, assoc) ) {
+            chosen = e;
+            k_chosen = k;
+            have_chosen = 1;
+        }
+        if ( !cmatch(',') )
+            break;
+    }
+    needchar(')');
+    if ( have_chosen ) {
+        *lval = chosen;
+        return k_chosen;
+    }
+    if ( have_default ) {
+        *lval = dflt;
+        return k_default;
+    }
+    errorfmt("No _Generic association matches the controlling type", 1);
+    memset(lval, 0, sizeof(*lval));
+    lval->ltype = type_int;
+    lval->val_type = KIND_INT;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 1;
+    lval->node = ast_literal(type_int, 0);
+    return 0;
+}
+
 /* Perform a sizeof (works on variables as well */
 void size_of(LVALUE* lval)
 {
@@ -498,6 +592,65 @@ void size_of(LVALUE* lval)
     lval->ltype = type_int;
     lval->node = ast_literal(lval->ltype, lval->const_val);
     /* The sizeof value is emitted from the AST_LITERAL node. */
+}
+
+/* C2y _Countof: the number of elements of an array, as a constant. The operand is a
+   type name (`_Countof(int[4])`) or an object, optionally indexed with constants and
+   followed by member accesses (`_Countof(m[0])`, `_Countof(s.a)`). There are no
+   variable-length arrays, so the count is always a constant. */
+void count_of(LVALUE* lval)
+{
+    char sname[NAMESIZE];
+    Type *type = NULL;
+    SYMBOL *ptr;
+    int brackets = 0;
+
+    ext_check("countof", "c2y", "_Countof");
+    if ( rcmatch('(')) {
+        brackets = 1;
+        needchar('(');
+    }
+    if ( (type = parse_expr_type()) == NULL && symname(sname) ) {
+        if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
+            type = ptr->ctype;
+            for ( ;; ) {
+                if ( rcmatch('[') && type && (type->kind == KIND_ARRAY || ispointer(type)) ) {
+                    double val;
+                    Kind valtype;
+                    needchar('[');
+                    constexpr(&val, &valtype, 1);
+                    needchar(']');
+                    type = type->ptr;
+                } else if ( type && (rcmatch('.') || rmatch2("->"))
+                            && (type->kind == KIND_STRUCT || (ispointer(type) && type->ptr && type->ptr->kind == KIND_STRUCT)) ) {
+                    Type *mptr = get_member(type->kind == KIND_STRUCT ? type->tag : type->ptr->tag);
+
+                    if ( mptr == NULL ) {
+                        type = NULL;
+                        break;
+                    }
+                    type = mptr;
+                } else {
+                    break;
+                }
+            }
+        } else {
+            errorfmt("Unknown symbol: %s", 1, sname);
+        }
+    }
+    if ( brackets )
+        needchar(')');
+    if ( type == NULL || type->kind != KIND_ARRAY ) {
+        errorfmt("_Countof needs an array", 1);
+        lval->const_val = 0;
+    } else {
+        lval->const_val = type->len;
+    }
+    lval->is_const = 1;
+    lval->val_type = KIND_INT;
+    lval->ptr_type = KIND_NONE;
+    lval->ltype = type_int;
+    lval->node = ast_literal(lval->ltype, lval->const_val);
 }
 
 static Type *get_member(Type *tag)

@@ -641,6 +641,8 @@ static void parse_function_specifiers(void)
             pending_attrs.t.flags |= NORETURN;
         } else if (swallow(KW_ALIGNAS)) {
             attr_skip_parens();
+        } else if (swallow(KW_THREAD_LOCAL)) {
+            /* One thread: thread storage is plain static or automatic storage. */
         } else {
             break;
         }
@@ -662,16 +664,19 @@ static Type *parse_type(void)
     parse_function_specifiers();
 
     type->len = 1;
-    if ( swallow(KW_CONSTEXPR)) {
-        type->isconst = 1;
-        type->isconstexpr = 1;
-    } else if ( swallow(KW_CONST)) {
-        type->isconst = 1;
-    } 
-    parse_function_specifiers();
-    if (swallow(KW_VOLATILE)) {
-        type->isvolatile = 1;
-        //warningfmt("unsupported-feature","Volatile type not supported by compiler");
+    /* const and volatile in either order, and more than once (C99: `const const int`). */
+    for (;;) {
+        if ( swallow(KW_CONSTEXPR)) {
+            type->isconst = 1;
+            type->isconstexpr = 1;
+        } else if ( swallow(KW_CONST)) {
+            type->isconst = 1;
+        } else if (swallow(KW_VOLATILE)) {
+            type->isvolatile = 1;
+        } else {
+            break;
+        }
+        parse_function_specifiers();
     }
 
     if (swallow(KW_SFR)) {
@@ -703,6 +708,8 @@ static Type *parse_type(void)
         typed = 1;
     }
 
+    int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
+
     if ( swallow(KW_CHAR))  {
         type->kind = KIND_CHAR;
         type->size = 1;
@@ -717,6 +724,7 @@ static Type *parse_type(void)
             swallow(KW_INT);
             type->kind = KIND_INT;
             type->size = 2;
+            type->isshort = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
         if ( swallow(KW_DOUBLE)) {
@@ -1702,6 +1710,36 @@ void hoist_set(array *a)
     hoisted_decls = a;
 }
 
+/* A hidden scalar local for a value an expression has to use twice (`a ?: b`). It
+   is declared ahead of the statement, like a compound literal. NULL outside a
+   function. */
+SYMBOL *declare_temp_local(Type *type)
+{
+    static int count;
+    char    name[NAMESIZE];
+    Type   *t;
+    SYMBOL *sym;
+    int     size;
+
+    if ( currfn == NULL )
+        return NULL;
+    snprintf(name, sizeof(name), "__tmp_%d", count++);
+    t = CALLOC(1, sizeof(*t));
+    *t = *type;
+    t->isconst = 0;
+    t->isvolatile = 0;
+    strcpy(t->name, name);
+    size = t->size < 0 ? 0 : t->size;
+    declared += size;
+    sym = addloc(name, t, ID_VARIABLE, t->kind, Zsp - declared);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    if ( hoisted_decls == NULL )
+        hoisted_decls = array_init(NULL);
+    array_add(hoisted_decls, ast_decl(sym, NULL));
+    return sym;
+}
+
 /* The next token is the `{` of a compound literal of aggregate type `type`.
    Parses the initialiser into a hidden local and returns its symbol. */
 SYMBOL *declare_compound_literal(Type *type)
@@ -2091,7 +2129,8 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( base_type )
             *base_type = type;
             
-        swallow(KW_CONST);
+        while ( swallow(KW_CONST) )
+            ;       /* `int const const x`: repeating a qualifier is allowed (C99) */
         attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
