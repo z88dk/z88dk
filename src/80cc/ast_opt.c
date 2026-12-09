@@ -5828,6 +5828,134 @@ Node *ast_loop_reverse(Node *root)
     return root;
 }
 
+/* ----- Truncation pushed down through ring arithmetic ([trunc-push]) ----- */
+
+/*
+ * A near pointer is 16 bits, so `p + (i*N + j) * 4` only ever uses the low 16 bits of
+ * its index, however wide the index arithmetic is written. Addition, subtraction,
+ * multiplication, AND/OR/XOR, negation, complement and a left shift by a constant
+ * all give the same low 16 bits whether they run on the full value or on the
+ * truncated operands, so the truncation moves down to the leaves and the whole
+ * index is computed in 16 bits (a 32x32 multiply becomes a 16x16 one). The same
+ * holds for an explicit cast to a 16-bit integer.
+ *
+ * New nodes are built; the originals are never changed, as parser-built subtrees
+ * can be shared (compound assignment reuses its left operand).
+ */
+static int tp_wide_int(const Node *x)
+{
+    return x && x->type && kind_is_integer(x->type->kind) && x->type->size > 2;
+}
+
+static int tp_ring_root(const Node *x)
+{
+    if (!tp_wide_int(x)) return 0;
+    switch (x->ast_type) {
+    case OP_ADD: case OP_SUB: case OP_MULT: case OP_AND: case OP_OR: case OP_XOR:
+    case OP_NEG: case OP_COMP: case OP_SSHL: case OP_USHL:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void tp_place(Node *n, const Node *at, Type *t)
+{
+    n->type = t;
+    n->filename = at->filename;
+    n->line = at->line;
+    n->level = at->level;
+    n->block = at->block;
+}
+
+/* x truncated to type t (16 bits). NULL if a leaf cannot be cloned. */
+static Node *tp_narrow(Node *x, Type *t)
+{
+    Node *l, *r, *n;
+
+    if (!x) return NULL;
+    if (x->ast_type == AST_LITERAL && tp_wide_int(x))
+        return fold_int_literal(x, t, (x->int_literal ? node_int_bits(x) : (uint64_t)(int64_t)x->zval) & 0xFFFFu);
+    if (tp_wide_int(x)) {
+        switch (x->ast_type) {
+        case OP_ADD: case OP_SUB: case OP_MULT: case OP_AND: case OP_OR: case OP_XOR:
+            if (!(l = tp_narrow(x->left, t)) || !(r = tp_narrow(x->right, t))) return NULL;
+            n = ast_binop(x->ast_type, l, r);
+            tp_place(n, x, t);
+            return n;
+        case OP_SSHL: case OP_USHL:
+            if (!x->right || x->right->ast_type != AST_LITERAL || !x->right->type
+                || !kind_is_integer(x->right->type->kind)
+                || (x->right->int_literal ? node_int_bits(x->right) > 15
+                                          : (x->right->zval < 0 || x->right->zval > 15)))
+                break;
+            if (!(l = tp_narrow(x->left, t)) || !(r = ast_clone(x->right))) return NULL;
+            n = ast_binop(x->ast_type, l, r);
+            tp_place(n, x, t);
+            return n;
+        case OP_NEG: case OP_COMP:
+            if (!(l = tp_narrow(x->operand, t))) return NULL;
+            n = ast_uop(x->ast_type, l);
+            tp_place(n, x, t);
+            return n;
+        case OP_CAST:
+            /* a widening cast: its low 16 bits are those of its source */
+            if (x->operand && x->operand->type && kind_is_integer(x->operand->type->kind))
+                return tp_narrow(x->operand, t);
+            break;
+        default:
+            break;
+        }
+    } else if (x->type && kind_is_integer(x->type->kind)) {
+        /* 8 or 16 bits already: extend to 16 as the source says (the cast keeps
+           the signedness of the source, so a signed char is sign-extended) */
+        if (x->type->size == t->size && x->type->isunsigned == t->isunsigned) return ast_clone(x);
+    }
+    if (!(l = ast_clone(x))) return NULL;
+    n = ast_cast(t, l);
+    tp_place(n, x, t);
+    return n;
+}
+
+static void tp_walk(Node *node);
+
+static void tp_visit(const AstSlot *slot, void *ctx)
+{
+    (void)ctx;
+    tp_walk(ast_slot_get(slot));
+}
+
+static void tp_walk(Node *node)
+{
+    if (!node) return;
+    ast_for_each_child(node, tp_visit, NULL);
+
+    if ((node->ast_type == OP_ADD || node->ast_type == OP_SUB)
+        && node->type && node->type->kind == KIND_PTR && node->left && node->right) {
+        Node **idx = NULL;
+        if (node->left->type && node->left->type->kind == KIND_PTR
+            && tp_ring_root(node->right))
+            idx = &node->right;
+        else if (node->ast_type == OP_ADD && node->right->type
+                 && node->right->type->kind == KIND_PTR && tp_ring_root(node->left))
+            idx = &node->left;
+        if (idx) {
+            Node *w = tp_narrow(*idx, type_uint);
+            if (w) *idx = w;
+        }
+    } else if (node->ast_type == OP_CAST && node->type && kind_is_integer(node->type->kind)
+               && node->type->size == 2 && tp_ring_root(node->operand)) {
+        Node *w = tp_narrow(node->operand, type_uint);
+        if (w) node->operand = w;
+    }
+}
+
+Node *ast_trunc_push(Node *root)
+{
+    if (root) tp_walk(root);
+    return root;
+}
+
 Node *ast_opt_run(Node *root)
 {
     if (!root) return NULL;
@@ -5865,6 +5993,9 @@ Node *ast_opt_run(Node *root)
     if (!(c_opt_disable & OPT_DISABLE_COMPOUNDIFY)) root = ast_compoundify_assign(root);
     if (!opt_disabled("bool-step")) root = ast_bool_step(root);
     if (!(c_opt_disable & OPT_DISABLE_STRENGTH_REDUCE)) root = ast_strength_reduce(root);
+    /* A 16-bit pointer index or cast only needs the low 16 bits of wide ring
+       arithmetic; narrow it before CSE and LICM see the wider form. */
+    if (!opt_disabled("trunc-push")) root = ast_trunc_push(root);
     /* CSE runs after const-prop / fold / simplify so it operates on
        the maximally-reduced tree. Pure-literal expressions are gone
        by now, so anything CSE catches is genuinely a non-trivial

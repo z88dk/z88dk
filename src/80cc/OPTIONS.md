@@ -49,6 +49,7 @@ exists (ADR 0010).
 | `demote-poststep` | keep `p++` as a post-step instead of demoting it |
 | `loop-reverse` | never reverse a counted loop to count down to zero |
 | `bool-step` | keep statement `x +=/-= !cond` as a materialised boolean update |
+| `trunc-push` | the index of a near pointer, and an explicit cast to a 16-bit integer, keep their 32-bit `+ - * & \| ^ - ~ <<const` arithmetic instead of computing it in 16 bits (so `p[i*N+j]` with `u32` operands calls the 32x32 multiply) |
 | `k-trip` | 8085 literal 16-bit countdown loops keep the regular zero-test rather than using a shifted counter and `jp nk` |
 
 ## IR optimiser (`ir_opt.c`)
