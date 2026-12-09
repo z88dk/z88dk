@@ -25,10 +25,13 @@ A loop with a constant trip count of at most two (`i = X; i < B` or `i <= B` wit
 stepped by `++`) is skipped (`licm-store-addr-trips`): dhrystone's `Proc_8` hoisted a multiply out of a
 two-trip loop for -0.9% cycles and +23 B, and the gate gives that trade back.
 
-A candidate found this way must also contain a scaled index (a shift or a multiply). A bare
-`p + constant` is a field address that the code generator folds into the access, so hoisting it only
-adds a setup and a frame slot: puff's `decode` and `construct` hoisted `s + 20` and `h + 2`, grew 16
-bytes and ran 1.0% slower.
+A candidate found this way must also contain a scaled index (a shift or a multiply), and must not be a
+bare shift of a variable. A bare `p + constant` is a field address that the code generator folds into the
+access, so hoisting it only adds a setup and a frame slot: puff's `decode` and `construct` hoisted `s + 20`
+and `h + 2`, grew 16 bytes and ran 1.0% slower. A bare `i << 2` is about as cheap to recompute as to reload
+from a slot: hashbench (+34 B, +1.2% cycles on gbz80, vm1, 8080 and r800) and queenbench (+11 B, +0.9%) each
+hoisted one, and are back to their previous size and cycles. `base + (i << 2)`, which AES's `state + i*4` is,
+and anything with a multiply, are still hoisted.
 
 ## Results (z80, speed preset)
 
@@ -45,3 +48,10 @@ The other 12 benchmarks are unchanged. What remains costly: stdcbench's `imul_mv
 whose trip count is a parameter, so no gate can see it: that one function is 0.29M ticks slower and 28 B bigger,
 while `imul_mm` in the same program gains 1.43M and shrinks 9 B. `--opt-disable=licm-store-addr` restores the old
 behaviour.
+
+## Across the benchmark matrix
+
+`test/suites/refresh_80cc_matrix.py`, 41 benchmarks, 13 CPUs, frame-pointer and stack-pointer builds (902
+cells), baseline compiler at `e5433c1fa8` against this branch. The bare-shift rule above is the result of the
+first comparison, which showed hashbench and queenbench losing; see ADR 0166 for the harness size growth that
+the same comparison found.

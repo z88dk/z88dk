@@ -1748,9 +1748,12 @@ static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
     if (chain >= 0 && chain < other) other = chain;
     /* [switch-table-speed] A table dispatch is about 100 T whatever the case count; the
        l_case helper scans its table at 83 T per entry, and CoreMark's seven-case state
-       switch (a table is one byte bigger) cost 286 T a dispatch. Unless --opt-code-size
-       asks for the smaller form, a table up to 8 bytes over the alternative is taken. */
-    int slack = (c_opt_code_size || opt_disabled("switch-table-speed")) ? 0 : 8;
+       switch (a table is one byte bigger) cost 286 T a dispatch. When the alternative is
+       that l_case call, and --opt-code-size does not ask for the smaller form, a table up to
+       8 bytes over it is taken. A compare chain no bigger than l_case (a tie goes to the chain, as `switch-chain` has it) is left alone:
+       for a few cases it is as fast as the table (the test harness's three-case switch). */
+    int lcase_is_best = !(chain >= 0 && chain <= 8 + 4 * sw->n_cases);
+    int slack = (c_opt_code_size || !lcase_is_best || opt_disabled("switch-table-speed")) ? 0 : 8;
     if (bytes > other + slack) return 0;
     *mn_out = mn;
     *span_out = span;

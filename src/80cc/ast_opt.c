@@ -4540,7 +4540,8 @@ static int subtree_reads_modified(Node *expr, sym_set *modified, int has_call)
    we've already classified as invariant. */
 /* [licm-store-addr] a candidate found in a store target's address has to contain a scaled
    index (a shift or a multiply): a bare `p + constant` is folded into the access by the code
-   generator, so hoisting it only adds a setup and a slot. */
+   generator, so hoisting it only adds a setup and a slot. A bare shift of a variable (`i << 2`)
+   is about as cheap to recompute as to reload, so it stays too. */
 static int licm_store_addr_mode;
 static int licm_small_trips;     /* the loop being processed runs at most two trips */
 
@@ -4560,7 +4561,8 @@ static void licm_collect_invariants(Node *node, sym_set *modified, int has_call,
     if (is_cse_interesting(node)
         && is_safe_to_hoist(node)
         && !subtree_reads_modified(node, modified, has_call)
-        && (!licm_store_addr_mode || has_scaled_index(node))) {
+        && (!licm_store_addr_mode
+            || (has_scaled_index(node) && node->ast_type != OP_SSHL && node->ast_type != OP_USHL))) {
         /* Under --opt-code-size a small invariant is cheaper recomputed than
            stored to a temporary at the loop entry and reloaded at each use. */
         if (c_opt_code_size && !opt_disabled("licm-min-size")
