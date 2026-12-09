@@ -438,9 +438,17 @@ lib/z88dk_intrinsic                  always   (intrinsics and RST substitution)
   -O 3+: lib/sccz80_rules.2, lib/sccz80_rules.1, lib/sccz80_rules.3
   target rules        (from the target's config)
   cpu rules           (from cpu_map[], e.g. lib/arch/8085/8085_rules.1)
+  lib/sccz80_inline_common              (-O 2+: common helper inlines)
   lib/sccz80_inline                     (sccz80 op inlining, via -Ch)
   user rules
 ```
+
+`lib/sccz80_inline_common` runs after the CPU rules so a CPU-specific
+sequence (`ld hl,sp+N` on gbz80, `ld hl,(hl)` on ez80) has already replaced
+the call. It inlines the generic `l_xor`/`l_and`/`l_or`, `l_gint`,
+`l_gintspsp`, `l_gintsp`, `l_gcharsp`, `l_pint`, and `l_gintNsp` calls that
+are left. Each costs a few bytes at the call site and removes the call and
+return.
 
 `sccz80_rules.1` is the main set. It runs at `-O 1`, and after `sccz80_rules.2`
 at `-O 2` and `-O 3`. `ld a,0` becomes `xor a` in this file. A zero that must

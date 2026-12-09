@@ -1243,3 +1243,46 @@
 	rla
 	sbc	a
 	ld	h,a
+
+;; A bitwise result whose high byte is discarded needs only the low byte.
+;; The stores keep the pointer pop and write A; the ret form leaves the
+;; char result in HL. A is dead in both shapes.
+	call	l_xor
+	pop	de
+	ld	a,l
+	ld	(de),a
+=
+	ld	a,l
+	xor	e
+	pop	de
+	ld	(de),a
+
+	call	l_xor
+	ld	h,0
+	ret
+=
+	ld	a,l
+	xor	e
+	ld	l,a
+	ld	h,0
+	ret
+
+	call	l_and
+	pop	de
+	ld	a,l
+	ld	(de),a
+=
+	ld	a,l
+	and	e
+	pop	de
+	ld	(de),a
+
+	call	l_or
+	pop	de
+	ld	a,l
+	ld	(de),a
+=
+	ld	a,l
+	or	e
+	pop	de
+	ld	(de),a
