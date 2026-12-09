@@ -2,7 +2,8 @@
    at most 0xFFFF, fits 16 x 16 -> 32, so the compiler calls l_mulu_32_16x16 instead of the
    32x32 multiply. The shift is narrowed too when s plus the mask width stays within 16 bits;
    a shift that reaches above bit 15 must keep the wide source. Results are checked against
-   the same expression on volatile 32-bit values, which stays wide. */
+   the same expression on volatile 32-bit values, which stays wide. When the two mask widths
+   sum to 16 or less the product is a plain 16-bit multiply, zero-extended. */
 #include "test.h"
 
 #define NI __attribute__((noinline))
@@ -42,6 +43,12 @@ NI static u32 full(u32 x, u32 y)
     return (0xFFFFu & x) * (y & 0xFFFFu);
 }
 
+/* mask widths summing to 16: the product still fits 16 bits (255 * 255 < 65536) */
+NI static u32 sum16(u32 x, u32 y)
+{
+    return (x & 0xFF) * ((y >> 8) & 0xFF);
+}
+
 static void test_maskmul(void)
 {
     u32 x, y;
@@ -59,10 +66,12 @@ static void test_maskmul(void)
         chk(bitx(t), ((vs >> 2) & 15) * ((vs >> 5) & 127), 0);
         chk(edge(x, y), ((vx >> 8) & 0xFF) * ((vy >> 4) & 0xFFF), 1);
         chk(above(x, y), ((vx >> 12) & 0xFFFF) * ((vy >> 20) & 0xFF), 2);
+        chk(sum16(x, y), (vx & 0xFF) * ((vy >> 8) & 0xFF), 4);
         chk(full(x, y), (0xFFFFu & vx) * (vy & 0xFFFFu), 3);
     }
     Assert(fails == 0, "masked products");
     Assert(bitx(0x123456l) == 5ul * 34ul, "bitx known value");
+    Assert(sum16(0xFFul, 0xFF00ul) == 65025ul, "255 * 255");
     Assert(full(0xFFFFFFFFul, 0xFFFFFFFFul) == 0xFFFE0001ul, "full 16x16 range");
 }
 

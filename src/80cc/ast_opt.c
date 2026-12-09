@@ -6015,7 +6015,17 @@ static void tp_walk(Node *node)
         if (tp_mask16(node->left, &le, &ll, &lm) && tp_mask16(node->right, &re, &rl, &rm)) {
             Node *a = tp_narrow_mask(node->left, le, ll, lm, type_uint);
             Node *b = a ? tp_narrow_mask(node->right, re, rl, rm, type_uint) : NULL;
-            if (a && b) {
+            int lb = 0, rb = 0;
+            while ((lm >> lb) != 0) lb++;
+            while ((rm >> rb) != 0) rb++;
+            if (a && b && lb + rb <= 16) {
+                /* the product is below 2^16 as well: a 16x16 -> 16 multiply, zero-extended */
+                Node *m = ast_binop(OP_MULT, a, b), *c;
+                tp_place(m, node, type_uint);
+                c = ast_cast(node->type, m);
+                tp_place(c, node, node->type);
+                *node = *c;
+            } else if (a && b) {
                 node->left = ast_cast(type_ulong, a);
                 node->right = ast_cast(type_ulong, b);
                 tp_place(node->left, node, type_ulong);

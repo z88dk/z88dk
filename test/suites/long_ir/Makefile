@@ -687,12 +687,12 @@ truncpush_off.bin: $(SOURCES) truncpush.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: truncpush_off.bin
 $(call longir,maskmul,std fp 8080 gbz80 r4k ez80,-lm)
-# CoreMark's bit_extract product is a 16x16 multiply: bitx() has no 32x32 call.
+# CoreMark's bit_extract product is a 16x16->16 multiply: bitx() has no 32-bit multiply call.
 all: maskmul_asm.ok
 maskmul_asm.asm: maskmul.c
 	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 maskmul_asm.ok: maskmul_asm.asm
-	@test $$(awk '/^\._bitx$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_long_mult') -eq 0 || { echo "bitx() still does a 32-bit multiply"; exit 1; }
+	@test $$(awk '/^\._bitx$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_(long_mult|mulu_32_16x16)') -eq 0 || { echo "bitx() still does a 32-bit multiply"; exit 1; }
 	@touch $@
 maskmul_off.bin: $(SOURCES) maskmul.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mask-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
