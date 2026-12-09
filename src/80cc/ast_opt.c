@@ -5917,6 +5917,64 @@ static Node *tp_narrow(Node *x, Type *t)
     return n;
 }
 
+/* A literal whose value is 0..0xFFFF; its value in *v. */
+static int tp_lit16(const Node *x, uint32_t *v)
+{
+    uint64_t b;
+    if (!x || x->ast_type != AST_LITERAL || !x->type || !kind_is_integer(x->type->kind)) return 0;
+    if (x->int_literal) b = node_int_bits(x);
+    else {
+        if (x->zval < 0) return 0;
+        b = (uint64_t)x->zval;
+    }
+    if (b > 0xFFFFu) return 0;
+    *v = (uint32_t)b;
+    return 1;
+}
+
+/* x is `e & M` (either side) with M a literal in 0..0xFFFF: the value is below 2^16
+   whatever the width of e. Sets *e and *m. */
+static int tp_mask16(Node *x, Node **e, Node **lit, uint32_t *m)
+{
+    if (!tp_wide_int(x) || x->ast_type != OP_AND) return 0;
+    if (tp_lit16(x->right, m)) { *e = x->left; *lit = x->right; return 1; }
+    if (tp_lit16(x->left, m)) { *e = x->right; *lit = x->left; return 1; }
+    return 0;
+}
+
+/* The low `bits` bits of x, as a 16-bit value. A right shift by a constant s needs
+   only bits s..s+bits-1 of its source, so it narrows when s+bits <= 16. */
+static Node *tp_demand(Node *x, Type *t, int bits)
+{
+    if (x && tp_wide_int(x) && (x->ast_type == OP_SSHR || x->ast_type == OP_USHR)
+        && x->right && x->right->ast_type == AST_LITERAL && x->right->type
+        && kind_is_integer(x->right->type->kind)) {
+        uint32_t s;
+        if (tp_lit16(x->right, &s) && (int)s + bits <= 16) {
+            Node *l = tp_narrow(x->left, t), *r = ast_clone(x->right), *n;
+            if (!l || !r) return NULL;
+            n = ast_binop(OP_USHR, l, r);
+            tp_place(n, x, t);
+            return n;
+        }
+    }
+    return tp_narrow(x, t);
+}
+
+/* `e & M` with M <= 0xFFFF as a 16-bit value. */
+static Node *tp_narrow_mask(Node *x, Node *e, Node *ml, uint32_t m, Type *t)
+{
+    int bits = 0;
+    Node *l, *lit, *n;
+    while ((m >> bits) != 0) bits++;
+    if (!(l = tp_demand(e, t, bits))) return NULL;
+    lit = fold_int_literal(ml, t, m);
+    if (!lit) return NULL;
+    n = ast_binop(OP_AND, l, lit);
+    tp_place(n, x, t);
+    return n;
+}
+
 static void tp_walk(Node *node);
 
 static void tp_visit(const AstSlot *slot, void *ctx)
@@ -5947,12 +6005,151 @@ static void tp_walk(Node *node)
                && node->type->size == 2 && tp_ring_root(node->operand)) {
         Node *w = tp_narrow(node->operand, type_uint);
         if (w) node->operand = w;
+    } else if (node->ast_type == OP_MULT && tp_wide_int(node) && node->type->size == 4
+               && !opt_disabled("mask-mul")) {
+        /* both factors below 2^16: the product is a 16x16 -> 32 one (the same bits
+           signed or unsigned), which
+           [narrow-mul] in ir_build turns into l_mulu_32_16x16 */
+        Node *le, *re, *ll, *rl;
+        uint32_t lm, rm;
+        if (tp_mask16(node->left, &le, &ll, &lm) && tp_mask16(node->right, &re, &rl, &rm)) {
+            Node *a = tp_narrow_mask(node->left, le, ll, lm, type_uint);
+            Node *b = a ? tp_narrow_mask(node->right, re, rl, rm, type_uint) : NULL;
+            if (a && b) {
+                node->left = ast_cast(type_ulong, a);
+                node->right = ast_cast(type_ulong, b);
+                tp_place(node->left, node, type_ulong);
+                tp_place(node->right, node, type_ulong);
+            }
+        }
     }
 }
 
 Node *ast_trunc_push(Node *root)
 {
     if (root) tp_walk(root);
+    return root;
+}
+
+/* ----- A wide local read only through 16-bit casts ([demand-narrow]) ----- */
+
+/*
+ * `long tmp = a * b;` where every read of tmp is `(unsigned short)tmp`, the form
+ * [trunc-push]'s masked-product rewrite leaves, needs only the low 16 bits of its
+ * value. The initialiser (or a statement-level assignment) is narrowed the same
+ * way, so the multiply is a 16x16 one; the variable keeps its type and receives
+ * the zero-extended result, and the bits above 15 are never read.
+ */
+#define DN_MAXW 6
+
+typedef struct {
+    SYMBOL *sym;
+    int bad;
+    int nw;
+    Node **w[DN_MAXW];
+} DnScan;
+
+static void dn_scan(Node *n, DnScan *d);
+
+static void dn_visit(const AstSlot *slot, void *ctx)
+{
+    dn_scan(ast_slot_get(slot), (DnScan *)ctx);
+}
+
+static int dn_is_sym_lv(const Node *x, const DnScan *d)
+{
+    return x && x->ast_type == AST_LOCAL_VAR && x->sym == d->sym;
+}
+
+static void dn_write(Node **slot, DnScan *d)
+{
+    if (d->nw >= DN_MAXW) { d->bad = 1; return; }
+    d->w[d->nw++] = slot;
+}
+
+static void dn_scan(Node *n, DnScan *d)
+{
+    if (!n || d->bad) return;
+    switch (n->ast_type) {
+    case AST_ASM:
+        d->bad = 1;
+        return;
+    case OP_CAST:
+        if (n->type && kind_is_integer(n->type->kind) && n->type->size <= 2 && n->operand
+            && (n->operand->ast_type == OP_DEREF || n->operand->ast_type == AST_DEREF)
+            && dn_is_sym_lv(n->operand->operand, d))
+            return;
+        break;
+    case AST_DECL:
+        if (n->sym == d->sym) {
+            if (n->declvar) {
+                dn_write(&n->declvar, d);
+                dn_scan(n->declvar, d);
+            }
+            return;
+        }
+        break;
+    case AST_COMPOUND_STMT: {
+        int cnt = (int)array_len(n->stmts);
+        for (int i = 0; i < cnt; i++) {
+            Node *st = (Node *)array_get_byindex(n->stmts, i);
+            if (st && st->ast_type == OP_ASSIGN && dn_is_sym_lv(st->left, d)) {
+                dn_write(&st->right, d);
+                dn_scan(st->right, d);
+            } else
+                dn_scan(st, d);
+        }
+        return;
+    }
+    case AST_LOCAL_VAR:
+        if (n->sym == d->sym) d->bad = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, dn_visit, d);
+}
+
+static void dn_decl_visit(const AstSlot *slot, void *ctx);
+
+static void dn_try(SYMBOL *sym, Node *root)
+{
+    DnScan d;
+    memset(&d, 0, sizeof d);
+    d.sym = sym;
+    dn_scan(root, &d);
+    if (d.bad || !d.nw) return;
+    for (int i = 0; i < d.nw; i++)
+        if (!tp_ring_root(*d.w[i])) return;
+    for (int i = 0; i < d.nw; i++) {
+        Node *rhs = *d.w[i], *w = tp_narrow(rhs, type_uint), *c;
+        if (!w) return;
+        c = ast_cast(sym->ctype, w);
+        tp_place(c, rhs, sym->ctype);
+        *d.w[i] = c;
+    }
+}
+
+static void dn_decl_walk(Node *n, Node *root);
+
+static void dn_decl_visit(const AstSlot *slot, void *ctx)
+{
+    dn_decl_walk(ast_slot_get(slot), (Node *)ctx);
+}
+
+static void dn_decl_walk(Node *n, Node *root)
+{
+    if (!n) return;
+    if (n->ast_type == AST_DECL && n->sym && n->declvar && n->sym->storage == STKLOC
+        && n->sym->ctype && kind_is_integer(n->sym->ctype->kind) && n->sym->ctype->size == 4
+        && !n->sym->ctype->isvolatile && !aopt_sym_aliased(n->sym))
+        dn_try(n->sym, root);
+    ast_for_each_child(n, dn_decl_visit, root);
+}
+
+Node *ast_demand_narrow(Node *root)
+{
+    if (root) dn_decl_walk(root, root);
     return root;
 }
 
@@ -5996,6 +6193,7 @@ Node *ast_opt_run(Node *root)
     /* A 16-bit pointer index or cast only needs the low 16 bits of wide ring
        arithmetic; narrow it before CSE and LICM see the wider form. */
     if (!opt_disabled("trunc-push")) root = ast_trunc_push(root);
+    if (!opt_disabled("demand-narrow")) root = ast_demand_narrow(root);
     /* CSE runs after const-prop / fold / simplify so it operates on
        the maximally-reduced tree. Pure-literal expressions are gone
        by now, so anything CSE catches is genuinely a non-trivial

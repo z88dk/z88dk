@@ -686,6 +686,30 @@ truncpush_off.bin: $(SOURCES) truncpush.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=trunc-push -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: truncpush_off.bin
+$(call longir,maskmul,std fp 8080 gbz80 r4k ez80,-lm)
+# CoreMark's bit_extract product is a 16x16 multiply: bitx() has no 32x32 call.
+all: maskmul_asm.ok
+maskmul_asm.asm: maskmul.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+maskmul_asm.ok: maskmul_asm.asm
+	@test $$(awk '/^\._bitx$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_long_mult') -eq 0 || { echo "bitx() still does a 32-bit multiply"; exit 1; }
+	@touch $@
+maskmul_off.bin: $(SOURCES) maskmul.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mask-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: maskmul_off.bin
+$(call longir,demandnarrow,std fp 8080 gbz80 r4k ez80,-lm)
+# narrowed() multiplies 16 x 16: no 32-bit multiply is left in it.
+all: demandnarrow_asm.ok
+demandnarrow_asm.asm: demandnarrow.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+demandnarrow_asm.ok: demandnarrow_asm.asm
+	@test $$(awk '/^\._narrowed$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_long_mult') -eq 0 || { echo "narrowed() still does a 32-bit multiply"; exit 1; }
+	@touch $@
+demandnarrow_off.bin: $(SOURCES) demandnarrow.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=demand-narrow -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: demandnarrow_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)

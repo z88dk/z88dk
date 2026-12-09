@@ -50,6 +50,8 @@ exists (ADR 0010).
 | `loop-reverse` | never reverse a counted loop to count down to zero |
 | `bool-step` | keep statement `x +=/-= !cond` as a materialised boolean update |
 | `trunc-push` | the index of a near pointer, and an explicit cast to a 16-bit integer, keep their 32-bit `+ - * & \| ^ - ~ <<const` arithmetic instead of computing it in 16 bits (so `p[i*N+j]` with `u32` operands calls the 32x32 multiply) |
+| `mask-mul` | a product of two values masked to 16 bits or fewer, `((x >> s) & M) * ((y >> t) & N)`, calls the 32x32 multiply instead of `l_mulu_32_16x16` (CoreMark's `bit_extract` product) |
+| `demand-narrow` | a long local read only through 16-bit casts (as `mask-mul` leaves CoreMark's `tmp`) is assigned the full 32-bit product instead of a 16x16 one |
 | `k-trip` | 8085 literal 16-bit countdown loops keep the regular zero-test rather than using a shifted counter and `jp nk` |
 
 ## IR optimiser (`ir_opt.c`)
