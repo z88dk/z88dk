@@ -42,6 +42,9 @@
 	ld	h,(hl)
 	ld	l,a
 
+;; gbz80 `ex de,hl` is a four-byte, 56-cycle stack swap; the helper is
+;; smaller and faster, so leave l_pint to it there.
+%notcpu gbz80
 	call	l_pint
 =
 	ex	de,hl

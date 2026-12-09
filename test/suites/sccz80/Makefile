@@ -163,11 +163,7 @@ test_critical_isr: critical_isr.c
 # The nested pair loads l_gint6sp.
 .PHONY: test_critical_asm
 test_critical_asm: critical.c
-# This lock checks the stack offsets in the peephole stream. -O1 keeps the
-# l_gint6sp fold; -O2 and above inline those loads (sccz80_inline_common),
-# and the behavioural lock is the test_critical*.bin set built at the
-# suite's normal -O level.
-	zcc +test -vn -I../../framework -compiler=sccz80 -O1 -S $< -o critical.asm
+	zcc +test -vn -I../../framework -compiler=sccz80 -S $< -o critical.asm
 	grep -F "parameter 'int x' at sp+2 size(2)" critical.asm
 	grep -F "call	l_gint6sp" critical.asm
 	grep -F "at sp+4 size(2)" critical.asm && exit 1 || true

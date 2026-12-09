@@ -2470,8 +2470,9 @@ static int fill_sccz80_copt_rules(char **rules)
     if (coptrules_cpu)
         rules[num_rules++] = coptrules_cpu;
     /* Common helper inlines run after the CPU rules so a CPU with a better
-       sequence has already replaced the call. */
-    if (peepholeopt >= 2 && c_coptrules_inline_common)
+       sequence has already replaced the call. They expand the call sites,
+       so they use the same switch as lib/sccz80_inline. */
+    if (c_sccz80_inline_ints && c_coptrules_inline_common)
         rules[num_rules++] = c_coptrules_inline_common;
     if (c_coptrules_sccz80)
         rules[num_rules++] = c_coptrules_sccz80;

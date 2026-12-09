@@ -285,6 +285,15 @@ static int promoted_char_holds(int is_unsigned, int64_t value)
     return value >= -128 && value <= 127;
 }
 
+/* Two unsigned chars promote to zero-extended ints, so the low byte of
+   ^, | or & is the whole 16-bit result and the high byte stays zero.
+   Rabbit 4000/6000 rewrite `call l_xor` and friends to a native 16-bit op,
+   so the byte sequence would only be larger there. */
+static int byte_bitwise_narrow(void)
+{
+    return !(c_cpu & (CPU_R4K | CPU_R6K));
+}
+
 static void retag_char_compare(LVALUE *lval, int is_unsigned)
 {
     lval->val_type = KIND_CHAR;
@@ -1097,7 +1106,8 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
        Use the byte op and retag, the same narrow-then-extend shape as the
        unsigned-char multiply. */
     if ((oper == zand || oper == zor || oper == zxor)
-        && unsigned_char_factors(cmp_left, cmp_right)) {
+        && unsigned_char_factors(cmp_left, cmp_right)
+        && byte_bitwise_narrow()) {
         lval->val_type = KIND_CHAR;
         lval->ltype = type_uchar;
         lval->binop = oper;

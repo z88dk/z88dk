@@ -1246,7 +1246,11 @@
 
 ;; A bitwise result whose high byte is discarded needs only the low byte.
 ;; The stores keep the pointer pop and write A; the ret form leaves the
-;; char result in HL. A is dead in both shapes.
+;; char result in HL. A is dead in both shapes. Rabbit 4000/6000 rewrite
+;; the call to a native 16-bit op, which is smaller, so leave those CPUs
+;; to the rabbit rules.
+%notcpu r4k
+%notcpu r6k
 	call	l_xor
 	pop	de
 	ld	a,l
@@ -1257,6 +1261,8 @@
 	pop	de
 	ld	(de),a
 
+%notcpu r4k
+%notcpu r6k
 	call	l_xor
 	ld	h,0
 	ret
@@ -1267,6 +1273,8 @@
 	ld	h,0
 	ret
 
+%notcpu r4k
+%notcpu r6k
 	call	l_and
 	pop	de
 	ld	a,l
@@ -1277,6 +1285,8 @@
 	pop	de
 	ld	(de),a
 
+%notcpu r4k
+%notcpu r6k
 	call	l_or
 	pop	de
 	ld	a,l

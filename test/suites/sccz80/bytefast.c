@@ -118,6 +118,23 @@ void test_const_multiply(void)
     }
 }
 
+void test_const_multiply_literal(void)
+{
+    int i, k;
+
+    /* A literal multiplier reaches the shift-add chain; the runtime `c`
+       above does not. */
+    for (i = 0; i < 4; i++) {
+        int x = sv[i];
+        int ref;
+
+        ref = 0; for (k = 0; k < 27;  k++) ref += x; assertEqual(x * 27,  ref);
+        ref = 0; for (k = 0; k < 11;  k++) ref += x; assertEqual(x * 11,  ref);
+        ref = 0; for (k = 0; k < 13;  k++) ref += x; assertEqual(x * 13,  ref);
+        ref = 0; for (k = 0; k < 200; k++) ref += x; assertEqual(x * 200, ref);
+    }
+}
+
 int suite_bytefast(void)
 {
     suite_setup("Narrow byte arithmetic");
@@ -127,6 +144,7 @@ int suite_bytefast(void)
     suite_add_test(test_uchar_shift);
     suite_add_test(test_schar_bitwise);
     suite_add_test(test_const_multiply);
+    suite_add_test(test_const_multiply_literal);
 
     return suite_run();
 }
