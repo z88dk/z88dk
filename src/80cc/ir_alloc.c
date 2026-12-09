@@ -516,8 +516,7 @@ int ir_home_requires_slot(const Func *f, int v)
        function), so such a home keeps a frame slot, which the prologue writes.
        An index-register home is never reloaded and needs none. */
     if (needs == 0 && pr != IR_PR_SPILL && ir_is_reg_arg(f, v)
-        && pr != IR_PR_IX && pr != IR_PR_IY && pr != IR_PR_HL_ALT
-        && !opt_disabled("fastcall-arg-slot"))
+        && pr != IR_PR_IX && pr != IR_PR_IY && pr != IR_PR_HL_ALT)
         needs = 1;
 
     /* A read-only param lives in the caller's pushed-arg slot, and slot_off

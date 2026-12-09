@@ -7508,8 +7508,7 @@ static void rec_note_violation(const Func *f, int v);  /* require_slot fail */
    So record it instead of dying, and let the driver demote the vreg to
    IR_PR_SPILL and re-lower — the same render-retry the dead-store and dead-frame
    elisions use. The offending render is discarded. If it fires again AFTER the
-   demote, something deeper is wrong and we still abort.
-   `--opt-disable=home-demote` restores the immediate abort. */
+   demote, something deeper is wrong and we still abort. */
 /* [home-rearb] Completes the `[home-demote]` recovery below. Demoting an
    unrealizable home frees a register and then offers it to nobody, because the
    arbiter has already finished — so the next-best candidate stays spilled for
@@ -7538,7 +7537,7 @@ static int hd_nbad;
 
 static int hd_record(const Func *f, int v)
 {
-    if (!hd_retry_ok || opt_disabled("home-demote")) return 0;
+    if (!hd_retry_ok) return 0;
     if (v < 0 || v >= f->n_vregs) return 0;
     for (int i = 0; i < hd_nbad; i++) if (hd_bad[i] == v) return 1;
     if (hd_nbad >= (int)(sizeof hd_bad / sizeof hd_bad[0])) return 0;
@@ -13479,7 +13478,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
        mid-pass via the residency backstop below, so L.* diverges from the durable
        f-> fields, which stay the pristine proof result for the IR_VERIFY net. */
     f->home_region_lo = f->home_region_hi = -1;
-    if (L.cur_func_ehome >= 0 && !opt_disabled("home-resident"))
+    if (L.cur_func_ehome >= 0)
         compute_home_region(f, L.cur_func_ehome, bb_alias,
                             &f->home_region_lo, &f->home_region_hi);
     L.cur_home_region_lo = f->home_region_lo;
@@ -13675,8 +13674,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                alias (index_walk's bb2→bb3) loses the carry and needlessly
                rehomes. A byte home also passes its dirtiness on: the block
                behind a trampoline must still know the slot is stale. */
-            if (L.cur_func_ehome >= 0 && L.bb_byte_out
-                && (g_hc.home_is_word || !opt_disabled("byte-home-alias"))) {
+            if (L.cur_func_ehome >= 0 && L.bb_byte_out) {
                 int bcarry = -2, bdirty = 0;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
