@@ -2148,6 +2148,147 @@ int ir_opt_countdown(Func *f)
     return done;
 }
 
+/* [ivsr-mul] A multiply of a loop counter by a loop-invariant value becomes a running sum.
+
+   `for (k = 0; k < n; k++) ... k * N ...` calls the 16-bit multiply every trip. With i the
+   counter (a basic IV that starts at 0 or 1 and steps by +-1) and N unchanged in the loop,
+   s = i * N is kept in step instead: s starts at 0 (or N), and `s += N` (or `s -= N`) follows
+   the counter's own step. A 32-bit counter read through a truncation is fine: the low 16
+   bits of the product only depend on the low 16 bits of i, and the sum wraps the same way.
+   The call is only replaced where it reads the counter at the value s was kept for (no step
+   of the counter between the truncation and the call). Software-multiply CPUs only: a
+   hardware multiply is about as cheap as the carried sum.
+   --opt-disable=ivsr-mul turns it off. */
+static int ivsr_insert_at(BB *bb, int idx, const Op *src_op)
+{
+    if (bb->n_ops >= bb->cap_ops) {
+        int cap = bb->cap_ops ? bb->cap_ops * 2 : 8;
+        Op *no = realloc(bb->ops, (size_t)cap * sizeof(Op));
+        if (!no) return -1;
+        memset(&no[bb->cap_ops], 0, (size_t)(cap - bb->cap_ops) * sizeof(Op));
+        bb->ops = no;
+        bb->cap_ops = cap;
+    }
+    memmove(&bb->ops[idx + 1], &bb->ops[idx], (size_t)(bb->n_ops - idx) * sizeof(Op));
+    bb->ops[idx] = *src_op;
+    bb->n_ops++;
+    return 0;
+}
+
+typedef struct { int iv, y, s; } IvMulCache;
+
+static int ivsr_mul_loop(Func *f, int h, int latch, int ph)
+{
+    int lo = h, hi = latch, done = 0, ncache = 0;
+    IvMulCache cache[8];
+
+    for (int b = lo; b <= hi; b++) {
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *call = &f->bbs[b].ops[j];
+            const HelperInfo *hi_ = call->hcall;
+            if (call->kind != IR_HCALL || !hi_ || hi_->n_args != 2 || hi_->n_stacked != 0
+                || hi_->ret_vreg != call->dst || call->dst < 0 || f->vregs[call->dst].width != 2
+                || (strcmp(hi_->name, "l_mult_u") && strcmp(hi_->name, "l_mult")))
+                continue;
+            for (int a = 0; a < 2; a++) {
+                int x = hi_->args[a], y = hi_->args[1 - a];
+                if (x < 0 || y < 0 || x >= f->n_vregs || y >= f->n_vregs) continue;
+                if (f->vregs[y].width != 2
+                    || (f->vregs[y].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) continue;
+                int yni, yib, yii, yno, yob, yoi;
+                ivsr_def_sites(f, y, lo, hi, &yni, &yib, &yii, &yno, &yob, &yoi);
+                if (yni != 0) continue;                    /* y changes in the loop */
+                /* x: the counter itself (16 bits) or its truncation made earlier in this BB */
+                int iv = x, tidx = -1;
+                int xni, xib, xii, xno, xob, xoi;
+                ivsr_def_sites(f, x, lo, hi, &xni, &xib, &xii, &xno, &xob, &xoi);
+                if (f->vregs[x].width != 2) continue;
+                int64_t K, D;
+                if (!ivsr_basic_iv(f, x, lo, hi, ph, &K, &D)) {
+                    if (xni != 1 || xno != 0 || xib != b || xii >= j) continue;
+                    const Op *tr = &f->bbs[xib].ops[xii];
+                    if (tr->kind != IR_CONV_TRUNC || tr->src[0] < 0) continue;
+                    iv = tr->src[0];
+                    tidx = xii;
+                    if (!ivsr_basic_iv(f, iv, lo, hi, ph, &K, &D)) continue;
+                }
+                if ((K != 0 && K != 1) || (D != 1 && D != -1)) continue;
+                int sni, sib, sii, sno, sob, soi;
+                ivsr_def_sites(f, iv, lo, hi, &sni, &sib, &sii, &sno, &sob, &soi);
+                if (tidx >= 0 && sib == b && sii > tidx && sii < j) continue;  /* stepped between */
+                /* one running sum per (counter, invariant) */
+                int s = -1;
+                for (int c = 0; c < ncache; c++)
+                    if (cache[c].iv == iv && cache[c].y == y) s = cache[c].s;
+                if (s < 0) {
+                    if (ncache >= 8) continue;
+                    s = ir_vreg_new(f, KIND_INT, NULL, 0);
+                    f->vregs[s].width = 2;
+                    Op o;
+                    ivsr_init_op(&o, K == 0 ? IR_LD_IMM : IR_MOV);
+                    o.dst = s;
+                    if (K != 0) o.src[0] = y;
+                    licm_insert_before_terminator(&f->bbs[ph], &o);
+                    ivsr_init_op(&o, D == 1 ? IR_ADD : IR_SUB);
+                    o.dst = s; o.src[0] = s; o.src[1] = y;
+                    /* right after the counter's own step: s == iv * y at every point */
+                    ivsr_insert_at(&f->bbs[sib], sii + 1, &o);
+                    if (sib == b && sii + 1 <= j) j++;
+                    cache[ncache].iv = iv; cache[ncache].y = y; cache[ncache].s = s;
+                    ncache++;
+                }
+                call = &f->bbs[b].ops[j];
+                call->kind = IR_MOV; call->src[0] = s; call->src[1] = -1;
+                call->imm = 0; call->hcall = NULL;
+                done++;
+                break;
+            }
+        }
+    }
+    return done;
+}
+
+int ir_opt_ivsr_mul(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("ivsr-mul")) return 0;
+    if (IS_Z80N() || IS_EZ80() || IS_KC160() || IS_R800() || IS_RABBIT() || c_cpu == CPU_Z180)
+        return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    for (int h = 0; h < f->n_bbs; h++) {
+        if (!reach[h]) continue;
+        int ph = -1, latch = -1, n_entry = 0, n_back = 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb), targets_h = 0;
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == h) { targets_h = 1; break; }
+            if (!targets_h) continue;
+            if (b < h)                                   { ph = b; n_entry++; }
+            else if (reach[b] && licm_reaches(f, h, b))  { latch = b; n_back++; }
+        }
+        if (n_entry != 1 || n_back != 1 || ph < 0 || latch < 0 || ph == h) continue;
+        done += ivsr_mul_loop(f, h, latch, ph);
+    }
+    free(reach);
+    return done;
+}
+
 /* [dead-loop] A loop that computes nothing is removed.
 
    A natural loop whose every op only computes a value (no store, no call, no

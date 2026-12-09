@@ -734,6 +734,18 @@ multu_off.bin: $(SOURCES) multu.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mult-unsigned -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: multu_off.bin
+$(call longir,ivsrmul,std fp 8080 gbz80 r4k ez80,-lm)
+# sum_u32() steps k * N as a running sum on a software-multiply CPU: no l_mult_u call in it.
+all: ivsrmul_asm.ok
+ivsrmul_asm.asm: ivsrmul.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+ivsrmul_asm.ok: ivsrmul_asm.asm
+	@test $$(awk '/^\._sum_u32$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_mult') -eq 0 || { echo "sum_u32() still multiplies k * N"; exit 1; }
+	@touch $@
+ivsrmul_off.bin: $(SOURCES) ivsrmul.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=ivsr-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: ivsrmul_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)
