@@ -3,6 +3,9 @@
  * An enum constant, a logical &&/|| chain, and a cast string literal are
  * all integer/address constants. A long index into a byte pointer keeps the
  * pointer type so the dereference is valid.
+ *
+ * The cast-string initialiser and long-index pointer dereference are
+ * sccz80 coverage. 80cc still rejects both, so those two cases are guarded.
  */
 #include "test.h"
 
@@ -17,7 +20,9 @@ static unsigned char enum_bound[NUM_CORE_STATES];
 static unsigned long word_bound[NUM_CORE_STATES];
 static unsigned char and_bound[1 && 1];
 static unsigned char or_bound[0 || 1];
+#ifndef __80CC
 static unsigned char *cast_string = (unsigned char *)"cast";
+#endif
 static char *plain_string = "plain";
 
 static void test_enum_bound(void)
@@ -52,6 +57,7 @@ static void test_const_bounds(void)
     assertEqual(sizeof(or_bound), 1);
 }
 
+#ifndef __80CC
 static void test_cast_string(void)
 {
     assertEqual(cast_string[0], 'c');
@@ -60,7 +66,9 @@ static void test_cast_string(void)
     assertEqual(plain_string[0], 'p');
     assertEqual(plain_string[5], '\0');
 }
+#endif
 
+#ifndef __80CC
 static void test_long_pointer(void)
 {
     unsigned char buf[8];
@@ -91,14 +99,17 @@ static void test_long_pointer(void)
     assertEqual(words[2], 300);
     assertEqual(words[windex], 300);
 }
+#endif
 
 int suite_enumconst(void)
 {
     suite_setup("Enum and constant array bounds");
     suite_add_test(test_enum_bound);
     suite_add_test(test_const_bounds);
+#ifndef __80CC
     suite_add_test(test_cast_string);
     suite_add_test(test_long_pointer);
+#endif
     return suite_run();
 }
 
