@@ -14052,13 +14052,24 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             && L.cur_de_byte_home_vreg < 0
             && bb->live_in
             && ir_bitset_get((const BitSet *)bb->live_in, L.cur_func_ehome)) {
-            int ok = 1, saw_lowered = 0;
+            int ok = 1, saw_lowered = 0, all_in_region = 1;
             for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                 int pid = bb_preds[bb->id][p];
+                if (pid < L.cur_home_region_lo || pid > L.cur_home_region_hi) all_in_region = 0;
                 if (!bb_lowered[pid]) continue;        /* back-edge: trust proof */
                 saw_lowered = 1;
                 if (L.bb_byte_out[pid] != L.cur_func_ehome) { ok = 0; break; }
             }
+            /* A block of the region that is not its header and whose
+               predecessors all lie in the region and are all numbered higher (an inner
+               loop's latch behind its body blocks): none is lowered yet, so there is no
+               lowered pred to carry the home. The region proof covers it, as it covers the
+               header's back edge: no edge enters the span anywhere but at the header, so
+               the home rides E. Without the belief the exit store-back (region_exit_here)
+               is skipped and the slot keeps a stale value (z80-bench crc8, SM83 and eZ80). */
+            if (ok && !saw_lowered && all_in_region && bb->id != L.cur_home_region_lo
+                && bb_pred_cnt[bb->id] > 0)
+                saw_lowered = 1;
             if (ok && saw_lowered)
                 L.cur_de_byte_home_vreg = L.cur_func_ehome;
         }

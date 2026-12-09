@@ -11,6 +11,13 @@ every opt-out is intended to be byte-identical to the compiler before that
 optimisation landed — that is the house rule (ADR 0004), and it is what makes
 these usable for bisecting a miscompile.
 
+These are optimisations only. A bug fix has no switch here, because turning it off
+would bring the miscompile back. Turning an optimisation off can also hide a bug in
+the code that depends on it rather than remove it: the two SM83 miscompiles fixed in
+`1b038def4e` (the byte-home store-back at a loop exit, and a DE home across a
+`*p++` through a stack slot) disappeared with `byte-resident` and `de-bcstore` off,
+and were still bugs.
+
 `pattern:<name>` disables one IR pattern-matcher production (ADR 0015).
 
 Names marked **(measure)** exist mainly to attribute a size or tick change; the

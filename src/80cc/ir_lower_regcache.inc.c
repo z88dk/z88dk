@@ -3973,7 +3973,25 @@ static int op_de_clean(const Func *f, const Op *o)
         return dw == 1 && sw == 1;
     }
     case IR_LD_MEM:
-        return dw == 1;               /* byte deref → A */
+        if (dw != 1) return 0;
+        /* `*p++` / `*p--` through a pointer that is not in a register: the
+           stepped pointer goes back to its slot with store_hl, whose contract is DE = value,
+           so a DE home is overwritten (z80-bench zx0 on the SM83: the copy loop's length in DE
+           was replaced by the stepped source pointer). Only a pointer in BC, DE or an index
+           register is stepped in place. */
+        if (o->mem.post_step != 0 && o->mem.kind == IR_MEM_VREG
+            && o->mem.base >= 0 && o->mem.base < f->n_vregs
+            && !vreg_in_pr_bc(f, o->mem.base) && !vreg_in_pr_de(f, o->mem.base)
+            && !vreg_in_idx2(f, o->mem.base)) {
+            /* Except the pointer parked at the top of the stack, which gen_ld_mem steps by
+               `pop hl; ld a,(hl); inc hl; push hl` (±1 steps) and never routes through DE.
+               Where push/pop are not usable (the SM83) it falls back to store_hl. */
+            int tos = (o->mem.post_step == 1 || o->mem.post_step == -1)
+                   && ((fp_active(f) && fp_tos_slot(f, o->mem.base))
+                       || (!fp_active(f) && tos_pushpop_ok(f) && slot_off(f, o->mem.base) == 0));
+            if (!tos) return 0;
+        }
+        return 1;                     /* byte deref → A */
     case IR_CMP_ULT: case IR_CMP_UGE:
         /* byte-wise loop test: A-only, DE-clean — BC-vs-slot or slot-vs-slot */
         return cmp_bytewise_ok(f, o) || cmp_bytewise_mem_ok(f, o)
