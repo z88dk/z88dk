@@ -106,8 +106,8 @@ time @ 4MHz  = 287860112 / 4x10^6 = 71.97 seconds
 dhrystones/s = 20000 / (287860112 / 4x10^6) = 277.9128
 DMIPS        = 277.9128 / 1757 = 0.1582
 
-Z88DK December 9, 2026 — sccz80 byte-math branch
-Measured on fm/sccz80-bytemath. `--opt-code-speed=inlineints` switches on
+Z88DK December 9, 2026 — sccz80 byte-math
+Measured at a977a85825. `--opt-code-speed=inlineints` switches on
 the call-site helper inlines; the default build has only the byte-width
 frontend.
 

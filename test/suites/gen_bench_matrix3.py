@@ -13,7 +13,7 @@ Output goes to stdout as the box-drawn table for BENCH_MATRIX.txt.
 adds, or refreshes, the x80cc (z80 and 8080) or llvmz80 (z80) column of an
 existing matrix, and leaves the other columns alone.
     gen_bench_matrix3.py --refresh-sccz80 BENCH_MATRIX.txt [bench ...]
-recomputes the sccz80 column and adds a sccz80+inline column measured with
+replaces the sccz80 column with a sccz80+inline column measured with
 --opt-code-speed=inlineints, leaving the other columns alone.
 """
 import os, re, subprocess, sys
@@ -217,23 +217,30 @@ def add_column(path, name, only):
 
 
 def refresh_sccz80(path, only):
-    """Recompute the sccz80 column in `path` and add a sccz80+inline column.
+    """Replace the sccz80 column in `path` with a sccz80+inline column.
 
-    The inline column is built with --opt-code-speed=inlineints, the switch
-    that loads lib/sccz80_inline_common. Every other column is carried over
-    unchanged. Rows not named in `only` keep their old values."""
+    The column is built with --opt-code-speed=inlineints, the switch that
+    loads lib/sccz80_inline_common. The old non-inline sccz80 column is
+    removed. Every other column is carried over unchanged. Rows not named
+    in `only` keep their old values."""
     text = open(path, encoding="utf-8").read().split("\n")
     first = next(i for i, l in enumerate(text) if l.startswith("┌"))
     last = max(i for i, l in enumerate(text) if l.startswith("└"))
     rows = [[c.strip() for c in l.strip("│").split("│")]
             for l in text[first:last + 1] if l.startswith("│")]
     hdr, data = rows[0], rows[1:]
-    si = hdr.index("sccz80")
+    if "sccz80" in hdr:
+        si = hdr.index("sccz80")
+        hdr.pop(si)
+        for r in data:
+            r.pop(si)
+    else:
+        si = hdr.index("sccz80+inline") if "sccz80+inline" in hdr else 1
     name = "sccz80+inline"
     if name in hdr:
         ii = hdr.index(name)
     else:
-        ii = si + 1
+        ii = si
         hdr.insert(ii, name)
         for r in data:
             r.insert(ii, "—")
@@ -241,10 +248,9 @@ def refresh_sccz80(path, only):
     for r in data:
         if r[1] in cfg and (not only or r[0] in only):
             cflag, mach = cfg[r[1]]
-            r[si] = cell(r[0], cflag, mach, "sccz80", False)
             r[ii] = cell(r[0], cflag, mach, "sccz80", False,
                          "--opt-code-speed=inlineints")
-            print(f"  {r[0]:<13} {r[1]:<6} {r[si]:<16} {r[ii]}",
+            print(f"  {r[0]:<13} {r[1]:<6} {r[ii]}",
                   file=sys.stderr, flush=True)
     rows = [hdr] + data
     n = len(hdr)

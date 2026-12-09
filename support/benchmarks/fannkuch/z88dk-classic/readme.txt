@@ -101,8 +101,8 @@ cycle count  = 62181357
 time @ 4MHz  = 62181357 / 4*10^6 =   15.5 sec
 
 
-Z88DK December 9, 2026 — sccz80 byte-math branch
-Measured on fm/sccz80-bytemath.
+Z88DK December 9, 2026 — sccz80 byte-math
+Measured at a977a85825.
 
 build                            bytes   cycle count
 classic/sccz80                   1868    81727228
