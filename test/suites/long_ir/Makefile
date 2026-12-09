@@ -746,6 +746,24 @@ ivsrmul_off.bin: $(SOURCES) ivsrmul.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=ivsr-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: ivsrmul_off.bin
+$(call longir,switchspeed,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,switchspeed_keep,std,-Cc--opt-disable=switch-table-speed -lm,switchspeed.c)
+# the seven-case state switch is an indexed table, not a call to l_case, unless the speed bias is
+# off or --opt-code-size asks for the smaller form
+switchspeed_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_off_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -Cc--opt-disable=switch-table-speed -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_size_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -Cc--opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_z80.ok: switchspeed_z80.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 1 || { echo "$< has no table dispatch"; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 0 || { echo "$< calls l_case"; exit 1; }
+	@touch $@
+switchspeed_off_z80.ok switchspeed_size_z80.ok: %.ok: %.asm
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 1 || { echo "$< does not call l_case"; exit 1; }
+	@touch $@
+all: switchspeed_z80.ok switchspeed_off_z80.ok switchspeed_size_z80.ok
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)

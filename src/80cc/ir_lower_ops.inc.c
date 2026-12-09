@@ -1746,7 +1746,12 @@ static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
     int other = 8 + 4 * sw->n_cases;
     int chain = switch_chain_bytes(sw);
     if (chain >= 0 && chain < other) other = chain;
-    if (bytes > other) return 0;
+    /* [switch-table-speed] A table dispatch is about 100 T whatever the case count; the
+       l_case helper scans its table at 83 T per entry, and CoreMark's seven-case state
+       switch (a table is one byte bigger) cost 286 T a dispatch. Unless --opt-code-size
+       asks for the smaller form, a table up to 8 bytes over the alternative is taken. */
+    int slack = (c_opt_code_size || opt_disabled("switch-table-speed")) ? 0 : 8;
+    if (bytes > other + slack) return 0;
     *mn_out = mn;
     *span_out = span;
     return 1;

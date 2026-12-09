@@ -471,6 +471,7 @@ exists (ADR 0010).
 | `word-ztest` | a word zero test uses the baseline sequence |
 | `switch-chain` | a small word switch calls `l_case` with a case table instead of an inline `dec hl` / zero-test chain, even when the chain is no larger |
 | `switch-table` | a dense word switch (3 or more cases over a span of at most 256) calls `l_case` or uses the compare chain, searching one case at a time, instead of a bias, a bounds check and an indexed table of targets with `jp (hl)` |
+| `switch-table-speed` | a table dispatch is taken only when it is no bigger than the `l_case` call and its table, instead of up to 8 bytes bigger (`--opt-code-size` always uses the strict rule) |
 | `switch-byte-a` | a `char` switch scrutinee is widened to HL instead of staying in A |
 | `gpderef` | no general-pointer dereference form |
 | `lhlx-deref` | no `ld hl,(de)` dereference on the CPUs that have it |
