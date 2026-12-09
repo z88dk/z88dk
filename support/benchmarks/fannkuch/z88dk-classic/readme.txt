@@ -99,3 +99,13 @@ classic/zsdcc 4.6.0 #16639
 
 cycle count  = 62181357
 time @ 4MHz  = 62181357 / 4*10^6 =   15.5 sec
+
+
+Z88DK December 9, 2026 — sccz80 byte-math branch
+Measured on fm/sccz80-bytemath.
+
+build                            bytes   cycle count
+classic/sccz80                   1868    81727228
+classic/sccz80 inline            1929    73015993
+classic/sccz80/8085              1722    67399002
+classic/sccz80/8085 inline       1726    67328442

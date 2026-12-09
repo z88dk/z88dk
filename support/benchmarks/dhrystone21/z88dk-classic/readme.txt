@@ -105,3 +105,14 @@ cycle count  = 287860112
 time @ 4MHz  = 287860112 / 4x10^6 = 71.97 seconds
 dhrystones/s = 20000 / (287860112 / 4x10^6) = 277.9128
 DMIPS        = 277.9128 / 1757 = 0.1582
+
+Z88DK December 9, 2026 — sccz80 byte-math branch
+Measured on fm/sccz80-bytemath. `--opt-code-speed=inlineints` switches on
+the call-site helper inlines; the default build has only the byte-width
+frontend.
+
+build                            bytes   cycle count    DMIPS
+sccz80 / classic / z80           8375    434901519      0.1047
+sccz80 / classic / z80 inline    8571    373061478      0.1220
+sccz80 / classic / 8085          7981    342840196      0.1328
+sccz80 / classic / 8085 inline   7988    329960196      0.1380
