@@ -764,6 +764,11 @@ switchspeed_off_z80.ok switchspeed_size_z80.ok: %.ok: %.asm
 	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 1 || { echo "$< does not call l_case"; exit 1; }
 	@touch $@
 all: switchspeed_z80.ok switchspeed_off_z80.ok switchspeed_size_z80.ok
+$(call longir,licmstore,std fp 8080 gbz80 r4k ez80,-lm)
+licmstore_off.bin: $(SOURCES) licmstore.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=licm-store-addr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: licmstore_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)

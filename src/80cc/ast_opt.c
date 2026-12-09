@@ -4592,9 +4592,19 @@ static void licm_collect_invariants(Node *node, sym_set *modified, int has_call,
     case OP_ADIV: case OP_AMOD:
     case OP_AAND: case OP_AOR:  case OP_AXOR:
     case OP_ASSHR: case OP_ASSHL:
-        /* RHS is rvalue, walk it. LHS is lvalue — we don't try to
-           hoist lvalue computations (they're store targets). */
+        /* RHS is rvalue, walk it. The LHS is an lvalue, so it is never hoisted whole
+           (it is the store target), but when it is `*addr` the address computation
+           is an ordinary value: `s[i][j] ^= x` has the invariant `s + i*4` in it.
+           [licm-store-addr] */
         if (node->right) licm_collect_invariants(node->right, modified, has_call, bag);
+        if (node->left && !opt_disabled("licm-store-addr")) {
+            if ((node->left->ast_type == OP_DEREF || node->left->ast_type == AST_DEREF)
+                && node->left->operand)
+                licm_collect_invariants(node->left->operand, modified, has_call, bag);
+            else if (node->ast_type == OP_ASSIGN && node->left->ast_type != AST_LOCAL_VAR
+                     && node->left->ast_type != AST_GLOBAL_VAR)
+                licm_collect_invariants(node->left, modified, has_call, bag);  /* an address */
+        }
         return;
     case OP_PRE_INC: case OP_POST_INC: case OP_PRE_DEC: case OP_POST_DEC:
         return;     /* operand is the lvalue being mutated */
