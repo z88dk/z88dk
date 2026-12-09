@@ -49,7 +49,7 @@ Not normally run by hand:
 * `m4` — macro pass for `.asm.m4` / CRT generation.
 * `z88dk-ucpp` — C preprocessor for sccz80 and zsdcc.
 * `z88dk-zpragma` — pragma processing.
-* `z88dk-copt` — peephole on **compiler** output (not hand-written `libsrc` asm). See [Tool — copt](https://github.com/z88dk/z88dk/wiki/Tool---copt).
+* `z88dk-copt` — peephole on **compiler** output (not hand-written `libsrc` asm). The sccz80 chain runs `z88dk_intrinsic`, `sccz80_rules.2`/`.1`/`.3` by `-O`, target and CPU rules, then `sccz80_inline_common` when `--opt-code-speed=inlineints`/`all` asks for call-site inlining. See [Tool — copt](https://github.com/z88dk/z88dk/wiki/Tool---copt).
 
 Tool map and measurement workflows: [tools](https://github.com/z88dk/z88dk/wiki/tools).
 
@@ -58,6 +58,8 @@ Tool map and measurement workflows: [tools](https://github.com/z88dk/z88dk/wiki/
 The assembly libraries give z88dk strong performance relative to many other Z80 C environments. See the wiki [Benchmarks](https://github.com/z88dk/z88dk/wiki/Benchmarks) page.
 
 Sources, recipes, and cycle counts live under [`support/benchmarks`](https://github.com/z88dk/z88dk/tree/master/support/benchmarks). Each program has a top-level `readme.txt` and toolchain notes (for example `z88dk-classic/`). Timing is typically classic `+test` plus `z88dk-ticks` between `TIMER_START` / `TIMER_STOP` (use `-m8085` for 8085 images).
+
+`test/suites/BENCH_MATRIX.txt` records bytes and ticks for the benchmark suites per CPU. The sccz80 columns are the default build and a `sccz80+inline` build measured with `--opt-code-speed=inlineints`.
 
 Floating-point comparisons cover genmath, math48, **mbf32** / **mbf32_8085**, IEEE **math32** / **math32_8085**, and half-precision **math16** / **math16_8085** where published (see [Classic Maths Libraries](https://github.com/z88dk/z88dk/wiki/Classic--Maths-Libraries) and `libsrc/math/float/math32/readme.md`). sccz80 covers z80 and 8085 where applicable; zsdcc is Z80-class only. Some float benches also include **80cc**.
 

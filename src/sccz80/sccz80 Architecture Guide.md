@@ -473,6 +473,10 @@ lives in the compiler, not in copt. `80cc` uses a different chain
 (`z88dk_intrinsic`, then `80cc_rules.1`, then target/cpu/user), which is why a rule that
 helps one front end can be wrong for the other.
 
+`sccz80_rules.2` also rewrites `l_xor`/`l_and`/`l_or` to low-byte forms when a
+following `ld h,0` or a byte store discards the high byte. Those are exact; they
+are guarded off Rabbit 4000/6000, whose native 16-bit op is smaller.
+
 ### What this means for review
 
 * A missing optimisation may be a compiler issue **or** a rules-file issue. Check
@@ -511,9 +515,21 @@ This is the correct place to put "same semantics, faster sequence" work: the fla
 are already plumbed through, and each one is a bounded change with an obvious
 opt-out for reviewers who want the old size behaviour.
 
+The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
+`^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and
+retagged to `int`: promotion zero-extends both operands, so the low-byte op is
+the whole result. An unsigned-char right shift by a small constant keeps
+`KIND_CHAR` for the rotate path in `asr_const`. The sequence is equal or smaller
+than the 16-bit call. Rabbit 4000/6000 keep their native 16-bit ops. The call-site
+helper inlines are separate: they expand the call points and sit behind
+`--opt-code-speed=inlineints`/`all` in `lib/sccz80_inline_common`.
+
 Beyond that, the only optimisation sccz80 performs is the `stage_add` deferred
 store (§5) and constant folding in `const.c`. There is no common subexpression
-elimination, no loop optimisation, no strength reduction, and no inlining. That is
+elimination, no loop optimisation, and no general strength reduction; the one
+exception is the bounded double-and-add for a small constant multiply in
+`quikmult`. There is no inlining in the compiler; the call-site inlines belong
+to copt (§7). That is
 the design, not an omission to be corrected.
 
 ---
