@@ -52,6 +52,15 @@ NI static void rowmoves(u8 (*d)[4], const u8 *k)
         }
 }
 
+/* a loop of at most two trips: counted shapes whose trip count is known are left alone (their
+   hoisting would not pay), and must still store the right values */
+NI static void twotrips(int (*d)[50], int loc)
+{
+    int i;
+    for (i = loc; i <= loc + 1; ++i) d[loc][i] = loc;
+    for (i = 0; i < 2; ++i) d[loc][i + 10] = loc + i;
+}
+
 static void test_licmstore(void)
 {
     state_t a, b;
@@ -72,6 +81,11 @@ static void test_licmstore(void)
     moving(m, (const u8 *)vk);
     { u8 *p = n; for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) { p[i] ^= vk[j]; p++; } }
     for (i = 0; i < 24; i++) Assert(m[i] == n[i], "moving base");
+    {
+        static int m2[5][50];
+        twotrips(m2, 3);
+        Assert(m2[3][3] == 3 && m2[3][4] == 3 && m2[3][10] == 3 && m2[3][11] == 4 && m2[3][5] == 0, "two-trip loops");
+    }
     rowmoves(e, (const u8 *)vk);
     for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) Assert(e[i][j] == (u8)(vk[j] + i), "rowmoves");
 }

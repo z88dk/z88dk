@@ -4542,6 +4542,7 @@ static int subtree_reads_modified(Node *expr, sym_set *modified, int has_call)
    index (a shift or a multiply): a bare `p + constant` is folded into the access by the code
    generator, so hoisting it only adds a setup and a slot. */
 static int licm_store_addr_mode;
+static int licm_small_trips;     /* the loop being processed runs at most two trips */
 
 static int has_scaled_index(Node *n)
 {
@@ -4613,7 +4614,8 @@ static void licm_collect_invariants(Node *node, sym_set *modified, int has_call,
            is an ordinary value: `s[i][j] ^= x` has the invariant `s + i*4` in it.
            [licm-store-addr] */
         if (node->right) licm_collect_invariants(node->right, modified, has_call, bag);
-        if (node->left && !opt_disabled("licm-store-addr")) {
+        if (node->left && !opt_disabled("licm-store-addr")
+            && !(licm_small_trips && !opt_disabled("licm-store-addr-trips"))) {
             licm_store_addr_mode = 1;
             if ((node->left->ast_type == OP_DEREF || node->left->ast_type == AST_DEREF)
                 && node->left->operand)
@@ -4715,6 +4717,91 @@ static int find_loop_close_idx(array *stmts, int label_idx, int label_id)
     return best;
 }
 
+/* [licm-store-addr-trips] A loop that provably runs at most two trips repays no hoisted store
+   address: the setup and the frame slot cost as much as the recompute they save. The count is
+   read off the usual counted shape (`i = X; label: if (i < B / i <= B) ...; step; goto label`)
+   where B - X is a constant. Only a heuristic: a body that also changes `i` just makes the
+   estimate wrong, which cannot change what the program computes. Returns the trip count, or -1. */
+static Node *tc_base(Node *n, int64_t *k)
+{
+    *k = 0;
+    while (n && n->ast_type == OP_CAST && n->operand) n = n->operand;
+    if (n && n->ast_type == AST_LITERAL) { *k = (int64_t)n->zval; return NULL; }
+    if (n && n->ast_type == OP_ADD && n->right && n->right->ast_type == AST_LITERAL) {
+        *k = (int64_t)n->right->zval;
+        return n->left;
+    }
+    if (n && n->ast_type == OP_SUB && n->right && n->right->ast_type == AST_LITERAL) {
+        *k = -(int64_t)n->right->zval;
+        return n->left;
+    }
+    return n;
+}
+
+static int tc_has_inc(Node *n, SYMBOL *sym);
+static void tc_inc_visit(const AstSlot *slot, void *ctx)
+{
+    int *found = (int *)ctx;
+    if (!*found && tc_has_inc(ast_slot_get(slot), NULL)) *found = 1;
+}
+static SYMBOL *tc_target;
+/* the parser makes a SYMBOL per reference in some paths, so compare by name as well */
+static int tc_same_sym(SYMBOL *a, SYMBOL *b)
+{
+    return a == b || (a && b && !strcmp(a->name, b->name));
+}
+static int tc_has_inc(Node *n, SYMBOL *sym)
+{
+    int found = 0;
+    if (!n) return 0;
+    if (sym) tc_target = sym;
+    if ((n->ast_type == OP_PRE_INC || n->ast_type == OP_POST_INC) && n->operand
+        && n->operand->ast_type == AST_LOCAL_VAR && tc_same_sym(n->operand->sym, tc_target))
+        return 1;
+    ast_for_each_child(n, tc_inc_visit, &found);
+    return found;
+}
+
+static int licm_const_trips(array *stmts, int label_idx, int body_end_excl)
+{
+    Node *c = array_get_byindex(stmts, label_idx + 1);
+    if (!c || (c->ast_type != AST_IF && c->ast_type != AST_TERNARY) || !c->cond) return -1;
+    Node *cd = c->cond;
+    if ((cd->ast_type != OP_LT && cd->ast_type != OP_LE) || !cd->left || !cd->right) return -1;
+    Node *iv = cd->left;
+    while (iv && (iv->ast_type == OP_CAST) && iv->operand) iv = iv->operand;
+    if (!iv || (iv->ast_type != OP_DEREF && iv->ast_type != AST_DEREF) || !iv->operand
+        || iv->operand->ast_type != AST_LOCAL_VAR)
+        return -1;
+    SYMBOL *isym = iv->operand->sym;
+    /* a ++ of i somewhere in the body */
+    int stepped = 0;
+    for (int k = label_idx + 2; k < body_end_excl && !stepped; k++)
+        stepped = tc_has_inc(array_get_byindex(stmts, k), isym);
+    if (!stepped) return -1;
+    /* the initialisation: the closest earlier assignment to i */
+    Node *init = NULL;
+    for (int k = label_idx - 1; k >= 0 && k >= label_idx - 4 && !init; k--) {
+        Node *s = array_get_byindex(stmts, k);
+        if (s && s->ast_type == AST_COMPOUND_STMT && s->stmts) {      /* the `for` init block */
+            for (int m = (int)array_len(s->stmts) - 1; m >= 0 && !init; m--) {
+                Node *q = array_get_byindex(s->stmts, m);
+                if (q && q->ast_type == OP_ASSIGN && q->left && q->left->ast_type == AST_LOCAL_VAR
+                    && tc_same_sym(q->left->sym, isym)) init = q->right;
+            }
+        } else if (s && s->ast_type == OP_ASSIGN && s->left && s->left->ast_type == AST_LOCAL_VAR
+                   && tc_same_sym(s->left->sym, isym))
+            init = s->right;
+    }
+    if (!init) return -1;
+    int64_t kx, kb;
+    Node *bx = tc_base(init, &kx), *bb = tc_base(cd->right, &kb);
+    if (bx && bb) { if (!nodes_equivalent(bx, bb)) return -1; }
+    else if (bx || bb) return -1;
+    int64_t t = kb - kx + (cd->ast_type == OP_LE ? 1 : 0);
+    return t < 0 ? 0 : (int)t;
+}
+
 static int licm_temp_seq = 0;
 
 static SYMBOL *make_licm_stub_sym(Type *type)
@@ -4745,6 +4832,8 @@ static SYMBOL *make_licm_stub_sym(Type *type)
 static int licm_process_loop(array *stmts, int label_idx, int body_end_excl)
 {
     int hoisted = 0;
+    int trips = licm_const_trips(stmts, label_idx, body_end_excl);
+    licm_small_trips = trips >= 0 && trips <= 2;
     for (int guard = 0; guard < 16; guard++) {
         sym_set modified;
         sym_set_init(&modified);
@@ -4787,6 +4876,7 @@ static int licm_process_loop(array *stmts, int label_idx, int body_end_excl)
         sym_set_free(&modified);
         array_free(bag);
     }
+    licm_small_trips = 0;
     return hoisted;
 }
 

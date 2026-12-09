@@ -21,6 +21,10 @@ gates require still applies: the subtree must be side-effect free, safe to hoist
 the loop modifies (a store through a computed address makes the loop opaque to globals and escaped
 locals, as before).
 
+A loop with a constant trip count of at most two (`i = X; i < B` or `i <= B` with `B - X` a constant,
+stepped by `++`) is skipped (`licm-store-addr-trips`): dhrystone's `Proc_8` hoisted a multiply out of a
+two-trip loop for -0.9% cycles and +23 B, and the gate gives that trade back.
+
 A candidate found this way must also contain a scaled index (a shift or a multiply). A bare
 `p + constant` is a field address that the code generator folds into the access, so hoisting it only
 adds a setup and a frame slot: puff's `decode` and `construct` hoisted `s + 20` and `h + 2`, grew 16
@@ -33,10 +37,11 @@ bytes and ran 1.0% slower.
 | coremark | -5.3% (29.70M -> 28.13M) | -64 B |
 | linsolve | -2.4% | -23 B |
 | stdcbench | -1.4% | +19 B |
-| dhrystone | -0.9% | +23 B |
+| dhrystone | unchanged | unchanged |
 | aes256 | -1.1% alone, -10.8% with ADR 0164's `ivsr-zx` | +23 B |
 | puff | unchanged | unchanged |
 
-The other 12 benchmarks are unchanged. What remains costly: dhrystone's `Proc_8` hoists
-`Arr_2 + Int_Loc*100` out of a two-trip loop (+23 B for -0.9%, one multiply saved), and stdcbench's `imul_mv`
-hoists `&r[i]` (+28 B). `--opt-disable=licm-store-addr` restores the old behaviour.
+The other 12 benchmarks are unchanged. What remains costly: stdcbench's `imul_mv` hoists `&r[i]` out of a loop
+whose trip count is a parameter, so no gate can see it: that one function is 0.29M ticks slower and 28 B bigger,
+while `imul_mm` in the same program gains 1.43M and shrinks 9 B. `--opt-disable=licm-store-addr` restores the old
+behaviour.
