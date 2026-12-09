@@ -15,10 +15,21 @@
 int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfuncq)(int label), int dropval, int endval, int (*heir)(LVALUE* lval), LVALUE* lval)
 {
     int droplab, endlab, hits, k;
+    int all_const = 1;
+    int const_result = opstr[0] == '&' ? 1 : 0;
 
     hits = 0;
     while (1) {
         k = plnge1(heir, lval);
+        if (k == 0 && lval->is_const) {
+            int value = lval->const_val != 0;
+            if (opstr[0] == '&')
+                const_result = const_result && value;
+            else
+                const_result = const_result || value;
+        } else {
+            all_const = 0;
+        }
         if (streq(line + lptr, opstr) == 2) {
             inbyte();
             inbyte();
@@ -43,6 +54,15 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             lval->const_val = 0;
             lval->stage_add = NULL;
             lval->binop = dummy;
+            if (all_const) {
+                /* Every operand folded, so the whole || or && chain is an
+                   integer constant. The stage that holds the branch code is
+                   discarded by plnge1(). */
+                lval->is_const = 1;
+                lval->const_val = const_result;
+                lval->int_const_valid = 1;
+                lval->int_const_val = (uint64_t)const_result;
+            }
             return (0);
         } else
             return k;
