@@ -49,7 +49,7 @@ Not normally run by hand:
 * `m4` — macro pass for `.asm.m4` / CRT generation.
 * `z88dk-ucpp` — C preprocessor for sccz80 and zsdcc.
 * `z88dk-zpragma` — pragma processing.
-* `z88dk-copt` — peephole on **compiler** output (not hand-written `libsrc` asm). The sccz80 chain runs `z88dk_intrinsic`, `sccz80_rules.2`/`.1`/`.3` by `-O`, target and CPU rules, then `sccz80_inline_common` when `--opt-code-speed=inlineints`/`all` asks for call-site inlining. See [Tool — copt](https://github.com/z88dk/z88dk/wiki/Tool---copt).
+* `z88dk-copt` — peephole on **compiler** output (not hand-written `libsrc` asm). See [Tool — copt](https://github.com/z88dk/z88dk/wiki/Tool---copt).
 
 Tool map and measurement workflows: [tools](https://github.com/z88dk/z88dk/wiki/tools).
 

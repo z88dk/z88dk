@@ -526,10 +526,7 @@ helper inlines are separate: they expand the call points and sit behind
 
 Beyond that, the only optimisation sccz80 performs is the `stage_add` deferred
 store (§5) and constant folding in `const.c`. There is no common subexpression
-elimination, no loop optimisation, and no general strength reduction; the one
-exception is the bounded double-and-add for a small constant multiply in
-`quikmult`. There is no inlining in the compiler; the call-site inlines belong
-to copt (§7). That is
+elimination, no loop optimisation, no strength reduction, and no inlining. That is
 the design, not an omission to be corrected.
 
 ---
