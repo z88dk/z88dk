@@ -7624,6 +7624,21 @@ static Node *mul_u16_narrow_src(Node *nd)
     return NULL;
 }
 
+/* Signed widening-multiply source: `nd` is a signed 16-bit value widened to a long by
+   explicit or implicit casts; return the 16-bit signed sub-expression, else NULL. */
+static Node *mul_s16_narrow_src(Node *nd)
+{
+    Node *cur = nd;
+    while (cur && cur->ast_type == OP_CAST && cur->operand && cur->operand->type
+           && cur->type && !cur->type->isunsigned
+           && type_width(cur->type) > type_width(cur->operand->type))
+        cur = cur->operand;
+    if (cur && cur != nd && cur->type && !cur->type->isunsigned && type_width(cur->type) == 2
+        && kind_is_integer(cur->type->kind))
+        return cur;
+    return NULL;
+}
+
 /* Zero-extend a ≤16-bit unsigned operand vreg to exactly width 2 (a char u8
    widens to u16 for the 16x16 helper's HL/DE arg). */
 static int widen_u16_to_int(Builder *b, int v)
@@ -7679,6 +7694,34 @@ static int build_muldiv_integer(Builder *b, Node *n)
             int *args = calloc(2, sizeof(int));
             args[0] = lv; args[1] = rv;   /* HL, DE (multiply is commutative) */
             hi->name = "l_mulu_32_16x16";
+            hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
+            hi->ret_vreg = dst; hi->ret_in_de = 0;
+            op->hcall = hi;
+            return dst;
+        }
+    }
+    /* Signed widening multiply: `(long)s16 * (long)s16` -> l_80cc_muls_32_16x16
+       (dehl = hl * de, signed: absolute values, l_mulu_32_16x16, sign fix) instead of
+       the 32x32 chain l_long_mult -> l_muls_32_32x32 -> l_mulu_32_32x32. */
+    if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
+        && n->type && type_width(n->type) == 4 && !n->type->isunsigned
+        && !IS_808x() && !IS_GBZ80() && !IS_R800()   /* l_mulu_32_16x16 undefined / r800 has muluw */
+        && !opt_disabled("signed-widen-mul")) {
+        Node *ln = mul_s16_narrow_src(n->left);
+        Node *rn = mul_s16_narrow_src(n->right);
+        if (ln && rn) {
+            int lv = build_expr(b, ln);
+            if (lv < 0) return -1;
+            int rv = build_expr(b, rn);
+            if (rv < 0) return -1;
+            int dst = new_temp(b, 4);
+            b->f->vregs[dst].width = 4;
+            Op *op = ir_op_emit(cur_bb(b), IR_HCALL);
+            op->dst = dst;
+            HelperInfo *hi = calloc(1, sizeof(HelperInfo));
+            int *args = calloc(2, sizeof(int));
+            args[0] = lv; args[1] = rv;   /* HL, DE (the product is commutative) */
+            hi->name = "l_80cc_muls_32_16x16";
             hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
             hi->ret_vreg = dst; hi->ret_in_de = 0;
             op->hcall = hi;
