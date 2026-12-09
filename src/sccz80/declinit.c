@@ -300,6 +300,32 @@ int agg_init(Type *type, int isflexible)
 }
 
 /*
+ * A cast to a pointer type in front of a string literal is an address
+ * constant for a static initialiser. qstr() handles the literal itself,
+ * so drop the cast before the literal is looked for.
+ */
+static void skip_pointer_cast_to_string(void)
+{
+    for (;;) {
+        int save = lptr;
+        Type *ctype;
+
+        if (!rcmatch('('))
+            return;
+        lptr++;
+        if (!ch() || (ctype = parse_expr_type()) == NULL) {
+            lptr = save;
+            return;
+        }
+        needchar(')');
+        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"'))
+            continue;
+        lptr = save;
+        return;
+    }
+}
+
+/*
  * evaluate one initialiser
  *
  * if dump is TRUE, dump literal immediately
@@ -316,6 +342,7 @@ static int init(Type *type, int dump)
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
 
+    skip_pointer_cast_to_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
