@@ -674,6 +674,18 @@ bborder_off.bin: $(SOURCES) bborder.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bborder_off.bin
 $(call longir,ptrlong,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)
+# z80: mul0e keeps the live terms only (xtime called 1 + 2 + 3 times), not the dead 4-call chain.
+all: puresef_asm.ok
+puresef_asm.asm: puresef.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+puresef_asm.ok: puresef_asm.asm
+	@test $$(awk '/^\._mul0e$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+_xt$$') -le 6 || { echo "mul0e still calls xt for a term multiplied by zero"; exit 1; }
+	@touch $@
+puresef_off.bin: $(SOURCES) puresef.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=pure-sef -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: puresef_off.bin
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

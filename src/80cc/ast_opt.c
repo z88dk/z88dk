@@ -1416,6 +1416,24 @@ int is_side_effect_free(Node *n)
         return is_side_effect_free(n->cond)
             && is_side_effect_free(n->then)
             && is_side_effect_free(n->els);
+    case AST_FUNC_CALL: {
+        /* A call to a function that only computes a result (pure_fn: no store, no call that
+           has an effect, no volatile access, and it terminates) is as free of side effects as
+           its arguments are. That lets `0 * f(x)` and `0 & f(x)` fold to 0 and an unused
+           `f(x)` be dropped: tiny-AES's Multiply(x, 0x0e) has a term
+           `(y>>4 & 1) * xtime(xtime(xtime(xtime(x))))` whose multiplier is a constant 0. */
+        int na = n->args ? (int)array_len(n->args) : 0;
+        int np;
+
+        if (!n->sym || !n->sym->pure_fn || opt_disabled("pure-call") || opt_disabled("pure-sef"))
+            return 0;
+        np = n->sym->ctype && n->sym->ctype->parameters ? (int)array_len(n->sym->ctype->parameters) : 0;
+        if (na != np) return 0;
+        for (int i = 0; i < na; i++)
+            if (!is_side_effect_free(array_get_byindex(n->args, i)))
+                return 0;
+        return 1;
+    }
     default:
         return 0;
     }

@@ -358,6 +358,7 @@ exists (ADR 0010).
 | `size-slot-long` | with `--opt-code-size`, a four-byte frame-slot load or store (sp-relative) is `ld hl,N; call l_80cc_load32` / `l_80cc_store32`, not the inline address setup and byte walk; on the 8085 it also replaces the LDSI + LHLX form (11 bytes against 6) |
 | `ldhi-offset` | 8085: a pointer-field offset of 4..255 is added with `ld de,hl+n; ex de,hl` (3 bytes, 14 T), not `ld rr,n; add hl,rr` |
 | `pure-call` | a call in statement position to a function with no effect but its result is not made; its arguments are still evaluated (ADR 0145) |
+| `pure-sef` | a call to a pure function counts as having no side effects when its arguments have none, so a call under a constant zero multiplier or mask (`0 * f(x)`, `0 & f(x)`) is dropped |
 | `countdown` | a loop index read only by its exit test, starting at 0 and stepping by 1, counts a copy of the bound down to zero (ADR 0145) |
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
