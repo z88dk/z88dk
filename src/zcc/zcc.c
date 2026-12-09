@@ -368,6 +368,8 @@ static char  *c_z80asm_exe = "z88dk-z80asm";
 
 static char  *c_ez80clang_exe = "ez80-clang";
 static char  *c_llvmz80_exe = "llvmz80-clang";
+static char  *c_std = NULL;           /* -std=: the C standard, as the user wrote it */
+static void   apply_std(void);
 static char  *c_sdcc_exe = "z88dk-zsdcc";
 static char  *c_sccz80_exe = "z88dk-sccz80";
 static char  *c_80cc_exe = "z88dk-80cc";
@@ -589,6 +591,7 @@ static option options[] = {
     { 0, "isystem", OPT_FUNCTION|OPT_INCLUDE_OPT,  "Add a system include path for the preprocessor" , &cpparg, AddToArgs, 0},
 
     { 0, "", OPT_HEADER, "Compiler (all) options:", NULL, NULL, 0 },
+    { 0, "std", OPT_STRING,  "Set the C standard: c99, c11, c17, c23, c2y (and the gnu forms). sccz80 stays at C99" , &c_std, NULL, 0},
     { 0, "compiler", OPT_STRING,  "Set the compiler type from the command line (sccz80,sdcc,ez80clang,80cc,multi,script)" , &c_compiler_type, NULL, 0},
     /* Double-dash. Do not use a -compiler-* name: option_parse matches prefixes. */
     { 0, "multi-compiler-metric", OPT_STRING|OPT_DOUBLE_DASH, "Metric for -compiler=multi: ticks (default) or size", &c_compiler_metric, NULL, 0},
@@ -4475,7 +4478,11 @@ static void configure_compiler(void)
 
         preprocarg = " -E -D__CLANG";
         BuildOptions(&cpparg, preprocarg);
-        snprintf(buf, sizeof(buf), "-cc1 %s -S -O3", cpuarg);
+        if (c_std) {
+            snprintf(buf, sizeof(buf), "-std=%s", c_std);
+            BuildOptions(&cpparg, buf);
+        }
+        snprintf(buf, sizeof(buf), "-cc1 %s -S -O3%s%s", cpuarg, c_std ? " -std=" : "", c_std ? c_std : "");
         add_option_to_compiler(buf);
 
         if (clangarg) {
@@ -4534,18 +4541,19 @@ static void configure_compiler(void)
         if (env_llvmz80 && *env_llvmz80)
             c_llvmz80_exe = env_llvmz80;
 
-        preprocarg = " -E -D__CLANG -D__LLVMZ80 --target=z80-unknown-none-z88dk -std=gnu23";
+        snprintf(buf, sizeof(buf), " -E -D__CLANG -D__LLVMZ80 --target=z80-unknown-none-z88dk -std=%s", c_std ? c_std : "gnu23");
+        preprocarg = strdup(buf);
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__LLVMZ80");
         BuildOptions(&linkargs, "-D__LLVMZ80");
 
         if (opt_code_size) {
-            snprintf(buf, sizeof(buf), "--target=z80-unknown-none-z88dk -S -std=gnu23 -o - -Oz");
+            snprintf(buf, sizeof(buf), "--target=z80-unknown-none-z88dk -S -std=%s -o - -Oz", c_std ? c_std : "gnu23");
         } else {
             int lvl = peepholeopt;
             if (lvl < 0) lvl = 0;
             if (lvl > 3) lvl = 3;
-            snprintf(buf, sizeof(buf), "--target=z80-unknown-none-z88dk -S -std=gnu23 -o - -O%d", lvl);
+            snprintf(buf, sizeof(buf), "--target=z80-unknown-none-z88dk -S -std=%s -o - -O%d", c_std ? c_std : "gnu23", lvl);
         }
         add_option_to_compiler(buf);
         if (c_generate_debug_info)
@@ -4561,6 +4569,73 @@ static void configure_compiler(void)
     } else {
         printf("Unknown compiler type: %s\n",c_compiler_type);
         exit(1);
+    }
+    apply_std();
+}
+
+/* -std=: look the name up. The gnu forms (gnu99, gnu23) differ from the ISO ones only for the compilers
+   that distinguish them, and are looked up as the ISO name. Returns 0 for a name nobody knows. */
+static int parse_std(const char *name, const char **canon, const char **version, int *level)
+{
+    static const struct { const char *name, *canon, *version; int level; } tab[] = {
+        { "c89", "c89", "199901L", 89 }, { "c90", "c89", "199901L", 89 }, { "iso9899:1990", "c89", "199901L", 89 },
+        { "c99", "c99", "199901L", 99 }, { "c9x", "c99", "199901L", 99 }, { "iso9899:1999", "c99", "199901L", 99 },
+        { "c11", "c11", "201112L", 11 }, { "c1x", "c11", "201112L", 11 }, { "iso9899:2011", "c11", "201112L", 11 },
+        { "c17", "c17", "201710L", 17 }, { "c18", "c17", "201710L", 17 }, { "iso9899:2017", "c17", "201710L", 17 },
+        { "iso9899:2018", "c17", "201710L", 17 },
+        { "c23", "c23", "202311L", 23 }, { "c2x", "c23", "202311L", 23 },
+        { "c2y", "c2y", "202400L", 26 }, { "c3x", "c2y", "202400L", 26 },
+    };
+    char   iso[64];
+    size_t i;
+
+    if (strncmp(name, "gnu", 3) == 0) {
+        snprintf(iso, sizeof iso, "c%s", name + 3);
+        name = iso;
+    }
+    for (i = 0; i < sizeof tab / sizeof tab[0]; i++) {
+        if (strcmp(name, tab[i].name) == 0) {
+            *canon = tab[i].canon;
+            *version = tab[i].version;
+            *level = tab[i].level;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Tell the preprocessor and the compiler which C standard is wanted. ucpp's __STDC_VERSION__ was
+   always 199901L. 80cc defaults to C23 (it has the C23 keywords on unless told otherwise), the others keep
+   the C99 value they had. sccz80 stays as it is whatever is asked. The clang compilers preprocess
+   themselves and take -std= directly (see their blocks). */
+static void apply_std(void)
+{
+    const char *canon = NULL, *version = NULL;
+    int         level = 0;
+    char        buf[128];
+
+    if (c_std && !parse_std(c_std, &canon, &version, &level)) {
+        fprintf(stderr, "Unknown C standard '%s' for -std= (use c89, c99, c11, c17, c23, c2y or the gnu forms)\n", c_std);
+        exit(1);
+    }
+
+    if (strcmp(c_compiler_type, "80cc") == 0) {
+        snprintf(buf, sizeof buf, "-std-version=%s", version ? version : "202311L");
+        BuildOptions(&cpparg, buf);
+        if (canon) {
+            snprintf(buf, sizeof buf, "--std=%s", canon);
+            add_option_to_compiler(buf);
+        }
+    } else if (strcmp(c_compiler_type, "sdcc") == 0) {
+        if (canon) {
+            snprintf(buf, sizeof buf, "-std-version=%s", version);
+            BuildOptions(&cpparg, buf);
+            snprintf(buf, sizeof buf, "--std=%s", canon);
+            add_option_to_compiler(buf);
+        }
+    } else if (strcmp(c_compiler_type, "sccz80") == 0 || strcmp(c_compiler_type, "multi") == 0) {
+        if (canon && level != 89 && level != 99)    /* newer than C99 */
+            fprintf(stderr, "Warning: sccz80 supports C99 at most; -std=%s changes nothing for it\n", c_std);
     }
 }
 
