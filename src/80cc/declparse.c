@@ -8,6 +8,8 @@ static void handle_kr_type_parameters(Type *func);
 static void emit_global_ast(SYMBOL *sym, Node *init);
 
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
+/* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
+static int decl_saw_register;
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
 Type   *type_char = &(Type){ KIND_CHAR, 1, 0, .len=1 };
 Type   *type_uchar = &(Type){ KIND_CHAR, 1, 1, .len=1 };
@@ -659,7 +661,7 @@ static Type *parse_type(void)
     // Determine namespace
     parse_namespace(type);
 
-    swallow(KW_REGISTER);
+    if ( swallow(KW_REGISTER) ) decl_saw_register = 1;
     swallow(KW_AUTO);
     parse_function_specifiers();
 
@@ -1377,10 +1379,13 @@ Type *parse_parameter_list(Type *return_type)
     func->parameters = array_init(NULL);        
     
     do {
+        decl_saw_register = 0;
         param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
 
         if ( param == NULL ) {
             // KR Fake an argument
+            if ( !iskr && c_c23 )
+                warningfmt("kr-definition", "A function definition with an identifier list was removed in C23; give the parameters types in the list");
             iskr = 1;            
             param = CALLOC(1,sizeof(*param));
             *param = *type_int;  // Implicitly int
@@ -1390,8 +1395,11 @@ Type *parse_parameter_list(Type *return_type)
             }
         }
         
-        // A void type by itself, no parameters
+        // A void type by itself, no parameters. C2y (N3344): it takes no qualifier and no storage class.
         if ( param->kind == KIND_VOID ) {
+            if ( param->isconst || param->isvolatile || decl_saw_register ) {
+                errorfmt("The void of an empty parameter list cannot be qualified or have a storage class", 1);
+            }
             break;
         }
         /* An array parameter becomes a pointer as function argument */
@@ -1577,6 +1585,10 @@ Node *declare_local(int local_static)
         type = dodeclare2(&base_type, MODE_NONE);
         if ( type == NULL ) {
             return NULL;
+        }
+        /* C2y (Slay Some Earthly Demons I): a function declared in a block takes no storage class but extern */
+        if ( local_static && type->kind == KIND_FUNC ) {
+            errorfmt("The function '%s' is declared static in a block; only extern is allowed there", 0, type->name);
         }
         if ( local_static ) {
             char  namebuf[NAMESIZE * 2 + 20];
@@ -1932,6 +1944,16 @@ Type *dodeclare(enum storage_type storage)
 
         // A file static sized by its initialiser gets its record once sized; other globals get theirs at the end of the file
         int pending = storage == LSTATIC && debug_size_pending(type);
+
+        /* C2y (N3410): a block-scope `extern` takes the linkage of a visible earlier declaration of its
+           name, but when a local of that name hides the file's static one, nothing visible gives it
+           internal linkage: it is external, and the file also has it as static. */
+        if ( infunc && storage == EXTERNAL ) {
+            SYMBOL *prev = findglb(type->name);
+
+            if ( prev && prev->storage == LSTATIC && findloc(type->name) )
+                warningfmt("linkage-conflict", "'%s' declared extern here has external linkage, but the file declares it static", type->name);
+        }
 
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
@@ -2966,6 +2988,17 @@ static void declfunc(Type *functype, enum storage_type storage)
     struct nodepair *pair;
     {
         pair = statement();
+        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. A trailing `return 0;` is
+           dead code when the body already returns on every path. */
+        if (pair && pair->node && strcmp(functype->name, "main") == 0
+            && functype->return_type && functype->return_type->kind == KIND_INT
+            && (functype->flags & (NAKED | NORETURN)) == 0) {
+            array *body = array_init(NULL);
+            array_add(body, pair->node);
+            array_add(body, ast_return(ast_literal_int(functype->return_type, 0), functype->return_type));
+            pair->node = ast_compound(body);
+            pair->i = STRETURN;
+        }
         /* Run the AST optimization passes (constant folding, algebraic
            simplification, dead-code elimination). Self-contained;
            ast_opt.c documents the chain. */

@@ -308,6 +308,10 @@ SYMBOL* addglb(
          * 
          */
         if ((ptr->storage == EXTERNAL && storage != EXTERNAL) ) {
+            /* C2y (N3410): one identifier cannot have both external and internal linkage in a file. The
+               extern declaration may be one inside a block, with no declaration in sight when it was made. */
+            if ( storage == LSTATIC )
+                warningfmt("linkage-conflict", "Static declaration of '%s' follows a declaration with external linkage", sname);
             ptr->storage = storage;
             ptr->ctype = type;
             return (ptr);
