@@ -285,6 +285,15 @@ static int promoted_char_holds(int is_unsigned, int64_t value)
     return value >= -128 && value <= 127;
 }
 
+/* Two unsigned chars promote to zero-extended ints, so the low byte of
+   ^, | or & is the whole 16-bit result and the high byte stays zero.
+   Rabbit 4000/6000 rewrite `call l_xor` and friends to a native 16-bit op,
+   so the byte sequence would only be larger there. */
+static int byte_bitwise_narrow(void)
+{
+    return !(c_cpu & (CPU_R4K | CPU_R6K));
+}
+
 static void retag_char_compare(LVALUE *lval, int is_unsigned)
 {
     lval->val_type = KIND_CHAR;
@@ -959,6 +968,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         int doconstoper = 0;
         int byte_cmp = 0;
         int byte_uns = 0;
+        int byte_shift = 0;
         int64_t const_val;
 
         /* Check for comparisons being out of range, if so, return constant */
@@ -1007,6 +1017,14 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 byte_cmp = 1;
                 byte_uns = cmp_left->isunsigned;
             }
+            /* An unsigned char promoted to int is zero-extended, and a
+               right shift of a value in 0..255 always fits in a byte. Keep
+               the narrow type so asr_const can rotate the low byte instead
+               of calling the 16-bit shift loop. */
+            if (oper == asr && cmp_left && cmp_left->kind == KIND_CHAR
+                && cmp_left->isunsigned && const_val >= 0 && const_val < 8) {
+                byte_shift = 1;
+            }
             clearstage(before, 0);
             // Promote lhs if it's a smaller integer type than the constant.
             // force() is (dest, src, dest unsigned, src unsigned). The
@@ -1049,8 +1067,16 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             Zsp = savesp;
             if (byte_cmp)
                 retag_char_compare(lval, byte_uns);
+            if (byte_shift) {
+                lval->val_type = KIND_CHAR;
+                lval->ltype = type_uchar;
+            }
             lval->binop = oper;
             constoper(lval, const_val);
+            if (byte_shift) {
+                lval->val_type = KIND_INT;
+                lval->ltype = type_int;
+            }
             return;
         }
     }
@@ -1066,6 +1092,22 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
        selects the 8x8 multiply, which writes the full product into HL. */
     if (oper == mult && hardware_uchar_multiply()
         && unsigned_char_factors(cmp_left, cmp_right)) {
+        lval->val_type = KIND_CHAR;
+        lval->ltype = type_uchar;
+        lval->binop = oper;
+        (*oper)(lval);
+        lval->val_type = KIND_INT;
+        lval->ltype = type_int;
+        return;
+    }
+
+    /* Two unsigned chars promote to zero-extended ints, so the low byte of
+       ^, | or & is the whole 16-bit result and the high byte stays zero.
+       Use the byte op and retag, the same narrow-then-extend shape as the
+       unsigned-char multiply. */
+    if ((oper == zand || oper == zor || oper == zxor)
+        && unsigned_char_factors(cmp_left, cmp_right)
+        && byte_bitwise_narrow()) {
         lval->val_type = KIND_CHAR;
         lval->ltype = type_uchar;
         lval->binop = oper;

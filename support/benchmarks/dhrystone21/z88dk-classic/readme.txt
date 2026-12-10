@@ -30,8 +30,14 @@ zcc +test -vn -compiler=sdcc -SO3 --max-allocs-per-node200000 -DTIMER -D__Z88DK 
 sccz80/classic
 zcc +test -vn -O2 -DTIMER -D__Z88DK dhry_1.c dhry_2.c -o dhry.bin -m -lndos
 
+sccz80/classic/inline
+zcc +test -vn -O2 --opt-code-speed=inlineints -DTIMER -D__Z88DK dhry_1.c dhry_2.c -o dhry.bin -m -lndos
+
 sccz80/classic/8085
 zcc +test -clib=8085 -vn -O2 -DTIMER -D__Z88DK dhry_1.c dhry_2.c -o dhry.bin -m -lndos
+
+sccz80/classic/8085/inline
+zcc +test -clib=8085 -vn -O2 --opt-code-speed=inlineints -DTIMER -D__Z88DK dhry_1.c dhry_2.c -o dhry.bin -m -lndos
 
 80cc/classic
 zcc +test -compiler=80cc -vn -O2 -DTIMER -D__Z88DK dhry_1.c dhry_2.c -o dhry.bin -m -lndos
@@ -105,3 +111,39 @@ cycle count  = 287860112
 time @ 4MHz  = 287860112 / 4x10^6 = 71.97 seconds
 dhrystones/s = 20000 / (287860112 / 4x10^6) = 277.9128
 DMIPS        = 277.9128 / 1757 = 0.1582
+
+Z88DK December 9, 2026
+sccz80 / classic c library
+8375 bytes less page zero
+
+cycle count  = 434901519
+time @ 4MHz  = 434901519 / 4x10^6 = 108.73 seconds
+dhrystones/s = 20000 / (434901519 / 4x10^6) = 183.9524
+DMIPS        = 183.9524 / 1757 = 0.1047
+
+Z88DK December 9, 2026
+sccz80 / classic c library / inline
+8571 bytes less page zero
+
+cycle count  = 373061478
+time @ 4MHz  = 373061478 / 4x10^6 = 93.27 seconds
+dhrystones/s = 20000 / (373061478 / 4x10^6) = 214.4419
+DMIPS        = 214.4419 / 1757 = 0.1220
+
+Z88DK December 9, 2026
+sccz80 / classic c library / 8085
+7981 bytes less page zero
+
+cycle count  = 342840196
+time @ 4MHz  = 342840196 / 4x10^6 = 85.71 seconds
+dhrystones/s = 20000 / (342840196 / 4x10^6) = 233.3393
+DMIPS        = 233.3393 / 1757 = 0.1328
+
+Z88DK December 9, 2026
+sccz80 / classic c library / 8085 / inline
+7988 bytes less page zero
+
+cycle count  = 329960196
+time @ 4MHz  = 329960196 / 4x10^6 = 82.49 seconds
+dhrystones/s = 20000 / (329960196 / 4x10^6) = 242.4526
+DMIPS        = 242.4526 / 1757 = 0.1380

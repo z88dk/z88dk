@@ -1,0 +1,136 @@
+;; Common sccz80 helper inlines for -O2 and above.
+;;
+;; zcc runs this file after the CPU peepholes, so a CPU that already has a
+;; better inline (gbz80 `ld hl,sp+N`, ez80 `ld hl,(hl)`, 8085 `ld de,sp+N`)
+;; has removed the call before these rules see it. What is left is the
+;; generic shape, where dropping the call and return is a win on every CPU.
+;;
+;; Each rule trades a few bytes at the call site for the call and return.
+;; The costs are the measured numbers in lib/sccz80_inline.
+
+	call	l_xor
+=
+	ld	a,l
+	xor	e
+	ld	l,a
+	ld	a,h
+	xor	d
+	ld	h,a
+
+	call	l_and
+=
+	ld	a,l
+	and	e
+	ld	l,a
+	ld	a,h
+	and	d
+	ld	h,a
+
+	call	l_or
+=
+	ld	a,l
+	or	e
+	ld	l,a
+	ld	a,h
+	or	d
+	ld	h,a
+
+	call	l_gint	;
+=
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+
+;; gbz80 `ex de,hl` is a four-byte, 56-cycle stack swap; the helper is
+;; smaller and faster, so leave l_pint to it there.
+%notcpu gbz80
+	call	l_pint
+=
+	ex	de,hl
+	ld	(hl),e
+	inc	hl
+	ld	(hl),d
+	ex	de,hl
+
+	call	l_gintspsp	;
+=
+	add	hl,sp
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	push	hl
+
+	call	l_gintsp	;
+=
+	add	hl,sp
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gcharsp	;
+=
+	add	hl,sp
+	ld	a,(hl)
+	ld	l,a
+	rla
+	sbc	a
+	ld	h,a
+
+	call	l_gint2sp	;
+=
+	ld	hl,2
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint3sp	;
+=
+	ld	hl,3
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint4sp	;
+=
+	ld	hl,4
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint5sp	;
+=
+	ld	hl,5
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint6sp	;
+=
+	ld	hl,6
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint7sp	;
+=
+	ld	hl,7
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a
+
+	call	l_gint8sp	;
+=
+	ld	hl,8
+	add	hl,sp
+	ld	a,(hl+)
+	ld	h,(hl)
+	ld	l,a

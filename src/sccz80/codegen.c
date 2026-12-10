@@ -1757,6 +1757,41 @@ void scale(Kind type, Type *tag)
     }
 }
 
+/* Double-and-add for a constant that the packed table in quikmult does not
+   cover. This is a win where the multiply is a library loop; a CPU with a
+   native 16x16 multiply keeps its one instruction. The sequence is bounded
+   so a dense program is not inflated for a rare constant. */
+static int const_multiply_shift_add(int32_t value)
+{
+    uint32_t v = (uint32_t)value & 0xffffu;
+    int bits = 0;
+    int ones = 0;
+    int i;
+
+    if (IS_KC160() || IS_R800() || (c_cpu & CPU_RABBIT))
+        return 0;
+    if (v == 0)
+        return 0;
+    for (i = 0; i < 16; i++) {
+        if (v & (1u << i)) {
+            bits = i + 1;
+            ones++;
+        }
+    }
+    /* bits + ones instructions in total, including the two that park the
+       value in BC. Twelve is the size budget for the fast path. */
+    if (bits + ones > 12)
+        return 0;
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+    for (i = bits - 2; i >= 0; i--) {
+        ol("add\thl,hl");
+        if (v & (1u << i))
+            ol("add\thl,bc");
+    }
+    return 1;
+}
+
 static void quikmult(int type, int32_t size, char preserve)
 {
 #define mult2l() do {             \
@@ -2200,6 +2235,8 @@ static void quikmult(int type, int32_t size, char preserve)
             callrts("l_neg");
             break;
         default:
+            if (const_multiply_shift_add(size))
+                break;
             if (preserve)
                 ol("push\tde");
             const2(size);
@@ -3035,6 +3072,16 @@ void zmod_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* Both operands are unsigned chars and their promoted values are already
+   zero-extended in HL and DE. H and D are zero, so the byte op leaves the
+   complete 16-bit result in HL. */
+static void uchar_bitwise(const char *op)
+{
+    ol("ld\ta,l");
+    outfmt("\t%s\te\n", op);
+    ol("ld\tl,a");
+}
+
 /* Inclusive 'or' the primary and secondary */
 /*      (results in primary) */
 void zor(LVALUE* lval )
@@ -3048,6 +3095,13 @@ void zor(LVALUE* lval )
     case KIND_CPTR:
         callrts("l_long_or");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("or");
+            break;
+        }
+        callrts("l_or");
         break;
     default:
         callrts("l_or");
@@ -3205,6 +3259,13 @@ void zxor(LVALUE *lval)
         callrts("l_long_xor");
         Zsp += 4;
         break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("xor");
+            break;
+        }
+        callrts("l_xor");
+        break;
     default:
         callrts("l_xor");
     }
@@ -3318,6 +3379,13 @@ void zand(LVALUE* lval)
     case KIND_CPTR:
         callrts("l_long_and");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("and");
+            break;
+        }
+        callrts("l_and");
         break;
     default:
         callrts("l_and");

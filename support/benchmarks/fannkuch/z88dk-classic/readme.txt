@@ -32,6 +32,9 @@ zcc +test -clib=8085 -vn -DSTATIC -DTIMER -D__Z88DK -O2 --opt-code-speed fannkuc
 classic/sccz80
 zcc +test -vn -DSTATIC -DTIMER -D__Z88DK -O2 fannkuch.c -o fannkuch.bin -lndos -m
 
+classic/sccz80 inline
+zcc +test -vn -DSTATIC -DTIMER -D__Z88DK -O2 --opt-code-speed=inlineints fannkuch.c -o fannkuch.bin -lndos -m
+
 classic/80cc
 zcc +test -compiler=80cc -vn -fframe-pointer -DSTATIC -DTIMER -D__Z88DK -O2 --opt-code-speed fannkuch.c -o fannkuch.bin -lndos -m
 # Z80 80cc best case: -fframe-pointer (IX).
@@ -99,3 +102,19 @@ classic/zsdcc 4.6.0 #16639
 
 cycle count  = 62181357
 time @ 4MHz  = 62181357 / 4*10^6 =   15.5 sec
+
+
+Z88DK December 9, 2026
+classic/sccz80 inline
+1929 bytes less page zero
+
+cycle count  = 73015993
+time @ 4MHz  = 73015993 / 4*10^6 = 18.25 sec
+
+
+Z88DK December 9, 2026
+classic/sccz80/8085
+1726 bytes less page zero
+
+cycle count  = 67328442
+time @ 4MHz  = 67328442 / 4*10^6 = 16.83 sec
