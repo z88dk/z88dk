@@ -5840,6 +5840,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         ld->mem.elem  = (elem_w == 1) ? KIND_CHAR
                       : (elem_w == 2) ? KIND_INT
                       : (elem_w == 4) ? KIND_LONG : KIND_LONGLONG;
+        /* Every ir_op_emit below can move the op array: `ld` is dead past here. */
+        Kind step_elem = ld->mem.elem;
+        ld = NULL;
 
         int new_v;
         if (elem_w == 8) {
@@ -5860,7 +5863,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         st->src[0]   = new_v;
         st->mem.kind = IR_MEM_VREG;
         st->mem.base = ptr_v;
-        st->mem.elem = ld->mem.elem;
+        st->mem.elem = step_elem;
 
         return is_post ? old_v : new_v;
     }

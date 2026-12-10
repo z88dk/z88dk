@@ -2614,3 +2614,7 @@ determ_fp.ok: ptrloop.c
 	for i in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do \
 	  cmp -s $@.1.cmp $@.$$i.cmp || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< compiled differently on run $$i $(RESET)" ; exit 1; }; \
 	done; rm -f $@.*.asm $@.*.cmp; touch $@
+
+# `(*X)++` kept an Op* across emits that can move the op array (z80-bench puff segfaulted on Linux).
+# The stale read only crashes where freed memory is unmapped, so this pins the codegen, not the crash.
+$(call longir,stepderef,std fp 8080 gbz80,-lm)
