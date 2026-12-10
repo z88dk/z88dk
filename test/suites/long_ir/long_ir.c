@@ -16,23 +16,21 @@
 #include "test.h"
 #include <string.h>   /* memset/memcpy → __builtin_* (const-count inline) */
 
-/* __critical pulls asm_cpu_push_di / asm_cpu_pop_ei, absent from the ez80
-   clib — gate the __critical test off ez80 so the suite links there.
-   gbz80 and 8080 have no IFF readback, so the IR emits bare di/ei (no
+/* gbz80 and 8080 have no IFF readback, so the IR emits bare di/ei (no
    helper) and they keep the test. 8085's helper reads the IFF via `rim`,
    which is correct on real hardware but unimplemented in the ticks
-   emulator — gate it off there too so the suite runs. */
-#if !defined(__EZ80) && !defined(__EZ80_Z80) && !defined(__8085)
+   emulator — gate it off there so the suite runs. eZ80 Z80 mode links
+   asm_cpu_push_di / asm_cpu_pop_ei and keeps the test. */
+#if !defined(__8085)
 #  define HAVE_CRITICAL 1
 #endif
 
-/* 64-bit `long long` uses the l_i64_* helpers and `_Float16` the math16
-   l_f16_* helpers — neither exists on gbz80 or 8080/8085 (no 64-bit and no
-   16-bit float maths). Gate those tests off so the suite links there; the
-   integer/long/double IR coverage still runs. __8080 is defined for both
+/* 64-bit `long long` uses the l_i64_* helpers. Those helpers exist on
+   gbz80, 8080, 8085, and Z80. `_Float16` still needs math16, which these
+   builds do not link on gbz80 or 8080/8085. __8080 is defined for both
    8080 and 8085. */
+#define HAVE_LONGLONG 1
 #if !defined(__GBZ80) && !defined(__8080)
-#  define HAVE_LONGLONG 1
 #  define HAVE_FLOAT16 1
 #endif
 

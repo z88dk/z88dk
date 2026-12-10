@@ -385,9 +385,14 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst)
 
     if ( t2 == KIND_LONGLONG ) {
         if ( t1 != KIND_LONGLONG && !kind_is_decimal(t1)) {
-            // Just convert down to a 32 bit number regardless of destination type
-            // inefficient, but we have just been dealing with 64 bit numbers!
+            /* Low 32 bits land in DEHL. A char destination masks the low byte. */
             zconvert_to_long(isunsigned1, t2, isunsigned2);
+            if (t1 == KIND_CHAR && !isconst) {
+                if (isunsigned1 == NO)
+                    gen_conv_sint2char();
+                else
+                    gen_conv_uint2char();
+            }
         }
         return;
     }
@@ -515,6 +520,10 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
         if (lval2->val_type == KIND_CPTR) {
         } else if (plain_integer(lval) && plain_integer(lval2)) {
             set_common_integer(lval, lval->ltype, lval2->ltype);
+        } else if (lval->ptr_type != KIND_NONE) {
+            /* Pointer or array plus a long index: the addition is 32-bit,
+               but the result stays a pointer so a following * can
+               dereference it. */
         } else if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
             lval->ltype = type_ulong;
         } else {

@@ -17,22 +17,18 @@ Repository: https://github.com/z88dk/z88dk
 #include "modlink.h"
 #include "options.h"
 #include "parse1.h"
+#include "relmodule.h"
 #include "reloc_code.h"
-#include "scan1.h"
 #include "str.h"
-#include "strpool.h"
-#include "strutil.h"
 #include "sym.h"
 #include "symtab1.h"
 #include "types.h"
 #include "utstring.h"
 #include "xassert.h"
 #include "xmalloc.h"
-#include "z80asm_defs.h"
 #include "z80asm1.h"
-#include "zobjfile.h"
+#include "z80asm_defs.h"
 #include <ctype.h>
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +41,7 @@ typedef struct obj_file_t {
     byte_t*			data;				// contents of library file, loaded before linking
     int				i;					// point to next position to parse
     Module1*		module;				// weak pointer to main module information, if object file
+    RelModule*      rel_module;         // pointer to .rel module data if .rel
     bool            is_library;         // library or object file
     strtable_t* st;
 } obj_file_t;
@@ -155,10 +152,15 @@ static obj_file_t* obj_files_append(obj_file_t** plist, const char* filename,
     obj->filename = spool_add(filename);
     obj->module = module;
 
+    // if it is a .rel file, initialize rel_module
+    if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+        obj->rel_module = rel_module_new();
+    }
+
     return obj;
 }
 
-static bool obj_file_read_data(obj_file_t* obj) {
+static bool obj_file_read_data_o(obj_file_t* obj) {
     if (obj->data == NULL) {
         obj->size = file_size(obj->filename);
         if (obj->size < 0) {
@@ -187,8 +189,28 @@ static bool obj_file_read_data(obj_file_t* obj) {
             return false;
         }
     }
-
     return true;
+}
+
+static bool obj_file_read_data_rel(obj_file_t* obj) {
+    // read file
+    if (!rel_module_load(obj->rel_module, obj->filename)) {
+        return false;
+    }
+
+    // scan for sizes and defined symbols
+    rel_module_scan(obj->rel_module);
+    return true;
+}
+
+
+static bool obj_file_read_data(obj_file_t* obj) {
+    if (obj->rel_module) {
+        return obj_file_read_data_rel(obj);
+    }
+    else {
+        return obj_file_read_data_o(obj);
+    }
 }
 
 static bool obj_files_read_data(obj_file_t** plist) {
@@ -211,6 +233,11 @@ static void obj_files_free(obj_file_t** plist) {
         if (elem->st) {
             strtable_free(elem->st);
         }
+
+        if (elem->rel_module) {
+            rel_module_free(elem->rel_module);
+        }
+
         xfree(elem);
     }
 }
@@ -248,14 +275,10 @@ static void keep_larger_align(Section1* section, int align)
 }
 
 // reserve space for the module's sections
-static void object_file_reserve_space(obj_file_t* obj, Module1* module) {
-    if (!obj_file_read_data(obj)) {
-        return;
-    }
-
+static void object_file_reserve_space_o(obj_file_t* obj, Module1* module) {
+    // st from obj from lib will be deleted, save modname
     xassert(goto_modname(obj));
-    const char* modname = spool_add(parse_st_str(
-                                        obj));     // st from obj from lib will be deleted, save modname
+    const char* modname = spool_add(parse_st_str(obj));
     CURRENTMODULE->modname = modname;
 
     if (goto_code(obj)) {
@@ -280,6 +303,38 @@ static void object_file_reserve_space(obj_file_t* obj, Module1* module) {
 
             obj->i += aligned_size;
         }
+    }
+}
+
+static void object_file_reserve_space_rel(obj_file_t* obj, Module1* module) {
+    const char* modname = spool_add(obj->rel_module->module_name);
+    CURRENTMODULE->modname = modname;
+
+    // create sections even if empty to ensure order
+    new_section(CSEG_SECTION_NAME);
+    new_section(DSEG_SECTION_NAME);
+
+    if (obj->rel_module->code->size > 0) {
+        new_section(CSEG_SECTION_NAME);
+        append_reserve(obj->rel_module->code->size);
+    }
+
+    if (obj->rel_module->data->size > 0) {
+        new_section(DSEG_SECTION_NAME);
+        append_reserve(obj->rel_module->data->size);
+    }
+}
+
+static void object_file_reserve_space(obj_file_t* obj, Module1* module) {
+    if (!obj_file_read_data(obj)) {
+        return;
+    }
+
+    if (obj->rel_module) {
+        object_file_reserve_space_rel(obj, module);
+    }
+    else {
+        object_file_reserve_space_o(obj, module);
     }
 }
 
@@ -421,21 +476,72 @@ static void read_cur_module_exprs(Expr1List* exprs, obj_file_t* obj) {
     }
 }
 
+// read module's expressions
+static void read_a_module_exprs_o(obj_file_t* obj, Expr1List* exprs) {
+    if (goto_exprs(obj)) {
+        if (exprs != NULL) {
+            read_cur_module_exprs(exprs, obj);
+        }
+        else {
+            read_cur_module_exprs(obj->module->exprs, obj);
+        }
+    }
+}
+
+static void read_a_module_exprs_rel(obj_file_t* obj, Expr1List* exprs) {
+    Fixup* fixup;
+    DL_FOREACH(obj->rel_module->fixups, fixup) {
+        UT_string* expr_text;
+        utstring_new(expr_text);
+        if (fixup->type == FIXUP_INTERNAL) {
+            utstring_printf(expr_text, "%s", fixup->internal.name);
+        }
+        else if (fixup->type == FIXUP_EXTERNAL) {
+            utstring_printf(expr_text, "%s+%d", fixup->external.name, fixup->external.addend);
+        }
+        else {
+            xassert(false);
+        }
+
+        const char* section_name = fixup->location_segment->type == SEG_CODE ?
+            CSEG_SECTION_NAME : DSEG_SECTION_NAME;
+        set_asmpc_env(CURRENTMODULE, section_name, utstring_body(expr_text), obj->rel_module->filename, 0,
+            0, false);
+        Expr1* expr = parse_expr(utstring_body(expr_text), false);
+        if (expr) {
+            expr->range = RANGE_WORD;
+            expr->module = CURRENTMODULE;
+            expr->section = CURRENTSECTION;
+            expr->asmpc = 0;
+            expr->patch_ptr = fixup->location_offset;
+            expr->opcode_size = 0;
+            expr->filename = spool_add(obj->rel_module->filename);
+            expr->line_num = 0;
+            expr->listpos = -1;
+
+            Expr1List_push(&exprs, expr);
+        }
+
+        utstring_free(expr_text);
+    }
+}
+
+static void read_a_module_exprs(obj_file_t* obj, Expr1List* exprs) {
+    if (obj->rel_module) {
+        read_a_module_exprs_rel(obj, exprs);
+    }
+    else {
+        read_a_module_exprs_o(obj, exprs);
+    }
+}
+
 // read all the modules' expressions to the given list, or to the module's if NULL
-static void read_module_exprs(Expr1List* exprs) {
+static void read_all_modules_exprs(Expr1List* exprs) {
     for (obj_file_t* obj = g_objects; obj; obj = obj->next) {
         xassert(obj->module);
         set_cur_module(obj->module);
         clear_error_location();
-
-        if (goto_exprs(obj)) {
-            if (exprs != NULL) {
-                read_cur_module_exprs(exprs, obj);
-            }
-            else {
-                read_cur_module_exprs(obj->module->exprs, obj);
-            }
-        }
+        read_a_module_exprs(obj, exprs);
     }
     clear_error_location();
 }
@@ -954,9 +1060,8 @@ static void link_libraries(StrHash* extern_syms) {
 *   link
 *----------------------------------------------------------------------------*/
 
-
-static void link_module(obj_file_t* obj, StrHash* extern_syms) {
-    // load code sections
+// load code sections
+static void load_code_o(obj_file_t* obj) {
     if (goto_code(obj)) {
         bool first_section = true;
         while (true) {				// read sections until end marker
@@ -992,15 +1097,45 @@ static void link_module(obj_file_t* obj, StrHash* extern_syms) {
 
             // align to dword size
             unsigned aligned_size = ((code_size + (sizeof(int32_t) - 1)) & ~(sizeof(
-                                         int32_t) - 1));
+                int32_t) - 1));
 
             obj->i += aligned_size;
 
             first_section = false;
         }
     }
+}
 
-    // load defined names
+static void load_code_rel(obj_file_t* obj) {
+    rel_module_parse(obj->rel_module);      // need to get module data
+
+    // create sections even if empty to ensure order
+    new_section(CSEG_SECTION_NAME);
+    new_section(DSEG_SECTION_NAME);
+
+    // now load code and data sections if they have content
+    if (obj->rel_module->code->size > 0) {
+        new_section(CSEG_SECTION_NAME);
+        patch_from_memory(obj->rel_module->code->bytes, 0, obj->rel_module->code->size);
+    }
+
+    if (obj->rel_module->data->size > 0) {
+        new_section(DSEG_SECTION_NAME);
+        patch_from_memory(obj->rel_module->data->bytes, 0, obj->rel_module->data->size);
+    }
+}
+
+static void load_code(obj_file_t* obj) {
+    if (obj->rel_module) {
+        load_code_rel(obj);
+    }
+    else {
+        load_code_o(obj);
+    }
+}
+
+// load defined names
+static void load_defined_names_o(obj_file_t* obj) {
     if (goto_defined_names(obj)) {
         while (true) {
             sym_scope_t scope = parse_obj_file_int(obj);			// scope of symbol
@@ -1037,17 +1172,109 @@ static void link_module(obj_file_t* obj, StrHash* extern_syms) {
             }
         }
     }
+}
 
-    // collect external symbols
+static void load_defined_names_rel(obj_file_t* obj) {
+    rel_module_parse(obj->rel_module);      // need to get module data
+
+    // load public symbols from the module's symbol table
+    DefSymbol* sym;
+    DL_FOREACH(obj->rel_module->symbols, sym) {
+        // define CURRENTSECTION
+        const char* section_name = sym->segment->type == SEG_CODE ?
+            CSEG_SECTION_NAME : DSEG_SECTION_NAME;
+        new_section(section_name);
+
+        Symbol1* sym1 = define_global_sym(sym->name, sym->offset, TYPE_ADDRESS);
+
+        // set definition location
+        if (sym1) {
+            sym1->filename = spool_add(obj->rel_module->filename);
+            sym1->line_num = 0;
+        }
+    }
+
+    // create local symbols for internal fixups
+    Fixup* fixup;
+    int index = 0;
+    DL_FOREACH(obj->rel_module->fixups, fixup) {
+        if (fixup->type == FIXUP_INTERNAL) {
+            UT_string* sym_name;
+            utstring_new(sym_name);
+            utstring_printf(sym_name, "%s_%d", INTERNAL_FIXUP_SYM_PREFIX, index);
+            xfree(fixup->internal.name);
+            fixup->internal.name = xstrdup(utstring_body(sym_name));
+
+            // define CURRENTSECTION
+            const char* section_name = fixup->internal.target_segment->type == SEG_CODE ?
+                CSEG_SECTION_NAME : DSEG_SECTION_NAME;
+            new_section(section_name);
+
+            Symbol1* sym1 = define_local_sym(utstring_body(sym_name),
+                fixup->internal.target_offset, TYPE_ADDRESS);
+
+            // set definition location
+            if (sym1) {
+                sym1->filename = spool_add(obj->rel_module->filename);
+                sym1->line_num = 0;
+            }
+
+            utstring_free(sym_name);
+        }
+
+        index++;
+    }
+}
+
+static void load_defined_names(obj_file_t* obj) {
+    if (obj->rel_module) {
+        load_defined_names_rel(obj);
+    }
+    else {
+        load_defined_names_o(obj);
+    }
+}
+
+// collect external symbols
+static void collect_external_names_o(obj_file_t* obj, StrHash* extern_syms) {
     if (goto_external_names(obj)) {
         while (true) {
             const char* name = parse_st_str(obj);
             if (strlen(name) == 0) {    // end marker
                 break;
             }
-            StrHash_set(&extern_syms, name, (void*)name);	// remember all extern references
+
+            // remember all extern references
+            StrHash_set(&extern_syms, name, (void*)name);
         }
     }
+}
+
+static void collect_external_names_rel(obj_file_t* obj, StrHash* extern_syms) {
+    rel_module_parse(obj->rel_module);      // need to get module data
+
+    Fixup* fixup;
+    DL_FOREACH(obj->rel_module->fixups, fixup) {
+        if (fixup->type == FIXUP_EXTERNAL) {
+            // remember all extern references
+            StrHash_set(&extern_syms, fixup->external.name, (void*)fixup->external.name);
+        }
+    }
+}
+
+static void collect_external_names(obj_file_t* obj, StrHash* extern_syms) {
+    if (obj->rel_module) {
+        collect_external_names_rel(obj, extern_syms);
+    }
+    else {
+        collect_external_names_o(obj, extern_syms);
+    }
+}
+
+static void link_module(obj_file_t* obj, StrHash* extern_syms) {
+    load_code(obj);
+    load_defined_names(obj);
+    collect_external_names(obj, extern_syms);
 }
 
 static void link_lib_module(const char* modname, obj_file_t* obj,
@@ -1148,7 +1375,7 @@ void link_modules(void) {
         /* collect expressions from all modules */
         exprs = OBJ_NEW(Expr1List);
         if (!get_error_count()) {
-            read_module_exprs(exprs);
+            read_all_modules_exprs(exprs);
         }
 
         /* compute all EQU expressions */
@@ -1445,7 +1672,7 @@ static void merge_modules(StrHash* extern_syms) {
 
     /* read each module's expression list */
     set_cur_module(first_module);
-    read_module_exprs(NULL);
+    read_all_modules_exprs(NULL);
 
     /* merge local symbols to avoid name clashes in merged module */
     set_cur_module(first_module);

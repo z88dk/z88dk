@@ -135,12 +135,10 @@
 =
 	call	l_pint_pop
 
-	push	hl
-	call	l_gint	;%9
-	ld	h,0
-	call	l_pint_pop
-=
-	call	l_gchar
+;; Removed: push hl / call l_gint / ld h,0 / call l_pint_pop folded to
+;; call l_gchar. That dropped a live store to the pushed address and
+;; sign-extended instead of zero-extending. A peephole cannot prove the
+;; address is dead, so no guard makes that fold safe.
 
 %notcpu 8080
 %notcpu vm1
@@ -563,48 +561,6 @@
 =
 	ld	hl,%1	;const
 	call	l_gintsp	;
-
-%cpu 8085
-	ld	hl,2	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint2sp
-
-%cpu 8085
-	ld	hl,4	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint4sp
-
-%cpu 8085
-	ld	hl,6	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint6sp
-
-%cpu 8085
-	ld	hl,8	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint8sp
-
-%cpu 8085
-	ld	hl,3	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint3sp
-
-%cpu 8085
-	ld	hl,5	;const
-	add	hl,sp
-	call	l_gint	;
-=
-	call	l_gint5sp
 
 %notcpu vm1
 %notcpu 8085

@@ -50,6 +50,17 @@ static const KeywordEntry tk_keywords[] = {
     {"goto",        KW_GOTO},     {"return",      KW_RETURN},
     /* A3 */
     {"_Static_assert", KW_STATIC_ASSERT},
+    {"static_assert",  KW_STATIC_ASSERT},
+    {"constexpr",   KW_CONSTEXPR},
+    {"typeof",      KW_TYPEOF},   {"__typeof__",  KW_TYPEOF},
+    {"__typeof",    KW_TYPEOF},   {"typeof_unqual", KW_TYPEOF_UNQUAL},
+    {"inline",      KW_INLINE},   {"__inline",    KW_INLINE},
+    {"__inline__",  KW_INLINE},   {"_Noreturn",   KW_NORETURN},
+    {"_Alignof",    KW_ALIGNOF},  {"alignof",     KW_ALIGNOF},
+    {"__alignof__", KW_ALIGNOF},  {"__alignof",   KW_ALIGNOF},
+    {"_Alignas",    KW_ALIGNAS},  {"alignas",     KW_ALIGNAS},
+    {"_Thread_local", KW_THREAD_LOCAL}, {"thread_local", KW_THREAD_LOCAL},
+    {"bool",        KW_BOOL},     {"_Bool",       KW_BOOL},
     {"_Accum",      KW_ACCUM},    {"_Float16",    KW_FLOAT16},
     /* A4 */
     {"__addressmod",     KW_ADDRESSMOD},
@@ -61,6 +72,8 @@ static const KeywordEntry tk_keywords[] = {
     {"__interrupt",      KW_INTERRUPT},
     {"__naked",          KW_NAKED},
     {"__preserves_regs", KW_PRESERVES_REGS},
+    {"__attribute__",    KW_ATTRIBUTE},
+    {"__attribute",      KW_ATTRIBUTE},
     {"__sfr",            KW_SFR},
     {"near",             KW_NEAR},
     {"far",              KW_FAR},
@@ -87,10 +100,27 @@ static const KeywordEntry tk_keywords[] = {
     {NULL, 0}
 };
 
+/* Cleared by --no-c23. */
+int c_c23 = 1;
+
+/* C23 spellings that collide with ordinary identifiers in older code:
+   bool, static_assert, constexpr, alignof, alignas and typeof. --no-c23 makes them identifiers again. */
+static int keyword_hidden_by_std(const KeywordEntry *e)
+{
+    if (c_c23) return 0;
+    return e->kw_id == KW_CONSTEXPR
+        || (e->kw_id == KW_BOOL && e->name[0] == 'b')
+        || (e->kw_id == KW_STATIC_ASSERT && e->name[0] == 's')
+        || ((e->kw_id == KW_ALIGNOF || e->kw_id == KW_ALIGNAS) && e->name[0] == 'a')
+        || (e->kw_id == KW_THREAD_LOCAL && e->name[0] == 't')
+        || ((e->kw_id == KW_TYPEOF || e->kw_id == KW_TYPEOF_UNQUAL) && e->name[0] == 't');
+}
+
 int tk_lookup_keyword(const char *name)
 {
     for (const KeywordEntry *e = tk_keywords; e->name; e++) {
-        if (strcmp(name, e->name) == 0) return e->kw_id;
+        if (strcmp(name, e->name) == 0)
+            return keyword_hidden_by_std(e) ? KW_NONE : e->kw_id;
     }
     return KW_NONE;
 }
@@ -243,8 +273,11 @@ static Token *tk_alloc(Tokeniser *t)
 
 /* ---------- per-token lexers ---------- */
 
-static int is_ident_start(int c) { return isalpha(c) || c == '_'; }
-static int is_ident_cont(int c)  { return isalnum(c) || c == '_'; }
+/* A byte of a UTF-8 sequence (0x80 and up) is an identifier character: C23 allows the
+   Unicode XID characters, and the whole sequence is kept as written. Any non-ASCII
+   byte is accepted; which characters Unicode allows is not checked. */
+static int is_ident_start(int c) { return isalpha(c) || c == '_' || (c >= 0x80 && c <= 0xff); }
+static int is_ident_cont(int c)  { return isalnum(c) || c == '_' || (c >= 0x80 && c <= 0xff); }
 static void lex_asm_block(Tokeniser *t, Token *tok, const char *terminator);
 
 static void lex_skip_whitespace_and_comments(Tokeniser *t)
@@ -279,17 +312,86 @@ static void lex_skip_whitespace_and_comments(Tokeniser *t)
     }
 }
 
+static void lex_char(Tokeniser *t, Token *tok);
+static void lex_string(Tokeniser *t, Token *tok);
+
+/* The reverse of the mangling in lex_ident: _xHH with HH from 80 to FF is one byte, so
+   that __func__ gives the name as it was written. */
+void tk_demangle_ident(const char *src, char *dst, size_t size)
+{
+    size_t n = 0;
+
+    while (*src && n + 1 < size) {
+        if (src[0] == '_' && src[1] == 'x' && isxdigit((unsigned char)src[2]) && isxdigit((unsigned char)src[3])
+            && !islower((unsigned char)src[2]) && !islower((unsigned char)src[3])) {
+            int v = (isdigit((unsigned char)src[2]) ? src[2] - '0' : src[2] - 'A' + 10) * 16
+                  + (isdigit((unsigned char)src[3]) ? src[3] - '0' : src[3] - 'A' + 10);
+
+            if (v >= 0x80) {
+                dst[n++] = (char)v;
+                src += 4;
+                continue;
+            }
+        }
+        dst[n++] = *src++;
+    }
+    dst[n] = 0;
+}
+
 static void lex_ident(Tokeniser *t, Token *tok, int first)
 {
     char buf[TK_NAME_MAX + 1];
     int len = 0;
     buf[len++] = (char)first;
-    int c;
+    int c, non_ascii = (first >= 0x80);
     while ((c = tk_getc(t)) >= 0 && is_ident_cont(c)) {
+        if (c >= 0x80) non_ascii = 1;
         if (len < TK_NAME_MAX) buf[len++] = (char)c;
     }
+    if (non_ascii) ext_check("utf8-identifiers", "c23", "a non-ASCII identifier");
     if (c >= 0) tk_ungetc(t, c);
     buf[len] = 0;
+    if (non_ascii) {
+        /* The assembler takes ASCII names only, so each byte from 0x80 up becomes _xHH.
+           Every later stage, and the other modules of the program, see the same name. */
+        static const char hex[] = "0123456789ABCDEF";
+        char mang[TK_NAME_MAX + 1];
+        int  m = 0, i;
+
+        for (i = 0; i < len; i++) {
+            unsigned char b = (unsigned char)buf[i];
+
+            if (b >= 0x80) {
+                if (m + 4 > TK_NAME_MAX) break;
+                mang[m++] = '_';
+                mang[m++] = 'x';
+                mang[m++] = hex[b >> 4];
+                mang[m++] = hex[b & 15];
+            } else {
+                if (m + 1 > TK_NAME_MAX) break;
+                mang[m++] = (char)b;
+            }
+        }
+        mang[m] = 0;
+        memcpy(buf, mang, (size_t)m + 1);
+        len = m;
+    }
+    /* u8"text" and u8'c' (C11 / C23): the source bytes are already UTF-8 and
+       nothing is converted, so the prefix only has to be accepted. A u8
+       character constant is an unsigned char holding one ASCII character. */
+    if (len == 2 && buf[0] == 'u' && buf[1] == '8' && (c == '"' || c == '\'')) {
+        tk_getc(t);
+        if (c == '"') {
+            lex_string(t, tok);
+            tok->str_u8 = 1;
+        } else {
+            lex_char(t, tok);
+            if (tok->num.value < 0 || tok->num.value > 127)
+                errorfmt("A u8 character constant must be a single ASCII character", 1);
+            tok->num.isunsigned = 1;
+        }
+        return;
+    }
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the
@@ -387,9 +489,9 @@ static int lex_float_suffix(Tokeniser *t)
         tk_ungetc(t, c);
         return KIND_DOUBLE;
     }
-    if (c == 'l') {
+    if (c == 'l' || c == 'L') {
         if (tk_peekc(t) == 'k') { tk_getc(t); return KIND_ACCUM32; }
-        tk_ungetc(t, c);
+        /* 1.5L: a long double literal, which is a double here */
         return KIND_DOUBLE;
     }
     if (c == 'k') return KIND_ACCUM16;
@@ -444,6 +546,48 @@ static void lex_float_tail(Tokeniser *t, Token *tok,
     tok->fkind = fkind;
 }
 
+/* Hexadecimal floating constant (C99): 0x1.8p3. `digit_buf` holds `0x` and the
+   integer digits read so far; the next character is `.` or `p`/`P`. The exponent is
+   required. Parsed by strtold, which reads the hex form. */
+static void lex_hexfloat_tail(Tokeniser *t, Token *tok, char *digit_buf, int digit_len)
+{
+    int len = digit_len;
+
+    ext_check("hex-float", NULL, "a hexadecimal floating constant");
+    int c = tk_getc(t);
+
+    if (c == '.') {
+        if (len < TK_NAME_MAX) digit_buf[len++] = '.';
+        c = tk_getc(t);
+        while (c >= 0 && isxdigit(c)) {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+    }
+    if (c == 'p' || c == 'P') {
+        if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+        c = tk_getc(t);
+        if (c == '+' || c == '-') {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+        if (c < 0 || !isdigit(c))
+            errorfmt("hexadecimal floating constant has no exponent digits", 1);
+        while (c >= 0 && isdigit(c)) {
+            if (len < TK_NAME_MAX) digit_buf[len++] = (char)c;
+            c = tk_getc(t);
+        }
+    } else {
+        errorfmt("hexadecimal floating constant needs a 'p' exponent", 1);
+    }
+    if (c >= 0) tk_ungetc(t, c);
+    digit_buf[len] = 0;
+    int fkind = lex_float_suffix(t);
+    tok->kind = TK_FLOAT;
+    tok->fval = (zdouble)strtold(digit_buf, NULL);
+    tok->fkind = fkind;
+}
+
 /* Integer literal parse. Decimal / 0x hex / 0 octal. Promotes to
    a float literal if a `.` / `e` / `E` follows the integer digits
    (only valid for decimal — hex floats deferred). Integer suffix
@@ -474,6 +618,13 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
             digit_buf[digit_len++] = '0';
             digit_buf[digit_len++] = (char)tk_getc(t);
             base = 2;
+            c = tk_getc(t);
+        } else if (n == 'o' || n == 'O') {
+            /* C2y octal prefix: 0o17 is 15. */
+            ext_check("octal-prefix", "c2y", "the 0o octal prefix");
+            digit_buf[digit_len++] = '0';
+            digit_buf[digit_len++] = (char)tk_getc(t);
+            base = 8;
             c = tk_getc(t);
         } else if (n >= '0' && n <= '7') {
             digit_buf[digit_len++] = '0';
@@ -517,6 +668,14 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
     /* Read the digit body. `c` holds the next char to inspect. */
     while (c >= 0) {
         int d = -1;
+        /* C23 digit separator: 1'000'000. Only between digits. */
+        if (c == '\'' && digit_len > 0 && c_c23) {
+            int n = tk_peekc(t);
+            if (n >= 0 && (base == 16 ? isxdigit(n) : isdigit(n))) {
+                c = tk_getc(t);
+                continue;
+            }
+        }
         if (base == 16) {
             if (isdigit(c)) d = c - '0';
             else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
@@ -535,6 +694,12 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
            Unsigned wraps with a defined bit pattern; reinterpret as int64. */
         value = (int64_t)((uint64_t)value * (uint64_t)base + (uint64_t)d);
         c = tk_getc(t);
+    }
+    /* Hexadecimal floating constant: 0x1.8p3, 0x1p-2. */
+    if (base == 16 && (c == '.' || c == 'p' || c == 'P')) {
+        tk_ungetc(t, c);
+        lex_hexfloat_tail(t, tok, digit_buf, digit_len);
+        return;
     }
     /* Float fall-through: decimal `.` / `e` / `E` after digits. */
     if (base == 10 && (c == '.' || c == 'e' || c == 'E')) {
@@ -589,6 +754,22 @@ static int lex_escape(Tokeniser *t)
     case '?':  return '?';  /* literal `?` — disables trigraphs */
     case 'x': {
         int v = 0, digits = 0;
+        if (tk_peekc(t) == '{') {
+            /* C2y delimited escape: \x{41}, any number of digits. */
+            ext_check("delimited-escapes", "c2y", "a delimited escape sequence");
+            tk_getc(t);
+            for (;;) {
+                int d = tk_peekc(t);
+                if (!isxdigit(d)) break;
+                tk_getc(t);
+                v = v * 16 + (isdigit(d) ? d - '0' : (d | 0x20) - 'a' + 10);
+                digits++;
+            }
+            if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\x{...} escape", 1);
+            else tk_getc(t);
+            if (v > 255) warningfmt("parser", "Hex escape sequence out of range");
+            return v & 0xff;
+        }
         for (int i = 0; i < 2; i++) {
             int d = tk_peekc(t);
             if (isxdigit(d)) {
@@ -605,6 +786,27 @@ static int lex_escape(Tokeniser *t)
             while (isxdigit(tk_peekc(t))) tk_getc(t);
         }
         return v;
+    }
+    case 'o': {
+        /* C2y delimited octal escape: \o{101}. */
+        int v = 0, digits = 0;
+        if (tk_peekc(t) != '{') {
+            warningfmt("parser", "Unknown escape sequence \\%c", c);
+            return c;
+        }
+        ext_check("delimited-escapes", "c2y", "a delimited escape sequence");
+        tk_getc(t);
+        for (;;) {
+            int d = tk_peekc(t);
+            if (d < '0' || d > '7') break;
+            tk_getc(t);
+            v = v * 8 + (d - '0');
+            digits++;
+        }
+        if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\o{...} escape", 1);
+        else tk_getc(t);
+        if (v > 255) warningfmt("parser", "Octal escape sequence out of range");
+        return v & 0xff;
     }
     case '0': case '1': case '2': case '3':
     case '4': case '5': case '6': case '7': {
@@ -684,6 +886,7 @@ static void lex_string(Tokeniser *t, Token *tok)
     }
 done:
     tok->kind = TK_STRING;
+    tok->str_u8 = 0;
     tok->text = malloc(len + 1);
     if (tok->text) {
         memcpy(tok->text, buf, len);

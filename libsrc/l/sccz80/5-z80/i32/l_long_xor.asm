@@ -12,8 +12,10 @@ l_long_xor:
    ; dehl  = secondary
    ; stack = primary, ret
    
-   pop ix
-   
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
    pop bc
    
    ld a,c
@@ -34,4 +36,7 @@ l_long_xor:
    xor d
    ld d,a
    
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret

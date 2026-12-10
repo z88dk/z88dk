@@ -6,7 +6,7 @@
     EXTERN  l_mulu_64_64x64
     EXTERN  l_store_64_dehldehl_mbc
 
-; Entry: acc = RHS 
+; Entry: acc = RHS
 ;        sp+2 = LHS
 ; Exit:  acc = LHS * RHS
 l_i64_mult_u:
@@ -18,7 +18,7 @@ l_i64_mult_u:
     push    ix
     ld      ix,__i64_extra
     call    l_mulu_64_64x64
-    ;dehl'dehl = remainder, copy it into fac
+    ;dehl'dehl = product, copy it into __i64_acc
     ld      bc,__i64_acc
     call    l_store_64_dehldehl_mbc
     pop     ix

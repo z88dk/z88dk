@@ -988,6 +988,200 @@ static FILE *find_file_next(char *name)
 	return 0;
 }
 
+
+/*
+ * Look for a header the way #include does, without opening it for reading by
+ * the preprocessor (no dependency output, no include guard bookkeeping).
+ * Returns the path in a new string, or NULL.
+ */
+static char *locate_header(const char *name, int localdir)
+{
+	size_t nl = strlen(name), i;
+	char *s;
+	FILE *f;
+
+	if (nl == 0) return NULL;
+	if (localdir) {
+		char *rfn = current_long_filename ? current_long_filename
+			: current_filename;
+		long k = rfn ? (long)strlen(rfn) - 1 : -1;
+
+		while (k >= 0 && rfn[k] != '/'
+#ifdef _WIN32
+			&& rfn[k] != '\\'
+#endif
+			) k --;
+		if (name[0] == '/' || k < 0) {
+			s = sdup((char *)name);
+		} else {
+			s = getmem((size_t)k + 2 + nl);
+			mmv(s, rfn, (size_t)k + 1);
+			mmv(s + k + 1, name, nl + 1);
+		}
+		if ((f = fopen(s, "rb")) != NULL) {
+			fclose(f);
+			return s;
+		}
+		freemem(s);
+	}
+	for (i = 0; i < include_path_nb; i ++) {
+		size_t ni = strlen(include_path[i]);
+
+		s = getmem(ni + nl + 2);
+		mmv(s, include_path[i], ni);
+		s[ni] = '/';
+		mmv(s + ni + 1, name, nl + 1);
+		if ((f = fopen(s, "rb")) != NULL) {
+			fclose(f);
+			return s;
+		}
+		freemem(s);
+	}
+	return NULL;
+}
+
+/*
+ * Spell the tokens [a, b) as the text of a header name: either one string
+ * token ("x.h"), or the tokens between < and >. Returns a new string, or
+ * NULL if the tokens are not a header name. *local is set for "x.h".
+ */
+static char *header_name_from_tokens(struct token *t, size_t a, size_t b, int *local)
+{
+	size_t i, len = 0;
+	char *r;
+
+	while (a < b && ttMWS(t[a].type)) a ++;
+	while (b > a && ttMWS(t[b - 1].type)) b --;
+	if (a >= b) return NULL;
+	if (t[a].type == STRING) {
+		size_t n = strlen(t[a].name);
+
+		if (n < 2 || t[a].name[0] != '"') return NULL;
+		r = getmem(n);
+		mmv(r, t[a].name + 1, n - 2);
+		r[n - 2] = 0;
+		*local = 1;
+		return r;
+	}
+	if (t[a].type != LT || t[b - 1].type != GT) return NULL;
+	for (i = a + 1; i + 1 < b; i ++) len += strlen(token_name(&t[i]));
+	r = getmem(len + 1);
+	r[0] = 0;
+	for (i = a + 1; i + 1 < b; i ++) strcat(r, token_name(&t[i]));
+	*local = 0;
+	return r;
+}
+
+/*
+ * __has_c_attribute: the value for an attribute this compiler understands, 0
+ * for the rest. Only the 80cc compiler has attributes, so the others say 0.
+ */
+static const char *c_attribute_value(const char *spelling)
+{
+	static const struct { const char *name; const char *value; } known[] = {
+		{ "deprecated", "201904L" }, { "fallthrough", "201904L" },
+		{ "maybe_unused", "201904L" }, { "nodiscard", "202003L" },
+		{ "noreturn", "202202L" }, { "reproducible", "202207L" },
+		{ "unsequenced", "202207L" },
+		{ "z88dk::callee", "1L" }, { "z88dk::fastcall", "1L" },
+		{ "z88dk::saveframe", "1L" }, { "z88dk::scc_lib", "1L" },
+		{ "z88dk::smallc", "1L" }, { "z88dk::stdc", "1L" },
+		{ "z88dk::naked", "1L" }, { "z88dk::critical", "1L" },
+		{ "z88dk::interrupt", "1L" }, { "z88dk::banked", "1L" },
+		{ "z88dk::nonbanked", "1L" }, { "z88dk::hl_call", "1L" },
+		{ "z88dk::sdccdecl", "1L" }, { "z88dk::sdcccall", "1L" },
+		{ "z88dk::params_offset", "1L" }, { "z88dk::shortcall", "1L" },
+		{ "z88dk::shortcall_hl", "1L" }, { "z88dk::preserves_regs", "1L" },
+		{ 0, 0 }
+	};
+	char buf[128], *d = buf, *s;
+	size_t i;
+
+	if (get_macro("__80CC") == 0) return "0L";
+	/* __name__ is the same attribute as name, in either half of ns::name */
+	for (s = (char *)spelling; *s && d < buf + sizeof(buf) - 1; ) {
+		if (s[0] == '_' && s[1] == '_' && (s == spelling || s[-1] == ':')) {
+			s += 2;
+			continue;
+		}
+		if (s[0] == '_' && s[1] == '_' && (s[2] == 0 || s[2] == ':')) {
+			s += 2;
+			continue;
+		}
+		*d ++ = *s ++;
+	}
+	*d = 0;
+	if (!strncmp(buf, "gnu::", 5)) memmove(buf, buf + 5, strlen(buf + 5) + 1);
+	for (i = 0; known[i].name; i ++)
+		if (!strcmp(buf, known[i].name)) return known[i].value;
+	return "0L";
+}
+
+/*
+ * Evaluate __has_include / __has_include_next / __has_embed / __has_c_attribute
+ * whose name is at tf[*idx] with its parenthesised argument following. On
+ * success, stores the result token text in *result, moves *idx past the
+ * closing parenthesis and returns 1. Returns 0 if it is not a well formed call.
+ */
+static int eval_feature_test(struct token *tf, size_t nt, size_t *idx, const char **result)
+{
+	const char *name = tf[*idx].name;
+	size_t i = *idx + 1, a, b;
+	int depth = 1, local = 0;
+
+	while (i < nt && ttMWS(tf[i].type)) i ++;
+	if (i >= nt || tf[i].type != LPAR) return 0;
+	a = ++ i;
+	for (; i < nt; i ++) {
+		if (tf[i].type == LPAR) depth ++;
+		else if (tf[i].type == RPAR && -- depth == 0) break;
+	}
+	if (i >= nt) return 0;
+	b = i;
+
+	if (!strcmp(name, "__has_c_attribute")) {
+		char *spelling;
+		size_t j, len = 0;
+
+		while (a < b && ttMWS(tf[a].type)) a ++;
+		while (b > a && ttMWS(tf[b - 1].type)) b --;
+		for (j = a; j < b; j ++) len += strlen(token_name(&tf[j]));
+		spelling = getmem(len + 1);
+		spelling[0] = 0;
+		for (j = a; j < b; j ++) strcat(spelling, token_name(&tf[j]));
+		*result = c_attribute_value(spelling);
+		freemem(spelling);
+	} else {
+		/* a header name, then (for __has_embed) parameters we ignore */
+		size_t end = b, j;
+		char *h, *path;
+
+		if (!strcmp(name, "__has_embed")) {
+			for (j = a; j < b; j ++)
+				if (tf[j].type == COMMA || tf[j].type == NAME) { end = j; break; }
+		}
+		h = header_name_from_tokens(tf, a, end, &local);
+		path = h ? locate_header(h, local) : NULL;
+		if (!strcmp(name, "__has_embed")) {
+			long size = -1;
+			FILE *f = path ? fopen(path, "rb") : NULL;
+
+			if (f) {
+				fseek(f, 0, SEEK_END);
+				size = ftell(f);
+				fclose(f);
+			}
+			*result = size < 0 ? "0L" : size == 0 ? "2L" : "1L";
+		} else {
+			*result = path ? "1L" : "0L";
+		}
+		if (h) freemem(h);
+		if (path) freemem(path);
+	}
+	*idx = b;      /* the caller steps past the closing parenthesis */
+	return 1;
+}
+
 /*
  * The #if directive. This function parse the expression, performs macro
  * expansion (and handles the "defined" operator), and call eval_expr.
@@ -1030,6 +1224,19 @@ static int handle_if(struct lexer_state *ls)
 		size_t nidx, eidx;
 
 		ct = tf.t + (tf.art ++);
+		if (ct->type == NAME && feature_test_macro(ct->name)) {
+			size_t at = tf.art - 1;
+			const char *res;
+
+			if (eval_feature_test(tf.t, tf.nt, &at, &res)) {
+				rt.type = NUMBER;
+				rt.name = (char *)res;
+				aol(tf1.t, tf1.nt, rt, TOKEN_LIST_MEMG);
+				tf.art = at + 1;
+				continue;
+			}
+			goto store_token;
+		}
 		if (ct->type == NAME && !strcmp(ct->name, "defined")) {
 			if (tf.art >= tf.nt) goto store_token;
 			nidx = tf.art;
@@ -1058,7 +1265,7 @@ static int handle_if(struct lexer_state *ls)
 	check_macro:
 		m = get_macro(tf.t[nidx].name);
 		rt.type = NUMBER;
-		rt.name = m ? "1L" : "0L";
+		rt.name = (m || feature_test_macro(tf.t[nidx].name)) ? "1L" : "0L";
 		aol(tf1.t, tf1.nt, rt, TOKEN_LIST_MEMG);
 		tf.art = eidx + 1;
 	}
@@ -1198,6 +1405,189 @@ error1:
 	if (tf1.nt) freemem(tf1.t);
 	if (tf2.nt) freemem(tf2.t);
 	return -1;
+}
+
+
+/*
+ * The C23 #embed directive: the contents of a file as a comma separated list
+ * of byte values, for initialising an array.
+ *
+ *   #embed "data.bin"
+ *   #embed <data.bin> limit(16) prefix(0xff,) suffix(,0) if_empty(0)
+ *
+ * The data goes straight to the output, wrapped into short lines. A #line
+ * marker follows it, so the line numbers after it stay right.
+ */
+static int embed_param_matches(const char *have, const char *want)
+{
+	size_t n = strlen(have);
+
+	if (!strcmp(have, want)) return 1;
+	/* __limit__ is limit */
+	return n == strlen(want) + 4 && !strncmp(have, "__", 2)
+		&& !strcmp(have + n - 2, "__") && !strncmp(have + 2, want, n - 4);
+}
+
+static void embed_emit_tokens(struct lexer_state *ls, struct token *t, size_t a, size_t b)
+{
+	for (; a < b; a ++) {
+		const char *s = token_name(&t[a]);
+
+		while (*s) put_char(ls, (unsigned char)*s ++);
+	}
+}
+
+static int handle_embed(struct lexer_state *ls, unsigned long flags)
+{
+	struct token_fifo tf;
+	long l = ls->line;
+	int ltww = 1, local = 0;
+	size_t i, n, hdr_end;
+	struct token *t;
+	char *h, *path;
+	FILE *f;
+	long limit = -1;
+	size_t pre_a = 0, pre_b = 0, suf_a = 0, suf_b = 0, emp_a = 0, emp_b = 0;
+	unsigned char buf[4096];
+	long count = 0;
+	size_t got;
+
+	if (flags & LEXER) {
+		error(l, "#embed is not supported in lexer mode");
+		return 1;
+	}
+	/* the rest of the line, as tokens */
+	tf.art = tf.nt = 0;
+	tf.t = NULL;
+	while (!next_token(ls) && ls->ctok->type != NEWLINE) {
+		struct token tk;
+
+		if (ltww && ttMWS(ls->ctok->type)) continue;
+		ltww = ttMWS(ls->ctok->type);
+		tk.type = ls->ctok->type;
+		tk.line = l;
+		if (S_TOKEN(ls->ctok->type)) {
+			tk.name = sdup(ls->ctok->name);
+			throw_away(ls->gf, tk.name);
+		}
+		aol(tf.t, tf.nt, tk, TOKEN_LIST_MEMG);
+	}
+	t = tf.t;
+	n = tf.nt;
+	while (n && ttMWS(t[n - 1].type)) n --;
+
+	/* the resource name: "x" or <x> */
+	hdr_end = 0;
+	if (n && t[0].type == STRING) {
+		hdr_end = 1;
+	} else if (n && t[0].type == LT) {
+		for (hdr_end = 1; hdr_end < n && t[hdr_end].type != GT; hdr_end ++) ;
+		if (hdr_end < n) hdr_end ++;
+		else hdr_end = 0;
+	}
+	h = hdr_end ? header_name_from_tokens(t, 0, hdr_end, &local) : NULL;
+	if (!h) {
+		error(l, "invalid '#embed'");
+		return 1;
+	}
+
+	/* parameters: name(...) , optionally with a vendor:: prefix */
+	i = hdr_end;
+	while (i < n) {
+		const char *pname;
+		size_t depth, start;
+
+		if (ttMWS(t[i].type)) { i ++; continue; }
+		if (t[i].type != NAME) {
+			error(l, "invalid '#embed' parameter");
+			freemem(h);
+			return 1;
+		}
+		pname = t[i].name;
+		i ++;
+		while (i + 2 < n && t[i].type == COLON && t[i + 1].type == COLON
+			&& t[i + 2].type == NAME) {
+			pname = t[i + 2].name;     /* vendor::name: use name */
+			i += 3;
+		}
+		while (i < n && ttMWS(t[i].type)) i ++;
+		start = i;
+		if (i < n && t[i].type == LPAR) {
+			depth = 1;
+			start = ++ i;
+			while (i < n) {
+				if (t[i].type == LPAR) depth ++;
+				else if (t[i].type == RPAR && -- depth == 0) break;
+				i ++;
+			}
+			if (depth) {
+				error(l, "unterminated '#embed' parameter");
+				freemem(h);
+				return 1;
+			}
+			if (embed_param_matches(pname, "limit")) {
+				char *e;
+				size_t k;
+				char num[32] = "";
+
+				for (k = start; k < i; k ++)
+					if (!ttMWS(t[k].type) && strlen(num) + strlen(token_name(&t[k])) < sizeof(num))
+						strcat(num, token_name(&t[k]));
+				limit = strtol(num, &e, 0);
+				if (e == num || limit < 0) {
+					error(l, "invalid '#embed' limit");
+					freemem(h);
+					return 1;
+				}
+			} else if (embed_param_matches(pname, "prefix")) {
+				pre_a = start; pre_b = i;
+			} else if (embed_param_matches(pname, "suffix")) {
+				suf_a = start; suf_b = i;
+			} else if (embed_param_matches(pname, "if_empty")) {
+				emp_a = start; emp_b = i;
+			}
+			i ++;                    /* the closing parenthesis */
+		}
+	}
+
+	path = locate_header(h, local);
+	if (!path) {
+		error(l, "resource '%s' not found for #embed", h);
+		freemem(h);
+		return 1;
+	}
+	f = fopen(path, "rb");
+	freemem(path);
+	if (!f) {
+		error(l, "cannot read '%s' for #embed", h);
+		freemem(h);
+		return 1;
+	}
+
+	while ((limit < 0 || count < limit)
+		&& (got = fread(buf, 1, limit < 0 || limit - count > (long)sizeof(buf)
+			? sizeof(buf) : (size_t)(limit - count), f)) > 0) {
+		size_t k;
+
+		if (count == 0) embed_emit_tokens(ls, t, pre_a, pre_b);
+		for (k = 0; k < got; k ++) {
+			char text[8];
+			const char *s;
+
+			sprintf(text, count ? ",%u" : "%u", (unsigned)buf[k]);
+			if (count && count % 24 == 0) put_char_direct(ls, '\n');
+			for (s = text; *s; s ++) put_char(ls, (unsigned char)*s);
+			count ++;
+		}
+	}
+	fclose(f);
+	if (count) embed_emit_tokens(ls, t, suf_a, suf_b);
+	else embed_emit_tokens(ls, t, emp_a, emp_b);
+	freemem(h);
+
+	/* the data took more output lines than the directive: resynchronise */
+	ls->oline = ls->line - 11;
+	return 0;
 }
 
 /*
@@ -1848,10 +2238,12 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				ls->condmet = 1;
 				ls->condnest = ls->ifnest - 1;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
 				if (ls->ifnest == 0
 					|| condfval(ls->ifnest - 1)) {
-					error(l, "rogue #elif");
+					error(l, "rogue #%s", ls->ctok->name);
 					ret = 1;
 					goto handle_warp_ign;
 				}
@@ -1877,6 +2269,9 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 			} else if (!strcmp(ls->ctok->name, "include_next")) {
 				ret = handle_include(ls, save_flags, 1);
 				goto handle_exit3;
+			} else if (!strcmp(ls->ctok->name, "embed")) {
+				ret = handle_embed(ls, save_flags);
+				goto handle_exit;
 			} else if (!strcmp(ls->ctok->name, "pragma") ) {
 				if (!(save_flags & LEXER)) {
 #ifdef PRAGMA_DUMP
@@ -1945,17 +2340,24 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				condfset(ls->ifnest - 1);
 				if (ls->ifnest == 1) protect_detect.state = 0;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
+				int kind = ls->ctok->name[4] == 0 ? 0
+					: ls->ctok->name[7] == 0 ? 1 : 2;
+
 				if (condfval(ls->ifnest - 1)
 					&& (ls->flags & WARN_STANDARD)) {
-					warning(l, "rogue #elif in code "
-						"compiled out");
+					warning(l, "rogue #%s in code "
+						"compiled out", ls->ctok->name);
 				}
 				if (ls->condnest != ls->ifnest - 1
 					|| ls->condmet)
 					goto handle_warp_ign;
 				if (ls->ifnest == 1) protect_detect.state = 0;
-				ret = handle_if(ls);
+				ret = kind == 0 ? handle_if(ls)
+					: kind == 1 ? handle_ifdef(ls)
+					: handle_ifndef(ls);
 				if (ret > 0) {
 					ls->condcomp = 1;
 					ls->condmet = 1;

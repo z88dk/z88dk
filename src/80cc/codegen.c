@@ -226,6 +226,81 @@ void function_appendix(SYMBOL* func)
 {
 }
 
+/* ---- Deferred functions (ADR 0144) --------------------------------------
+   A `static inline` function is written to a scratch file, and copied into
+   the output at the end of the translation unit only if something still uses
+   it: its body was not kept for inlining, or a use of its name survived the
+   calls that were inlined. */
+void gen_switch_section(const char* section_name);
+typedef struct {
+    SYMBOL     *sym;
+    FILE       *text;
+    const char *start, *end;   /* section when the text begins and ends */
+} Deferred;
+static Deferred *deferred;
+static int       n_deferred, cap_deferred;
+static FILE     *defer_saved_out;
+static const char *defer_start;
+
+static void defer_copy(FILE *from, FILE *to)
+{
+    char buf[4096];
+    size_t n;
+
+    rewind(from);
+    while ((n = fread(buf, 1, sizeof buf, from)) > 0)
+        fwrite(buf, 1, n, to);
+    fclose(from);
+}
+
+void defer_begin(void)
+{
+    defer_saved_out = output;
+    defer_start     = current_section;
+    output = tmpfile();
+    if (!output) { output = defer_saved_out; defer_saved_out = NULL; }
+}
+
+/* A function whose body was not kept for inlining goes straight out, so the
+   output is what it would have been without the buffer. */
+void defer_end(SYMBOL *sym)
+{
+    FILE *text = output;
+
+    if (!defer_saved_out) return;
+    output = defer_saved_out;
+    defer_saved_out = NULL;
+    if (!sym->inl_kept) {
+        defer_copy(text, output);
+        return;
+    }
+    if (n_deferred >= cap_deferred) {
+        cap_deferred = cap_deferred ? cap_deferred * 2 : 8;
+        deferred = realloc(deferred, cap_deferred * sizeof *deferred);
+    }
+    deferred[n_deferred].sym   = sym;
+    deferred[n_deferred].text  = text;
+    deferred[n_deferred].start = defer_start;
+    deferred[n_deferred].end   = current_section;
+    n_deferred++;
+    current_section = defer_start;
+}
+
+void defer_flush(void)
+{
+    for (int i = 0; i < n_deferred; i++) {
+        Deferred *d = &deferred[i];
+        if (d->sym->refs <= 0) {
+            fclose(d->text);
+            continue;
+        }
+        if (d->start[0]) gen_switch_section(d->start);   /* "": the text switches itself */
+        defer_copy(d->text, output);
+        current_section = d->end;
+    }
+    n_deferred = 0;
+}
+
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */
@@ -262,7 +337,10 @@ int zinterruptoffset(SYMBOL *sym)
 
 int zcriticaloffset(void)
 {
-    if ( c_cpu & CPU_RABBIT ) {
+    /* No enable word is stored when the flag cannot be read.
+       Rabbit uses ipset 3. 8080, gbz80 and VM1 use a bare di.
+       8085 stores the RIM word, so it stays 2. */
+    if ( !CPU_HAS_DI_SAVE() ) {
         return 0;
     }
     return 2;

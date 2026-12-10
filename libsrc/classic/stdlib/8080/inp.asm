@@ -24,5 +24,10 @@ EXTERN iotmp
    ld l,a         ; return byte in hl
    ret
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___inp
+defc ___inp = inp
 ENDIF
 
+ENDIF

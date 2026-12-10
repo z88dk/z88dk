@@ -71,6 +71,7 @@ int ir_opt_st2ld(Func *f);
  */
 int ir_opt_cse(Func *f);
 int ir_opt_known_branch(Func *f);
+int ir_opt_enter_loop(Func *f);
 extern int ir_cse_alias_fired, ir_cse_alias_veto;
 
 /* Spatial address CSE (clustered array access, e.g. a stencil's a[k], a[k-1],
@@ -125,6 +126,8 @@ int ir_opt_licm(Func *f);
  * the NOPed SHL/ADD). Returns the number of derived IVs reduced.
  */
 int ir_opt_ivsr(Func *f);
+int ir_opt_dead_loops(Func *f);  /* a loop that computes nothing is removed */
+int ir_opt_countdown(Func *f);   /* a loop index read only by its test counts down to zero */
 
 /* sym_offset_fold and vreg_offset_fold live in the ir_match table as
    symoff / vregoff_sym / vregoff_imm / vregoff_idx;
@@ -158,6 +161,8 @@ int ir_opt_store_chain(Func *f);
 /* Rewrite AND(CONV_SX(x), full-source-mask) → CONV_ZX(x): the mask clears the
  * sign-extended bits, so the sign-extend is dead. Run before DCE. */
 int ir_opt_conv_mask_fold(Func *f);
+int ir_opt_narrow_load(Func *f);
+int ir_opt_long_mask_byte(Func *f);
 
 /* Remove basic blocks unreachable from the entry (bb 0). ir_build leaves
  * dead split/forwarding BBs behind; a dead BB whose id sits below its
@@ -170,6 +175,10 @@ int ir_opt_conv_mask_fold(Func *f);
  * every later pass sees a clean CFG. IR_NO_PRUNE opts out. Returns the
  * number of blocks removed. */
 int ir_opt_prune_unreachable(Func *f);
+/* Renumber the blocks into reverse postorder (predecessors before successors) when the
+ * current order is not; see ir_opt.c. `--opt-disable=bb-order` opts out. */
+int ir_opt_bb_order(Func *f);
+extern int ir_bb_order_fired, ir_bb_order_veto;
 /* Record in BB.trips the body count of each loop whose bound is a compile-time
  * constant (a counter set from a constant, stepped by a constant, tested against
  * a constant), before the strength reducers rewrite the test. Analysis only. */
@@ -237,6 +246,9 @@ int ir_opt_coalesce_copies(Func *f);
  * acc op= …` idiom (e.g. `main`'s `res += f()`). Returns ops simplified. */
 int ir_opt_const_fold(Func *f);
 int ir_opt_bswap_fold(Func *f);
+int ir_opt_shift_product_fold(Func *f);
+int ir_opt_mulu32_const(Func *f);
+int ir_opt_cond_inc(Func *f);
 
 /* Reassociate a reduction's left-leaning add-tree (`acc += x0+x1+…+xk`)
    into k+1 direct accumulates `acc += xi`, in place (no op insertion). Frees

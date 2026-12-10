@@ -6,7 +6,7 @@
    define.h while ir.h aliased `typedef int Kind`, so the IR/analysis layer
    carried the value but not the names and could not reason about it. The
    enum is dependency-free (pure constants), so including it in ir.h keeps
-   the standalone, ccdefs-free ir_selftest link intact. */
+   the IR layer free of ccdefs.h. */
 typedef enum {
     KIND_NONE,
     KIND_VOID,

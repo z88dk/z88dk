@@ -1,0 +1,18 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   exit
+        .Z80
+
+        CSEG                    ; Code Segment
+#endif
+
+		PUBLIC 	EXIT
+		
+		; exit to OS
+EXIT:
+        LD      C,0             ; BDOS function 0
+        CALL    0005H           ; Return to CP/M
+
+#ifdef M80
+        END
+#endif

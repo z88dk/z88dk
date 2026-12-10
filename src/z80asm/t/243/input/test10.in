@@ -1,0 +1,35 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   test
+        .Z80
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  TEST10
+        EXTERN  PUTCH, PUTSTR
+		
+        ; unused EXTERN creates a chain with head 0
+TEST10:
+        LD 	A, '1'
+        CALL    PUTCH
+		
+        LD 	A, '0'
+        CALL    PUTCH
+
+        LD 	A, ' '
+        CALL    PUTCH
+		
+        LD 	A, 'o'
+        CALL    PUTCH
+		
+        LD 	A, 'k'
+        CALL    PUTCH
+		
+        LD 	A, 10
+        CALL    PUTCH
+		
+	RET
+
+#ifdef M80
+        END
+#endif

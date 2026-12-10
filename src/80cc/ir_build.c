@@ -6,8 +6,8 @@
  * coverage bump.
  *
  * Pulls in the full compiler headers (ccdefs.h) — IR core (ir.h /
- * ir.c) stays decoupled so ir_selftest can build standalone, but
- * this translator obviously needs the AST type system.
+ * ir.c) stays decoupled from them, but this translator obviously needs the
+ * AST type system.
  */
 
 #include "ccdefs.h"
@@ -29,8 +29,9 @@ typedef struct {
                           a narrower `return x;` to the declared width */
     int   cur_bb_id;   /* index into f->bbs[]; a pointer would dangle
                           when ir_bb_new realloc's the array */
-    int   crit_depth;  /* statement __critical nesting. The parser rejects
-                          a nested statement, so this is 0 or 1. */
+    int   crit_depth;  /* statement __critical nesting. A save CPU emits
+                          one word per level. A flagless CPU emits only
+                          the outermost statement. */
 
     /* Map from SYMBOL* → vreg id. Linear search — function-local syms
        are few (tens at most). Refine later if profiling shows it. */
@@ -49,6 +50,13 @@ typedef struct {
     } *label_map;
     int label_map_n;
     int label_map_cap;
+
+    /* Struct returns. The callee gets a hidden last argument, a pointer to
+       where the result is to be built. sret_dst1 is the destination (vreg+1,
+       0 none) a context has chosen for the next struct-returning call to
+       build into; sret_param1 is this function's own hidden parameter. */
+    int sret_dst1;
+    int sret_param1;
 } Builder;
 
 static BB *cur_bb(Builder *b)
@@ -56,9 +64,7 @@ static BB *cur_bb(Builder *b)
     return &b->f->bbs[b->cur_bb_id];
 }
 
-/* Switch to a block and record the statement-critical depth it is
-   entered at. The first entry wins: a later fall-through into a join
-   must not overwrite the depth the block was built in. */
+/* Creation doesn't stamp. First entry wins, and that depth is the definition site. */
 static void enter_bb(Builder *b, int id)
 {
     b->cur_bb_id = id;
@@ -322,6 +328,104 @@ static int arg_has_control_flow(Node *n)
 static int build_expr(Builder *b, Node *n)
 {
     return build_expr_hinted(b, n, -1);
+}
+
+static int new_temp(Builder *b, int width);
+
+/* The struct type a call node returns by value, or NULL. */
+static Type *call_ret_struct(const Node *n)
+{
+    Type *ft;
+
+    if (!n) return NULL;
+    if (n->ast_type == AST_FUNC_CALL)         ft = n->sym ? n->sym->ctype : NULL;
+    else if (n->ast_type == AST_FUNCPTR_CALL) ft = n->type;
+    else return NULL;
+    if (ft && ft->kind == KIND_PTR && ft->ptr && ft->ptr->kind == KIND_FUNC)
+        ft = ft->ptr;
+    if (ft && ft->kind == KIND_FUNC && ft->return_type
+        && ft->return_type->kind == KIND_STRUCT)
+        return ft->return_type;
+    return NULL;
+}
+
+/* Address of a fresh anonymous aggregate in this frame: the result buffer of a
+   struct-returning call that has no destination of its own (`f();`, `f().x`,
+   `g(f())`). */
+static int temp_struct_addr(Builder *b, int size)
+{
+    int v = ir_vreg_new(b->f, KIND_STRUCT, NULL, 0);
+    b->f->vregs[v].width = size;
+    b->f->vregs[v].flags |= IR_VREG_ADDR_TAKEN;
+    int addr = new_temp(b, 2);
+    Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
+    lea->dst = addr; lea->src[0] = v;
+    return addr;
+}
+
+/* The declared type of call argument `i`. A struct-returning call's argument
+   list has the hidden destination (AST_PREBUILT) in it, which the function
+   type does not. */
+static Type *call_param_type(const Node *n, const Type *ft, int i)
+{
+    if (!ft || !ft->parameters) return NULL;
+    for (int k = 0; n->args && k <= i && k < (int)array_len(n->args); k++) {
+        Node *a = array_get_byindex(n->args, k);
+        if (a && a->ast_type == AST_PREBUILT) {
+            if (k == i) return NULL;
+            i--;
+            break;
+        }
+    }
+    return i < (int)array_len(ft->parameters)
+         ? array_get_byindex(ft->parameters, i) : NULL;
+}
+
+/* A struct-returning call: give it the hidden destination argument — the
+   context's chosen destination when there is one, so the callee builds the
+   result in place, else a temporary. *np is replaced by a copy of the call
+   whose argument list ends with it (the AST itself stays untouched, as it may
+   be built more than once). Returns 0, or -1 with build_fail reported. */
+static int sret_prepare(Builder *b, Node **np, Node *copy)
+{
+    Node *n = *np;
+    Type *rt = call_ret_struct(n);
+    if (!rt) return 0;
+    Type *ft = n->ast_type == AST_FUNC_CALL ? n->sym->ctype : n->type;
+    if (ft && ft->kind == KIND_PTR) ft = ft->ptr;
+    if (ft->flags & (SDCCCALL1 | SDCCDECL))
+        return build_fail("a struct return under sdcccall is not supported");
+    if (!(ft->flags & (SMALLC | CALLEE | FASTCALL)))
+        return build_fail("a struct return needs the smallc calling convention");
+    if (ft->parameters && array_len(ft->parameters) > 0
+        && ((Type *)array_get_byindex(ft->parameters,
+                                      array_len(ft->parameters) - 1))->kind == KIND_ELLIPSES)
+        return build_fail("a variadic function cannot return a struct");
+    int dst;
+    if (b->sret_dst1) {
+        dst = b->sret_dst1 - 1;
+        b->sret_dst1 = 0;
+    } else {
+        dst = temp_struct_addr(b, rt->size);
+        if (dst < 0) return -1;
+    }
+    Node *pb = calloc(1, sizeof(*pb));
+    pb->ast_type = AST_PREBUILT;
+    pb->type = type_int;
+    pb->label = dst;
+    *copy = *n;
+    copy->args = array_init(NULL);
+    /* Last argument; but under fastcall the last real argument stays last, as
+       it is the one in HL, so the hidden pointer goes in front of it. */
+    size_t nreal = n->args ? array_len(n->args) : 0;
+    size_t at = (ft->flags & FASTCALL) && nreal > 0 ? nreal - 1 : nreal;
+    for (size_t i = 0; i < nreal; i++) {
+        if (i == at) array_add(copy->args, pb);
+        array_add(copy->args, array_get_byindex(n->args, i));
+    }
+    if (at == nreal) array_add(copy->args, pb);
+    *np = copy;
+    return 0;
 }
 
 /* The INTEGER kind whose natural width is `w`. Used by new_temp so a freshly-
@@ -2627,6 +2731,10 @@ static int agg_lvalue_addr(Builder *b, Node *node)
        computes the address. */
     if (node->ast_type == OP_ADD || node->ast_type == OP_SUB)
         return build_expr(b, node);
+    /* A struct-returning call: the callee builds the result and hands back its
+       address. */
+    if (call_ret_struct(node))
+        return build_expr(b, node);
     return build_fail("aggregate address lvalue shape deferred");
 }
 
@@ -3607,6 +3715,421 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
     ir_emit_mov(cur_bb(b), result, v);
 }
 
+/* ---- Inlining (ADR 0144) ----------------------------------------------
+   An inline-marked function's pre-optimisation IR is cloned when it is built
+   and kept here; a later direct call to it is spliced in by build_inline_call
+   instead of emitted. Phase 1 handles integer and pointer parameters and
+   returns of up to four bytes. */
+typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;  /* big: 1 address, 2 constant */
+static InlineEntry *inline_tab;
+static int          inline_n, inline_cap;
+
+static int inline_scalar_type(const Type *t)
+{
+    if (!t) return 0;
+    if (t->kind == KIND_PTR) return 1;
+    return kind_is_integer(t->kind) && t->kind != KIND_LONGLONG
+        && type_width((Type *)t) >= 1 && type_width((Type *)t) <= 4;
+}
+
+static Func *inline_lookup(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].body;
+    return NULL;
+}
+
+/* A body kept only for a call that passes the address of a global (ADR 0149). */
+static unsigned inline_big_mask(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big ? inline_tab[i].fieldmask : ~0u;
+    return ~0u;
+}
+
+/* `&g`, or a global array decaying to a pointer, possibly cast. */
+static int inline_big_kind(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big;
+    return 0;
+}
+static int inline_arg_literal(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    return a && a->ast_type == AST_LITERAL;
+}
+static int inline_arg_global_addr(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    if (!a) return 0;
+    if ((a->ast_type == OP_ADDR || a->ast_type == AST_ADDR)
+        && a->operand && a->operand->ast_type == AST_GLOBAL_VAR)
+        return 1;
+    return a->ast_type == AST_GLOBAL_VAR && a->type
+        && a->type->kind == KIND_ARRAY;
+}
+
+/* Largest body, in ir_inline_cost units, that is inlined without being asked.
+   Measured over the long_ir corpus (2317 binaries, ADR 0144): 4 saves 0.42 %,
+   6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
+   but makes 284 binaries larger against 174, and 12 loses half the saving. */
+#define INLINE_AUTO_MAX 6
+/* The most IR operations in a body inlined at its only call, and the most
+   ir_inline_cost. Folding a big function into its caller costs the allocator
+   more than the call it saves: over the benchmark suites no limit gains 0.1 %,
+   a limit of 12 changes three suites and none gets slower, 24 makes strbench
+   36 % slower, and no limit makes 11 suites slower and z80 7 % slower overall. */
+#define INLINE_SINGLE_MAX_OPS 150
+#define INLINE_SINGLE_MAX_COST 12
+/* The most calls a static function may have and still be inlined at the lighter
+   weight: with more, the copies outgrow the body that is dropped. */
+/* The largest body (ir_inline_cost) kept to be inlined at a call that passes a constant
+   to a multiplicand: a 32-bit multiply costs more than a plain operation. */
+#define INLINE_CONSTMUL_MAX_COST 24
+#define INLINE_STATIC_MAX_CALLS 4
+static int inline_auto_max(void)
+{
+    return INLINE_AUTO_MAX;
+}
+
+/* Keep a clone of f if fn qualifies. Runs after the body is built and before
+   ir_lower_to_output mutates it. */
+/* ---- Pure functions (ADR 0145) ---------------------------------------
+   A function whose body has no effect but its result, and which returns, can
+   have a call removed when the result is unused. The body is checked as built,
+   before any pass: only ops on values and on the function's own frame, loads
+   that are not volatile, banked or from a port, and calls to functions already
+   known to be pure (so no recursion). A loop must have a conditional exit, which
+   is the case C11 6.8.5p6 lets a compiler assume terminates; a loop with none
+   (`for (;;)`) keeps the function impure. Anything not listed is not pure. */
+/* Runtime helpers that take values and return one: integer multiply and divide,
+   and the 16- and 32-bit float and fixed-point operations. Helpers that read or
+   write through a pointer (`l_long_inc_mhl`) and the memory-accumulator families
+   (`l_f64_*`, `l_i64_*`) are not here. */
+static int pure_helper(const char *nm)
+{
+    static const char *const exact[] = {
+        "l_mult", "l_mulu_32_16x16", "l_div", "l_div_u",
+        "l_long_mult", "l_long_mult_u", "l_long_div", "l_long_div_u",
+        "l_long_mod", "l_long_mod_u", NULL };
+    if (!nm) return 0;
+    for (int i = 0; exact[i]; i++)
+        if (!strcmp(nm, exact[i])) return 1;
+    return !strncmp(nm, "l_f16_", 6) || !strncmp(nm, "l_f32_", 6)
+        || !strncmp(nm, "l_fix16_", 8) || !strncmp(nm, "l_fix32_", 8);
+}
+
+static int pure_op_ok(const Func *f, const Op *o)
+{
+    switch (o->kind) {
+    case IR_MOV: case IR_LD_IMM: case IR_LD_SYM: case IR_LD_STR: case IR_LEA:
+    case IR_ADD: case IR_SUB: case IR_RSUB: case IR_AND: case IR_OR: case IR_XOR:
+    case IR_SHL: case IR_SHR: case IR_MUL: case IR_NEG: case IR_NOT:
+    case IR_INC: case IR_DEC: case IR_BSWAP: case IR_BIASNEG: case IR_PACK8:
+    case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
+    case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
+    case IR_EXTRACT_BYTE: case IR_NOP: case IR_PUSH_ARG:
+    case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+    case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+    case IR_CMP_UGT: case IR_CMP_UGE:
+    case IR_BR: case IR_BR_COND: case IR_BR_ZERO: case IR_SWITCH: case IR_RET:
+        return o->kind != IR_RET || o->imm != IR_RET_UNREACH;
+    case IR_LD_MEM:
+        return !o->mem.volatile_ && !o->mem.bank_fn
+            && o->mem.kind != IR_MEM_PORT;
+    case IR_ST_MEM:
+        return !o->mem.volatile_ && !o->mem.bank_fn
+            && o->mem.kind == IR_MEM_FRAME;
+    case IR_HCALL:
+        return o->hcall && pure_helper(o->hcall->name);
+    case IR_CALL:
+        return o->call && o->call->target && o->call->target != f->fn
+            && o->call->target->pure_fn && !o->call->returns_twice;
+    default:
+        return 0;
+    }
+}
+
+/* Every cycle of the CFG needs a conditional branch that leaves it. */
+static int pure_loops_exit(const Func *f)
+{
+    int n = f->n_bbs, ok = 1;
+    int *idx = malloc(n * sizeof(int)), *low = malloc(n * sizeof(int));
+    int *stk = malloc(n * sizeof(int)), *comp = malloc(n * sizeof(int));
+    int *on = calloc(n, sizeof(int)), *cs = malloc(n * sizeof(int));
+    int *ci = malloc(n * sizeof(int));
+    int next = 0, sp = 0, ncomp = 0, dp = 0;
+
+    if (!idx || !low || !stk || !comp || !on || !cs || !ci) {
+        free(idx); free(low); free(stk); free(comp); free(on); free(cs); free(ci);
+        return 0;
+    }
+    for (int i = 0; i < n; i++) idx[i] = -1, comp[i] = -1;
+    /* iterative Tarjan: cs = DFS stack of blocks, ci = next successor to visit */
+    for (int r = 0; r < n; r++) {
+        if (idx[r] >= 0) continue;
+        cs[dp] = r; ci[dp] = 0; dp++;
+        idx[r] = low[r] = next++; stk[sp++] = r; on[r] = 1;
+        while (dp) {
+            int v = cs[dp - 1];
+            if (ci[dp - 1] < ir_bb_n_succ(&f->bbs[v])) {
+                int w = ir_bb_succ_at(&f->bbs[v], ci[dp - 1]++);
+                if (w < 0 || w >= n) continue;
+                if (idx[w] < 0) {
+                    idx[w] = low[w] = next++; stk[sp++] = w; on[w] = 1;
+                    cs[dp] = w; ci[dp] = 0; dp++;
+                } else if (on[w] && idx[w] < low[v]) {
+                    low[v] = idx[w];
+                }
+            } else {
+                if (low[v] == idx[v]) {
+                    int w;
+                    do { w = stk[--sp]; on[w] = 0; comp[w] = ncomp; } while (w != v);
+                    ncomp++;
+                }
+                dp--;
+                if (dp && low[v] < low[cs[dp - 1]]) low[cs[dp - 1]] = low[v];
+            }
+        }
+    }
+    for (int c = 0; c < ncomp && ok; c++) {
+        int size = 0, selfloop = 0, exits = 0;
+        for (int b = 0; b < n; b++) {
+            if (comp[b] != c) continue;
+            size++;
+            const BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb);
+            int cond = 0;
+            /* a conditional branch is followed by the block's own `BR` */
+            for (int q = 0; q < bb->n_ops; q++)
+                if (bb->ops[q].kind == IR_BR_COND || bb->ops[q].kind == IR_BR_ZERO
+                    || bb->ops[q].kind == IR_SWITCH)
+                    cond = 1;
+            for (int j = 0; j < ns; j++) {
+                int t = ir_bb_succ_at(bb, j);
+                if (t == b) selfloop = 1;
+                if (t >= 0 && t < n && comp[t] != c && cond) exits = 1;
+            }
+        }
+        if ((size > 1 || selfloop) && !exits) ok = 0;
+    }
+    free(idx); free(low); free(stk); free(comp); free(on); free(cs); free(ci);
+    return ok;
+}
+
+static void pure_register(const Func *f, SYMBOL *fn)
+{
+    Type *ft = fn->ctype;
+    uint32_t fl;
+
+    if (!ft || opt_disabled("pure-call") || c_debug_adb_defc) return;
+    fl = ft->flags | fn->flags;
+    if (fl & (NAKED | INTERRUPT | BANKED | CRITICAL | NORETURN)) return;
+    if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+                return;
+    for (int i = 0; i < f->n_vregs; i++)
+        if (f->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++)
+            if (!pure_op_ok(f, &f->bbs[b].ops[j])) return;
+    if (!pure_loops_exit(f)) return;
+    fn->pure_fn = 1;
+}
+
+static void inline_register(Func *f, SYMBOL *fn)
+{
+    Type *ft = fn->ctype;
+    uint32_t fl;
+
+    if (!ft || opt_disabled("inline") || c_debug_adb_defc) return;
+    fl = ft->flags | fn->flags;
+    if (fl & NOINLINE) return;
+    int explicit_inline = (fl & INLINE_FN) != 0;
+    int max_ops = c_opt_code_size ? 30 : 60;
+    /* A static function may be dropped once its calls are inlined, so it has to
+       be known that nothing else refers to it. The scan of the text sees what
+       the parser does not, a reference from inline assembly (`call _f`); if
+       there was no scan, a static function is simply left as it is. */
+    int is_static = fn->storage == LSTATIC;
+    if (is_static && (!use_scan_done() || use_asm(fn->name) > 0)) return;
+    /* A static function with a single call, which is after its definition, is
+       inlined whatever its size: the body then exists once, as it did, and the
+       call and the frame are gone. The definition is the one other mention. */
+    int single = is_static && fn->prior_refs == 0
+              && use_total(fn->name) == 2 && use_calls(fn->name) == 2
+              && !opt_disabled("inline-single");
+    if (single) {
+        max_ops = INLINE_SINGLE_MAX_OPS;
+    } else if (!explicit_inline) {
+        /* Not marked: only a body no larger than the call it replaces. */
+        if (opt_disabled("inline-auto") || inline_auto_max() <= 0) return;
+        max_ops = inline_auto_max();
+    }
+    if (fl & (NAKED | INTERRUPT | BANKED | HL_CALL | SHORTCALL | SHORTCALL_HL
+              | SDCCCALL1 | SDCCDECL | CRITICAL | NORETURN))
+        return;
+    if (ft->funcattrs.hasva || f->has_setjmp || f->is_naked) return;
+    if (c_fn_local_statics) return;     /* its data goes out with the function */
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+                return;
+    int big = 0;
+    unsigned fieldmask = 0;
+    if (single && !explicit_inline) {
+        if (!ir_inline_ok(f, max_ops)) return;
+        if (ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) {
+            /* Too big to inline blindly; kept for a call that passes the
+               address of a global, where every field access becomes absolute. */
+            /* Not on ez80: `ld rr,(ix+d)` is native there, so the field reads
+               through the pointer cost about what the absolute ones do, and
+               the bigger caller only loses (recordbench +4.8 %). */
+            if (opt_disabled("inline-single-addr") || IS_EZ80() || !ft->parameters) return;
+            fieldmask = ir_param_field_base(f, 6);
+            if (!fieldmask) return;
+            big = 1;
+        }
+    } else if (single || explicit_inline) {
+        if (!ir_inline_ok(f, max_ops)) return;
+    } else {
+        /* A static function that is only ever called is dropped once its calls
+           are inlined, so each copy only has to beat its share of the body, and
+           a few calls may be inlined at the lighter 32-bit weight. Anything that
+           keeps its body must be smaller than the call it replaces. */
+        int ncalls = use_calls(fn->name) - 1;          /* the definition counts once */
+        int dropped = is_static && fn->prior_refs == 0
+                      && use_total(fn->name) == use_calls(fn->name)
+                      && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
+        if (!ir_inline_ok(f, 60)) return;
+        if (ir_inline_cost(f, 8) > max_ops
+            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+            /* Too big to inline everywhere, but a call that passes a constant to a
+               parameter feeding the 16x16->32 multiply turns it into shifts. */
+            if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
+            if (ir_inline_cost(f, 3) > INLINE_CONSTMUL_MAX_COST) return;
+            fieldmask = ir_param_mul_mask(f);
+            if (!fieldmask) return;
+            big = 2;
+        }
+    }
+
+    Func *cl = ir_clone_func(f);
+    if (!cl) return;
+    for (int i = 0; i < cl->n_vregs; i++) cl->vregs[i].sym = NULL;
+    /* A port operand is heap-allocated and freed with the function it was
+       built in; the clone keeps its own copy. */
+    for (int bi = 0; bi < cl->n_bbs; bi++)
+        for (int oi = 0; oi < cl->bbs[bi].n_ops; oi++) {
+            Op *o = &cl->bbs[bi].ops[oi];
+            if (o->mem.port) {
+                PortInfo *pi = malloc(sizeof *pi);
+                *pi = *o->mem.port;
+                o->mem.port = pi;
+            }
+        }
+    if (inline_n >= inline_cap) {
+        inline_cap = inline_cap ? inline_cap * 2 : 16;
+        inline_tab = realloc(inline_tab, inline_cap * sizeof *inline_tab);
+    }
+    fn->inl_kept = 1;
+    inline_tab[inline_n].sym  = fn;
+    inline_tab[inline_n].body = cl;
+    inline_tab[inline_n].big  = big;
+    inline_tab[inline_n].fieldmask = fieldmask;
+    inline_n++;
+}
+
+/* The stored body for a direct call, or NULL if the call must stay a call. The
+   arguments are not examined beyond their count and types, so the decision is
+   made before anything is emitted. */
+static Func *inline_candidate(const Node *n)
+{
+    Func *body;
+    Type *ft;
+    int   np, i;
+
+    if (!n->sym || !(body = inline_lookup(n->sym))) return NULL;
+    ft = n->sym->ctype;
+    if (!ft || (ft->flags & NOINLINE)) return NULL;
+    np = ft->parameters ? (int)array_len(ft->parameters) : 0;
+    if (np != (n->args ? (int)array_len(n->args) : 0)) return NULL;
+    unsigned fm = inline_big_mask(n->sym);
+    if (fm != ~0u) {
+        int any = 0;
+        for (i = 0; i < np && i < 32; i++)
+            if ((fm >> i & 1)
+                && (inline_big_kind(n->sym) == 2
+                        ? inline_arg_literal(array_get_byindex(n->args, i))
+                        : inline_arg_global_addr(array_get_byindex(n->args, i))))
+                any = 1;
+        if (!any) return NULL;
+    }
+    for (i = 0; i < np; i++) {
+        Node *a = array_get_byindex(n->args, i);
+        if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;
+        if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+            return NULL;
+    }
+    return body;
+}
+
+static int build_inline_call(Builder *b, Node *n, Func *body)
+{
+    Type *ft = n->sym->ctype;
+    int   np = ft->parameters ? (int)array_len(ft->parameters) : 0;
+    int  *args = np ? calloc(np, sizeof(int)) : NULL;
+    int   ret_w = 2, i;
+
+    for (i = 0; i < np; i++) {
+        Node *a  = array_get_byindex(n->args, i);
+        Type *pt = array_get_byindex(ft->parameters, i);
+        int   pw = type_width(pt);
+        int   v  = build_expr(b, a);
+
+        if (v < 0) { free(args); return -1; }
+        v = widen_arg_to_param(b, v, a, pt);
+        int vw = b->f->vregs[v].width;
+        if (vw > pw) {
+            int t = new_temp(b, pw);
+            Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+            cv->dst = t; cv->src[0] = v;
+            v = t;
+        } else if (vw < pw) {
+            int t = new_temp(b, pw);
+            Op *cv = ir_op_emit(cur_bb(b),
+                                a->type->isunsigned ? IR_CONV_ZX : IR_CONV_SX);
+            cv->dst = t; cv->src[0] = v;
+            v = t;
+        }
+        /* a private copy, so the body may assign to its parameter and a later
+           argument cannot change this one */
+        int p = new_temp(b, pw);
+        ir_emit_mov(cur_bb(b), p, v);
+        args[i] = p;
+    }
+    if (ft->return_type && ft->return_type->kind != KIND_VOID) {
+        int w = type_width(ft->return_type);
+        if (w > 0) ret_w = w;
+    }
+    int ret_v = new_temp(b, ret_w);
+    int cont  = ir_splice_call(b->f, b->cur_bb_id, body, args, np, ret_v);
+    free(args);
+    if (cont < 0)
+        return build_fail("inlining '%s' failed", n->sym->name);
+    if (cont != b->cur_bb_id) enter_bb(b, cont);
+    if (n->sym->refs > 0) n->sym->refs--;       /* this use is gone */
+    if (body->uses_acc) b->f->uses_acc = 1;
+    return ret_v;
+}
+
 static int build_expr_hinted(Builder *b, Node *n, int hint)
 {
     if (n && n->filename && n->line > 0) {
@@ -3616,6 +4139,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
     if (!n) return build_fail("null expr node");
 
     switch (n->ast_type) {
+
+    case AST_PREBUILT:
+        return n->label;
 
     case AST_LITERAL: {
         /* Float literal (typed float, or a float constant being
@@ -4323,6 +4849,12 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             && !getenv("IR_NO_NOTNOT_FOLD")) {
             int xv = build_expr(b, n->operand->operand);
             if (xv < 0) return -1;
+            if (b->f->vregs[xv].width == 8) {
+                int dst8 = emit_acc_int_cmp(b, "ne", xv, -1, -1,
+                                            ir_pool_litlab_llong(0), 0);
+                if (dst8 < 0) return build_fail("i64 !! emit failed");
+                return dst8;
+            }
             int dst = new_temp_kind(b, KIND_INT);
             if (b->f->vregs[xv].width == 4 || b->f->vregs[xv].width == 1) {
                 Op *op = ir_op_emit(cur_bb(b), IR_CMP_NE);
@@ -4336,6 +4868,13 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         }
         int v = build_expr(b, n->operand);
         if (v < 0) return -1;
+        if (b->f->vregs[v].width == 8) {
+            /* long long: all eight bytes decide it, as for `x == 0` */
+            int dst8 = emit_acc_int_cmp(b, "eq", v, -1, -1,
+                                        ir_pool_litlab_llong(0), 0);
+            if (dst8 < 0) return build_fail("i64 ! emit failed");
+            return dst8;
+        }
         int dst = new_temp_kind(b, KIND_INT);
         /* Width 4 (long/far-ptr, byte-wise XOR-OR chain) and width 1 (byte,
            tested with `or a` — no 16-bit widen) both use the const-RHS EQ-0
@@ -4352,6 +4891,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
     }
 
     case AST_FUNC_CALL: {
+        Node sret_copy;
+        if (sret_prepare(b, &n, &sret_copy) < 0) return -1;
         /* Direct call only (sym set, callee NULL). All args are walked
            to int-width vregs. Result lands in a new int vreg via
            IR_CALL's ret_vreg. Int-class args + return only; variadic /
@@ -4591,6 +5132,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             }
             return dst;
         }
+        {
+            Func *ib = b->f->is_naked ? NULL : inline_candidate(n);
+            if (ib) return build_inline_call(b, n, ib);
+        }
         /* R→L build/push order ONLY for plain stdc — CALLEE pushes
            L→R like SMALLC (must mirror gen_call's push_step). */
         uint32_t fl = n->sym->ctype ? n->sym->ctype->flags : 0;
@@ -4615,9 +5160,19 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             /* __sdcccall(1) passes its args in registers (loaded by
                gen_call), so none are pre-pushed — leave them in args[]. */
             int is_sdcccall1 = (fl & SDCCCALL1) != 0;
-            int n_to_push = is_fastcall ? n_args - 1
+            int n_to_push = is_fastcall ? n_args - ((fl & FASTCALL1) ? 2 : 1)
                           : is_sdcccall1 ? 0
                           : n_args;
+            /* [fastcall1-push] __z88dk_fastcall(1) whose second argument needs
+               computing: the first (for DE) would be live while the second is
+               built, and one of the two often loses its register to a frame
+               slot (a byte second argument, the first a plain variable). Push
+               the first at its producer instead; gen_call loads HL and pops it
+               into DE. */
+            if (is_fastcall && (fl & FASTCALL1) && n_args == 2
+                && !arg_is_trivial(array_get_byindex(n->args, 1))
+                && !opt_disabled("fastcall1-push"))
+                n_to_push = 1;
             /* control-flow arguments first */
             int pre_v[64];
             int reorder = 0, hoist = 0;
@@ -4690,11 +5245,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                        struct decays to its address — push that 2-byte
                        pointer like any scalar (z88dk's lax by-reference
                        idiom, e.g. memcmp(struct,struct,n)). */
-                int arg_is_struct = (a && a->type && a->type->kind == KIND_STRUCT);
-                Type *pt_i = (n->sym->ctype && n->sym->ctype->parameters
-                              && i < (int)array_len(n->sym->ctype->parameters))
-                           ? array_get_byindex(n->sym->ctype->parameters, i)
-                           : NULL;
+                Type *a_sty = call_ret_struct(a);
+                int arg_is_struct = a_sty || (a && a->type && a->type->kind == KIND_STRUCT);
+                Type *pt_i = call_param_type(n, n->sym->ctype, i);
                 int is_struct = arg_is_struct && pt_i && pt_i->kind == KIND_STRUCT;
                 if (is_struct) has_struct_arg = 1;
                 int v = (reorder && pre_v[i] >= 0) ? pre_v[i]
@@ -4710,7 +5263,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 if (!arg_is_struct
                     && (n->sym->ctype->flags & (SDCCDECL | SDCCCALL1))
                     && n->sym->ctype->parameters) {
-                    Type *pt = array_get_byindex(n->sym->ctype->parameters, i);
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     if (pt && pt->kind == KIND_CHAR
                         && b->f->vregs[v].width != 1) {
                         int t = new_temp_kind(b, KIND_CHAR);
@@ -4727,7 +5280,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                    only; an unprototyped (variadic) slot has no Type and is
                    left as-is. */
                 if (!arg_is_struct && n->sym->ctype && n->sym->ctype->parameters) {
-                    Type *pt = array_get_byindex(n->sym->ctype->parameters, i);
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     v = widen_arg_to_param(b, v, a, pt);
                 }
                 /* A signed char argument to an int parameter (or a variadic
@@ -4739,10 +5292,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                     && !((n->sym->ctype ? n->sym->ctype->flags : 0)
                          & (SDCCDECL | SDCCCALL1))
                     && !opt_disabled("sx-arg")) {
-                    Type *pt = (n->sym->ctype && n->sym->ctype->parameters
-                                && i < (int)array_len(n->sym->ctype->parameters))
-                             ? array_get_byindex(n->sym->ctype->parameters, i)
-                             : NULL;
+                    Type *pt = call_param_type(n, n->sym->ctype, i);
                     if (!pt || pt->kind == KIND_ELLIPSES
                         || (kind_is_integer(pt->kind) && type_width(pt) >= 2)) {
                         int wt = new_temp_kind(b, KIND_INT);
@@ -4768,7 +5318,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 /* Bytes this arg occupies on the caller stack: a struct's full
                    size (its vreg is just the 2-byte address), else the vreg
                    width. Drives the variadic count + caller cleanup. */
-                int struct_bytes = is_struct ? a->type->size : 0;
+                int struct_bytes = is_struct ? (a_sty ? a_sty->size : a->type->size) : 0;
                 arg_pushed_bytes[i] = is_struct ? struct_bytes
                                                 : b->f->vregs[v].width;
                 if (b->cur_bb_id != push_bb) pushable = 0;
@@ -4838,7 +5388,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            crc32's `g = shr1(x)` truncated to int: the ret vreg was
            hardcoded width 2 and ST_MEM IR_MEM_SYM wrote only HL. */
         int ret_w = 2;
-        if (n->sym->ctype && n->sym->ctype->return_type) {
+        if (n->sym->ctype && n->sym->ctype->return_type
+            && n->sym->ctype->return_type->kind != KIND_STRUCT) {
             int w = type_width(n->sym->ctype->return_type);
             if (w > 0) ret_w = w;
         }
@@ -4925,10 +5476,24 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                           ? 1 : 0;
         ci->pre_pushed  = pre_pushed;
         op->call = ci;
+        /* [[noreturn]]: nothing after the call runs. End the block with the
+           unreachable marker; the code that follows lands in a fresh block
+           that is pruned if nothing reaches it. */
+        if ((flags & NORETURN) && !opt_disabled("noreturn")) {
+            ci->noreturn = 1;
+            Op *rt = ir_emit_ret(cur_bb(b), -1);
+            rt->imm = IR_RET_UNREACH;
+            enter_bb(b, ir_bb_new(b->f));
+            int dv = new_temp(b, ret_w);
+            ir_emit_ld_imm(cur_bb(b), dv, 0);
+            return dv;
+        }
         return ret_v;
     }
 
     case AST_FUNCPTR_CALL: {
+        Node sret_copy;
+        if (sret_prepare(b, &n, &sret_copy) < 0) return -1;
         /* Indirect call through a function pointer (`(*fp)(args)` or
            `fp(args)`). Same arg shape as AST_FUNC_CALL but the target
            is computed at runtime from `n->callee`. Fastcall fnptrs are
@@ -4993,7 +5558,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         int fnptr_v = build_expr(b, n->callee);
         if (fnptr_v < 0) { free(args); return -1; }
         int ret_w = 2;
-        if (fntype && fntype->return_type) {
+        if (fntype && fntype->return_type
+            && fntype->return_type->kind != KIND_STRUCT) {
             int w = type_width(fntype->return_type);
             if (w > 0) ret_w = w;
         }
@@ -5017,7 +5583,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         /* Carry the stack-layout calling conventions onto ci so gen_call sees
            them via `& bit` (other dispatch flags like SHORTCALL/BANKED can't
            apply to a fnptr — they need a fixed symbol). */
-        ci->flags = flags & (SDCCCALL1 | SDCCDECL);
+        ci->flags = flags & (SDCCCALL1 | SDCCDECL | FASTCALL1);
         if (flags & FASTCALL)      ci->abi = IR_ABI_FASTCALL;
         else if (flags & SDCCCALL1) {
             /* sc1 cleanup is return-size dependent (same as the direct path):
@@ -5791,6 +6357,12 @@ static int build_assign(Builder *b, Node *n)
             return build_fail("struct copy size %d", size);
         int dstp = agg_lvalue_addr(b, n->left);
         if (dstp < 0) return -1;
+        if (call_ret_struct(n->right)) {
+            /* the callee builds the result straight into the destination */
+            b->sret_dst1 = dstp + 1;
+            if (build_expr(b, n->right) < 0) return -1;
+            return dstp;
+        }
         int srcp = agg_lvalue_addr(b, n->right);
         if (srcp < 0) return -1;
         Op *op = ir_op_emit(cur_bb(b), IR_MEMCPY);
@@ -7285,6 +7857,18 @@ static int build_muldiv_integer(Builder *b, Node *n)
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = r;            /* RHS → HL (primary) */
         args[1] = l;            /* LHS → DE (secondary) */
+        if (unsigned_op && width == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* A constant byte divisor: l_divu_16_16x8 takes HL = dividend,
+               E = divisor, and skips both zero tests and the width dispatch
+               l_div_u does. Same results: HL = quotient, DE = remainder. Not kc160:
+               its helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = l;        /* dividend → HL */
+            args[1] = r;        /* divisor → DE (E) */
+        }
         if (n->ast_type == OP_MOD) ret_in_de = 1;
     }
     int dst = new_temp(b, width);
@@ -8092,6 +8676,24 @@ static int build_stmt(Builder *b, Node *n)
             enter_bb(b, ir_bb_new(b->f));
             return 0;
         }
+        if (rv && b->ret_type && b->ret_type->kind == KIND_STRUCT) {
+            /* build the result where the caller said, and return that address */
+            if (!b->sret_param1)
+                return build_fail("struct return without a result pointer");
+            int hp = b->sret_param1 - 1;
+            if (call_ret_struct(rv)) {
+                b->sret_dst1 = hp + 1;
+                if (build_expr(b, rv) < 0) return -1;
+            } else {
+                int srcp = agg_lvalue_addr(b, rv);
+                if (srcp < 0) return -1;
+                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
+                mc->dst = -1; mc->src[0] = hp; mc->src[1] = srcp;
+                mc->imm = b->ret_type->size;
+            }
+            ir_emit_ret(cur_bb(b), hp);
+            return 0;
+        }
         if (rv) {
             v = build_expr(b, rv);
             if (v < 0) return -1;
@@ -8170,6 +8772,25 @@ static int build_stmt(Builder *b, Node *n)
                gone it is a wild store. Skip it: nothing reads what it writes. */
             if (n->sym->storage == LSTATIC || n->sym->storage == STATIK)
                 return 0;
+            if (n->declvar && (Kind)n->sym->type == KIND_STRUCT
+                && n->declvar->ast_type != AST_INIT_LIST
+                && n->declvar->ast_type != AST_INIT_STATIC) {
+                /* `struct S t = expr;`: a copy of another struct, or a call
+                   that builds its result in t */
+                int base = new_temp(b, 2);
+                Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
+                lea->dst = base; lea->src[0] = agg_v;
+                if (call_ret_struct(n->declvar)) {
+                    b->sret_dst1 = base + 1;
+                    return build_expr(b, n->declvar) < 0 ? -1 : 0;
+                }
+                int srcp = agg_lvalue_addr(b, n->declvar);
+                if (srcp < 0) return -1;
+                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
+                mc->dst = -1; mc->src[0] = base; mc->src[1] = srcp;
+                mc->imm = sz;
+                return 0;
+            }
             if (n->declvar) {
                 int base = new_temp(b, 2);
                 Op *lea = ir_op_emit(cur_bb(b), IR_LEA);
@@ -8538,7 +9159,11 @@ static int build_stmt(Builder *b, Node *n)
            l_push_di and leaves that word on the stack until every path
            out has called l_pop_ei. The lowerer adds 2 to local and
            argument offsets while the word is there. A flagless cpu
-           emits di and ei and pushes nothing. */
+           emits di and ei and pushes nothing. An inner ei, or an inner
+           ipres, would end the outer region, so a nested statement on
+           those cpus emits nothing of its own. */
+        if (b->crit_depth > 0 && !CPU_HAS_DI_SAVE())
+            return n->operand ? build_stmt(b, n->operand) : 0;
         if (crit_stmt_suppressed(b->f))
             return n->operand ? build_stmt(b, n->operand) : 0;
         ir_op_emit(cur_bb(b), IR_CRITICAL_ENTER);
@@ -8576,6 +9201,22 @@ static int build_stmt(Builder *b, Node *n)
            A side-effecting subexpression (`arr[i++];`, `(a=f())==0;`)
            still fires. build_expr emits its own diagnostic for a node it
            genuinely cannot build, so a real gap is never silent. */
+        if (n->ast_type == AST_FUNC_CALL && n->sym && n->sym->pure_fn
+            && !opt_disabled("pure-call") && !b->f->is_naked) {
+            /* The callee has no effect but its result and the result is not
+               used: no call. The arguments are still evaluated, for their own
+               effects (`f(i++)`), and every one is a scalar by construction. */
+            int na = n->args ? (int)array_len(n->args) : 0;
+            int np = n->sym->ctype && n->sym->ctype->parameters
+                   ? (int)array_len(n->sym->ctype->parameters) : 0;
+            if (na == np) {
+                for (int i = 0; i < na; i++) {
+                    Node *a = array_get_byindex(n->args, i);
+                    if (build_expr(b, a) < 0) return -1;
+                }
+                return 0;
+            }
+        }
         int v = build_expr(b, n);
         return v < 0 ? -1 : 0;
     }
@@ -8667,10 +9308,15 @@ static void retarget_edge(BB *bb, int old_id, int new_id)
         if (bb->succ[s] == old_id) bb->succ[s] = new_id;
 }
 
-/* l_pop_ei on every path that leaves the statement, including return,
-   before the epilogue reads the return address. A break whose target
-   is still inside keeps the word. A target outside gets the leave on
-   that edge alone. */
+/* l_pop_ei on every CFG edge that leaves the statement, including
+   return, before the epilogue reads the return address. A break
+   whose target is still inside keeps the word. A target outside
+   gets the leave on that edge alone.
+   A longjmp, or any other transfer the CFG does not name, does not
+   pass a leave. Interrupts stay disabled. A save CPU leaves the
+   status word on the stack.
+   Inline asm that pushes or pops inside the statement moves the
+   status word. The leave then restores the wrong value. */
 static int crit_balance(Func *f)
 {
     int n0 = f->n_bbs;
@@ -8701,7 +9347,10 @@ static int crit_balance(Func *f)
             free(sids);
             return build_fail("goto into __critical");
         }
-        if (need0 <= 0) { free(sids); continue; }
+        /* Every successor needs the same count, and that count is zero.
+           The first edge alone is not enough: a later edge can still
+           leave the statement. */
+        if (same && need0 <= 0) { free(sids); continue; }
         /* A conditional, a switch, or a fused compare reads its operands
            at the depth the block was entered at, and may still need the
            flags of the instruction before it. Popping in front of that
@@ -8827,8 +9476,8 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
        stack. emit_prologue / param_caller_off add this to the base. */
     if (fn->ctype) f->params_offset = fn->ctype->funcattrs.params_offset;
 
-    /* __interrupt: the IR owns the epilogue (pop-all + reti/retn). The
-       irq value picks the return form (bare __interrupt = -1 → reti). */
+    /* __interrupt: the IR owns the epilogue. The irq value and the
+       CPU pick the return (ret, reti or retn). Bare is irq -1. */
     if (fn->ctype && (fn->ctype->flags & INTERRUPT)) {
         f->is_interrupt  = 1;
         f->interrupt_irq = fn->ctype->funcattrs.interrupt;
@@ -8947,6 +9596,21 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
         }
     }
 
+    /* A struct return: the caller's hidden result pointer is the last
+       parameter, just above the return address — a PARAM vreg created after the
+       declared ones. */
+    if (!f->is_naked && b.ret_type && b.ret_type->kind == KIND_STRUCT) {
+        if ((f->flags & (SDCCCALL1 | SDCCDECL))
+            || !(f->flags & (SMALLC | CALLEE | FASTCALL))) {
+            builder_free(&b);
+            ir_func_free(f);
+            return build_fail("a struct return needs the smallc calling convention");
+        }
+        int hv = ir_vreg_new(b.f, KIND_PTR, NULL, IR_VREG_PARAM);
+        b.f->vregs[hv].width = 2;
+        b.sret_param1 = hv + 1;
+    }
+
     int rc = build_stmt(&b, body);
     if (rc != 0) {
         builder_free(&b);
@@ -9046,6 +9710,8 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.volatile_ = 1;
         }
 
+    pure_register(f, fn);
+    inline_register(f, fn);
     rc = ir_lower_to_output(f);
     /* ir_lower has no build_fail of its own, so a lowering failure (nonzero
        return) would be a SILENT, undiagnosed fatal bail. Name it here.

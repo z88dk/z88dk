@@ -4,6 +4,7 @@ X1_GLOBS := \
 	"target/x1/psg/*.asm" \
 	"target/x1/stdio/*.asm" \
 	"target/x1/stdio/ansi/*.asm" \
+	"target/x1/tile/*.asm" \
 	"target/x1/x1/*.asm"
 
 X1_GLOBS_ex := \
@@ -12,6 +13,7 @@ X1_GLOBS_ex := \
 	target/x1/psg/*.asm \
 	target/x1/stdio/*.asm \
 	target/x1/stdio/ansi/*.asm \
+	target/x1/tile/*.asm \
 	target/x1/x1/*.asm
 
 X1_CFILES := $(wildcard target/x1/x1/*.c) $(wildcard target/x1/time/*.c)

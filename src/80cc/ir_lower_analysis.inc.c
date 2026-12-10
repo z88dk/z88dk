@@ -490,6 +490,20 @@ static void word_home_flush(FILE *out, const Func *f)
     /* sp-mode: slot-address math clobbers HL (DE, the value, is untouched).
        Preserve the A-cache — the triggering op may still read a cache_a'd
        temp; invalidate_hl_cache clears A. */
+    /* A slotless value riding HL (a POSTSTEP result about to be tested) must
+       survive the flush: save HL around the address math. */
+    if (L.rs.hl >= 0 && L.rs.hl < f->n_vregs && f->vreg_to_phys
+        && ir_home_assigned(f, L.rs.hl) == IR_PR_HL && !opt_disabled("flush-keep-hl")) {
+        emit(out, "push\thl");
+        emit(out, "ld\thl,%d", slot_off(f, v) + L.cur_sp_adjust + 2);
+        emit(out, "add\thl,sp");
+        emit(out, "ld\t(hl),e");
+        emit(out, "inc\thl");
+        emit(out, "ld\t(hl),d");
+        emit_pop_hl(out);
+        L.cur_de_byte_home_dirty = 0;
+        return;
+    }
     pending_spill_resolve();
     invalidate_hl_keep_a();
     emit(out, "ld\thl,%d", slot_off(f, v) + L.cur_sp_adjust);

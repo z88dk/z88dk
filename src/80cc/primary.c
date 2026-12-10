@@ -36,6 +36,41 @@ static int choose_expr(LVALUE *lval)
     return k;
 }
 
+/* A compound literal is a hidden local: yield it as the lvalue a plain
+   reference to that local would give. */
+int primary_complit(LVALUE *lval, SYMBOL *ptr)
+{
+    memset(lval, 0, sizeof(LVALUE));
+    lval->offset = 0;
+    lval->symbol = ptr;
+    lval->ltype = ptr->ctype;
+    lval->val_type = lval->indirect_kind = ptr->type;
+    lval->flags = ptr->flags;
+    lval->ptr_type = KIND_NONE;
+    lval->node = ast_local_var(ptr, ptr->name);
+    if ( ispointer(lval->ltype) ) {
+        lval->ptr_type = ptr->ctype->ptr->kind;
+        lval->indirect_kind = lval->val_type = lval->ltype->kind;
+    }
+    if ( lval->ltype->kind == KIND_ARRAY || lval->ltype->kind == KIND_STRUCT ) {
+        lval->ptr_type = lval->ltype->kind == KIND_ARRAY ? lval->ltype->ptr->kind : ptr->type;
+        lval->val_type = KIND_PTR;
+        return (0);
+    }
+    return (1);
+}
+
+/* [[deprecated]] functions and objects warn at each use */
+static void note_deprecated(SYMBOL *ptr, const char *name)
+{
+    if (!ptr || !ptr->ctype || !(ptr->ctype->flags & DEPRECATED) || ptr == currfn)
+        return;
+    if (ptr->ctype->deprecated_msg)
+        warningfmt("deprecated-declarations", "'%s' is deprecated: %s", name, ptr->ctype->deprecated_msg);
+    else
+        warningfmt("deprecated-declarations", "'%s' is deprecated", name);
+}
+
 int primary(LVALUE* lval)
 {
     char sname[NAMESIZE];
@@ -75,6 +110,18 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Generic") == 0 ) {
+            return generic_selection(lval);
+        } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
+            count_of(lval);
+            return (0);
+        } else if ( strcmp(sname, "_Alignof") == 0 || strcmp(sname, "__alignof__") == 0 ||
+                    strcmp(sname, "__alignof") == 0 || (c_c23 && strcmp(sname, "alignof") == 0) ) {
+            /* Nothing is padded for alignment, so every type has alignment 1 */
+            size_of(lval);
+            lval->const_val = 1;
+            lval->node = ast_literal(lval->ltype, 1);
+            return (0);
         } else if ( strcmp(sname, "__builtin_offsetof") == 0 ) {
             offset_of(lval);
             return(0);
@@ -83,12 +130,39 @@ int primary(LVALUE* lval)
             return (0);
         } else if ( strcmp(sname, "__builtin_choose_expr") == 0 ) {
             return choose_expr(lval);
+        } else if ( c_c23 &&
+                    (strcmp(sname, "true") == 0 || strcmp(sname, "false") == 0 ||
+                     strcmp(sname, "nullptr") == 0) &&
+                    !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
+            /* C23 keyword constants. true/false are bool; nullptr is a null void
+               pointer. */
+            int isnull = sname[0] == 'n';
+            lval->const_val = (sname[0] == 't');
+            lval->is_const = 1;
+            lval->flags = FLAGS_NONE;
+            if ( isnull ) {
+                lval->ltype = make_pointer(type_void);
+                lval->ptr_type = KIND_VOID;
+                lval->val_type = KIND_INT;
+            } else {
+                /* C23 6.4.4.6: `true` and `false` have type bool (a byte type here) */
+                static Type bool_type = { KIND_CHAR, 1, 1, .len = 1, .isbool = 1 };
+
+                lval->ltype = &bool_type;
+                lval->val_type = KIND_CHAR;
+            }
+            lval->node = ast_literal(lval->ltype, lval->const_val);
+            return 0;
         } else if ( strcmp(sname, "__func__") == 0 ) {
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
-            size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &offs);
+            char   fname[NAMESIZE * 2];
+            size_t len;
+
+            tk_demangle_ident(currfn->name, fname, sizeof fname);
+            len = strlen(fname);
+            storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
             lval->ltype = make_pointer(type_char);
@@ -98,6 +172,7 @@ int primary(LVALUE* lval)
             lval->node = ast_str_lit(offs);
             return 0;
         } else if ((ptr = findloc(sname)) && !stc_shadows(sname, ptr->level)) {
+            note_deprecated(ptr, sname);
             lval->offset = 0;
             lval->symbol = ptr;
             lval->ltype = ptr->ctype;
@@ -124,10 +199,23 @@ int primary(LVALUE* lval)
         if (!ptr)
             ptr = findglb(sname);
         if (ptr && ptr->ctype ) {
+            note_deprecated(ptr, sname);
             if (ptr->ctype->kind != KIND_FUNC && !(ptr->ctype->kind == KIND_PTR && ptr->ctype->ptr->kind == KIND_FUNC) ) {
                 if (ptr->ident == ID_ENUM)
                     errorfmt("Unknown symbol: %s", 1, sname);
                 lval->node = ast_global_var(ptr, sname);
+                if (ptr->constexpr_valid) {
+                    /* constexpr integer object: usable in constant expressions */
+                    lval->symbol = NULL;
+                    lval->ltype = ptr->ctype;
+                    lval->val_type = ptr->ctype->kind;
+                    lval->indirect_kind = KIND_NONE;
+                    lval->is_const = 1;
+                    lval->const_val = (double)ptr->constexpr_val;
+                    lval->flags = FLAGS_NONE;
+                    lval->node = ast_literal(ptr->ctype, (zdouble)ptr->constexpr_val);
+                    return (0);
+                }
                 if (ptr->ctype->kind == KIND_ENUM) {
                     lval->symbol = NULL;
                     lval->ltype = type_int;
@@ -434,12 +522,37 @@ static int bitfield_step_rewrite(LVALUE *lval, int ast_type)
     return 1;
 }
 
+/* ++b / b-- on a bool is b += 1 / b -= 1: the result is 0 or 1 again. The
+   value of a POST step is the value after the step, as for bit-fields.
+   Returns 1 if it rewrote. */
+static int bool_step_rewrite(LVALUE *lval, int ast_type)
+{
+    Type *bt = lval->ltype;
+    Node *target, *sum;
+    int   add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
+
+    if (!bt || !bt->isbool || ast_has_side_effects(lval->node)) return 0;
+    target = ast_clone(lval->node);
+    if (!target) return 0;
+    rvalue(lval);                       /* the object's value */
+    sum = ast_binop(add ? OP_ADD : OP_SUB, lval->node, ast_literal(type_int, 1));
+    sum->type = type_int;
+    lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(sum));
+    lval->node->type = bt;
+    lval->ltype = bt;
+    lval->val_type = bt->kind;
+    lval->is_const = 0;
+    if (lval->symbol) lval->symbol->isassigned = YES;
+    return 1;
+}
+
 void prestep(LVALUE* lval, int ast_type)
 {
     if (heira(lval) == 0) {
         needlval();
     } else {
         if (bitfield_step_rewrite(lval, ast_type)) return;
+        if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the pre-step uop and mark the symbol
            written; the IR emits the load/step/store. */
         lval->node = ast_uop(ast_type, lval->node);
@@ -458,6 +571,7 @@ void poststep(int k, LVALUE* lval, int ast_type)
         needlval();
     } else {
         if (bitfield_step_rewrite(lval, ast_type)) return;
+        if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the post-step uop and mark the symbol
            written; the IR emits the load/step/store/un-step. */
         lval->node = ast_uop(ast_type, lval->node);
@@ -669,7 +783,14 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
        destination lval state (ltype / val_type / ptr_type /
        indirect_kind) to reflect the cast target. The IR emits the
        conversion from the OP_CAST node. */
-    dest_lval->node = ast_cast(lval->cast_type, dest_lval->node);
+    if ( lval->cast_type->isbool ) {
+        /* (bool)x is 0 or 1, not the low byte of x */
+        dest_lval->node = ast_cast(lval->cast_type, ast_to_bool(dest_lval->node));
+        if ( dest_lval->is_const )
+            dest_lval->const_val = dest_lval->const_val != 0;
+    } else {
+        dest_lval->node = ast_cast(lval->cast_type, dest_lval->node);
+    }
 
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const) {
         int64_t val = dest_lval->const_val;

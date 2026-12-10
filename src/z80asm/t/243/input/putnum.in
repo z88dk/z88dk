@@ -1,0 +1,93 @@
+        ; example by Stefano Bodrato
+#ifdef M80
+        TITLE   putnum
+        .Z80
+
+        CSEG                    ; Code Segment
+#endif
+
+        PUBLIC  PUTNUM
+		EXTERN	PUTCH
+
+		; print unsigned decimal value in HL
+PUTNUM:
+		PUSH 	BC
+		PUSH 	DE
+		PUSH 	HL
+		PUSH 	AF
+
+		LD 		B, 0			; something printed flag
+		CALL 	PRINT_HL_DEC
+		
+		POP 	AF
+		POP 	HL
+		POP 	DE
+		POP 	BC
+        RET
+		
+		; PRINT_HL_DEC
+		; Prints unsigned decimal value in HL.
+		; Uses: AF, BC, DE, HL
+
+PRINT_HL_DEC:
+        LD      DE,10000
+        CALL    PRINT_DIGIT
+
+        LD      DE,1000
+        CALL    PRINT_DIGIT
+
+        LD      DE,100
+        CALL    PRINT_DIGIT
+
+        LD      DE,10
+        CALL    PRINT_DIGIT
+
+        ; Final digit (0..9)
+        LD      A,L
+        ADD     A,'0'
+        JP      PUTCH
+
+		; PRINT_DIGIT
+		; Input:
+		;   HL = remaining value
+		;   DE = divisor (10000,1000,100,10)
+		; Uses:
+		;   B = "already printed something" flag
+		; Returns:
+		;   HL = remainder
+
+PRINT_DIGIT:
+        LD      A,'0'-1
+
+PD_LOOP:
+        INC     A
+        OR      A             ; clear carry
+        SBC     HL,DE
+        JR      NC,PD_LOOP
+
+        ADD     HL,DE         ; undo last subtraction
+
+        CP      '0'
+
+        ; Print if non-zero digit
+        JR      NZ,PD_PRINT
+
+        ; Leading-zero suppression
+        LD      C,B
+        LD      A,C
+        OR      A
+        RET     Z
+
+        LD      A,'0'
+
+PD_PRINT:
+        CALL    PUTCH
+
+        LD      B,1
+        RET
+
+#ifdef M80
+        END
+#endif
+
+

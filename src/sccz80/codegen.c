@@ -1396,10 +1396,18 @@ void testjump(LVALUE* lval, int label)
 {
     Kind type;
 
+    type = lval->val_type;
+
+    /* A long long that is not a comparison result lives in __i64_acc
+     * (check_lastop_was_comparison is non-zero for such a value) */
+    if (type == KIND_LONGLONG && check_lastop_was_comparison(lval)) {
+        callrts("l_i64_eq0");
+        opjump("z,", label, 0);
+        return;
+    }
+
     ol("ld\ta,h");
     ol("or\tl");
-
-    type = lval->val_type;
 
     /* Long/CPTR/i64 rvalue: false only if every word is zero.
      * 0x00010000 has HL==0. After a comparison, check_lastop uses
@@ -1409,15 +1417,6 @@ void testjump(LVALUE* lval, int label)
         ol("or\te");
     } else if (type == KIND_CPTR && check_lastop_was_comparison(lval)) {
         ol("or\te");
-    } else if (type == KIND_LONGLONG && check_lastop_was_comparison(lval)) {
-        ol("or\td");
-        ol("or\te");
-        ol("exx");
-        ol("or\th");
-        ol("or\tl");
-        ol("or\td");
-        ol("or\te");
-        ol("exx");
     }
     opjump("z,", label, 0);
 }
@@ -1460,10 +1459,10 @@ void point(void)
 }
 
 
-/* Zsp is the only record of a saved interrupt word. Parameter symbols
-   are read as offset - Zsp. docritical() rejects a nested block, so
-   the mark array is the backstop. */
-#define CRITICAL_MARKS 4
+/* critical_mark[n] is the SP to reach before leaving level n.
+   A cpu that saves the enable flag has pushed a word there.
+   A flagless cpu records the same SP and pushes nothing.
+   docritical() rejects a nested block. The array is the backstop. */
 static int critical_mark[CRITICAL_MARKS];
 static int critical_marks;
 
@@ -1472,9 +1471,8 @@ static int critical_marks;
  *
  * \param vartype The type of variable we're leaving with
  * \param type 1=c, 2=nc, 0=no carry state
- * \param incritical - We're in a critical section, restore interrupts
  */
-void gen_leave_function(Kind vartype, char type, int incritical)
+void gen_leave_function(Kind vartype, char type)
 {
     int savesp;
     Kind save = vartype;
@@ -1487,6 +1485,7 @@ void gen_leave_function(Kind vartype, char type, int incritical)
     if ( (currfn->flags & NAKED) == NAKED ) {
         return;
     }
+    /* critical_marks is the depth this leave restores. */
 
     if (vartype == KIND_CPTR) /* they are the same in any case! */
         vartype = KIND_LONG;
@@ -1505,13 +1504,13 @@ void gen_leave_function(Kind vartype, char type, int incritical)
         vartype = KIND_LONG;
     }
 
-    /* Locals sit above the saved interrupt word. Pop them, then let
-       l_pop_ei take the word. Popping the word here makes l_pop_ei
-       consume the return address. The marks go back when the drain
-       ends. Zsp goes back after the epilogue. */
+    /* Locals sit above a saved interrupt word. Pop them, then leave
+       that level. A flagless cpu has no word: the same loop emits
+       ei or ipres. Marks go back when the drain ends. Zsp goes back
+       after the epilogue, so a later return keeps the straight-line depth. */
     saved_marks = critical_marks;
     saved_Zsp = Zsp;
-    saved_critical = CPU_KEEPS_INT_STATE() && critical_marks > 0;
+    saved_critical = saved_marks > 0;
     if ( saved_critical ) {
         while ( critical_marks > 0 ) {
             Zsp = modstk(critical_mark[critical_marks - 1], vartype, NO, YES);
@@ -1571,12 +1570,6 @@ void gen_leave_function(Kind vartype, char type, int incritical)
             Zsp = saved_Zsp;
         }
         return;
-    }
-
-    /* Naked has already returned. Stack cpus already called l_pop_ei. */
-    if ( ((currfn->flags & CRITICAL) == CRITICAL || incritical) &&
-         !CPU_KEEPS_INT_STATE() ) {
-        gen_critical_leave();
     }
 
     if ( !callee_cleanup && save == KIND_LONGLONG ) {
@@ -1762,6 +1755,41 @@ void scale(Kind type, Type *tag)
     default:
         break;
     }
+}
+
+/* Double-and-add for a constant that the packed table in quikmult does not
+   cover. This is a win where the multiply is a library loop; a CPU with a
+   native 16x16 multiply keeps its one instruction. The sequence is bounded
+   so a dense program is not inflated for a rare constant. */
+static int const_multiply_shift_add(int32_t value)
+{
+    uint32_t v = (uint32_t)value & 0xffffu;
+    int bits = 0;
+    int ones = 0;
+    int i;
+
+    if (IS_KC160() || IS_R800() || (c_cpu & CPU_RABBIT))
+        return 0;
+    if (v == 0)
+        return 0;
+    for (i = 0; i < 16; i++) {
+        if (v & (1u << i)) {
+            bits = i + 1;
+            ones++;
+        }
+    }
+    /* bits + ones instructions in total, including the two that park the
+       value in BC. Twelve is the size budget for the fast path. */
+    if (bits + ones > 12)
+        return 0;
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+    for (i = bits - 2; i >= 0; i--) {
+        ol("add\thl,hl");
+        if (v & (1u << i))
+            ol("add\thl,bc");
+    }
+    return 1;
 }
 
 static void quikmult(int type, int32_t size, char preserve)
@@ -2207,6 +2235,8 @@ static void quikmult(int type, int32_t size, char preserve)
             callrts("l_neg");
             break;
         default:
+            if (const_multiply_shift_add(size))
+                break;
             if (preserve)
                 ol("push\tde");
             const2(size);
@@ -2921,7 +2951,7 @@ void zmod(LVALUE* lval)
             callrts("l_long_mod");
         Zsp += 4;
     } else {
-        if ( IS_GBZ80() ) {
+        if ( IS_GBZ80() && lval->val_type != KIND_LONGLONG ) {
             if (ulvalue(lval))
                 callrts("l_mod_u");
             else
@@ -3042,6 +3072,16 @@ void zmod_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* Both operands are unsigned chars and their promoted values are already
+   zero-extended in HL and DE. H and D are zero, so the byte op leaves the
+   complete 16-bit result in HL. */
+static void uchar_bitwise(const char *op)
+{
+    ol("ld\ta,l");
+    outfmt("\t%s\te\n", op);
+    ol("ld\tl,a");
+}
+
 /* Inclusive 'or' the primary and secondary */
 /*      (results in primary) */
 void zor(LVALUE* lval )
@@ -3055,6 +3095,13 @@ void zor(LVALUE* lval )
     case KIND_CPTR:
         callrts("l_long_or");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("or");
+            break;
+        }
+        callrts("l_or");
         break;
     default:
         callrts("l_or");
@@ -3212,6 +3259,13 @@ void zxor(LVALUE *lval)
         callrts("l_long_xor");
         Zsp += 4;
         break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("xor");
+            break;
+        }
+        callrts("l_xor");
+        break;
     default:
         callrts("l_xor");
     }
@@ -3325,6 +3379,13 @@ void zand(LVALUE* lval)
     case KIND_CPTR:
         callrts("l_long_and");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("and");
+            break;
+        }
+        callrts("l_and");
         break;
     default:
         callrts("l_and");
@@ -4445,7 +4506,7 @@ void zeq(LVALUE* lval)
         };
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta");
             ol("sbc\thl,de");
             ol("scf");
@@ -4627,7 +4688,7 @@ void zne(LVALUE* lval)
         }
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta"); // 7 bytes
             ol("sbc\thl,de");
             ol("scf");
@@ -5282,7 +5343,7 @@ void zge(LVALUE* lval)
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
         if (ulvalue(lval)) {
-            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
                 swap();
                 ol("and\ta");
                 ol("sbc\thl,de");
@@ -5616,11 +5677,10 @@ void gen_pop_frame(void)
         if ( currfn->flags & SAVEFRAME ) {
             if ( !IS_808x() && !IS_GBZ80() ) {
                 ol("pop\tix");
-            } else if (CPU_POP_AF_IS_SAFE()) {
-                ol("pop\taf");
             } else {
-                ol("inc\tsp");           /* VM1: AF would take MF with it */
-                ol("inc\tsp");
+                /* Guaranteed to be the AF gen_push_frame pushed. On the
+                   VM1 that restores MF. An unknown word must not come here. */
+                ol("pop\taf");
             }
         } else if (c_debug_entry_points) {
             callrts("l_debug_pop_frame");
@@ -5947,6 +6007,13 @@ void gen_critical_marks_set(int n)
     critical_marks = n;
 }
 
+int gen_critical_mark_at(int depth)
+{
+    if (depth <= 0 || depth > critical_marks)
+        return 0;
+    return critical_mark[depth - 1];
+}
+
 void gen_critical_enter(void)
 {
     if ( c_cpu & CPU_RABBIT ) {
@@ -5956,13 +6023,13 @@ void gen_critical_enter(void)
     } else {
         callrts("l_push_di");
         Zsp -= 2;
-        /* docritical() rejects a nested block. A silent drop here
-           would leave a word that no return can pop. */
-        if ( critical_marks >= CRITICAL_MARKS ) {
-            errorfmt("Too many nested __critical sections", 1);
-        } else {
-            critical_mark[critical_marks++] = Zsp;
-        }
+    }
+    /* docritical() rejects a nested block. A silent drop here
+       would leave a word that no return can pop. */
+    if ( critical_marks >= CRITICAL_MARKS ) {
+        errorfmt("Too many nested __critical sections", 1);
+    } else {
+        critical_mark[critical_marks++] = Zsp;
     }
 }
 
@@ -5975,10 +6042,106 @@ void gen_critical_leave(void)
     } else {
         callrts("l_pop_ei");
         Zsp += 2;
-        if ( critical_marks > 0 ) {
-            critical_marks--;
-        }
     }
+    if ( critical_marks > 0 )
+        critical_marks--;
+}
+
+void gen_critical_state(int *marks, int *mark_out)
+{
+    int i;
+
+    *marks = critical_marks;
+    for ( i = 0; i < CRITICAL_MARKS; i++ )
+        mark_out[i] = critical_mark[i];
+}
+
+/* The other block pops the enable word at target_mark. Copy it there
+   when this block entered at a different SP. Flagless and Rabbit push
+   no word. modstk keeps HL: a short adjust uses BC, and a long adjust
+   parks HL. */
+static void gen_critical_align_mark(int target_marks, int target_mark)
+{
+    int src;
+    int off;
+
+    if ( !CPU_KEEPS_INT_STATE() )
+        return;
+    if ( critical_marks <= 0 || critical_marks != target_marks )
+        return;
+    src = critical_mark[critical_marks - 1];
+    if ( src == target_mark )
+        return;
+    off = src - Zsp;
+    if ( off < 0 )
+        return;
+    if ( off == 0 ) {
+        pop("hl");
+    } else {
+        vconst(off);
+        ol("add\thl,sp");
+        ol("ld\ta,(hl)");
+        ol("inc\thl");
+        ol("ld\th,(hl)");
+        ol("ld\tl,a");
+    }
+    Zsp = modstk(target_mark + 2, KIND_INT, NO, YES);
+    push("hl");
+}
+
+/* Pop each open level above target_marks, then adjust to target_sp.
+   The caller saves and restores the straight-line depth. */
+static void gen_critical_drain(int target_marks, int target_sp, int target_mark)
+{
+    if ( target_marks > critical_marks ) {
+        errorfmt("goto into __critical", 0);
+        modstk(target_sp, KIND_NONE, NO, YES);
+        return;
+    }
+    while ( critical_marks > target_marks ) {
+        Zsp = modstk(critical_mark[critical_marks - 1], KIND_NONE, NO, YES);
+        gen_critical_leave();
+    }
+    gen_critical_align_mark(target_marks, target_mark);
+    modstk(target_sp, KIND_NONE, NO, YES);
+}
+
+/* Leave levels above target_marks, then set SP to target_sp.
+   Parsing continues at the depth from before the jump. */
+static void gen_critical_transfer(int from_marks, int from_sp, const int *from_mark,
+                                  int target_marks, int target_sp, int target_mark)
+{
+    int saved_marks;
+    int saved_zsp;
+    int saved_mark[CRITICAL_MARKS];
+    int i;
+
+    saved_marks = critical_marks;
+    saved_zsp = Zsp;
+    for ( i = 0; i < CRITICAL_MARKS; i++ )
+        saved_mark[i] = critical_mark[i];
+    critical_marks = from_marks;
+    Zsp = from_sp;
+    if ( from_mark ) {
+        for ( i = 0; i < CRITICAL_MARKS; i++ )
+            critical_mark[i] = from_mark[i];
+    }
+    gen_critical_drain(target_marks, target_sp, target_mark);
+    critical_marks = saved_marks;
+    Zsp = saved_zsp;
+    for ( i = 0; i < CRITICAL_MARKS; i++ )
+        critical_mark[i] = saved_mark[i];
+}
+
+void gen_critical_jump(int target_marks, int target_sp, int target_mark)
+{
+    gen_critical_transfer(critical_marks, Zsp, NULL, target_marks, target_sp, target_mark);
+}
+
+void gen_critical_jump_from(int from_marks, int from_sp, const int *from_mark,
+                            int target_marks, int target_sp, int target_mark)
+{
+    gen_critical_transfer(from_marks, from_sp, from_mark, target_marks, target_sp, target_mark);
 }
 
 
@@ -6145,13 +6308,18 @@ void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromun
 
 void zwiden_stack_to_llong(LVALUE *lval)
 {
-    // We have a value in _i64_acc already
-    pop("hl");
-    push("hl");
+    // The RHS is in __i64_acc; the LHS is on the stack with its low word on
+    // top. Push the extension words first so that the value stays little
+    // endian (low word at the lowest address), as l_i64_push expects.
+    int islong = ( lval->val_type == KIND_LONG || lval->val_type == KIND_CPTR );
+    pop("de");
+    if ( islong ) {
+        pop("bc");
+    }
     if ( lval->ltype->isunsigned ) {
         vconst(0);
     } else {
-        ol("ld\ta,h");
+        ol(islong ? "ld\ta,b" : "ld\ta,d");
         ol("rlca");
         ol("sbc\ta");
         ol("ld\tl,a");
@@ -6159,9 +6327,12 @@ void zwiden_stack_to_llong(LVALUE *lval)
     }
     push("hl");
     push("hl");
-    if ( lval->val_type != KIND_LONG ) {
-       push("hl");
+    if ( islong ) {
+        push("bc");
+    } else {
+        push("hl");
     }
+    push("de");
 }
 
 void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {

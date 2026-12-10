@@ -13,6 +13,7 @@
  *    3. ast_dead_code — drops unreachable branches of `if (0)` /
  *       `if (1)`, ternary with constant cond, statements after an
  *       unconditional AST_JUMP / AST_RETURN within a compound.
+ *       A label inside a later statement keeps that statement.
  *
  *  Each pass mutates the tree in place. Replaced sub-trees are leaked
  *  (acceptable for compilation lifetime). Side-effecting ops
@@ -86,6 +87,7 @@ static void ast_for_each_child(Node *parent, ast_visit_fn fn, void *ctx)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         break;
 
     /* Binary operators incl. compound assignments. */
@@ -467,6 +469,7 @@ void ast_normalize_types(Node *node)
     case AST_JUMP:
     case AST_UNDECL:
     case AST_ASM:
+    case AST_PREBUILT:
         break;
     case AST_DECL:
         if (node->declvar) ast_normalize_types(node->declvar);
@@ -2177,6 +2180,8 @@ static int unconditionally_exits(Node *n)
     case AST_RETURN:
     case AST_JUMP:
         return 1;
+    case AST_CRITICAL:
+        return unconditionally_exits(n->operand);
     case AST_COMPOUND_STMT: {
         int len = (int)array_len(n->stmts);
         if (len == 0) return 0;
@@ -2194,6 +2199,33 @@ static void dc_visit(const AstSlot *slot, void *ctx)
     if (!n) return;
     Node *r = ast_dead_code(n);
     if (r != n) ast_slot_set(slot, r);
+}
+
+/* A goto may target a label that is not a sibling. The label can sit
+   inside the next statement. That statement stays. */
+static void label_seek(const AstSlot *slot, void *ctx)
+{
+    int *found = (int *)ctx;
+    Node *n;
+
+    if (*found) return;
+    n = ast_slot_get(slot);
+    if (!n) return;
+    if (n->ast_type == AST_LABEL) {
+        *found = 1;
+        return;
+    }
+    ast_for_each_child(n, label_seek, found);
+}
+
+static int node_contains_label(Node *n)
+{
+    int found = 0;
+
+    if (!n) return 0;
+    if (n->ast_type == AST_LABEL) return 1;
+    ast_for_each_child(n, label_seek, &found);
+    return found;
 }
 
 /* #231: rewrite `a = a op b` → `a op= b` when `a` is a side-effect-
@@ -2404,17 +2436,18 @@ Node *ast_dead_code(Node *node)
     }
 
     case AST_COMPOUND_STMT: {
-        /* Drop siblings between an unconditional exit (return/goto) and
-           the next AST_LABEL — they are unreachable. A LABEL re-enters
-           live flow because some other jump may target it; we can't tell
-           from the local context, so we conservatively assume it does.
-           The threading pass will later drop labels with zero incoming
-           jumps. */
+        /* Drop siblings between an unconditional exit and the next
+           label. A sibling label starts live code again. A label inside
+           a later statement is a target too, so that statement stays.
+           The threading pass drops a label with no incoming jump. */
         int n = (int)array_len(node->stmts);
         int dead = 0;
         for (int i = 0; i < n; i++) {
             Node *s = array_get_byindex(node->stmts, i);
-            if (s && s->ast_type == AST_LABEL) dead = 0;
+            if (s && s->ast_type == AST_LABEL)
+                dead = 0;
+            else if (dead && node_contains_label(s))
+                dead = 0;
             if (dead) {
                 array_set_byindex(node->stmts, i, NULL);
                 continue;
@@ -3403,6 +3436,7 @@ static Node *cse_walk(Node *node, cse_env *env, int *had_break)
         return node;
 
     case AST_ASM:
+    case AST_PREBUILT:
         cse_env_clear(env);
         return node;
 
@@ -3678,6 +3712,7 @@ static Node *clone_subtree(Node *n)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         return c;
     case OP_NEG: case OP_COMP: case OP_LNEG:
     case OP_CAST: case OP_SIZEOF:
@@ -3760,6 +3795,7 @@ static void collect_sef_subtrees(Node *node, array *bag)
     case AST_UNDECL:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
         return;
     case AST_FUNC_CALL:
     case AST_FUNCPTR_CALL:
@@ -3846,9 +3882,18 @@ static void collect_sef_subtrees(Node *node, array *bag)
     case OP_EQ:  case OP_NE:
     case OP_LT:  case OP_LE: case OP_GT: case OP_GE:
     case OP_SSHR: case OP_SSHL: case OP_USHR: case OP_USHL:
-    case OP_OROR: case OP_ANDAND:
         collect_sef_subtrees(node->left, bag);
         collect_sef_subtrees(node->right, bag);
+        return;
+    case OP_OROR: case OP_ANDAND:
+        /* The right operand runs only when the left one does not decide the
+           result, so it is an arm, like an IF's: hoisting a subexpression out of
+           it computes it on every path and keeps it live across the chain. A run
+           of `n += (rc == K && p[i] == K && p[j] != K)` had all its p[j] loads
+           hoisted to the top of the function and slotted (cmpbench). */
+        collect_sef_subtrees(node->left, bag);
+        if (opt_disabled("cse-synth-rhs"))
+            collect_sef_subtrees(node->right, bag);
         return;
     default:
         return;
@@ -3874,6 +3919,7 @@ static int stmt_has_call_or_asm(Node *stmt)
     case AST_FUNC_CALL:
     case AST_FUNCPTR_CALL:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_CRITICAL:
         return 1;
     default: break;
@@ -4073,6 +4119,7 @@ static int is_synth_segment_breaker(Node *s)
     case AST_SWITCH:
     case AST_SWITCH_CASE:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_CRITICAL:
         return 1;
     default:
@@ -4380,6 +4427,7 @@ static void licm_compute_modified(Node *node, sym_set *modified, int *has_call)
     if (!node) return;
     switch (node->ast_type) {
     case AST_ASM:
+    case AST_PREBUILT:
         *has_call = 1;
         break;
     case AST_FUNC_CALL:
@@ -5181,6 +5229,14 @@ static void dse_walk(Node *node, sym_set *live, dse_state *st)
         for (int k = 0; k < st->escaped.n; k++)   sym_set_add(live, st->escaped.items[k]);
         if (node->sw_expr) dse_add_uses(node->sw_expr, live);
         return;
+    case AST_JUMP:
+        /* A jump that is the body of an if. The target may read any
+           ever-read local, same as a jump in a compound. */
+        sym_set_free(live);
+        sym_set_init(live);
+        for (int k = 0; k < st->ever_read.n; k++) sym_set_add(live, st->ever_read.items[k]);
+        for (int k = 0; k < st->escaped.n; k++)   sym_set_add(live, st->escaped.items[k]);
+        return;
     case AST_DECL: {
         SYMBOL *sym = node->sym;
         if (sym) sym_set_remove(live, sym);
@@ -5324,6 +5380,7 @@ static void demote_post_walk(Node *node, int stmt_ctx)
     case AST_JUMP:
     case AST_INIT_STATIC:
     case AST_ASM:
+    case AST_PREBUILT:
     case AST_INIT_LIST:
         return;
     case AST_SWITCH_CASE:
@@ -6033,6 +6090,7 @@ static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape)
         return node;
 
     case AST_ASM:
+    case AST_PREBUILT:
         /* Inline asm is opaque: it can clobber registers, write through
            pointers, modify any local. Treat like a function call —
            mark the flag so the statement walker clears the env. */
@@ -6233,6 +6291,11 @@ static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape)
             prop_env_remove(env, node->left->operand->sym);
         } else if (node->left && (node->left->ast_type == OP_DEREF
                                || node->left->ast_type == AST_DEREF)) {
+            /* The address expression can have effects of its own: in
+               `a[i++] += x` the step must still invalidate i. Walk it the way
+               OP_ASSIGN walks its left side; only the DEREF itself stays. */
+            if (node->left->operand)
+                node->left->operand = prop_walk(node->left->operand, env, had_call_or_escape);
             prop_env_invalidate_escaped(env);
         }
         return node;
@@ -6256,4 +6319,105 @@ Node *ast_const_propagate(Node *root)
     prop_env_free(&env);
     sym_set_free(&prop_escaped);
     return r;
+}
+
+
+/* True if the expression reads a local or parameter, or calls something: the
+   values an initialiser for an automatic object may use but a static one may
+   not. Used to tell a runtime initialiser from a constant one. */
+static void ast_runtime_visit(const AstSlot *slot, void *ctx)
+{
+    Node *n = ast_slot_get(slot);
+    int  *found = ctx;
+
+    if (!n || *found) return;
+    switch (n->ast_type) {
+    case AST_LOCAL_VAR:
+    case AST_FUNC_CALL:
+    case AST_FUNCPTR_CALL:
+        *found = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, ast_runtime_visit, ctx);
+}
+
+int ast_needs_runtime(Node *n)
+{
+    int found = 0;
+
+    if (!n) return 0;
+    if (n->ast_type == AST_LOCAL_VAR || n->ast_type == AST_FUNC_CALL
+        || n->ast_type == AST_FUNCPTR_CALL)
+        return 1;
+    ast_for_each_child(n, ast_runtime_visit, &found);
+    return found;
+}
+
+
+/* ---- helpers for rewriting an update of a bool lvalue ---- */
+
+static void ast_side_effect_visit(const AstSlot *slot, void *ctx)
+{
+    Node *n = ast_slot_get(slot);
+    int  *found = ctx;
+
+    if (!n || *found) return;
+    switch (n->ast_type) {
+    case OP_ASSIGN: case OP_PRE_INC: case OP_PRE_DEC: case OP_POST_INC: case OP_POST_DEC:
+    case OP_AMULT: case OP_ADIV: case OP_AMOD: case OP_AADD: case OP_ASUB:
+    case OP_AOR: case OP_AAND: case OP_AXOR: case OP_ASSHR: case OP_ASSHL:
+    case AST_FUNC_CALL: case AST_FUNCPTR_CALL: case AST_ASM:
+        *found = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, ast_side_effect_visit, ctx);
+}
+
+/* True if evaluating the expression could change something */
+int ast_has_side_effects(Node *n)
+{
+    int found = 0;
+
+    if (!n) return 0;
+    ast_side_effect_visit(&(AstSlot){ .direct = &n }, &found);
+    return found;
+}
+
+static Node *ast_clone_rec(Node *n, int *fail);
+
+static void ast_clone_visit(const AstSlot *slot, void *ctx)
+{
+    int *fail = ctx;
+
+    if (!slot->direct) {            /* a list of nodes: not copied */
+        *fail = 1;
+        return;
+    }
+    if (*slot->direct)
+        *slot->direct = ast_clone_rec(*slot->direct, fail);
+}
+
+static Node *ast_clone_rec(Node *n, int *fail)
+{
+    Node *c = malloc(sizeof(*c));
+
+    *c = *n;
+    ast_for_each_child(c, ast_clone_visit, fail);
+    return c;
+}
+
+/* A private copy of a side-effect free expression tree, or NULL if the tree
+   has children this cannot copy. */
+Node *ast_clone(Node *n)
+{
+    int fail = 0;
+    Node *c;
+
+    if (!n) return NULL;
+    c = ast_clone_rec(n, &fail);
+    return fail ? NULL : c;
 }

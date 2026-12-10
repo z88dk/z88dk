@@ -32,24 +32,8 @@ static int gen_nop(FILE *out, Func *f, const Op *op)
    byte, 0, in B) leaves it a plain BC word. */
 static int cd_b_counter(const Func *f, int v)
 {
-    if (v < 0 || v >= f->n_vregs || opt_disabled("countdown-b")) return 0;
-    if (!(f->vregs[v].flags & IR_VREG_CD_COUNTER) || f->vregs[v].width != 2) return 0;
-    if (!vreg_in_pr_bc(f, v) || (f->vregs[v].flags & IR_VREG_CALL_SPLIT)) return 0;
-    int n_ld = 0, n_dec = 0;
-    for (int b = 0; b < f->n_bbs; b++)
-        for (int j = 0; j < f->bbs[b].n_ops; j++) {
-            const Op *o = &f->bbs[b].ops[j];
-            int u[16], nu = ir_op_uses(o, u, 16), used = 0;
-            for (int k = 0; k < nu; k++) if (u[k] == v) used = 1;
-            if (o->dst == v) {
-                if (o->kind == IR_LD_IMM && o->imm >= 1 && o->imm <= 255) n_ld++;
-                else if (o->kind == IR_DEC && o->src[0] == v) n_dec++;
-                else return 0;
-            }
-            if (used && o->kind != IR_DEC && o->kind != IR_BR_COND
-                && !(o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM)) return 0;
-        }
-    return n_ld == 1 && n_dec == 1;
+    if (!vreg_in_pr_bc(f, v)) return 0;
+    return ir_cd_b_shape(f, v);
 }
 
 /* The `dec b` of a counter loop, marked where relax can fuse it with the
@@ -62,6 +46,10 @@ static const char *cd_dec_b_text(void)
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
+    /* [hcall-const-hl] A constant moved up for a helper call: its readers
+       rematerialise it, so the def emits nothing. */
+    if (op->remat_hoisted && L.la.cur_remat_def_dead && vreg_is_remat(f, op->dst))
+        return 0;
     if (dst_w == 4) {
         /* [remat-imm32] every read rebuilds it (load_to_dehl) */
         if (vreg_is_remat(f, op->dst)) return 0;
@@ -197,6 +185,32 @@ static int gen_ld_sym(FILE *out, Func *f, const Op *op)
        (classic lib symbols are unprefixed); ordinary globals (incl. arrays/
        structs) keep the `_`. ir_sym_prefix encodes that rule. */
     const char *pfx = ir_sym_prefix(op->mem.sym);
+    /* DE-resident pointer home: load the address straight into DE and mark the
+       home resident, its slot stale. */
+    if (vreg_in_pr_de(f, op->dst) && g_hc.home_is_word && op->dst == g_hc.func_whome
+        && !opt_disabled("de-ptr-init")) {
+        if (op->mem.offset)
+            emit(out, "ld\tde,%s%s+%d", pfx, ir_sym_name(op->mem.sym), op->mem.offset);
+        else
+            emit(out, "ld\tde,%s%s", pfx, ir_sym_name(op->mem.sym));
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 0;
+    }
+    /* BC home: the address goes straight into BC, HL untouched. A call-split
+       value keeps its slot coherent, so it takes the HL route below. */
+    if (vreg_in_pr_bc(f, op->dst) && !(f->vregs[op->dst].flags & IR_VREG_CALL_SPLIT)
+        && !cd_b_counter(f, op->dst) && !opt_disabled("ld-sym-bc")) {
+        if (op->mem.offset)
+            emit(out, "ld\tbc,%s%s+%d", pfx, ir_sym_name(op->mem.sym), op->mem.offset);
+        else
+            emit(out, "ld\tbc,%s%s", pfx, ir_sym_name(op->mem.sym));
+        if (L.rs.hl == op->dst) invalidate_hl_cache();     /* the old value */
+        if (L.rs.de == op->dst) invalidate_de_cache();
+        cache_bc(op->dst);
+        return 0;
+    }
     /* Only when the very next op is a constant store through this address:
        an address nothing reads is deleted by a later peephole, which an
        inc/dec would defeat. */
@@ -256,6 +270,140 @@ static int gen_lea(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* The index register ("ix"/"iy") a word vreg is homed in, or NULL. An index
+   home has one tenant at a time and no belief to consult. */
+static const char *word_idx_home(const Func *f, int v)
+{
+    const char *ix;
+
+    if (v < 0 || !f || !f->vreg_to_phys || f->vregs[v].width != 2) return NULL;
+    ix = vreg_idx_name(f, v);
+    return (ix && !strchr(ix, '\'')) ? ix : NULL;
+}
+
+/* The pair that holds word vreg v right now, for a read: an index home, or BC,
+   DE or HL when the lowerer's belief says the value is there. A BC or DE home
+   is shared by several vregs in turn, so the home alone proves nothing. */
+static const char *word_read_pair(const Func *f, int v)
+{
+    const char *ix = word_idx_home(f, v);
+
+    if (ix) return ix;
+    if (v < 0 || f->vregs[v].width != 2) return NULL;
+    /* the word DE home rides DE across the region, with no belief to consult */
+    if (g_hc.home_is_word && v == g_hc.func_whome && byte_home_holds(v)) return "de";
+    if (hl_has(v)) return "hl";
+    if (bc_has(v)) return "bc";
+    if (de_has(v)) return "de";
+    return NULL;
+}
+
+/* [tos-pair] A rotating pair held in the two words at the top of the stack:
+       t = b;  b = a;  a = a + t      (a at sp+0, b at sp+2: a Fibonacci step)
+   is `pop hl; pop de; push hl; add hl,de; push hl`, five instructions with no
+   address arithmetic, where each op alone reads and writes the slots through
+   `ld hl,N; add hl,sp` and a byte walk. HL = a, DE = b; b's new value is the old
+   a, pushed back below the sum. Both words come off and go back, so sp is the
+   same after. The temporary is read only by the add, so it never exists.
+   --opt-disable=tos-pair turns it off. */
+static int try_tos_pair(FILE *out, Func *f, const Op *op)
+{
+    int x = op->dst, s = op->src[0], y;
+    const Op *o1, *o2;
+
+    if (opt_disabled("tos-pair") || opt_disabled("tos-swap")) return 0;
+    if (x < 0 || s < 0 || x == s) return 0;
+    if (!cur_bb || cur_op_idx < 0 || cur_op_idx + 2 >= cur_bb->n_ops) return 0;
+    if (&cur_bb->ops[cur_op_idx] != op) return 0;
+    o1 = &cur_bb->ops[cur_op_idx + 1];
+    o2 = &cur_bb->ops[cur_op_idx + 2];
+    if (o1->kind != IR_MOV || o1->dst != s) return 0;
+    y = o1->src[0];
+    if (y < 0 || y == s || y == x) return 0;
+    if (o2->kind != IR_ADD || o2->dst != y || o2->src[0] < 0 || o2->src[1] < 0)
+        return 0;
+    if (!((o2->src[0] == y && o2->src[1] == x) || (o2->src[0] == x && o2->src[1] == y)))
+        return 0;
+    if (f->vregs[x].width != 2 || f->vregs[s].width != 2 || f->vregs[y].width != 2)
+        return 0;
+    if ((f->vregs[s].flags | f->vregs[y].flags | f->vregs[x].flags)
+        & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (find_unique_use(f, x) != o2) return 0;           /* t is read by the add only */
+    if (vreg_in_register_pool(f, s) || vreg_in_register_pool(f, y)) return 0;
+    if (func_has_de_home(f) || g_hc.func_whome >= 0 || g_hc.home_is_word) return 0;
+    if (fp_active(f) || !tos_pushpop_ok(f) || L.cur_sp_adjust != 0) return 0;
+    if (slot_off(f, y) != 0 || slot_off(f, s) != 2) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    ss_note_reload(f, s); ss_note_reload(f, y);
+    ss_note_store(f, s);  ss_note_store(f, y);
+    emit_pop_hl(out);                    /* HL = a */
+    emit(out, "pop\tde");                /* DE = b */
+    emit(out, "push\thl");               /* b = a */
+    emit(out, "add\thl,de");             /* HL = a + b */
+    emit(out, "push\thl");               /* a = a + b */
+    invalidate_hl_cache();
+    invalidate_de_cache();
+    L.rs.dehl = -1;
+    L.la.cur_skip_next_op = 2;           /* the store and the add are done */
+    return 1;
+}
+
+/* [tos-swap] `x = s; s = y` with s the word at the top of the stack, x and y
+   both in registers: the old value comes off with a `pop` and the new one goes
+   on with a `push`, 25 T for a register pair, where a read that leaves the word
+   (`pop hl; push hl`) and a write back to its slot cost 70 T or more. The shape
+   is a rotating pair (`t = b; b = a; a += t`, a Fibonacci or Euclid step).
+   sp is the same after the pair as before, so no stack offset moves. The value
+   in s is dead after the first op: the second one overwrites it. */
+static int try_tos_swap(FILE *out, Func *f, const Op *op)
+{
+    int x = op->dst, s = op->src[0];
+    const Op *nx;
+    const char *px, *py;
+    int y;
+
+    if (opt_disabled("tos-swap")) return 0;
+    if (x < 0 || s < 0 || x == s) return 0;
+    if (!cur_bb || cur_op_idx < 0 || cur_op_idx + 1 >= cur_bb->n_ops) return 0;
+    if (&cur_bb->ops[cur_op_idx] != op) return 0;
+    nx = &cur_bb->ops[cur_op_idx + 1];
+    if (nx->kind != IR_MOV || nx->dst != s) return 0;
+    y = nx->src[0];
+    if (y < 0 || y == s || y == x) return 0;
+    if (f->vregs[x].width != 2 || f->vregs[s].width != 2 || f->vregs[y].width != 2)
+        return 0;
+    if (f->vregs[s].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (L.la.cur_dst_dead) return 0;
+    if (vreg_in_register_pool(f, s)) return 0;           /* s must be a real slot */
+    if (hl_has(s)) return 0;
+    if (!(fp_active(f) ? fp_tos_slot(f, s)
+          : (tos_pushpop_ok(f) && L.cur_sp_adjust == 0 && slot_off(f, s) == 0)))
+        return 0;
+    /* x may also be a stack transient (pushed at its def, popped at its one
+       use): then it comes off through HL and goes straight back as the park. */
+    int xs = vreg_is_pr_stack(f, x);
+    px = xs ? "hl" : word_idx_home(f, x);
+    py = word_read_pair(f, y);
+    if (!px || !py || !strcmp(px, py)) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    ss_note_reload(f, s);
+    ss_note_store(f, s);
+    emit(out, "pop\t%s", px);
+    if (!strcmp(px, "hl")) L.cur_hl_addr_off = -1;
+    emit(out, "push\t%s", py);
+    if (xs) {
+        L.pv_expect_push = 1; L.pv_next_vreg = x;        /* [IR_PARK_VERIFY] this push IS the park */
+        emit_sp(out, 2, "push\thl");
+        park_note_push(x);
+    }
+    /* x's register now holds a value no belief names; s changed under any copy */
+    if (!strcmp(px, "hl")) invalidate_hl_cache();
+    if (de_has(s)) invalidate_de_cache();
+    if (L.rs.bc == s) invalidate_bc_cache();
+    L.la.cur_skip_next_op = 1;                           /* the store is done */
+    return 1;
+}
+
 static int gen_mov(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
@@ -306,6 +454,20 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
         commit_a_byte(out, f, op->dst);
         return 0;
     }
+    /* the DE word home stored straight to a frame word (see mov_home_to_slot_ok) */
+    if (dst_w == 2 && mov_home_to_slot_ok(f, op) && byte_home_holds(op->src[0])) {
+        pending_spill_resolve();
+        ss_note_store(f, op->dst);
+        invalidate_hl_keep_a();
+        emit(out, "ld\thl,%d", slot_off(f, op->dst) + L.cur_sp_adjust);
+        emit(out, "add\thl,sp");
+        emit(out, "ld\t(hl),e");
+        emit(out, "inc\thl");
+        emit(out, "ld\t(hl),d");
+        return 0;
+    }
+    if (dst_w == 2 && try_tos_pair(out, f, op)) return 0;
+    if (dst_w == 2 && try_tos_swap(out, f, op)) return 0;
     if (vreg_is_pr_de(f, op->dst)) {
         load_to_de(out, f, op->src[0]);
         cache_de(op->dst);
@@ -414,8 +576,27 @@ static int try_tos_rmw_reg(FILE *out, Func *f, const Op *op, int is_sub)
     int at_tos = fp_active(f) ? fp_tos_slot(f, v)
                : (tos_pushpop_ok(f) && L.cur_sp_adjust == 0 && slot_off(f, v) == 0);
     if (!at_tos) return 0;
+    /* The operand already in BC: `{add|and a;sbc} hl,bc`, DE untouched. */
+    int via_bc = bc_has(s) && CPU_HAS_SBC_HL() && !opt_disabled("tos-rmw-bc");
+    /* Otherwise the operand is staged through DE, which a resident word DE home
+       cannot allow: the region proof counted on the byte-wise fold or the BC
+       form, so leave it to those. */
+    if (!via_bc && g_hc.home_is_word && g_hc.func_whome >= 0
+        && L.cur_de_byte_home_vreg == g_hc.func_whome)
+        return 0;
     if (L.lazy_spill_on && L.pending_spill_v >= 0)
         pending_spill_resolve();
+    if (via_bc) {
+        ss_note_cache_read(f, s);
+        ss_note_reload(f, v);
+        ss_note_store(f, v);
+        emit_pop_hl(out);
+        if (is_sub) { emit(out, "and\ta"); emit(out, "sbc\thl,bc"); }
+        else        emit(out, "add\thl,bc");
+        emit(out, "push\thl");
+        invalidate_hl_cache();
+        return 1;
+    }
     load_to_de(out, f, op->src[1]);   /* DE = src; dst still parked; HL scratched */
     ss_note_reload(f, v);             /* pop reads the slot */
     ss_note_store(f, v);              /* push writes it back */
@@ -503,6 +684,14 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
        bytes — clobbering the adjacent packed char slot. */
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
         if (try_inplace_home_unop(out, f, op, mnem, 0)) return 0;
+        /* A byte in an index half steps in place: `dec iyl` is one instruction
+           (two bytes, 8 T) and sets Z, where the A route is load, step, store. */
+        if (op->src[0] == op->dst && idxhalf_phys(f, op->dst) != IR_PR_NONE
+            && !opt_disabled("idxhalf-step") && !a_has(op->dst)) {
+            emit(out, "%s\t%s", mnem, idxhalf_reg(idxhalf_phys(f, op->dst)));
+            L.rs.z_from_v = op->dst + 1;
+            return 0;
+        }
         /* A plain frame-slot byte stepped onto itself: step the slot in place
            (`dec (ix+d)`, or `dec (hl)` with the slot address in HL) and leave
            Z for a following zero test. Only when no register holds the value
@@ -767,7 +956,19 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
        set only for -1, exactly after N loop bodies. The 8085 write-back paths
        here preserve flags; do not generalise this to arbitrary BR_COND ops. */
     if (op->imm == IR_BRCOND_KTRIP && CPU_HAS_JP_K()) {
-        emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+        if (L.k_live || f->vregs[op->src[0]].width != 2) {
+            emit(out, "jp\tnk,L_f%d_bb_%d", L.func_emit_idx, op->label);
+            return 0;
+        }
+        /* Something between the `dec` and here changed K (a far slot is written
+           back with `inc hl` and `add hl,sp`). The counter was shifted to N-1, so
+           the loop ends at -1: H AND L is 0xFF only then, and `inc a` makes Z. */
+        load_to_hl(out, f, op->src[0]);
+        emit(out, "ld\ta,h");
+        emit(out, "and\tl");
+        emit(out, "inc\ta");
+        invalidate_a_cache();
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
     if (cd_b_counter(f, op->src[0])) {
@@ -1396,6 +1597,19 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
        src[0] to a slot). Leaves HL = the OLD value, dst cached. */
     int x  = op->src[0];
     int up = (op->imm > 0);
+    /* The stepped var is the word DE home: HL = old, then step DE in place. */
+    if (g_hc.home_is_word && x >= 0 && x == g_hc.func_whome
+        && f->vregs[x].width == 2 && byte_home_holds(x)
+        && !opt_disabled("de-poststep")) {
+        emit(out, "ld\thl,de");
+        emit(out, up ? "inc\tde" : "dec\tde");
+        invalidate_hl_cache();
+        cache_de(x);
+        byte_home_note(x);
+        L.cur_de_byte_home_dirty = 1;
+        commit_hl_word(out, f, op->dst);
+        return 0;
+    }
     if (fp_active(f)
         && fp_offset_fits(slot_ix_off(f, x))
         && fp_offset_fits(slot_ix_off(f, x) + 1)) {
@@ -1471,11 +1685,11 @@ static int switch_index_in_range(const Func *f, int v, int hi)
     return seen;
 }
 
-/* [switch-chain] Bytes of the inline compare chain for a word switch
-   against `call l_case` + table + `jp default` (8 + 4 per case). */
-static int switch_chain_ok(const SwitchInfo *sw)
+/* [switch-chain] Bytes of the inline compare chain for a word switch, or -1 when
+   the chain is not available (switched off, or more than 64 cases). */
+static int switch_chain_bytes(const SwitchInfo *sw)
 {
-    if (opt_disabled("switch-chain") || sw->n_cases > 64) return 0;
+    if (opt_disabled("switch-chain") || sw->n_cases > 64) return -1;
     int64_t v[64];
     for (int i = 0; i < sw->n_cases; i++) v[i] = (int16_t)sw->values[i];
     for (int i = 1; i < sw->n_cases; i++)
@@ -1491,7 +1705,51 @@ static int switch_chain_ok(const SwitchInfo *sw)
         chain += IS_RABBIT4K() ? 4 : 5;         /* test hl | ld a,h; or l; jp z */
         cur = x;
     }
-    return chain <= 8 + 4 * sw->n_cases;
+    return chain;
+}
+
+/* [switch-chain] The chain against `call l_case` + table + `jp default`
+   (8 + 4 per case). */
+static int switch_chain_ok(const SwitchInfo *sw)
+{
+    int chain = switch_chain_bytes(sw);
+    return chain >= 0 && chain <= 8 + 4 * sw->n_cases;
+}
+
+/* [switch-table] A word switch whose case values are dense: a bias, a bounds
+   check and an indexed table of targets, `jp (hl)`, instead of `call l_case`
+   (which searches its table of value/target pairs one entry at a time) or a
+   compare chain. About 25 + 2 * span bytes. Taken only when no larger than both
+   of those, so it costs no size and the dispatch is a fixed ~80 T-states. The
+   case values are read as 16-bit and the index is (v - min) & 0xFFFF, so signed
+   and unsigned selectors alike are in range exactly when index < span. */
+static int switch_bias_bytes(int mn)
+{
+    int a = mn < 0 ? -mn : mn;
+    return mn == 0 ? 0 : (a <= 3 ? a : 4);      /* inc/dec hl, or ld de / add hl,de */
+}
+
+static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
+{
+    if (opt_disabled("switch-table") || sw->n_cases < 3) return 0;
+    int mn = (int16_t)sw->values[0], mx = mn;
+    for (int i = 1; i < sw->n_cases; i++) {
+        int v = (int16_t)sw->values[i];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+    }
+    int span = mx - mn + 1;
+    if (span > 256) return 0;
+    /* bias + bounds (a whole byte of index needs only the high-byte test) + the
+       index, load and jump + the table */
+    int bytes = switch_bias_bytes(mn) + (span < 256 ? 11 : 5) + 10 + 2 * span;
+    int other = 8 + 4 * sw->n_cases;
+    int chain = switch_chain_bytes(sw);
+    if (chain >= 0 && chain < other) other = chain;
+    if (bytes > other) return 0;
+    *mn_out = mn;
+    *span_out = span;
+    return 1;
 }
 
 static int gen_switch(FILE *out, Func *f, const Op *op)
@@ -1624,6 +1882,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
        terminator — the `jp default` continuation. Entry layout:
          l_case:      defw target ; defw value
          l_long_case: defw target ; defw value_lo ; defw value_hi */
+    int tbl_mn = 0, tbl_span = 0;
     if (is_long) {
         load_to_dehl(out, f, op->src[0]);
         emit(out, "call\tl_long_case");
@@ -1633,6 +1892,46 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
             emit(out, "defw\t%d", (int)(sw->values[i] & 0xFFFF));
             emit(out, "defw\t%d", (int)((sw->values[i] >> 16) & 0xFFFF));
         }
+    } else if (switch_table_plan(sw, &tbl_mn, &tbl_span)) {
+        /* [switch-table] bias, bounds, indexed table, jp (hl). */
+        int jt = L.cmp_label_counter++;
+        load_to_hl(out, f, op->src[0]);
+        hl_about_to_change(-1);
+        invalidate_de_cache();
+        L.rs.a = -1;
+        if (tbl_mn != 0) {
+            int a = tbl_mn < 0 ? -tbl_mn : tbl_mn;
+            if (a <= 3)
+                for (int k = 0; k < a; k++) emit(out, tbl_mn > 0 ? "dec\thl" : "inc\thl");
+            else {
+                emit(out, "ld\tde,%d", (int)((0x10000u - (unsigned)tbl_mn) & 0xFFFFu));
+                emit(out, "add\thl,de");
+            }
+        }
+        emit(out, "ld\ta,h");
+        emit(out, "or\ta");
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        if (tbl_span < 256) {
+            emit(out, "ld\ta,l");
+            emit(out, "cp\t%d", tbl_span);
+            emit(out, "jp\tnc,L_f%d_bb_%d", L.func_emit_idx, sw->default_bb);
+        }
+        emit(out, "add\thl,hl");
+        emit(out, "ld\tde,L_f%d_jt_%d", L.func_emit_idx, jt);
+        emit(out, "add\thl,de");
+        emit(out, "ld\ta,(hl)");
+        emit(out, "inc\thl");
+        emit(out, "ld\th,(hl)");
+        emit(out, "ld\tl,a");
+        emit(out, "jp\t(hl)");
+        fprintf(out, "L_f%d_jt_%d:\n", L.func_emit_idx, jt);
+        for (int val = tbl_mn; val < tbl_mn + tbl_span; val++) {
+            int tgt = sw->default_bb;
+            for (int i = 0; i < sw->n_cases; i++)
+                if ((int16_t)sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
+            emit(out, "defw\tL_f%d_bb_%d", L.func_emit_idx, tgt);
+        }
+        return 0;
     } else if (switch_chain_ok(sw)) {
         /* [switch-chain] Walk HL down through the sorted case values and test
            for zero at each: `dec hl` (step <= 3) or `ld de,-d; add hl,de`, then
@@ -1741,6 +2040,64 @@ static void crit_clobber_saved(void)
     invalidate_bc_cache();
 }
 
+/* The call line drops a recoverable DE or HL belief. Write the dirty
+   word home and any pending HL spill first, so the slot is current.
+   Do not push BC around the helper. l_push_di leaves the status word
+   on top of anything already pushed, and l_pop_ei reads that word
+   from the top. A pop would take the status. A slotless home in BC,
+   B, or C is not admitted in a function that contains these ops. */
+static void crit_flush_before_call(FILE *out, Func *f)
+{
+    pending_spill_resolve();
+    home_clobber(out, f);
+}
+
+static int bc_plain_tenant(const Func *f, int v);
+static int bc_op_global_index(const Func *f, const BB *bb, int j);
+
+/* A slotless home in BC, B, or C has no slot. The 8085 helper rewrites
+   both halves. The clobber model treats BC as dead on every save CPU.
+   Pushing the home would bury the status word, and the pop would take
+   the status. Admission keeps this false. A live tenant here is a fault.
+   The point query matters for a ranged B home: outside its window the
+   value is in a slot, and a whole-function scan would abort a compile
+   that does not have the byte at this op. */
+static int crit_slotless_bc_at(const Func *f, int v, int g)
+{
+    PhysReg pr = ir_home_at_op(f, v, g);
+
+    if (pr == IR_PR_B || pr == IR_PR_C) return 1;
+    if (pr != IR_PR_BC) return 0;
+    return !(f->vregs[v].flags & (IR_VREG_BC_PACK | IR_VREG_CALL_SPLIT));
+}
+
+static int crit_live_plain_bc(const Func *f)
+{
+    int g;
+
+    if (!f || !f->vreg_to_phys || !CPU_HAS_DI_SAVE()) return 0;
+    if (!cur_bb) {
+        for (int v = 0; v < f->n_vregs; v++)
+            if (crit_slotless_bc_at(f, v, -1)) return 1;
+        return 0;
+    }
+    g = bc_op_global_index(f, cur_bb, cur_op_idx);
+    if (g < 0) {
+        for (int v = 0; v < f->n_vregs; v++)
+            if (crit_slotless_bc_at(f, v, -1)) return 1;
+        return 0;
+    }
+    for (int v = 0; v < f->n_vregs; v++) {
+        const LiveRange *lr;
+
+        if (!crit_slotless_bc_at(f, v, g)) continue;
+        lr = ir_live_range(f, v);
+        if (!lr || lr->start < 0) return 1;
+        if (lr->start < g && lr->end > g) return 1;
+    }
+    return 0;
+}
+
 /* True when nothing transient sits above the statement-critical words.
    l_push_di pushes the status at the top of the stack. l_pop_ei pops it
    from there. A park or an argument word in between would be taken instead. */
@@ -1752,7 +2109,6 @@ static int crit_at_baseline(void)
 
 static int gen_critical_enter(FILE *out, Func *f, const Op *op)
 {
-    (void)f;
     (void)op;
     /* Rabbit has no di/ei. ipset 3 raises priority and pushes nothing. */
     if (IS_RABBIT()) {
@@ -1769,6 +2125,11 @@ static int gen_critical_enter(FILE *out, Func *f, const Op *op)
                 L.cur_sp_adjust);
         return -1;
     }
+    if (crit_live_plain_bc(f)) {
+        fputs("ir_lower: live BC tenant across statement __critical\n", stderr);
+        return -1;
+    }
+    crit_flush_before_call(out, f);
     emit(out, "call\tl_push_di");
     crit_clobber_saved();
     L.cur_sp_adjust += 2;
@@ -1777,7 +2138,6 @@ static int gen_critical_enter(FILE *out, Func *f, const Op *op)
 
 static int gen_critical_leave(FILE *out, Func *f, const Op *op)
 {
-    (void)f;
     (void)op;
     if (IS_RABBIT()) {
         emit(out, "ipres");
@@ -1795,6 +2155,11 @@ static int gen_critical_leave(FILE *out, Func *f, const Op *op)
                         "top of stack (adjust %d)\n", L.cur_sp_adjust);
         return -1;
     }
+    if (crit_live_plain_bc(f)) {
+        fputs("ir_lower: live BC tenant across statement __critical\n", stderr);
+        return -1;
+    }
+    crit_flush_before_call(out, f);
     emit(out, "call\tl_pop_ei");
     crit_clobber_saved();
     L.cur_sp_adjust -= 2;
@@ -2846,6 +3211,23 @@ static int try_const_barrel(FILE *out, Func *f, const Op *op, int is_shr)
     return 1;
 }
 
+/* True when block `b` lies inside a loop, judged from back edges in layout
+   order: some block at or after `b` branches to one at or before it. Cheap and
+   slightly generous (an irreducible shape counts as a loop), which only costs
+   a missed saving or a few bytes, never correctness. */
+static int bb_in_back_edge_span(const Func *f, int b)
+{
+    for (int t = b; t < f->n_bbs; t++) {
+        const BB *bb = &f->bbs[t];
+        int ns = ir_bb_n_succ(bb);
+        for (int k = 0; k < ns; k++) {
+            int h = ir_bb_succ_at(bb, k);
+            if (h >= 0 && h <= b) return 1;
+        }
+    }
+    return 0;
+}
+
 /* 8080/8085 constant long (width-4) shift. Whole-byte shifts are free
    register moves (no CB ops); only the count%8 residual goes to the
    l_lsl_dehl/l_lsr_dehl bit-loop. Without this split a `>>25` would loop
@@ -2874,7 +3256,9 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
         /* Cached: DEHL/BC hold src (L=b0,H=b1,E=b2,D=b3). Move whole
            bytes in registers toward LSB (shr) or MSB (shl). */
         load_to_dehl(out, f, op->src[0]);
-        if (is_shr) {
+        if (is_shr && shr_trunc_dehl_moves(out, count, bit_shift != 0)) {
+            /* only the bytes the truncation keeps were moved */
+        } else if (is_shr) {
             switch (byte_shift) {
             case 1: emit(out,"ld\tl,h"); emit(out,"ld\th,e");
                     emit(out,"ld\te,d"); emit(out,"ld\td,0"); break;
@@ -2905,7 +3289,17 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
        shifts bloat with no real gain and keep the helper call. */
     int inline_8085 = IS_8085()
         && (is_shr ? (bit_shift == 1) : (bit_shift <= 3));
-    if (bit_shift && inline_8085) {
+    /* Plain 8080 (no RDEL): the same chains through A. Per bit the helper loop
+       costs the call, the count tests and the loop branch on top of the very
+       same 7 (left) / 13 (right) instructions, so a few unrolled bits are far
+       cheaper. Speed mode, up to 3 left / 2 right bits, inside a loop only. A left bit is 7 bytes against the helper call's 5, a
+       right bit 13, so one-off shifts outside any loop (md5's rotates) cost
+       more bytes than the ticks they save. */
+    int inline_8080 = !IS_8085() && !c_opt_code_size
+        && !opt_disabled("long-shift-inline")
+        && (is_shr ? (bit_shift <= 2) : (bit_shift <= 3))
+        && cur_bb && bb_in_back_edge_span(f, cur_bb->id);
+    if (bit_shift && (inline_8085 || inline_8080)) {
         for (int i = 0; i < bit_shift; i++) {
             if (is_shr) {
                 emit(out, "or\ta");            /* CY=0 → logical 0 into MSB */
@@ -2913,12 +3307,16 @@ static void gen_808x_long_const_shift(FILE *out, Func *f, const Op *op,
                 emit(out, "ld\ta,e"); emit(out, "rra"); emit(out, "ld\te,a");
                 emit(out, "ld\ta,h"); emit(out, "rra"); emit(out, "ld\th,a");
                 emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a");
-            } else {
+            } else if (inline_8085) {
                 emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
                 emit(out, "rl\tde");            /* RDEL: high16<<1 through CY */
+            } else {
+                emit(out, "add\thl,hl");        /* low16<<1, bit15 -> CY */
+                emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a");
             }
         }
-        if (is_shr) invalidate_a_cache();
+        if (is_shr || inline_8080) invalidate_a_cache();
     } else if (bit_shift) {
         emit(out, "ld\ta,%d", bit_shift);
         emit(out, is_shr ? "call\tl_lsr_dehl" : "call\tl_lsl_dehl");
@@ -3694,6 +4092,17 @@ static void emit_hl_add_offset(FILE *out, int off, int use_bc, int avoid_bc)
         emit_pair_add_de_clean(out, "hl", "l", "h", off, L.rs.a < 0);
         return;
     }
+    /* 8085: `ld de,hl+n; ex de,hl` is 3 bytes and 14 T against 4 bytes and 20 T
+       for `ld rr,n; add hl,rr`, and it leaves BC alone. DE is the scratch: a
+       four-byte load overwrites it with the high half anyway, and the word and
+       byte callers already clobber it here. LDHI's offset is an unsigned byte. */
+    if (IS_8085() && off >= 4 && off <= 255 && !opt_disabled("ldhi-offset")) {
+        emit(out, "ld\tde,hl+%d", off);
+        emit_ex_de_hl(out);
+        invalidate_de_cache();
+        L.rs.dehl = -1;
+        return;
+    }
     emit(out, "ld\t%s,%d", use_bc ? "bc" : "de", off);
     emit(out, "add\thl,%s", use_bc ? "bc" : "de");
     /* The scratch pair just got clobbered — drop any cached value living
@@ -3730,6 +4139,16 @@ static void emit_pair_add_de_clean(FILE *out, const char *pair, const char *lo,
     /* A not free and past the inc range: a stack-scratched `add pair,de` is
        O(1) bytes and preserves DE, BC and A — vastly better than an inc/dec
        chain of length |k| (a +40 struct-field offset was 40 `inc hl`). */
+    if ((k > 4 || k < -4) && !strcmp(pair, "bc")) {
+        /* No `add bc,de`: go through HL, which is saved, leaving DE alone. */
+        emit(out, "push\thl");
+        emit(out, "ld\thl,%d", k);
+        emit(out, "add\thl,bc");
+        emit(out, "ld\tc,l");
+        emit(out, "ld\tb,h");
+        emit(out, "pop\thl");
+        return;
+    }
     if (k > 4 || k < -4) {
         emit(out, "push\tde");
         emit(out, "ld\tde,%d", k);
@@ -4059,6 +4478,7 @@ static const char *idx_deref_reg(const Func *f, const Op *op, int width)
     int d = op->mem.offset;
     if (d < -128 || d > 127) return NULL;
     if (width == 2 && (d + 1 > 127)) return NULL;
+    if (width == 4 && (d + 3 > 127)) return NULL;
     return idx_pr_name(pr);
 }
 
@@ -4182,9 +4602,16 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
         commit_hl_word(out, f, op->dst);
         return 0;
     }
-    if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
-        || word_mem_of(f, op->dst) || wide_mem_of(f, op->dst))
-        return 0;                               /* read in place by its user */
+    /* A wide-mem value is read in place only when it IS a load of a global. The
+       stored-copy form maps the value to the store that follows its definition,
+       and then the definition, a load through a pointer here, must still run:
+       the store takes the value from the registers. */
+    {
+        const Op *wmo = wide_mem_of(f, op->dst);
+        if (long_mem_of(f, op->dst) || long_rmw_ld_of(f, op->dst)
+            || word_mem_of(f, op->dst) || (wmo && wmo->kind == IR_LD_MEM))
+            return 0;                           /* read in place by its user */
+    }
     emit_ns_switch(out, mem_bank_fn(&op->mem));   /* __addressmod: page in */
     if (op->dst >= 0 && f->vregs[op->dst].width > 4) {
         /* Wide load: address into HL, acc_load→accumulator, store→dst slot. */
@@ -4409,6 +4836,24 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                     commit_hl_result(out, f, op->dst);
                     return 0;
                 }
+                /* A long through an index-homed base: the two halves at their
+                   displacements, DE = high, HL = low, with no address in HL.
+                   The via-HL form is `push iy;pop hl;ld bc,d;add hl,bc` and a
+                   byte walk, 4 bytes longer. A byte-reversed read keeps its own
+                   path. */
+                if (ixr && _w == 4 && !opt_disabled("idx-long-load")
+                    && op->mem.elem != KIND_CPTR && !bswap_of_load(f, op)) {
+                    hl_about_to_change(-1);
+                    emit(out, "ld\thl,(%s%+d)%s", ixr, op->mem.offset,
+                         mem_vol_stamp(op));
+                    emit(out, "ld\tde,(%s%+d)%s", ixr, op->mem.offset + 2,
+                         mem_vol_stamp(op));
+                    invalidate_hl_cache();
+                    invalidate_de_cache();
+                    invalidate_a_cache();
+                    store_dehl_finalize(out, f, op->dst);
+                    return 0;
+                }
             }
         }
         /* Fused (long)*p++ fastpath. When the load is a byte-to-long
@@ -4597,7 +5042,11 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                 commit_a_byte(out, f, op->dst);
                 return 0;
             }
-            if (de_has(op->mem.base)) {
+            if (de_has(op->mem.base)
+                || (g_hc.home_is_word && g_hc.de_home >= 0 && f->de_home_is_ptr
+                    && op->mem.base == g_hc.func_whome
+                    && byte_home_holds(op->mem.base)
+                    && !opt_disabled("de-ptr-deref"))) {
                 emit(out, "ld\ta,(de)");
                 commit_a_byte(out, f, op->dst);
                 return 0;
@@ -4788,7 +5237,23 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
         } else {
             /* PR_DE dst: same byte sequence but writes E/D, no
                spill. HL becomes scratch (slot+1, untracked). */
-            if (vreg_in_pr_de(f, op->dst)) {
+            /* A DE-homed temp whose one reader is the very next swapped compare
+               (`a > b` subtracts a from b: b must sit in HL) is loaded into HL and
+               left there; the compare's swap loader takes it from HL. Landing it in
+               DE costs an `ex de,hl` to get it back. */
+            int hl_for_cmp = 0;
+            if (vreg_in_pr_de(f, op->dst) && !opt_disabled("ld-mem-hl-cmp")
+                && !(g_hc.home_is_word && op->dst == g_hc.func_whome)
+                && !de_has(op->dst) && cur_bb && cur_op_idx >= 0
+                && cur_op_idx + 1 < cur_bb->n_ops
+                && vreg_use_count_fn(f, op->dst) == 1) {
+                const Op *nx = &cur_bb->ops[cur_op_idx + 1];
+                hl_for_cmp = (nx->kind == IR_CMP_GT || nx->kind == IR_CMP_LE
+                              || nx->kind == IR_CMP_UGT || nx->kind == IR_CMP_ULE)
+                          && nx->src[1] == op->dst && nx->src[0] != op->dst
+                          && nx->src[0] >= 0 && f->vregs[op->dst].width == 2;
+            }
+            if (vreg_in_pr_de(f, op->dst) && !hl_for_cmp) {
                 if (rab_ind) {
                     emit(out, "ld\thl,(hl%+d)", mem_off);
                     emit_ex_de_hl(out);          /* DE = the word */
@@ -4818,7 +5283,12 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
             }
             /* HL holds loaded value. Use spill_and_swap_unless_dead
                to optionally skip the frame write. */
-            commit_hl_word(out, f, op->dst);
+            if (hl_for_cmp) {
+                cache_hl(op->dst);
+                g_def_vreg = op->dst; g_def_epoch = g_de_epoch;
+            } else {
+                commit_hl_word(out, f, op->dst);
+            }
         }
         return 0;
     }
@@ -5389,6 +5859,31 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                 L.hla_on = 1; L.hla_sym = brd->mem.sym; L.hla_off = off + w - 1;
                 return 0;
             }
+            /* [idx-deref] An index-homed base takes the immediate at a
+               displacement: `ld (ix+d),n` per byte, no address in HL. */
+            if (op->mem.kind == IR_MEM_VREG && (w == 1 || w == 2)) {
+                const char *ixr = idx_deref_reg(f, op, w);
+                if (ixr) {
+                    uint32_t v = (uint32_t)op->imm;
+                    for (int i = 0; i < w; i++)
+                        emit(out, "ld\t(%s%+d),%d%s", ixr, op->mem.offset + i,
+                             (int)((v >> (8 * i)) & 0xff), mem_vol_stamp(op));
+                    return 0;
+                }
+            }
+            /* A constant byte through a BC/DE-resident pointer: `ld a,K; ld (bc),a`
+               (3 bytes) beats copying the pointer into HL for `ld (hl),K` (4). It
+               leaves the pointer pair and HL alone. Not when HL already holds it. */
+            if (w == 1 && op->mem.offset == 0 && !op->mem.post_step
+                && !op->mem.volatile_ && !hl_has(op->mem.base)
+                && !opt_disabled("gpderef") && !opt_disabled("st-imm-gp")
+                && (vreg_in_pr_bc(f, op->mem.base) || vreg_in_pr_de(f, op->mem.base))) {
+                int in_bc = vreg_in_pr_bc(f, op->mem.base);
+                emit(out, "ld\ta,%d", (int)((uint32_t)op->imm & 0xff));
+                invalidate_a_cache();
+                emit(out, in_bc ? "ld\t(bc),a" : "ld\t(de),a");
+                return 0;
+            }
             load_to_hl(out, f, op->mem.base);
             emit_hl_add_offset(out, op->mem.offset, 1, 1);  /* use BC scratch → keep DE */
             emit_folded_imm_store(out, w, (uint32_t)op->imm);
@@ -5640,6 +6135,17 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                         && stack_parked(op->src[0])))) {
                 load_to_de(out, f, op->src[0]);        /* DE = value; base kept in HL */
                 load_to_hl(out, f, op->mem.base);      /* elided if HL still = base */
+            } else if (!hl_has(op->mem.base) && !de_has(op->mem.base)
+                       && !hl_has(op->src[0]) && !vreg_is_pr_stack(f, op->src[0])
+                       && L.pending_spill_v < 0 && !opt_disabled("st-word-de")
+                       && (hlde_belief_droppable(op->mem.base)
+                           || vreg_in_pr_bc(f, op->mem.base) || bc_has(op->mem.base)
+                           || vreg_is_remat(f, op->mem.base))) {
+                /* The base needs nothing in DE to reach HL, so the value goes
+                   straight to DE (a native `ld de,(sp+n)` where there is one)
+                   and the base follows into HL: no load into HL and `ex de,hl`. */
+                load_to_de(out, f, op->src[0]);
+                load_to_hl(out, f, op->mem.base);
             } else {
                 load_to_hl(out, f, op->src[0]);
                 emit_ex_de_hl(out);         /* DE = value */
@@ -6227,6 +6733,16 @@ static int try_de_home_def(FILE *out, Func *f, const Op *op)
     if (op->kind != IR_ADD && op->kind != IR_SUB) return 0;
     if (op->src[0] < 0 || op->src[1] >= 0) return 0;   /* src0 vreg + const imm */
     if (op->imm < 0 || op->imm > 4) return 0;
+    /* The home stepped in place while DE holds it: `inc de` / `dec de`. */
+    if (op->src[0] == op->dst && op->imm >= 1 && byte_home_holds(op->dst)
+        && !opt_disabled("de-home-step-in-place")) {
+        for (long i = 0; i < op->imm; i++)
+            emit(out, op->kind == IR_ADD ? "inc\tde" : "dec\tde");
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 1;
+    }
     load_to_hl(out, f, op->src[0]);                    /* HL = src0 (DE-clean) */
     for (long i = 0; i < op->imm; i++)
         emit(out, op->kind == IR_ADD ? "inc\thl" : "dec\thl");
@@ -6471,6 +6987,10 @@ static int gen_add(FILE *out, Func *f, const Op *op)
                    `ld de,k; add iy,de`, and leaves DE alone. */
                 for (int k = 0; k < (op->imm < 0 ? -op->imm : op->imm); k++)
                     emit(out, "%s\t%s", op->imm < 0 ? "dec" : "inc", ir);
+            } else if (other >= 0 && f->vregs[other].width == 2
+                       && vreg_in_pr_bc(f, other) && !opt_disabled("idx-add-bc")
+                       && (bc_has(other) || !(f->vregs[other].flags & IR_VREG_CALL_SPLIT))) {
+                emit(out, "add\t%s,bc", ir);             /* the addend is already in BC */
             } else {
                 if (other < 0) emit(out, "ld\tde,%lld", (long long)op->imm);
                 else           load_to_de(out, f, other);  /* HL scratch; reg preserved */
@@ -6986,8 +7506,12 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                form). `sub` clears carry on entry; later bytes sbc. */
             if (op->dst == op->src[0]
                 && !L.la.cur_dst_dead
+                && !dehl_has(op->src[0])
+                && L.la.cur_stack_long_top != op->src[0]
                 && !vreg_in_pr_bc(f, op->dst)
                 && vreg_is_spilled(f, op->dst)) {
+                /* As for the ADD: a producer that left the value in registers
+                   without writing its slot makes the slot stale. */
                 int off = slot_sp_off(f, op->dst);
                 uint8_t k0 = (uint8_t)(k & 0xff);
                 uint8_t k1 = (uint8_t)((k >> 8) & 0xff);

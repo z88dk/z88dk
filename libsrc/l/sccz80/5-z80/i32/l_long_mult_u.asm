@@ -7,13 +7,8 @@
 ;       Stack: return address, arg2
 ;
 ;       Exit:  dehl=result
-
-; djm note I don't particularly like the use of ix as a pointer to the
-; second argument, however it makes it quite a short routine, alternate
-; method might be to use bc and bc' to hold arg2 and use a as a loop
-; counter - please feel free to experiment!
-
-; aralbrec  advice taken!
+;
+;       IX is not used.
 
 SECTION code_clib
 SECTION code_l_sccz80

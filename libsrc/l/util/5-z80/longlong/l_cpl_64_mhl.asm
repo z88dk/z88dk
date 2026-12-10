@@ -20,22 +20,18 @@ again:
 
    ld a,(hl)
    cpl
-   ld (hl),a
-   inc hl
+   ld (hl+),a
 
    ld a,(hl)
    cpl
-   ld (hl),a
-   inc hl
+   ld (hl+),a
 
    ld a,(hl)
    cpl
-   ld (hl),a
-   inc hl
+   ld (hl+),a
 
    ld a,(hl)
    cpl
-   ld (hl),a
-   inc hl
+   ld (hl+),a
 
    ret

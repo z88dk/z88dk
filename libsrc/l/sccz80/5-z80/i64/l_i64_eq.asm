@@ -5,7 +5,7 @@
 
 
 ;       Entry: secondary=acc
-;              onstack (under two return addresses) = primary
+;              onstack (under the return address) = primary
 
 
 l_i64_eq:

@@ -167,6 +167,13 @@ ELSE
 	IF DEFINED_CRT_printf_format
 	    ;Only defined as part of sccz80
 	    defc CLIB_OPT_PRINTF = CRT_printf_format
+	    ;The %ll<conv> converters are a separate word: z80asm is 32 bit
+	    ;The 8080 family and gbz80 have no 64 bit printf
+	    IF DEFINED_CRT_printf_format_2 && !__CPU_INTEL__ && !__CPU_GBZ80__
+	        IF !DEFINED_CLIB_OPT_PRINTF_2
+	            defc CLIB_OPT_PRINTF_2 = CRT_printf_format_2
+	        ENDIF
+	    ENDIF
         ELSE
 	    ; Default configurations to match old behaviour
 	    ; The built in one is roughly the old ministdio

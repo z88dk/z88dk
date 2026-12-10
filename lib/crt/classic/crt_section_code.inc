@@ -6,6 +6,7 @@
     SECTION code_crt_exit
     SECTION code_crt_exit_exit
     SECTION code_driver
+    SECTION code_tile
     SECTION code_crt_common
     SECTION code_l		;Keep these in "low" memory
     SECTION code_l_sdcc

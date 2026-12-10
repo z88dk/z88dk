@@ -6353,21 +6353,8 @@ replace restart {
 	; peephole 111b added in iy instead of hl.
 } if notUsed('hl'), notSame(%2 'hl')
 
-replace restart {
-	pop	af
-	ld	sp,%1
-} by {
-	; peephole 112 removed redundant pop af.
-	ld	sp,%1
-} if notUsed('a')
-
-replace restart {
-	inc	sp
-	ld	sp,%1
-} by {
-	; peephole 113 removed redundant inc sp.
-	ld	sp,%1
-} if notUsed('a')
+// pop af and inc sp before ld sp are removed in sdcc_opt.2
+// after a callee rule has had the chance to see them.
 
 replace restart {
 	call    %1
@@ -18954,7 +18941,8 @@ replace restart {
 	ld	%3 (%4),%5
 	%7	a,%6
 	; peephole z88dk-397k3
-} if same(%7 'add' 'or' 'and' 'xor')
+} if same(%7 'add' 'or' 'and' 'xor'), canAssign('b' %6)
+// canAssign('b' %6) is true, iff %7 a,%6 is possible.
 
 replace restart {
 	ld	%1 (%2),%3
@@ -20707,7 +20695,7 @@ replace restart {
 	ld	a,%7
 	or	a,%3
 	; peephole z88dk-414d
-} if notSame(%1 %4)
+} if notSame(%1 %4), notSame(%3 'a')
 // notVolatile
 
 replace restart {
@@ -30078,7 +30066,7 @@ replace restart {
 	or	a,%2
 	ld	%1,%2
 	; peephole z88dk-606e
-} if canAssign(%2 '(hl)'), notSame(%1 'a'), operandsNotRelated(%1 %3)
+} if canAssign(%2 '(hl)'), notSame(%1 'a'), notSame(%2 'a'), operandsNotRelated(%1 %3)
 
 replace restart {
 	ld	e,a

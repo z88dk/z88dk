@@ -28,8 +28,7 @@ typedef struct node_s Node;
 
 /* The 80cc type-kind enum (KIND_CHAR, KIND_INT, …), shared verbatim with
    the front end. ir_kind.h is dependency-free, so the IR/analysis layer
-   now reasons about kinds by name and ir_selftest still links without the
-   rest of ccdefs. */
+   now reasons about kinds by name without pulling in the rest of ccdefs. */
 #include "ir_kind.h"
 
 /* ----- Register masks ---------------------------------------------------
@@ -160,6 +159,7 @@ typedef struct {
                            (int16_t fits arrays up to ~32KB). */
     SYMBOL  *sym;       /* backing sym (NULL = compiler temp) */
     uint16_t flags;     /* VRegFlags bitset (>8 bits: IR_VREG_DE_PACK=1<<8) */
+    uint8_t  hi_zero;   /* a width-2 value proven in [0,255]: its high byte is always 0 */
 } VReg;
 
 /* ----- Memory operand --------------------------------------------------- */
@@ -536,6 +536,7 @@ typedef struct {
                                gen_call skips its arg-load loop (still
                                emits the cleanup pops). 0 = legacy slot
                                path. */
+    int      noreturn;      /* callee is [[noreturn]]: no cleanup after the call */
     RegMask  clobbers;      /* derived from target attrs + ABI */
     RegMask  preserved;     /* __preserves_regs(...): register PAIRS the callee
                                guarantees to preserve (BC/DE/HL/A/IX/IY).
@@ -602,7 +603,9 @@ typedef struct {
 
 /* IR_SWITCH payload. Lowering route:
    is_char   → inline `ld a,l` + cp/jp z chain (cp is cheap);
-   width-2   → `call l_case`     + defw target,value entries;
+   width-2   → an indexed jump table when dense (switch-table), else an inline
+               compare chain when no larger, else `call l_case` + defw target,value
+               entries;
    width-4   → `call l_long_case`+ defw target,value_lo,value_hi.
    Table is emitted inline after the call (the helper pops its return
    address as the table pointer); a `jp default` follows the defw 0
@@ -643,6 +646,9 @@ typedef struct {
     int         line;
     int         level;      /* the line's nesting level and block, for C_LINE */
     int         block;
+    unsigned char remat_hoisted; /* [hcall-const-hl] an LD_IMM moved up to a block
+                                    boundary; its def emits nothing, readers
+                                    rematerialise it */
 } Op;
 
 /* Phantom zero-trip guard: a BR_ZERO whose tested counter is a proven NONZERO
@@ -723,7 +729,7 @@ typedef struct {
     int        n_slots;
 
     /* Target CPU id bit (define.h's CPU_*, one-hot). Stamped by ir_build
-       from c_cpu; 0 in standalone/selftest contexts unless set explicitly.
+       from c_cpu; 0 when nothing has set it.
        The pattern matcher skips a pattern whose exclude_cpus mask includes
        this bit. */
     uint32_t   cpu;
@@ -796,8 +802,9 @@ typedef struct {
                                    below predate this and could fold in). */
     int        is_interrupt;
     int        interrupt_irq;   /* __interrupt(N) vector, or -1 for a bare
-                                   __interrupt — selects the epilogue's
-                                   return (reti / retn / ei;reti). */
+                                   __interrupt. The epilogue returns with
+                                   ret, reti or retn. A numbered handler
+                                   emits ei or ipres before that return. */
     int        is_naked;
     int        is_critical;     /* function-level __critical */
     int        params_offset;   /* __z88dk_params_offset(N): extra bytes
@@ -865,10 +872,21 @@ Func *ir_func_new(SYMBOL *fn);
 /* Deep clone of the pre-backend IR (see ir.c). Lower the clone from scratch in
    a chosen frame mode without mutating the original; reusable for inlining. */
 Func *ir_clone_func(const Func *s);
+/* Inlining: is this clone a body ir_splice_call can copy (at most max_ops ops)?
+   ir_splice_call copies it into `f` after block `cur_bb`; the PARAM vregs take
+   args[] in order and the return value goes to ret_vreg. It returns the block
+   to continue emitting in, or -1. */
+int ir_inline_ok(const Func *c, int max_ops);
+int ir_inline_cost(const Func *c, int w4_cost);
+unsigned ir_param_field_base(const Func *c, int min_uses);
+unsigned ir_param_mul_mask(const Func *c);
+int ir_splice_call(Func *f, int cur_bb, const Func *c, const int *args,
+                   int n_args, int ret_vreg);
 void  ir_free_cloned_func(Func *d);
 void  ir_func_free(Func *f);
 
 int   ir_vreg_new(Func *f, Kind k, SYMBOL *sym, uint8_t flags);
+int   ir_fastcall_arg_vreg(const Func *f);   /* the __z88dk_fastcall register arg, -1 if none */
 int   ir_bb_new(Func *f);
 
 /* ir_op_emit appends an Op to the given BB and returns a pointer into the
@@ -933,14 +951,15 @@ const char *ir_phys_name(PhysReg pr);
    physical-register mask. Shared with the allocator (ir_alloc.c) so the DE-local
    pack proves clean spans against the SAME model IR_VERIFY checks. */
 RegMask op_clobbers(const Func *f, const Op *op);
+int ir_fastcall_de_arg_vreg(const Func *f);
+int ir_is_reg_arg(const Func *f, int v);
 RegMask phys_regmask(const Func *f, int vreg);
 
 /* ----- Compiler-internal accessors ------------------------------------- */
 
 /* The lowerer needs C-level symbol names for asm labels, but ir.c
-   stays decoupled from the compiler (so ir_selftest builds standalone).
-   These accessors live in ir_compiler_glue.c, which pulls in the full
-   headers; the selftest provides its own stubs. */
+   stays decoupled from the compiler's headers. These accessors live in
+   ir_compiler_glue.c, which pulls in the full headers. */
 const char *ir_sym_name(const SYMBOL *sym);
 const char *ir_sym_prefix(const SYMBOL *sym);
 /* __addressmod page-in function for a namespaced symbol (NULL if default

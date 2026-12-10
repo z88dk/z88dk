@@ -19,7 +19,7 @@
 
 static long fseek1(FILE *fp, fpos_t posn, int whence) __z88dk_callee;
 
-int fseek(FILE *fp, fpos_t posn, int whence) __z88dk_saveframe
+int fseek(FILE *fp, fpos_t posn, int whence)
 {
     if ( fp->flags && fchkstd(fp)== 0 ) {
 #if CPU_8080 || CPU_8085 || CPU_VM1 || CPU_GBZ80

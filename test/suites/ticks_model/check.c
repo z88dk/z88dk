@@ -7,7 +7,9 @@
    the entry.  An instruction that was not measured, because it did not assemble or run, is
    ignored either way.  With "-" for <known-gaps> every difference is listed as a gap line.
    An instruction of 30 clocks or more, such as one z80asm replaces with a library routine, matches
-   when the model is within a tenth of the emulator: a rough figure is enough for it. */
+   when the model is within a tenth of the emulator: a rough figure is enough for it.
+   Each line is also scored as the compiler passes it, with the newline fgets leaves on the
+   end, and must score the same (the R800 table once missed every such line). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +90,15 @@ int main(int argc, char **argv)
         model = score(ticks_cpu_from_name(cpu), ins);
         cpu_total[k]++;
         g = gap_index(cpu, ins);
+        {
+            char nl[256];
+            snprintf(nl, sizeof nl, "%s\n", ins);
+            if (score(ticks_cpu_from_name(cpu), nl) != model) {
+                printf("  %-9s %-14s scores %d with a trailing newline, %d without\n", cpu, ins,
+                       score(ticks_cpu_from_name(cpu), nl), model);
+                cpu_unexpected[k]++;
+            }
+        }
         if (model != measured && !(measured >= 30 && abs(model - measured) * 10 <= measured)) {
             cpu_bad[k]++;
             if (list) printf("%s|%s\n", cpu, ins);

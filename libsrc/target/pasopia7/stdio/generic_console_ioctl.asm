@@ -6,6 +6,9 @@
     INCLUDE "ioctl.def"
 
     EXTERN  generic_console_cls
+    EXTERN  generic_console_caps
+    EXTERN  init_MODE2
+    EXTERN  __pasopia7_mode
     EXTERN  generic_console_font32
     EXTERN  generic_console_udg32
     EXTERN  __console_h
@@ -15,6 +18,7 @@
 
     PUBLIC  CLIB_GENCON_CAPS
     defc    CLIB_GENCON_CAPS=CAP_GENCON_CUSTOM_FONT|CAP_GENCON_UDGS|CAP_GENCON_FG_COLOUR|CAP_GENCON_INVERSE
+    defc    CLIB_GENCON_CAPS_GFX=CAP_GENCON_CUSTOM_FONT|CAP_GENCON_UDGS|CAP_GENCON_FG_COLOUR|CAP_GENCON_BG_COLOUR|CAP_GENCON_INVERSE
 
 
 ; a = ioctl
@@ -48,8 +52,14 @@ check_mode:
     ld      d, @00100000
     ld      hl, mode80
     cp      1
+    jr      z, set_mode
+    cp      2                           ; the graphics mode: the 40 column registers, graphics on
     jr      nz, failure
+    ld      e, 40
+    ld      d, @10000000
+    ld      hl, mode40
 set_mode:
+    ld      (__pasopia7_mode), a
 	; e = number of columns
 	; d = value to write to mode port
 	; hl = 6845 registers to write
@@ -68,6 +78,14 @@ vduloop:
     inc     hl
     inc     c
     djnz    vduloop
+    ld      a, (__pasopia7_mode)
+    cp      2
+    ld      a, CLIB_GENCON_CAPS
+    jr      nz, set_caps
+    call    init_MODE2
+    ld      a, CLIB_GENCON_CAPS_GFX
+set_caps:
+    ld      (generic_console_caps), a
     call    generic_console_cls
     jr      success
 failure:

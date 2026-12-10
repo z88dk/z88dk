@@ -4,6 +4,7 @@
 **/*.bin
 **/*.c.asm
 **/*.c.sym
+**/*.com
 **/*.d
 **/*.dSYM/
 **/*.err
@@ -15,7 +16,9 @@
 **/*.map
 **/*.o
 **/*.orig
+**/*.out
 **/*.output
+**/*.rel
 **/*.tap
 **/*.vcxproj.user
 **/.prove*
@@ -32,6 +35,7 @@
 .ticks_history.txt
 zsdcc_*_src.tar.gz
 zsdcc_*_src.tar.gz.partial
+src/._sdcc-build
 
 #
 
@@ -52,4 +56,3 @@ win32/.github/copilot-instructions.md
 .idea
 .vs/
 *.tidy-stamp
-*.dump

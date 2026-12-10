@@ -7,7 +7,7 @@ import pathlib
 import re
 
 files = [p.name for p in pathlib.Path(".").glob("*.c")
-         if p.name not in ("main.c", "ir_selftest.c")]
+         if p.name != "main.c"]
 names = set()
 for filename in files:
     try:

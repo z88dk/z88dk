@@ -568,6 +568,28 @@
 	push	bc
 	ld	hl,%1
 
+%title #NDK constant into DE through HL when HL is popped next -> ld de,K (-1b, -4t)
+%not %1 "[(].*" "sp.*"
+	ld	hl,%1
+	ex	de,hl
+	pop	hl
+=
+	ld	de,%1
+	pop	hl
+
+%title #NDL add an index-slot word to HL through DE, not by parking HL in DE: both leave DE = sum after the ex (-1b, -4t)
+%not %2 (hl) "hl[+-][0-9]+" "[(]hl[+-][0-9]+[)]"
+	ex	de,hl
+	ld	hl,(ix%1)
+	add	hl,de
+	ex	de,hl
+	ld	hl,%2
+=
+	ld	de,(ix%1)
+	add	hl,de
+	ex	de,hl
+	ld	hl,%2
+
 %title #285n elide ex de,hl + reload same slot when DE gets overwritten (-4b)
 	ld	(ix%1),hl
 	ex	de,hl
@@ -1463,6 +1485,82 @@
 =
 	ld	de,hl
 	ld	hl,sp+%1
+
+;; A one-word frame is reserved with `push af` and the first store into it, when the
+;; word is at the top of the stack, discards it with `pop hl` and pushes the value:
+;; `push af; ld de,K; pop hl; push de`. The value pushed is the whole job, so the
+;; reservation and the discard both go (-2 bytes, -21 cycles). HL is written by
+;; the discarding pop, so nothing can be reading it. The forms with one other
+;; constant load between are the usual prologue (an accumulator set up first).
+%title #FRW push af ; ld de,K ; pop hl ; push de -> ld de,K ; push de (-2b)
+	push	af
+	ld	de,%1
+	pop	hl
+	push	de
+=
+	ld	de,%1
+	push	de
+
+%title #FRW push af ; ld rr,K ; ld de,L ; pop hl ; push de -> ld rr,K ; ld de,L ; push de (-2b)
+	push	af
+	ld	iy,%1
+	ld	de,%2
+	pop	hl
+	push	de
+=
+	ld	iy,%1
+	ld	de,%2
+	push	de
+
+%title #FRW push af ; ld ix,K ; ld de,L ; pop hl ; push de (-2b)
+	push	af
+	ld	ix,%1
+	ld	de,%2
+	pop	hl
+	push	de
+=
+	ld	ix,%1
+	ld	de,%2
+	push	de
+
+%title #FRW push af ; ld bc,K ; ld de,L ; pop hl ; push de (-2b)
+	push	af
+	ld	bc,%1
+	ld	de,%2
+	pop	hl
+	push	de
+=
+	ld	bc,%1
+	ld	de,%2
+	push	de
+
+;; A push of one register pair straight into a pop of another is a copy: the same
+;; two bytes as `ld rr,rr` and 8 cycles in place of 21 (a stack transient that
+;; is read by the very next op, such as the old value in a swap). No flags move
+;; either way and no register other than the destination changes.
+%title #PPC push hl ; pop de -> ld de,hl (-13t)
+	push	hl
+	pop	de
+=
+	ld	de,hl
+
+%title #PPC push hl ; pop bc -> ld bc,hl (-13t)
+	push	hl
+	pop	bc
+=
+	ld	bc,hl
+
+%title #PPC push de ; pop hl -> ld hl,de (-13t)
+	push	de
+	pop	hl
+=
+	ld	hl,de
+
+%title #PPC push bc ; pop hl -> ld hl,bc (-13t)
+	push	bc
+	pop	hl
+=
+	ld	hl,bc
 
 ;; Load a double and push it, as one library call. The load leaves the value in
 ;; the accumulator and the push copies it, so the combined helper is the same

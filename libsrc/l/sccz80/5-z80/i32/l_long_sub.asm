@@ -17,22 +17,25 @@ l_long_sub:
    ; dehl  = B
    ; stack = A, ret
 
-   pop ix
-   
-   ld c,l
-   ld b,h                      ; bc = B.LSW
+   exx
+   pop bc                      ; bc' = return address
+   exx
+
+   ld bc,hl                    ; bc = B.LSW
    pop hl                      ; hl = A.LSW
    
    or a
    sbc hl,bc
    ex de,hl                    ; de = result.LSW
    
-   ld c,l
-   ld b,h                      ; bc = B.MSW
+   ld bc,hl                    ; bc = B.MSW
    pop hl                      ; hl = A.MSW
    
    sbc hl,bc
    ex de,hl                    ; dehl = A - B
    
-   jp (ix)
+   exx
+   push bc
+   exx
+   ret
 

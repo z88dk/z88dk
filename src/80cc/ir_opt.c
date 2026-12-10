@@ -2,7 +2,7 @@
  * ir_opt.c — IR-level optimisation passes.
  *
  * Each pass walks the IR and mutates it in-place. Decoupled from the
- * compiler internals (no ccdefs.h) so ir_selftest can link standalone.
+ * compiler internals (no ccdefs.h).
  */
 
 #include "ccdefs.h"
@@ -392,6 +392,14 @@ int ir_opt_st2ld(Func *f)
                 n = 0;
                 continue;
             }
+            /* A conditional branch in the middle of a block is a side exit: the
+               stores so far are observable on the exit path, so a later store
+               to the same place does not make them dead. Forwarding is still
+               sound on the fall-through path, so keep the entries. */
+            if (op->kind == IR_BR_COND || op->kind == IR_BR_ZERO
+                || op->kind == IR_COPY_STEP_BRZ || op->kind == IR_DEREF_CMP_BR
+                || op->kind == IR_SWITCH)
+                for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
             /* Reading an address-taken or volatile vreg reads its slot: a
                pending store through a pointer may have written it, so no
                pending store is dead any more. */
@@ -992,7 +1000,8 @@ int ir_opt_prune_unreachable(Func *f)
         for (int j = 0; j < bb->n_ops; j++) {
             const Op *o = &bb->ops[j];
             if (o->kind == IR_BR || o->kind == IR_BR_COND
-                || o->kind == IR_BR_ZERO) {
+                || o->kind == IR_BR_ZERO || o->kind == IR_DEREF_CMP_BR
+                || o->kind == IR_COPY_STEP_BRZ) {
                 PRUNE_VISIT(o->label);
             } else if (o->kind == IR_SWITCH && o->sw) {
                 for (int c = 0; c < o->sw->n_cases; c++)
@@ -1036,7 +1045,8 @@ int ir_opt_prune_unreachable(Func *f)
         for (int j = 0; j < bb->n_ops; j++) {
             Op *o = &bb->ops[j];
             if (o->kind == IR_BR || o->kind == IR_BR_COND
-                || o->kind == IR_BR_ZERO) {
+                || o->kind == IR_BR_ZERO || o->kind == IR_DEREF_CMP_BR
+                || o->kind == IR_COPY_STEP_BRZ) {
                 if (o->label >= 0 && o->label < n) o->label = remap[o->label];
             } else if (o->kind == IR_SWITCH && o->sw) {
                 for (int c = 0; c < o->sw->n_cases; c++)
@@ -1049,6 +1059,117 @@ int ir_opt_prune_unreachable(Func *f)
     }
     free(reach); free(stack); free(remap);
     return removed;
+}
+
+/* [bb-order] Reorder the blocks so each follows its forward predecessors, moving as
+   little as possible. The lowerer walks blocks in id order and carries HL/BC/DE
+   beliefs only from predecessors it has already lowered, so a block whose
+   predecessor has a higher id starts cold (lexbench's classify: the digit test reads
+   its argument from a stack slot, though HL is intact on the one path in). The new
+   order is a topological order of the forward edges (back edges, found by a depth
+   first walk from the entry, are ignored) that always takes the lowest current id
+   among the blocks whose forward predecessors are placed; an order that already has
+   every block behind its forward predecessors is left alone. Returns 1 when blocks
+   moved. `--opt-disable=bb-order` opts out. */
+/* Set when the pass moved blocks; the lowerer then renders the function again with
+   the veto on and keeps the render the tick estimate prefers (ir_lower_func). */
+int ir_bb_order_fired;
+int ir_bb_order_veto;
+
+int ir_opt_bb_order(Func *f)
+{
+    if (!f || f->n_bbs < 3 || ir_bb_order_veto || opt_disabled("bb-order")) return 0;
+    int n = f->n_bbs, rc = 0;
+    int *tg = malloc((size_t)n * 64 * sizeof(int));     /* unique targets, <= 64 per block */
+    char *bk = calloc((size_t)n * 64, 1);               /* that edge is a back edge */
+    int *nt = calloc((size_t)n, sizeof(int));
+    int *state = calloc((size_t)n, sizeof(int));        /* 0 new, 1 on stack, 2 done */
+    int *stk = malloc((size_t)n * sizeof(int)), *pos = calloc((size_t)n, sizeof(int));
+    int *indeg = calloc((size_t)n, sizeof(int)), *remap = malloc((size_t)n * sizeof(int));
+    int *placed = calloc((size_t)n, sizeof(int)), *ord = malloc((size_t)n * sizeof(int));
+    BB *nb = NULL;
+    if (!tg || !bk || !nt || !state || !stk || !pos || !indeg || !remap || !placed || !ord) goto out;
+    for (int b = 0; b < n; b++) {
+        const BB *bb = &f->bbs[b];
+        int *t = tg + (size_t)b * 64, k = 0, over = 0;
+        #define BO_ADD(x) do { int _x = (x); if (_x >= 0 && _x < n) { int _d = 0; \
+            for (int _q = 0; _q < k; _q++) if (t[_q] == _x) _d = 1; \
+            if (!_d) { if (k < 64) t[k++] = _x; else over = 1; } } } while (0)
+        for (int j = 0; j < bb->n_ops; j++) {
+            const Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) BO_ADD(o->label);
+            else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++) BO_ADD(o->sw->target_bb[c]);
+                BO_ADD(o->sw->default_bb);
+            }
+        }
+        BO_ADD(bb->succ[0]); BO_ADD(bb->succ[1]);
+        #undef BO_ADD
+        if (over) goto out;
+        nt[b] = k;
+    }
+    /* Depth first from the entry, lowest id first: an edge to a block still on the
+       stack is a back edge. */
+    int sp = 0, reached = 1;
+    stk[sp++] = 0; state[0] = 1;
+    while (sp > 0) {
+        int b = stk[sp - 1];
+        if (pos[b] < nt[b]) {
+            int e = pos[b]++, t = tg[(size_t)b * 64 + e];
+            if (state[t] == 1) bk[(size_t)b * 64 + e] = 1;
+            else if (state[t] == 0) { state[t] = 1; stk[sp++] = t; reached++; }
+        } else {
+            state[b] = 2; sp--;
+        }
+    }
+    if (reached != n) goto out;                          /* an unreachable block: leave it */
+    for (int b = 0; b < n; b++)
+        for (int e = 0; e < nt[b]; e++)
+            if (!bk[(size_t)b * 64 + e]) indeg[tg[(size_t)b * 64 + e]]++;
+    int moved = 0;
+    for (int k = 0; k < n; k++) {
+        int pick = -1;
+        for (int b = 0; b < n && pick < 0; b++)
+            if (!placed[b] && indeg[b] == 0) pick = b;
+        if (pick < 0) goto out;                          /* a cycle of forward edges: give up */
+        placed[pick] = 1; ord[k] = pick; remap[pick] = k;
+        if (pick != k) moved = 1;
+        for (int e = 0; e < nt[pick]; e++)
+            if (!bk[(size_t)pick * 64 + e]) indeg[tg[(size_t)pick * 64 + e]]--;
+    }
+    if (!moved) goto out;
+    nb = malloc((size_t)n * sizeof *nb);
+    if (!nb) goto out;
+    for (int old = 0; old < n; old++) nb[remap[old]] = f->bbs[old];
+    memcpy(f->bbs, nb, (size_t)n * sizeof *nb);
+    for (int i = 0; i < n; i++) {
+        BB *bb = &f->bbs[i];
+        bb->id = i;
+        for (int s2 = 0; s2 < 2; s2++)
+            if (bb->succ[s2] >= 0 && bb->succ[s2] < n) bb->succ[s2] = remap[bb->succ[s2]];
+        for (int q = 0; bb->pred && q < bb->n_pred; q++)
+            if (bb->pred[q] >= 0 && bb->pred[q] < n) bb->pred[q] = remap[bb->pred[q]];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) {
+                if (o->label >= 0 && o->label < n) o->label = remap[o->label];
+            } else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++)
+                    if (o->sw->target_bb[c] >= 0 && o->sw->target_bb[c] < n)
+                        o->sw->target_bb[c] = remap[o->sw->target_bb[c]];
+                if (o->sw->default_bb >= 0 && o->sw->default_bb < n)
+                    o->sw->default_bb = remap[o->sw->default_bb];
+            }
+        }
+    }
+    rc = 1;
+    ir_bb_order_fired = 1;
+out:
+    free(tg); free(bk); free(nt); free(state); free(stk); free(pos); free(indeg);
+    free(remap); free(placed); free(ord); free(nb);
+    return rc;
 }
 
 int ir_opt_licm(Func *f)
@@ -1524,6 +1645,15 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
     int s_ni, s_ib, s_ii, s_no, s_ob, s_oi;
     ivsr_def_sites(f, iv, lo, hi, &s_ni, &s_ib, &s_ii, &s_no, &s_ob, &s_oi);
     if (s_ni != 1 || s_no != 1 || s_ob != ph) return 0;
+    /* The compare must read iv before its step in the same iteration: that is
+       what `p < p_end` tests. A compare after the step (a do-while test) sees
+       iv+1, so the pointer compare would be one element late. A compare that
+       is not in the header and not in the step's block cannot be ordered. */
+    if (s_ib == cmp_bb) {
+        if (s_ii < cmp_idx) return 0;
+    } else if (cmp_bb != lo) {
+        return 0;
+    }
 
     int64_t scale = cand[c].scale;
     int base = cand[c].base, p = cand[c].p;
@@ -1622,7 +1752,7 @@ static int ivsr_same_base(const Func *f, int a, int b)
 
 /* Strength-reduce one natural loop (header h, single latch, pre-header
    ph; body = contiguous range [h, latch]). Returns derived IVs reduced. */
-static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval);
+static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval, const char *body);
 
 static int ivsr_process_loop(Func *f, int h, int latch, int ph)
 {
@@ -1700,7 +1830,7 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                            in a slot, so its recompute is not cheap. */
                         int64_t maxv;
                         int byte_iv = K >= 0 && K <= 255
-                                   && niv_up_bound_ok(f, h, iv, &maxv) && maxv <= 255;
+                                   && niv_up_bound_ok(f, h, iv, &maxv, NULL) && maxv <= 255;
                         /* ez80 steps a slot pointer natively (`ld hl,(ix+d)`),
                            so against a slot counter that must also be scaled
                            the pointer wins there. At scale 1 the rebuild is a
@@ -1873,6 +2003,339 @@ int ir_opt_ivsr(Func *f)
 
     free(reach);
     return reduced;
+}
+
+static int debug_named_local(const Func *f, int v);
+
+/* [countdown] Count a loop's index down to zero when nothing else reads it.
+
+   `for (i = 0; i < n; i++) body` where `i` is read only by the exit test and
+   its own step, starts at 0, steps by 1, and is dead after the loop: the test
+   is `n - i > 0`, so count `c = n` down instead. The test against a variable
+   bound (a 16-bit signed compare, about 50 T) becomes a test against zero, and
+   the bound is no longer live through the loop, one register fewer.
+     signed   `i < n`   ->  `c != 0` with c = max(0, n) (a negative n runs no
+                           iterations, as before)
+     unsigned `i < n`   ->  `c != 0`  (c = n - i never wraps)
+   Needs the index to start at the constant 0 so `c = n` needs no arithmetic and
+   cannot overflow, a bound that is not written in the loop, and the test to read
+   the index before its step. --opt-disable=countdown turns it off. */
+static int countdown_loop(Func *f, int h, int latch, int ph)
+{
+    int lo = h, hi = latch;
+    BB *hb = &f->bbs[h];
+    int cond = -1;
+
+    for (int j = 0; j < hb->n_ops; j++) {
+        OpKind k = hb->ops[j].kind;
+        if (k == IR_BR_COND) return 0;
+        if (k == IR_BR_ZERO) {
+            if (cond >= 0) return 0;
+            cond = hb->ops[j].src[0];
+        }
+    }
+    if (cond < 0) return 0;
+    int ni, ib, ii, no, ob, oi;
+    ivsr_def_sites(f, cond, lo, hi, &ni, &ib, &ii, &no, &ob, &oi);
+    if (ni != 1 || no != 0 || ib != h) return 0;
+    if (ivsr_uses_in_loop(f, cond, lo, hi) != 1 || ivsr_used_outside(f, cond, lo, hi))
+        return 0;
+    int cmp_idx = ii;
+    Op *cmp = &hb->ops[cmp_idx];
+    if (cmp->kind != IR_CMP_LT && cmp->kind != IR_CMP_ULT) return 0;
+    int is_unsigned = (cmp->kind == IR_CMP_ULT);
+    int iv = cmp->src[0], bound = cmp->src[1];
+    int64_t bound_imm = cmp->imm;
+    if (iv < 0 || iv >= f->n_vregs) return 0;
+    int w = f->vregs[iv].width;
+    if (w != 1 && w != 2) return 0;
+    if (f->vregs[iv].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    if (debug_named_local(f, iv)) return 0;
+    if (bound >= 0) {
+        if (bound >= f->n_vregs || f->vregs[bound].width != w) return 0;
+        if (f->vregs[bound].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+        int bni, bib, bii, bno, bob, boi;
+        ivsr_def_sites(f, bound, lo, hi, &bni, &bib, &bii, &bno, &bob, &boi);
+        if (bni != 0) return 0;                    /* written in the loop */
+    }
+    /* the index: read by this test and its step only, dead after the loop */
+    if (ivsr_uses_in_loop(f, iv, lo, hi) != 2 || ivsr_used_outside(f, iv, lo, hi))
+        return 0;
+    int s_ni, s_ib, s_ii, s_no, s_ob, s_oi;
+    ivsr_def_sites(f, iv, lo, hi, &s_ni, &s_ib, &s_ii, &s_no, &s_ob, &s_oi);
+    if (s_ni != 1 || s_no != 1 || s_ob != ph) return 0;
+    Op *init = &f->bbs[ph].ops[s_oi];
+    if (init->kind != IR_LD_IMM || init->imm != 0) return 0;
+    Op *step = &f->bbs[s_ib].ops[s_ii];
+    int step_ok = (step->kind == IR_INC && step->src[0] == iv && step->dst == iv)
+               || (step->kind == IR_ADD && step->src[0] == iv && step->dst == iv
+                   && step->src[1] == -1 && step->imm == 1);
+    if (!step_ok) return 0;
+    /* the test must read the index before its step, and the step must be in the
+       latch (so it runs once per iteration) or later in the header */
+    if (s_ib == h) { if (s_ii < cmp_idx) return 0; }
+    else if (s_ib != latch) return 0;
+
+    int c = ir_vreg_new(f, f->vregs[iv].kind, NULL, 0);
+    f->vregs[c].width = w;
+    /* ir_vreg_new may move the op arrays: re-fetch by index */
+    cmp  = &f->bbs[h].ops[cmp_idx];
+    step = &f->bbs[s_ib].ops[s_ii];
+    /* c starts as n. A signed 16-bit bound is clamped to max(0, n) in the
+       pre-header (IR_SMAX0, branchless), so c never goes below zero and the
+       loop test is `c != 0`, three instructions, for signed and unsigned alike.
+       A signed byte keeps `c >= 1`; its compare is already short. */
+    int zero_test = is_unsigned || w == 2;
+    Op o;
+    if (bound < 0) {
+        int64_t k = bound_imm;
+        if (!is_unsigned && k < 0) k = 0;
+        ivsr_init_op(&o, IR_LD_IMM); o.dst = c; o.imm = k;
+    } else if (!is_unsigned && w == 2) {
+        ivsr_init_op(&o, IR_SMAX0); o.dst = c; o.src[0] = bound;
+    } else {
+        ivsr_init_op(&o, IR_MOV); o.dst = c; o.src[0] = bound;
+    }
+    licm_insert_before_terminator(&f->bbs[ph], &o);
+    cmp  = &f->bbs[h].ops[cmp_idx];
+    step = &f->bbs[s_ib].ops[s_ii];
+    /* the builder's own forms: `c != 0`, and `c > 0` as `c >= 1` */
+    cmp->kind = zero_test ? IR_CMP_NE : IR_CMP_GE;
+    cmp->src[0] = c; cmp->src[1] = -1; cmp->imm = zero_test ? 0 : 1;
+    step->kind = IR_DEC; step->dst = c; step->src[0] = c; step->src[1] = -1;
+    step->imm = 0;
+    f->bbs[ph].ops[s_oi].kind = IR_NOP;
+    return 1;
+}
+
+int ir_opt_countdown(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("countdown")) return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    /* the same single-entry, single-latch loops ir_opt_ivsr looks at */
+    for (int h = 0; h < f->n_bbs; h++) {
+        if (!reach[h]) continue;
+        int ph = -1, latch = -1, n_entry = 0, n_back = 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb), targets_h = 0;
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == h) { targets_h = 1; break; }
+            if (!targets_h) continue;
+            if (b < h)                                   { ph = b; n_entry++; }
+            else if (reach[b] && licm_reaches(f, h, b))  { latch = b; n_back++; }
+        }
+        if (n_entry != 1 || n_back != 1 || ph < 0 || latch < 0 || ph == h) continue;
+        done += countdown_loop(f, h, latch, ph);
+    }
+    free(reach);
+    return done;
+}
+
+/* [dead-loop] A loop that computes nothing is removed.
+
+   A natural loop whose every op only computes a value (no store, no call, no
+   read of memory), whose values are all dead outside it, and that has one exit,
+   a conditional branch in its header, does nothing but take time. C11 6.8.5p6
+   lets the compiler assume such a loop, whose controlling expression is not
+   constant, terminates, so it can go: `for (j = 0; j < 20; j++) ;`, or the loop
+   that is left once the call in its body has been removed. The header becomes a
+   branch to the exit and the body is unreachable.
+   It is a visible change for a program that used the loop as a delay. A loop
+   that reads memory is kept (a spin on a flag), and one over a volatile never
+   gets here. --opt-disable=dead-loop turns it off. */
+static int dead_loop_op_ok(const Op *o)
+{
+    switch (o->kind) {
+    case IR_MOV: case IR_LD_IMM: case IR_LD_SYM: case IR_LD_STR: case IR_LEA:
+    case IR_ADD: case IR_SUB: case IR_RSUB: case IR_AND: case IR_OR: case IR_XOR:
+    case IR_SHL: case IR_SHR: case IR_MUL: case IR_NEG: case IR_NOT:
+    case IR_INC: case IR_DEC: case IR_BSWAP: case IR_BIASNEG: case IR_PACK8:
+    case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
+    case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
+    case IR_EXTRACT_BYTE: case IR_NOP: case IR_SMAX0:
+    case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+    case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+    case IR_CMP_UGT: case IR_CMP_UGE:
+    case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* True if vreg v is used in a block outside the loop set. */
+static int dead_loop_used_outside(Func *f, int v, const char *in)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (in[b]) continue;
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            int uses[8];
+            int nu;
+            /* the phantom zero-trip guard reads the counter but emits nothing */
+            if (bb->ops[j].kind == IR_BR_ZERO && bb->ops[j].imm == IR_BRZ_PHANTOM)
+                continue;
+            nu = ir_op_uses(&bb->ops[j], uses, 8);
+            for (int k = 0; k < nu; k++)
+                if (uses[k] == v) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Try to remove the loop headed at h. The body is every block that reaches a
+   back-edge source without passing through h; it must be entered only at h. */
+static int dead_loop(Func *f, int h, const int *reach)
+{
+    int n = f->n_bbs, done = 0;
+    char *in = calloc((size_t)n, 1);
+    int *work = malloc((size_t)n * sizeof(int));
+    int sp = 0, exit_bb = -1, n_exit = 0, cond_exit = 0;
+
+    if (!in || !work) { free(in); free(work); return 0; }
+    in[h] = 1;
+    for (int b = 0; b < n; b++) {                  /* back-edge sources */
+        if (!reach[b] || b == h) continue;
+        BB *bb = &f->bbs[b];
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++)
+            if (ir_bb_succ_at(bb, s) == h && licm_reaches(f, h, b) && !in[b]) {
+                in[b] = 1; work[sp++] = b;
+            }
+    }
+    if (!sp) goto out;                              /* h is not a loop header */
+    while (sp > 0) {                                /* predecessors, stopping at h */
+        int x = work[--sp];
+        for (int b = 0; b < n; b++) {
+            if (in[b] || !reach[b]) continue;
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb);
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == x) { in[b] = 1; work[sp++] = b; break; }
+        }
+    }
+    for (int b = 0; b < n; b++) {
+        if (!in[b]) continue;
+        BB *bb = &f->bbs[b];
+        int has_cond = 0;
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (!dead_loop_op_ok(o)) goto out;
+            if (o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) has_cond = 1;
+            if (o->dst >= 0 && o->dst < f->n_vregs) {
+                if (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
+                    goto out;
+                if (debug_named_local(f, o->dst)) goto out;
+                if (dead_loop_used_outside(f, o->dst, in)) goto out;
+            }
+        }
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(bb, s);
+            if (t >= 0 && t < n && !in[t]) {
+                if (t != exit_bb) { exit_bb = t; n_exit++; }
+                if (has_cond) cond_exit = 1;
+            }
+        }
+    }
+    /* entered only at the header */
+    for (int b = 0; b < n; b++) {
+        if (in[b] || !reach[b]) continue;
+        BB *bb = &f->bbs[b];
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(bb, s);
+            if (t >= 0 && t < n && in[t] && t != h) goto out;
+        }
+    }
+    if (n_exit != 1 || !cond_exit || exit_bb < 0 || exit_bb == h) goto out;
+    {
+        /* header -> `BR exit`; every block of the body is left unreachable */
+        BB *hb = &f->bbs[h];
+        Op *br = NULL;
+        for (int j = hb->n_ops - 1; j >= 0; j--)
+            if (hb->ops[j].kind == IR_BR) { br = &hb->ops[j]; break; }
+        if (!br) goto out;
+        Op keep = *br;
+        keep.label = exit_bb;
+        hb->ops[0] = keep;
+        hb->n_ops = 1;
+        hb->succ[0] = exit_bb; hb->succ[1] = -1;
+        done = 1;
+        /* A constant-trip loop carries a phantom zero-trip guard (IR_BRZ_PHANTOM)
+           in front of it: it emits nothing and exists for the allocator's CFG
+           edge, but it keeps its constant alive. With the loop gone it is dead
+           weight, so the guard to this exit goes too and the constant with it. */
+        for (int b = 0; b < n; b++) {
+            BB *gb = &f->bbs[b];
+            int dropped = 0;
+            if (in[b]) continue;
+            for (int j = 0; j < gb->n_ops; j++) {
+                Op *g = &gb->ops[j];
+                if (g->kind == IR_BR_ZERO && g->imm == IR_BRZ_PHANTOM
+                    && g->label == exit_bb) {
+                    g->kind = IR_NOP; g->src[0] = -1; g->src[1] = -1; g->imm = 0;
+                    dropped = 1;
+                }
+            }
+            if (!dropped) continue;
+            gb->succ[0] = gb->succ[1] = -1;
+            for (int j = 0; j < gb->n_ops; j++) {
+                const Op *g = &gb->ops[j];
+                if (g->kind != IR_BR && g->kind != IR_BR_COND && g->kind != IR_BR_ZERO) continue;
+                if (gb->succ[0] == g->label || gb->succ[1] == g->label) continue;
+                if (gb->succ[0] < 0) gb->succ[0] = g->label;
+                else if (gb->succ[1] < 0) gb->succ[1] = g->label;
+            }
+        }
+    }
+out:
+    free(in); free(work);
+    return done;
+}
+
+int ir_opt_dead_loops(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("dead-loop")) return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    for (int h = 0; h < f->n_bbs; h++)
+        if (reach[h]) done += dead_loop(f, h, reach);
+    free(reach);
+    if (done) (void)ir_opt_prune_unreachable(f);
+    return done;
 }
 
 /* An expression is only re-usable if its operands — and the vreg holding the
@@ -3359,20 +3822,44 @@ static int deref_off_width(const Func *f, const Op *o)
     return kind_scalar_width(o->mem.elem);
 }
 
+/* Could the allocator give a pointer an index home in this function at all?
+   Mirrors idx2_home_available: a wide access folded towards a base that never
+   gets one only reshapes the code, so the wide-access relaxation needs this. */
+static int deref_idx_home_possible(const Func *f, int derefs)
+{
+    if (f->idx2_reg == IR_PR_NONE || f->uses_acc || f->is_interrupt) return 0;
+    int calls = 0, nret = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            OpKind k = f->bbs[b].ops[j].kind;
+            if (k == IR_CALL || k == IR_HCALL || k == IR_ASM) calls = 1;
+            if (k == IR_RET) nret++;
+        }
+    if (!calls) return 1;
+    if (c_framepointer_is_ix == -1) return !IS_RABBIT() && !IS_KC160();
+    /* fp mode with calls: the same byte test as idx2_home_realizable */
+    return !opt_disabled("idx2-fp-calls") && !IS_EZ80() && !IS_RABBIT() && !IS_KC160()
+        && derefs >= 6 && derefs * 4 >= 23 + 2 * nret;
+}
+
 int ir_opt_deref_offset(Func *f)
 {
     if (!f || opt_disabled("deref-offset")) return 0;
     if (IS_808x() || IS_GBZ80()) return 0;      /* no (ix+d) to fold towards */
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
+    int *wide_seen = calloc((size_t)nv, sizeof(int));   /* wide accesses per base */
+    if (!wide_seen) return 0;
 
     int *ndef = calloc((size_t)nv, sizeof(int));
     Op **add  = calloc((size_t)nv, sizeof(Op *));   /* t -> its defining ADD */
     int *derefs  = calloc((size_t)nv, sizeof(int)); /* p -> foldable deref count */
     int *hostile = calloc((size_t)nv, sizeof(int)); /* p -> do not fold at all */
-    if (!ndef || !add || !derefs || !hostile) {
-        free(ndef); free(add); free(derefs); free(hostile); return 0;
+    int *root    = malloc((size_t)nv * sizeof(int)); /* copy -> the param it copies */
+    if (!ndef || !add || !derefs || !hostile || !root) {
+        free(ndef); free(add); free(derefs); free(hostile); free(root); free(wide_seen); return 0;
     }
+    for (int v = 0; v < nv; v++) root[v] = v;
 
     /* Defs through ir_op_defs, not op->dst — a post-stepping deref redefines
        its base in place and reports it there with no dst of its own. The same
@@ -3392,6 +3879,24 @@ int ir_opt_deref_offset(Func *f)
                 && !(f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN
                                                | IR_VREG_VOLATILE)))
                 add[o->dst] = o;
+        }
+
+    /* `fc = (T *)fd` in the entry block: a single-def copy of a read-only
+       parameter. The entry block dominates every use and the parameter never
+       changes, so the copy always holds the parameter's value; fold through
+       it to the parameter. */
+    if (f->n_bbs > 0)
+        for (int j = 0; j < f->bbs[0].n_ops; j++) {
+            const Op *o = &f->bbs[0].ops[j];
+            if (o->kind != IR_MOV || o->dst < 0 || o->dst >= nv
+                || o->src[0] < 0 || o->src[0] >= nv) continue;
+            int c = o->dst, q = o->src[0];
+            if (ndef[c] != 1 || ndef[q] != 0 || f->vregs[c].width != 2
+                || f->vregs[q].width != 2 || !(f->vregs[q].flags & IR_VREG_PARAM)
+                || (f->vregs[c].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE
+                                         | IR_VREG_PARAM)))
+                continue;
+            root[c] = q;
         }
 
     /* A candidate base: a read-only width-2 pointer parameter. ndef counts the
@@ -3417,24 +3922,32 @@ int ir_opt_deref_offset(Func *f)
             long ofs = o->mem.offset;
             int p = base;
             if (add[base]) { p = add[base]->src[0]; ofs += (long)add[base]->imm; }
+            p = root[p];
             if (!DO_CAND(p)) continue;
             /* A stepped deref is a walking pointer, whichever vreg carries the
                address: it has no business in the index home, so the whole base
                is out — not just this site. */
             if (o->mem.post_step != 0 || o->mem.bank_fn) { hostile[p] = 1; continue; }
-            if (w != 1 && w != 2) { hostile[p] = 1; continue; }
+            if (w != 1 && w != 2) {             /* wide: folded with the base, not counted */
+                wide_seen[p]++;
+                continue;
+            }
             if (!deref_off_fits(ofs, w)) { hostile[p] = 1; continue; }
             derefs[p]++;
         }
+    /* A wide access folds with its base only where the base can get an index
+       home: otherwise folding it reshapes the code for nothing. */
+    for (int p = 0; p < nv; p++)
+        if (wide_seen[p] && !deref_idx_home_possible(f, derefs[p] + wide_seen[p])) hostile[p] = 1;
     /* Any other step of the pointer itself disqualifies it too. */
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
             if (o->kind == IR_POSTSTEP && o->src[0] >= 0 && o->src[0] < nv)
-                hostile[o->src[0]] = 1;
+                hostile[root[o->src[0]]] = 1;
             if (o->kind == IR_COPY_STEP_BRZ)
                 for (int q = 0; q < 2; q++)
-                    if (o->src[q] >= 0 && o->src[q] < nv) hostile[o->src[q]] = 1;
+                    if (o->src[q] >= 0 && o->src[q] < nv) hostile[root[o->src[q]]] = 1;
         }
 
     int changed = 0;
@@ -3444,18 +3957,26 @@ int ir_opt_deref_offset(Func *f)
             if (o->kind != IR_LD_MEM && o->kind != IR_ST_MEM) continue;
             if (o->mem.kind != IR_MEM_VREG) continue;
             int t = o->mem.base;
-            if (t < 0 || t >= nv || !add[t]) continue;
+            if (t < 0 || t >= nv) continue;
             if (o->mem.post_step != 0 || o->mem.bank_fn) continue;
-            int p = add[t]->src[0];
+            int p;
+            long ofs = o->mem.offset;
+            if (add[t]) { p = root[add[t]->src[0]]; ofs += (long)add[t]->imm; }
+            else if (root[t] != t) p = root[t];      /* a copy of the param */
+            else continue;
             if (!DO_CAND(p) || hostile[p] || derefs[p] < 2) continue;
-            long ofs = (long)o->mem.offset + (long)add[t]->imm;
-            if (!deref_off_fits(ofs, deref_off_width(f, o))) continue;
+            {
+                int w = deref_off_width(f, o);
+                /* A wide access reaches memory through HL, never a displacement,
+                   so only the 1 and 2 byte forms need the offset to fit. */
+                if ((w == 1 || w == 2) && !deref_off_fits(ofs, w)) continue;
+            }
             o->mem.base   = p;
             o->mem.offset = (int)ofs;
             changed++;
         }
     #undef DO_CAND
-    free(ndef); free(add); free(derefs); free(hostile);
+    free(ndef); free(add); free(derefs); free(hostile); free(root); free(wide_seen);
     return changed;
 }
 
@@ -3586,6 +4107,150 @@ int ir_opt_sym_cmp_fold(Func *f)
     return changed;
 }
 
+/* ---- long & byte constant (ir_opt_long_mask_byte) --------------------------
+   `x & 127` on a 32-bit x keeps one byte and zeroes the other three, so it is
+   `zero-extend((byte)x & 127)`. The IR carries it as a width-4 AND, which the
+   lowerer performs byte by byte (`and 0` on every high byte) and which keeps the
+   whole source live. As trunc, byte AND, zero-extend the work is one byte, the
+   high bytes are produced only where a consumer needs them, and a source that is
+   a plain load shrinks to one byte through ir_opt_narrow_load.
+
+   Only a 32-bit AND whose constant fits a byte: the 16-bit forms are already
+   narrowed by ir_opt_narrow_byte. `--opt-disable=long-mask-byte` opts out. */
+int ir_opt_long_mask_byte(Func *f)
+{
+    if (!f || opt_disabled("long-mask-byte")) return 0;
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind != IR_AND || o->src[1] != -1 || o->imm_sym
+                || o->src[0] < 0 || o->src[0] >= f->n_vregs
+                || o->dst < 0 || o->dst >= f->n_vregs) continue;
+            if (f->vregs[o->dst].width != 4 || f->vregs[o->src[0]].width != 4) continue;
+            if (o->imm < 0 || o->imm > 0xFF) continue;
+            if (f->vregs[o->dst].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) continue;
+            /* A mask that only feeds a branch or an equality test fuses into a
+               single `bit n,r` / byte test in the lowerer, which the extended
+               form would lose: `if (x & 1)` on a long. Leave those alone. */
+            {
+                int feeds_test = 0, v = o->dst;
+                for (int b2 = 0; b2 < f->n_bbs && !feeds_test; b2++)
+                    for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                        const Op *u = &f->bbs[b2].ops[j2];
+                        int us[16]; int nu = ir_op_uses(u, us, 16);
+                        for (int k = 0; k < nu; k++)
+                            if (us[k] == v
+                                && (u->kind == IR_BR_ZERO || u->kind == IR_BR_COND
+                                    || u->kind == IR_CMP_EQ || u->kind == IR_CMP_NE)) {
+                                feeds_test = 1; break;
+                            }
+                        if (feeds_test) break;
+                    }
+                if (feeds_test) continue;
+            }
+            /* two more ops after this one */
+            if (bb->n_ops + 2 > bb->cap_ops) {
+                int nc = bb->cap_ops ? bb->cap_ops * 2 : 8;
+                while (nc < bb->n_ops + 2) nc *= 2;
+                Op *nops = realloc(bb->ops, (size_t)nc * sizeof(Op));
+                if (!nops) continue;
+                memset(&nops[bb->cap_ops], 0, (size_t)(nc - bb->cap_ops) * sizeof(Op));
+                bb->ops = nops; bb->cap_ops = nc;
+                o = &bb->ops[j];
+            }
+            int t1 = ir_vreg_new(f, KIND_CHAR, NULL, 0);
+            int t2 = ir_vreg_new(f, KIND_CHAR, NULL, 0);
+            if (t1 < 0 || t2 < 0) continue;
+            f->vregs[t1].width = 1;
+            f->vregs[t2].width = 1;
+            memmove(&bb->ops[j + 3], &bb->ops[j + 1],
+                    (size_t)(bb->n_ops - j - 1) * sizeof(Op));
+            bb->n_ops += 2;
+            Op orig = bb->ops[j];
+            Op *a = &bb->ops[j], *m = &bb->ops[j + 1], *z = &bb->ops[j + 2];
+            *a = orig; *m = orig; *z = orig;
+            a->kind = IR_CONV_TRUNC; a->dst = t1; a->src[0] = orig.src[0]; a->src[1] = -1; a->imm = 0;
+            m->kind = IR_AND;        m->dst = t2; m->src[0] = t1;           m->src[1] = -1;
+            z->kind = IR_CONV_ZX;    z->dst = orig.dst; z->src[0] = t2;     z->src[1] = -1; z->imm = 0;
+            j += 2;
+            changed++;
+        }
+    }
+    return changed;
+}
+
+/* ---- Narrow a load that is only read through a truncate (ir_opt_narrow_load)
+   `(unsigned char)p->a`, `(int)p->l`, `p->l & 0xff` read the low bytes of a wider
+   object. The IR loads the whole object and truncates, so the high bytes are
+   fetched and discarded. Memory is little-endian, so the low bytes are at the
+   same address: load only as many as the widest truncate keeps. The loaded
+   vreg is narrowed in place, a truncate that now matches its width becomes a
+   copy, and every other truncate stays a narrower truncate.
+
+   Only a vreg with one def, all of whose uses are CONV_TRUNC, and only a plain
+   integer load: nothing volatile, banked, post-stepped, byte-swapped or far.
+   `--opt-disable=narrow-load` opts out. */
+int ir_opt_narrow_load(Func *f)
+{
+    if (!f || opt_disabled("narrow-load")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    int *want = calloc((size_t)nv, sizeof(int));   /* widest truncate result */
+    char *bad = calloc((size_t)nv, 1);              /* a use that is not a truncate */
+    if (!ndef || !want || !bad) { free(ndef); free(want); free(bad); return 0; }
+
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int d[8]; int nd = ir_op_defs(o, d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) ndef[d[k]]++;
+            int u[16]; int nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++) {
+                int v = u[k];
+                if (v < 0 || v >= nv) continue;
+                if (o->kind == IR_CONV_TRUNC && o->src[0] == v && o->src[1] == -1
+                    && o->dst >= 0 && o->dst < nv) {
+                    int w = f->vregs[o->dst].width;
+                    if (w > want[v]) want[v] = w;
+                } else bad[v] = 1;
+            }
+        }
+
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *o = &f->bbs[b].ops[j];
+            if (o->kind != IR_LD_MEM || o->dst < 0 || o->dst >= nv) continue;
+            int v = o->dst;
+            VReg *vr = &f->vregs[v];
+            int W = vr->width, w = want[v];
+            if (ndef[v] != 1 || bad[v] || w < 1 || w >= W) continue;
+            if (!((W == 4 && o->mem.elem == KIND_LONG && (w == 1 || w == 2))
+                  || (W == 2 && o->mem.elem == KIND_INT && w == 1))) continue;
+            if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
+                continue;
+            if (o->mem.volatile_ || o->mem.post_step != 0 || o->mem.bank_fn
+                || o->mem.bswap16 || o->mem.kind == IR_MEM_PORT) continue;
+            vr->width = (int16_t)w;
+            vr->kind  = (w == 1) ? KIND_CHAR : KIND_INT;
+            o->mem.elem = (w == 1) ? KIND_CHAR : KIND_INT;
+            for (int b2 = 0; b2 < f->n_bbs; b2++)
+                for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                    Op *t = &f->bbs[b2].ops[j2];
+                    if (t->kind == IR_CONV_TRUNC && t->src[0] == v && t->dst >= 0
+                        && f->vregs[t->dst].width == w)
+                        t->kind = IR_MOV;
+                }
+            changed++;
+        }
+    free(ndef); free(want); free(bad);
+    return changed;
+}
+
 /* ---- Sign-extend masked to zero-extend (ir_opt_conv_mask_fold) -------
    `AND(CONV_SX(x), m)` where m keeps exactly the source-width bytes and
    clears the sign-extended high bits (m == full source-width mask) is just
@@ -3700,7 +4365,7 @@ int ir_opt_step_cmp(Func *f)
 /* Classify every vreg's defs in one function-wide scan (mirrors the idx2
    counter scan in ir_alloc.c). */
 typedef struct {
-    int n_ldimm, n_inc, n_dec, n_other, is_base;
+    int n_ldimm, n_inc, n_dec, n_other, is_base, is_stored;
     int64_t initval;
 } IvClass;
 
@@ -3717,6 +4382,9 @@ static int niv_classify(Func *f, IvClass *cl)
             if (o->kind == IR_POSTSTEP && o->src[0] >= 0
                 && o->src[0] < f->n_vregs)
                 cl[o->src[0]].is_base = 1;
+            /* A store writes the width of its value vreg, not an int's. */
+            if (o->kind == IR_ST_MEM && o->src[0] >= 0 && o->src[0] < f->n_vregs)
+                cl[o->src[0]].is_stored = 1;
             int d = o->dst;
             if (d < 0 || d >= f->n_vregs) continue;
             if (o->kind == IR_LD_IMM)              { cl[d].n_ldimm++; cl[d].initval = o->imm; }
@@ -3736,23 +4404,110 @@ static int niv_counter_ok(Func *f, const IvClass *cl, int v, int *is_down)
     if (vr->width != 2 || !kind_is_integer((int)vr->kind)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     const IvClass *c = &cl[v];
-    if (c->is_base || c->n_other != 0 || c->n_ldimm != 1) return 0;
+    if (c->is_base || c->is_stored || c->n_other != 0 || c->n_ldimm != 1) return 0;
     if (c->initval < 0 || c->initval > 255) return 0;
     if (c->n_inc == 1 && c->n_dec == 0) { *is_down = 0; return 1; }
     if (c->n_dec == 1 && c->n_inc == 0) { *is_down = 1; return 1; }
     return 0;
 }
 
+/* Blocks of the natural loop headed at h with back-edge source `latch`: h plus
+   everything that reaches the latch without passing through h. */
+static char *niv_loop_body(Func *f, int h, int latch)
+{
+    int n = f->n_bbs;
+    char *body = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!body || !stk) { free(body); free(stk); return NULL; }
+    int sp = 0;
+    body[h] = 1;
+    if (latch != h) { body[latch] = 1; stk[sp++] = latch; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        for (int p = 0; p < n; p++) {
+            if (body[p]) continue;
+            BB *pb = &f->bbs[p];
+            int ns = ir_bb_n_succ(pb);
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(pb, s) == x) { body[p] = 1; stk[sp++] = p; break; }
+        }
+    }
+    free(stk);
+    return body;
+}
+
+/* The test at op j of block b (a compare of c, or a branch on c itself) ends in
+   a branch whose "test false" edge leaves the loop. Without that, a compare that
+   merely sits in the header bounds nothing: the counter can run past it. */
+static int niv_test_exits(Func *f, int b, int j, const char *body)
+{
+    BB *bb = &f->bbs[b];
+    const Op *o = &bb->ops[j];
+    int k = j;
+    if (o->kind >= IR_CMP_EQ && o->kind <= IR_CMP_UGE) {
+        for (k = j + 1; k < bb->n_ops; k++)
+            if ((bb->ops[k].kind == IR_BR_ZERO || bb->ops[k].kind == IR_BR_COND)
+                && bb->ops[k].src[0] == o->dst) break;
+        if (k >= bb->n_ops) return 0;
+        for (int m = 0; m < bb->n_ops; m++) {      /* the flag feeds that branch only */
+            if (m == k) continue;
+            int u[16], nu = ir_op_uses(&bb->ops[m], u, 16);
+            for (int q = 0; q < nu; q++) if (u[q] == o->dst) return 0;
+        }
+    }
+    const Op *br = &bb->ops[k];
+    int tgt;
+    if (br->kind == IR_BR_ZERO) tgt = br->label;
+    else if (br->kind == IR_BR_COND) {
+        const Op *t = &bb->ops[bb->n_ops - 1];
+        if (t->kind != IR_BR) return 0;
+        tgt = t->label;
+    } else return 0;
+    return tgt >= 0 && tgt < f->n_bbs && !body[tgt];
+}
+
+/* The step of c runs at most once per pass over the loop: its block is not in
+   a cycle that avoids the header. */
+static int niv_step_once(Func *f, int c, int h, int *step_bb)
+{
+    int n = f->n_bbs, sb = -1;
+    for (int b = 0; b < n; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if ((o->kind == IR_INC || o->kind == IR_DEC) && o->dst == c) sb = b;
+        }
+    if (sb < 0) return 0;
+    *step_bb = sb;
+    char *seen = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!seen || !stk) { free(seen); free(stk); return 0; }
+    int sp = 0, again = 0;
+    stk[sp++] = sb;
+    while (sp > 0 && !again) {
+        BB *cb = &f->bbs[stk[--sp]];
+        int ns = ir_bb_n_succ(cb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(cb, s);
+            if (t < 0 || t >= n || t == h) continue;
+            if (t == sb) { again = 1; break; }
+            if (!seen[t]) { seen[t] = 1; stk[sp++] = t; }
+        }
+    }
+    free(seen); free(stk);
+    return !again;
+}
+
 /* Header-guard bound: find a CMP in header `h` that tests counter `c`
    against a constant and bounds it. Returns 1 and sets *maxval (the largest
    value c can hold) for the up-counter; for a down-counter it only checks
    the exit test stops at >= 0 (range [0,c0], caller uses initval). */
-static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval)
+static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval, const char *body)
 {
     BB *hb = &f->bbs[h];
     for (int j = 0; j < hb->n_ops; j++) {
         const Op *o = &hb->ops[j];
         if (o->src[0] != c || o->src[1] != -1) continue;
+        if (body && !niv_test_exits(f, h, j, body)) continue;
         /* c < B: max value c reaches is B; c <= B: max is B+1. */
         if (o->kind == IR_CMP_LT || o->kind == IR_CMP_ULT) {
             if (o->imm >= 0 && o->imm <= 255) { *maxval = o->imm; return 1; }
@@ -3763,25 +4518,98 @@ static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval)
     return 0;
 }
 
-static int niv_down_exit_ok(Func *f, int h, int c)
+static int niv_down_exit_ok(Func *f, int h, int c, const char *body)
 {
     BB *hb = &f->bbs[h];
     for (int j = 0; j < hb->n_ops; j++) {
         const Op *o = &hb->ops[j];
         /* while (c) / while (c != 0) / while (c > 0): stops at 0, never neg. */
-        if (o->kind == IR_BR_ZERO && o->src[0] == c) return 1;
+        if (o->kind == IR_BR_ZERO && o->src[0] == c)
+            { if (niv_test_exits(f, h, j, body)) return 1; continue; }
         if (o->kind == IR_BR_COND && o->src[0] == c && o->imm != IR_BRCOND_KTRIP)
-            return 1;                  /* loops while c is non-zero */
+            { if (niv_test_exits(f, h, j, body)) return 1; continue; }
         if (o->src[0] != c || o->src[1] != -1) continue;
-        if ((o->kind == IR_CMP_NE || o->kind == IR_CMP_GT
-             || o->kind == IR_CMP_UGT) && o->imm == 0) return 1;
-        if ((o->kind == IR_CMP_GE || o->kind == IR_CMP_UGE) && o->imm == 1) return 1;
+        if (((o->kind == IR_CMP_NE || o->kind == IR_CMP_GT
+              || o->kind == IR_CMP_UGT) && o->imm == 0)
+            || ((o->kind == IR_CMP_GE || o->kind == IR_CMP_UGE) && o->imm == 1))
+            if (niv_test_exits(f, h, j, body)) return 1;
     }
     return 0;
 }
 
 static int cs_is_signed_cmp(OpKind k);
 static OpKind cs_unsigned_of(OpKind k);
+
+/* A counter that feeds a word ADD/SUB is zero-extended through DE at every
+   use once it is a byte, which takes DE from the accumulator. Only a counter
+   whose every other use is its own step or its loop test qualifies: an index
+   use keeps it a byte, and so does any call in the function: a word counter
+   across a call is split or spilled. */
+static int niv_widened_use(Func *f, int c)
+{
+    int widened = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *q = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(q, u, 16), used = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == c) used = 1;
+            if (q->kind == IR_CALL || q->kind == IR_HCALL) return 0;
+            if (!used && q->dst != c) continue;
+            if ((q->kind == IR_INC || q->kind == IR_DEC) && q->dst == c) continue;
+            if (q->kind == IR_LD_IMM && q->dst == c) continue;
+            if ((q->kind >= IR_CMP_EQ && q->kind <= IR_CMP_UGE) && q->src[0] == c
+                && q->src[1] == -1 && q->dst != c) continue;
+            if (q->kind == IR_BR_ZERO || q->kind == IR_BR_COND) continue;
+            if ((q->kind == IR_ADD || q->kind == IR_SUB) && q->dst != c
+                && q->dst >= 0 && f->vregs[q->dst].width == 2
+                && (q->src[0] == c || q->src[1] == c)) { widened = 1; continue; }
+            return 0;
+        }
+    return widened;
+}
+
+/* The loop body is a pure reduction: arithmetic, compares and branches only.
+   With no memory traffic or call in it, BC is free for the counter, which is
+   what makes keeping it a word pay; anywhere else the byte home is as good
+   and the late narrowing back would lose the byte-op narrowing that follows. */
+static int niv_loop_pure(Func *f, int h, int latch, int c)
+{
+    if (latch < h) return 0;
+    int nv = f->n_vregs > 0 ? f->n_vregs : 1;
+    int *defd = calloc((size_t)nv, sizeof(int));
+    int *defs = calloc((size_t)nv, sizeof(int));
+    int *carried = calloc((size_t)nv, sizeof(int));
+    if (!defd || !defs || !carried) { free(defd); free(defs); free(carried); return 0; }
+    int ok = 1;
+    for (int b = h; b <= latch && b < f->n_bbs && ok; b++)
+        for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+            const Op *q = &f->bbs[b].ops[j];
+            switch (q->kind) {
+            case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC: case IR_MOV:
+            case IR_LD_IMM: case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
+            case IR_AND: case IR_OR: case IR_XOR:
+                break;
+            default:
+                if (q->kind >= IR_CMP_EQ && q->kind <= IR_CMP_UGE) break;
+                ok = 0;
+                continue;
+            }
+            int u[16], nu = ir_op_uses(q, u, 16);
+            for (int k = 0; k < nu; k++) {
+                int v = u[k];
+                if (v >= 0 && v < f->n_vregs && !defd[v]) carried[v] = 1;
+            }
+            if (q->dst >= 0 && q->dst < f->n_vregs) { defd[q->dst] = 1; defs[q->dst] = 1; }
+        }
+    /* Word values read before they are written in the body and written in it:
+       the counter and the accumulator. A third competes for BC. */
+    int n_word = 0;
+    if (ok)
+        for (int v = 0; v < f->n_vregs; v++)
+            if (v != c && carried[v] && defs[v] && f->vregs[v].width == 2) n_word++;
+    free(defd); free(defs); free(carried);
+    return ok && n_word <= 1;
+}
 
 int ir_opt_narrow_iv(Func *f)
 {
@@ -3821,6 +4649,8 @@ int ir_opt_narrow_iv(Func *f)
             else if (b >= h && reach[b] && licm_reaches(f, h, b)) { n_back++; latch = b; }
         }
         if (n_entry != 1 || n_back != 1) continue;
+        char *body = niv_loop_body(f, h, latch);
+        if (!body) continue;
 
         /* Look in the header for a counter-vs-constant guard; a down-counter
            may instead be tested in the latch, after its own decrement. */
@@ -3839,6 +4669,8 @@ int ir_opt_narrow_iv(Func *f)
             if (c < 0 || c >= f->n_vregs) continue;
             int is_down = 0;
             if (!niv_counter_ok(f, cl, c, &is_down)) continue;
+            int step_bb = -1;
+            if (!niv_step_once(f, c, h, &step_bb) || (!pass && step_bb == h)) continue;
             /* A counter whose latch tests the 8085 K flag is 16 bits wide: only
                DEC rr sets K, and its seed is already shifted by one. */
             int ktrip_latch = 0;
@@ -3870,12 +4702,12 @@ int ir_opt_narrow_iv(Func *f)
                             if (hb->ops[k].kind == IR_DEC && hb->ops[k].src[0] == c
                                 && hb->ops[k].dst == c) dec_first = 1;
                         ok_cd = is_down && dec_first && cl[c].initval >= 1
-                                && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c);
+                                && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c, body);
                     } else if (!is_down) {
                         int64_t maxv = 0;
-                        ok_cd = niv_up_bound_ok(f, h, c, &maxv) && maxv <= 255;
+                        ok_cd = niv_up_bound_ok(f, h, c, &maxv, body) && maxv <= 255;
                     } else {
-                        ok_cd = niv_down_exit_ok(f, h, c) && cl[c].initval <= 255;
+                        ok_cd = niv_down_exit_ok(f, h, c, body) && cl[c].initval <= 255;
                     }
                     if (ok_cd) f->vregs[c].flags |= IR_VREG_CD_COUNTER;
                     continue;
@@ -3891,14 +4723,31 @@ int ir_opt_narrow_iv(Func *f)
                     if (hb->ops[k].kind == IR_DEC && hb->ops[k].src[0] == c
                         && hb->ops[k].dst == c) dec_first = 1;
                 ok = is_down && dec_first && cl[c].initval >= 1
-                     && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c);
+                     && cl[c].initval <= 255 && niv_down_exit_ok(f, latch, c, body);
             } else if (!is_down) {
                 int64_t maxv = 0;
-                ok = niv_up_bound_ok(f, h, c, &maxv) && maxv <= 255;
+                ok = niv_up_bound_ok(f, h, c, &maxv, body) && maxv <= 255;
             } else {
-                ok = niv_down_exit_ok(f, h, c) && cl[c].initval <= 255;
+                ok = niv_down_exit_ok(f, h, c, body) && cl[c].initval <= 255;
             }
             if (!ok) continue;
+            /* Kept a word so it can bid for BC; ir_alloc narrows it if it
+               spills or wins another home. */
+            if (!opt_disabled("iv-widen-use") && !pass && niv_loop_pure(f, h, latch, c)
+                && niv_widened_use(f, c)) {
+                f->vregs[c].flags |= IR_VREG_CD_COUNTER;
+                f->vregs[c].hi_zero = 1;
+                if (!opt_disabled("iv-narrow-unsigned"))
+                    for (int b2 = 0; b2 < f->n_bbs; b2++)
+                        for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                            Op *q = &f->bbs[b2].ops[j2];
+                            if (cs_is_signed_cmp(q->kind) && q->src[0] == c
+                                && q->src[1] == -1 && q->imm_sym == NULL
+                                && q->imm >= 0 && q->imm <= 255)
+                                q->kind = cs_unsigned_of(q->kind);
+                        }
+                continue;
+            }
             f->vregs[c].width = 1;
             f->vregs[c].kind  = KIND_CHAR;
             narrowed++;
@@ -3916,6 +4765,7 @@ int ir_opt_narrow_iv(Func *f)
                     }
         }
         }
+        free(body);
     }
     free(reach);
     free(cl);
@@ -5868,6 +6718,343 @@ int ir_opt_bswap_fold(Func *f)
     return changed;
 }
 
+/* `n += (a && b)` builds the 0 or 1 in two blocks and adds it where they meet:
+       T: t = 1; br J      F: t = 0; br J      J: n = n + t; ...
+   The add moves into the blocks as `n = n + 1` on the true side and nothing (or a
+   copy) on the false side, so the 0/1 is never made: a conditional increment.
+   Also `n - t`. J must have exactly T and F as predecessors and begin with the add,
+   and t must be read nowhere else. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+int ir_opt_cond_inc(Func *f)
+{
+    if (!f || opt_disabled("cond-inc")) return 0;
+    int nv = f->n_vregs, nb = f->n_bbs;
+    if (nv <= 0 || nb < 3) return 0;
+    int *usecnt = NULL, *ndef = NULL;
+    if (!count_uses_defs(f, &usecnt, &ndef)) return 0;
+    int *npred = calloc((size_t)nb, sizeof(int));
+    if (!npred) { free(usecnt); free(ndef); return 0; }
+    for (int b = 0; b < nb; b++)
+        for (int k = 0; k < 2; k++) {
+            int s = f->bbs[b].succ[k];
+            if (s >= 0 && s < nb && !(k == 1 && s == f->bbs[b].succ[0])) npred[s]++;
+        }
+    int changed = 0;
+    for (int jb = 0; jb < nb; jb++) {
+        BB *J = &f->bbs[jb];
+        if (J->n_ops < 1 || npred[jb] != 2) continue;
+        Op *a = &J->ops[0];
+        if ((a->kind != IR_ADD && a->kind != IR_SUB) || a->src[1] < 0 || a->dst < 0) continue;
+        int t = a->src[1], n = a->src[0];
+        if (a->kind == IR_ADD && (t < 0 || t >= nv || ndef[t] != 2)) { int x = t; t = n; n = x; }
+        if (t < 0 || t >= nv || n < 0 || n >= nv || t == n) continue;
+        if (ndef[t] != 2 || usecnt[t] != 1) continue;
+        if (f->vregs[a->dst].width != f->vregs[n].width) continue;
+        /* the two blocks that set t */
+        int tb = -1, fb = -1;
+        for (int b = 0; b < nb; b++) {
+            BB *P = &f->bbs[b];
+            if (P->succ[0] != jb || P->succ[1] != -1 || P->n_ops != 2) continue;
+            const Op *li = &P->ops[0], *br = &P->ops[1];
+            if (li->kind != IR_LD_IMM || li->dst != t || li->imm_sym || br->kind != IR_BR) continue;
+            if (li->imm == 1 && tb < 0) tb = b;
+            else if (li->imm == 0 && fb < 0) fb = b;
+        }
+        if (tb < 0 || fb < 0) continue;
+        Op add = *a;
+        BB *T = &f->bbs[tb], *F = &f->bbs[fb];
+        T->ops[0] = add;
+        T->ops[0].src[0] = n; T->ops[0].src[1] = -1; T->ops[0].imm = 1;
+        if (add.dst == n) {
+            F->ops[0] = F->ops[1];
+            F->n_ops = 1;
+        } else {
+            F->ops[0] = add;
+            F->ops[0].kind = IR_MOV; F->ops[0].src[0] = n; F->ops[0].src[1] = -1; F->ops[0].imm = 0;
+        }
+        memmove(&J->ops[0], &J->ops[1], (size_t)(J->n_ops - 1) * sizeof(Op));
+        J->n_ops--;
+        changed++;
+    }
+    free(npred); free(usecnt); free(ndef);
+    return changed;
+}
+
+/* A 16x16->32 multiply by a constant power of two is a shift. After inlining,
+   `qmul(64, y)` reaches the body as a call of l_mulu_32_16x16 whose argument is a
+   constant, which the builder only sees for a literal in the expression. The call
+   becomes `zx(other) << k`, which shift-product-fold then narrows if it can. */
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+static int mc_const(const Func *f, const int *ndef, const Op **def, int v, int64_t *out)
+{
+    for (int hop = 0; hop < 4; hop++) {
+        if (v < 0 || v >= f->n_vregs || ndef[v] != 1 || !def[v]) return 0;
+        const Op *d = def[v];
+        if (d->kind == IR_LD_IMM && !d->imm_sym) {
+            int w = f->vregs[v].width;
+            *out = w >= 4 ? (d->imm & 0xffffffffLL) : w == 2 ? (d->imm & 0xffff) : (d->imm & 0xff);
+            return 1;
+        }
+        if ((d->kind == IR_MOV || d->kind == IR_CONV_ZX) && d->dst == v
+            && f->vregs[d->src[0] >= 0 ? d->src[0] : 0].width <= 2) { v = d->src[0]; continue; }
+        return 0;
+    }
+    return 0;
+}
+
+static int mulu32_const_once(Func *f)
+{
+    if (!f || opt_disabled("mul-const-shift")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    const Op **def = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !def) { free(ndef); free(def); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; def[d[k]] = &f->bbs[b].ops[j]; }
+        }
+    /* A factor 2^p+1 (3, 5, 9, 17) is a shift and an add, about 70 T against the
+       software helper's 1000. Only where the helper is software (the plain z80, the
+       8080 family and the gbz80) and size is not what is asked for. */
+    int soft_mul = (c_cpu == CPU_Z80 || IS_808x() || IS_GBZ80()) && !c_opt_code_size;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) { free(ndef); free(def); return 0; }
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind != IR_HCALL || !o->hcall || !o->hcall->name
+                || o->hcall->n_args != 2
+                || o->dst < 0 || f->vregs[o->dst].width != 4) continue;
+            /* l_mulu_32_16x16 takes words; l_long_mult(_u) takes longs (the 8080
+               family and gbz80 widen a 16x16 product to it). The low 32 bits of a
+               product do not depend on the signedness, so both long helpers count. */
+            int narrow = !strcmp(o->hcall->name, "l_mulu_32_16x16");
+            if (!narrow && strcmp(o->hcall->name, "l_long_mult_u")
+                && strcmp(o->hcall->name, "l_long_mult")) continue;
+            if (narrow && o->hcall->n_stacked != 0) continue;
+            int64_t k = 0; int ci = -1;
+            for (int a = 0; a < 2 && ci < 0; a++)
+                if (mc_const(f, ndef, def, o->hcall->args[a], &k) && k >= 1) ci = a;
+            if (ci < 0) continue;
+            int tz = 0; while (!((k >> tz) & 1)) tz++;
+            int64_t m = k >> tz;
+            int p = 0;
+            if (m > 1) {
+                if (!soft_mul || m > 17 || ((m - 1) & (m - 2))) continue;
+                while ((1LL << p) < m - 1) p++;
+                /* (x*m) << tz costs tz 32-bit shifts as well, which only pays when
+                   the product is shifted down by at least as much straight after,
+                   so the two shifts cancel (shift-product-fold). */
+                if (tz) {
+                    if (usecnt[o->dst] != 1) continue;
+                    const Op *u = NULL;
+                    for (int q = j + 1; q < bb->n_ops; q++) {
+                        const Op *c = &bb->ops[q];
+                        if (c->src[0] == o->dst || c->src[1] == o->dst) { u = c; break; }
+                        if (c->kind == IR_MOV && c->src[0] == o->dst) { u = c; break; }
+                    }
+                    /* through one copy */
+                    if (u && u->kind == IR_MOV && u->dst >= 0 && usecnt[u->dst] == 1) {
+                        int mv = u->dst; const Op *u2 = NULL;
+                        for (int q = (int)(u - bb->ops) + 1; q < bb->n_ops; q++)
+                            if (bb->ops[q].src[0] == mv || bb->ops[q].src[1] == mv) { u2 = &bb->ops[q]; break; }
+                        u = u2;
+                    }
+                    if (!u || u->kind != IR_SHR || u->src[1] != -1
+                        || u->imm < tz || u->imm >= 32) continue;
+                }
+            }
+            int other = o->hcall->args[1 - ci];
+            if (other < 0 || f->vregs[other].width != (narrow ? 2 : 4)) continue;
+            /* ops: zx; [shl p; add]; [shl tz]  -- the last op defines o->dst */
+            int total = 1 + (m > 1 ? 2 : 0) + 1;
+            if (bb->n_ops + total - 1 > bb->cap_ops) {
+                int nc = bb->cap_ops ? bb->cap_ops * 2 : 8;
+                while (nc < bb->n_ops + total) nc *= 2;
+                Op *nops = realloc(bb->ops, (size_t)nc * sizeof(Op));
+                if (!nops) continue;
+                memset(&nops[bb->cap_ops], 0, (size_t)(nc - bb->cap_ops) * sizeof(Op));
+                bb->ops = nops; bb->cap_ops = nc;
+                o = &bb->ops[j];
+            }
+            int z = ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0);
+            int t1 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            int t2 = m > 1 ? ir_vreg_new(f, f->vregs[o->dst].kind, NULL, 0) : -1;
+            if (z < 0 || (m > 1 && (t1 < 0 || t2 < 0))) continue;
+            f->vregs[z].width = 4;
+            if (m > 1) { f->vregs[t1].width = 4; f->vregs[t2].width = 4; }
+            o = &bb->ops[j];
+            Op orig = *o;
+            memmove(&bb->ops[j + total], &bb->ops[j + 1], (size_t)(bb->n_ops - j - 1) * sizeof(Op));
+            bb->n_ops += total - 1;
+            Op *q = &bb->ops[j];
+            for (int t = 0; t < total; t++) { q[t] = orig; q[t].hcall = NULL; q[t].src[1] = -1; q[t].imm = 0; }
+            int n = 0;
+            q[n].kind = narrow ? IR_CONV_ZX : IR_MOV; q[n].dst = z; q[n].src[0] = other; n++;
+            int last = z;
+            if (m > 1) {
+                q[n].kind = IR_SHL; q[n].dst = t1; q[n].src[0] = z; q[n].imm = p; n++;
+                q[n].kind = IR_ADD; q[n].dst = t2; q[n].src[0] = t1; q[n].src[1] = z; n++;
+                last = t2;
+            }
+            if (tz) { q[n].kind = IR_SHL; q[n].dst = orig.dst; q[n].src[0] = last; q[n].imm = tz; n++; }
+            else    { q[n].kind = IR_MOV; q[n].dst = orig.dst; q[n].src[0] = last; n++; }
+            free(orig.hcall->args); free(orig.hcall);
+            changed = 1;
+            goto done;     /* the def[] pointers moved with the ops: start again */
+        }
+    }
+done:
+    free(ndef); free(def); free(usecnt);
+    return changed;
+}
+
+int ir_opt_mulu32_const(Func *f)
+{
+    int total = 0;
+    while (total < 32 && mulu32_const_once(f)) total++;
+    return total;
+}
+
+/* A shift of a zero-extended value, then a shift back, loses nothing:
+       (zx(v) << a) >> b   ==   zx(v) >> (b-a)         (a <= b, a + width(v) <= width)
+   and so on for b < a. A truncation of a mask that keeps every bit it takes, or
+   of a right shift of a zero-extended value, needs no wide operation at all:
+       (unsigned)((p >> 8) & 0xffff)   with p = (unsigned long)x << 6
+   is `x >> 2` in 16 bits. Every source has to be unchanged between its single
+   definition and the use, so each is a single-definition vreg set earlier in the
+   same block, or a parameter nothing assigns. */
+static int sp_stable(const Func *f, const int *ndef, const int *defb, const int *defj,
+                     int v, int b, int j)
+{
+    if (v < 0 || v >= f->n_vregs) return 0;
+    if (ndef[v] == 0) return (f->vregs[v].flags & IR_VREG_PARAM) != 0;
+    return ndef[v] == 1 && defb[v] == b && defj[v] < j;
+}
+
+static int count_uses_defs(const Func *f, int **usecnt, int **defcnt);
+
+/* An upper bound on the number of significant bits of v, from its single definition. */
+static int sp_bits(const Func *f, const int *ndef, const Op *const *dop, int v, int depth)
+{
+    int w = (v >= 0 && v < f->n_vregs) ? f->vregs[v].width * 8 : 32;
+    if (v < 0 || v >= f->n_vregs || depth > 4 || ndef[v] != 1 || !dop[v]) return w;
+    const Op *d = dop[v];
+    int r = w;
+    switch (d->kind) {
+    case IR_CONV_ZX: r = f->vregs[d->src[0]].width * 8; break;
+    case IR_MOV:     r = sp_bits(f, ndef, dop, d->src[0], depth + 1); break;
+    case IR_SHL:
+        if (d->src[1] == -1 && d->imm >= 0 && d->imm < 32)
+            r = sp_bits(f, ndef, dop, d->src[0], depth + 1) + (int)d->imm;
+        break;
+    case IR_ADD:
+        if (d->src[1] >= 0)
+            r = 1 + (sp_bits(f, ndef, dop, d->src[0], depth + 1) > sp_bits(f, ndef, dop, d->src[1], depth + 1)
+                     ? sp_bits(f, ndef, dop, d->src[0], depth + 1) : sp_bits(f, ndef, dop, d->src[1], depth + 1));
+        break;
+    default: break;
+    }
+    return r < w ? r : w;
+}
+
+static int shift_product_once(Func *f)
+{
+    if (!f || opt_disabled("shift-product-fold")) return 0;
+    int nv = f->n_vregs;
+    if (nv <= 0) return 0;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) return 0;
+    int *ndef = calloc((size_t)nv, sizeof(int));
+    int *defb = calloc((size_t)nv, sizeof(int));
+    int *defj = calloc((size_t)nv, sizeof(int));
+    const Op **dop = calloc((size_t)nv, sizeof(const Op *));
+    if (!ndef || !defb || !defj || !dop) { free(ndef); free(defb); free(defj); free(dop); free(usecnt); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < nv) { ndef[d[k]]++; defb[d[k]] = b; defj[d[k]] = j; dop[d[k]] = &f->bbs[b].ops[j]; }
+        }
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *o = &f->bbs[b].ops[j];
+            int d = o->dst, s = o->src[0];
+            if (d < 0 || d >= nv || s < 0 || s >= nv) continue;
+            if (ndef[s] != 1 || defb[s] != b || defj[s] >= j) continue;
+            /* The intermediate dies with this use, or the fold keeps two values live. */
+            if (usecnt[s] != 1) continue;
+            Op *so = &f->bbs[b].ops[defj[s]];
+            if (so->dst != s) continue;
+            /* look through the copies inlining leaves between the operations */
+            for (int hop = 0; hop < 3 && so->kind == IR_MOV; hop++) {
+                int t = so->src[0];
+                if (t < 0 || t >= nv || ndef[t] != 1 || defb[t] != b || defj[t] >= defj[s]
+                    || usecnt[t] != 1 || f->vregs[t].width != f->vregs[s].width) break;
+                s = t;
+                so = &f->bbs[b].ops[defj[s]];
+                if (so->dst != s) break;
+            }
+            int dw = f->vregs[d].width;
+            if (o->kind == IR_SHR && o->src[1] == -1 && o->imm >= 0 && o->imm < 32
+                && so->kind == IR_SHL && so->src[1] == -1 && so->imm >= 0 && so->imm < 32) {
+                /* shift right of a shift left of a zero-extension */
+                int z = so->src[0];
+                if (!sp_stable(f, ndef, defb, defj, z, b, defj[s])) continue;
+                if (ndef[z] != 1 || defb[z] != b) continue;
+                if (f->vregs[z].width != dw || f->vregs[s].width != dw) continue;
+                if (sp_bits(f, ndef, dop, z, 0) + (int)so->imm > dw * 8) continue;
+                int a = (int)so->imm, sh = (int)o->imm;
+                o->src[0] = z;
+                if (sh == a) { o->kind = IR_MOV; o->imm = 0; }
+                else if (sh > a) o->imm = sh - a;
+                else { o->kind = IR_SHL; o->imm = a - sh; }
+                changed++;
+            } else if (o->kind == IR_CONV_TRUNC && o->src[1] == -1 && o->imm == 0
+                       && f->vregs[s].width > dw) {
+                if (so->kind == IR_AND && so->src[1] == -1 && so->imm >= 0
+                    && (so->imm & ((1LL << (dw * 8)) - 1)) == ((1LL << (dw * 8)) - 1)) {
+                    /* the mask keeps every bit the truncation takes */
+                    int x = so->src[0];
+                    if (!sp_stable(f, ndef, defb, defj, x, b, defj[s])) continue;
+                    o->src[0] = x;
+                    changed++;
+                } else if (so->kind == IR_SHR && so->src[1] == -1 && so->imm > 0 && so->imm < dw * 8) {
+                    /* the low bits of a right shift of a zero-extension */
+                    int z = so->src[0];
+                    if (ndef[z] != 1 || defb[z] != b || defj[z] >= defj[s]) continue;
+                    Op *zo = &f->bbs[b].ops[defj[z]];
+                    if (zo->kind != IR_CONV_ZX || zo->dst != z) continue;
+                    int v = zo->src[0];
+                    if (f->vregs[v].width != dw) continue;
+                    if (!sp_stable(f, ndef, defb, defj, v, b, defj[z])) continue;
+                    o->kind = IR_SHR; o->src[0] = v; o->imm = so->imm;
+                    changed++;
+                }
+            }
+        }
+    free(ndef); free(defb); free(defj); free(dop); free(usecnt);
+    return changed;
+}
+
+int ir_opt_shift_product_fold(Func *f)
+{
+    int total = 0, n;
+    for (int pass = 0; pass < 4 && (n = shift_product_once(f)) > 0; pass++) {
+        total += n;
+        ir_opt_dce(f);                  /* the dead intermediate would count as a use */
+    }
+    return total;
+}
+
 /* Function-wide use counts per vreg, and def counts when defcnt != NULL.
    Returns 0 on allocation failure; the caller frees the arrays. */
 static int count_uses_defs(const Func *f, int **usecnt, int **defcnt)
@@ -6040,7 +7227,9 @@ int ir_opt_const_fold(Func *f)
                 int ok = (sw == 1 || sw == 2) ? (kind_scalar_width(op->mem.elem) == sw)
                        : (sw == 4)            ? (op->mem.elem == KIND_LONG)
                        : 0;
-                if (ok && ir_cpu_const_store_ok(sw)) {
+                /* A post-stepping store (`*p++ = K`) also steps its base, which the
+                   immediate-store forms in the lowerer do not do. */
+                if (ok && !op->mem.post_step && ir_cpu_const_store_ok(sw)) {
                     op->imm = val[s0] & (sw == 1 ? 0xffULL
                                        : sw == 2 ? 0xffffULL : 0xffffffffULL);
                     op->src[0] = -1;
@@ -7602,4 +8791,203 @@ done:
     free(pcnt); free(pfill); free(plist); free(color); free(stk); free(spos);
     free(inb); free(work); free(hdr_done); free(latch); free(latch_h);
     return found;
+}
+
+/* ---- [loop-entry] a test the preheader already decided ---------------------
+   `p: v = K; BR h` into `h: flag = v CMP K2; BR_ZERO flag,T; BR F`, where h
+   holds nothing else, flag has no other reader, and the only other way into h
+   is the loop's latch l (after h), has a known outcome on THIS edge: p branches
+   straight to T or F, and h moves to just behind l so the loop is entered at
+   its first body block and closed by h's own branch — a bottom-tested loop.
+   `--opt-disable=loop-entry` opts out. */
+static void le_move_after(Func *f, int h, int l)
+{
+    int n = f->n_bbs;
+    int *remap = malloc((size_t)n * sizeof *remap);
+    BB *tmp = malloc((size_t)n * sizeof *tmp);
+    if (!remap || !tmp) { free(remap); free(tmp); return; }
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == h) continue;
+        remap[i] = k++;
+        if (i == l) remap[h] = k++;
+    }
+    for (int i = 0; i < n; i++) tmp[remap[i]] = f->bbs[i];
+    memcpy(f->bbs, tmp, (size_t)n * sizeof *tmp);
+    for (int i = 0; i < n; i++) {
+        BB *bb = &f->bbs[i];
+        bb->id = i;
+        for (int s = 0; s < 2; s++)
+            if (bb->succ[s] >= 0 && bb->succ[s] < n) bb->succ[s] = remap[bb->succ[s]];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *o = &bb->ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) {
+                if (o->label >= 0 && o->label < n) o->label = remap[o->label];
+            } else if (o->kind == IR_SWITCH && o->sw) {
+                for (int c = 0; c < o->sw->n_cases; c++)
+                    if (o->sw->target_bb[c] >= 0 && o->sw->target_bb[c] < n)
+                        o->sw->target_bb[c] = remap[o->sw->target_bb[c]];
+                if (o->sw->default_bb >= 0 && o->sw->default_bb < n)
+                    o->sw->default_bb = remap[o->sw->default_bb];
+            }
+        }
+    }
+    free(remap); free(tmp);
+}
+
+/* blocks with a branch to h; stops counting past 3 */
+static int le_preds(const Func *f, int h, int *first, int *second)
+{
+    int cnt = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        int hit = 0;
+        for (int j = 0; j < f->bbs[b].n_ops && !hit; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) hit = o->label == h;
+            else if (o->kind == IR_SWITCH && o->sw) {
+                if (o->sw->default_bb == h) hit = 1;
+                for (int c = 0; c < o->sw->n_cases; c++) if (o->sw->target_bb[c] == h) hit = 1;
+            }
+        }
+        if (!hit) continue;
+        if (cnt == 0) *first = b; else if (cnt == 1) *second = b;
+        if (++cnt > 2) return cnt;
+    }
+    return cnt;
+}
+
+/* The highest block id in the natural loop of the back edge l -> h: every
+   block that reaches l without passing h, and l itself. */
+static int le_loop_max(const Func *f, int h, int l)
+{
+    int n = f->n_bbs, mx = l;
+    char *in = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof *stk), sp = 0;
+    if (!in || !stk) { free(in); free(stk); return n; }
+    in[l] = 1; stk[sp++] = l;
+    while (sp > 0) {
+        int x = stk[--sp];
+        if (x > mx) mx = x;
+        for (int b = 0; b < n; b++) {
+            if (in[b] || b == h) continue;
+            int hit = 0;
+            for (int j = 0; j < f->bbs[b].n_ops && !hit; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                    || o->kind == IR_DEREF_CMP_BR || o->kind == IR_COPY_STEP_BRZ) hit = o->label == x;
+                else if (o->kind == IR_SWITCH && o->sw) {
+                    if (o->sw->default_bb == x) hit = 1;
+                    for (int c = 0; c < o->sw->n_cases; c++) if (o->sw->target_bb[c] == x) hit = 1;
+                }
+            }
+            if (hit) { in[b] = 1; stk[sp++] = b; }
+        }
+    }
+    free(in); free(stk);
+    return mx;
+}
+
+int ir_opt_enter_loop(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || f->n_vregs <= 0 || opt_disabled("loop-entry")) return 0;
+    int total = 0;
+    for (int round = 0; round < 64; round++) {
+        int nv = f->n_vregs, n = f->n_bbs, did = 0;
+        int *nuse = calloc((size_t)nv, sizeof *nuse);
+        if (!nuse) return total;
+        for (int b = 0; b < n; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                int u[16], k = ir_op_uses(&f->bbs[b].ops[j], u, 16);
+                for (int q = 0; q < k; q++) if (u[q] >= 0 && u[q] < nv) nuse[u[q]]++;
+            }
+        for (int p = 0; p < n && !did; p++) {
+            BB *pb = &f->bbs[p];
+            int last = pb->n_ops - 1;
+            while (last >= 0 && pb->ops[last].kind == IR_NOP) last--;
+            if (last < 0 || pb->ops[last].kind != IR_BR) continue;
+            int h = pb->ops[last].label;
+            if (h <= 0 || h >= n || h == p) continue;
+            const BB *hb = &f->bbs[h];
+            const Op *hop[4]; int nh = 0;
+            for (int j = 0; j < hb->n_ops; j++)
+                if (hb->ops[j].kind != IR_NOP) { if (nh == 4) { nh = 5; break; } hop[nh++] = &hb->ops[j]; }
+            if (nh != 3) continue;
+            const Op *cmp = hop[0], *br = hop[1], *fb = hop[2];
+            if (cmp->kind < IR_CMP_EQ || cmp->kind > IR_CMP_UGE || cmp->src[1] >= 0 || cmp->src[0] < 0) continue;
+            if (br->kind != IR_BR_ZERO && br->kind != IR_BR_COND) continue;
+            if (br->src[0] != cmp->dst || fb->kind != IR_BR) continue;
+            int fl = cmp->dst, v = cmp->src[0];
+            if (fl < 0 || fl >= nv || nuse[fl] != 1) continue;
+            if (!cse_vreg_stable(f, v)) continue;
+            int w = f->vregs[v].width;
+            if (w < 1 || w > 4) continue;
+            int have = 0; int64_t K = 0;
+            for (int j = last - 1; j >= 0; j--) {
+                const Op *o = &pb->ops[j];
+                int dv[16], nd = ir_op_defs(o, dv, 16), hit = 0;
+                for (int q = 0; q < nd; q++) if (dv[q] == v) hit = 1;
+                if (o->kind == IR_CALL && o->call && o->call->ret_vreg == v) hit = 1;
+                if (o->kind == IR_HCALL && o->hcall && o->hcall->ret_vreg == v) hit = 1;
+                if (o->kind == IR_ASM) break;
+                if (!hit) continue;
+                if (o->kind == IR_LD_IMM && o->dst == v) { have = 1; K = o->imm; }
+                break;
+            }
+            if (!have) continue;
+            int pa = -1, pb2 = -1;
+            if (le_preds(f, h, &pa, &pb2) != 2) continue;
+            int l = pa == p ? pb2 : pa;
+            if ((pa != p && pb2 != p) || l <= h || l == p) continue;
+            /* Blocks of the loop numbered after the latch would fall outside
+               the loop's index span once h sits behind it, and the allocator
+               and lowerer find loops by index. */
+            if (le_loop_max(f, h, l) != l) continue;
+            int sg = lt_cmp_signed(cmp->kind);
+            int holds = lt_cmp_holds(cmp->kind, lt_norm(K, w, sg), lt_norm(cmp->imm, w, sg));
+            int to = br->kind == IR_BR_COND ? (holds ? br->label : fb->label)
+                                            : (holds ? fb->label : br->label);
+            const int to0 = to;
+            /* Enter at the first block that does something: the loop's own
+               back edge then names the same block, with no trampoline in
+               front of it. */
+            for (int hops = 0; hops < 8; hops++) {
+                const BB *tb = &f->bbs[to];
+                int nn = 0, tgt = -1;
+                for (int j = 0; j < tb->n_ops; j++)
+                    if (tb->ops[j].kind != IR_NOP) { nn++; if (tb->ops[j].kind == IR_BR) tgt = tb->ops[j].label; }
+                if (nn != 1 || tgt < 0 || tgt == to || tgt == h) break;
+                to = tgt;
+            }
+            if (to == h) continue;
+            total++;
+            pb->ops[last].label = to;
+            pb->succ[0] = to; pb->succ[1] = -1;
+            /* h now closes the loop: branch back on the conditional edge and
+               leave on the unconditional one, so a trip costs one jump. */
+            {
+                BB *hw = &f->bbs[h];
+                Op *bro = NULL, *fbo = NULL;
+                for (int j = 0; j < hw->n_ops; j++) {
+                    Op *o = &hw->ops[j];
+                    if (o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) bro = o;
+                    else if (o->kind == IR_BR) fbo = o;
+                }
+                if (bro && fbo && (fbo->label == to0 || bro->label == to0)) {
+                    int out = fbo->label == to0 ? bro->label : fbo->label;
+                    if (fbo->label == to0)
+                        bro->kind = bro->kind == IR_BR_ZERO ? IR_BR_COND : IR_BR_ZERO;
+                    bro->label = to;
+                    fbo->label = out;
+                    hw->succ[0] = to; hw->succ[1] = out;
+                }
+            }
+            le_move_after(f, h, l);
+            did = 1;
+        }
+        free(nuse);
+        if (!did) break;
+    }
+    return total;
 }

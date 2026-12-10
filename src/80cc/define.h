@@ -86,6 +86,9 @@ struct type_s {
     char      isconst;
     char      isfar;  // Valid for pointers/array
     char      isvolatile;
+    char      isconstexpr;  // declared constexpr (C23)
+    char      isbool;       // bool / _Bool: a value converts to 0 or 1
+    char      isshort;      // declared `short`: the same size as int, but a different type for _Generic
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 
@@ -110,6 +113,8 @@ struct type_s {
     Type    *return_type;
     array    *parameters; // (Type)
     uint32_t  flags;        // Fast call etc
+    char     *deprecated_msg;  // [[deprecated("msg")]] text, may be NULL
+    char     *nodiscard_msg;   // [[nodiscard("msg")]] text, may be NULL
     struct {
         char  hasva;
         char  oldstyle;      // No arguments explicitly listed
@@ -169,6 +174,12 @@ enum symbol_flags {
         ASSIGNED_ADDR = 0x80000, /* Symbol has been assigned an address */
         NONBANKED = 0x100000,       /* Symbol is in HOME section */
         SDCCCALL1 = 0x200000,    /* __sdcccall(1): SDCC register calling convention */
+        NORETURN = 0x400000,     /* [[noreturn]]: function never returns */
+        NODISCARD = 0x800000,    /* [[nodiscard]]: warn if the result is dropped */
+        DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
+        INLINE_FN = 0x2000000,   /* `inline` / always_inline: a candidate for inlining */
+        NOINLINE = 0x4000000,    /* noinline: never inlined */
+        FASTCALL1 = 0x8000000,   /* __z88dk_fastcall(1): last param in HL, the one before it in DE */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to
@@ -216,6 +227,13 @@ struct symbol_s {
         char isassigned;     /* Set if we have assigned to it once */
         char initialised;    /* Initialised at compile time */
         char func_defined;   /* The function has been defined */
+        char inl_kept;       /* a body is kept for inlining (ADR 0144) */
+        char pure_fn;        /* the body has no effect but its result (ADR 0145) */
+        char auto_fc1;       /* __z88dk_fastcall(1) applied automatically; may be backed out */
+        int  refs;           /* uses of the name not yet inlined away */
+        int  prior_refs;     /* uses already seen when the definition began */
+        char constexpr_valid;/* constexpr integer object with a known value */
+        int64_t constexpr_val;
         enum symbol_flags flags ;         /* djm, various flags:
                                 bit 0 = unsigned
                                 bit 1 = far data/pointer
@@ -464,10 +482,14 @@ struct gototab_s {
    is without it; the gbz80 has it even though it has no index registers. */
 #define CPU_HAS_CB_SHIFTS() (!IS_808x())
 
-/* The interrupt-enable state can be read back and put on the stack, so a
-   __critical region can restore what it found (l_push_di / l_pop_ei). The
-   8080 and the VM1 cannot read IFF, so they use a bare di/ei pair. */
-#define CPU_HAS_DI_SAVE()   (!(IS_RABBIT() || IS_GBZ80() || IS_8080() || IS_KR580VM1()))
+/* The interrupt-enable flag can be read into a register (ld a,i / rim).
+   A CPU on this list calls l_push_di / l_pop_ei, and its crt0 must define
+   asm_cpu_push_di and asm_cpu_pop_ei. A CPU left off the list uses a bare
+   di/ei, or ipset/ipres on the Rabbit. A new CPU is off the list until
+   both the read and the link are real. */
+#define CPU_CAN_READ_IFF()  (c_cpu == CPU_Z80 || c_cpu == CPU_Z180 || IS_Z80N() \
+                             || IS_EZ80() || IS_KC160() || IS_8085() || IS_R800())
+#define CPU_HAS_DI_SAVE()   CPU_CAN_READ_IFF()
 
 /* Popping an ARBITRARY stack word into AF is harmless - it lands in the flags
    and nothing else. NOT true on the KR580VM1: MF, the data-bank select, is
@@ -571,6 +593,9 @@ enum asttype {
                            the `stmts` field holds the element AST nodes
                            in source order. Nested AST_INIT_LIST for
                            nested aggregates / inner structs. */
+    AST_PREBUILT,       /* an operand already built into IR vreg `label`
+                           (the hidden result pointer of a struct-returning
+                           call); only the IR builder makes or reads it */
     AST_ASM,            /* `asm("...")` / `__asm__("...")` / `#asm` block.
                            Carries the captured asm text in `labelname`.
                            Opaque to all opt passes — they pass through;

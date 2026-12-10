@@ -73,6 +73,24 @@ char *c_home_section = "code_home";
 
 static void dumpsymdebug(void);
 static void dumpfns(void);
+
+/* inline, _Noreturn and _Alignas are specifiers that may come before or after
+   the storage class. They are read here, ahead of the declaration, because
+   parsing the parameters would clear them. */
+static void top_level_specifiers(void)
+{
+    for (;;) {
+        if (swallow(KW_NORETURN))
+            attr_set_noreturn();
+        else if (swallow(KW_ALIGNAS))
+            attr_skip_parens();
+        else if (swallow(KW_INLINE))
+            attr_set_inline();
+        else
+            break;
+        attr_parse_pending();
+    }
+}
 static void write_fp_format(void);
 static void dumpvars(void);
 static void parse(void);
@@ -88,6 +106,7 @@ static void SetUndefine(option *arg, char *val);
 static void SetIncludePath(option *arg, char *val);
 static void DispInfo(option *arg, char *val);
 static void opt_disable(option *arg, char *val);
+static void opt_reject(option *arg, char *val);
 static void opt_code_speed_inert(option *arg, char *val);
 static void atexit_deallocate(void);
 
@@ -131,6 +150,7 @@ static option  sccz80_opts[] = {
     
     { 0, "standard-escape-chars", OPT_BOOL, "Use standard mappings for \\r and \\n (inert — escapes are always standard)", &c_standard_escapecodes, NULL, 0},
     { 0, "set-r2l-by-default", OPT_BOOL, "Use r->l calling convention by default", &c_use_r2l_calling_convention, NULL, 0 },
+    { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
     { 0, "constseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the const section name", &c_rodata_section, NULL, 0 },
     { 0, "codeseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the code section name", &c_code_section, NULL, 0 },
     { 0, "bssseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the bss section name", &c_bss_section, NULL, 0 },
@@ -138,6 +158,7 @@ static option  sccz80_opts[] = {
     { 0, "initseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the initialisation section name", &c_init_section, NULL, 0 },
     { 0, "gcline", OPT_BOOL, "Generate C_LINE directives", &c_cline_directive, NULL, 0 },
     { 0, "opt-disable", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Disable named optimisations (comma-separated). `all` disables every one; pattern:<name> disables one IR pattern-matcher entry. Every name is listed and described in src/80cc/OPTIONS.md; the same registry is reachable as IR_OFF=<list> in the environment, which is how the corpus scans measure it. Useful for bisecting miscompiles.", NULL, opt_disable, 0 },
+    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers) or a group: gnu (GNU extensions), c23, c2y. `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
     { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "(inert) Accepted for --math16 alias / sccz80-family CLI compatibility; no effect in the IR back end", NULL, opt_code_speed_inert, 0 },
     { 0, "opt-code-size", OPT_BOOL|OPT_DOUBLE_DASH, "Prefer shorter library-helper calls to longer inline sequences (slower)", &c_opt_code_size, NULL, 0 },
     { 0, "opt-jr-uncond", OPT_BOOL|OPT_DOUBLE_DASH, "Relax unconditional jp to jr on every CPU that has jr (smaller, slower on z80/z80n); implied by --opt-code-size", &c_opt_jr_uncond, NULL, 0 },
@@ -372,6 +393,7 @@ int main(int argc, char** argv)
 
 
 
+    defer_flush();
     gen_switch_section(c_bss_section);
     gen_switch_section(c_code_section);
     outstr("; --- Start of Optimiser additions ---\n\n");
@@ -432,9 +454,22 @@ void parse(void)
            so file-scope asm reaches the same handler. */
         if (match("#asm")) {
             doasm(1);
+            attr_clear_pending();
+            blanks(); /* force c_eof if pending */
+            continue;
+        }
+        attr_parse_pending();
+        top_level_specifiers();
+        if (match("#asm")) {
+            doasm(1);
+        } else if (swallow(KW_STATIC_ASSERT)) {
+            dostaticassert();
+            cmatch(';');
         } else if (swallow(KW_EXTERN)) {
+            top_level_specifiers();
             dodeclare(EXTERNAL);
         } else if (swallow(KW_STATIC)) {
+            top_level_specifiers();
             dodeclare(LSTATIC);
         } else if (swallow(KW_TYPEDEF)) {
             dodeclare(TYPDEF);
@@ -448,6 +483,7 @@ void parse(void)
         } else {
             declare_func_kr();
         }
+        attr_clear_pending();
         blanks(); /* force c_eof if pending */
     }
 }
@@ -588,15 +624,31 @@ static void dumpfns(void)
         fprintf(fp, "ENDIF\n\n");
     }
     if (printf_format_option) {
+        /* z80asm integers are 32 bits wide: the %ll<conv> bits (the upper half
+           of the scan result) go in their own symbol */
+        unsigned int lo = (unsigned int)(printf_format_option & 0xffffffffu);
+        unsigned int hi = (unsigned int)(printf_format_option >> 32);
+
         fprintf(fp, "\nIF !DEFINED_CRT_printf_format\n");
         fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format = 1\n");
-        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", lo);
         fprintf(fp, "ELSE\n");
         fprintf(fp, "\tUNDEFINE temp_printf_format\n");
         fprintf(fp, "\tdefc temp_printf_format = CRT_printf_format\n");
         fprintf(fp, "\tUNDEFINE CRT_printf_format\n");
-        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", lo);
         fprintf(fp, "ENDIF\n\n");
+        if (hi) {
+            fprintf(fp, "\nIF !DEFINED_CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format_2 = 1\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = 0x%08x\n", hi);
+            fprintf(fp, "ELSE\n");
+            fprintf(fp, "\tUNDEFINE temp_printf_format_2\n");
+            fprintf(fp, "\tdefc temp_printf_format_2 = CRT_printf_format_2\n");
+            fprintf(fp, "\tUNDEFINE CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = temp_printf_format_2 | 0x%08x\n", hi);
+            fprintf(fp, "ENDIF\n\n");
+        }
         fprintf(fp, "\nIF !NEED_printf\n");
         fprintf(fp, "\tDEFINE\tNEED_printf\n");
         fprintf(fp, "ENDIF\n\n");
@@ -884,11 +936,13 @@ void openin(void)
             }
             input_is_pipe = 0;
             txt_prescan(input);
+            use_prescan(input);
         } else {
             input = cpp_open(c_cpp_exe, Filename);
             if (input == NULL)
                 exit(1);
             input_is_pipe = 1;
+            use_prescan(NULL);          /* a pipe cannot be read ahead */
         }
         /* Phase L2: --lex-only drives the internal tokeniser over the
            preprocessed stream and dumps tokens to stdout. Bypasses
@@ -1096,6 +1150,52 @@ static void opt_disable(option *arg, char *val)
             ptr += matched;
         }
     }
+}
+
+/* --reject=<list>: language features that 80cc accepts by default and that a build may
+   want to turn away (GNU extensions, and C23/C2y additions to an older dialect). Kept
+   apart from --opt-disable, which is for optimisations. */
+static opt_name *ext_rejected_names;
+
+static void opt_reject(option *arg, char *val)
+{
+    (void)arg;
+    if (!val) return;
+    char *ptr = val;
+    while (*ptr) {
+        while (*ptr == ',' || *ptr == ' ') ptr++;
+        if (!*ptr) break;
+        size_t n = 0;
+        while (ptr[n] && ptr[n] != ',' && ptr[n] != ' ') n++;
+        char *nm = malloc(n + 1);
+        opt_name *e = malloc(sizeof *e), *dup;
+        if (nm && e) {
+            memcpy(nm, ptr, n);
+            nm[n] = 0;
+            HASH_FIND_STR(ext_rejected_names, nm, dup);
+            if (dup) { free(nm); free(e); }
+            else {
+                e->name = nm;
+                HASH_ADD_KEYPTR(hh, ext_rejected_names, e->name, strlen(e->name), e);
+            }
+        }
+        ptr += n;
+    }
+}
+
+/* Reports an error when `name` (or its `group`, or `all`) was rejected on the command
+   line; `what` says what was written. Returns 1 when rejected. */
+int ext_check(const char *name, const char *group, const char *what)
+{
+    opt_name *f;
+
+    if (!ext_rejected_names) return 0;
+    HASH_FIND_STR(ext_rejected_names, name, f);
+    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
+    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
+    if (!f) return 0;
+    errorfmt("%s is not accepted (--reject=%s)", 1, what, f->name);
+    return 1;
 }
 
 void SetDefine(option *arg, char* val)

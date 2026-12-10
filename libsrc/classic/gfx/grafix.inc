@@ -444,6 +444,12 @@ IF FORpacman
     defc    _GFX_TEXT_BLANK_CHAR    = 192
 ENDIF
 
+IF FORpc8001
+    ; The ceiling is the largest mode (-clib=mk2 hires); semigraphics are 160x100
+    defc    _GFX_MAXX    = 640
+    defc    _GFX_MAXY    = 200
+ENDIF
+
 IF FORpc88
     defc    _GFX_MAXX    = 640
     defc    _GFX_MAXY    = 200
@@ -473,6 +479,13 @@ IF FORphc20
     defc    _GFX_MAXX    = 32        ;Text graphics settings
     defc    _GFX_MAXY    = 16 
     defc    _GFX_TEXT_BLANK_CHAR    = 32
+ENDIF
+
+IF FORpk8000
+    defc    _GFX_MAXX    = 256
+    defc    _GFX_MAXY    = 192
+    defc    _GFX_TEXT_BLANK_CHAR    = 32
+    defc    _GFX_PAGE_VRAM = 1
 ENDIF
 
 IF FORpmd85

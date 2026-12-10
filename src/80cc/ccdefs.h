@@ -61,6 +61,7 @@ extern int64_t  fp32_sign_mask(void);
 
 
 /* cdbfile.c */
+extern int      c_fn_local_statics;
 extern int      c_debug_adb_defc;   /* -debug: emit sdcc-compatible cdb */
 extern void     debug_write_module(void);
 extern void     debug_write_symbol(SYMBOL *sym);
@@ -105,6 +106,9 @@ extern int        storeq(int length, unsigned char *queue,int32_t *val);
 extern int        qstr(double *val);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
+extern void       count_of(LVALUE *lval);
+extern int        generic_selection(LVALUE *lval);
+extern int        ext_check(const char *name, const char *group, const char *what);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);
 extern void       write_constant_queue(void);
@@ -131,6 +135,31 @@ extern void       array_set_byindex(array *arr, int index, void *elem);
 extern Type      *find_tag(const char *name);
 extern Type      *find_tag_field(Type *tag, const char *fieldname);
 extern Type      *parse_expr_type(void);
+extern Node      *dostaticassert(void);
+extern int        attr_present(void);
+extern Node      *declare_auto_local(void);
+extern int        ast_needs_runtime(Node *n);
+extern int        ast_has_side_effects(Node *n);
+extern Node      *ast_clone(Node *n);
+extern int        init_nonconst;
+extern array     *hoist_take(void);
+extern void       hoist_set(array *a);
+extern SYMBOL    *declare_compound_literal(Type *type);
+extern SYMBOL    *declare_temp_local(Type *type);
+extern int        primary_complit(LVALUE *lval, SYMBOL *sym);
+extern void       attr_skip_parens(void);
+extern void       attr_parse_pending(void);
+extern void       attr_clear_pending(void);
+extern void       attr_set_noreturn(void);
+extern void attr_set_inline(void);
+extern void defer_begin(void);
+extern void defer_end(SYMBOL *sym);
+extern void defer_flush(void);
+extern void use_prescan(FILE *fp);
+extern int  use_scan_done(void);
+extern int  use_total(const char *name);
+extern int  use_calls(const char *name);
+extern int  use_asm(const char *name);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
 extern Type     *asm_function(const char *name);
@@ -264,6 +293,7 @@ extern Node    *ast_asm(const char *text);
 extern Node    *ast_switch(Type *sw_type, Node *sw_Expr, Node *case_code, array *cases, int default_label, int exit_label);
 extern Node    *ast_switch_case(Type *sw_type, Node *sw_value, int label);
 extern Node    *ast_cast(Type *to, Node *node);
+extern Node    *ast_to_bool(Node *node);
 extern void     print_ast(UT_string *output, Node *node);
 
 /* plunge.c */

@@ -46,3 +46,7 @@ target/aquarius/obj/aquarius/x/target/aquarius/input/in_MouseAQPlus_callee.o
 target/aquarius/obj/aquarius/x/target/aquarius/input/in_MouseAQPlusInit.o
 target/aquarius/obj/aquarius/x/target/aquarius/input/in_MouseAQPlusSetPos.o
 target/aquarius/obj/aquarius/x/target/aquarius/input/in_MouseAQPlusSetPos_callee.o
+target/aquarius/obj/aquarius/x/target/aquarius/tile/aqp_tile_backend_select.o
+target/aquarius/obj/aquarius/x/target/aquarius/tile/aqp_tile_backend.o
+target/aquarius/obj/aquarius/x/target/aquarius/tile/aqp_tile_draw.o
+target/aquarius/obj/aquarius/x/target/aquarius/tile/aqp_tile_define.o

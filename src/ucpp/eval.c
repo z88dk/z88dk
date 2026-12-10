@@ -321,6 +321,17 @@ static ppval pp_strtoconst(char *refc)
 		}
 		return q;
 	}
+	if (strchr(refc, '\'') != NULL) {
+		/* C23 digit separators: 1'000'000 */
+		static char nosep[128];
+		size_t i, j = 0;
+
+		for (i = 0; refc[i] && j < sizeof(nosep) - 1; i ++) {
+			if (refc[i] != '\'') nosep[j ++] = refc[i];
+		}
+		nosep[j] = 0;
+		refc = c = nosep;
+	}
 	if (*c == '0') {
 		/* octal or hexadecimal */
 		dec = 0;

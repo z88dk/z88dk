@@ -191,4 +191,8 @@ jobs:
         # would need building. msys2 runs both in full -- it produces the mingw
         # binaries people actually download, so it is the representative
         # Windows target; cygwin stays a POSIX-emulation smoke test.
-        MAKE_CONCURRENCY=-j8 ./build.sh -v -b -l -t -f -z
+        #
+        # -s: no test/suites here; ubuntu and macOS run them.
+        # Parallel; build.sh groups output per target (--output-sync) so failures
+        # stay readable (issue 243).
+        MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t -s -f -z

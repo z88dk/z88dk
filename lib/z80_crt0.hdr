@@ -133,6 +133,7 @@
 	EXTERN	l_mult_u	;Integer unsigned *
 	EXTERN	l_div		;Integer signed / hl=de/hl, de=de%hl
 	EXTERN	l_div_u		;Integer unsigned /
+	EXTERN	l_divu_16_16x8	;hl = hl / e, de = hl % e (constant byte divisor)
 	EXTERN	l_mod		;Integer % (for gbz80) hl=de%hl
 	EXTERN	l_mod_u		;Integer unsigned % (for gbz80)
 
@@ -194,6 +195,8 @@
 	EXTERN	l_long_asr_u	;Long unsigned >>
 	EXTERN	l_long_asr_uo	;Long unsigned >> shift in c
 	EXTERN	l_long_case
+	EXTERN	l_80cc_load32	;80cc --opt-code-size: read a four-byte frame slot
+	EXTERN	l_80cc_store32	;80cc --opt-code-size: write a four-byte frame slot
 	EXTERN	l_long_inc_mhl
 	EXTERN	l_long_dec_mhl
 

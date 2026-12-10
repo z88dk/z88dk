@@ -1,12 +1,14 @@
 PASOPIA7_GLOBS := \
 	"target/pasopia7/disk/*.asm" \
 	"target/pasopia7/games/*.asm" \
-	"target/pasopia7/stdio/*.asm"
+	"target/pasopia7/stdio/*.asm" \
+	"target/pasopia7/tile/*.asm"
 
 PASOPIA7_GLOBS_ex := \
 	target/pasopia7/disk/*.asm \
 	target/pasopia7/games/*.asm \
-	target/pasopia7/stdio/*.asm
+	target/pasopia7/stdio/*.asm \
+	target/pasopia7/tile/*.asm
 
 
 PASOPIA7_TARGETS := target/pasopia7/obj/target-pasopia7-pasopia7 classic/video/mc6845/obj/pasopia7 classic/games/obj/.stamp-pasopia7 classic/gfx/obj/.stamp-pasopia7

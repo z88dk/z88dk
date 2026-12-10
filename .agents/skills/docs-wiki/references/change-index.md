@@ -266,3 +266,10 @@ The `-lm` sentences above stay. These rows are the page split, on the wiki as `e
 | `Platform---Z80-Embedded` | #3040, `916f24a` | `+z80` is newlib by default. `+embedded` is classic by default. One sentence each for the other library. CPU `-lm` names stay | `eaa1cb0` |
 | `Newlib-Overview` | #3040 | Human target table. CP/M, ZX, and SMS newlib lines live here. Maths paragraph from `7f97a28` stays. Cfg search-path sentence removed | `eaa1cb0` |
 | `Platform` | #3040 | Machine table names classic or newlib. `+cpm`, `+zx`, and `+sms` newlib rows point at `Newlib-Overview`. Capability rows from `242620c` stay | `eaa1cb0` |
+
+## New page — PK-8000
+
+| Page | Source | What the page says | Wiki commit |
+|------|--------|--------------------|-------------|
+| `Platform---PK8000` | The PK-8000 port: `lib/config/pk8000.cfg`, `libsrc/target/pk8000/`, `src/appmake/msx.c` (`--slow`) | New classic page. `-create-app` makes a `.wav` (about 2200/1100 Hz tones through `appmake +msx --slow`) and a `.cas`. MAME loads the `.wav` with `BLOAD"name",R` and does not load the `.cas`. Modes 0 (40x24 text), 1 (32x24 text) and 2 (256x192 graphics). Plot sets the colour of the row of 8 pixels. Tested in MAME only | the commit that adds the page |
+| `Platform` | Same | One row for the PK-8000 in the machine table | the commit that adds the page |

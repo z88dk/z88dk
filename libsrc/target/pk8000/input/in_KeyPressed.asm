@@ -39,9 +39,9 @@ check_modifiers:
 	; Grab shift keys
     ld      a, 6
     out     ($82), a
-    ld      a, ($81)
+    in      a, ($81)
     cpl
-    and     @11000000
+    and     @00000011
     ld      e, a                        ;Save value
     ld      a, l
     rlca

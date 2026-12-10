@@ -97,6 +97,7 @@ int debuglevel;
  */
 int c_framepointer_is_ix;
 int c_opt_jr_uncond;     /* --opt-jr-uncond: relax unconditional jp to jr on every CPU with jr */
+int c_fn_local_statics;  /* the function being parsed declared a local static */
 int c_opt_code_size;     /* --opt-code-size: prefer shorter helper calls to inline sequences */
 
 /* Platform-reserved index registers: when set, the compiler must not use that
@@ -163,6 +164,6 @@ struct Tokeniser *current_tokeniser;
 
 /* scanf format requirements */
 uint32_t scanf_format_option;
-uint32_t printf_format_option;
+uint64_t printf_format_option;
 
 

@@ -46,14 +46,15 @@ all: src-all
 
 .PHONY: src-all
 
+# -j1: these suites run their own parallel prove and nested makes, which race
+# when they also inherit the caller's -j.
 # Kept as one recipe deliberately: z80nm, z80asm and zobjcopy each compile
 # ../common/*.o to the same eight paths with different -I flags, so splitting
 # these into separate targets would race under -j.
 src-all:
-	$(MAKE) -C ../src/common test
-	$(MAKE) -C ../src/ucpp test
-	$(MAKE) -C ../src/z80nm test
-	$(MAKE) -C ../src/z80asm test
-	$(MAKE) -C ../src/zobjcopy test
-	$(MAKE) -C ../src/zx81bas test
-	#$(MAKE) -C ../src/80cc test
+	$(MAKE) -j1 -C ../src/common test
+	$(MAKE) -j1 -C ../src/ucpp test
+	$(MAKE) -j1 -C ../src/z80nm test
+	$(MAKE) -j1 -C ../src/z80asm test
+	$(MAKE) -j1 -C ../src/zobjcopy test
+	$(MAKE) -j1 -C ../src/zx81bas test

@@ -2,8 +2,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef __8080
-  #ifndef __GBZ80
 /* Runtime so the constant folder cannot answer. 2^32 does not fit in the
    16-bit remainder shortcut. 2LL minus an int does not fit in 16 bits. */
 static long long ll_mod;
@@ -44,24 +42,6 @@ void test_llong_narrow(void)
     Assert((-2147483647LL - 1) % -1LL == 0, "INT32_MIN % -1");
 }
 
-void test_ullong_division()
-{
-     uint64_t val = 0x80000000LL;
-     uint64_t res;
-     Assert( val / 2           == 0x40000000LL, "val / 2");
-     Assert( val / 4           == 0x20000000LL, "val / 4");
-     Assert( val / 8           == 0x10000000LL, "val / 8");
-     Assert( val / 16          == 0x08000000LL, "val / 16");
-     Assert( val / 32          == 0x04000000, "val / 32");
-     Assert( val / 64          == 0x02000000, "val / 64");
-     Assert( val / 128         == 0x01000000, "val / 128");
-     Assert( val / 256         == 0x00800000, "val / 256");
-     Assert( val / 512         == 0x00400000, "val / 512");
-     Assert( 0x80000000UL / 512 == 0x400000, "0x80000000 / 512");
-}
-  #endif
-#endif
-
 void test_ulong_division()
 {
      uint32_t val = 0x80000000;
@@ -76,6 +56,22 @@ void test_ulong_division()
      Assert( val / 256         == 0x00800000, "val / 256");
      Assert( val / 512         == 0x00400000, "val / 512");
      Assert( 0x80000000UL / 512 == 0x00400000, "0x80000000 / 512");
+}
+
+void test_ullong_division()
+{
+     uint64_t val = 0x80000000LL;
+     uint64_t res;
+     Assert( val / 2           == 0x40000000LL, "val / 2");
+     Assert( val / 4           == 0x20000000LL, "val / 4");
+     Assert( val / 8           == 0x10000000LL, "val / 8");
+     Assert( val / 16          == 0x08000000LL, "val / 16");
+     Assert( val / 32          == 0x04000000, "val / 32");
+     Assert( val / 64          == 0x02000000, "val / 64");
+     Assert( val / 128         == 0x01000000, "val / 128");
+     Assert( val / 256         == 0x00800000, "val / 256");
+     Assert( val / 512         == 0x00400000, "val / 512");
+     Assert( 0x80000000UL / 512 == 0x400000, "0x80000000 / 512");
 }
 
 void test_ulong_mod()
@@ -162,15 +158,10 @@ int suite_division()
 {
     suite_setup("Division Tests");
 
-#ifndef __8080
-  #ifndef __GBZ80
     suite_add_test(test_llong_narrow);
-    suite_add_test(test_ullong_division);
-  #endif
-#endif
-
     suite_add_test(test_char_division);
     suite_add_test(test_ulong_division);
+    suite_add_test(test_ullong_division);
     suite_add_test(test_ulong_mod);
     suite_add_test(test_long_division);
     suite_add_test(test_long_mod);

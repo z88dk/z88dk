@@ -84,7 +84,7 @@ static inline struct macro *new_macro(void)
  */
 enum {
 	MAC_NONE, MAC_DEFINED,
-	MAC_LINE, MAC_FILE, MAC_DATE, MAC_TIME, MAC_STDC, MAC_PRAGMA
+	MAC_LINE, MAC_FILE, MAC_DATE, MAC_TIME, MAC_STDC, MAC_COUNTER, MAC_PRAGMA
 };
 #define MAC_SPECIAL	MAC_LINE
 
@@ -107,6 +107,7 @@ static inline int check_special_macro(char *name)
 	else if (!strcmp(name, "__DATE__")) return MAC_DATE;
 	else if (!strcmp(name, "__TIME__")) return MAC_TIME;
 	else if (!strcmp(name, "__STDC__")) return MAC_STDC;
+	else if (!strcmp(name, "__COUNTER__")) return MAC_COUNTER;
 	return MAC_NONE;
 }
 
@@ -147,6 +148,7 @@ static void add_special_macros(void)
 	HTT_put(&macros, new_macro(), "__DATE__");
 	HTT_put(&macros, new_macro(), "__TIME__");
 	HTT_put(&macros, new_macro(), "__STDC__");
+	HTT_put(&macros, new_macro(), "__COUNTER__");
 	m = new_macro(); m->narg = 1;
 	m->arg = getmem(sizeof(char *)); m->arg[0] = sdup("foo");
 	HTT_put(&macros, m, "_Pragma");
@@ -817,11 +819,10 @@ static int collect_arguments(struct lexer_state *ls, struct token_fifo *tfi,
 					atl[i].nt --;
 			i ++;
 			/*
-			 * C99 standard states that at least one argument
-			 * should be present for the ... part; to relax
-			 * this behaviour, change 'narg + vaarg' to 'narg'.
+			 * C99 required at least one argument for the ... part;
+			 * C23 lets it be omitted (SUM(1) for SUM(x, ...)).
 			 */
-			if (i < (narg + vaarg)) {
+			if (i < narg) {
 				error(begin_line, "not enough arguments "
 					"to macro");
 				return 4;
@@ -1076,6 +1077,103 @@ char compile_time[12], compile_date[24];
  * take some tokens from ls to complete a call (fetch arguments) if
  * and only if penury is non zero.
  */
+#ifdef LOW_MEM
+/*
+ * [__VA_OPT__] C23: in the body of a variadic macro, `__VA_OPT__ ( tokens )` stands
+ * for the tokens when the variable arguments hold at least one token, and for
+ * nothing otherwise; a `##` beside a dropped group goes with it. The compact body
+ * is rewritten before the substitution. Returns NULL when there is no __VA_OPT__.
+ */
+static size_t vaopt_toklen(const unsigned char *t, size_t i, size_t len)
+{
+	size_t n = 1;
+
+	if (t[i] == MACROARG) n += (i + 1 < len && t[i + 1] >= 128U) ? 2 : 1;
+	else if (S_TOKEN(t[i])) n += 1 + strlen((const char *)(t + i + 1));
+	return n;
+}
+
+static int vaopt_is_group(const unsigned char *t, size_t i)
+{
+	return t[i] == NAME && !strcmp((const char *)(t + i + 1), "__VA_OPT__");
+}
+
+static unsigned char *vaopt_resolve(const unsigned char *src, size_t len, int have,
+	size_t *newlen)
+{
+	size_t i, o = 0, n = 0, *os;
+	unsigned char *out;
+	int found = 0;
+
+	for (i = 0; i < len; i += vaopt_toklen(src, i, len))
+		if (vaopt_is_group(src, i)) found = 1;
+	if (!found) return NULL;
+	out = getmem(len + 1);
+	os = getmem((len + 1) * sizeof *os);
+	for (i = 0; i < len; ) {
+		size_t tl = vaopt_toklen(src, i, len), j, inner, k, after, depth;
+
+		if (vaopt_is_group(src, i)) {
+			j = i + tl;
+			while (j < len && ttMWS(src[j])) j += vaopt_toklen(src, j, len);
+			if (j < len && src[j] == LPAR) {
+				inner = k = j + vaopt_toklen(src, j, len);
+				depth = 1;
+				while (k < len) {
+					if (src[k] == LPAR) depth ++;
+					else if (src[k] == RPAR && -- depth == 0) break;
+					k += vaopt_toklen(src, k, len);
+				}
+				if (k < len) {
+					after = k + vaopt_toklen(src, k, len);
+					if (have) {
+						size_t a = inner, e = inner, q;
+
+						while (a < k && ttMWS(src[a])) a += vaopt_toklen(src, a, len);
+						for (q = a; q < k; q += vaopt_toklen(src, q, len))
+							if (!ttMWS(src[q])) e = q + vaopt_toklen(src, q, len);
+						for (q = a; q < e; q += vaopt_toklen(src, q, len)) {
+							size_t ql = vaopt_toklen(src, q, len);
+
+							memcpy(out + o, src + q, ql);
+							os[n ++] = o;
+							o += ql;
+						}
+					} else {
+						size_t q = n;
+
+						while (q > 0 && ttMWS(out[os[q - 1]])) q --;
+						if (q > 0 && (out[os[q - 1]] == DSHARP
+							|| out[os[q - 1]] == DIG_DSHARP)) {
+							n = q - 1;
+							o = os[n];
+						} else {
+							size_t a = after;
+
+							while (a < len && ttMWS(src[a])) a += vaopt_toklen(src, a, len);
+							if (a < len && (src[a] == DSHARP || src[a] == DIG_DSHARP)) {
+								a += vaopt_toklen(src, a, len);
+								while (a < len && ttMWS(src[a])) a += vaopt_toklen(src, a, len);
+								after = a;
+							}
+						}
+					}
+					i = after;
+					continue;
+				}
+			}
+		}
+		memcpy(out + o, src + i, tl);
+		os[n ++] = o;
+		o += tl;
+		i += tl;
+	}
+	freemem(os);
+	*newlen = o;
+	return out;
+}
+#endif
+
 int substitute_macro(struct lexer_state *ls, struct macro *m,
 	struct token_fifo *tfi, int penury, int reject_nested, long l)
 {
@@ -1088,6 +1186,15 @@ int substitute_macro(struct lexer_state *ls, struct macro *m,
 	size_t save_tfi = 0;                            // Prevent uninitialized use warning
 	int ltwds, ntwds, ltwws;
 	int pragma_op = 0;
+#ifdef LOW_MEM
+	unsigned char *vo_t = NULL;
+	size_t vo_len = 0;
+	int vo_swapped = 0;
+#define VO_RESTORE()	do { if (vo_swapped) { m->cval.t = vo_t; \
+		m->cval.length = vo_len; vo_swapped = 0; } } while (0)
+#else
+#define VO_RESTORE()	do { } while (0)
+#endif
 
 	/*
 	 * Reject the replacement, if we are already inside the macro.
@@ -1168,6 +1275,19 @@ int substitute_macro(struct lexer_state *ls, struct macro *m,
 			t.name = "1";
 			print_space(ls);
 			print_token(ls, &t, 0);
+			break;
+		case MAC_COUNTER:
+			{
+				/* C23/C2y __COUNTER__: 0, 1, 2 ... one per expansion. */
+				static long counter_value;
+
+				t.type = NUMBER;
+				t.line = l;
+				sprintf(buf, "%ld", counter_value ++);
+				t.name = buf;
+				print_space(ls);
+				print_token(ls, &t, 0);
+			}
 			break;
 		case MAC_PRAGMA:
 			if (reject_nested > 0) {
@@ -1347,6 +1467,23 @@ collect_args:
 #ifdef LOW_MEM
 	save_art = m->cval.rp;
 	m->cval.rp = 0;
+	if (m->vaarg && m->narg >= 0) {
+		int have = 0;
+		size_t z0, new_len = 0;
+		unsigned char *nb;
+
+		for (z0 = 0; z0 < (size_t)atl[m->narg].nt; z0 ++)
+			if (!ttMWS(atl[m->narg].t[z0].type)) { have = 1; break; }
+		nb = vaopt_resolve(m->cval.t, m->cval.length, have, &new_len);
+		if (nb) {
+			throw_away(ls->gf, (char *)nb);
+			vo_t = m->cval.t;
+			vo_len = m->cval.length;
+			m->cval.t = nb;
+			m->cval.length = new_len;
+			vo_swapped = 1;
+		}
+	}
 #else
 	save_art = m->val.art;
 	m->val.art = 0;
@@ -1431,7 +1568,7 @@ collect_args:
 #if 0
 /* obsolete */
 #ifdef LOW_MEM
-					m->cval.rp = save_art;
+					m->cval.rp = save_art; VO_RESTORE();
 #else
 					m->val.art = save_art;
 #endif
@@ -1515,7 +1652,7 @@ collect_args:
 				ls->flags = save_flags;
 				if (ret) {
 #ifdef LOW_MEM
-					m->cval.rp = save_art;
+					m->cval.rp = save_art; VO_RESTORE();
 #else
 					m->val.art = save_art;
 #endif
@@ -1546,7 +1683,7 @@ collect_args:
 			if (ltwds) {
 				error(ls->line, "quad sharp");
 #ifdef LOW_MEM
-				m->cval.rp = save_art;
+				m->cval.rp = save_art; VO_RESTORE();
 #else
 				m->val.art = save_art;
 #endif
@@ -1572,7 +1709,7 @@ collect_args:
 #if 0
 /* obsolete */
 #ifdef LOW_MEM
-				m->cval.rp = save_art;
+				m->cval.rp = save_art; VO_RESTORE();
 #else
 				m->val.art = save_art;
 #endif
@@ -1641,7 +1778,7 @@ collect_args:
 		aol(etl.t, etl.nt, t, TOKEN_LIST_MEMG);
 	}
 #ifdef LOW_MEM
-	m->cval.rp = save_art;
+	m->cval.rp = save_art; VO_RESTORE();
 #else
 	m->val.art = save_art;
 #endif
@@ -1829,6 +1966,16 @@ int undef_macro(struct lexer_state *ls, char *def)
  * We saw a #ifdef directive. Parse the line.
  * return value: 1 if the macro is defined, 0 if it is not, -1 on error
  */
+/*
+ * The feature tests (__has_include and friends) only mean something in #if,
+ * but defined(__has_include) and #ifdef __has_include must be true.
+ */
+int feature_test_macro(const char *name)
+{
+	return !strcmp(name, "__has_include") || !strcmp(name, "__has_include_next")
+		|| !strcmp(name, "__has_embed") || !strcmp(name, "__has_c_attribute");
+}
+
 int handle_ifdef(struct lexer_state *ls)
 {
 	while (!next_token(ls)) {
@@ -1837,7 +1984,8 @@ int handle_ifdef(struct lexer_state *ls)
 		if (ls->ctok->type == NEWLINE) break;
 		if (ttMWS(ls->ctok->type)) continue;
 		if (ls->ctok->type == NAME) {
-			int x = (HTT_get(&macros, ls->ctok->name) != 0);
+			int x = (HTT_get(&macros, ls->ctok->name) != 0)
+				|| feature_test_macro(ls->ctok->name);
 			while (!next_token(ls) && ls->ctok->type != NEWLINE)
 				if (tgd && !ttWHI(ls->ctok->type)
 					&& (ls->flags & WARN_STANDARD)) {
@@ -1917,7 +2065,8 @@ int handle_ifndef(struct lexer_state *ls)
 		if (ls->ctok->type == NEWLINE) break;
 		if (ttMWS(ls->ctok->type)) continue;
 		if (ls->ctok->type == NAME) {
-			int x = (HTT_get(&macros, ls->ctok->name) == 0);
+			int x = (HTT_get(&macros, ls->ctok->name) == 0)
+				&& !feature_test_macro(ls->ctok->name);
 
 			while (!next_token(ls) && ls->ctok->type != NEWLINE)
 				if (tgd && !ttWHI(ls->ctok->type)

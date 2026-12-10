@@ -4,7 +4,8 @@ SPC1500_GLOBS := \
 	"target/spc1500/input/*.asm" \
 	"target/spc1500/psg/*.asm" \
 	"target/spc1500/spc1500/*.asm" \
-	"target/spc1500/stdio/*.asm"
+	"target/spc1500/stdio/*.asm" \
+	"target/spc1500/tile/*.asm"
 
 SPC1500_GLOBS_ex := \
 	target/spc1500/games/*.asm \
@@ -12,7 +13,8 @@ SPC1500_GLOBS_ex := \
 	target/spc1500/input/*.asm \
 	target/spc1500/psg/*.asm \
 	target/spc1500/spc1500/*.asm \
-	target/spc1500/stdio/*.asm
+	target/spc1500/stdio/*.asm \
+	target/spc1500/tile/*.asm
 
 SPC1500_TARGETS := target/spc1500/obj/target-spc1500-spc1500 \
 	classic/games/obj/.stamp-spc1500 classic/gfx/obj/.stamp-spc1500

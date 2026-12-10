@@ -26,7 +26,6 @@ EXTERN  l_mult, l_long_mult, l_long_add, __bdos
 
 clock:
 _clock:
-
     ld      c,2
     ld      e,27        ; ESC
     call    __bdos
@@ -55,8 +54,8 @@ _clock:
     pop     bc          ; get seconds + mins back
     push    de
     push    hl
-    ld      l,c
-    ld      h,b
+    ld      hl,bc       ; seconds + mins, zero-extended
+    ld      de,0
     call    l_long_add
     ret
 

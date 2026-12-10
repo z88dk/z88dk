@@ -122,7 +122,7 @@ int c_use_r2l_calling_convention;
 
 /* scanf format requirements */
 uint32_t scanf_format_option;
-uint32_t printf_format_option;
+uint64_t printf_format_option;
 
 FILE *buffer_fps[BUFFER_FPS_MAX];
 int   buffer_fps_num = 0 ;

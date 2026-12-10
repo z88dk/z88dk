@@ -438,9 +438,18 @@ lib/z88dk_intrinsic                  always   (intrinsics and RST substitution)
   -O 3+: lib/sccz80_rules.2, lib/sccz80_rules.1, lib/sccz80_rules.3
   target rules        (from the target's config)
   cpu rules           (from cpu_map[], e.g. lib/arch/8085/8085_rules.1)
+  lib/sccz80_inline_common              (inlines, via --opt-code-speed=inlineints|all)
   lib/sccz80_inline                     (sccz80 op inlining, via -Ch)
   user rules
 ```
+
+`lib/sccz80_inline_common` runs after the CPU rules so a CPU-specific
+sequence (`ld hl,sp+N` on gbz80, `ld hl,(hl)` on ez80) has already replaced
+the call. It inlines the generic `l_xor`/`l_and`/`l_or`, `l_gint`,
+`l_gintspsp`, `l_gintsp`, `l_gcharsp`, `l_pint`, and `l_gintNsp` calls that
+are left. Each costs a few bytes at the call site and removes the call and
+return, so it uses the same `--opt-code-speed=inlineints`/`all` switch as
+`lib/sccz80_inline`.
 
 `sccz80_rules.1` is the main set. It runs at `-O 1`, and after `sccz80_rules.2`
 at `-O 2` and `-O 3`. `ld a,0` becomes `xor a` in this file. A zero that must
@@ -463,6 +472,10 @@ That is why `;const` and `;carry` stay on the lines above.
 lives in the compiler, not in copt. `80cc` uses a different chain
 (`z88dk_intrinsic`, then `80cc_rules.1`, then target/cpu/user), which is why a rule that
 helps one front end can be wrong for the other.
+
+`sccz80_rules.2` also rewrites `l_xor`/`l_and`/`l_or` to low-byte forms when a
+following `ld h,0` or a byte store discards the high byte. Those are exact; they
+are guarded off Rabbit 4000/6000, whose native 16-bit op is smaller.
 
 ### What this means for review
 
@@ -501,6 +514,15 @@ individually selectable and off by default.
 This is the correct place to put "same semantics, faster sequence" work: the flags
 are already plumbed through, and each one is a bounded change with an obvious
 opt-out for reviewers who want the old size behaviour.
+
+The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
+`^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and
+retagged to `int`: promotion zero-extends both operands, so the low-byte op is
+the whole result. An unsigned-char right shift by a small constant keeps
+`KIND_CHAR` for the rotate path in `asr_const`. The sequence is equal or smaller
+than the 16-bit call. Rabbit 4000/6000 keep their native 16-bit ops. The call-site
+helper inlines are separate: they expand the call points and sit behind
+`--opt-code-speed=inlineints`/`all` in `lib/sccz80_inline_common`.
 
 Beyond that, the only optimisation sccz80 performs is the `stage_add` deferred
 store (§5) and constant folding in `const.c`. There is no common subexpression
@@ -603,7 +625,16 @@ These choices are the compiler. A later change keeps them.
    class is an error, and the first class is kept.
 4. `__critical` is a statement and a trailing function attribute. It is not a
    type specifier. A block calls `l_push_di` and then `l_pop_ei`. Rabbit uses
-   `ipset 3` and `ipres`.
+   `ipset 3` and `ipres`. The 8080, the VM1 and the gbz80 use `di` and `ei`.
+   A `break`, `continue`, `return`, or `goto` that leaves the block restores
+   that state. A jump into the block is an error. A `case` or `default` label
+   inside the block is an error. A nested block is an error. An `__interrupt`
+   handler keeps its existing entry and return. A statement `__critical`
+   inside it restores before that return. A `longjmp` out of the block does
+   not restore. An equal-depth `goto` from one block to a label in another
+   block keeps the first enter and the second leave. When those blocks did
+   not enter at the same stack position, the goto moves the saved word to
+   the second block.
 5. A fastcall argument stays in the registers. The caller does not push it.
    It is not part of the stack cleanup count. A `__z88dk_callee` function pops
    the stacked arguments. The caller does not pop them.

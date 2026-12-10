@@ -2,10 +2,8 @@
  * ir_compiler_glue.c — accessors that bridge the decoupled IR to the
  * rest of the 80cc compiler.
  *
- * ir.c / ir.h / ir_lower.c stay clean of compiler internals so
- * ir_selftest can build standalone. Anything needing the full type
- * system (SYMBOL fields, Kind decoding) lives here; the selftest
- * links its own stubs (ir_selftest.c) instead of this file.
+ * ir.c / ir.h / ir_lower.c stay clean of compiler internals. Anything
+ * needing the full type system (SYMBOL fields, Kind decoding) lives here.
  */
 
 #include "ccdefs.h"   /* must precede ir.h: define.h's Kind enum wins */
@@ -143,7 +141,7 @@ int ir_lower_to_output(Func *f)
             return rcx;
         }
     }
-    int rc = ir_lower_func_flip(mem, f);
+    int rc = ir_lower_func_fc1(mem, f);
     if (rc == 0) {
         rewind(mem);
         ir_lower_fold_mulchain_de(output, mem);

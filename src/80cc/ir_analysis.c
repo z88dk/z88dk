@@ -11,8 +11,7 @@
  * Iterate to fixed point (a worklist would be marginally faster — not
  * worth the bookkeeping at our BB counts).
  *
- * No dependency on the rest of the compiler; ir_selftest can link this
- * standalone.
+ * No dependency on the rest of the compiler.
  */
 
 #include "ir_analysis.h"

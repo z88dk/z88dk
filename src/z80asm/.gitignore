@@ -1,0 +1,12 @@
+**/*.com
+**/*.out
+**/*.rel
+.prove
+.ticks_history.txt
+t/243/Z88DKM.COM
+t/243/cpm
+z88dk-z80asm
+z88dk-z80asm.lib
+z88dk-z80nm
+dev/z80asm_lib/z88dk-ticks
+

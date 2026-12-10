@@ -159,4 +159,7 @@ jobs:
         export PATH=/mingw64/bin:/usr/bin:/bin:/c/Strawberry/perl/bin
         export PERL5LIB="/mingw64/lib/perl5/site_perl:/c/Strawberry/perl/site/lib:/c/Strawberry/perl/vendor/lib"
         hash -r
-        MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t
+        # -s: no test/suites here; ubuntu and macOS run them.
+        # Parallel; build.sh groups output per target (--output-sync) so failures
+        # stay readable (issue 243).
+        MAKE_CONCURRENCY=-j4 ./build.sh -v -b -l -t -s

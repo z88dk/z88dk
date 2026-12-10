@@ -4,6 +4,10 @@
 
 #include "ccdefs.h"
 
+/* Set while parsing the initialiser of an automatic object, whose elements
+   may be run-time expressions (C99) */
+int init_nonconst;
+
 /* Allocate *list on first use */
 static void ensure_list(array **list)
 {
@@ -22,6 +26,7 @@ static void defbytes(uint32_t val, int n)
 
 static int init(Type *type, int dump, Node **out_node);
 static int agg_init(Type *type, int isflexible, array **out_list);
+static int agg_init2(Type *type, int isflexible, array **out_list, int implied);
 
 
 /*
@@ -55,6 +60,21 @@ int initials(const char *dropname, Type *type, Node **out_init)
     col();
     nl();
 
+    /* `= (type){ ... }`: initialising from a compound literal of the same
+       type is just the brace list */
+    if (rcmatch('(') && (type->kind == KIND_STRUCT || type->kind == KIND_ARRAY)) {
+        int    klptr = lptr;
+        Type  *ctype;
+
+        lptr++;
+        if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL
+             && cmatch(')') && rcmatch('{') ) {
+            /* the list follows */
+        } else {
+            lptr = klptr;
+        }
+    }
+
     if (cmatch('{')) {
         array *items = NULL;
         array **iout = want ? &items : NULL;
@@ -80,7 +100,7 @@ int initials(const char *dropname, Type *type, Node **out_init)
     return (desize);
 }
 
-static int add_bitfield(Type *bitfield, int *value)
+static int add_bitfield(Type *bitfield, int *value, Node **node)
 {
     Kind valtype;
     double cvalue;
@@ -92,6 +112,8 @@ static int add_bitfield(Type *bitfield, int *value)
         int ival = ((int)cvalue & (( 1 << bitfield->bit_size) - 1)) << bitfield->bit_offset;
         check_assign_range(bitfield, cvalue);
         *value |= ival;
+        if (node)
+            *node = ast_literal(type_int, (zdouble)(int)cvalue);
     } else {
         errorfmt("Expected a constant value for bitfield assignment", 1);
     }
@@ -116,6 +138,65 @@ static int dump_bitfield_run(int run_offset, int end_bit, int value, int next_of
     return bytes;
 }
 
+/* One parsed element of an aggregate initialiser: which field / array slot it
+   fills, where its data sits in the captured output, and its AST. Designated
+   initialisers may name elements out of order, so the data is captured and
+   emitted in offset order afterwards. */
+typedef struct {
+    int     idx;
+    size_t  start, end;
+    Node   *node;
+} ElemRec;
+
+typedef struct {
+    ElemRec *r;
+    int      n, cap;
+} ElemRecs;
+
+static void recs_add(ElemRecs *rs, int idx, size_t start, size_t end, Node *node)
+{
+    if (rs->n == rs->cap) {
+        rs->cap = rs->cap ? rs->cap * 2 : 8;
+        rs->r = realloc(rs->r, rs->cap * sizeof(ElemRec));
+    }
+    rs->r[rs->n].idx = idx;
+    rs->r[rs->n].start = start;
+    rs->r[rs->n].end = end;
+    rs->r[rs->n].node = node;
+    rs->n++;
+}
+
+/* The last record naming slot `idx`: a later designator overrides an earlier one */
+static ElemRec *recs_find(ElemRecs *rs, int idx)
+{
+    for (int i = rs->n - 1; i >= 0; i--)
+        if (rs->r[i].idx == idx) return &rs->r[i];
+    return NULL;
+}
+
+/* AST for an element a designated initialiser did not mention: zero */
+static Node *init_placeholder(Type *t)
+{
+    if (t->kind == KIND_STRUCT || t->kind == KIND_ARRAY)
+        return ast_init_list(NULL);
+    return ast_literal(t, 0);
+}
+
+static void emit_zero_bytes(int n)
+{
+    if (n > 0) {
+        defstorage(); outdec(n); nl();
+    }
+}
+
+/* The AST node an element just added to *list, if it added exactly one */
+static Node *last_added(array **list, size_t before)
+{
+    if (list && *list && array_len(*list) == before + 1)
+        return array_get_byindex(*list, before);
+    return NULL;
+}
+
 /*
  * initialise structure (also called by init())
  *
@@ -124,7 +205,14 @@ static int dump_bitfield_run(int run_offset, int end_bit, int value, int next_of
  * with one AST node per field in source order. Bit-field-packed fields
  * collapse to a single AST_LITERAL of the assembled word value.
  */
+static int str_init2(Type *tag, array **out_list, int implied);
+
 int str_init(Type *tag, array **out_list)
+{
+    return str_init2(tag, out_list, 0);
+}
+
+static int str_init2(Type *tag, array **out_list, int implied)
 {
     int sz = 0;
     Type   *ptr;
@@ -134,20 +222,52 @@ int str_init(Type *tag, array **out_list)
     int     bitfield_value = 0;
     int     had_bitfield = 0;
     int     bitfield_first_idx = -1;
+    int     has_bf = 0;
+    int     nelem = 0;          /* elements parsed so far */
+    int     prev_i = -1;
+    int     designated = 0;     /* a designator was seen */
+    int     reorder = 0;        /* elements arrived out of order */
+    ElemRecs recs = {0};
+    Node  **slot = NULL;
+    OutCapture *cap;
+    size_t  caplen;
+    char   *capbuf;
 
-    for ( i = 0; i < num_fields; i++ ) {
-        ptr = array_get_byindex(tag->fields,i);
+    for ( i = 0; tag->isstruct && i < num_fields; i++ ) {
+        Type *f = array_get_byindex(tag->fields, i);
+        if ( f && f->bit_size > 0 ) { has_bf = 1; break; }
+    }
+    if ( out_list && num_fields > 0 )
+        slot = calloc(num_fields, sizeof(Node *));
+    cap = outcapture_start();
+
+    /* After a designator the list can name an earlier field again, so it may
+       run on past the last field */
+    for ( i = 0; i < num_fields || (designated && !implied); i++ ) {
+        int    chain = 0;           /* designator continues: .a.b = / .a[2] = */
+        size_t alen_before;
+        size_t rec_start;
+
+        ptr = i < num_fields ? array_get_byindex(tag->fields,i) : NULL;
 
         if ( rcmatch('}')) {
             break;
         }
-        if ( i != 0 ) needchar(',');
+        if ( nelem != 0 ) needchar(',');
+        if ( ptr == NULL && !( rcmatch('.') && isalpha(line[lptr+1]) ) ) {
+            if ( !rcmatch('}') )
+                errorfmt("Too many initialisers for structure", 1);
+            break;
+        }
 
 
 
-        if ( ptr->offset == last_offset ) {
+        if ( ptr && ptr->offset == last_offset ) {
             had_bitfield = ptr->bit_offset + ptr->bit_size;
-            if ( add_bitfield(ptr, &bitfield_value) ) {
+            Node *bfnode = NULL;
+            if ( add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL) ) {
+                if ( slot ) slot[i] = bfnode;
+                nelem++;
                 continue;
             }
         } else if ( had_bitfield ) {
@@ -166,26 +286,29 @@ int str_init(Type *tag, array **out_list)
 
             // Start of an initialiser
             needchar('.');
-            symname(declname);   
+            symname(declname);
+            designated = 1;
 
             for ( j = 0; j < num_fields; j++ ) {
                 ptr2 = array_get_byindex(tag->fields, j);
 
                 if ( strcmp(ptr2->name, declname) == 0 ) {
-                    if ( j < i ) {
-                        errorfmt("Only forward referenced designated specifiers are supported", 1);
+                    if ( j < i && has_bf ) {
+                        errorfmt("Only forward referenced designated specifiers are supported for bitfields", 1);
                     } else {
-                        int skip = ptr2->offset - ptr->offset;
-                        // We've found a symbol
-                        needchar('=');
-
-                        // Storage space
+                        int skip = ptr ? ptr2->offset - ptr->offset : -1;
+                        // Storage space for the fields passed over (a later
+                        // reorder ignores it and lays the fields out itself)
                         if ( skip > 0 && had_bitfield == 0) {
                             defstorage(); outdec(skip); nl();
                             sz += skip;
                         }
                         i = j;
                         ptr = ptr2;
+                        if ( rcmatch('.') || rcmatch('[') )
+                            chain = 1;
+                        else
+                            needchar('=');
                         break;
                     }
                 } else {
@@ -207,6 +330,11 @@ int str_init(Type *tag, array **out_list)
             }
         }
 
+        if ( i <= prev_i )
+            reorder = 1;
+        prev_i = i;
+        alen_before = (out_list && *out_list) ? array_len(*out_list) : 0;
+
 
 
         if ( ptr->bit_size ) {
@@ -220,7 +348,12 @@ int str_init(Type *tag, array **out_list)
             last_offset = ptr->offset;
             if (had_bitfield == 0) bitfield_first_idx = i;
             had_bitfield = ptr->bit_offset + ptr->bit_size;
-            add_bitfield(ptr, &bitfield_value);
+            {
+                Node *bfnode = NULL;
+                add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL);
+                if ( slot ) slot[i] = bfnode;
+            }
+            nelem++;
             continue;
         }
 
@@ -228,12 +361,17 @@ int str_init(Type *tag, array **out_list)
         last_offset = ptr->offset;
 
         sz += ptr->size == -1 ? 0 : ptr->size;
+        rec_start = outcapture_len(cap);
         if ( ptr->kind == KIND_STRUCT ) {
             array *sub = NULL;
             array **subout = out_list ? &sub : NULL;
-            needchar('{');
-            str_init(ptr->tag, subout);
-            needchar('}');
+            if ( chain ) {
+                str_init2(ptr->tag, subout, 1);
+            } else {
+                needchar('{');
+                str_init(ptr->tag, subout);
+                needchar('}');
+            }
             if (out_list) {
                 ensure_list(out_list);
                 array_add(*out_list, ast_init_list(sub));
@@ -241,9 +379,13 @@ int str_init(Type *tag, array **out_list)
         } else if ( ( ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR ) ) {
             array *sub = NULL;
             array **subout = out_list ? &sub : NULL;
-            needchar('{');
-            agg_init(ptr, ptr->size == -1 && i == num_fields - 1, subout);
-            needchar('}');
+            if ( chain ) {
+                agg_init2(ptr, 0, subout, 1);
+            } else {
+                needchar('{');
+                agg_init(ptr, ptr->size == -1 && i == num_fields - 1, subout);
+                needchar('}');
+            }
             if (out_list) {
                 ensure_list(out_list);
                 array_add(*out_list, ast_init_list(sub));
@@ -275,8 +417,15 @@ int str_init(Type *tag, array **out_list)
                 array_add(*out_list, elem);
             }
         }
+        recs_add(&recs, i, rec_start, outcapture_len(cap), last_added(out_list, alen_before));
+        if ( slot )
+            slot[i] = last_added(out_list, alen_before);
+        nelem++;
+        if ( implied )
+            break;
     }
-    cmatch(',');   /* L3c-11: swallow now takes a KW_ id; commas use cmatch */
+    if ( !implied )
+        cmatch(',');   /* L3c-11: swallow now takes a KW_ id; commas use cmatch */
 
     // And output
     if ( had_bitfield ) {
@@ -285,10 +434,6 @@ int str_init(Type *tag, array **out_list)
         /* AST: collapse the bit-packed run to a single literal of the
            assembled value. The Type used is rough — int is fine for
            narrow packs, the consumer will see a `(?bf 0xVAL)` shape. */
-        if (out_list) {
-            ensure_list(out_list);
-            array_add(*out_list, ast_literal(type_int, (zdouble)bitfield_value));
-        }
         (void)bitfield_first_idx;
     }
 
@@ -298,6 +443,45 @@ int str_init(Type *tag, array **out_list)
         outdec(tag->size - sz);
         nl();
     }
+
+    capbuf = outcapture_finish(cap, &caplen);
+    if ( reorder && !has_bf ) {
+        /* Designators named fields out of order: lay the fields out by offset */
+        int pos = 0;
+        for ( int k = 0; k < num_fields; k++ ) {
+            Type    *f = array_get_byindex(tag->fields, k);
+            ElemRec *r = recs_find(&recs, k);
+            int      fsz = f->size == -1 ? 0 : f->size;
+
+            if ( f->offset > pos ) {
+                emit_zero_bytes(f->offset - pos);
+                pos = f->offset;
+            }
+            if ( r )
+                outbytes(capbuf + r->start, r->end - r->start);
+            else
+                emit_zero_bytes(fsz);
+            pos += fsz;
+        }
+        emit_zero_bytes(tag->size - pos);
+    } else {
+        outbytes(capbuf, caplen);
+    }
+    free(capbuf);
+
+    if ( (designated || has_bf) && slot && out_list ) {
+        /* The AST list is positional by field: place each value, zero the rest.
+           A bitfield gets its own constant, not one for the whole packed run. */
+        array *na = array_init(NULL);
+        for ( int k = 0; k < num_fields; k++ ) {
+            ElemRec *r = recs_find(&recs, k);
+            Node    *n = r ? r->node : slot[k];
+            array_add(na, n ? n : init_placeholder(array_get_byindex(tag->fields, k)));
+        }
+        *out_list = na;
+    }
+    free(slot);
+    free(recs.r);
     return tag->size;
 }
 
@@ -309,19 +493,89 @@ int str_init(Type *tag, array **out_list)
  * with one AST node per element in source order. Nested aggregates / inner
  * structs become AST_INIT_LIST nodes.
  */
+static int agg_init2(Type *type, int isflexible, array **out_list, int implied);
+
 int agg_init(Type *type, int isflexible, array **out_list)
 {
-    int done = 0;
-    int dim = type->len;
-    int size = 0;
+    return agg_init2(type, isflexible, out_list, 0);
+}
 
-    while (dim) {
+/*
+ * Designators: `[3] = x`, `[1 ... 4] = x` (GNU range) and chains such as
+ * `[2].f = x` or `[1][2] = x`. A chain is parsed as an element whose own
+ * initialiser has no braces (`implied`) and holds exactly one designated
+ * element. Data goes through an output capture, so elements named out of
+ * order are laid out by index afterwards.
+ */
+static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
+{
+    int done = 0;
+    int cur = 0;            /* index of the next element */
+    int maxcur = 0;         /* one past the highest element filled */
+    int size = 0;
+    int esz = type->ptr ? type->ptr->size : 0;
+    int designated = 0;
+    int reorder = 0;
+    ElemRecs recs = {0};
+    OutCapture *cap = outcapture_start();
+    size_t  caplen;
+    char   *capbuf;
+
+    while (1) {
+        int    chain = 0;
+        int    lo, hi;               /* element range this value fills */
+        size_t alen_before, rec_start;
+
         if ( rcmatch('}')) {
             break;
         }
+        if ( type->len > 0 && cur >= type->len && !( designated && rcmatch('[') ) )
+            break;
+
+        if ( type->kind == KIND_ARRAY && rcmatch('[') ) {
+            double v;
+            Kind   vt;
+
+            needchar('[');
+            if ( constexpr(&v, &vt, 1) == 0 )
+                v = 0;
+            lo = hi = (int)v;
+            if ( tk_match_kind_at_lptr(TK_ELLIPSIS) ) {
+                if ( constexpr(&v, &vt, 1) == 0 )
+                    v = 0;
+                hi = (int)v;
+            }
+            needchar(']');
+            if ( lo < 0 || hi < lo || ( type->len > 0 && hi >= type->len ) ) {
+                errorfmt("Array designator is out of range", 1);
+                lo = hi = 0;
+            }
+            designated = 1;
+            if ( lo < cur )
+                reorder = 1;
+            else if ( lo > cur ) {
+                /* the elements passed over are zero */
+                emit_zero_bytes((lo - cur) * esz);
+                size += (lo - cur) * esz;
+            }
+            if ( hi > lo )
+                reorder = 1;
+            cur = lo;
+            if ( rcmatch('.') || rcmatch('[') )
+                chain = 1;
+            else
+                needchar('=');
+        } else {
+            lo = hi = cur;
+        }
+        alen_before = (out_list && *out_list) ? array_len(*out_list) : 0;
+        rec_start = outcapture_len(cap);
+
         if ( type->kind == KIND_ARRAY && type->ptr->kind == KIND_STRUCT ) {
             /* array of struct */
-            if ( rcmatch('0') ) {
+            if ( chain ) {
+                /* the designator goes on into the struct: no braces */
+            } else if ( rcmatch('0') ) {
                 needchar('0');
                 if ( rcmatch('}') ) break;
                 /* AST: a `0` placeholder for an unused struct slot —
@@ -330,7 +584,7 @@ int agg_init(Type *type, int isflexible, array **out_list)
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(NULL));
                 }
-            } else if  ( done == 0 ) {
+            } else if  ( done == 0 || designated ) {
                 needchar('{');
             } else if ( cmatch('{') == 0 ) {
                 break;
@@ -338,21 +592,26 @@ int agg_init(Type *type, int isflexible, array **out_list)
             {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
-                size += str_init(type->ptr->tag, subout);
+                size += chain ? str_init2(type->ptr->tag, subout, 1)
+                              : str_init(type->ptr->tag, subout);
                 if (out_list) {
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(sub));
                 }
             }
-            dim--;
-            needchar('}');
+            cur++;
+            if ( !chain ) needchar('}');
         } else if ( type->ptr && type->ptr->kind == KIND_ARRAY) {
             if ( type->ptr->ptr->kind != KIND_CHAR ) {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
-                needchar('{');
-                size += agg_init(type->ptr, isflexible, subout);
-                needchar('}');
+                if ( chain ) {
+                    size += agg_init2(type->ptr, isflexible, subout, 1);
+                } else {
+                    needchar('{');
+                    size += agg_init(type->ptr, isflexible, subout);
+                    needchar('}');
+                }
                 if (out_list) {
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(sub));
@@ -379,7 +638,7 @@ int agg_init(Type *type, int isflexible, array **out_list)
                }
                if ( needbrace ) needchar('}');
             }
-            dim--;
+            cur++;
         } else {
             char needbrace = 0;
             if ( cmatch('{') )
@@ -397,9 +656,17 @@ int agg_init(Type *type, int isflexible, array **out_list)
                 }
             }
             if ( needbrace ) needchar('}');
-            dim--;
+            cur++;
         }
+        for ( int k = lo; k <= hi; k++ )
+            recs_add(&recs, k, rec_start, outcapture_len(cap), last_added(out_list, alen_before));
+        if ( hi > lo )
+            cur = hi + 1;
+        if ( cur > maxcur )
+            maxcur = cur;
         done++;
+        if ( implied )
+            break;
         if (cmatch(',') == 0)
             break;
         blanks();
@@ -407,9 +674,40 @@ int agg_init(Type *type, int isflexible, array **out_list)
     if ( type->len != -1 ) {
         size += dumpzero(1, type->size - size);
     } else if ( !isflexible ) {
+        if ( reorder )
+            size = maxcur * esz;
         type->size = size;
         type->len = size / type->ptr->size;
     }
+
+    capbuf = outcapture_finish(cap, &caplen);
+    if ( reorder ) {
+        /* Elements arrived out of order or as a range: emit them by index */
+        int n = type->len != -1 ? type->len : maxcur;
+        for ( int k = 0; k < n; k++ ) {
+            ElemRec *r = recs_find(&recs, k);
+            if ( r )
+                outbytes(capbuf + r->start, r->end - r->start);
+            else
+                emit_zero_bytes(esz);
+        }
+    } else {
+        outbytes(capbuf, caplen);
+    }
+    free(capbuf);
+
+    if ( designated && out_list ) {
+        /* The AST list is positional by element: place each value, zero the rest */
+        int    n = type->len != -1 ? type->len : maxcur;
+        array *na = array_init(NULL);
+        for ( int k = 0; k < n; k++ ) {
+            ElemRec *r = recs_find(&recs, k);
+            Node    *nd = r ? r->node : NULL;
+            array_add(na, nd ? nd : init_placeholder(type->ptr));
+        }
+        *out_list = na;
+    }
+    free(recs.r);
     return size;
 }
 
@@ -433,6 +731,28 @@ static int init(Type *type, int dump, Node **out_node)
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
     if (out_node) *out_node = NULL;
+
+    /* An automatic aggregate element that reads a variable or calls a
+       function (`{ a, b + 1, f() }`) is a run-time value: it goes into the AST
+       list and the static template just holds zero. Anything that folds or is
+       an address constant keeps the existing path. */
+    if ( init_nonconst && out_node && !rcmatch('"') && !rcmatch('}') && !rcmatch('{')
+         && type->kind != KIND_ARRAY && type->kind != KIND_STRUCT ) {
+        int              save = lptr;
+        int              con;
+        zdouble          zv;
+        Type            *et;
+        struct nodepair *pair = expression(&con, &zv, &et);
+
+        if ( pair && pair->node && ast_needs_runtime(pair->node) ) {
+            *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
+            if ( dump && type->size > 0 ) {
+                defstorage(); outdec(type->size); nl();
+            }
+            return type->size;
+        }
+        lptr = save;
+    }
 
     if ((sz = qstr(&value)) != -1) {
         sz++;
@@ -507,7 +827,7 @@ static int init(Type *type, int dump, Node **out_node)
         SYMBOL *ptr;
         int   gotref;
 
-        if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof")) {
+        if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof") || rmatch2("_Alignof") || (c_c23 && rmatch2("alignof"))) {
             if ( constexpr(&value, &valtype, 1) ) {
                 zvalue = value;   /* small; keep zvalue in sync for constdecl */
                 goto constdecl;
@@ -560,7 +880,9 @@ again:
                loop above and would be looked up as a global. Rewind past the
                consumed parens and fold the whole initialiser instead. */
             if (strcmp(sname, "sizeof") == 0
-             || strcmp(sname, "__builtin_offsetof") == 0) {
+             || strcmp(sname, "__builtin_offsetof") == 0
+             || strcmp(sname, "_Alignof") == 0
+             || (c_c23 && strcmp(sname, "alignof") == 0)) {
                 lptr = klptr;
                 parencount = 0;
                 if ( constexpr_z_exact(&zvalue, &ivalue, &valtype, 1,
@@ -658,6 +980,7 @@ again:
                     lptr = klptr;
                     constexpr(&value, &valtype, 1);
                     zvalue = value;   /* small; keep zvalue in sync for constdecl */
+                    ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
                     goto constdecl;
                 } else {
                     errorfmt("Dodgy declaration (not pointer)", 0);
@@ -665,6 +988,13 @@ again:
                 }
                 while ( parencount--) 
                     needchar(')');
+            } else if ( c_c23 && (!strcmp(sname, "true") || !strcmp(sname, "false") || !strcmp(sname, "nullptr")) ) {
+                /* C23 keyword constants as a whole initialiser */
+                lptr = klptr;
+                constexpr(&value, &valtype, 1);
+                zvalue = value;
+                ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
+                goto constdecl;
             } else {
                 errorfmt("Unknown symbol: %s", 1, sname);
                 junk();
@@ -679,6 +1009,12 @@ again:
                                                    1, &exact_value)) {
             value = (double)exact_value;
 constdecl:
+            if ( type->isbool ) {
+                /* a bool holds 0 or 1 */
+                value = value != 0;
+                zvalue = value;
+                ivalue = (uint64_t)value;
+            }
             check_assign_range(type, value);
             /* AST: capture the constant init as a single AST_LITERAL of
                the declared type. zvalue (zdouble / long double) carries a

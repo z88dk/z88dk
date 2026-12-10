@@ -73,7 +73,7 @@ int c_fp_size = 6;
 
 enum maths_mode c_maths_mode = MATHS_Z80;
 
-uint32_t c_speed_optimisation = OPT_RSHIFT32|OPT_LSHIFT32;
+uint32_t c_speed_optimisation = OPT_RSHIFT32|OPT_LSHIFT32|OPT_INT_COMPARE;
 
 char *c_rodata_section = "rodata_compiler";
 char *c_data_section = "data_compiler";
@@ -601,15 +601,31 @@ static void dumpfns(void)
     }
 
     if (printf_format_option) {
+        /* z80asm integers are 32 bits wide: the %ll<conv> bits (the upper half
+           of the scan result) go in their own symbol */
+        unsigned int lo = (unsigned int)(printf_format_option & 0xffffffffu);
+        unsigned int hi = (unsigned int)(printf_format_option >> 32);
+
         fprintf(fp, "\nIF !DEFINED_CRT_printf_format\n");
         fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format = 1\n");
-        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = 0x%08x\n", lo);
         fprintf(fp, "ELSE\n");
         fprintf(fp, "\tUNDEFINE temp_printf_format\n");
         fprintf(fp, "\tdefc temp_printf_format = CRT_printf_format\n");
         fprintf(fp, "\tUNDEFINE CRT_printf_format\n");
-        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", printf_format_option);
+        fprintf(fp, "\tdefc CRT_printf_format = temp_printf_format | 0x%08x\n", lo);
         fprintf(fp, "ENDIF\n\n");
+        if (hi) {
+            fprintf(fp, "\nIF !DEFINED_CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc\tDEFINED_CRT_printf_format_2 = 1\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = 0x%08x\n", hi);
+            fprintf(fp, "ELSE\n");
+            fprintf(fp, "\tUNDEFINE temp_printf_format_2\n");
+            fprintf(fp, "\tdefc temp_printf_format_2 = CRT_printf_format_2\n");
+            fprintf(fp, "\tUNDEFINE CRT_printf_format_2\n");
+            fprintf(fp, "\tdefc CRT_printf_format_2 = temp_printf_format_2 | 0x%08x\n", hi);
+            fprintf(fp, "ENDIF\n\n");
+        }
         fprintf(fp, "\nIF !NEED_printf\n");
         fprintf(fp, "\tDEFINE\tNEED_printf\n");
         fprintf(fp, "ENDIF\n\n");

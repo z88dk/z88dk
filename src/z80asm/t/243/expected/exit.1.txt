@@ -1,0 +1,13 @@
+program_name 'exit'
+entry_symbol 'EXIT'
+define_data_size ABS 0x0000
+define_program_size PREL 0x0005
+set_location_counter PREL 0x0000
+byte 0x0000 0x0e '.'
+byte 0x0001 0x00 '.'
+byte 0x0002 0xcd '.'
+byte 0x0003 0x05 '.'
+byte 0x0004 0x00 '.'
+entry_point PREL 0x0000 'EXIT'
+end_module ABS 0x0000
+end_file

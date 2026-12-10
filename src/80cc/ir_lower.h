@@ -23,6 +23,7 @@
    The caller is responsible for opening / closing `out`. */
 int ir_lower_func(FILE *out, Func *f);
 int ir_lower_func_flip(FILE *out, Func *f);
+int ir_lower_func_fc1(FILE *out, Func *f);
 
 /* Post-render peephole (after branch relaxation etc.): keeps a Horner
    shift-add chain's multiplicand resident in DE instead of reloading it
@@ -40,6 +41,7 @@ void ir_assign_slots(Func *f);
    False on Rabbit/gbz80/kc160 (native sp-rel access + dearer push/pop).
    Exposed so ir_slots' sp0 fastpath shares one definition. */
 int tos_pushpop_ok(const Func *f);
+int slot_size_helpers_ok(const Func *f);   /* --opt-code-size: call l_gint<N>sp */
 extern int ir_slot0_fired, ir_slot0_veto;
 
 #endif /* IR_LOWER_H */

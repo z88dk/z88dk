@@ -45,4 +45,8 @@ _set_fputc_cons:
 __fputc_cons_selector:
     defw    fputc_cons_generic
 
-
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___set_fputc_cons
+defc ___set_fputc_cons = set_fputc_cons
+ENDIF

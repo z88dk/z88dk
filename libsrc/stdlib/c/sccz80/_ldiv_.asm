@@ -34,3 +34,8 @@ PUBLIC __ldiv_
 defc __ldiv_ = _ldiv_
 ENDIF
 
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ____ldiv_
+defc ____ldiv_ = _ldiv_
+ENDIF

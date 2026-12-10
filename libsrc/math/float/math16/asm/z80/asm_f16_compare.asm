@@ -8,7 +8,7 @@
 ;  feilipu, May 2020
 ;
 ;-------------------------------------------------------------------------
-;  asm_f16_compare - z80 comparision code
+;  asm_f16_compare - z80 comparison code
 ;-------------------------------------------------------------------------
 ;
 ;       return:    Z = number is zero

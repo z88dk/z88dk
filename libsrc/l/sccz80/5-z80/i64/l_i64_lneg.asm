@@ -1,27 +1,23 @@
+; Logical negation of __i64_acc
+;
+; exit  : hl = 1 and carry set if the value is zero, else hl = 0 and
+;         carry clear (the same as l_long_lneg)
 
     SECTION code_l_sccz80
     PUBLIC  l_i64_lneg
     EXTERN  __i64_acc
-
-; Entry: hl = number to lneg
+    EXTERN  error_lznc
 l_i64_lneg:
     ld    hl,__i64_acc
-    ld    a,(hl)
-    inc   hl
+    ld    a,(hl+)
+    or    (hl+)
+    or    (hl+)
+    or    (hl+)
+    or    (hl+)
+    or    (hl+)
+    or    (hl+)
     or    (hl)
-    inc   hl
-    or    (hl)
-    inc   hl
-    or    (hl)
-    inc   hl
-    or    (hl)
-    inc   hl
-    or    (hl)
-    inc   hl
-    or    (hl)
-    inc   hl
-    or    (hl)
-    ld    hl,0
-    ret   z
-    inc   hl
+    jp    nz,error_lznc
+    ld    hl,1
+    scf
     ret
