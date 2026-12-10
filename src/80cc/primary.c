@@ -407,6 +407,10 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
     if (lval2->val_type == KIND_LONG || lval2->val_type == KIND_CPTR) {
         if (lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR) {
             if ( lval2->val_type == KIND_CPTR) {
+            } else if ( lval->ptr_type != KIND_NONE || ispointer(lval->ltype) ) {
+                /* Pointer or array plus a long index: the addition is 32-bit,
+                   but the result stays a pointer so a following * can
+                   dereference it. */
             } else if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
                 lval->ltype = type_ulong;
             } else {
@@ -414,7 +418,9 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
             }
             lval->val_type = KIND_LONG;
         } else if ( lval2->val_type == KIND_LONG) {
-            if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
+            if ( lval->ptr_type != KIND_NONE || ispointer(lval->ltype) ) {
+                /* (p + long) + long: still a pointer */
+            } else if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
                 lval->ltype = type_ulong;
             } else {
                 lval->ltype = type_long;

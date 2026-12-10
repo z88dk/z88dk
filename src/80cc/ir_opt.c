@@ -1406,7 +1406,15 @@ static int ivsr_basic_iv(Func *f, int v, int lo, int hi, int ph,
     if (n_in != 1 || n_out != 1) return 0;
     if (out_bb != ph) return 0;
     Op *initop = &f->bbs[out_bb].ops[out_idx];
-    if (initop->kind != IR_LD_IMM) return 0;
+    int64_t init_imm = initop->imm;
+    if (initop->kind == IR_CONV_TRUNC && initop->src[0] >= 0 && !opt_disabled("ivsr-zx")) {
+        /* a byte counter's literal start arrives as a truncation of a wider literal (constant
+           folding has not run yet) */
+        const Op *ld = ir_sole_def(f, initop->src[0]);
+        if (!ld || ld->kind != IR_LD_IMM) return 0;
+        int w = f->vregs[v].width;
+        init_imm = w >= 8 ? ld->imm : (ld->imm & (((int64_t)1 << (8 * w)) - 1));
+    } else if (initop->kind != IR_LD_IMM) return 0;
     Op *step = &f->bbs[in_bb].ops[in_idx];
     if (step->dst != v || step->src[0] != v) return 0;
     int64_t d;
@@ -1417,7 +1425,7 @@ static int ivsr_basic_iv(Func *f, int v, int lo, int hi, int ph,
     case IR_SUB: if (step->src[1] != -1) return 0; d = -step->imm; break;
     default: return 0;
     }
-    *K = initop->imm;
+    *K = init_imm;
     *D = d;
     return 1;
 }
@@ -1462,7 +1470,66 @@ static int ivsr_affine_coeff(Func *f, int x, int lo, int hi, int ph,
    points at the SHL). Fills *iv / *scale / *K / *D. As a fallback, x may be a
    NON-power-of-2 affine multiple `C*iv` (shift-and-add form, struct-array
    stride) — then *shl_bb = -1 and the dead term sub-ops are cleaned by DCE. */
+static int niv_up_bound_ok(Func *f, int h, int c, int64_t *maxval, const char *body);
+static int ivsr_iv_term_plain(Func *f, int x, int lo, int hi, int ph,
+                              int *iv_out, int64_t *scale, int64_t *K, int64_t *D,
+                              int *shl_bb, int *shl_idx);
+
+/* [ivsr-zx] x is a single-use, in-loop zero-extension of a byte counter that counts up and is
+   proven not to pass 255 (a constant bound on its exit test), so stepping a pointer by one a trip
+   matches the zero-extended index. Returns the counter and the site of the CONV_ZX. */
+static int ivsr_zx_term(Func *f, int x, int lo, int hi, int ph,
+                        int *iv_out, int64_t *K, int64_t *D, int *zb, int *zi)
+{
+    if (opt_disabled("ivsr-zx") || x < 0 || x >= f->n_vregs) return 0;
+    int n_in, ib, ii, n_out, ob, oi;
+    ivsr_def_sites(f, x, lo, hi, &n_in, &ib, &ii, &n_out, &ob, &oi);
+    if (n_in != 1 || n_out != 0) return 0;
+    if (ivsr_uses_in_loop(f, x, lo, hi) != 1 || ivsr_used_outside(f, x, lo, hi)) return 0;
+    Op *z = &f->bbs[ib].ops[ii];
+    if (z->kind != IR_CONV_ZX || z->src[0] < 0 || z->src[0] >= f->n_vregs) return 0;
+    int c = z->src[0];
+    if (f->vregs[c].width != 1 || f->vregs[x].width != 2) return 0;
+    int64_t k, d, maxv;
+    if (!ivsr_basic_iv(f, c, lo, hi, ph, &k, &d) || d <= 0 || k < 0) return 0;
+    if (!niv_up_bound_ok(f, lo, c, &maxv, NULL) || maxv > 255) return 0;
+    *iv_out = c; *K = k; *D = d; *zb = ib; *zi = ii;
+    return 1;
+}
+
 static int ivsr_iv_term(Func *f, int x, int lo, int hi, int ph,
+                        int *iv_out, int64_t *scale, int64_t *K, int64_t *D,
+                        int *shl_bb, int *shl_idx, int *zx_bb, int *zx_idx)
+{
+    *zx_bb = *zx_idx = -1;
+    {   /* a byte counter read through a zero-extension: scale 1 */
+        int ziv, zb, zi; int64_t zk, zd;
+        if (ivsr_zx_term(f, x, lo, hi, ph, &ziv, &zk, &zd, &zb, &zi)) {
+            *iv_out = ziv; *scale = 1; *K = zk; *D = zd;
+            *shl_bb = zb; *shl_idx = zi;
+            return 1;
+        }
+    }
+    {   /* SHL (CONV_ZX byte_counter), s: scale 2^s */
+        int n_in, ib, ii, n_out, ob, oi;
+        ivsr_def_sites(f, x, lo, hi, &n_in, &ib, &ii, &n_out, &ob, &oi);
+        if (n_in == 1 && n_out == 0 && ivsr_uses_in_loop(f, x, lo, hi) == 1
+            && !ivsr_used_outside(f, x, lo, hi)) {
+            Op *sh = &f->bbs[ib].ops[ii];
+            int ziv, zb, zi; int64_t zk, zd;
+            if (sh->kind == IR_SHL && sh->src[1] == -1 && sh->imm >= 0 && sh->imm < 16
+                && ivsr_zx_term(f, sh->src[0], lo, hi, ph, &ziv, &zk, &zd, &zb, &zi)) {
+                *iv_out = ziv; *scale = (int64_t)1 << sh->imm; *K = zk; *D = zd;
+                *shl_bb = ib; *shl_idx = ii;
+                *zx_bb = zb; *zx_idx = zi;
+                return 1;
+            }
+        }
+    }
+    return ivsr_iv_term_plain(f, x, lo, hi, ph, iv_out, scale, K, D, shl_bb, shl_idx);
+}
+
+static int ivsr_iv_term_plain(Func *f, int x, int lo, int hi, int ph,
                         int *iv_out, int64_t *scale, int64_t *K, int64_t *D,
                         int *shl_bb, int *shl_idx)
 {
@@ -1538,6 +1605,7 @@ typedef struct {
     int64_t K, D;       /* basic-IV init / step */
     int     add_bb, add_idx;   /* the `ADD d <- base, term` to NOP */
     int     shl_bb, shl_idx;   /* the scale `SHL` to NOP (-1 if scale 1) */
+    int     zx_bb, zx_idx;     /* a CONV_ZX of a byte counter to NOP too (-1 if none) */
     int     p;          /* synthesised stepped pointer */
     int     shared;     /* p is another candidate's pointer: no init/step of its own */
 } IvsrCand;
@@ -1608,6 +1676,9 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
        variable-bound max(0,n) clamp is dead — p_end = base + n*scale directly. */
     int cmp_is_unsigned = (cmp->kind == IR_CMP_ULT);
     int iv = cmp->src[0];
+    /* a byte counter's own compare with an immediate (`inc c; cp 4`) is cheaper than the
+       pointer compare against an end value kept in a slot */
+    if (iv >= 0 && iv < f->n_vregs && f->vregs[iv].width == 1 && !opt_disabled("ivsr-zx")) return 0;
     int c = -1;
     for (int t = 0; t < n_cand; t++)
         if (cand[t].iv == iv && cand[t].D > 0 && cand[t].K >= 0) { c = t; break; }
@@ -1773,9 +1844,9 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
             for (int swap = 0; swap < 2; swap++) {
                 int term = swap ? op->src[1] : op->src[0];
                 int base = swap ? op->src[0] : op->src[1];
-                int iv; int64_t scale, K, D; int sb, si;
+                int iv; int64_t scale, K, D; int sb, si, zb, zi;
                 if (!ivsr_iv_term(f, term, lo, hi, ph,
-                                  &iv, &scale, &K, &D, &sb, &si))
+                                  &iv, &scale, &K, &D, &sb, &si, &zb, &zi))
                     continue;
                 if (base == d || base == iv || base < 0) continue;
                 /* base loop-invariant: no def inside the loop. */
@@ -1824,6 +1895,8 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                     int addr_uses = ivsr_uses_in_op(&f->bbs[b].ops[j], iv);
                     if (sb >= 0)
                         addr_uses += ivsr_uses_in_op(&f->bbs[sb].ops[si], iv);
+                    if (zb >= 0)
+                        addr_uses += ivsr_uses_in_op(&f->bbs[zb].ops[zi], iv);
                     int remaining = ivsr_uses_in_loop(f, iv, lo, hi) - addr_uses;
                     if (remaining > 2) {           /* iv survives → pointer redundant */
                         /* A byte-bounded counter is narrowed later and lives
@@ -1850,6 +1923,7 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                 cand[n_cand].K = K;     cand[n_cand].D = D;
                 cand[n_cand].add_bb = b; cand[n_cand].add_idx = j;
                 cand[n_cand].shl_bb = sb; cand[n_cand].shl_idx = si;
+                cand[n_cand].zx_bb = zb; cand[n_cand].zx_idx = zi;
                 cand[n_cand].p = -1;
                 cand[n_cand].shared = 0;
                 n_cand++;
@@ -1903,6 +1977,8 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
         f->bbs[cand[c].add_bb].ops[cand[c].add_idx].kind = IR_NOP;
         if (cand[c].shl_bb >= 0)
             f->bbs[cand[c].shl_bb].ops[cand[c].shl_idx].kind = IR_NOP;
+        if (cand[c].zx_bb >= 0)
+            f->bbs[cand[c].zx_bb].ops[cand[c].zx_idx].kind = IR_NOP;
     }
 
     /* Phase B — synthesise pre-header init and latch step. */
@@ -2143,6 +2219,147 @@ int ir_opt_countdown(Func *f)
         }
         if (n_entry != 1 || n_back != 1 || ph < 0 || latch < 0 || ph == h) continue;
         done += countdown_loop(f, h, latch, ph);
+    }
+    free(reach);
+    return done;
+}
+
+/* [ivsr-mul] A multiply of a loop counter by a loop-invariant value becomes a running sum.
+
+   `for (k = 0; k < n; k++) ... k * N ...` calls the 16-bit multiply every trip. With i the
+   counter (a basic IV that starts at 0 or 1 and steps by +-1) and N unchanged in the loop,
+   s = i * N is kept in step instead: s starts at 0 (or N), and `s += N` (or `s -= N`) follows
+   the counter's own step. A 32-bit counter read through a truncation is fine: the low 16
+   bits of the product only depend on the low 16 bits of i, and the sum wraps the same way.
+   The call is only replaced where it reads the counter at the value s was kept for (no step
+   of the counter between the truncation and the call). Software-multiply CPUs only: a
+   hardware multiply is about as cheap as the carried sum.
+   --opt-disable=ivsr-mul turns it off. */
+static int ivsr_insert_at(BB *bb, int idx, const Op *src_op)
+{
+    if (bb->n_ops >= bb->cap_ops) {
+        int cap = bb->cap_ops ? bb->cap_ops * 2 : 8;
+        Op *no = realloc(bb->ops, (size_t)cap * sizeof(Op));
+        if (!no) return -1;
+        memset(&no[bb->cap_ops], 0, (size_t)(cap - bb->cap_ops) * sizeof(Op));
+        bb->ops = no;
+        bb->cap_ops = cap;
+    }
+    memmove(&bb->ops[idx + 1], &bb->ops[idx], (size_t)(bb->n_ops - idx) * sizeof(Op));
+    bb->ops[idx] = *src_op;
+    bb->n_ops++;
+    return 0;
+}
+
+typedef struct { int iv, y, s; } IvMulCache;
+
+static int ivsr_mul_loop(Func *f, int h, int latch, int ph)
+{
+    int lo = h, hi = latch, done = 0, ncache = 0;
+    IvMulCache cache[8];
+
+    for (int b = lo; b <= hi; b++) {
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *call = &f->bbs[b].ops[j];
+            const HelperInfo *hi_ = call->hcall;
+            if (call->kind != IR_HCALL || !hi_ || hi_->n_args != 2 || hi_->n_stacked != 0
+                || hi_->ret_vreg != call->dst || call->dst < 0 || f->vregs[call->dst].width != 2
+                || (strcmp(hi_->name, "l_mult_u") && strcmp(hi_->name, "l_mult")))
+                continue;
+            for (int a = 0; a < 2; a++) {
+                int x = hi_->args[a], y = hi_->args[1 - a];
+                if (x < 0 || y < 0 || x >= f->n_vregs || y >= f->n_vregs) continue;
+                if (f->vregs[y].width != 2
+                    || (f->vregs[y].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) continue;
+                int yni, yib, yii, yno, yob, yoi;
+                ivsr_def_sites(f, y, lo, hi, &yni, &yib, &yii, &yno, &yob, &yoi);
+                if (yni != 0) continue;                    /* y changes in the loop */
+                /* x: the counter itself (16 bits) or its truncation made earlier in this BB */
+                int iv = x, tidx = -1;
+                int xni, xib, xii, xno, xob, xoi;
+                ivsr_def_sites(f, x, lo, hi, &xni, &xib, &xii, &xno, &xob, &xoi);
+                if (f->vregs[x].width != 2) continue;
+                int64_t K, D;
+                if (!ivsr_basic_iv(f, x, lo, hi, ph, &K, &D)) {
+                    if (xni != 1 || xno != 0 || xib != b || xii >= j) continue;
+                    const Op *tr = &f->bbs[xib].ops[xii];
+                    if (tr->kind != IR_CONV_TRUNC || tr->src[0] < 0) continue;
+                    iv = tr->src[0];
+                    tidx = xii;
+                    if (!ivsr_basic_iv(f, iv, lo, hi, ph, &K, &D)) continue;
+                }
+                if ((K != 0 && K != 1) || (D != 1 && D != -1)) continue;
+                int sni, sib, sii, sno, sob, soi;
+                ivsr_def_sites(f, iv, lo, hi, &sni, &sib, &sii, &sno, &sob, &soi);
+                if (tidx >= 0 && sib == b && sii > tidx && sii < j) continue;  /* stepped between */
+                /* one running sum per (counter, invariant) */
+                int s = -1;
+                for (int c = 0; c < ncache; c++)
+                    if (cache[c].iv == iv && cache[c].y == y) s = cache[c].s;
+                if (s < 0) {
+                    if (ncache >= 8) continue;
+                    s = ir_vreg_new(f, KIND_INT, NULL, 0);
+                    f->vregs[s].width = 2;
+                    Op o;
+                    ivsr_init_op(&o, K == 0 ? IR_LD_IMM : IR_MOV);
+                    o.dst = s;
+                    if (K != 0) o.src[0] = y;
+                    licm_insert_before_terminator(&f->bbs[ph], &o);
+                    ivsr_init_op(&o, D == 1 ? IR_ADD : IR_SUB);
+                    o.dst = s; o.src[0] = s; o.src[1] = y;
+                    /* right after the counter's own step: s == iv * y at every point */
+                    ivsr_insert_at(&f->bbs[sib], sii + 1, &o);
+                    if (sib == b && sii + 1 <= j) j++;
+                    cache[ncache].iv = iv; cache[ncache].y = y; cache[ncache].s = s;
+                    ncache++;
+                }
+                call = &f->bbs[b].ops[j];
+                call->kind = IR_MOV; call->src[0] = s; call->src[1] = -1;
+                call->imm = 0; call->hcall = NULL;
+                done++;
+                break;
+            }
+        }
+    }
+    return done;
+}
+
+int ir_opt_ivsr_mul(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("ivsr-mul")) return 0;
+    if (IS_Z80N() || IS_EZ80() || IS_KC160() || IS_R800() || IS_RABBIT() || c_cpu == CPU_Z180)
+        return 0;
+    int *reach = calloc((size_t)f->n_bbs, sizeof(int));
+    int *stack = calloc((size_t)f->n_bbs, sizeof(int));
+    int done = 0, sp = 0;
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    reach[0] = 1; stack[sp++] = 0;
+    while (sp > 0) {
+        BB *cbb = &f->bbs[stack[--sp]];
+        int ns = ir_bb_n_succ(cbb);
+        for (int s = 0; s < ns; s++) {
+            int sid = ir_bb_succ_at(cbb, s);
+            if (sid >= 0 && sid < f->n_bbs && !reach[sid]) {
+                reach[sid] = 1; stack[sp++] = sid;
+            }
+        }
+    }
+    free(stack);
+    for (int h = 0; h < f->n_bbs; h++) {
+        if (!reach[h]) continue;
+        int ph = -1, latch = -1, n_entry = 0, n_back = 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb), targets_h = 0;
+            for (int s = 0; s < ns; s++)
+                if (ir_bb_succ_at(bb, s) == h) { targets_h = 1; break; }
+            if (!targets_h) continue;
+            if (b < h)                                   { ph = b; n_entry++; }
+            else if (reach[b] && licm_reaches(f, h, b))  { latch = b; n_back++; }
+        }
+        if (n_entry != 1 || n_back != 1 || ph < 0 || latch < 0 || ph == h) continue;
+        done += ivsr_mul_loop(f, h, latch, ph);
     }
     free(reach);
     return done;
@@ -8390,7 +8607,7 @@ int ir_opt_self_ops(Func *f)
                 int x = hi->args[0], y = hi->args[1];
                 if (!SO_OK(x) || !SO_OK(y) || f->vregs[x].width != 2
                     || f->vregs[y].width != 2) break;
-                if (!strcmp(hi->name, "l_mult")) {
+                if (!strcmp(hi->name, "l_mult") || !strcmp(hi->name, "l_mult_u")) {
                     if (kn[x] && kv[x] == 1)      { fold = 1; fr = y; }
                     else if (kn[y] && kv[y] == 1) { fold = 1; fr = x; }
                     else if ((kn[x] && kv[x] == 0) || (kn[y] && kv[y] == 0))

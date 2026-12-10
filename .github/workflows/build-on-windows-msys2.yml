@@ -4,11 +4,13 @@ on:
     paths-ignore:
       - '**.md'
       - 'doc/**'
+      - 'changelog.txt'
   pull_request:
     branches: [ master ]
     paths-ignore:
       - '**.md'
       - 'doc/**'
+      - 'changelog.txt'
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true

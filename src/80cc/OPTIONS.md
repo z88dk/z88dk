@@ -11,6 +11,13 @@ every opt-out is intended to be byte-identical to the compiler before that
 optimisation landed — that is the house rule (ADR 0004), and it is what makes
 these usable for bisecting a miscompile.
 
+These are optimisations only. A bug fix has no switch here, because turning it off
+would bring the miscompile back. Turning an optimisation off can also hide a bug in
+the code that depends on it rather than remove it: the two SM83 miscompiles fixed in
+`1b038def4e` (the byte-home store-back at a loop exit, and a DE home across a
+`*p++` through a stack slot) disappeared with `byte-resident` and `de-bcstore` off,
+and were still bugs.
+
 `pattern:<name>` disables one IR pattern-matcher production (ADR 0015).
 
 Names marked **(measure)** exist mainly to attribute a size or tick change; the
@@ -42,6 +49,11 @@ exists (ADR 0010).
 | `demote-poststep` | keep `p++` as a post-step instead of demoting it |
 | `loop-reverse` | never reverse a counted loop to count down to zero |
 | `bool-step` | keep statement `x +=/-= !cond` as a materialised boolean update |
+| `trunc-push` | the index of a near pointer, and an explicit cast to a 16-bit integer, keep their 32-bit `+ - * & \| ^ - ~ <<const` arithmetic instead of computing it in 16 bits (so `p[i*N+j]` with `u32` operands calls the 32x32 multiply) |
+| `mask-mul` | a product of two values masked to 16 bits or fewer, `((x >> s) & M) * ((y >> t) & N)`, calls the 32x32 multiply instead of `l_mulu_32_16x16` (CoreMark's `bit_extract` product) |
+| `demand-narrow` | a long local read only through 16-bit casts (as `mask-mul` leaves CoreMark's `tmp`) is assigned the full 32-bit product instead of a 16x16 one |
+| `signed-widen-mul` | `(long)s16 * (long)s16` calls the 32x32 multiply chain instead of `l_80cc_muls_32_16x16` (absolute values, `l_mulu_32_16x16`, sign fix) |
+| `mult-unsigned` | a 16-bit multiply calls `l_mult` (on the Z80 a signed wrapper of absolute values and a negate) instead of `l_mult_u` |
 | `k-trip` | 8085 literal 16-bit countdown loops keep the regular zero-test rather than using a shifted counter and `jp nk` |
 
 ## IR optimiser (`ir_opt.c`)
@@ -75,6 +87,8 @@ exists (ADR 0010).
 | `iv-narrow` | no narrowing of an induction variable |
 | `ivsr` | no induction-variable strength reduction (ADR 0008) |
 | `ivsr-affine` | no folding of a non-power-of-two affine multiple (struct-array stride) |
+| `ivsr-mul` | a loop counter times a loop-invariant value (`k * N`, counter stepping by one) calls the 16-bit multiply every trip instead of keeping a running sum `s += N` (software-multiply CPUs) |
+| `ivsr-zx` | a `uint8_t` counter that counts up from a literal to a constant bound no longer steps a pointer through its zero-extended index; the exit test keeps the byte compare either way |
 | `ivsr-suppress` | apply IVSR even on the CPUs where a walking pointer is not cheaper |
 | `ivsr-suppress-ez80` | ez80 is left out of the IVSR redundant-pointer suppression (the walking pointer is kept) |
 | `ivsr-ez80-byte` | on ez80 a byte-bounded counter with a scaled (non-byte) index still suppresses the walking pointer it makes redundant |
@@ -211,6 +225,8 @@ exists (ADR 0010).
 | `sdiv-bias` | the rounding bias of a signed word division by 2, 4, 8 or 16 (`x + ((x >> 15) & mask)`) is added only when x is negative, by a test and one or a few `inc hl`, not built through A |
 | `cse-imm` | two single-definition constants of the same width and value are not treated as one operand by CSE, so `K >> n` written twice is computed twice |
 | `licm-min-size` | under `--opt-code-size`, loop-invariant expressions of fewer than 6 nodes are left in place instead of hoisted into a temporary (AST layer) |
+| `licm-store-addr` | the address inside a store target (`s[i][j] ^= x`) is not hoisted out of a loop it does not change in, only the right-hand side is |
+| `licm-store-addr-trips` | a store target's address is hoisted out of a counted loop that provably runs at most two trips, where the setup and the frame slot cost as much as the recompute |
 | `pack-chain` | an accumulate-and-shift chain on one variable (`r=a; r=(r<<8)\|b; r=(r<<8)\|c; r=(r<<8)\|d`) is split into separate values and redistributed into the flat shift-and-OR form, so the register packs above apply to it |
 | `pack8-direct` | a byte pair packed into a word is read straight from its frame slots into the two register halves (IX slots in fp mode, one walked slot address in sp mode), without zero-extension |
 | `tos-de-keep-hl` | a word slot at the top of the stack is loaded into DE with `pop de; push de` while HL is kept, instead of saving HL around a slot-address read |
@@ -300,9 +316,7 @@ exists (ADR 0010).
 | `sp-flip` | a framed function is never re-lowered against SP (fp mode only) |
 | `sp-flip-size` | under `--opt-code-size` a framed function is flipped to SP only within the cheap IX-access budget, never because the SP form is smaller |
 | `sp-flip-ticks` | in an ordinary build a framed function is flipped to SP only within the cheap IX-access budget, never because the SP form has fewer estimated T-states (the Z80, Z80N, Z180, eZ80, KC160, Rabbit and R800) |
-| `home-demote` | an unrealisable home aborts instead of falling back to a slot |
 | `home-rearb` | after a demotion the freed register is not offered to the next candidate |
-| `home-resident` | no home-residency backstop during the render |
 | `wh-exit-hoist` | a byte home is not flushed at the region exit |
 | `home-exit-dead` | flush a DE home at a loop exit even when it is dead there |
 | `remat-lea` | an address is reloaded rather than recomputed |
@@ -327,7 +341,6 @@ exists (ADR 0010).
 | `mul-const-shift` | a 16x16->32 multiply (`l_mulu_32_16x16`, or `l_long_mult` on the 8080 family and gbz80) by a constant is a shift; where the multiply is software, `2^p+1` is a shift and an add, and so is `2^p+1` times a power of two shifted straight back down |
 | `inline-const-mul` | a static function that multiplies its parameters is inlined at a call that passes a constant there, though it is too big to inline everywhere |
 | `auto-fastcall` | a static function with one parameter, every reference to it a later call, is given `__z88dk_fastcall` (argument in HL / DEHL) |
-| `fastcall-arg-slot` | a fastcall argument with a BC/DE home gets no frame slot (the reload after the pair is reused then reads below the frame: a miscompile, kept only to bisect) |
 | `auto-fastcall1` | with `IR_AUTO_FASTCALL1=1` set, a two-parameter static function is given `__z88dk_fastcall(1)` (opt-in: a net loss today, ADR 0155) |
 | `fastcall1-direct` | a `__z88dk_fastcall(1)` call whose two word arguments need nothing pushed loads DE/HL through the stack instead of as binop operands |
 | `tos-rmw-bc` | an in-place word add/subtract on the top-of-stack slot stages a BC-held operand through DE instead of `add/sbc hl,bc` |
@@ -358,6 +371,7 @@ exists (ADR 0010).
 | `size-slot-long` | with `--opt-code-size`, a four-byte frame-slot load or store (sp-relative) is `ld hl,N; call l_80cc_load32` / `l_80cc_store32`, not the inline address setup and byte walk; on the 8085 it also replaces the LDSI + LHLX form (11 bytes against 6) |
 | `ldhi-offset` | 8085: a pointer-field offset of 4..255 is added with `ld de,hl+n; ex de,hl` (3 bytes, 14 T), not `ld rr,n; add hl,rr` |
 | `pure-call` | a call in statement position to a function with no effect but its result is not made; its arguments are still evaluated (ADR 0145) |
+| `pure-sef` | a call to a pure function counts as having no side effects when its arguments have none, so a call under a constant zero multiplier or mask (`0 * f(x)`, `0 & f(x)`) is dropped |
 | `countdown` | a loop index read only by its exit test, starting at 0 and stepping by 1, counts a copy of the bound down to zero (ADR 0145) |
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
@@ -460,6 +474,7 @@ exists (ADR 0010).
 | `word-ztest` | a word zero test uses the baseline sequence |
 | `switch-chain` | a small word switch calls `l_case` with a case table instead of an inline `dec hl` / zero-test chain, even when the chain is no larger |
 | `switch-table` | a dense word switch (3 or more cases over a span of at most 256) calls `l_case` or uses the compare chain, searching one case at a time, instead of a bias, a bounds check and an indexed table of targets with `jp (hl)` |
+| `switch-table-speed` | a table dispatch is taken only when it is no bigger than the `l_case` call and its table, instead of up to 8 bytes bigger (`--opt-code-size` always uses the strict rule) |
 | `switch-byte-a` | a `char` switch scrutinee is widened to HL instead of staying in A |
 | `gpderef` | no general-pointer dereference form |
 | `lhlx-deref` | no `ld hl,(de)` dereference on the CPUs that have it |
@@ -535,7 +550,6 @@ exists (ADR 0010).
 | `block-layout-hop` | a jump over a trace nothing falls into, to a label right behind it, stays: the trace is not moved out behind the next unconditional terminator |
 | `loop-rotate` | no loop rotation: a top-tested loop keeps its test at the head and runs a back jump on every trip |
 | `loop-entry` | no loop entry threading: a loop whose first test the preheader already decided still runs that test |
-| `byte-home-alias` | a byte home does not pass through an empty forwarding block, so the block behind it re-derives it and may flush a stale slot |
 | `idx-long-load` | a long field read through an IX/IY base goes through HL and a byte walk, not through its two displacements |
 | `big-slots-last` | large frame objects keep their first-fit slot order, so a local buffer can push scalar slots out of the short sp reach on gbz80, Rabbit, kc160 and 8085 |
 | `ld-sym-bc` | the address of a symbol bound for a BC home goes through HL and `ld bc,hl`, not straight into BC |

@@ -14,6 +14,24 @@ static void ensure_list(array **list)
     if (*list == NULL) *list = array_init(NULL);
 }
 
+/* A cast in front of a string literal, as in `(unsigned char *)"text"`: skip the cast so
+   the literal is read as the string it is. Anything else is left exactly where it was. */
+static void skip_cast_before_string(void)
+{
+    int save = lptr;
+
+    while ( rcmatch('(') ) {
+        lptr++;
+        if ( tk_peek_kind_at_lptr() == TK_EOF || parse_expr_type() == NULL ) {
+            lptr = save;
+            return;
+        }
+        needchar(')');
+    }
+    if ( !rcmatch('"') )
+        lptr = save;
+}
+
 /* Emit "defb" with the low n (3 or 4) bytes of val, least significant first */
 static void defbytes(uint32_t val, int n)
 {
@@ -754,6 +772,7 @@ static int init(Type *type, int dump, Node **out_node)
         lptr = save;
     }
 
+    skip_cast_before_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {

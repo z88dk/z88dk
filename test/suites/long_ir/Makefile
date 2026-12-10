@@ -673,6 +673,121 @@ bborder_off.bin: $(SOURCES) bborder.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bb-order -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bborder_off.bin
+$(call longir,ptrlong,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,truncpush,std fp 8080 gbz80 r4k ez80,-lm)
+# A 16-bit index needs no 32x32 multiply: pick() has none.
+all: truncpush_asm.ok
+truncpush_asm.asm: truncpush.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+truncpush_asm.ok: truncpush_asm.asm
+	@test $$(awk '/^\._pick$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_long_mult') -eq 0 || { echo "pick() still does a 32-bit multiply for its index"; exit 1; }
+	@touch $@
+truncpush_off.bin: $(SOURCES) truncpush.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=trunc-push -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: truncpush_off.bin
+$(call longir,maskmul,std fp 8080 gbz80 r4k ez80,-lm)
+# CoreMark's bit_extract product is a 16x16->16 multiply: bitx() has no 32-bit multiply call.
+all: maskmul_asm.ok
+maskmul_asm.asm: maskmul.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+maskmul_asm.ok: maskmul_asm.asm
+	@test $$(awk '/^\._bitx$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_(long_mult|mulu_32_16x16)') -eq 0 || { echo "bitx() still does a 32-bit multiply"; exit 1; }
+	@touch $@
+maskmul_off.bin: $(SOURCES) maskmul.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mask-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: maskmul_off.bin
+$(call longir,demandnarrow,std fp 8080 gbz80 r4k ez80,-lm)
+# narrowed() multiplies 16 x 16: no 32-bit multiply is left in it.
+all: demandnarrow_asm.ok
+demandnarrow_asm.asm: demandnarrow.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+demandnarrow_asm.ok: demandnarrow_asm.asm
+	@test $$(awk '/^\._narrowed$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_long_mult') -eq 0 || { echo "narrowed() still does a 32-bit multiply"; exit 1; }
+	@touch $@
+demandnarrow_off.bin: $(SOURCES) demandnarrow.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=demand-narrow -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: demandnarrow_off.bin
+$(call longir,smulwide,std fp 8080 gbz80 r4k ez80,-lm)
+# wide() calls the signed widening helper on z80, not the 32x32 chain.
+all: smulwide_asm.ok
+smulwide_asm.asm: smulwide.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+smulwide_asm.ok: smulwide_asm.asm
+	@test $$(awk '/^\._wide$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_80cc_muls_32_16x16') -eq 1 || { echo "wide() does not call l_80cc_muls_32_16x16"; exit 1; }
+	@touch $@
+smulwide_off.bin: $(SOURCES) smulwide.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=signed-widen-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: smulwide_off.bin
+$(call longir,multu,std fp 8080 gbz80 r4k ez80,-lm)
+# smul() calls l_mult_u, not the signed l_mult wrapper.
+all: multu_asm.ok
+multu_asm.asm: multu.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+multu_asm.ok: multu_asm.asm
+	@test $$(awk '/^\._smul$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_mult_u$$') -eq 1 || { echo "smul() does not call l_mult_u"; exit 1; }
+	@touch $@
+multu_off.bin: $(SOURCES) multu.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=mult-unsigned -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: multu_off.bin
+$(call longir,ivsrmul,std fp 8080 gbz80 r4k ez80,-lm)
+# sum_u32() steps k * N as a running sum on a software-multiply CPU: no l_mult_u call in it.
+all: ivsrmul_asm.ok
+ivsrmul_asm.asm: ivsrmul.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+ivsrmul_asm.ok: ivsrmul_asm.asm
+	@test $$(awk '/^\._sum_u32$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+l_mult') -eq 0 || { echo "sum_u32() still multiplies k * N"; exit 1; }
+	@touch $@
+ivsrmul_off.bin: $(SOURCES) ivsrmul.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=ivsr-mul -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: ivsrmul_off.bin
+$(call longir,switchspeed,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,switchspeed_keep,std,-Cc--opt-disable=switch-table-speed -lm,switchspeed.c)
+# the seven-case state switch is an indexed table, not a call to l_case, unless the speed bias is
+# off or --opt-code-size asks for the smaller form
+switchspeed_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_off_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -Cc--opt-disable=switch-table-speed -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_size_z80.asm: switchspeed.c
+	zcc +test -vn -compiler=80cc -Cc--opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@
+switchspeed_z80.ok: switchspeed_z80.asm
+	@test $$(grep -c -E '^L_f[0-9]+_jt_[0-9]+:' $<) -eq 1 || { echo "$< has no table dispatch"; exit 1; }
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 0 || { echo "$< calls l_case"; exit 1; }
+	@touch $@
+switchspeed_off_z80.ok switchspeed_size_z80.ok: %.ok: %.asm
+	@test $$(grep -c -E 'call[[:space:]]+l_case' $<) -eq 1 || { echo "$< does not call l_case"; exit 1; }
+	@touch $@
+all: switchspeed_z80.ok switchspeed_off_z80.ok switchspeed_size_z80.ok
+$(call longir,licmstore,std fp 8080 gbz80 r4k ez80,-lm)
+licmstore_off.bin: $(SOURCES) licmstore.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=licm-store-addr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: licmstore_off.bin
+$(call longir,ivsrzx,std fp 8080 gbz80 r4k ez80,-lm)
+ivsrzx_off.bin: $(SOURCES) ivsrzx.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=ivsr-zx -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: ivsrzx_off.bin
+$(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)
+# z80: mul0e keeps the live terms only (xtime called 1 + 2 + 3 times), not the dead 4-call chain.
+all: puresef_asm.ok
+puresef_asm.asm: puresef.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+puresef_asm.ok: puresef_asm.asm
+	@test $$(awk '/^\._mul0e$$/{p=1;next} /^\._/{p=0} p' $< | grep -cE '[[:space:]]call[[:space:]]+_xt$$') -le 6 || { echo "mul0e still calls xt for a term multiplied by zero"; exit 1; }
+	@touch $@
+puresef_off.bin: $(SOURCES) puresef.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=pure-sef -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: puresef_off.bin
 $(call longir,hcallconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,nopdrop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,shrdehl,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

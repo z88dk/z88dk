@@ -7508,8 +7508,7 @@ static void rec_note_violation(const Func *f, int v);  /* require_slot fail */
    So record it instead of dying, and let the driver demote the vreg to
    IR_PR_SPILL and re-lower — the same render-retry the dead-store and dead-frame
    elisions use. The offending render is discarded. If it fires again AFTER the
-   demote, something deeper is wrong and we still abort.
-   `--opt-disable=home-demote` restores the immediate abort. */
+   demote, something deeper is wrong and we still abort. */
 /* [home-rearb] Completes the `[home-demote]` recovery below. Demoting an
    unrealizable home frees a register and then offers it to nobody, because the
    arbiter has already finished — so the next-best candidate stays spilled for
@@ -7538,7 +7537,7 @@ static int hd_nbad;
 
 static int hd_record(const Func *f, int v)
 {
-    if (!hd_retry_ok || opt_disabled("home-demote")) return 0;
+    if (!hd_retry_ok) return 0;
     if (v < 0 || v >= f->n_vregs) return 0;
     for (int i = 0; i < hd_nbad; i++) if (hd_bad[i] == v) return 1;
     if (hd_nbad >= (int)(sizeof hd_bad / sizeof hd_bad[0])) return 0;
@@ -10977,6 +10976,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            hoisted) and before the matcher/CSE/DCE that dedup the inits
            and clear the NOPed SHL/ADD. */
         int ivsr    = ir_opt_ivsr(f);
+        (void)ir_opt_ivsr_mul(f);
         (void)ir_opt_dead_loops(f);
         (void)ir_opt_countdown(f);
         /* Early matcher phase (poststep, movfuse) runs BEFORE st2ld: its
@@ -13479,7 +13479,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
        mid-pass via the residency backstop below, so L.* diverges from the durable
        f-> fields, which stay the pristine proof result for the IR_VERIFY net. */
     f->home_region_lo = f->home_region_hi = -1;
-    if (L.cur_func_ehome >= 0 && !opt_disabled("home-resident"))
+    if (L.cur_func_ehome >= 0)
         compute_home_region(f, L.cur_func_ehome, bb_alias,
                             &f->home_region_lo, &f->home_region_hi);
     L.cur_home_region_lo = f->home_region_lo;
@@ -13675,8 +13675,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                alias (index_walk's bb2→bb3) loses the carry and needlessly
                rehomes. A byte home also passes its dirtiness on: the block
                behind a trampoline must still know the slot is stale. */
-            if (L.cur_func_ehome >= 0 && L.bb_byte_out
-                && (g_hc.home_is_word || !opt_disabled("byte-home-alias"))) {
+            if (L.cur_func_ehome >= 0 && L.bb_byte_out) {
                 int bcarry = -2, bdirty = 0;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
@@ -14052,13 +14051,24 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             && L.cur_de_byte_home_vreg < 0
             && bb->live_in
             && ir_bitset_get((const BitSet *)bb->live_in, L.cur_func_ehome)) {
-            int ok = 1, saw_lowered = 0;
+            int ok = 1, saw_lowered = 0, all_in_region = 1;
             for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                 int pid = bb_preds[bb->id][p];
+                if (pid < L.cur_home_region_lo || pid > L.cur_home_region_hi) all_in_region = 0;
                 if (!bb_lowered[pid]) continue;        /* back-edge: trust proof */
                 saw_lowered = 1;
                 if (L.bb_byte_out[pid] != L.cur_func_ehome) { ok = 0; break; }
             }
+            /* A block of the region that is not its header and whose
+               predecessors all lie in the region and are all numbered higher (an inner
+               loop's latch behind its body blocks): none is lowered yet, so there is no
+               lowered pred to carry the home. The region proof covers it, as it covers the
+               header's back edge: no edge enters the span anywhere but at the header, so
+               the home rides E. Without the belief the exit store-back (region_exit_here)
+               is skipped and the slot keeps a stale value (z80-bench crc8, SM83 and eZ80). */
+            if (ok && !saw_lowered && all_in_region && bb->id != L.cur_home_region_lo
+                && bb_pred_cnt[bb->id] > 0)
+                saw_lowered = 1;
             if (ok && saw_lowered)
                 L.cur_de_byte_home_vreg = L.cur_func_ehome;
         }

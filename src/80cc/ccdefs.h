@@ -263,6 +263,7 @@ extern Node    *ast_licm(Node *node);
 extern Node    *ast_dse(Node *node);
 extern Node    *ast_demote_unused_poststep(Node *node);
 extern Node    *ast_loop_reverse(Node *node);
+extern Node    *ast_trunc_push(Node *node);
 extern Node    *ast_typecheck(Node *node);
 extern Node    *ast_opt_run(Node *node);
 extern int      extract_pow2(int64_t v, int *shift);

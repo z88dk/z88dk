@@ -1416,6 +1416,24 @@ int is_side_effect_free(Node *n)
         return is_side_effect_free(n->cond)
             && is_side_effect_free(n->then)
             && is_side_effect_free(n->els);
+    case AST_FUNC_CALL: {
+        /* A call to a function that only computes a result (pure_fn: no store, no call that
+           has an effect, no volatile access, and it terminates) is as free of side effects as
+           its arguments are. That lets `0 * f(x)` and `0 & f(x)` fold to 0 and an unused
+           `f(x)` be dropped: tiny-AES's Multiply(x, 0x0e) has a term
+           `(y>>4 & 1) * xtime(xtime(xtime(xtime(x))))` whose multiplier is a constant 0. */
+        int na = n->args ? (int)array_len(n->args) : 0;
+        int np;
+
+        if (!n->sym || !n->sym->pure_fn || opt_disabled("pure-call") || opt_disabled("pure-sef"))
+            return 0;
+        np = n->sym->ctype && n->sym->ctype->parameters ? (int)array_len(n->sym->ctype->parameters) : 0;
+        if (na != np) return 0;
+        for (int i = 0; i < na; i++)
+            if (!is_side_effect_free(array_get_byindex(n->args, i)))
+                return 0;
+        return 1;
+    }
     default:
         return 0;
     }
@@ -4520,12 +4538,31 @@ static int subtree_reads_modified(Node *expr, sym_set *modified, int has_call)
 /* Collect candidate invariant subtrees. A candidate is the LARGEST
    invariant subtree at its location: we don't recurse into a subtree
    we've already classified as invariant. */
+/* [licm-store-addr] a candidate found in a store target's address has to contain a scaled
+   index (a shift or a multiply): a bare `p + constant` is folded into the access by the code
+   generator, so hoisting it only adds a setup and a slot. A bare shift of a variable (`i << 2`)
+   is about as cheap to recompute as to reload, so it stays too. */
+static int licm_store_addr_mode;
+static int licm_small_trips;     /* the loop being processed runs at most two trips */
+
+static int has_scaled_index(Node *n)
+{
+    if (!n) return 0;
+    if (n->ast_type == OP_SSHL || n->ast_type == OP_USHL || n->ast_type == OP_MULT) return 1;
+    if (n->ast_type == OP_DEREF || n->ast_type == AST_DEREF || n->ast_type == OP_CAST
+        || n->ast_type == OP_ADD || n->ast_type == OP_SUB)
+        return has_scaled_index(n->operand) || has_scaled_index(n->left) || has_scaled_index(n->right);
+    return 0;
+}
+
 static void licm_collect_invariants(Node *node, sym_set *modified, int has_call, array *bag)
 {
     if (!node) return;
     if (is_cse_interesting(node)
         && is_safe_to_hoist(node)
-        && !subtree_reads_modified(node, modified, has_call)) {
+        && !subtree_reads_modified(node, modified, has_call)
+        && (!licm_store_addr_mode
+            || (has_scaled_index(node) && node->ast_type != OP_SSHL && node->ast_type != OP_USHL))) {
         /* Under --opt-code-size a small invariant is cheaper recomputed than
            stored to a temporary at the loop entry and reloaded at each use. */
         if (c_opt_code_size && !opt_disabled("licm-min-size")
@@ -4574,9 +4611,22 @@ static void licm_collect_invariants(Node *node, sym_set *modified, int has_call,
     case OP_ADIV: case OP_AMOD:
     case OP_AAND: case OP_AOR:  case OP_AXOR:
     case OP_ASSHR: case OP_ASSHL:
-        /* RHS is rvalue, walk it. LHS is lvalue — we don't try to
-           hoist lvalue computations (they're store targets). */
+        /* RHS is rvalue, walk it. The LHS is an lvalue, so it is never hoisted whole
+           (it is the store target), but when it is `*addr` the address computation
+           is an ordinary value: `s[i][j] ^= x` has the invariant `s + i*4` in it.
+           [licm-store-addr] */
         if (node->right) licm_collect_invariants(node->right, modified, has_call, bag);
+        if (node->left && !opt_disabled("licm-store-addr")
+            && !(licm_small_trips && !opt_disabled("licm-store-addr-trips"))) {
+            licm_store_addr_mode = 1;
+            if ((node->left->ast_type == OP_DEREF || node->left->ast_type == AST_DEREF)
+                && node->left->operand)
+                licm_collect_invariants(node->left->operand, modified, has_call, bag);
+            else if (node->ast_type == OP_ASSIGN && node->left->ast_type != AST_LOCAL_VAR
+                     && node->left->ast_type != AST_GLOBAL_VAR)
+                licm_collect_invariants(node->left, modified, has_call, bag);  /* an address */
+            licm_store_addr_mode = 0;
+        }
         return;
     case OP_PRE_INC: case OP_POST_INC: case OP_PRE_DEC: case OP_POST_DEC:
         return;     /* operand is the lvalue being mutated */
@@ -4669,6 +4719,91 @@ static int find_loop_close_idx(array *stmts, int label_idx, int label_id)
     return best;
 }
 
+/* [licm-store-addr-trips] A loop that provably runs at most two trips repays no hoisted store
+   address: the setup and the frame slot cost as much as the recompute they save. The count is
+   read off the usual counted shape (`i = X; label: if (i < B / i <= B) ...; step; goto label`)
+   where B - X is a constant. Only a heuristic: a body that also changes `i` just makes the
+   estimate wrong, which cannot change what the program computes. Returns the trip count, or -1. */
+static Node *tc_base(Node *n, int64_t *k)
+{
+    *k = 0;
+    while (n && n->ast_type == OP_CAST && n->operand) n = n->operand;
+    if (n && n->ast_type == AST_LITERAL) { *k = (int64_t)n->zval; return NULL; }
+    if (n && n->ast_type == OP_ADD && n->right && n->right->ast_type == AST_LITERAL) {
+        *k = (int64_t)n->right->zval;
+        return n->left;
+    }
+    if (n && n->ast_type == OP_SUB && n->right && n->right->ast_type == AST_LITERAL) {
+        *k = -(int64_t)n->right->zval;
+        return n->left;
+    }
+    return n;
+}
+
+static int tc_has_inc(Node *n, SYMBOL *sym);
+static void tc_inc_visit(const AstSlot *slot, void *ctx)
+{
+    int *found = (int *)ctx;
+    if (!*found && tc_has_inc(ast_slot_get(slot), NULL)) *found = 1;
+}
+static SYMBOL *tc_target;
+/* the parser makes a SYMBOL per reference in some paths, so compare by name as well */
+static int tc_same_sym(SYMBOL *a, SYMBOL *b)
+{
+    return a == b || (a && b && !strcmp(a->name, b->name));
+}
+static int tc_has_inc(Node *n, SYMBOL *sym)
+{
+    int found = 0;
+    if (!n) return 0;
+    if (sym) tc_target = sym;
+    if ((n->ast_type == OP_PRE_INC || n->ast_type == OP_POST_INC) && n->operand
+        && n->operand->ast_type == AST_LOCAL_VAR && tc_same_sym(n->operand->sym, tc_target))
+        return 1;
+    ast_for_each_child(n, tc_inc_visit, &found);
+    return found;
+}
+
+static int licm_const_trips(array *stmts, int label_idx, int body_end_excl)
+{
+    Node *c = array_get_byindex(stmts, label_idx + 1);
+    if (!c || (c->ast_type != AST_IF && c->ast_type != AST_TERNARY) || !c->cond) return -1;
+    Node *cd = c->cond;
+    if ((cd->ast_type != OP_LT && cd->ast_type != OP_LE) || !cd->left || !cd->right) return -1;
+    Node *iv = cd->left;
+    while (iv && (iv->ast_type == OP_CAST) && iv->operand) iv = iv->operand;
+    if (!iv || (iv->ast_type != OP_DEREF && iv->ast_type != AST_DEREF) || !iv->operand
+        || iv->operand->ast_type != AST_LOCAL_VAR)
+        return -1;
+    SYMBOL *isym = iv->operand->sym;
+    /* a ++ of i somewhere in the body */
+    int stepped = 0;
+    for (int k = label_idx + 2; k < body_end_excl && !stepped; k++)
+        stepped = tc_has_inc(array_get_byindex(stmts, k), isym);
+    if (!stepped) return -1;
+    /* the initialisation: the closest earlier assignment to i */
+    Node *init = NULL;
+    for (int k = label_idx - 1; k >= 0 && k >= label_idx - 4 && !init; k--) {
+        Node *s = array_get_byindex(stmts, k);
+        if (s && s->ast_type == AST_COMPOUND_STMT && s->stmts) {      /* the `for` init block */
+            for (int m = (int)array_len(s->stmts) - 1; m >= 0 && !init; m--) {
+                Node *q = array_get_byindex(s->stmts, m);
+                if (q && q->ast_type == OP_ASSIGN && q->left && q->left->ast_type == AST_LOCAL_VAR
+                    && tc_same_sym(q->left->sym, isym)) init = q->right;
+            }
+        } else if (s && s->ast_type == OP_ASSIGN && s->left && s->left->ast_type == AST_LOCAL_VAR
+                   && tc_same_sym(s->left->sym, isym))
+            init = s->right;
+    }
+    if (!init) return -1;
+    int64_t kx, kb;
+    Node *bx = tc_base(init, &kx), *bb = tc_base(cd->right, &kb);
+    if (bx && bb) { if (!nodes_equivalent(bx, bb)) return -1; }
+    else if (bx || bb) return -1;
+    int64_t t = kb - kx + (cd->ast_type == OP_LE ? 1 : 0);
+    return t < 0 ? 0 : (int)t;
+}
+
 static int licm_temp_seq = 0;
 
 static SYMBOL *make_licm_stub_sym(Type *type)
@@ -4699,6 +4834,8 @@ static SYMBOL *make_licm_stub_sym(Type *type)
 static int licm_process_loop(array *stmts, int label_idx, int body_end_excl)
 {
     int hoisted = 0;
+    int trips = licm_const_trips(stmts, label_idx, body_end_excl);
+    licm_small_trips = trips >= 0 && trips <= 2;
     for (int guard = 0; guard < 16; guard++) {
         sym_set modified;
         sym_set_init(&modified);
@@ -4741,6 +4878,7 @@ static int licm_process_loop(array *stmts, int label_idx, int body_end_excl)
         sym_set_free(&modified);
         array_free(bag);
     }
+    licm_small_trips = 0;
     return hoisted;
 }
 
@@ -5810,6 +5948,341 @@ Node *ast_loop_reverse(Node *root)
     return root;
 }
 
+/* ----- Truncation pushed down through ring arithmetic ([trunc-push]) ----- */
+
+/*
+ * A near pointer is 16 bits, so `p + (i*N + j) * 4` only ever uses the low 16 bits of
+ * its index, however wide the index arithmetic is written. Addition, subtraction,
+ * multiplication, AND/OR/XOR, negation, complement and a left shift by a constant
+ * all give the same low 16 bits whether they run on the full value or on the
+ * truncated operands, so the truncation moves down to the leaves and the whole
+ * index is computed in 16 bits (a 32x32 multiply becomes a 16x16 one). The same
+ * holds for an explicit cast to a 16-bit integer.
+ *
+ * New nodes are built; the originals are never changed, as parser-built subtrees
+ * can be shared (compound assignment reuses its left operand).
+ */
+static int tp_wide_int(const Node *x)
+{
+    return x && x->type && kind_is_integer(x->type->kind) && x->type->size > 2;
+}
+
+static int tp_ring_root(const Node *x)
+{
+    if (!tp_wide_int(x)) return 0;
+    switch (x->ast_type) {
+    case OP_ADD: case OP_SUB: case OP_MULT: case OP_AND: case OP_OR: case OP_XOR:
+    case OP_NEG: case OP_COMP: case OP_SSHL: case OP_USHL:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void tp_place(Node *n, const Node *at, Type *t)
+{
+    n->type = t;
+    n->filename = at->filename;
+    n->line = at->line;
+    n->level = at->level;
+    n->block = at->block;
+}
+
+/* x truncated to type t (16 bits). NULL if a leaf cannot be cloned. */
+static Node *tp_narrow(Node *x, Type *t)
+{
+    Node *l, *r, *n;
+
+    if (!x) return NULL;
+    if (x->ast_type == AST_LITERAL && tp_wide_int(x))
+        return fold_int_literal(x, t, (x->int_literal ? node_int_bits(x) : (uint64_t)(int64_t)x->zval) & 0xFFFFu);
+    if (tp_wide_int(x)) {
+        switch (x->ast_type) {
+        case OP_ADD: case OP_SUB: case OP_MULT: case OP_AND: case OP_OR: case OP_XOR:
+            if (!(l = tp_narrow(x->left, t)) || !(r = tp_narrow(x->right, t))) return NULL;
+            n = ast_binop(x->ast_type, l, r);
+            tp_place(n, x, t);
+            return n;
+        case OP_SSHL: case OP_USHL:
+            if (!x->right || x->right->ast_type != AST_LITERAL || !x->right->type
+                || !kind_is_integer(x->right->type->kind)
+                || (x->right->int_literal ? node_int_bits(x->right) > 15
+                                          : (x->right->zval < 0 || x->right->zval > 15)))
+                break;
+            if (!(l = tp_narrow(x->left, t)) || !(r = ast_clone(x->right))) return NULL;
+            n = ast_binop(x->ast_type, l, r);
+            tp_place(n, x, t);
+            return n;
+        case OP_NEG: case OP_COMP:
+            if (!(l = tp_narrow(x->operand, t))) return NULL;
+            n = ast_uop(x->ast_type, l);
+            tp_place(n, x, t);
+            return n;
+        case OP_CAST:
+            /* a widening cast: its low 16 bits are those of its source */
+            if (x->operand && x->operand->type && kind_is_integer(x->operand->type->kind))
+                return tp_narrow(x->operand, t);
+            break;
+        default:
+            break;
+        }
+    } else if (x->type && kind_is_integer(x->type->kind)) {
+        /* 8 or 16 bits already: extend to 16 as the source says (the cast keeps
+           the signedness of the source, so a signed char is sign-extended) */
+        if (x->type->size == t->size && x->type->isunsigned == t->isunsigned) return ast_clone(x);
+    }
+    if (!(l = ast_clone(x))) return NULL;
+    n = ast_cast(t, l);
+    tp_place(n, x, t);
+    return n;
+}
+
+/* A literal whose value is 0..0xFFFF; its value in *v. */
+static int tp_lit16(const Node *x, uint32_t *v)
+{
+    uint64_t b;
+    if (!x || x->ast_type != AST_LITERAL || !x->type || !kind_is_integer(x->type->kind)) return 0;
+    if (x->int_literal) b = node_int_bits(x);
+    else {
+        if (x->zval < 0) return 0;
+        b = (uint64_t)x->zval;
+    }
+    if (b > 0xFFFFu) return 0;
+    *v = (uint32_t)b;
+    return 1;
+}
+
+/* x is `e & M` (either side) with M a literal in 0..0xFFFF: the value is below 2^16
+   whatever the width of e. Sets *e and *m. */
+static int tp_mask16(Node *x, Node **e, Node **lit, uint32_t *m)
+{
+    if (!tp_wide_int(x) || x->ast_type != OP_AND) return 0;
+    if (tp_lit16(x->right, m)) { *e = x->left; *lit = x->right; return 1; }
+    if (tp_lit16(x->left, m)) { *e = x->right; *lit = x->left; return 1; }
+    return 0;
+}
+
+/* The low `bits` bits of x, as a 16-bit value. A right shift by a constant s needs
+   only bits s..s+bits-1 of its source, so it narrows when s+bits <= 16. */
+static Node *tp_demand(Node *x, Type *t, int bits)
+{
+    if (x && tp_wide_int(x) && (x->ast_type == OP_SSHR || x->ast_type == OP_USHR)
+        && x->right && x->right->ast_type == AST_LITERAL && x->right->type
+        && kind_is_integer(x->right->type->kind)) {
+        uint32_t s;
+        if (tp_lit16(x->right, &s) && (int)s + bits <= 16) {
+            Node *l = tp_narrow(x->left, t), *r = ast_clone(x->right), *n;
+            if (!l || !r) return NULL;
+            n = ast_binop(OP_USHR, l, r);
+            tp_place(n, x, t);
+            return n;
+        }
+    }
+    return tp_narrow(x, t);
+}
+
+/* `e & M` with M <= 0xFFFF as a 16-bit value. */
+static Node *tp_narrow_mask(Node *x, Node *e, Node *ml, uint32_t m, Type *t)
+{
+    int bits = 0;
+    Node *l, *lit, *n;
+    while ((m >> bits) != 0) bits++;
+    if (!(l = tp_demand(e, t, bits))) return NULL;
+    lit = fold_int_literal(ml, t, m);
+    if (!lit) return NULL;
+    n = ast_binop(OP_AND, l, lit);
+    tp_place(n, x, t);
+    return n;
+}
+
+static void tp_walk(Node *node);
+
+static void tp_visit(const AstSlot *slot, void *ctx)
+{
+    (void)ctx;
+    tp_walk(ast_slot_get(slot));
+}
+
+static void tp_walk(Node *node)
+{
+    if (!node) return;
+    ast_for_each_child(node, tp_visit, NULL);
+
+    if ((node->ast_type == OP_ADD || node->ast_type == OP_SUB)
+        && node->type && node->type->kind == KIND_PTR && node->left && node->right) {
+        Node **idx = NULL;
+        if (node->left->type && node->left->type->kind == KIND_PTR
+            && tp_ring_root(node->right))
+            idx = &node->right;
+        else if (node->ast_type == OP_ADD && node->right->type
+                 && node->right->type->kind == KIND_PTR && tp_ring_root(node->left))
+            idx = &node->left;
+        if (idx) {
+            Node *w = tp_narrow(*idx, type_uint);
+            if (w) *idx = w;
+        }
+    } else if (node->ast_type == OP_CAST && node->type && kind_is_integer(node->type->kind)
+               && node->type->size == 2 && tp_ring_root(node->operand)) {
+        Node *w = tp_narrow(node->operand, type_uint);
+        if (w) node->operand = w;
+    } else if (node->ast_type == OP_MULT && tp_wide_int(node) && node->type->size == 4
+               && !opt_disabled("mask-mul")) {
+        /* both factors below 2^16: the product is a 16x16 -> 32 one (the same bits
+           signed or unsigned), which
+           [narrow-mul] in ir_build turns into l_mulu_32_16x16 */
+        Node *le, *re, *ll, *rl;
+        uint32_t lm, rm;
+        if (tp_mask16(node->left, &le, &ll, &lm) && tp_mask16(node->right, &re, &rl, &rm)) {
+            Node *a = tp_narrow_mask(node->left, le, ll, lm, type_uint);
+            Node *b = a ? tp_narrow_mask(node->right, re, rl, rm, type_uint) : NULL;
+            int lb = 0, rb = 0;
+            while ((lm >> lb) != 0) lb++;
+            while ((rm >> rb) != 0) rb++;
+            if (a && b && lb + rb <= 16) {
+                /* the product is below 2^16 as well: a 16x16 -> 16 multiply, zero-extended */
+                Node *m = ast_binop(OP_MULT, a, b), *c;
+                tp_place(m, node, type_uint);
+                c = ast_cast(node->type, m);
+                tp_place(c, node, node->type);
+                *node = *c;
+            } else if (a && b) {
+                node->left = ast_cast(type_ulong, a);
+                node->right = ast_cast(type_ulong, b);
+                tp_place(node->left, node, type_ulong);
+                tp_place(node->right, node, type_ulong);
+            }
+        }
+    }
+}
+
+Node *ast_trunc_push(Node *root)
+{
+    if (root) tp_walk(root);
+    return root;
+}
+
+/* ----- A wide local read only through 16-bit casts ([demand-narrow]) ----- */
+
+/*
+ * `long tmp = a * b;` where every read of tmp is `(unsigned short)tmp`, the form
+ * [trunc-push]'s masked-product rewrite leaves, needs only the low 16 bits of its
+ * value. The initialiser (or a statement-level assignment) is narrowed the same
+ * way, so the multiply is a 16x16 one; the variable keeps its type and receives
+ * the zero-extended result, and the bits above 15 are never read.
+ */
+#define DN_MAXW 6
+
+typedef struct {
+    SYMBOL *sym;
+    int bad;
+    int nw;
+    Node **w[DN_MAXW];
+} DnScan;
+
+static void dn_scan(Node *n, DnScan *d);
+
+static void dn_visit(const AstSlot *slot, void *ctx)
+{
+    dn_scan(ast_slot_get(slot), (DnScan *)ctx);
+}
+
+static int dn_is_sym_lv(const Node *x, const DnScan *d)
+{
+    return x && x->ast_type == AST_LOCAL_VAR && x->sym == d->sym;
+}
+
+static void dn_write(Node **slot, DnScan *d)
+{
+    if (d->nw >= DN_MAXW) { d->bad = 1; return; }
+    d->w[d->nw++] = slot;
+}
+
+static void dn_scan(Node *n, DnScan *d)
+{
+    if (!n || d->bad) return;
+    switch (n->ast_type) {
+    case AST_ASM:
+        d->bad = 1;
+        return;
+    case OP_CAST:
+        if (n->type && kind_is_integer(n->type->kind) && n->type->size <= 2 && n->operand
+            && (n->operand->ast_type == OP_DEREF || n->operand->ast_type == AST_DEREF)
+            && dn_is_sym_lv(n->operand->operand, d))
+            return;
+        break;
+    case AST_DECL:
+        if (n->sym == d->sym) {
+            if (n->declvar) {
+                dn_write(&n->declvar, d);
+                dn_scan(n->declvar, d);
+            }
+            return;
+        }
+        break;
+    case AST_COMPOUND_STMT: {
+        int cnt = (int)array_len(n->stmts);
+        for (int i = 0; i < cnt; i++) {
+            Node *st = (Node *)array_get_byindex(n->stmts, i);
+            if (st && st->ast_type == OP_ASSIGN && dn_is_sym_lv(st->left, d)) {
+                dn_write(&st->right, d);
+                dn_scan(st->right, d);
+            } else
+                dn_scan(st, d);
+        }
+        return;
+    }
+    case AST_LOCAL_VAR:
+        if (n->sym == d->sym) d->bad = 1;
+        return;
+    default:
+        break;
+    }
+    ast_for_each_child(n, dn_visit, d);
+}
+
+static void dn_decl_visit(const AstSlot *slot, void *ctx);
+
+static void dn_try(SYMBOL *sym, Node *root)
+{
+    DnScan d;
+    memset(&d, 0, sizeof d);
+    d.sym = sym;
+    dn_scan(root, &d);
+    if (d.bad || !d.nw) return;
+    for (int i = 0; i < d.nw; i++)
+        if (!tp_ring_root(*d.w[i])) return;
+    for (int i = 0; i < d.nw; i++) {
+        Node *rhs = *d.w[i], *w = tp_narrow(rhs, type_uint), *c;
+        if (!w) return;
+        c = ast_cast(sym->ctype, w);
+        tp_place(c, rhs, sym->ctype);
+        *d.w[i] = c;
+    }
+}
+
+static void dn_decl_walk(Node *n, Node *root);
+
+static void dn_decl_visit(const AstSlot *slot, void *ctx)
+{
+    dn_decl_walk(ast_slot_get(slot), (Node *)ctx);
+}
+
+static void dn_decl_walk(Node *n, Node *root)
+{
+    if (!n) return;
+    if (n->ast_type == AST_DECL && n->sym && n->declvar && n->sym->storage == STKLOC
+        && n->sym->ctype && kind_is_integer(n->sym->ctype->kind) && n->sym->ctype->size == 4
+        && !n->sym->ctype->isvolatile && !aopt_sym_aliased(n->sym))
+        dn_try(n->sym, root);
+    ast_for_each_child(n, dn_decl_visit, root);
+}
+
+Node *ast_demand_narrow(Node *root)
+{
+    if (root) dn_decl_walk(root, root);
+    return root;
+}
+
 Node *ast_opt_run(Node *root)
 {
     if (!root) return NULL;
@@ -5847,6 +6320,10 @@ Node *ast_opt_run(Node *root)
     if (!(c_opt_disable & OPT_DISABLE_COMPOUNDIFY)) root = ast_compoundify_assign(root);
     if (!opt_disabled("bool-step")) root = ast_bool_step(root);
     if (!(c_opt_disable & OPT_DISABLE_STRENGTH_REDUCE)) root = ast_strength_reduce(root);
+    /* A 16-bit pointer index or cast only needs the low 16 bits of wide ring
+       arithmetic; narrow it before CSE and LICM see the wider form. */
+    if (!opt_disabled("trunc-push")) root = ast_trunc_push(root);
+    if (!opt_disabled("demand-narrow")) root = ast_demand_narrow(root);
     /* CSE runs after const-prop / fold / simplify so it operates on
        the maximally-reduced tree. Pure-literal expressions are gone
        by now, so anything CSE catches is genuinely a non-trivial

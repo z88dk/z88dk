@@ -3558,6 +3558,15 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
     return dst;
 }
 
+/* The 16-bit multiply helper. The low 16 bits of a product do not depend on the operands'
+   signs, so the unsigned routine serves every 16-bit multiply. On the Z80 `l_mult` is the
+   signed wrapper (absolute values in, negate out) around the same core, which `l_mult_u`
+   calls directly. */
+static const char *mult16_helper(void)
+{
+    return opt_disabled("mult-unsigned") ? "l_mult" : "l_mult_u";
+}
+
 /* Integer compound *= /= %= RMW: load lvalue, l_mult/l_long_mult/l_div,
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
@@ -3641,7 +3650,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
             helper = unsigned_op ? "l_long_mod_u" : "l_long_mod";
         args[0] = lhs_v; args[1] = rhs_v; n_stacked = 1;
     } else if (n->ast_type == OP_AMULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = lhs_v; args[1] = rhs_v;
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
@@ -3810,7 +3819,7 @@ static int inline_auto_max(void)
 static int pure_helper(const char *nm)
 {
     static const char *const exact[] = {
-        "l_mult", "l_mulu_32_16x16", "l_div", "l_div_u",
+        "l_mult", "l_mult_u", "l_mulu_32_16x16", "l_div", "l_div_u",
         "l_long_mult", "l_long_mult_u", "l_long_div", "l_long_div_u",
         "l_long_mod", "l_long_mod_u", NULL };
     if (!nm) return 0;
@@ -7624,6 +7633,21 @@ static Node *mul_u16_narrow_src(Node *nd)
     return NULL;
 }
 
+/* Signed widening-multiply source: `nd` is a signed 16-bit value widened to a long by
+   explicit or implicit casts; return the 16-bit signed sub-expression, else NULL. */
+static Node *mul_s16_narrow_src(Node *nd)
+{
+    Node *cur = nd;
+    while (cur && cur->ast_type == OP_CAST && cur->operand && cur->operand->type
+           && cur->type && !cur->type->isunsigned
+           && type_width(cur->type) > type_width(cur->operand->type))
+        cur = cur->operand;
+    if (cur && cur != nd && cur->type && !cur->type->isunsigned && type_width(cur->type) == 2
+        && kind_is_integer(cur->type->kind))
+        return cur;
+    return NULL;
+}
+
 /* Zero-extend a ≤16-bit unsigned operand vreg to exactly width 2 (a char u8
    widens to u16 for the 16x16 helper's HL/DE arg). */
 static int widen_u16_to_int(Builder *b, int v)
@@ -7679,6 +7703,34 @@ static int build_muldiv_integer(Builder *b, Node *n)
             int *args = calloc(2, sizeof(int));
             args[0] = lv; args[1] = rv;   /* HL, DE (multiply is commutative) */
             hi->name = "l_mulu_32_16x16";
+            hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
+            hi->ret_vreg = dst; hi->ret_in_de = 0;
+            op->hcall = hi;
+            return dst;
+        }
+    }
+    /* Signed widening multiply: `(long)s16 * (long)s16` -> l_80cc_muls_32_16x16
+       (dehl = hl * de, signed: absolute values, l_mulu_32_16x16, sign fix) instead of
+       the 32x32 chain l_long_mult -> l_muls_32_32x32 -> l_mulu_32_32x32. */
+    if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
+        && n->type && type_width(n->type) == 4 && !n->type->isunsigned
+        && !IS_808x() && !IS_GBZ80() && !IS_R800()   /* l_mulu_32_16x16 undefined / r800 has muluw */
+        && !opt_disabled("signed-widen-mul")) {
+        Node *ln = mul_s16_narrow_src(n->left);
+        Node *rn = mul_s16_narrow_src(n->right);
+        if (ln && rn) {
+            int lv = build_expr(b, ln);
+            if (lv < 0) return -1;
+            int rv = build_expr(b, rn);
+            if (rv < 0) return -1;
+            int dst = new_temp(b, 4);
+            b->f->vregs[dst].width = 4;
+            Op *op = ir_op_emit(cur_bb(b), IR_HCALL);
+            op->dst = dst;
+            HelperInfo *hi = calloc(1, sizeof(HelperInfo));
+            int *args = calloc(2, sizeof(int));
+            args[0] = lv; args[1] = rv;   /* HL, DE (the product is commutative) */
+            hi->name = "l_80cc_muls_32_16x16";
             hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
             hi->ret_vreg = dst; hi->ret_in_de = 0;
             op->hcall = hi;
@@ -7850,7 +7902,7 @@ static int build_muldiv_integer(Builder *b, Node *n)
         args[1] = r;            /* DEHL */
         n_stacked = 1;
     } else if (n->ast_type == OP_MULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = l; args[1] = r;
     } else {
         /* l_div / l_div_u: hl = de/hl (quot in HL, rem in DE). */
