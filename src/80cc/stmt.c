@@ -106,7 +106,12 @@ static struct nodepair *statement_inner(void)
     int locstatic; /* have we had the static keyword */
     struct nodepair *pair = calloc(1,sizeof(*pair));
     Node   *node;
+    char    named[NAMESIZE];
 
+    /* A label parsed just before names this statement if it is a loop or a switch (C2y named loops) */
+    strcpy(named, pending_loop_name);
+    pending_loop_name[0] = 0;
+    loop_name_next[0] = 0;
     blanks();
     if (lineno != lastline) {
         lastline = lineno;
@@ -172,11 +177,13 @@ static struct nodepair *statement_inner(void)
             break;
         case KW_WHILE:
             swallow(KW_WHILE);
+            strcpy(loop_name_next, named);
             pair->node = dowhile();
             st = STWHILE;
             break;
         case KW_DO:
             swallow(KW_DO);
+            strcpy(loop_name_next, named);
             pair->node = dodo();
             st = STDO;
             break;
@@ -187,11 +194,13 @@ static struct nodepair *statement_inner(void)
             break;
         case KW_FOR:
             swallow(KW_FOR);
+            strcpy(loop_name_next, named);
             pair->node = dofor();
             st = STFOR;
             break;
         case KW_SWITCH:
             swallow(KW_SWITCH);
+            strcpy(loop_name_next, named);
             pair->node = doswitch();
             st = STSWITCH;
             break;
@@ -608,23 +617,95 @@ Node *doiferror(void)
 /*
  *              "if" statement
  */
+/*
+ * C2y selection header (N3356): `( expr )`, `( declaration expr )` or `( simple-declaration )`, for if and
+ * switch. The declaration is scoped to the whole statement, else branch included, like a `for` header.
+ * selhdr_open() parses the declaration when there is one; selhdr_close() wraps the statement and leaves
+ * the scope.
+ */
+typedef struct {
+    SYMBOL *savedloc;
+    int     savblock;
+    int     scoped;
+    int     simple;     /* `( simple-declaration )`: the declared object is the condition */
+    SYMBOL *dsym;
+    array  *arr;
+} SelHdr;
+
+static void selhdr_open(SelHdr *h)
+{
+    memset(h, 0, sizeof(*h));
+    h->savedloc = locptr;
+    h->savblock = current_block;
+    h->arr = array_init(NULL);
+    ++scope_block;
+    current_block = scope_block;
+    ++ncmp;
+    decl_header_mode = 1;
+    decl_header_simple = 0;
+    Node *init = declare_local(0);
+    decl_header_mode = 0;
+    if (init == NULL) {         /* an ordinary expression: no scope after all */
+        --ncmp;
+        --scope_block;
+        current_block = h->savblock;
+        return;
+    }
+    ext_check("selection-declarations", "c2y", "a declaration in an if or switch header");
+    h->scoped = 1;
+    h->simple = decl_header_simple;
+    h->dsym = decl_header_sym;
+    array_add(h->arr, init);
+}
+
+/* The declared object read as the condition: `if (int x = f())` tests x. */
+static struct nodepair *selhdr_simple_cond(SelHdr *h)
+{
+    LVALUE lval;
+    struct nodepair *pair = calloc(1, sizeof(*pair));
+
+    if (primary_complit(&lval, h->dsym)) rvalue(&lval);
+    pair->node = lval.node;
+    pair->type = h->dsym->ctype;
+    pair->i = -1;
+    return pair;
+}
+
+static Node *selhdr_close(SelHdr *h, Node *stmt)
+{
+    if (!h->scoped) {
+        array_free(h->arr);
+        return stmt;
+    }
+    array_add(h->arr, stmt);
+    --ncmp;
+    current_block = h->savblock;
+    sym_undecl_frame(h->arr, h->savedloc, 1);
+    sym_leave_scope(h->savedloc);
+    declared = 0;
+    return ast_compound(h->arr);
+}
+
 Node *doif(void)
 {
     int flab1;
     Node *cond = NULL, *strue = NULL, *sfalse = NULL;
     struct nodepair *pair;
+    SelHdr h;
 
     flab1 = getlabel(); /* parser still allocates labels — useful for diagnostics */
-    pair = test(flab1, YES);
+    needchar('(');
+    selhdr_open(&h);
+    pair = h.simple ? selhdr_simple_cond(&h) : test(flab1, NO);
     cond = pair->node;
+    needchar(')');
     strue = statement()->node;
 
-    if (swallow(KW_ELSE) == 0) {
-        return ast_conditional(cond, strue, NULL);
-    }
+    if (swallow(KW_ELSE) == 0)
+        return selhdr_close(&h, ast_conditional(cond, strue, NULL));
     pair = statement();
     sfalse = pair->node;
-    return ast_conditional(cond, strue, sfalse);
+    return selhdr_close(&h, ast_conditional(cond, strue, sfalse));
 }
 
 /*
@@ -790,7 +871,9 @@ Node *doswitch(void)
     addwhile(&wq);
     (wqptr - 1)->loop = 0;
     needchar('(');
-    sw_expr = doexpr();
+    SelHdr h;
+    selhdr_open(&h);
+    sw_expr = h.simple ? selhdr_simple_cond(&h) : doexpr();
     switch_type = sw_expr->type;
     needchar(')');
     swdefault = 0;
@@ -818,7 +901,7 @@ Node *doswitch(void)
     swdefault = swdef;
     swactive = swact;
 
-    return ast_compound(arr);
+    return selhdr_close(&h, ast_compound(arr));
 }
 
 /*
@@ -919,14 +1002,44 @@ Node *doreturn(char type)
 /*
  *      "break" statement
  */
+/*
+ * C2y named loops (N3355): `break name;` and `continue name;` leave or continue the enclosing loop (or, for
+ * break, switch) that the label `name:` is directly in front of. Returns 1 when a name was given; *out is
+ * its entry, or NULL after an error.
+ */
+static int named_target(WHILE_TAB **out, int loop_only)
+{
+    char sname[NAMESIZE];
+    WHILE_TAB *p;
+
+    *out = NULL;
+    if (!symname(sname))
+        return 0;
+    ext_check("named-loops", "c2y", loop_only ? "a named continue" : "a named break");
+    for (p = wqptr; p > wqueue; ) {
+        --p;
+        if (strcmp(p->name, sname) != 0)
+            continue;
+        if (loop_only && p->loop == 0)
+            errorfmt("'%s' labels a switch, which `continue` cannot name", 0, sname);
+        else
+            *out = p;
+        return 1;
+    }
+    errorfmt("No enclosing %s labelled '%s'", 0, loop_only ? "loop" : "loop or switch", sname);
+    return 1;
+}
+
 Node *dobreak(void)
 {
     WHILE_TAB* ptr;
     SYMBOL *sptr;
     array *arr = array_init(NULL);
 
-    /* see if any "whiles" are open */
-    if ((ptr = readwhile(wqptr)) == 0)
+    if (named_target(&ptr, 0)) {
+        if (ptr == NULL)
+            return NULL;
+    } else if ((ptr = readwhile(wqptr)) == 0) /* see if any "whiles" are open */
         return NULL; /* no */
 
     sptr = locptr;
@@ -949,14 +1062,19 @@ Node *docont(void)
     SYMBOL *sptr;
     array *arr = array_init(NULL);
 
-    /* see if any "whiles" are open */
-    ptr = wqptr;
-    while (1) {
-        if ((ptr = readwhile(ptr)) == 0)
+    if (named_target(&ptr, 1)) {
+        if (ptr == NULL)
             return NULL;
-        /* try again if loop is zero (that's a switch statement) */
-        if (ptr->loop)
-            break;
+    } else {
+        /* see if any "whiles" are open */
+        ptr = wqptr;
+        while (1) {
+            if ((ptr = readwhile(ptr)) == 0)
+                return NULL;
+            /* try again if loop is zero (that's a switch statement) */
+            if (ptr->loop)
+                break;
+        }
     }
     sptr = locptr;
     while ( sptr != ptr->loop_symptr) {

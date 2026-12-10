@@ -93,7 +93,20 @@ int initials(const char *dropname, Type *type, Node **out_init)
         }
     }
 
-    if (cmatch('{')) {
+    if ( rcmatch('{') && type->kind != KIND_STRUCT && type->kind != KIND_ARRAY
+         && !(type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT) ) {
+        /* A scalar takes one value in braces (C99), and since C23 (N2900) none: `int n = {5};`, `int n = {};`.
+           The empty list is zero of the type. */
+        needchar('{');
+        if ( rcmatch('}') ) {
+            desize = dumpzero(1, type->size > 0 ? type->size : 1);
+            if ( want ) node_local = ast_literal(type_int, 0);
+        } else {
+            desize = init(type, 1, want);
+            cmatch(',');
+        }
+        needchar('}');
+    } else if (cmatch('{')) {
         array *items = NULL;
         array **iout = want ? &items : NULL;
         if ( type->kind == KIND_STRUCT || ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)) {
