@@ -134,3 +134,33 @@
 	ld	a,(hl+)
 	ld	h,(hl)
 	ld	l,a
+
+	call	l_gcharspsp%1
+=
+	add	hl,sp
+	ld	a,(hl)
+	ld	l,a
+	rlca
+	sbc	a,a
+	ld	h,a
+	push	hl
+
+	call	l_g2charspsp%1
+=
+	add	hl,sp
+	ld	bc,hl
+	ld	a,(hl)
+	ld	l,a
+	rlca
+	sbc	a,a
+	ld	h,a
+	push	hl
+	ld	hl,bc
+	dec	hl
+	dec	hl
+	ld	a,(hl)
+	ld	l,a
+	rlca
+	sbc	a,a
+	ld	h,a
+	push	hl
