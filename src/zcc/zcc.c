@@ -4633,6 +4633,23 @@ static void apply_std(void)
             snprintf(buf, sizeof buf, "--std=%s", canon);
             add_option_to_compiler(buf);
         }
+    } else if (strcmp(c_compiler_type, "x80cc") == 0) {
+        /* zcc preprocesses with ucpp; x80cc defaults to gnu23 and stops at C23 */
+        int too_new = canon && strcmp(canon, "c2y") == 0;
+
+        if (too_new)
+            fprintf(stderr, "Warning: x80cc supports C23 at most; using -std=c23 for -std=%s\n", c_std);
+        snprintf(buf, sizeof buf, "-std-version=%s", (!canon || too_new) ? "202311L" : version);
+        BuildOptions(&cpparg, buf);
+        if (canon) {
+            snprintf(buf, sizeof buf, "-std=%s", too_new ? "c23" : canon);
+            add_option_to_compiler(buf);
+        }
+    } else if (strcmp(c_compiler_type, "xcc") == 0) {
+        /* xcc is C11 only; ucpp would otherwise say C99 */
+        BuildOptions(&cpparg, "-std-version=201112L");
+        if (canon && level != 11)
+            fprintf(stderr, "Warning: xcc supports C11 only; -std=%s changes nothing for it\n", c_std);
     } else if (strcmp(c_compiler_type, "sccz80") == 0 || strcmp(c_compiler_type, "multi") == 0) {
         if (canon && level != 89 && level != 99)    /* newer than C99 */
             fprintf(stderr, "Warning: sccz80 supports C99 at most; -std=%s changes nothing for it\n", c_std);
