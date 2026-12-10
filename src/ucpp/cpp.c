@@ -2785,6 +2785,7 @@ static void usage(char *command_name)
 	"  -Umacro         undefine 'macro'\n"
 	"  -Afoo(bar)      assert foo(bar)\n"
 	"  -Bfoo(bar)      unassert foo(bar)\n"
+	"  -std-version=N  set __STDC_VERSION__ to N (default 199901L)\n"
 	"  -Y              predefine system-dependant macros\n"
 	"  -Z              do not predefine special macros\n"
 	"  -d              emit defined macros\n"
@@ -2943,6 +2944,8 @@ static int parse_opt(int argc, char *argv[], struct lexer_state *ls)
 			outarg = argv[i];
 		} else if (!strcmp(argv[i], "-v")) {
 			print_version = 1;
+		} else if (!strncmp(argv[i], "-std-version=", 13)) {
+			/* handled once the macro table exists, below */
 		} else if (argv[i][1] != 'I' && argv[i][1] != 'J'
 			&& argv[i][1] != 'D' && argv[i][1] != 'U'
 			&& argv[i][1] != 'A' && argv[i][1] != 'B'
@@ -3023,6 +3026,15 @@ static int parse_opt(int argc, char *argv[], struct lexer_state *ls)
         }
 	if (system_macros) for (i = 0; system_macros_def[i]; i ++)
 		ret = ret || define_macro(ls, system_macros_def[i]);
+	/* -std-version=N: the value of __STDC_VERSION__ (199901L unless the driver says otherwise) */
+	for (i = 1; i < argc; i ++)
+		if (!strncmp(argv[i], "-std-version=", 13) && argv[i][13]) {
+			char def[64];
+
+			undef_macro(ls, "__STDC_VERSION__");
+			snprintf(def, sizeof def, "__STDC_VERSION__=%s", argv[i] + 13);
+			ret = ret || define_macro(ls, def);
+		}
 	for (i = 1; i < argc; i ++)
 		if (argv[i][0] == '-' && argv[i][1] == 'D')
 			ret = ret || define_macro(ls, argv[i] + 2);

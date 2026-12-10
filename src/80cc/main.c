@@ -106,6 +106,7 @@ static void SetUndefine(option *arg, char *val);
 static void SetIncludePath(option *arg, char *val);
 static void DispInfo(option *arg, char *val);
 static void opt_disable(option *arg, char *val);
+static void opt_std(option *arg, char *val);
 static void opt_reject(option *arg, char *val);
 static void opt_code_speed_inert(option *arg, char *val);
 static void atexit_deallocate(void);
@@ -150,6 +151,7 @@ static option  sccz80_opts[] = {
     
     { 0, "standard-escape-chars", OPT_BOOL, "Use standard mappings for \\r and \\n (inert — escapes are always standard)", &c_standard_escapecodes, NULL, 0},
     { 0, "set-r2l-by-default", OPT_BOOL, "Use r->l calling convention by default", &c_use_r2l_calling_convention, NULL, 0 },
+    { 0, "std", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<standard> The C standard: c89, c99, c11, c17 turn the C23 keywords and digit separators off (like --no-c23); c23 and c2y turn them on. The default is c23", NULL, opt_std, 0 },
     { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
     { 0, "constseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the const section name", &c_rodata_section, NULL, 0 },
     { 0, "codeseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the code section name", &c_code_section, NULL, 0 },
@@ -1102,6 +1104,26 @@ static void ir_opt_disable_add(const char *name, size_t len)
     if (dup) { free(e); free(s); return; }
     e->name = s;
     HASH_ADD_KEYPTR(hh, ir_opt_disabled_names, e->name, strlen(e->name), e);
+}
+
+/* --std=: the C23 features (bool, true, false, nullptr, constexpr, static_assert, digit separators) are on from C23 on.
+   The features older standards have are always on. The warnings that name a later standard follow it too. */
+static void opt_std(option *arg, char *val)
+{
+    const char *v = val;
+
+    (void)arg;
+    if (!v) return;
+    while (*v == '=' || *v == ':') ++v;
+    if (strncmp(v, "gnu", 3) == 0) v += 3; else if (*v == 'c') v += 1;
+    if (strcmp(v, "23") == 0 || strcmp(v, "2x") == 0 || strcmp(v, "2y") == 0 || strcmp(v, "3x") == 0) {
+        c_c23 = 1;
+    } else if (strcmp(v, "89") == 0 || strcmp(v, "90") == 0 || strcmp(v, "99") == 0 || strcmp(v, "9x") == 0
+               || strcmp(v, "11") == 0 || strcmp(v, "1x") == 0 || strcmp(v, "17") == 0 || strcmp(v, "18") == 0) {
+        c_c23 = 0;
+    } else {
+        errorfmt("Unknown C standard '%s' for --std", 0, val);
+    }
 }
 
 static void opt_disable(option *arg, char *val)

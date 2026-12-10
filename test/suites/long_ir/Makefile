@@ -2526,3 +2526,22 @@ c2yconstraints.ok: blockstatic.c incompletelvalue.c
 	@rm -f blockstatic.asm incompletelvalue.asm
 	@touch $@
 all: c2yconstraints.ok
+
+# -std=: __STDC_VERSION__, the C23 features, <stdbool.h>, and sccz80 staying at C99
+stdopt.ok: stdver.c stdc23.c stdbool_use.c
+	@chk() { want=$$1; shift; got=`zcc +test -vn "$$@" -E stdver.c -o stdver.i 2>/dev/null; grep -E '^long version' stdver.i | tr -d ' ;' | sed 's/.*=//'`; \
+	  if [ "$$got" != "$$want" ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$* gives __STDC_VERSION__ $$got, wanted $$want $(RESET)"; exit 1; fi; }; \
+	chk 202311L -compiler=80cc; chk 201112L -compiler=80cc -std=c11; chk 201710L -compiler=80cc -std=gnu17; \
+	chk 202311L -compiler=80cc -std=c23; chk 202400L -compiler=80cc -std=c2y; \
+	chk 199901L -compiler=sccz80; chk 199901L -compiler=sccz80 -std=c23; \
+	chk 199901L -compiler=sdcc; chk 201112L -compiler=sdcc -std=c11; chk 202400L -compiler=sdcc -std=c2y
+	@zcc +test -vn -compiler=80cc -std=c23 -S stdc23.c -o stdc23.asm > /dev/null 2>&1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: -std=c23 rejects C23 code $(RESET)"; exit 1; }
+	@for s in c11 c17 gnu99; do \
+	  if zcc +test -vn -compiler=80cc -std=$$s -S stdc23.c -o stdc23.asm > /dev/null 2>&1; then \
+	    echo "$(RED)" `date +%H:%M:%S` " Test failure: -std=$$s accepts C23 code $(RESET)"; exit 1; fi; done
+	@if zcc +test -vn -compiler=80cc -std=c77 -E stdver.c -o stdver.i > /dev/null 2>&1; then echo "$(RED)" `date +%H:%M:%S` " Test failure: an unknown -std= was accepted $(RESET)"; exit 1; fi
+	@for c in "-compiler=80cc" "-compiler=80cc -std=c11" "-compiler=80cc -std=c23" "-compiler=sccz80" "-compiler=sdcc" "-compiler=sdcc -std=c11" "-compiler=sdcc -std=c2y"; do \
+	  zcc +test -vn $$c -S stdbool_use.c -o stdbool_use.asm > /dev/null 2>&1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: stdbool.h does not build with $$c $(RESET)"; exit 1; }; done
+	@rm -f stdver.i stdc23.asm stdbool_use.asm
+	@touch $@
+all: stdopt.ok
