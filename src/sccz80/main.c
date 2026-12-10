@@ -73,7 +73,7 @@ int c_fp_size = 6;
 
 enum maths_mode c_maths_mode = MATHS_Z80;
 
-uint32_t c_speed_optimisation = OPT_RSHIFT32|OPT_LSHIFT32;
+uint32_t c_speed_optimisation = OPT_RSHIFT32|OPT_LSHIFT32|OPT_INT_COMPARE;
 
 char *c_rodata_section = "rodata_compiler";
 char *c_data_section = "data_compiler";
