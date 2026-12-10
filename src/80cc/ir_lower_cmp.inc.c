@@ -8,10 +8,6 @@
    where `sbc hl,de` clobbers both. Default on; IR_OFF=cmp-k opts out.
    808x/gbz80 already lowered the compare byte-wise but still staged the constant
    into DE via load_binop_operands; the immediate form frees it there too. */
-static int cmpk_enabled(void)
-{
-    return !opt_disabled("cmp-k");
-}
 
 static int cpu_has_index_halves(void)
 {
@@ -29,7 +25,6 @@ static int cpu_has_index_halves(void)
    byte-wise subtract + CF) and EQ/NE. Default-on; IR_NO_IXD_FOLD opts out. */
 static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
 {
-    if (opt_disabled("ixd-fold")) return 0;
     if (g_hc.branch_test_kind == 0) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     /* Fires in BOTH fp and sp mode. In sp there are no (ix+d) slot operands
@@ -408,7 +403,6 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
        `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero.
        --opt-disable=cmp-hi. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE)
-        && !opt_disabled("cmp-hi")
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
         && f->vregs[op->src[0]].width == 2
@@ -466,7 +460,6 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
        case above is shorter still, so it goes first. cmp-k. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE
          || (is_signed && cmpk_signed_enabled()))
-        && cmpk_enabled()
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
         && f->vregs[op->src[0]].width == 2
@@ -1317,8 +1310,7 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
             }
         } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
                    && ((uint16_t)op->imm & 0xff00) == 0
-                   && g_hc.branch_test_kind != 0
-                   && !opt_disabled("byte-cmp-const")) {
+                   && g_hc.branch_test_kind != 0) {
             /* x == K / != K where K fits a byte (high half 0) and the compare
                feeds a branch. `ld a,l; sub K; or h` sets Z iff x==K — no
                `ld de,K`, and HL is left holding x (a following compare of the
@@ -1505,10 +1497,6 @@ static int tbac_cpu(void)
    because it is loop-gated: it only fires where the cost is paid back every
    iteration. Measured over 15 likely benches it moves two — histbench
    -2.968 % and predbench -0.692 % — for +4 bytes each. */
-static int tbac_on(void)
-{
-    return !opt_disabled("shr-tbac");
-}
 
 /* Common Z80N variable-count 16-bit barrel shift. */
 static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
@@ -1575,7 +1563,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
     /* Z80N and Rabbit also retain the word path: measured tick rows regressed. */
     if (op->dst >= 0 && f->vregs[op->dst].width == 1
         && op->src[1] >= 0 && CPU_HAS_CB_SHIFTS()
-        && !IS_Z80N() && !IS_RABBIT() && !opt_disabled("var-byte-shift")) {
+        && !IS_Z80N() && !IS_RABBIT()) {
         int n = L.cmp_label_counter++;
         int bc_live = (L.rs.bc >= 0) || func_has_bc_byte_home(f);
         int byte_home = L.cur_byte_home_vreg;
@@ -1679,7 +1667,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
            The saving depends on the source arriving through A from a slot. A
            source already in HL has no `ld l,a` to cancel, which costs the
            chain 2 B and turns n==3 into +4 B for -19 T. */
-        if (tbac_on() && !arith && (op->imm & IR_SHR_TOPBYTE)
+        if (!arith && (op->imm & IR_SHR_TOPBYTE)
             && tbac_cpu()
             && (count == 2 || (count == 3 && bb_in_loop(f, cur_bb)))) {
             load_to_hl(out, f, op->src[0]);
@@ -2225,8 +2213,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
                shifts at all and take a helper. gbz80 is in: its `rra` clears Z
                where the Z80's does not, which is harmless here because the
                chain's flags are dead at the closing `ld l,a`. */
-            int use_a_chain = cb_shift_cpu() && count >= 2 && count < 8
-                              && !opt_disabled("shr-a-chain");
+            int use_a_chain = cb_shift_cpu() && count >= 2 && count < 8;
             if ((op->imm & IR_SHR_BYTESRC) && cb_shift_cpu() && count >= 1 && count < 8
                 && !opt_disabled("shr-byte-src")) {
                 /* H is already zero: shift the low byte alone. */

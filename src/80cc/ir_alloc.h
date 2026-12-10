@@ -45,6 +45,7 @@ void ir_alloc_de_veto(int on);
 void ir_alloc_veto_add(int vreg);
 void ir_alloc_de_param_veto(const Func *f, int vreg);
 void ir_alloc_de_localptr_veto_all(const Func *f);
+void ir_alloc_de_veto_state_reset(void);
 
 /* Does v need a frame slot backing its home? THE allocation answer, and the
    only one — ir_slots asks this instead of re-deriving the rules, and the

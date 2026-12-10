@@ -48,65 +48,42 @@ exists (ADR 0010).
 | `thread-jumps` | no jump threading across conditionals |
 | `demote-poststep` | keep `p++` as a post-step instead of demoting it |
 | `loop-reverse` | never reverse a counted loop to count down to zero |
-| `bool-step` | keep statement `x +=/-= !cond` as a materialised boolean update |
 | `trunc-push` | the index of a near pointer, and an explicit cast to a 16-bit integer, keep their 32-bit `+ - * & \| ^ - ~ <<const` arithmetic instead of computing it in 16 bits (so `p[i*N+j]` with `u32` operands calls the 32x32 multiply) |
 | `mask-mul` | a product of two values masked to 16 bits or fewer, `((x >> s) & M) * ((y >> t) & N)`, calls the 32x32 multiply instead of `l_mulu_32_16x16` (CoreMark's `bit_extract` product) |
 | `demand-narrow` | a long local read only through 16-bit casts (as `mask-mul` leaves CoreMark's `tmp`) is assigned the full 32-bit product instead of a 16x16 one |
 | `signed-widen-mul` | `(long)s16 * (long)s16` calls the 32x32 multiply chain instead of `l_80cc_muls_32_16x16` (absolute values, `l_mulu_32_16x16`, sign fix) |
 | `mult-unsigned` | a 16-bit multiply calls `l_mult` (on the Z80 a signed wrapper of absolute values and a negate) instead of `l_mult_u` |
-| `k-trip` | 8085 literal 16-bit countdown loops keep the regular zero-test rather than using a shifted counter and `jp nk` |
 
 ## IR optimiser (`ir_opt.c`)
 
 | Name | Turning it off means |
 | --- | --- |
-| `deref-cmp` | the matcher does not fuse a dereference load with its compare |
-| `pack16` | the matcher does not fold two adjacent bytes into a 16-bit load |
 | `arg-reorder` | keep call arguments in source order even when all are side-effect-free, so a control-flow argument spills the earlier ones |
 | `const-fold` | no IR constant folding |
 | `dce` | no dead-code elimination |
-| `dce-live` | DCE keeps its cheap form; no liveness-driven mark-and-sweep |
-| `dead-def` | keep a definition whose destination is never read |
-| `dead-def-live` | `dead-def` decides without per-edge liveness (more conservative) |
 | `prune` | keep unreachable basic blocks |
 | `aggregate-promote` | keep fixed-offset fields of non-escaping local structs in memory |
 | `st2ld-wide-keep` | a load wider than 4 bytes is forwarded from an earlier store or load of the same address into a copy, which lives in a frame slot |
 | `coalesce-copies` | keep `IR_MOV` copies that could be coalesced away |
-| `addr-cse` | recompute an address expression instead of reusing it |
-| `deref-offset` | keep a field offset as a separate address temporary rather than folding it into the access — the other half of `idx-deref` |
-| `store-chain` | lower adjacent fixed-offset stores through one pointer as an address-walking chain |
-| `lea-offset` | no folding of a constant offset into an address computation |
 | `narrow-byte` | keep a word value wide when every use fits a byte |
 | `narrow-load` | a 32-bit or 16-bit load read only through a truncate fetches the whole object and truncates |
 | `long-mask-byte` | a 32-bit AND with a byte constant stays a four-byte AND instead of a byte AND zero-extended |
-| `var-byte-shift` | keep a promoted variable-count byte shift on the established word-width path |
-| `shr-wide` | a constant-count right shift is not narrowed to a byte |
-| `shr-mask` | no folding of the mask a narrowed right shift implies |
 | `shr-arith-mask` | an arithmetic right shift masked into a byte stays a word shift |
 | `bitop-bytes` | an OR of two byte-valued operands keeps a word result |
 | `iv-narrow` | no narrowing of an induction variable |
 | `ivsr` | no induction-variable strength reduction (ADR 0008) |
-| `ivsr-affine` | no folding of a non-power-of-two affine multiple (struct-array stride) |
 | `ivsr-mul` | a loop counter times a loop-invariant value (`k * N`, counter stepping by one) calls the 16-bit multiply every trip instead of keeping a running sum `s += N` (software-multiply CPUs) |
 | `ivsr-zx` | a `uint8_t` counter that counts up from a literal to a constant bound no longer steps a pointer through its zero-extended index; the exit test keeps the byte compare either way |
-| `ivsr-suppress` | apply IVSR even on the CPUs where a walking pointer is not cheaper |
 | `ivsr-suppress-ez80` | ez80 is left out of the IVSR redundant-pointer suppression (the walking pointer is kept) |
 | `ivsr-ez80-byte` | on ez80 a byte-bounded counter with a scaled (non-byte) index still suppresses the walking pointer it makes redundant |
 | `ivsr-recompute` | CSE merges the `<<1` of an index that `ivsr-suppress` kept for address recompute, so two array addresses share one scaled index |
 | `lftr` | no linear-function test replacement |
-| `lftr-signed` | LFTR only where the bound is a constant, never a signed variable |
 | `loop-trips` | no constant trip count on loop headers, so the T-state estimator weights every loop the same |
 | `smax0` | LFTR's `max(0,n)` clamp for a signed variable bound is built as a logical shift, a subtract and an AND, instead of one sign test over a zero load |
-| `cmp-unsign` | keep the sign tail on a comparison that cannot go negative |
 | `cmp-noovf` | a signed 16-bit compare whose operands are both within +-16383 keeps the overflow repair (`ld a,h; jp po; xor 0x80; rla`) instead of reading the sign of the difference with `add hl,hl` |
 | `const-diamond` | `v = c ? K1 : K2` keeps both arms and the jump over the second, instead of loading one constant ahead of the test and overwriting it |
-| `conv-mask-fold` | keep a widening conversion feeding a mask |
-| `sym-addr-fold` | keep `&sym + K` as an add instead of a symbol address |
 | `symidx-mem-late` | keep a displaced indexed-global load instead of folding the displacement into the symbol address |
-| `sym-cmp-fold` | no folding of a symbol address into a compare |
-| `sym-deref-fold` | no folding of a symbol address into a dereference |
 | `reassoc` | no reassociation of word-resident expressions |
-| `reduce-coalesce` | no coalescing during strength reduction |
 | `word-resident` | no word-residency proposals at all (gates `reassoc` and `reduce-coalesce` too) |
 
 ## IR builder (`ir_build.c`)
@@ -115,6 +92,7 @@ exists (ADR 0010).
 | --- | --- |
 | `f32-rhs-last` | a pure, non-volatile RHS of a register-float `-=` or `/=` is built after the lvalue read |
 | `acc-f2int-store` | a double stored to an integer of two bytes or less is converted to a long and then truncated, not converted straight to an int |
+| `noreturn` | a call to a `[[noreturn]]` function no longer ends its block, so the code after it is kept and the call is followed by the usual cleanup |
 
 ## Allocation (`ir_alloc.c`)
 
@@ -124,12 +102,6 @@ exists (ADR 0010).
 | `idx3` | no second index-half home (IY) for a word (needs `c_idx3_residency`) |
 | `exx` | no alternate-bank (BC') home for a loop-invariant word (needs `c_exx_residency`) |
 | `bc-handoff` | a BC-packed temp may not take BC at the op where an existing BC tenant dies; it must wait for the tenant's whole range to end |
-| `bc-pack` | no tight BC packing pass after region selection |
-| `byte-pack` | no ranged packing of born-and-killed byte temporaries into B |
-| `byte-pack-de` | no single slot-backed D home for a born-and-killed byte temporary |
-| `z80n-add-a` | z80n zero-extended byte adds go via DE instead of `add hl,a` |
-| `de-widen` | a byte widened into DE and copied to HL keeps `ld e,S; ld d,0; ld hl,de` |
-| `inc-mem` | a memory increment stays `ld a,MEM; inc a; ld MEM,a` instead of `inc MEM` |
 | `ld-a-fwd` | a second `ld a,(_sym)` is kept even when A still holds it across a test and a single-entry block |
 | `l-call-flags` | a `call l_*` runtime helper is assumed to read the flags, as any asm-linkage call is |
 | `gb-word-mem` | gbz80 word `++`/`--` and zero/constant word stores go through HL and DE instead of `inc (hl)`, `ld (hl+),a` and immediate stores |
@@ -147,11 +119,6 @@ exists (ADR 0010).
 | `addr-fold` | `ex de,hl; ld hl,_sym; add hl,de` stays as is instead of becoming `ld de,_sym; add hl,de` where DE is dead after the add (not on VM1 or Rabbit) |
 | `gb-store-a` | gbz80 HL-to-slot word stores go through DE (`ld de,hl; …; ld (hl),e; inc hl; ld (hl),d`) instead of A (`ld a,l; ld d,h; …; ld (hl+),a; ld (hl),d`) where A and E are dead |
 | `gb-small-frame` | gbz80 frames of 1 or 2 bytes open with `add sp,-N` and close with `add sp,N` instead of `dec sp` / `push af` and `inc sp` / `pop bc` |
-| `idx-rmw-de` | an indexed word RMW keeps the BC address park instead of the `dec hl`-restored DE route |
-| `shr-a-chain` | a constant word right shift stays `srl h; rr l` instead of the A-through-CB chain |
-| `shr-dead-l` | the dead `ld l,a` before an A-through-CB shift chain is kept |
-| `shr-tbac` | a masked `(x >> n) & M` in a loop keeps the top-byte `add hl,hl` route instead of the A-chain |
-| `lea-frame-addr` | ez80 fp-mode frame addresses go through `add hl,sp` instead of `lea hl,ix+d` |
 | `fp-de-store` | fp-mode word store from DE goes through `ld hl,N; add hl,sp` instead of two `ld (ix+d),r` |
 | `dead-ex-de-hl` | an `ex de,hl` after which neither HL nor DE is read is kept |
 | `ex-swap-dead` | the DE liveness walks count an `ex de,hl` whose next line replaces HL as a read of DE, not a write |
@@ -183,23 +150,13 @@ exists (ADR 0010).
 | `add-hl-de` | a word add with one operand in HL and the other in DE goes through BC when one of them also has a copy there |
 | `printf-puts` | a literal-only `printf` statement stays a `printf` call: no `puts` rewrite and no merging of adjacent ones |
 | `printf-puts-scan` | a literal-only `printf` becomes `puts` even in a file that also calls `printf` with arguments (which pays for `puts` on top of `printf`) |
-| `lea-frame-prologue` | ez80 fp-mode frame allocation uses `ld hl,-N; add hl,sp` instead of an IX-relative `lea` |
-| `bc-evict` | a BC tenant is never displaced by a better candidate |
-| `bc-per-cand` | BC cost is scored per class, not per candidate |
 | `callbc` | a call's word result never takes a BC home straight from the call, and a sign-fill arithmetic shift right still ends a BC pack span |
-| `bc-call-cost` | the arbiter does not charge a BC home for call preservation **(measure: `=<N>` sets the margin)** |
 | `byte-resident` | no byte homes (C slotless, E slot-backed) |
-| `byte-tie` | equal-tick byte candidates are not broken by byte count |
 | `word-resident` | no word (DE) home proposals |
 | `de-home` | no general DE home for a loop-carried word |
 | `deref-width` | a word dereference through BC/DE is priced as a byte `ld a,(bc)` rather than as a base read into HL |
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
 | `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
-| `loop-ra` | no loop-scoped DE allocation on top of `de-home` |
-| `iv-resident` | no home for a hot write-many induction variable |
-| `iv-acc` | no induction-variable accumulator home |
-| `idx2-counter` | an index home is offered to a counter even where it would cost `push iy`/`pop hl` per iteration |
-| `idx2-revisit` | a param that yielded the index register to a counter is never reconsidered |
 | `idx2-reuse` | the idx2 slot is a single whole-function owner instead of reusing it across non-overlapping live ranges |
 | `idx2-call-ez80` | on ez80 in sp mode a value is not given an index home across calls |
 | `idx2-fp-calls` | in fp mode a function with calls gets no index home for a dereference-base parameter |
@@ -210,9 +167,6 @@ exists (ADR 0010).
 | `ez80-word-st` | an ez80 word or long stored through HL is two single-byte stores with `inc hl` between them, not `ld (hl),rr` |
 | `ez80-shl-copy-de` | an ez80 sp-mode word shift that feeds an add or subtract of the original reloads it from its slot instead of copying it to DE |
 | `de-keep-hl` | a DE load that must keep HL saves it with `push hl`/`pop hl` even from an index home or an `(ix+d)` slot |
-| `idx-deref` | an index-homed pointer is not dereferenced in place, and its cost term goes with it (ADR 0026) |
-| `idxhalf` | no byte homes in IX/IY halves (sp mode, z80/z80n/ez80) |
-| `iy-temp-pack` | no IY packing for a short-lived temporary |
 | `iy-lone-temp` | in frame-pointer mode, an IY pack whose only tenant is one one-use temp computed from single-definition values is kept (push hl;pop iy and push iy;pop hl) instead of parking the temp on the stack |
 | `byte-bc-home` | on the Z80 family (not 8080/8085/gbz80/Rabbit/eZ80), a byte may be homed in B and C across blocks, two at once, in functions without calls; off restores the single-block C home |
 | `shr-byte-src` | on the CB-shift CPUs, a word-wide constant logical `>>` whose source fits a byte shifts the low byte alone (`srl l`, or rotate and mask) instead of the 16-bit `srl h; rra` chain |
@@ -235,11 +189,7 @@ exists (ADR 0010).
 | `shl8-byte-src` | a word `<< 8` or more of a value not yet in a register pair reads only its low byte (`ld h,a; ld l,0`), not the whole word and a dead `ld h,0`; not on Rabbit or kc160, which load the word natively |
 | `asr-nonneg` | a signed `>>` of a value that fits a byte is treated as the logical shift, so the byte routes can narrow it (`0x80 >> n`) |
 | `and-byte-shr` | a word AND with a byte-fitting operand narrows its other operand when a right shift produced it, and the AND itself narrows to a byte |
-| `iy-long` | do not run the IY packs in a function the BC veto excludes |
-| `lra` | no linear-scan-style IY interval picking |
-| `graph-alloc` | no interference-graph-driven index benefit |
 | `home-swap` | two placed homes are never exchanged even when the swap wins |
-| `stack-spill` | no parking of a value on the data stack instead of a frame slot |
 | `stack-spill-multi` | a word read more than once, or nested inside another parked word, stays in a frame slot instead of being parked on the data stack and read back with pop/push |
 | `stack-spill-reuse` | a parked word that has later readers is not read back from the stack while a register still holds it |
 | `idx-add-keep-de` | an add of a register operand into an index-register home forgets that DE still holds the operand |
@@ -252,25 +202,14 @@ exists (ADR 0010).
 | `arg-hoist` | a byte argument that needs computing is no longer built before a trivial argument pushed ahead of it, so its operands can sit under the pushes |
 | `mov-same-idx` | a word copy between two vregs homed in the same IX/IY register is emitted as `push iy; pop hl; push hl; pop iy` instead of nothing |
 | `tight-homes` | home intervals stay whole-function instead of narrowing to the live range (stage 1 of the ranging arc, ADR 0027) |
-| `call-split` | no call-bounded live-range splitting |
-| `cs-evict` | a call-split tenant never displaces an incumbent |
-| `mwbc` | no multi-write BC home |
-| `mwbc-pressure` | the multi-write BC home ignores register pressure |
-| `prepush-narrow` | the pre-pushed-call veto stays whole-function instead of narrowing |
 | `prepush-straddle` | a value written inside a pre-pushed argument group and read after its call keeps a BC, B or C home (the restore after the call overwrites it) |
-| `depth-weight` | loop depth stops weighting the cost model — every block counts once |
-| `g0-measured` | the cost model uses estimated rather than measured Z80 access costs **(measure)** |
-| `idx2-base` | an index home is not offered to a dereference base |
-| `byte-remat` | a byte loaded from a global is spilled instead of re-loaded at the use |
 | `byte-remat-arith` | a single-use global byte feeding a byte add or subtract is loaded and spilled to a slot instead of read at the operation |
 | `byte-remat-conv` | a single-use global byte feeding a zero- or sign-extend is loaded and spilled to a slot instead of read at the extend |
 | `remat` | no rematerialisation of constants and symbol addresses |
-| `slot-prune` | keep a frame slot for a byte that only ever rides A |
-| `dead-de-reload` | keep a dead DE reload before a later use |
-| `long-step-mhl` | keep the long-step MHL lowering disabled |
-| `pool-remat-add-fold` | keep a post-render pool/rematerialisation add |
-| `xorflip-chain` | keep chained sign-flip folding disabled |
-| `xorflip-const` | keep constant sign-flip folding disabled |
+| `bc-ranged-long` | where no index home is on offer (8080, Rabbit, kc160, or IX in use) the general BC picker no longer runs for candidates whose live range the long ops avoid |
+| `hcall-const-hl` | a two-register helper call no longer takes its first argument from HL with the constant second argument rematerialised (`ld de,K`), so the constant is held in a register instead |
+| `fc1-const-hl` | a direct `__z88dk_fastcall(1)` call with nothing pushed no longer takes its argument through HL with the constant rematerialised; the constant keeps its own home |
+| `slot0-adjacent` | the call result is no longer moved off frame-slot offset 0 to make room for the pointer (not applied on ez80 in any case) |
 
 ## Lowering (`ir_lower*.c`)
 
@@ -286,53 +225,24 @@ exists (ADR 0010).
 | `rabbit-hl-ind` | Rabbit does not read a word at HL plus a signed byte with one `ld hl,(hl+d)` |
 | `ix-indirect` | an sp-mode function with any indirect call saves IX, even when the call does not dispatch through it |
 | `jp-next` | keep an unconditional `jp` that jumps to the label directly below it |
-| `lazy-spill` | spill at the definition instead of deferring to the clobber |
 | `ss-evidence` | lazy spill keeps a spill store unless a hook proved every later use cache-served, instead of keeping it only for the slot reads the render emitted |
 | `ss-keep-hl` | lazy spill does not consider the stores of word call results (and other commits that keep the value in HL), so a dead one stays |
 | `ss-byte` | lazy spill leaves byte values out, so a dead byte store to a frame slot stays |
 | `gb-hl-to-de` | gbz80 moves a word from HL to DE with the synthesised `ex de,hl` even when DE holds nothing to keep, instead of `ld d,h; ld e,l` |
-| `a-carry` | the A-register belief is dropped at each basic-block boundary |
-| `hl-carry` | the HL belief is not carried across a basic-block edge |
-| `de-carry` | the DE belief is not carried into a compare across a basic-block edge |
-| `hl-addr-carry` | a slot address held in HL is not carried across an edge |
-| `de-flow` | no DE liveness flow into the lowering decisions (8085) |
 | `ldsi-addr` | 8085 slot addresses use `ld hl,N; add hl,sp` instead of the LDSI form |
 | `ldhi-addr` | 8085 pointer-plus-constant uses `ld de,N; add hl,de` instead of the LDHI form |
-| `de-park` | no rewriting of a `push de`/`pop de` park |
-| `de-ret` | every `ret` is read as reading DE, not only one that returns in DE |
-| `de-call` | every `call` is read as reading DE, not only one that passes an argument there |
 | `de-call-asm` | an asm-linkage call (no `_` prefix), `call l_jphl`, `l_case` and `l_setjmp` are taken to read DE, as before the emitter's per-call record covered them |
-| `declean` | a DE home is not proven clean across a bitop |
-| `dead-store` | a byte spill written but never read is still stored |
-| `dead-store-word` | the same for a word spill |
 | `ds-fp-store` | a word stored straight to an `(ix+d)` slot by a producer is counted as a slot read, so dead-store never drops it |
-| `dead-store-share` | dead-store analysis ignores slot sharing |
-| `dead-regcopy` | keep a register copy the final peephole would delete |
-| `regcopy-flow` | keep a GBZ80 HL restore before a local jump whose target immediately reloads HL |
 | `home-exit-de` | a DE word home read after its loop is flushed to its slot at the exit block and reloaded, instead of staying in DE (and, when the exit only returns, never flushed) |
-| `deadframe` | a function with no live frame keeps its frame anyway |
-| `frameless` | never drop the frame pointer, even where nothing uses it |
-| `frame-index` | no direct `(ix+d)` frame access; the address is materialised |
 | `sp-flip` | a framed function is never re-lowered against SP (fp mode only) |
 | `sp-flip-size` | under `--opt-code-size` a framed function is flipped to SP only within the cheap IX-access budget, never because the SP form is smaller |
 | `sp-flip-ticks` | in an ordinary build a framed function is flipped to SP only within the cheap IX-access budget, never because the SP form has fewer estimated T-states (the Z80, Z80N, Z180, eZ80, KC160, Rabbit and R800) |
 | `home-rearb` | after a demotion the freed register is not offered to the next candidate |
-| `wh-exit-hoist` | a byte home is not flushed at the region exit |
 | `home-exit-dead` | flush a DE home at a loop exit even when it is dead there |
-| `remat-lea` | an address is reloaded rather than recomputed |
 | `remat-lea-ez80fp` | on ez80 in fp mode a frame-slot address gets a slot instead of being rematerialised |
 | `remat-lea-call` | a frame-slot address in a function that makes a call gets a slot instead of being rematerialised |
 | `lea-call-args` | any call in a function makes every frame address count as needed, even when all its uses fold to `(ix+d)` |
-| `symaddr-deref` | a symbol address is not folded into its dereference |
-| `slot-addr-widen` | a cached slot address is not reused for a wider access |
-| `trunc-res` | a truncated result is materialised at full width first |
-| `gwiden` | no A-liveness-driven widening fold |
-| `shr-narrow` | a right-shift result is materialised wide before its narrow use |
 | `shr-narrow-dehl` | a truncated long `>>` whose source is already in DEHL moves every byte down and clears the high word, not just the kept bytes |
-| `xor-a` | zero is loaded with `ld a,0` instead of `xor a` |
-| `add-bc` | `add hl,bc` is not used when one operand is BC-resident |
-| `dsub` | no `sbc hl,bc` on the CPUs that have it |
-| `bc-call` | BC is not kept live across a call |
 | `bc-call-meta` | use only the older C-symbol heuristic for dead BC parks at calls, not the direct call's preserve metadata |
 | `bswap-fuse` | a four-byte load through HL followed by its byte reverse is a load and a separate six-instruction reverse, not one read in reverse order |
 | `bswap-bc` | a four-byte byte reverse is the six-instruction swap through A in DE:HL, not four moves that leave the result in DE:BC |
@@ -389,14 +299,7 @@ exists (ADR 0010).
 | `de-clean-slotpark` | the DE-home proof accepts `t = b` (a frame word read into a stack transient) as DE-clean |
 | `de-clean-homeslot` | the DE-home proof accepts `b = a` (the word DE home stored to a frame word) as DE-clean, and `gen_mov` stores DE straight to the slot through HL |
 | `call-sp-cleanup` | use `pop bc` chains instead of HL-based stack cleanup when the result does not occupy HL |
-| `bc-save-live` | BC is saved around a call even when it holds nothing live |
 | `bc-save-arg` | BC is saved around a call even when its only tenant is that call's own argument or result |
-| `bc-step-param` | a stepped pointer parameter is reloaded from its slot each iteration instead of riding BC (ADR 0031) |
-| `bc-live` | no BC park sweep in the final peephole |
-| `bc-flow` | no BC liveness flow into the lowering decisions |
-| `call-bremat` | a byte is reloaded after a call instead of rematerialised |
-| `sdccdecl-byte-const` | a constant byte argument to `__z88dk_sdccdecl` is stored in a frame slot instead of rematerialised at the push |
-| `acc-drop` | a wide accumulator result is stored even when dead in the accumulator |
 | `acc-drop-wide` | a wide (float / long long) result is stored to its slot even when the next op reads it from the accumulator and it dies there (only the binop/compare push case drops it), and a wide call argument is always reloaded from its slot |
 | `acc-int-literal` | an integer literal used as a 5/6/8-byte double operand or cast to one is converted at run time instead of becoming a double constant |
 | `acc-pool-operand` | a pool constant operand of a 5/6/8-byte double add/sub/mul/div is loaded into a vreg (and its slot) instead of being read by address |
@@ -408,12 +311,7 @@ exists (ADR 0010).
 | `hcall-commit` | a word result of a helper call is always stored to its slot (not dead-aware) |
 | `remat-imm32` | a 4-byte constant read only as helper-call arguments keeps its def and slot instead of being rebuilt at each read |
 | `f32-prepush` | a 4-byte value whose only use is a later helper's stacked argument is pushed at its def only in the narrow Lever A case (sp mode, nothing between), not across balanced calls or in fp mode |
-| `alu-fold` | no `(ix+d)` ALU fold for AND/OR/XOR |
-| `ixd-fold` | no `(ix+d)` fold for the word accumulator |
-| `r6k-ixd-alu` | no Rabbit 6000 indexed ALU form |
 | `cmp-byte` | an unsigned `<`, `<=`, `>`, `>=` of two byte values is widened to 16 bits and compared with `sbc hl,de` instead of `ld a,x; cp y` |
-| `cmp-hi` | an unsigned `<`/`>=` against a constant compares both bytes |
-| `cmp-k` | a compare against a constant is not given its immediate form |
 | `cmp-k-signed` | (not on the 8085) a signed word compare against a constant is not done byte-wise through A (`sub K_lo; ld a,hi; rla; ccf; rra; sbc a,K_hi^0x80`), so it goes through `sbc hl,de` and the overflow correction |
 | `cmp-unsign-dec` | a down-counting loop variable with a guarded decrement does not count as non-negative, so its compares keep the signed sign correction |
 | `f32-prepush-nostash` | a 4-byte operand pushed at its definition for a helper call copies its low half to BC before pushing, instead of pushing HL |
@@ -425,7 +323,6 @@ exists (ADR 0010).
 | `add-k-reg` | a constant added to a word held in BC or DE is staged through `ld hl,bc; ld de,K; add hl,de` instead of `ld hl,K; add hl,bc` |
 | `cmp-k-load` | a word compare against a constant whose operand is not in a register or an index slot is staged through `ld de,K; and a; sbc hl,de` instead of loading it to HL and subtracting the immediate bytes through A |
 | `iv-narrow-unsigned` | a loop counter narrowed to a byte is still compared as a signed byte (`xor 0x80; cp K^0x80`) rather than with an unsigned `cp K` |
-| `byte-cmp-const` | a word compare against a byte-sized constant is not narrowed |
 | `frame-byte-trunc` | a width-2 value truncated to one byte materialises the whole word through HL first instead of reading the one byte directly |
 | `byte-half-direct` | a byte taken from a word held in BC or DE copies the whole word to HL first instead of reading `c`/`b`/`e`/`d` |
 | `ret-thread-pair` | an unconditional `jp` to a bare `ret` right after a conditional `jp` stays a `jp`, even when the conditional's target is not the next label |
@@ -471,13 +368,9 @@ exists (ADR 0010).
 | `pair-bitop` | a word AND/OR/XOR/NOT with its result in BC stages operands through HL and DE instead of working byte-wise through A |
 | `de-home-step` | `i++` / `i--` of a word DE home goes through HL (`ld hl,de; inc hl; ex de,hl`) instead of `inc de`, and ends the DE-home region |
 | `dehome-dead-exit` | a general DE home is not kept resident in a loop whose leaving edge follows a redefinition of the home, even when the home is dead at the exit |
-| `word-ztest` | a word zero test uses the baseline sequence |
 | `switch-chain` | a small word switch calls `l_case` with a case table instead of an inline `dec hl` / zero-test chain, even when the chain is no larger |
 | `switch-table` | a dense word switch (3 or more cases over a span of at most 256) calls `l_case` or uses the compare chain, searching one case at a time, instead of a bias, a bounds check and an indexed table of targets with `jp (hl)` |
 | `switch-table-speed` | a table dispatch is taken only when it is no bigger than the `l_case` call and its table, instead of up to 8 bytes bigger (`--opt-code-size` always uses the strict rule) |
-| `switch-byte-a` | a `char` switch scrutinee is widened to HL instead of staying in A |
-| `gpderef` | no general-pointer dereference form |
-| `lhlx-deref` | no `ld hl,(de)` dereference on the CPUs that have it |
 | `lhlx-bc` | an 8085 word reload into BC stays a byte walk plus `ld hl,bc`, instead of LDSI + LHLX |
 | `byte-ret` | a constant byte return stays `ld a,N` / `ld l,a` instead of `ld l,N` |
 | `byte-mask-ident` | a byte `and 0xff`, `or 0` or `xor 0` is kept as an op instead of becoming a copy |
@@ -498,16 +391,6 @@ exists (ADR 0010).
 | `ldimm-dead-store` | a constant whose slot store is dead is loaded with `ld de,K; ex de,hl` instead of `ld hl,K` |
 | `byte-ext-src` | a byte op reading a widened byte reads the widened word, not the byte it came from |
 | `frame-byte-trunc-sp` | in sp mode the low byte of a word in the frame is read by loading the whole word, as in fp mode before the byte read |
-| `lhlx-long` | no LDSI-based long load on 8085 |
-| `shlx-store` | no `ld (de),hl` store form |
-| `idx-fill` | an index home is filled with a load pair rather than one ez80 instruction |
-| `fclong-carry` | a long fastcall result is not carried in registers |
-| `f32-stack-arg` | a float argument is not passed on the stack |
-| `narrow-mul` | `(unsigned long)u16 * u16` widens both operands to 32 bits instead of taking the 16x16->32 helper |
-| `autopush-param` | a param is stashed across frame allocation instead of becoming a top-of-frame slot |
-| `depark` | no unparking of a value held in E or D alone |
-| `gbz80-tos-read` | GBZ80 word reads at the top frame slot use direct SP-relative loads instead of the POP/PUSH path |
-| `tos-store` | GBZ80 eligible nonvolatile top-of-stack word stores keep the register-preserving path instead of using the POP/PUSH selector |
 | `ld-direct` | a byte read from `(hl)`, `(ix+d)` or `(iy+d)` into a register pair half goes through A (`ld a,(ix+4); ld e,a`) even where A is dead afterwards |
 | `iv-widen-use` | a word counter whose only wide use is a word add into one carried accumulator is not kept as a word with a zero high byte; it narrows or stays a full word |
 | `declean-ldimm` | a constant load into a BC-resident word is not treated as keeping a DE home clean |
@@ -535,6 +418,12 @@ exists (ADR 0010).
 | `de-zx-c` | widening a byte held in C or B into HL goes through A and leaves DE intact |
 | `de-home-step-in-place` | a DE home stepped by a small constant is `inc de`/`dec de` instead of a trip through HL |
 | `de-ptr-calls` | a function with calls may still keep its one walking pointer in DE, when no call falls inside the pointer's live range |
+| `callbc-dehl-fresh` | after a call returning a long held in DEHL, BC is restored and its cache dropped, so the result's stamp is lost before its first use and a skipped store goes missing |
+| `de-homeslot-loopread` | a word copy `b = a` is given a DE home even when `b` is only read after the loop, which costs a slot store on every trip |
+| `dead-slot-autopush` | a wholly dead frame with an auto-pushed parameter keeps every slot instead of dropping the ones that can go |
+| `home-dst-live` | a value homed in BC or DE is not always written back to its home, so a later op that reads the home register can see a stale value |
+| `jr-back-cond` | a conditional branch back to a loop head is relaxed like any other, instead of being priced as an unconditional jump (`jr cc` taken is 12 T against `jp cc`'s 10 T on z80/z80n) |
+| `nop-drop` | the `IR_NOP`s the passes leave behind are kept, so a NOP between a def and its reader sends the value through a slot |
 
 ## Text layer (ADR 0013, ADR 0025)
 
@@ -557,9 +446,6 @@ exists (ADR 0010).
 | `byte-de-slot` | a byte read from an sp-mode frame slot into DE goes through L and `ex de,hl`, not straight into E with D zeroed |
 | `st-word-de` | a word stored through a slot-backed, BC or rematerialised pointer takes its value through HL and `ex de,hl`, not straight into DE |
 | `ld-mem-hl-cmp` | a word load whose DE-homed result is only read by the next swapped compare lands in DE, so the compare moves it into HL with `ex de,hl` |
-| `jr-relax` | `jp` is never relaxed to `jr` (with `--opt-jr-uncond` or `--opt-code-size`, an unconditional `jp` is relaxed on every CPU that has `jr`, not only where `jr` is no slower) |
-| `label-elide` | dead basic-block labels are kept in the output |
-| `ret-thread` | a jump to a `ret` is not threaded |
 | `defassign-verify` | not an optimisation: no stderr warning for a local that is read but never written on any path (`IR_DEFASSIGN_VERIFY=1` widens it, `=2` aborts) |
 | `idx-cmp-mem` | a fused `*a == *b` branch reads an IX/IY-homed pointer through HL (`push iy; pop hl; cp (hl)`) instead of `cp (iy+0)` |
 | `idx-step-inc` | a step of 1 or 2 on an IX/IY-homed word is `ld de,k; add iy,de` instead of `inc iy` / `dec iy` |

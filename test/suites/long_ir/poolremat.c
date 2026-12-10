@@ -10,8 +10,8 @@
  * power of 2) lowers to a shift-add chain whose intermediate the allocator
  * pools into DE purely to feed the array-base add — exactly the paint.c
  * shape (src/80cc/GBZ80_DE_RELOAD_PLAN.md) that motivated this fold. Proven
- * to actually exercise the fold (not just pass coincidentally) by diffing
- * `-a` output with IR_OFF=pool-remat-add-fold: the diff is exactly
+ * to actually exercise the fold (not just pass coincidentally) by diffing `-a`
+ * output against a compiler from before the fold (pool-remat-add-fold, now always on): the diff is exactly
  * `ld de,hl` + `ld hl,_items` -> `ld de,_items` on the affected line.
  *
  * bsearch_idx(): the valuable half — a case the fold must NOT fire on.

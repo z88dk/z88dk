@@ -2336,8 +2336,7 @@ static int build_float_compound(Builder *b, Node *n, const char *stem)
         && arg_pure_nonvolatile(lvn, &nvol)
         && arg_pure_nonvolatile(n->right, &nvol) && nvol == 0;
     int fc_commutative = !is_acc
-        && (!strcmp(stem, "add") || !strcmp(stem, "mul"))
-        && !opt_disabled("f32-stack-arg");
+        && (!strcmp(stem, "add") || !strcmp(stem, "mul"));
     #define COMPOUND_ARITH(LV) (is_acc \
         ? emit_acc_binop(b, stem, (LV), rv) \
         : fc_commutative ? emit_float_arith(b, fk, stem, rv, (LV)) \
@@ -5841,6 +5840,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         ld->mem.elem  = (elem_w == 1) ? KIND_CHAR
                       : (elem_w == 2) ? KIND_INT
                       : (elem_w == 4) ? KIND_LONG : KIND_LONGLONG;
+        /* Every ir_op_emit below can move the op array: `ld` is dead past here. */
+        Kind step_elem = ld->mem.elem;
+        ld = NULL;
 
         int new_v;
         if (elem_w == 8) {
@@ -5861,7 +5863,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         st->src[0]   = new_v;
         st->mem.kind = IR_MEM_VREG;
         st->mem.base = ptr_v;
-        st->mem.elem = ld->mem.elem;
+        st->mem.elem = step_elem;
 
         return is_post ? old_v : new_v;
     }
@@ -7678,8 +7680,7 @@ static int build_muldiv_integer(Builder *b, Node *n)
        IR_NO_NARROW_MUL opts out. */
     if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
         && n->type && type_width(n->type) == 4
-        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */
-        && !opt_disabled("narrow-mul")) {
+        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */) {
         Node *ln = mul_u16_narrow_src(n->left);   /* type width <= 2, unsigned */
         Node *rn = mul_u16_narrow_src(n->right);
         if (ln && rn) {
@@ -8618,7 +8619,7 @@ static int build_cond(Builder *b, Node *n, int true_bb, int false_bb)
 {
     if (!n) return build_fail("build_cond: null condition");
     /* Only the truth value matters here, so an identity constant drops out:
-       1 && x, x && 1, 0 || x, x || 0 are all just x. */
+       1 && x, x, 0 || x, x || 0 are all just x. */
     for (;;) {
         int t;
         if (n->ast_type == OP_ANDAND && n->left && n->right) {
@@ -9006,7 +9007,7 @@ static int build_stmt(Builder *b, Node *n)
         /* 8085 DEC rr sets K only for -1, not zero. A reversed loop has a
            fresh positive literal trip counter, so seed it at N-1 and make its
            latch branch on NK. The shift is not observable by the source IV. */
-        int ktrip = CPU_HAS_JP_K() && !opt_disabled("k-trip")
+        int ktrip = CPU_HAS_JP_K()
                  && n->loop_init->ast_type == AST_LITERAL
                  && node_int_value(n->loop_init) > 0;
         if (ktrip) {

@@ -1046,7 +1046,7 @@ static int wide_def_leaves_acc(const Op *o, int v)
    accumulator. Returns v, or -1. */
 static int wide_join_value(const Func *f, int jb)
 {
-    if (opt_disabled("acc-phi") || opt_disabled("acc-drop") || jb <= 0
+    if (opt_disabled("acc-phi") || jb <= 0
         || jb >= f->n_bbs)
         return -1;
     const BB *J = &f->bbs[jb];
@@ -1108,7 +1108,7 @@ static int wide_def_into_join(const Func *f, const BB *bb, int j, int v)
    wide `v` read straight from the accumulator by the next op, dying there? */
 static int wide_def_dropped_at(const Func *f, const BB *bb, int j, int v)
 {
-    if (opt_disabled("acc-drop") || v < 0) return 0;
+    if (v < 0) return 0;
     if (wide_def_into_join(f, bb, j, v)) return 1;
     int k = j + 1;
     while (k < bb->n_ops && bb->ops[k].kind == IR_NOP) k++;
@@ -1123,7 +1123,7 @@ static int wide_def_dropped_at(const Func *f, const BB *bb, int j, int v)
    wide_acc_result_dead_in_acc qualify; any other def keeps the slot. */
 static void compute_no_slot_wide(Func *f)
 {
-    if (opt_disabled("acc-drop-slot") || opt_disabled("acc-drop")) return;
+    if (opt_disabled("acc-drop-slot")) return;
     int nv = f->n_vregs;
     if (nv <= 0) return;
     signed char *ok = malloc((size_t)nv);
@@ -1163,10 +1163,10 @@ static void compute_no_slot_wide(Func *f)
 static int wide_acc_result_dead_in_acc(const Func *f, int v)
 {
     int dead = 0;
-    if (!opt_disabled("acc-drop") && cur_bb && v >= 0
+    if (cur_bb && v >= 0
         && wide_def_into_join(f, cur_bb, cur_op_idx, v))
         dead = 1;
-    else if (!opt_disabled("acc-drop") && cur_bb && v >= 0) {
+    else if (cur_bb && v >= 0) {
         int j = cur_op_idx + 1;
         while (j < cur_bb->n_ops && cur_bb->ops[j].kind == IR_NOP) j++;
         /* v must be read by the next op and dead after it (its slot then

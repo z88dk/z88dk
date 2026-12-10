@@ -52,7 +52,7 @@ static void emit_bc_reload(FILE *out, const Func *f, int vreg_id, int sp_adj)
         return;
     }
     int bc_ez = IS_EZ80();
-    if (sp_adj == 0 && slotaddr_widen()) {
+    if (sp_adj == 0) {
         emit_slot_addr_off(out, f, slot_off(f, vreg_id));
     } else {
         emit(out, "ld\thl,%d", off);
@@ -67,7 +67,7 @@ static void emit_bc_reload(FILE *out, const Func *f, int vreg_id, int sp_adj)
     cache_bc(vreg_id);
     invalidate_hl_cache();
     /* As the DE path: HL is a live slot address, not junk. */
-    if (sp_adj == 0 && slotaddr_widen())
+    if (sp_adj == 0)
         cache_hl_addr_off(slot_off(f, vreg_id) + (bc_ez ? 0 : 1));
 }
 
@@ -393,9 +393,7 @@ int slot_size_helpers_ok(const Func *f)
 static int tos_pushpop_load_ok(const Func *f)
 {
     (void)f;
-    return !(IS_RABBIT()
-             || IS_KC160()
-             || (IS_GBZ80() && opt_disabled("gbz80-tos-read")));
+    return !(IS_RABBIT() || IS_KC160());
 }
 
 /* Same sp+0 trick for the LONG (32-bit) ex-free paths — additionally allowed on
@@ -810,8 +808,7 @@ static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            the register cache tracks only whole pairs (rs.a/bc/de/hl), so a value
            living in E or D alone is invisible to it and any belief-only test is
            unsound. Widening this needs real liveness, not a bigger gate. */
-        if (!opt_disabled("depark")
-            && !func_has_de_home(f) && L.pending_spill_v < 0
+        if (!func_has_de_home(f) && L.pending_spill_v < 0
             && lower_cur_op && lower_cur_op->kind == IR_PUSH_ARG
             && cur_bb && cur_op_idx + 1 < cur_bb->n_ops
             && (cur_bb->ops[cur_op_idx + 1].kind == IR_CALL
@@ -843,7 +840,7 @@ static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        width==1 rung above does — an `inc hl`/`dec hl` walk beats the 4B
        `ld hl,nn;add hl,sp`. sp_adj must be 0: the cache is kept at the
        canonical sp (emit_slot_addr_off adds cur_sp_adjust itself). */
-    if (sp_adj == 0 && slotaddr_widen()) {
+    if (sp_adj == 0) {
         emit_slot_addr_off(out, f, slot_off(f, vreg_id));
     } else {
         emit(out, "ld\thl,%d", off);
@@ -958,7 +955,6 @@ static void load_byte_half_to_a(FILE *out, const Func *f, int v, int hi)
 static int load_to_hl_fold_off(FILE *out, const Func *f, int base, int off)
 {
     if (off <= 0 || !g_hc.remat_def) goto plain;
-    if (opt_disabled("symaddr-deref")) goto plain;
     if (!hl_load_takes_remat(f, base)) goto plain;
     {
         const Op *o = g_hc.remat_def[base];
@@ -1150,12 +1146,7 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
            path above). */
         pending_spill_resolve();
         ss_note_reload(f, vreg_id);
-        if (slotaddr_widen()) {
-            emit_slot_addr_off(out, f, slot_off(f, vreg_id));
-        } else {
-            emit(out, "ld\thl,%d", off);
-            emit(out, "add\thl,sp");
-        }
+        emit_slot_addr_off(out, f, slot_off(f, vreg_id));
         int ez = IS_EZ80();
         if (ez) {
             emit(out, "ld\tde,(hl)");   /* ez80: DE = *HL (HL preserved) */
@@ -1168,8 +1159,7 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
            byte after the two-byte walk. Keep it as a reuse source rather
            than throwing it away. */
         hl_about_to_change(-1);
-        if (slotaddr_widen())
-            cache_hl_addr_off(slot_off(f, vreg_id) + (ez ? 0 : 1));
+        cache_hl_addr_off(slot_off(f, vreg_id) + (ez ? 0 : 1));
         return;
     }
     /* Byte → DE directly (zero-extend: E=byte, D=0), mirroring load_to_hl's
@@ -1603,7 +1593,7 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
     }
     /* Keep the optional selector default-on only for the CPU with no losing
        corpus cells. Volatile write-only handling above is unconditional. */
-    int tos_store_selector_on = IS_GBZ80() && !opt_disabled("tos-store");
+    int tos_store_selector_on = IS_GBZ80();
     if (off == 0 && !fp_active(f) && tos_store_ok && f->frame_size >= 2
         && vreg_id >= 0) {
         int is_volatile = (f->vregs[vreg_id].flags & IR_VREG_VOLATILE) != 0;
@@ -1693,7 +1683,7 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
        of recomputing `ld hl,nn;add hl,sp`. invalidate_hl_cache() first, for the
        DE/DEHL/A clobbers and the pending-spill flush it also performs. */
     invalidate_hl_cache();         /* HL holds the slot address, not the value */
-    if (slotaddr_widen()) cache_hl_addr_off(slot_off(f, vreg_id) + hl_hi);
+    cache_hl_addr_off(slot_off(f, vreg_id) + hl_hi);
     return 0;                      /* value left in DE */
 }
 
@@ -1733,7 +1723,6 @@ static int a_cache_carry_safe(const Func *f, int vreg_id)
        which drops rs.a
        across any A-value-changing line. Cross-BB carry stays gated by bb_a_out;
        the A-cache resets at every BB entry, so within-BB read-only suffices. */
-    if (!a_carry_enabled()) return 0;
     if (!cur_bb) return 0;                                /* no context → refuse */
     for (int j = cur_op_idx + 1; j < cur_bb->n_ops; j++) {
         const Op *o = &cur_bb->ops[j];
@@ -1978,9 +1967,9 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
        load_byte_to_a(v) elides the reload AT SOURCE — the byte analog of inc1
        (what copt #269/#R2 recover post-hoc). Slot-backed here ⇒ recoverable, and
        the default-on A-invalidator drops rs.a if a later op value-changes A, so
-       the belief can't go stale. Gated on a_carry_enabled() (IR_OFF=a-carry =
+       the belief can't go stale. Gated on 1 (IR_OFF=a-carry =
        pre-tracker, byte-identical) and !VOLATILE (a volatile must reload). */
-    int a_stays = a_carry_enabled()
+    int a_stays = 1
                   && !(f->vregs[vreg_id].flags & IR_VREG_VOLATILE);
     /* [ss-byte] Lazy spill: no later use reads this slot. Every path below
        leaves the value in A (cached when a_stays); the last one first
@@ -2122,10 +2111,6 @@ static void partial_load_long_shr(FILE *out, const Func *f, int v,
    following CONV_TRUNC keeps. DEFAULT-ON; IR_SHRNARROW=0 reverts,
    byte-identical. Evidence, and the exhaustive validation sweep it needed:
    adr/0053. */
-static int shrnarrow_on(void)
-{
-    return !opt_disabled("shr-narrow");
-}
 
 /* [IR_SHRNARROW] The whole-byte part of a long shift right whose value is already
    in DEHL, when only the low `W` bytes of the result are read (the CONV_TRUNC that
@@ -2525,7 +2510,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        to address the high half — 52c/9B against the byte walk's 66c/11B, and
        60c/11B against 74c/13B when HL has to end up holding the low half.
        A is untouched either way. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && off >= 0 && off + 2 <= 255) {
         emit(out, "ld\tde,sp+%d", off);
         emit(out, "ld\thl,(de)");    /* HL = low half */
         emit(out, "ld\tbc,hl");      /* BC = low half (cache invariant) */
@@ -2559,7 +2544,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
     /* Keep rs.hl honest: HL holds the low half (!no_hl) or junk (no_hl).
        Else a stale tenant feeds bb_hl_out and makes an if/else (or ||/&&)
        merge carry trust HL holding a vreg it didn't — e.g. `return
-       (long_v || 0)` returning 0 on the short-circuit edge (sp-mode). */
+       (long_v)` returning 0 on the short-circuit edge (sp-mode). */
     hl_about_to_change(no_hl ? -1 : vreg_id);
     cache_dehl(vreg_id);
 }
@@ -2666,7 +2651,7 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        the value back), and the low half's two bytes go out through HL, which
        reads B and C without disturbing DE. 62c/11B against 74c/13B.
        A is untouched. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && off >= 0 && off + 2 <= 255) {
         if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low half (contract) */
         emit_ex_de_hl(out);          /* HL = high half */
         emit(out, "ld\tde,sp+%d", off + 2);
@@ -2905,7 +2890,7 @@ static void emit_idx_word_to_reg(FILE *out, const Func *f, int vreg_id,
                                  const char *rr);
 static int emit_idx_word_from_hl_ptr(FILE *out, const Func *f, int vreg_id)
 {
-    if (!IS_EZ80() || opt_disabled("idx-fill")) return 0;
+    if (!IS_EZ80()) return 0;
     emit(out, "ld\t%s,(hl)", vreg_idx_name(f, vreg_id));
     return 1;
 }
@@ -2924,7 +2909,6 @@ static int emit_idx_word_from_hl_ptr(FILE *out, const Func *f, int vreg_id)
 static int emit_idx_word_from_sp(FILE *out, const Func *f, int vreg_id,
                                  int sp_off)
 {
-    if (opt_disabled("idx-fill")) return 0;
     if (sp_off < 0 || sp_off >= sp_rel_max(f)) return 0;   /* also excludes -1 */
     if (IS_KC160()) {
         emit(out, "ld\t%s,(sp+%d)", vreg_idx_name(f, vreg_id), sp_off);
@@ -2943,7 +2927,6 @@ static int emit_idx_word_from_sp(FILE *out, const Func *f, int vreg_id,
 static int emit_idx_word_from_frame(FILE *out, const Func *f, int vreg_id,
                                     int disp)
 {
-    if (opt_disabled("idx-fill")) return 0;
     if (!fp_active(f) || L.cur_frameless) return 0;
     if (!fp_offset_fits(disp) || !fp_offset_fits(disp + 1)) return 0;
     if (IS_EZ80() || IS_KC160()) {
@@ -3353,7 +3336,6 @@ static int cmp_ixd_fold_de_clean_ok(const Func *f, const Op *o)
        counter etc.) — mirrors try_cmp_ixd_fold's word-acc gate. */
     int word_acc = (g_hc.de_home < 0 && g_hc.home_is_word);
     if (g_hc.de_home < 0 && !word_acc) return 0;
-    if (opt_disabled("ixd-fold")) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     switch (o->kind) {
@@ -3382,8 +3364,7 @@ static int cmp_ixd_fold_de_clean_ok(const Func *f, const Op *o)
    is the ONLY path for AND/OR/XOR.) */
 static int binop_ixd_fold_de_clean_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("alu-fold")) return 0;
-    if (g_hc.de_home < 0 || opt_disabled("ixd-fold")) return 0;
+    if (g_hc.de_home < 0) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     switch (o->kind) {
@@ -3446,7 +3427,6 @@ static int de_home_indexed_add_ok(const Func *f, const Op *o)
    so the region proof and codegen agree. */
 static int de_home_clean_bitop_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
@@ -3492,7 +3472,6 @@ static int de_clean_store_base_ok(const Func *f, int base)
 
 static int de_home_clean_store_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
     /* sp only for the reduction ACCUMULATOR home (general DE-home's sp block);
        the value class further restricts sp to the home value (E/D). */
@@ -3521,7 +3500,6 @@ static int de_home_clean_store_ok(const Func *f, const Op *o)
    and the AND-side region proof exactly. */
 static const Op *fused_mask_store_mask(const Func *f, const Op *store_op)
 {
-    if (opt_disabled("declean")) return NULL;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return NULL;
     /* sp only for the reduction accumulator home (reads home E/D, masks via A,
        address ld hl,bc / remat — all DE-clean in sp). */
@@ -3578,7 +3556,6 @@ static int op_is_fused_mask(const Func *f, const Op *o)
 static int sp_accum_deref_hl_carried(const Func *f, const Op *o)
 {
     if (fp_active(f)) return 0;
-    if (opt_disabled("declean")) return 0;
     /* Only where the sp reduction region can actually form (a DE-clean loop
        compare exists) — else this partial clean-rule perturbs codegen on CPUs
        that never complete the region (a Rabbit regression). Matches
@@ -3649,7 +3626,6 @@ static int sp_cmp_slot(const Func *f, int v)
    has no (ix+d) so the bound is read via HL. Mirrors try_sp_dehome_loop_cmp. */
 static int sp_dehome_loop_cmp_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (fp_active(f)) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0 || g_hc.de_home >= 0) return 0;
     /* z80/z80n: counter in an index half or BC. z180/808x: no usable index half
@@ -3764,7 +3740,7 @@ static int op_de_clean(const Func *f, const Op *o)
         if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
             && o->dst != g_hc.func_whome
             && (fp_active(f)
-                || (!opt_disabled("declean") && g_hc.de_home < 0 && f->vreg_to_phys
+                || (g_hc.de_home < 0 && f->vreg_to_phys
                     && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_808x())
                     && (vreg_in_pr_bc(f, o->dst)
                         || vreg_in_idx2(f, o->dst)))))
@@ -3940,7 +3916,6 @@ static int op_de_clean(const Func *f, const Op *o)
         int s  = o->src[0];
         int sw = (s >= 0 && s < f->n_vregs) ? f->vregs[s].width : 2;
         if (sw <= 1) return 1;        /* byte → `or a`, DE-clean on all CPUs */
-        if (opt_disabled("word-ztest")) return 0;   /* opt-out → baseline */
         /* The tested word already rides HL (a POSTSTEP result): `ld a,h; or l`
            reads nothing from a slot, so DE survives in sp mode too. */
         if (sw == 2 && g_hc.de_home >= 0 && f->vreg_to_phys
@@ -4017,7 +3992,6 @@ static int op_de_clean(const Func *f, const Op *o)
    and that branch itself — both of which lower to the A+BC-only
    `ld a,c; sub mem; ld a,b; sbc a,mem; jp` form. Everything else defers to
    the runtime op_de_clean. */
-static int cmpk_enabled(void);
 
 /* The byte-wise signed form loses on the 8085, whose native 16-bit subtract
    makes the `sbc hl,de` route the same size or smaller. */
@@ -4035,7 +4009,7 @@ static int cmpk_imm_shape_ok(const Func *f, const Op *o)
     if (o->kind != IR_CMP_ULT && o->kind != IR_CMP_UGE
         && !(sgn && cmpk_signed_enabled()))
         return 0;
-    if (!cmpk_enabled() || o->src[0] < 0 || o->src[1] != -1 || o->imm_sym) return 0;
+    if (o->src[0] < 0 || o->src[1] != -1 || o->imm_sym) return 0;
     if (o->src[0] >= f->n_vregs || f->vregs[o->src[0]].width != 2) return 0;
     if (sgn ? (o->imm < -32768 || o->imm > 32767) : (o->imm < 0 || o->imm > 0xffff)) return 0;
     if (sgn && o->imm == 0) return 0;      /* the sign-bit test handles it */

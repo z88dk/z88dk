@@ -1558,15 +1558,13 @@ static int ivsr_iv_term_plain(Func *f, int x, int lo, int hi, int ph,
     }
     /* Non-power-of-2 affine multiple `C*iv` (struct-array stride). Fold the
        whole shift-and-add term away (DCE removes the dead sub-ops) and step the
-       pointer by C. IR_NO_IVSR_AFFINE opts out. */
-    if (!opt_disabled("ivsr-affine")) {
-        int iva; int64_t C;
-        if (ivsr_affine_coeff(f, x, lo, hi, ph, &iva, &C, 0) && C >= 2
-            && ivsr_basic_iv(f, iva, lo, hi, ph, &k, &d)) {
-            *iv_out = iva; *scale = C; *K = k; *D = d;
-            *shl_bb = -1; *shl_idx = -1;
-            return 1;
-        }
+       pointer by C. */
+    int iva; int64_t C;
+    if (ivsr_affine_coeff(f, x, lo, hi, ph, &iva, &C, 0) && C >= 2
+        && ivsr_basic_iv(f, iva, lo, hi, ph, &k, &d)) {
+        *iv_out = iva; *scale = C; *K = k; *D = d;
+        *shl_bb = -1; *shl_idx = -1;
+        return 1;
     }
     return 0;
 }
@@ -1700,7 +1698,6 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
     int64_t N = 0;
     int bound_v = -1;
     if (!ivsr_const_bound(f, cmp, lo, hi, &N)) {
-        if (opt_disabled("lftr-signed")) return 0;
         int bv = cmp->src[1];
         if (bv < 0 || bv >= f->n_vregs) return 0;   /* immediate handled above */
         if (f->vregs[bv].width != 2) return 0;       /* int bound only */
@@ -1879,8 +1876,7 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                    to rescale. ez80's native `ld hl,(ix+d)` is 5 cycles, not
                    cheap (`--opt-disable=ivsr-suppress-ez80` leaves it out).
                    kc160/rabbit keep IVSR on. */
-                if (!opt_disabled("ivsr-suppress")
-                    && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
+                if (((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
                         || IS_GBZ80() || IS_808x() || IS_KR580VM1()
                         || (IS_EZ80() && !opt_disabled("ivsr-suppress-ez80")))
                     && (scale & (scale - 1)) == 0    /* power-of-2 scale only */
@@ -3229,7 +3225,7 @@ static int addr_desc_same_group(const MemDesc *a, const MemDesc *b)
    access belongs to. `--opt-disable=lea-offset` opts out. */
 int ir_opt_lea_offset(Func *f)
 {
-    if (!f || opt_disabled("lea-offset")) return 0;
+    if (!f) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     Op **defmap = calloc((size_t)nv, sizeof(Op *));
@@ -3265,7 +3261,7 @@ int ir_opt_lea_offset(Func *f)
 
 int ir_opt_addr_cse(Func *f)
 {
-    if (!f || opt_disabled("addr-cse")) return 0;
+    if (!f) return 0;
     int nv = f->n_vregs;
     Op **defmap = calloc((size_t)(nv > 0 ? nv : 1), sizeof(Op *));
     int *defpos = malloc((size_t)(nv > 0 ? nv : 1) * sizeof(int));
@@ -3479,10 +3475,8 @@ static int dd_live_on_any_succ(const Func *f, const BB *bb, int d)
    defining a dead dst still has to run. `--opt-disable=dead-def` opts out. */
 static int ir_opt_dead_defs(Func *f)
 {
-    if (opt_disabled("dead-def")) return 0;
     /* The reach-the-end case is decided by liveness on every successor edge. */
-    int have_live = !opt_disabled("dead-def-live");
-    if (have_live) ir_compute_liveness(f);
+    ir_compute_liveness(f);
     int removed = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
@@ -3513,7 +3507,7 @@ static int ir_opt_dead_defs(Func *f)
                 }
                 if (redef_pre)
                     dead = 1;
-                else if (!read && have_live
+                else if (!read
                          && !(f->vregs[d].flags & IR_VREG_RETURN)
                          && !dd_live_on_any_succ(f, bb, d))
                     dead = 1;                         /* dead on every successor */
@@ -3557,7 +3551,7 @@ static int dce_root_op(const Func *f, const Op *op)
 
 static int ir_dce_marksweep(Func *f)
 {
-    if (!f || opt_disabled("dce-live")) return 0;
+    if (!f) return 0;
     int nv = f->n_vregs;
     char *live_v = calloc((size_t)(nv > 0 ? nv : 1), 1);
     if (!live_v) return 0;
@@ -3670,7 +3664,6 @@ int ir_opt_sym_addr_fold(Func *f)
        sp_cmp_slot) which read a NO_SLOT vreg's slot and emitted `ld hl,-1;
        add hl,sp`. Both now carry the guard their two siblings already had; the
        fold is only safe with those in place. */
-    if (opt_disabled("sym-addr-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     /* FUNCTION-WIDE, not per-BB: the addend is materialised by its own LD_IMM
@@ -3845,7 +3838,7 @@ int ir_opt_sym_addr_fold(Func *f)
    symbol displacement cannot affect another read of the base. */
 int ir_opt_symidx_mem_late(Func *f)
 {
-    if (!f || opt_disabled("sym-addr-fold")
+    if (!f
         || opt_disabled("symidx-mem-late")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
@@ -3933,7 +3926,6 @@ int ir_opt_symidx_mem_late(Func *f)
 int ir_opt_sym_deref_fold(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("sym-deref-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     SYMBOL **sym  = calloc((size_t)nv, sizeof(SYMBOL *));
@@ -4061,7 +4053,7 @@ static int deref_idx_home_possible(const Func *f, int derefs)
 
 int ir_opt_deref_offset(Func *f)
 {
-    if (!f || opt_disabled("deref-offset")) return 0;
+    if (!f) return 0;
     if (IS_808x() || IS_GBZ80()) return 0;      /* no (ix+d) to fold towards */
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
@@ -4204,7 +4196,7 @@ int ir_opt_deref_offset(Func *f)
    volatile, post-step, banked, or mixed-base stores, and preserve source order. */
 int ir_opt_store_chain(Func *f)
 {
-    if (!f || opt_disabled("store-chain") || IS_GBZ80()) return 0;
+    if (!f || IS_GBZ80()) return 0;
     int changed = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
@@ -4260,7 +4252,6 @@ int ir_opt_store_chain(Func *f)
 int ir_opt_sym_cmp_fold(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("sym-cmp-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     SYMBOL **sym = calloc((size_t)nv, sizeof(SYMBOL *));
@@ -4479,7 +4470,6 @@ int ir_opt_narrow_load(Func *f)
 int ir_opt_conv_mask_fold(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("conv-mask-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     int *cx = malloc((size_t)nv * sizeof(int));   /* cx[v] = src of CONV_SX v, else -1 */
@@ -5028,8 +5018,7 @@ static int narrow_kind(const Op *op)
         /* Low byte is independent of source width. The variable route is
            enabled only where its size and tick scans both won. */
         return op->src[1] == -1
-            || (!IS_808x() && !IS_Z80N() && !IS_RABBIT()
-                && !opt_disabled("var-byte-shift"));
+            || (!IS_808x() && !IS_Z80N() && !IS_RABBIT());
     /* A constant in [0,255] has an 8-bit lowering (`ld a,n` / a byte home)
        and its high byte is zero, so narrowing is exact. This was the single
        largest def-gate rejection on emu.c (409 of 1258, IR_NARROWPROBE) and
@@ -5185,11 +5174,7 @@ static int v_is_logical_shr(const Func *f, int v)
     return seen;
 }
 
-static int shrwide_on(void)
-{ return !opt_disabled("shr-wide"); }                                   /* default ON */
 
-static int shrmask_on(void)
-{ return !opt_disabled("shr-mask"); }
 
 /* A constant-count right shift narrows only when the SOURCE provably fits a
    byte. Unlike a left shift — where the low byte of `src << n` depends only on
@@ -5208,7 +5193,6 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        masked extract there is no result-mask proof to use here. */
     if (op->src[1] >= 0) {
         if (IS_808x() || IS_Z80N() || IS_RABBIT()
-            || opt_disabled("var-byte-shift")
             || v_is_literal_imm(f, op->src[1])) return 0;
         if (op->imm & IR_SHR_ARITH)
             return v_is_sx_of_byte(f, op->src[0]);
@@ -5228,7 +5212,6 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        808x costs the most exactly where it is dearest. */
     if (op->imm & IR_SHR_ARITH) return IS_808x() ? 0 : v_is_sx_of_byte(f, op->src[0]);
     if (!IS_808x() && v_fits_byte(f, op->src[0])) return 1;
-    if (!shrmask_on()) return 0;
     return shr_result_masked_below(f, op) || shr_result_byte_wide(f, op);
 }
 
@@ -5406,15 +5389,14 @@ static int demands_low_byte_only(const Func *f, int v)
                Narrowing v makes the shift produce a byte; every reader of the
                narrowed v loads it through the width-aware path, which
                zero-extends. IR_SHRWIDE=0 opts out. */
-            if (shrwide_on() && u->kind == IR_AND && u->src[1] == -1
+            if (u->kind == IR_AND && u->src[1] == -1
                 && (u->imm & ~0xFFLL) == 0 && v_is_const_shr(f, v))
                 continue;
             /* A variable-count right shift can narrow its SOURCE only when
                that source proof made the high byte dead. Do not narrow a
                vreg that is also the count operand. */
             if (u->kind == IR_SHR && u->src[0] == v && u->src[1] >= 0
-                && u->src[1] != v && !IS_808x() && !IS_Z80N() && !IS_RABBIT()
-                && !opt_disabled("var-byte-shift") && u->dst >= 0
+                && u->src[1] != v && !IS_808x() && !IS_Z80N() && !IS_RABBIT() && u->dst >= 0
                 && f->vregs[u->dst].width == 1) {
                 int arith = (u->imm & IR_SHR_ARITH) != 0;
                 if (arith ? v_is_sx_of_byte(f, v) : v_fits_byte(f, v))
@@ -6240,7 +6222,6 @@ static int cn_const_nonneg(const Func *f, int c)
 int ir_opt_cmp_unsign(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("cmp-unsign")) return 0;
     int changed = 0;
     /* Decide every compare first, convert afterwards: converting a loop's test to
        unsigned would otherwise hide the guard another compare's proof leans on. */
@@ -6564,21 +6545,19 @@ int ir_opt_narrow_byte(Func *f)
             }
         }
     }
-    if (shrmask_on()) {
-        for (int b = 0; b < f->n_bbs; b++) {
-            BB *bb = &f->bbs[b];
-            for (int j = 0; j < bb->n_ops; j++) {
-                Op *op = &bb->ops[j];
-                if (op->kind != IR_SHR || op->src[1] != -1) continue;
-                if (op->imm & IR_SHR_ARITH) continue;
-                if (op->dst < 0 || op->dst >= f->n_vregs) continue;
-                if (f->vregs[op->dst].width != 1) continue;
-                if (shr_result_masked_below(f, op))
-                    op->imm |= IR_SHR_MASKED;
-                else if (shr_result_byte_wide(f, op)
-                         && (IS_808x() || !v_fits_byte(f, op->src[0])))
-                    op->imm |= IR_SHR_TOPBYTE;   /* a byte source rotates instead */
-            }
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *op = &bb->ops[j];
+            if (op->kind != IR_SHR || op->src[1] != -1) continue;
+            if (op->imm & IR_SHR_ARITH) continue;
+            if (op->dst < 0 || op->dst >= f->n_vregs) continue;
+            if (f->vregs[op->dst].width != 1) continue;
+            if (shr_result_masked_below(f, op))
+                op->imm |= IR_SHR_MASKED;
+            else if (shr_result_byte_wide(f, op)
+                     && (IS_808x() || !v_fits_byte(f, op->src[0])))
+                op->imm |= IR_SHR_TOPBYTE;   /* a byte source rotates instead */
         }
     }
 
@@ -7552,7 +7531,6 @@ int ir_opt_reduce_coalesce(Func *f)
 {
     if (!f) return 0;
     if (!c_word_resident || opt_disabled("word-resident")) return 0;
-    if (opt_disabled("reduce-coalesce")) return 0;
     /* The in-place form this builds is only worth building where the DE home
        can step it in `add hl,de; ex de,hl`. The gameboy has no `ex de,hl`, so
        each step becomes `add hl,de` plus two byte moves and the rewrite creates

@@ -6318,7 +6318,7 @@ Node *ast_opt_run(Node *root)
        before strength_reduce so the compound form gets the same
        const-RHS treatment via cg2_compound_assign's *_const helpers. */
     if (!(c_opt_disable & OPT_DISABLE_COMPOUNDIFY)) root = ast_compoundify_assign(root);
-    if (!opt_disabled("bool-step")) root = ast_bool_step(root);
+    root = ast_bool_step(root);
     if (!(c_opt_disable & OPT_DISABLE_STRENGTH_REDUCE)) root = ast_strength_reduce(root);
     /* A 16-bit pointer index or cast only needs the low 16 bits of wide ring
        arithmetic; narrow it before CSE and LICM see the wider form. */
