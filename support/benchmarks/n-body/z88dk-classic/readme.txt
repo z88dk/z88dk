@@ -122,49 +122,49 @@ cycle count  = 3659884553
 time @ 4MHz  = 3659884553 / 4*10^6 = 15 min 15 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / MBF32
-4729 bytes less page zero
+4695 bytes less page zero
 
 first number error : 1 * 10^(-7)
 second number error: 1 * 10^(-4)
 
-cycle count  = 1849800062
-time @ 4MHz  = 1849800062 / 4*10^6 =  7 min 42 sec
+cycle count  = 1838340092
+time @ 4MHz  = 1838340092 / 4*10^6 =  7 min 39 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic / MBF32
-4956 bytes less page zero
+4882 bytes less page zero
 
 first number error : 1 * 10^(-7)
 second number error: 1 * 10^(-4)
 
-cycle count  = 1835079611
-time @ 4MHz  = 1835079611 / 4*10^6 =  7 min 39 sec
+cycle count  = 1824886121
+time @ 4MHz  = 1824886121 / 4*10^6 =  7 min 36 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / math32
-5897 bytes less page zero
+5832 bytes less page zero
 
 first number error : 5 * 10^(-8)
 second number error: 2 * 10^(-6)
 
-cycle count  = 808246253
-time @ 4MHz  = 808246253 / 4*10^6 =  3 min 22 sec
+cycle count  = 798374156
+time @ 4MHz  = 798374156 / 4*10^6 =  3 min 19 sec
 
 
 Energy: -0.1690752 / -0.1690861 (N=1000).
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / math32
-6836 bytes less page zero
+6802 bytes less page zero
 
 first number error : 5 * 10^(-8)
 second number error: 2 * 10^(-6)
 
-cycle count  = 1488228803
-time @ 4MHz  = 1488228803 / 4*10^6 =  6 min 12 sec
+cycle count  = 1476768833
+time @ 4MHz  = 1476768833 / 4*10^6 =  6 min  9 sec
 
 Energy: -0.1690752 / -0.1690861 (N=1000).
 
@@ -185,19 +185,19 @@ cycle count  = 1460762215
 time @ 4MHz  = 1460762215 / 4*10^6 =  6 min  5 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / math16
-4124 bytes less page zero
+4220 bytes less page zero
 
-cycle count  = 295229389
-time @ 4MHz  = 295229389 / 4*10^6 =  1 min 14 sec
+cycle count  = 294496933
+time @ 4MHz  = 294496933 / 4*10^6 =  1 min 13 sec
 
 IEEE 16-bit half-float (math16). DT=1e-1 for half range.
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / math16
-4174 bytes less page zero
+4176 bytes less page zero
 
 cycle count  = 348032655
 time @ 4MHz  = 348032655 / 4*10^6 =  1 min 27 sec

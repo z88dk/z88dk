@@ -59,8 +59,8 @@ z88dk-classic/readme.txt and sibling directories.
 
 Compiler | CPU  | Ticks
 ---------|------|-------------
-sccz80   | z80  | 73_015_993  (Dec 9, 2026)
-sccz80   | 8085 | 67_328_442  (Dec 9, 2026)
+sccz80   | z80  | 71_927_137  (Dec 10, 2026)
+sccz80   | 8085 | 67_328_442  (Dec 10, 2026)
 80cc     | z80  | 55_832_025  (Oct 15, 2026)
 80cc     | 8085 | 53_080_371  (Oct 15, 2026)
 zsdcc    | z80  | 62_181_357  (Aug 16, 2026)

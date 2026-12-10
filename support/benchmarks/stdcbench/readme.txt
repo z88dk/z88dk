@@ -53,11 +53,11 @@ c90base row. `make cpus` is the other CPUs. `make -j` is safe.
 CLASSIC Z80
 ===========
 
-Z80, 4 MHz, classic +test, October 30, 2026.
+Z80, 4 MHz, classic +test, October 30, 2026 (sccz80 December 10, 2026).
 
 Compiler   | Bytes | c90base | c90lib | Total | c90base ticks | c90lib ticks
 -----------|------:|-------:|-------:|------:|--------------:|-------------:
-sccz80     | 27605 |    1.9 |    3.3 |   5.2 |   168_749_272 |  491_595_488
+sccz80     | 27639 |    1.9 |    3.1 |   5.0 |   166_881_266 |  508_652_385
 80cc stack | 28110 |    3.1 |    3.9 |   7.0 |   102_158_431 |  410_457_676
 80cc frame | 27489 |    3.2 |    4.0 |   7.2 |    99_889_975 |  396_617_692
 zsdcc      | 25341 |    3.5 |    4.4 |   7.9 |    91_051_880 |  367_241_838

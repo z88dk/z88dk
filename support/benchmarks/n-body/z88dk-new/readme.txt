@@ -87,23 +87,23 @@ second number error: 1 * 10^(-4)
 cycle count  = 2376486525
 time @ 4MHz  = 2376486525 / 4*10^6 = 9 min 53 sec
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / new / math32
-5052 bytes less page zero
+5060 bytes less page zero
 
 first number error : 5 * 10^(-8)
 second number error: 2 * 10^(-6)
 
-cycle count  = 807783742
-time @ 4MHz  = 807783742 / 4*10^6 =  3 min 22 sec
+cycle count  = 797602144
+time @ 4MHz  = 797602144 / 4*10^6 =  3 min 19 sec
 
 Energy: -0.1690752 / -0.1690861 (N=1000).
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / new / math16
-3306 bytes less page zero
+3393 bytes less page zero
 
 first number error : 5 * 10^(-4)
 second number error: 5 * 10^(-2)
 
-cycle count  = 295229389
-time @ 4MHz  = 295229389 / 4*10^6 =  1 min 14 sec
+cycle count  = 294496933
+time @ 4MHz  = 294496933 / 4*10^6 =  1 min 13 sec

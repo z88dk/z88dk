@@ -70,14 +70,14 @@ z88dk-classic/readme.txt. w=h=60.
 
 Compiler | CPU  | Library | Ticks
 ---------|------|---------|----------------
-sccz80   | z80  | math16  |   787_101_626 (Sep 17, 2026)
-sccz80   | 8085 | math16  | 961_145_497 (Sep 17, 2026)
-sccz80   | z80  | math32  | 1_052_817_722 (Sep 17, 2026)
+sccz80   | z80  | math16  |   787_101_626 (Dec 10, 2026)
+sccz80   | 8085 | math16  | 961_145_497 (Dec 10, 2026)
+sccz80   | z80  | math32  | 1_052_390_768 (Dec 10, 2026)
 zsdcc    | z80  | math32  | 1_328_855_671 (Sep 17, 2026)
-sccz80   | 8085 | math32  | 1_952_471_924 (Sep 17, 2026)
+sccz80   | 8085 | math32  | 1_952_471_924 (Dec 10, 2026)
 80cc     | z80  | math32  | 1_128_700_455 (Oct 15, 2026)
 80cc     | 8085 | math32  | 1_968_066_894 (Oct 15, 2026)
-sccz80   | 8085 | mbf32   | 1_805_825_674  (Jul 2026)
+sccz80   | 8085 | mbf32   | 1_805_811_154  (Dec 10, 2026)
 
 
 RESULTS (full multi-toolchain archive)

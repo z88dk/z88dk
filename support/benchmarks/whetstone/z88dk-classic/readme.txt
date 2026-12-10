@@ -81,15 +81,15 @@ prematurely terminated so rerun with a higher counter if that is the case.
 RESULT
 ======
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 classic/sccz80/8085/MBF32
 Microsoft 32-bit math 24 bit mantissa + 8 bit exponent
-5959 bytes less page zero
+5954 bytes less page zero
 
-cycle count  = 548321291
-time @ 4MHz  = 548321291 / 4x10^6 = 137.0803 seconds
-KWIPS        = 100*10*1 / 137.0803 = 7.2950
-MWIPS        = 7.2950 / 1000 = 0.0072950
+cycle count  = 548164316
+time @ 4MHz  = 548164316 / 4x10^6 = 137.0411 seconds
+KWIPS        = 100*10*1 / 137.0411 = 7.2971
+MWIPS        = 7.2971 / 1000 = 0.0072971
 
 
 Z88DK January 3, 2022
@@ -114,15 +114,15 @@ KWIPS        = 100*10*1 / 229.1876 = 4.3632
 MWIPS        = 4.3632 / 1000 = 0.0043632
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 classic/sccz80/MBF32
 Microsoft 32-bit math 24 bit mantissa + 8 bit exponent
-6206 bytes less page zero
+6193 bytes less page zero
 
-cycle count  = 544395320
-time @ 4MHz  = 544395320 / 4x10^6 = 136.0988 seconds
-KWIPS        = 100*10*1 / 136.0988 = 7.3476
-MWIPS        = 7.3476 / 1000 = 0.0073476
+cycle count  = 544126220
+time @ 4MHz  = 544126220 / 4x10^6 = 136.0316 seconds
+KWIPS        = 100*10*1 / 136.0316 = 7.3512
+MWIPS        = 7.3512 / 1000 = 0.0073512
 
 
 Z88DK October 15, 2026
@@ -150,26 +150,26 @@ MWIPS        = 7.3585 / 1000 = 0.0073585
 8085+AM9511 ->30.4 Seconds. (historical host measurement)
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 classic/sccz80/math32
 IEEE 32-bit float 24 bit mantissa + 8 bit exponent
-10266 bytes less page zero
+10262 bytes less page zero
 
-cycle count  = 356479503
-time @ 4MHz  = 356479503 / 4x10^6 = 89.1199 seconds
-KWIPS        = 100*10*1 / 89.1199 = 11.2208
-MWIPS        = 11.2208 / 1000 = 0.0112208
+cycle count  = 356146383
+time @ 4MHz  = 356146383 / 4x10^6 = 89.0366 seconds
+KWIPS        = 100*10*1 / 89.0366 = 11.2313
+MWIPS        = 11.2313 / 1000 = 0.0112313
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 classic/sccz80/8085/math32
 IEEE 32-bit float (math32_8085)
-11764 bytes less page zero
+11759 bytes less page zero
 
-cycle count  = 642569364
-time @ 4MHz  = 642569364 / 4x10^6 = 160.6423 seconds
-KWIPS        = 100*10*1 / 160.6423 = 6.2250
-MWIPS        = 6.2250 / 1000 = 0.0062250
+cycle count  = 642363033
+time @ 4MHz  = 642363033 / 4x10^6 = 160.5908 seconds
+KWIPS        = 100*10*1 / 160.5908 = 6.2270
+MWIPS        = 6.2270 / 1000 = 0.0062270
 
 
 Z88DK October 15, 2026

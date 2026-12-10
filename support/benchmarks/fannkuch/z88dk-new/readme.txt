@@ -46,12 +46,12 @@ prematurely terminated so rerun with a higher counter if that is the case.
 RESULT
 ======
 
-Z88DK April 20, 2020
+Z88DK December 10, 2026
 new/sccz80
-957 bytes less page zero
+1077 bytes less page zero
 
-cycle count  = 77386481
-time @ 4MHz  = 77386481 / 4*10^6 = 19.35 sec
+cycle count  = 81259604
+time @ 4MHz  = 81259604 / 4*10^6 = 20.31 sec
 
 
 Z88DK August 16, 2026
