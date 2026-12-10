@@ -63,7 +63,7 @@ RESULT
 PI.C
 
 
-Z88DK December 2, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / 8085 CPU
 7379 bytes less page zero
 
@@ -71,12 +71,12 @@ cycle count  = 1911098657
 time @ 4MHz  = 1911098657 / 4*10^6 =  7 min 58 sec
 
 
-Z88DK August 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library
-7252 bytes less page zero
+7255 bytes less page zero
 
-cycle count  = 1992348390
-time @ 4MHz  = 1992348390 / 4*10^6 =  8 min 18 sec
+cycle count  = 1999383390
+time @ 4MHz  = 1999383390 / 4*10^6 =  8 min 20 sec
 
 
 Z88DK October 15, 2026

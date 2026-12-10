@@ -72,15 +72,15 @@ KWIPS        = 100*10*1 / 243.2248 = 4.1114
 MWIPS        = 4.1114 / 1000 = 0.0041114
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / new c library / math32
 24 bit mantissa + 8 bit exponent
-9435 bytes less page zero
+9489 bytes less page zero
 
-cycle count  = 356445903
-time @ 4MHz  = 356445903 / 4x10^6 = 89.1115 seconds
-KWIPS        = 100*10*1 / 89.1115 = 11.2219
-MWIPS        = 11.2219 / 1000 = 0.0112219
+cycle count  = 355749895
+time @ 4MHz  = 355749895 / 4x10^6 = 88.9375 seconds
+KWIPS        = 100*10*1 / 88.9375 = 11.2438
+MWIPS        = 11.2438 / 1000 = 0.0112438
 
 
 Z88DK August 16, 2026

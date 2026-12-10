@@ -70,9 +70,9 @@ cycle count  = 204281085
 time @ 4MHz  = 204281085 / 4*10^6 = 51.07 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 new/sccz80/math32
-3578 bytes less page zero
+3582 bytes less page zero
 
-cycle count  = 123869632
-time @ 4MHz  = 123869632 / 4*10^6 =   31.0 sec
+cycle count  = 123857897
+time @ 4MHz  = 123857897 / 4*10^6 = 30.96 sec

@@ -98,8 +98,8 @@ Timer-bounded classic +test. Full RESULT blocks: z88dk-classic/readme.txt.
 
 Compiler | CPU  | Ticks
 ---------|------|------------
-sccz80   | z80  | 373_061_478  (Dec 9, 2026)
-sccz80   | 8085 | 329_960_196  (Dec 9, 2026)
+sccz80   | z80  | 368_421_478  (Dec 10, 2026)
+sccz80   | 8085 | 329_960_196  (Dec 10, 2026)
 80cc     | z80  | 284_380_153  (Nov 8, 2026)
 80cc     | 8085 | 287_860_112  (Nov 8, 2026)
 zsdcc    | z80  | 246_162_688  (Aug 16, 2026)

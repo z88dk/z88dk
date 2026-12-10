@@ -87,15 +87,15 @@ cycle count  = 3266168305
 time @ 4MHz  = 3266168305 / 4*10^6 = 13 min 36 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / new / math32
 2934 bytes less page zero
 
-cycle count  = 1052817722
+cycle count  = 1052390768
 time @ 4MHz  = 1052817722 / 4*10^6 =  4 min 23 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / new / math16
 2256 bytes less page zero
 

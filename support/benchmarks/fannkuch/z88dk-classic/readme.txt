@@ -64,7 +64,7 @@ prematurely terminated so rerun with a higher counter if that is the case.
 RESULT
 ======
 
-Z88DK December 9, 2026
+Z88DK December 10, 2026
 classic/sccz80/8085
 1726 bytes less page zero
 
@@ -72,12 +72,12 @@ cycle count  = 67328442
 time @ 4MHz  = 67328442 / 4*10^6 = 16.83 sec
 
 
-Z88DK December 9, 2026
+Z88DK December 10, 2026
 classic/sccz80
-1929 bytes less page zero
+1939 bytes less page zero
 
-cycle count  = 73015993
-time @ 4MHz  = 73015993 / 4*10^6 = 18.25 sec
+cycle count  = 71927137
+time @ 4MHz  = 71927137 / 4*10^6 = 17.98 sec
 
 
 Z88DK October 15, 2026
