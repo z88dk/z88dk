@@ -202,6 +202,7 @@ typedef struct {
     char       *text;      /* TK_IDENT name / TK_STRING contents / TK_PRAGMA body /
                               TK_ASM_BLOCK body. Owned by the tokeniser. */
     int        text_len;   /* TK_STRING / TK_ASM_BLOCK length (text not NUL-terminated for those) */
+    int        str_u8;     /* TK_STRING written with the u8 prefix: its elements are char8_t (unsigned char) */
     /* Source-byte span this token consumed (buffer-mode only;
        -1 / 0 in FILE-mode). Used by the L3 shim layer to advance
        the legacy `lptr` cursor in lockstep with token consumption.

@@ -548,6 +548,12 @@ int heira(LVALUE *lval)
             }
             cast_lval.cast_type = ctype;
             k = heira(lval);
+            /* C2y (Slay Some Earthly Demons XVI): the value of an lvalue of incomplete type, other than
+               an array, is never needed. `(void)*p` would be the only thing to need it here; `&*p` is fine. */
+            if ( ctype->kind == KIND_VOID && k == 1 && lval->ltype
+                 && lval->ltype->kind == KIND_STRUCT && lval->ltype->tag && lval->ltype->tag->weak ) {
+                errorfmt("The value of an lvalue of incomplete type 'struct %s' is never needed", 1, lval->ltype->tag->name);
+            }
             if ( k == 1 && lval->cast_type ) {
                 /* Nested cast on an lvalue operand (`(long long)(int)x`): the
                    inner cast was deferred onto the single cast_type slot, to be
