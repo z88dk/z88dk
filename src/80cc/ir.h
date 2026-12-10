@@ -106,7 +106,7 @@ typedef enum {
                                         reserves none — shrinking frame_size.
                                         Set by compute_no_slot_bytes. */
     IR_VREG_BC_PACK        = 1 << 7, /* Call-free-interval word temp packed into
-                                        BC by ir_bc_pack (IR_NO_BC_PACK opts out). Its
+                                        BC by ir_bc_pack. Its
                                         live range is single-BB, iteration-local
                                         (never carried across the back-edge) and
                                         BC-clean, so it is never live across a

@@ -788,7 +788,7 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
     /* Step a BC/DE-homed walking pointer in place instead of copying through HL.
        Require live residency, not only the assigned home. A loop body can
        borrow BC/DE, so the home does not prove that the register still has the
-       value. IR_NO_GPDEREF opts out (paired with the (bc)/(de) deref).
+       value.
        EXCLUDE a call-split value: it is BC-resident only inside its span and
        its frame slot must stay coherent (write-both) — a bare step updates
        BC but NOT the slot, so a later out-of-span read can see a stale value.
@@ -1787,7 +1787,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
 
     /* A char scrutinee is staged in A, not widened to HL first: the bias/bound
        and the cp chain both work in A, and the table path re-widens for the
-       index anyway. `--opt-disable=switch-byte-a` reverts. */
+       index anyway. */
     if (sw->is_char && !is_long) {
         /* A dense contiguous char switch → jump table + `jp (hl)` instead of the
            linear cp chain. Size-benefit (no span cap — a full 256-way bytecode
@@ -2185,7 +2185,7 @@ static int bc_args_save_depth;
    conservative superset — and on that query enigma is correct while strbench
    keeps the whole win. Do not "tighten" this back to the live-in sets.
 
-   DEFAULT-ON; `IR_OFF=bc-save-live` opts out. It is the necessary PARTNER of
+   It is the necessary PARTNER of
    prepush-narrow and was flipped with it — see the note at
    prepushnarrow_on. */
 
@@ -4444,7 +4444,7 @@ static void frame_store_drops_beliefs(int slot)
    Exclusions mirror the frame rung above: post_step reads the base itself,
    and a banked (__addressmod) access recovers its namespace through the base.
    A word access needs d+1 in range too.
-   --opt-disable=idx-deref opts out. */
+   */
 static const char *idx_deref_reg(const Func *f, const Op *op, int width)
 {
     if (!f || !op || op->mem.kind != IR_MEM_VREG) return NULL;
@@ -4888,7 +4888,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                `ld a,(de); inc/dec de` mirror of the BC path — steps p in DE
                with no HL round-trip. Keeps DE = the stepped pointer, so a
                DE-homed src pointer (strcpy `*s++`) stays resident and DE-clean.
-               IR_NO_GPDEREF opts out. */
+               */
             if (vreg_in_pr_de(f, base)
                 && (op->mem.post_step == 1 || op->mem.post_step == -1)) {
                 emit(out, "ld\ta,(de)");               /* A = *p */
@@ -5007,7 +5007,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
            BC/DE need not be copied into HL just to `ld a,(hl)`. Only when
            HL doesn't already hold the base (then `ld a,(hl)` is already
            free) and the value is a byte. Leaves HL/DE caches intact — the
-           (bc)/(de) load touches neither. IR_NO_GPDEREF opts out.
+           (bc)/(de) load touches neither.
            Gate on bc_has/de_has (live tenancy), not vreg_in_pr_bc/de
            (allocator home): a global char* can be assigned BC without
            ever being loaded there (`return *p_local` → ld a,(bc) with
@@ -5880,9 +5880,9 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                BC/DE need not be copied into HL. Value goes through A (no E-stash
                — for a DE base, E *is* the pointer low half). Leaves the pointer
                pair and A intact. Mirror of the (bc)/(de) load in gen_ld_mem.
-               IR_NO_GPDEREF opts out. */
+               */
             /* Post-step store (`*p++ = v`, fused by ir_match `stpp`,
-               default-on; IR_NO_LOOP_RA opts out): store the byte through p,
+               store the byte through p,
                then step p by ±1. mem.post_step is ±1 (stpp is byte INC/DEC). */
             int st_step = op->mem.post_step;   /* 0 = no post-step */
             /* A post-step store through a BC/DE-resident pointer MUST take the
@@ -6763,7 +6763,7 @@ static int try_index_half_word_add(FILE *out, Func *f, const Op *op)
 }
 
 
-/* [add-bc] `add hl,bc` when ONE operand is BC-resident. IR_OFF=add-bc opts out. */
+/* [add-bc] `add hl,bc` when ONE operand is BC-resident. */
 
 /* [long-rmw-walk] `g op= h` on long globals: walk both a byte at a time through
    A and write the result straight back to g. The first load, the second load
@@ -7369,19 +7369,10 @@ static int gen_add(FILE *out, Func *f, const Op *op)
    leaves feeds the `sbc a,` chain that finishes the upper bytes (`pop bc` and
    `ld a,c` in between touch no flags).
    Only the 8085 has it — 8080 and gbz80 keep the byte-wise form, and the z80
-   family has `sbc hl,bc`. Reverts with `--opt-disable=dsub`. */
+   family has `sbc hl,bc`. */
 static int dsub_ok(void)
 {
     return CPU_HAS_SUB_HL_BC();
-}
-
-/* The KR580VM1 has the DE form as well, which is the one the lowerer wants:
-   load_binop_operands already leaves the subtrahend in DE, so `sub hl,de` is
-   1 byte and 10 cycles with NO staging and no claim on BC - where the 8085
-   must first `ld bc,de` and can only do that when BC is free. */
-static int sub_hl_de_ok(void)
-{
-    return CPU_HAS_SUB_HL_DE() && !IS_RABBIT()   /* rabbit has its own branch */;
 }
 
 /* True iff no vreg in this function is homed in BC or a BC half. Staging a
@@ -7832,7 +7823,9 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
         /* gbz80/808x: `sbc hl,de` is emulated (push/pop x4 + helper).
            Subtract byte-wise; write straight into DE when that's the dst
            (skips the ex de,hl that the sbc-path would need). */
-        if (sub_hl_de_ok()) {
+        /* `sub hl,de` needs no staging when the subtrahend is already in DE (1 byte, 10 cycles on
+           KR580VM1); the 8085 must first `ld bc,de`. Rabbit has its own branch. */
+        if (CPU_HAS_SUB_HL_DE() && !IS_RABBIT()) {
             /* Subtract where the operands already are. Unlike the BC staging
                below this needs no free register, so it fires on every word
                subtract, and a PR_DE dst can afford the move out of HL because

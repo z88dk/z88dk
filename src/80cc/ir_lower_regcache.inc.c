@@ -802,7 +802,7 @@ static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            it dies. That is what sank the belief-only version of this test
            (rle/bitfieldbench: `ld a,(hl); ld e,a` then a store through E): the
            evidence has to come from the control flow, not from the cache.
-           `--opt-disable=depark` opts out; the park decision itself is adr/0048.
+           the park decision itself is adr/0048.
 
            NB there is deliberately no general "DE looks unused" shortcut here:
            the register cache tracks only whole pairs (rs.a/bc/de/hl), so a value
@@ -1967,10 +1967,8 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
        load_byte_to_a(v) elides the reload AT SOURCE — the byte analog of inc1
        (what copt #269/#R2 recover post-hoc). Slot-backed here ⇒ recoverable, and
        the default-on A-invalidator drops rs.a if a later op value-changes A, so
-       the belief can't go stale. Gated on 1 (IR_OFF=a-carry =
-       pre-tracker, byte-identical) and !VOLATILE (a volatile must reload). */
-    int a_stays = 1
-                  && !(f->vregs[vreg_id].flags & IR_VREG_VOLATILE);
+       the belief can't go stale. Not for a VOLATILE (it must reload). */
+    int a_stays = !(f->vregs[vreg_id].flags & IR_VREG_VOLATILE);
     /* [ss-byte] Lazy spill: no later use reads this slot. Every path below
        leaves the value in A (cached when a_stays); the last one first
        resolves a pending word spill, which a dropped store does as well. */
@@ -2107,9 +2105,8 @@ static void partial_load_long_shr(FILE *out, const Func *f, int v,
     }
 }
 
-/* [IR_SHRNARROW=0] Opt OUT of narrowing a width-4 constant shift to the bytes a
-   following CONV_TRUNC keeps. DEFAULT-ON; IR_SHRNARROW=0 reverts,
-   byte-identical. Evidence, and the exhaustive validation sweep it needed:
+/* [shr-narrow] Narrow a width-4 constant shift to the bytes a
+   following CONV_TRUNC keeps. Evidence, and the exhaustive validation sweep it needed:
    adr/0053. */
 
 /* [IR_SHRNARROW] The whole-byte part of a long shift right whose value is already
@@ -3423,7 +3420,7 @@ static int de_home_indexed_add_ok(const Func *f, const Op *o)
       A). try_de_home_clean_store computes the address in HL (DE/BC-clean) and
       writes the value bytes without staging through DE.
 
-   Both fp-only, z80-family, gated by IR_NO_DECLEAN. Mirror the emitters exactly
+   Both fp-only, z80-family. Mirror the emitters exactly
    so the region proof and codegen agree. */
 static int de_home_clean_bitop_ok(const Func *f, const Op *o)
 {
@@ -3496,7 +3493,7 @@ static int de_home_clean_store_ok(const Func *f, const Op *o)
    ld (hl),a; …`), so the masked value never rides HL — sidestepping the HL
    conflict when the allocator homes the single-use mask result in HL. Adjacency
    guarantees the home is unchanged between the mask and the store. fp /
-   z80-family / IR_NO_DECLEAN gated; mirrors the emitter (try_de_home_mask_store)
+   z80-family only; mirrors the emitter (try_de_home_mask_store)
    and the AND-side region proof exactly. */
 static const Op *fused_mask_store_mask(const Func *f, const Op *store_op)
 {

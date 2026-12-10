@@ -41,11 +41,6 @@ typedef struct {
 
 /* Local aggregate scalar replacement. Opt out with
    --opt-disable=aggregate-promote or IR_OFF=aggregate-promote. */
-static int agg_promote_enabled(void)
-{
-    return !opt_disabled("aggregate-promote");
-}
-
 typedef struct {
     int root;
     int offset;
@@ -87,7 +82,7 @@ static void agg_clear_mem(Op *op)
    still explicit. */
 int ir_opt_promote_aggregate_fields(Func *f)
 {
-    if (!f || f->n_vregs <= 0 || !agg_promote_enabled()) return 0;
+    if (!f || f->n_vregs <= 0 || opt_disabled("aggregate-promote")) return 0;
     const int nv = f->n_vregs;
     int have_candidate = 0;
     for (int v = 0; v < nv; v++) {
@@ -1283,7 +1278,7 @@ int ir_opt_licm(Func *f)
    latch, and every use of the derived address reads `p` directly. The
    basic IV `i` is left alone (it still drives the exit test — LFTR, a
    later pass, is what would kill it). Conservative: bails on anything it
-   can't prove safe (see the guards below). IR_NO_IVSR opts out. */
+   can't prove safe (see the guards below). `--opt-disable=ivsr` opts out. */
 
 /* Rewrite a use of `old` in `op` to `newv`: covers the src operands and
    an IR_MEM_VREG base (LD_MEM/ST_MEM). Returns the number of fields
@@ -1694,7 +1689,7 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
          a 0-trip signed loop (`n <= 0`) into a huge wrapped one if p_end fell
          below base. Guard it by clamping the bound to max(0,n) when building
          p_end — branchless, no CFG surgery: p_end = base + max(0,n)*scale >=
-         base always (0-trip when n<=0, no wrap). IR_NO_LFTR_SIGNED opts out. */
+         base always (0-trip when n<=0, no wrap). */
     int64_t N = 0;
     int bound_v = -1;
     if (!ivsr_const_bound(f, cmp, lo, hi, &N)) {
@@ -1870,7 +1865,7 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                    in the address derivation (the SHL, or the ADD when scale==1),
                    iv still has >2 in-loop uses (LFTR needs exactly 2 = step +
                    exit test). A pure array-walk has exactly 2 left →
-                   not suppressed, IVSR still fires. IR_NO_IVSR_SUPPRESS opts out.
+                   not suppressed, IVSR still fires.
                    Gated to z80/z80n/z180/gbz80/808x/vm1/ez80 — the CPUs where
                    a spilled pointer costs more to maintain than the index costs
                    to rescale. ez80's native `ld hl,(ix+d)` is 5 cycles, not
@@ -3222,7 +3217,7 @@ static int addr_desc_same_group(const MemDesc *a, const MemDesc *b)
    (`ld de,K; add hl,de`) for a displacement that is known at compile time. It
    also hides the frame slot from the lowerer, which can only reach the
    `(ix+d)` form a scalar local already uses when it can see which slot the
-   access belongs to. `--opt-disable=lea-offset` opts out. */
+   access belongs to. */
 int ir_opt_lea_offset(Func *f)
 {
     if (!f) return 0;
@@ -3467,12 +3462,11 @@ static int dd_live_on_any_succ(const Func *f, const BB *bb, int d)
    in between, no path can observe the first def. Across the edges: a def unread
    to the end of the BB and live on no successor is unobservable too — that one
    needs real liveness, and is the case a mid-block branch forces (see
-   dd_live_on_any_succ). `--opt-disable=dead-def-live` drops back to the first
-   rule alone.
+   dd_live_on_any_succ).
 
    Excludes address-taken/volatile vregs (memory may be observed elsewhere) and
    reuses dce_pure_kind so an op with side effects is never dropped — a CALL
-   defining a dead dst still has to run. `--opt-disable=dead-def` opts out. */
+   defining a dead dst still has to run. */
 static int ir_opt_dead_defs(Func *f)
 {
     /* The reach-the-end case is decided by liveness on every successor edge. */
@@ -3531,7 +3525,7 @@ static int ir_opt_dead_defs(Func *f)
    accumulator (`count -= x`) can never die: its own def keeps the count
    non-zero. Mark from side-effecting roots instead, then sweep.
    Roots are conservative — any kind dce_pure_kind does not vouch for, and any
-   dst that is addr-taken/volatile/the return value. `--opt-disable=dce-live`. */
+   dst that is addr-taken/volatile/the return value. */
 static int dce_root_op(const Func *f, const Op *op)
 {
     switch (op->kind) {
@@ -3654,11 +3648,11 @@ int ir_opt_dce(Func *f)
    original LD_SYM is left for the following DCE to reclaim if it is now dead
    (it often is not — the base is usually read too). Per-BB, width-2, plain
    symbols only (no namespaced/addressmod bank, matching sym_cmp_fold).
-   --opt-disable=sym-addr-fold opts out. */
+   */
 int ir_opt_sym_addr_fold(Func *f)
 {
     if (!f) return 0;
-    /* DEFAULT-ON; `IR_OFF=sym-addr-fold` opts out. A folded ADD becomes a symbol
+    /* A folded ADD becomes a symbol
        address, which the allocator treats as rematerialisable and drops the slot
        for — that exposed two lowerer byte-walk compares (cmp_bytewise_shape_ok,
        sp_cmp_slot) which read a NO_SLOT vreg's slot and emitted `ld hl,-1;
@@ -3922,7 +3916,7 @@ int ir_opt_symidx_mem_late(Func *f)
      spells the offset `+%d` (`_g+-4`).
    `elem` and `volatile_` are preserved — the fold changes how the address is
    formed, never the width or the number of accesses.
-   --opt-disable=sym-deref-fold opts out. */
+   */
 int ir_opt_sym_deref_fold(Func *f)
 {
     if (!f) return 0;
@@ -4009,7 +4003,7 @@ int ir_opt_sym_deref_fold(Func *f)
    CPUs with no index register (808x, gbz80, and the VM1, whose idx2 is the
    RS-prefixed h'/l' pair with no displaced form) can never collect the other
    half, so the fold is skipped there outright.
-   --opt-disable=deref-offset opts out. */
+   */
 
 /* Is `o` an `ADD dst <- src0, imm` with a plain constant? */
 static int deref_off_add(const Op *o)
@@ -4248,7 +4242,7 @@ int ir_opt_store_chain(Func *f)
    to the immediate form (src[1] = -1, imm_sym = &g, imm = offset); the now-dead
    LD_SYM is removed by the following DCE. Per-BB (the LD_SYM and the compare are
    in the same block for the `if (p == &g)` idiom); width-2 operands only.
-   --opt-disable=sym-cmp-fold opts out. */
+   */
 int ir_opt_sym_cmp_fold(Func *f)
 {
     if (!f) return 0;
@@ -4566,7 +4560,7 @@ int ir_opt_step_cmp(Func *f)
            exactly one INC c, no DEC.               range [c0, max] <= 255
      down: c=c0 (0..255); header CMP_GT/GE/NE c,0(/1); exactly one DEC c, no
            INC (dec runs after the guard, so c stays >= 0). range [0, c0]
-   IR_NO_IV_NARROW opts out. Retype only (no op insertion): the lowerer's
+   `--opt-disable=iv-narrow` opts out. Retype only (no op insertion): the lowerer's
    width-1 paths do the rest. */
 
 /* Classify every vreg's defs in one function-wide scan (mirrors the idx2
@@ -5388,7 +5382,7 @@ static int demands_low_byte_only(const Func *f, int v)
 
                Narrowing v makes the shift produce a byte; every reader of the
                narrowed v loads it through the width-aware path, which
-               zero-extends. IR_SHRWIDE=0 opts out. */
+               zero-extends. */
             if (u->kind == IR_AND && u->src[1] == -1
                 && (u->imm & ~0xFFLL) == 0 && v_is_const_shr(f, v))
                 continue;
@@ -6216,9 +6210,7 @@ static int cn_const_nonneg(const Func *f, int c)
    that only RISES can pass 32767 and become negative —
        int i = 0; while (other) { if (i < 5) f(); i += 1; }
    cs_compare_bounds_loop supplies the missing condition (the compare must be
-   the test that leaves the loop the step lives in). Monotonic is not bounded.
-
-   `IR_OFF=cmp-unsign` / `--opt-disable=cmp-unsign` opts out. */
+   the test that leaves the loop the step lives in). Monotonic is not bounded. */
 int ir_opt_cmp_unsign(Func *f)
 {
     if (!f) return 0;
@@ -7525,8 +7517,7 @@ extern int c_word_resident;
    which word_acc then homes in DE (`add hl,de; ex de,hl` per step — sdcc's
    shape). The IR is already load/add-interleaved, so no op moves; the rename is
    sound because each spine temp is single-use (only the next add's src0) and `s`
-   is not otherwise referenced across the chain span. IR_NO_REDUCE_COALESCE opts
-   out. */
+   is not otherwise referenced across the chain span. */
 int ir_opt_reduce_coalesce(Func *f)
 {
     if (!f) return 0;

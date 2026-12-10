@@ -1479,7 +1479,7 @@ static const PatternDef pat_copystep = {
    BR): lowers to `ld a,(pa); <pb→hl>; cp (hl); jp cc`, so neither deref byte
    materialises to a frame slot (the byte-residency default spills both). The
    pointers pa/pb stay live vregs — their stepping is separate INC/POSTSTEP ops.
-   IR_NO_DEREF_CMP opts out. */
+   */
 enum { DCV_A = 1, DCV_B, DCV_C };
 
 static int derefcmp_check(Func *f, BB *bb, const int idx[],
@@ -1656,7 +1656,7 @@ int ir_match_run_early(Func *f)
     n += ir_match_run_table(f, &pat_copystep, 1);
     n += ir_match_run_table(f, &pat_movfuse, 1);
     /* derefcmp: two byte derefs + CMP_EQ/NE + branch → IR_DEREF_CMP_BR
-       (memcmp/strcmp idiom). IR_NO_DEREF_CMP opts out. */
+       (memcmp/strcmp idiom). */
     n += ir_match_run_table(f, &pat_derefcmp, 1);
     return n;
 }
@@ -1898,12 +1898,6 @@ static int packbytes_check(Func *f, BB *bb, const int idx[],
                           &base, &off, &is_be, lanes, or_idx);
     free(def_idx);
     if (rc != 0) return 0;
-    /* The width-2 arm gets its OWN disable name. It is not a pattern in its
-       own right (it is an arm of packbytes), so it goes through the plain
-       opt_disabled() registry -- `--opt-disable=pack16`, no `pattern:`
-       prefix -- and `--opt-disable=pattern:packbytes` would switch off the
-       long-standing width-4 little-endian fold too, which is not what someone
-       bisecting this arm wants. */
     return 1;
 }
 

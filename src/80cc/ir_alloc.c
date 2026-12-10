@@ -730,15 +730,6 @@ static inline void add_cand(Cand *out, int *n, int cap, int v, long benefit,
    served them. A call-bounded split has no such calls in its span by
    construction, which is exactly why comparing the two on raw cost_benefit
    favours the wrong one. */
-/* [IR_GRAPH_PROBE] Which vregs the realizability predicates actually NOMINATED.
-   The probe's `ideal` credits homing any deserving value in any free register, but
-   the lowerer has FIXED per-op register roles — it cannot home every shape — so an
-   ideal that ignores that overstates the gap. The pool IS the encoding of what the
-   lowerer can serve, so capture is reported twice: over all deserving values (which
-   mixes in proposal coverage) and over nominated ones only (pure SELECTION quality).
-   Set when the real pool is built, cleared at teardown. */
-
-
 /* Defined with the iteration-weight block below (trip-count term). */
 static long bb_iter_weight(const int *bb_loop_depth, int b);
 
@@ -1129,7 +1120,7 @@ static unsigned idx2_home_realizable(const Func *f, int v,
        rejected outright. The win is NOT that the pointer derefs more cheaply —
        it is the EVICTED scalar getting cheaper. adr/0062. Admit only the shape
        that measured positive; the assignment site's grounded idx_ben gate then
-       prices it as usual. IR_IDX2BASE=0 opts out. */
+       prices it as usual. */
     /* Every induction vreg resolves HERE, unconditionally, before the
        is_base[v]/counter dispatch below — a non-deref companion vreg (e.g.
        LFTR's loop-bound pointer) is step-shaped like a counter but must not
@@ -1381,46 +1372,6 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
     if (use_count[v] < 1) return 0;
     return 1;
 }
-/* Call-bounded live-range splitting: DEFAULT-ON after the full byte+ticks
-   matrix (all 9 CPUs x candidate benches x sp/fp: 0 regressed cells, -1500B;
-   z80/gbz80/8085 ticks all faster-or-neutral). Opt out with IR_OFF=call-split
-   (byte-identical to pre-flip). The dear-slot CPU gate (deref_gap>=15) inside
-   the selection keeps cheap-slot CPUs byte-identical regardless. */
-
-/* [IR_OFF=iy-long] Opt OUT of running the IY packs in a function the BC veto
-   excludes. They self-guard with a per-op op_clobbers IR_R_IY check over the
-   candidate's live range, so the BC veto buys them nothing — it names another
-   register's restriction. adr/0060. */
-
-/* [IR_CS_EVICT=0/1] Let a call-bounded split EVICT a picker-placed BC tenant it
-   out-benefits, instead of silently losing BC to whoever the picker placed
-   first. Defaults to whatever prepush-narrow is — the arbitration gap only
-   becomes reachable once the narrowing admits whole-function BC candidates into
-   functions with pre-pushed calls, so the default build stays byte-identical.
-   Force either way to isolate it. adr/0061. */
-static int cs_evict_on(void)
-{
-    /* Follows prepush-narrow unless explicitly disabled. (The old
-       IR_CS_EVICT=1 could also force it ON against that default; nothing
-       used that direction, so the switch is disable-only now.) */
-    return 1;
-}
-
-/* Narrow the pre-pushed-call veto to calls that can lose BC.
-   Keep this enabled with bc-save-live. The pair removes the extra save/restore
-   operations measured in divbench and shiftbench. See adr/0063. */
-
-/* [mwbc] The corrected loop-depth weight plus the two cost-model repairs that
-   ride with it (the conditional-execution discount in interval_benefit_x and the
-   equal-DE-score tie-break). One accessor for all three, because they are one
-   behaviour: the depth correction is what makes the other two necessary.
-   DEFAULT-ON; `IR_OFF=mwbc` opts out, byte-identical to pre-flip. */
-/* [mwbc-pressure] The BC reservation that keeps a loop-carried accumulator
-   available to the IY reduction pack. Independent of 1 — it is a pass
-   ORDERING repair, not a cost-model one — but only observable in practice when
-   the ranking has changed enough to take the value in the first place. */
-
-
 /* idx3 array-index (hostility) closure, factored from idx3_propose so
    home_realizable can rebuild it. wd_addr[v]=1 iff v is an ARRAY INDEX: v (or
    v<<k) is a DIRECT operand of an ADD/SUB whose dst is a deref base. TWO levels
@@ -1795,7 +1746,7 @@ static int iv_home_hot_enough(const Func *f, int v, const int *use_count,
 
        So: call-free AND it out-earns its rival 3:1.
 
-       `IR_IVACC=0` / `--opt-disable=iv-acc` opts out. `IR_IVHOT=<N>` re-sweeps
+       `IR_IVHOT=<N>` re-sweeps
        the constant, `IR_IVACCK=<N>` the margin, `IR_IVWHY` prints the census. */
     if (!bb_loop_depth) return 0;      /* no loop map: keep the old answer */
     return bc_call_save_charge(f, v, bb_loop_depth, bb_cond_shift) == 0;
@@ -2226,11 +2177,6 @@ static int bytetie_gap(void)
     }
     return g;
 }
-static int bytetie_on(void)
-{
-    return bytetie_gap() > 0;
-}
-
 static int cand_more_important(const Cand *a, const Cand *b)
 {
     if (a->benefit != b->benefit) return a->benefit > b->benefit;
@@ -2238,7 +2184,7 @@ static int cand_more_important(const Cand *a, const Cand *b)
        This is the whole of the ez80 fp problem: there a slot and a register cost
        the same 2 cycles, so every candidate ties at 0 and the winner was decided
        by the order the proposers happened to run in. */
-    if (bytetie_on()) {
+    if (bytetie_gap() > 0) {
         long d = a->bytes - b->bytes;
         if (d >= bytetie_gap() || -d >= bytetie_gap()) return d > 0;
     }
@@ -2278,9 +2224,9 @@ static long interval_benefit_x(const Func *f, int v, const int *bb_loop_depth,
    what sinks the home, only when the home does not SAVE bytes, and only where
    the cycle model can tell a slot from a register at all.
 
-   DEFAULT-ON at margin 2; `IR_OFF=bc-call-cost` opts out, `=<N>` sets the margin. */
+   Default margin 2; `IR_BCCALLCOST=<N>` sets it.
 
-/* Eviction hysteresis, as the arbiter's counter-yield uses at 1.4x: decline the
+   Eviction hysteresis, as the arbiter's counter-yield uses at 1.4x: decline the
    home only when the charge beats the benefit by this factor. A thin margin is
    a coin-flip the cycle-only cost model cannot call, and losing it costs BYTES —
    a cheap-slot CPU's slot access is cheap in cycles and still 3-4 bytes against
@@ -2389,25 +2335,12 @@ static int g0_word_bytes(int reg, int kind)
 static int g0_deref_walk(int ofs) { int k = ofs < 0 ? -ofs : ofs;
                                     return k < 4 ? k : 4; }
 
-/* The term describes the `idx-deref` lowering, so it lives and dies with it:
-   with the rung off an index home reaches its pointee through `push iy;pop hl`
-   and then walks like everything else, which is what the un-adjusted rows
-   already price. Switching the rung off therefore restores the old ALLOCATION
-   as well as the old codegen — the gate-off build stays byte-identical. */
-static int idx_deref_pricing(void)
-{
-    /* IR_IDXPRICE=0 keeps the RUNG but drops the OFFSET TERM — the knob that
-       attributes a size move to the lowering or to the allocation it caused.
-       Both are on by default; --opt-disable=idx-deref takes away both. */
-    /* The knob that split the cost TERM from the RUNG is gone: it existed to
-       attribute the size move to one or the other, and ADR 0026 records the
-       answer (most of it was the term). */
-    return 1;
-}
-
+/* The offset term prices the `idx-deref` lowering: an index home reaches its pointee through
+   `push iy;pop hl` and then walks like everything else. ADR 0026 records that most of the size
+   move was this term. */
 static int g0_deref_offset_bytes(int reg, int ofs)
 {
-    if (ofs == 0 || !idx_deref_pricing()) return 0;
+    if (ofs == 0) return 0;
     if (reg == GR_IX || reg == GR_IY) return 0;
     int b = g0_deref_walk(ofs) * g0_word_bytes(GR_BC, GK_STEP);
     if (reg == GR_BC || reg == GR_DE) b += g0_word_bytes(GR_BC, GK_READ);
@@ -2416,7 +2349,7 @@ static int g0_deref_offset_bytes(int reg, int ofs)
 
 static int g0_deref_offset_cost(int reg, int ofs)
 {
-    if (ofs == 0 || !idx_deref_pricing()) return 0;
+    if (ofs == 0) return 0;
     if (reg == GR_IX || reg == GR_IY) return 0;
     int c = g0_deref_walk(ofs) * g0_word_cost(GR_BC, GK_STEP);
     if (reg == GR_BC || reg == GR_DE) c += g0_word_cost(GR_BC, GK_READ);
@@ -3239,8 +3172,8 @@ static int bc_pack_op_touches_w4(const Func *f, const Op *o)
     return 0;
 }
 
-/* Live-range packing into BC for call-free-interval word temps (default on,
-   IR_NO_BC_PACK opts out). unified_arbitrate uses whole-function / loop-extended intervals,
+/* Live-range packing into BC for call-free-interval word temps (default on).
+   unified_arbitrate uses whole-function / loop-extended intervals,
    so several non-overlapping call-free temps in one loop body all look like
    they span the whole loop and only ONE lands in BC. This second pass gives the
    losers a home using their TRUE (tight, per-op) live range.
@@ -3263,9 +3196,7 @@ static int bc_pack_op_touches_w4(const Func *f, const Op *o)
    (loop-home) PR_BC tenant's extended interval. Winners are tagged
    IR_VREG_BC_PACK so gen_call's whole-function BC-save ignores them.
 
-   Default ON; IR_NO_BC_PACK opts out (restores the pre-pack codegen exactly). */
-
-/* LRA Phase 2c: is IY available as a reduction-chain home in this function?
+   LRA Phase 2c: is IY available as a reduction-chain home in this function?
    Needs a CPU with IY + `add iy,de` (excludes gbz80/808x), IY not reserved by
    the platform (--reserve-regs-iy) nor claimed by idx2/idx3/exx, and not an
    interrupt/naked function. IY is free in both sp-mode (-1) and fp-mode (1, IX
@@ -3309,8 +3240,8 @@ static int lra_iy_chain_ok(const Func *f, int v)
    IY register: c0 inits it (`push hl; pop iy` via commit_hl_result), c1.. via
    `add iy,de` (Phase 2b emitter). Sets f->idx3_reg=IY so vreg_idx_home sees the
    members and the prologue saves IY (frame_has_saved_iy). Runs AFTER ir_bc_pack
-   (takes the SPILL losers) and before ir_stack_spill. DEFAULT ON; IR_NO_LRA
-   opts out (--reserve-regs-iy also disables it via lra_iy_available). */
+   (takes the SPILL losers) and before ir_stack_spill.
+   --reserve-regs-iy disables it via lra_iy_available. */
 /* What the pack would claim, separated from the claiming. The reduction pass
    runs late (after BC packing) and reads its candidates out of `vreg_to_phys`,
    so the value it wants is only visible to it once every earlier pass has
@@ -3934,10 +3865,10 @@ static void prepush_straddle_demote(Func *f)
 }
 
 
-/* [IR_OFF=bc-per-cand] Default-on after the matrix: switchbench -1.96%..-5.63% and
+/* [bc-per-cand] Measured over the matrix: switchbench -1.96%..-5.63% and
    widthbench -0.14%..-1.43% on all six valid-tick CPUs, every other suite within
    12 ticks (the shared test.c, both signs); no new aborts over corpus x 10 CPUs x
-   sp/fp; adv_a -4/-6, clisp -59/-8, enigma unchanged. Opt out to revert. */
+   sp/fp; adv_a -4/-6, clisp -59/-8, enigma unchanged. */
 
 static void ir_bc_pack(Func *f, const int *first_use, const int *last_use,
                        const int *bb_first_op, const int *def_kind,
@@ -3972,8 +3903,8 @@ static void ir_bc_pack(Func *f, const int *first_use, const int *last_use,
         nc = k;
     }
 
-    /* 5a: cost-benefit EVICTION, folded into the packer (default ON;
-       --opt-disable=bc-evict opts out). The BC pickers give a picker-placed tenant
+    /* 5a: cost-benefit EVICTION, folded into the packer.
+       The BC pickers give a picker-placed tenant
        absolute priority BY ORDER — it takes BC by running before this pack, not by
        out-competing the denser born-killed temps that then all spill (candidates
        all blocked by one param/IV in BC). Turn that fixed
@@ -4240,7 +4171,7 @@ static void probe_call_result_bc(Func *f, const int *def_kind,
                 f->fn ? ir_sym_name(f->fn) : "?", cands, total_extra_reads);
 }
 
-/* Stack-transient spill (default on, IR_NO_STACK_SPILL opts out). A leftover spilled width-2
+/* Stack-transient spill. A leftover spilled width-2
    temp (after all register allocation incl. ir_bc_pack) with a SINGLE def and
    SINGLE use in one straight-line span goes on the STACK — `push hl` at the
    def, `pop` at the use — instead of a frame slot. push/pop (1 byte each) beat
@@ -4749,7 +4680,7 @@ static long g0_index_benefit(const long *tally_v)
    Multi-owner IY interference is a later (Tier B) concern. Born-killed
    disjointness ⇒ no home_lo/hi boundary sync needed. Behaviour-changing;
    fail-safe lowering aborts (long_ir) catch any gap loudly.
-   --opt-disable=iy-temp-pack opts out; --reserve-regs-iy disables via
+   --reserve-regs-iy disables via
    lra_iy_available. */
 static void ir_iy_temp_pack(Func *f, const int *bb_first_op,
                             const int *bb_in_loop, const int *def_kind,
@@ -4936,15 +4867,6 @@ static int idx_read_thru_hl(int opk)
     if (is_cmp_op(opk)) return !(c_cpu==CPU_Z80 || IS_Z80N()); /* (ix+d) byte-fold on z80/z80n */
     return 1;                                            /* arith / other: form the pair in HL */
 }
-/* A compared loop counter's cheap spill home: the stack-spill pass homes a
-   born-killed single-def word on the STACK TRANSIENT (`pop;dec;push` ≈27 z80 /
-   8 ez80 / 6 kc160 / 20 rabbit), far below the frame-slot RMW (g0 GK_STEP ≈92).
-   Used ONLY in the arbiter's pairwise BC-contention comparison — never as a
-   global rank/threshold (that demoted UNOPPOSED counters). */
-static int g0_stack_step(void)
-{
-    return IS_KC160() ? 6 : IS_EZ80() ? 8 : IS_RABBIT() ? 20 : 27;
-}
 /* True if v is an in-place-stepped word counter tested against zero / compared to
    drive a branch — a down/up loop counter. Its register `dec rr`/`inc rr` sets no
    flags (needs an extra test) and its spill home is the cheap stack transient, so
@@ -5031,7 +4953,10 @@ static long interval_benefit_x(const Func *f, int v, const int *bb_loop_depth,
        the register is far smaller than the frame-slot RMW baseline suggests. */
     long step_base = g0_word_cost(GR_SLOT, GK_STEP);
     if (discount && !is_index && is_compared_counter(f, v)) {
-        int ss = g0_stack_step();
+        /* The stack-spill pass homes a born-killed word on the stack transient (`pop;dec;push`),
+           far below the frame-slot RMW. Used only in this pairwise BC-contention comparison,
+           never as a global rank (that demoted UNOPPOSED counters). */
+        int ss = IS_KC160() ? 6 : IS_EZ80() ? 8 : IS_RABBIT() ? 20 : 27;
         if (ss < step_base) step_base = ss;
     }
     long ben = 0;
@@ -5166,7 +5091,7 @@ static long rank_benefit(const Func *f, int v, unsigned allowed,
    z80/z80n/ez80 only (index-half ALU). Runs after ir_alloc, before
    ir_assign_slots (so promoted vregs get needs_slot=0).
 
-   DEFAULT-ON, SP-MODE ONLY (--opt-disable=idxhalf opts out). Homing a byte in an index
+   SP-MODE ONLY. Homing a byte in an index
    half CLOBBERS the whole IX/IY, both callee-saved in the z88dk ABI — e.g.
    l_qsort/l_bsearch hold the comparator fnptr in IY across the comparator call,
    so a leaf that homes a byte in IYL/IYH must preserve the caller's IY. That is
@@ -6169,9 +6094,8 @@ void ir_alloc(Func *f)
                 if (f->bbs[b].ops[j].kind != IR_RET
                     && (op_clobbers(f, &f->bbs[b].ops[j]) & ixm)) { idx_only_region = 0; break; }
     }
-    /* IR_OFF=iy-long restores the OLD gating (IY packing rides the BC veto), not
-       "no IY packing at all" — the opt-out has to be a revert, not a third
-       behaviour. */
+    /* The IY packs self-guard with a per-op op_clobbers IR_R_IY check over the candidate's live
+       range, so the BC veto buys them nothing: it names another register's restriction. adr/0060. */
     int iy_region_ok = !has_iy_clobber;
     /* [bc-ranged-long] The same with no index home to offer (8080, Rabbit,
        kc160, or IX in use): run the general picker for the BC candidates whose
@@ -6588,7 +6512,7 @@ void ir_alloc(Func *f)
            outer value sits in a register.
            depth 0 → 1, depth 1 → 4 (identical to the old flat in-loop×4, so
            functions with no nesting deeper than one loop stay byte-identical);
-           depth n → 4^n, capped. IR_NO_DEPTH_WEIGHT restores the flat weight. */
+           depth n → 4^n, capped. */
         int global = 0;
         for (int i = 0; i < f->n_bbs; i++) {
             BB *bb = &f->bbs[i];
@@ -6790,10 +6714,7 @@ void ir_alloc(Func *f)
             ? ir_op_live_in(&f->bbs[0], 0) : NULL;
         /* Register-residency ORCHESTRATOR (the sole placement path). Collects ALL
            proposers into one pool and assigns via the single cost-model-ranked
-           cross-class arbiter. (The old per-class proposer/arbiter fallback —
-           --opt-disable=orchestrator — was retired: the orchestrator has been the
-           validated default for a long time, and the dual path only complicated the
-           interactions the unified allocator is consolidating.) */
+           cross-class arbiter. */
         {
             /* General picker: BC region only — see the note on the gate. */
             Cand *pool = (bc_region_ok || idx_only_region || bc_ranged_region)
@@ -6855,8 +6776,7 @@ void ir_alloc(Func *f)
                         pool[i].bytes = have ? bb2 : 0;
                     }
                 }
-                /* Index gate (DEFAULT-ON; --opt-disable=graph-alloc removes it →
-                   pre-gate codegen). Driven by the realisation-aware interval_benefit
+                /* Index gate. Driven by the realisation-aware interval_benefit
                    (RANGED_ALLOC_PLAN Phase 0-1c): reject an index home whose grounded
                    per-(access-kind × register × target × mode) cost — with the
                    consumer-direction idx-read classification (src[0]→HL cheap,
@@ -6888,11 +6808,10 @@ void ir_alloc(Func *f)
                 free(pool);
             }
         }
-        /* Live-range packing of call-free word temps into BC (default on,
-           --opt-disable=bc-pack opts out) — a second pass over the SPILL losers
+        /* Live-range packing of call-free word temps into BC: a second pass over the SPILL losers
            using tight per-op intervals. Runs after every register class is placed
            so it only claims BC where no loop home owns it. ir_bc_pack folds in the
-           5a cost-benefit eviction (default on, --opt-disable=bc-evict): it may
+           5a cost-benefit eviction: it may
            first evict a picker-placed BC tenant that a denser disjoint temp group
            out-benefits, then pack the freed BC. */
         int byte_bc_home = 0;                  /* a byte lives in B or C all through */
@@ -6901,13 +6820,13 @@ void ir_alloc(Func *f)
         if (!(ir_bcbyte_homes_enabled_f(f) && byte_bc_home))
         ir_bc_pack(f, first_use, last_use, bb_first_op, def_kind,
                    write_count, use_count, cost_benefit, !bc_region_ok, bb_loop_depth, bb_cond_shift);
-        /* LRA Phase 2c (default on, IR_NO_LRA opts out): home a DE-dirty
+        /* LRA Phase 2c: home a DE-dirty
            reduction chain in IY (add iy,de), taking the spill losers BC couldn't. */
         for (int b = 0; b < f->n_bbs; b++)
             bb_real_loop[b] = bb_in_loop[b] && bb_loop_depth[b] > 0;
         if (iy_region_ok)
         ir_iy_reduction_pack(f, bb_real_loop, use_count);
-        /* S3 Tier A (default on, --opt-disable=iy-temp-pack opts out): pack the
+        /* S3 Tier A: pack the
            born-killed word temps BC declined into IY over disjoint ranges, if a
            reduction pack didn't already claim IY. Cost-gated to dear-slot CPUs. */
         /* In fp mode a lone one-use temp is cheaper parked on the stack than in
@@ -6918,7 +6837,7 @@ void ir_alloc(Func *f)
         if (iy_region_ok)
         ir_iy_temp_pack(f, bb_first_op, bb_in_loop, def_kind, write_count, use_count,
                         leave_single_use);
-        /* Stack-transient spill (default on, IR_NO_STACK_SPILL opts out): the
+        /* Stack-transient spill: the
            register-pressure fallback below BC-pack — a single-def/single-use
            word transient with no register free goes on the stack (push/pop)
            rather than a slot.
@@ -7191,7 +7110,7 @@ void ir_alloc(Func *f)
                        materialises a slot for every SPILL vreg — and goes
                        through alloc_note_late_home so the word-home prepick
                        snapshot stays in step. */
-                    if (bc_busy && cs_evict_on()) {
+                    if (bc_busy) {
                         long gain = cs_span_benefit(f, v, best_lo, best_hi,
                                                     bb_first_op, bb_loop_depth);
                         long adj_loss = 0;
@@ -7402,7 +7321,7 @@ void ir_alloc(Func *f)
         free(dehl_ok);
     }
 
-    /* P3.2 step 1 (DEFAULT ON; --opt-disable=tight-homes, IR_OFF=tight-homes):
+    /* P3.2 step 1 (`--opt-disable=tight-homes` opts out):
        narrow whole-function homes to the
        tight live range. A vreg is only accessed WITHIN its live range, where
        its home is unchanged, so this is byte-identical — it makes home_lo/hi

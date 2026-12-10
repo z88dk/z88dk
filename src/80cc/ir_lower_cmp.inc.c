@@ -5,7 +5,7 @@
    kc160 (z80asm rejects `iyl`/`iyh` as illegal identifiers), Rabbit (no index
    halves), 808x/gbz80 (no index registers). */
 /* [cmp-k] Byte-wise width-2 compare against a constant: keeps HL and DE free
-   where `sbc hl,de` clobbers both. Default on; IR_OFF=cmp-k opts out.
+   where `sbc hl,de` clobbers both.
    808x/gbz80 already lowered the compare byte-wise but still staged the constant
    into DE via load_binop_operands; the immediate form frees it there too. */
 
@@ -22,7 +22,7 @@ static int cpu_has_index_halves(void)
    the 2-op-`ld hl,(ix+d)` CPUs (z80/z80n/z180); ez80/kc160/rabbit load a slot word
    in one instr so gain nothing. idx2-half operands (`sub iyl`) are z80/z80n only
    (z180 traps undocumented index-half ops). Covers LT/LE/GT/GE (all reduced to one
-   byte-wise subtract + CF) and EQ/NE. Default-on; IR_NO_IXD_FOLD opts out. */
+   byte-wise subtract + CF) and EQ/NE. */
 static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
 {
     if (g_hc.branch_test_kind == 0) return 0;
@@ -400,8 +400,7 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
 
        Works in BOTH fp and sp: nothing here addresses a frame slot, and the
        high byte is read from wherever the value already lives. Only `<` and
-       `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero.
-       --opt-disable=cmp-hi. */
+       `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE)
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
@@ -1479,20 +1478,7 @@ static int bb_in_loop(const Func *f, const BB *bb)
     return 0;
 }
 
-/* Which CPUs the top-byte trade actually pays on. NOT cb_shift_cpu(): the
-   chain being cheaper in BYTES is CPU-independent, but this rung SPENDS bytes
-   to buy ticks, so it needs the tick side to hold — and on ez80 and kc160 it
-   does not. There `add hl,hl` is about a cycle while the CB ops carry prefix
-   cost, so five shifts beat three `srl h; rra` pairs and the trade inverts:
-   histbench +2.438 % (ez80) and +4.632 % (kc160), predbench +0.644 % and
-   +0.900 %, for the same +4 bytes. Measured, not reasoned — an aggregate over
-   the five CPUs would have hidden it behind z80 and z180. */
-static int tbac_cpu(void)
-{
-    return ((c_cpu == CPU_Z80 || IS_R800())) || (c_cpu == CPU_Z180) || IS_GBZ80();
-}
-
-/* Default ON; `--opt-disable=shr-tbac` opts out. This is a deliberate
+/* This is a deliberate
    bytes-for-ticks trade at count 3 (+4 B to buy -19 T per execution), taken
    because it is loop-gated: it only fires where the cost is paid back every
    iteration. Measured over 15 likely benches it moves two — histbench
@@ -1648,7 +1634,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             emit(out, "sbc\ta,a");          /* 0x00 / 0xFF */
             return finalize_byte_result(out, f, op, 0);
         }
-        /* [shr-topbyte-achain] PROTOTYPE, opt-in `IR_SHR_TBAC=1`.
+        /* [shr-topbyte-achain]
            Counted from a common start (value in a frame slot, so the load's
            `ld l,a` is live for the top-byte route but dies to [shr-dead-l]
            in front of the chain):
@@ -1668,7 +1654,9 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
            source already in HL has no `ld l,a` to cancel, which costs the
            chain 2 B and turns n==3 into +4 B for -19 T. */
         if (!arith && (op->imm & IR_SHR_TOPBYTE)
-            && tbac_cpu()
+            /* Pays on z80/z80n-family and gbz80 only: on ez80 and kc160 `add hl,hl` is about a
+               cycle and the CB ops carry prefix cost, so the trade inverts (histbench +2.4% / +4.6%). */
+            && (c_cpu == CPU_Z80 || IS_R800() || c_cpu == CPU_Z180 || IS_GBZ80())
             && (count == 2 || (count == 3 && bb_in_loop(f, cur_bb)))) {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
