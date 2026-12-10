@@ -7251,16 +7251,16 @@ static int rt_callees;                       /* add each known callee's cost at 
    a return is not a retreating edge, so it needs no special case. */
 static void render_loop_weights(const Func *f, char **src, char **lab, int n, long *w)
 {
-    int *s1 = malloc((n ? n : 1) * sizeof *s1), *s2 = malloc((n ? n : 1) * sizeof *s2);
-    int *color = calloc(n ? n : 1, sizeof *color), *stk = malloc((n ? n : 1) * sizeof *stk);
-    int *pos = malloc((n ? n : 1) * sizeof *pos), *mark = calloc(n ? n : 1, sizeof *mark);
-    int *work = malloc((n ? n : 1) * sizeof *work);
+    int *s1 = calloc(1, (n ? n : 1) * sizeof *s1), *s2 = calloc(1, (n ? n : 1) * sizeof *s2);
+    int *color = calloc(n ? n : 1, sizeof *color), *stk = calloc(1, (n ? n : 1) * sizeof *stk);
+    int *pos = calloc(1, (n ? n : 1) * sizeof *pos), *mark = calloc(n ? n : 1, sizeof *mark);
+    int *work = calloc(1, (n ? n : 1) * sizeof *work);
     int *pcnt = calloc(n + 1, sizeof *pcnt), *pst, *plist;
-    int *eh = malloc((n ? n : 1) * sizeof *eh), *et = malloc((n ? n : 1) * sizeof *et);
+    int *eh = calloc(1, (n ? n : 1) * sizeof *eh), *et = calloc(1, (n ? n : 1) * sizeof *et);
     int ne = 0, sp = 0;
 
     for (int i = 0; i < n; i++) {
-        int ck = 0, cc = 0, ind = 0; char tgt[64], c[8];
+        int ck = 0, cc = 0, ind = 0; char tgt[64] = "", c[8] = "";
         s1[i] = i + 1 < n ? i + 1 : -1;
         s2[i] = -1;
         /* A jump or case table: each `defw L_x` entry is an edge to the block it names. */
@@ -7310,9 +7310,9 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
         if (s2[i] >= 0) pcnt[s2[i] + 1]++;
     }
     for (int i = 0; i < n; i++) pcnt[i + 1] += pcnt[i];
-    pst = malloc((n + 1) * sizeof *pst);
+    pst = calloc(1, (n + 1) * sizeof *pst);
     memcpy(pst, pcnt, (n + 1) * sizeof *pst);
-    plist = malloc((pcnt[n] ? pcnt[n] : 1) * sizeof *plist);
+    plist = calloc(1, (pcnt[n] ? pcnt[n] : 1) * sizeof *plist);
     for (int i = 0; i < n; i++) {
         if (s1[i] >= 0) plist[pst[s1[i]]++] = i;
         if (s2[i] >= 0) plist[pst[s2[i]]++] = i;
@@ -7340,7 +7340,7 @@ static void render_loop_weights(const Func *f, char **src, char **lab, int n, lo
            falls through into the original header, so take the first block label reached
            before any control transfer. */
         for (int j = h; f && j < n; j++) {
-            int bb_id, ck = 0, cc = 0, ind = 0; char tgt[64], c[8];
+            int bb_id, ck = 0, cc = 0, ind = 0; char tgt[64] = "", c[8] = "";
             if (lab[j] && sscanf(lab[j], "L_f%*d_bb_%d", &bb_id) == 1) {
                 if (bb_id >= 0 && bb_id < f->n_bbs && f->bbs[bb_id].trips > 0)
                     trips = f->bbs[bb_id].trips;
