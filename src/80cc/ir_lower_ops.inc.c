@@ -7641,19 +7641,15 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                 from_slot = op->src[1];
             }
             if (from_slot >= 0) {
-                int s_minuend = (swap || from_dehl < 0)
-                              ? slot_ix_off(f, op->src[0]) : 0;
-                int s_subtra = (!swap && from_dehl < 0)
-                             ? slot_ix_off(f, op->src[1])
-                             : (swap ? 0 : 0);
                 /* Walking offset of the (ix+d) operand: that's
-                   always the slot src — could be subtrahend or
-                   minuend depending on `swap`. Recompute. */
+                   always the slot src — subtrahend, or the minuend
+                   when `swap`. */
                 int slot_off_ix = slot_ix_off(f, from_slot);
+                /* Minuend's slot; unused when it comes from DEHL. When
+                   `swap`, the minuend is the slot operand. */
                 int s0 = (from_dehl >= 0 && !swap)
                        ? -1                 /* minuend from DEHL */
-                       : (swap ? slot_ix_off(f, op->src[0])
-                               : slot_ix_off(f, op->src[0]));
+                       : slot_ix_off(f, op->src[0]);
                 int dd = L.la.cur_dst_dead
                        ? 0 : slot_ix_off(f, op->dst);
                 int srcs_ok = fp_offset_fits(slot_off_ix)
@@ -7665,12 +7661,6 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                     ? 1
                     : (fp_offset_fits(dd)
                        && fp_offset_fits(dd + 3));
-                /* swap path also needs s_minuend reachable. */
-                if (swap)
-                    srcs_ok = srcs_ok
-                           && fp_offset_fits(s_minuend)
-                           && fp_offset_fits(s_minuend + 3);
-                (void)s_subtra;
                 if (srcs_ok && dst_ok) {
                     /* See ADD fastpath: prefer H/L for low half
                        when rs.hl matches from_dehl. Saves
@@ -7687,9 +7677,6 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                         /* Load minuend (src[0]) into A. */
                         if (from_dehl >= 0 && !swap)
                             emit(out, "ld\ta,%s", sb[i]);
-                        else if (swap)
-                            emit(out, "ld\ta,(%s%+d)",
-                                 frame_reg(), s_minuend + i);
                         else
                             emit(out, "ld\ta,(%s%+d)",
                                  frame_reg(), s0 + i);
