@@ -47,7 +47,7 @@ static void constbc(int32_t val);
 static void push_bc_words(const uint16_t *words, int count);
 static void addbchl(int val);
 static void dcallrts(char *sname,Kind to);
-static void quikmult(int type, int32_t size, char preserve);
+static void quikmult(int type, int32_t size, char preserve, int is_unsigned);
 static void threereg(void);
 static void fivereg(void);
 static void sixreg(void);
@@ -1717,8 +1717,11 @@ int modstk(int newsp, Kind save, int saveaf, int usebc)
     return newsp;
 }
 
-/* Multiply the primary register by the length of some variable */
-void scale(Kind type, Type *tag)
+/* Multiply the primary register by the length of some variable. The
+   integer operand's signedness is only needed for a struct scale, where
+   the low 16 bits of the product are the same for both signs and the
+   unsigned helper skips the sign wrapper. */
+void scale(Kind type, Type *tag, int is_unsigned)
 {
     switch (type) {
     case KIND_INT:
@@ -1750,7 +1753,7 @@ void scale(Kind type, Type *tag)
         break;
     case KIND_STRUCT:
         /* try to avoid multiplying if possible */
-        quikmult(KIND_INT, tag->size, YES);
+        quikmult(KIND_INT, tag->size, YES, is_unsigned);
         break;
     default:
         break;
@@ -1760,15 +1763,18 @@ void scale(Kind type, Type *tag)
 /* Double-and-add for a constant that the packed table in quikmult does not
    cover. This is a win where the multiply is a library loop; a CPU with a
    native 16x16 multiply keeps its one instruction. The sequence is bounded
-   so a dense program is not inflated for a rare constant. */
+   so a dense program is not inflated for a rare constant. The larger budget
+   is a speed-for-size trade behind OPT_CONST_MUL: Z80N is always excluded,
+   where the hardware mul is cheaper than the inline sequence. */
 static int const_multiply_shift_add(int32_t value)
 {
     uint32_t v = (uint32_t)value & 0xffffu;
+    int budget = (c_speed_optimisation & OPT_CONST_MUL) ? 18 : 12;
     int bits = 0;
     int ones = 0;
     int i;
 
-    if (IS_KC160() || IS_R800() || (c_cpu & CPU_RABBIT))
+    if (IS_KC160() || IS_R800() || IS_Z80N() || (c_cpu & CPU_RABBIT))
         return 0;
     if (v == 0)
         return 0;
@@ -1779,8 +1785,9 @@ static int const_multiply_shift_add(int32_t value)
         }
     }
     /* bits + ones instructions in total, including the two that park the
-       value in BC. Twelve is the size budget for the fast path. */
-    if (bits + ones > 12)
+       value in BC. Twelve is the default size budget; eighteen inlines
+       every constant through 511. */
+    if (bits + ones > budget)
         return 0;
     ol("ld\tb,h");
     ol("ld\tc,l");
@@ -1792,7 +1799,7 @@ static int const_multiply_shift_add(int32_t value)
     return 1;
 }
 
-static void quikmult(int type, int32_t size, char preserve)
+static void quikmult(int type, int32_t size, char preserve, int is_unsigned)
 {
 #define mult2l() do {             \
         ol("add\thl,hl");         \
@@ -2245,7 +2252,7 @@ static void quikmult(int type, int32_t size, char preserve)
             } else if (IS_R800()) {
                 ol("defb\t$ED,$D3\t; muluw hl,de");
             } else {
-                callrts("l_mult"); /* WATCH OUT!! */
+                callrts(is_unsigned ? "l_mult_u" : "l_mult"); /* WATCH OUT!! */
             }
             if (preserve)
                 ol("pop\tde");
@@ -2737,7 +2744,8 @@ void mult_const(LVALUE *lval, int64_t value64)
         }
         return;
     } else {
-        quikmult(lval->val_type, value, NO);
+        quikmult(lval->val_type, value, NO,
+                 lval->ltype != NULL && lval->ltype->isunsigned);
     }
 }
 

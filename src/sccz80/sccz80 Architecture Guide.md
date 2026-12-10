@@ -502,7 +502,7 @@ are guarded off Rabbit 4000/6000, whose native 16-bit op is smaller.
 ```
 OPT_LSHIFT32, OPT_RSHIFT32, OPT_ADD32, OPT_SUB16, OPT_SUB32,
 OPT_INT_COMPARE, OPT_LONG_COMPARE, OPT_UCHAR_MULT, OPT_DOUBLE_CONST,
-OPT_CHAR_COMPARE
+OPT_CHAR_COMPARE, OPT_CONST_MUL
 ```
 
 The default is `OPT_RSHIFT32 | OPT_LSHIFT32`. Each flag enables a *longer* but

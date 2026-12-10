@@ -846,13 +846,16 @@ int heirb(LVALUE* lval)
                     /* non-constant subscript, calc at run time */
                     if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY) {
                         LVALUE tmp = {0};
+                        tmp.ltype = type;
                         mult_const(&tmp,lval->ltype->ptr->size);
                     } else if (ispointer(lval->ltype) ) {
-                        scale(lval->ltype->ptr->kind, lval->ltype->ptr->tag);
+                        scale(lval->ltype->ptr->kind, lval->ltype->ptr->tag,
+                              type != NULL && type->isunsigned);
                     } else if ( lval->ltype->kind == KIND_ARRAY ) {
                         LVALUE tmp = {0};
                         int    size;
                         tmp.val_type = KIND_INT;
+                        tmp.ltype = type;
                         if ( lval->ltype->size != -1 ) {
                             size = lval->ltype->size / lval->ltype->len;
                         } else {
@@ -860,7 +863,8 @@ int heirb(LVALUE* lval)
                         }
                         mult_const(&tmp,size);
                     } else {
-                        scale(ptr->type, lval->ltype->tag);
+                        scale(ptr->type, lval->ltype->tag,
+                              type != NULL && type->isunsigned);
                     }
                     /* If near, then pop other side back, otherwise
                        load high reg with de and do an add  */
