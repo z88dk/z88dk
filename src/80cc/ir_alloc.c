@@ -643,6 +643,10 @@ static const Func *de_pveto_f;
 static int de_pveto[16], de_npveto;
 static const Func *de_lveto_f;   /* every local pointer is barred from DE for this function */
 void ir_alloc_de_localptr_veto_all(const Func *f) { de_lveto_f = f; }
+/* The DE vetoes are keyed on the Func's address. A Func is freed after its function is lowered,
+   and the next one can be allocated at the same address, so a veto left behind would match it.
+   Call at each function boundary. */
+void ir_alloc_de_veto_state_reset(void) { de_pveto_f = NULL; de_npveto = 0; de_lveto_f = NULL; }
 static int de_localptr_vetoed(const Func *f) { return de_lveto_f == f; }
 void ir_alloc_de_param_veto(const Func *f, int v)
 {

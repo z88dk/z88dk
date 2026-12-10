@@ -2645,6 +2645,19 @@ all: c2yconstraints.ok
 # -std=: __STDC_VERSION__, the C23 features, <stdbool.h>, and sccz80 staying at C99
 stdopt.ok: stdver.c stdc23.c stdbool_use.c
 	@chk() { want=$$1; shift; got=`zcc +test -vn "$$@" -E stdver.c -o stdver.i 2>/dev/null; grep -E '^long version' stdver.i | tr -d ' ;' | sed 's/.*=//'`; \
+
+# Compiling the same file twice must give the same asm. Two bugs broke this in -fframe-pointer
+# builds: render_loop_weights read uninitialised memory, and the DE vetoes were keyed on a Func
+# address that the next function reused. Both show as run-to-run variation, so build it repeatedly.
+all: determ_fp.ok
+determ_fp.ok: ptrloop.c
+	@rm -f $@.*.asm; \
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do \
+	  zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@.$$i.asm && grep -v 'Module compile time' $@.$$i.asm > $@.$$i.cmp; \
+	done; \
+	for i in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do \
+	  cmp -s $@.1.cmp $@.$$i.cmp || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $< compiled differently on run $$i $(RESET)" ; exit 1; }; \
+	done; rm -f $@.*.asm $@.*.cmp; touch $@
 	  if [ "$$got" != "$$want" ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$* gives __STDC_VERSION__ $$got, wanted $$want $(RESET)"; exit 1; fi; }; \
 	chk 202311L -compiler=80cc; chk 201112L -compiler=80cc -std=c11; chk 201710L -compiler=80cc -std=gnu17; \
 	chk 202311L -compiler=80cc -std=c23; chk 202400L -compiler=80cc -std=c2y; \

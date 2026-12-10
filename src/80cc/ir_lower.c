@@ -12055,6 +12055,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        bb_hl_out HL-tenant map (deferral never changes which vreg HL holds at
        a BB end), then pass 2 renders for real with deferral on, its cross-BB
        defer decision consulting that complete map. */
+    ir_alloc_de_veto_state_reset();
     int rc;
     /* Render the function body to a scratch file, then copy to `out` dropping
        dead BB labels (emit_dropping_dead_bb_labels). IR_NO_LABEL_ELIDE opts out
@@ -12624,6 +12625,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             emit_dropping_dead_bb_labels(out, rout, max_bb, f);
         else { rewind(rout); char buf[1024];   /* verbatim: no elision, or error */
                while (fgets(buf, sizeof buf, rout)) fputs(buf, out); }
+    ir_alloc_de_veto_state_reset();
         fclose(rout);
     }
     free(bb_hl_out_p1);
