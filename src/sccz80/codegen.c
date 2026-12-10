@@ -4506,7 +4506,7 @@ void zeq(LVALUE* lval)
         };
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta");
             ol("sbc\thl,de");
             ol("scf");
@@ -4688,7 +4688,7 @@ void zne(LVALUE* lval)
         }
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta"); // 7 bytes
             ol("sbc\thl,de");
             ol("scf");
@@ -5343,7 +5343,7 @@ void zge(LVALUE* lval)
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
         if (ulvalue(lval)) {
-            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
                 swap();
                 ol("and\ta");
                 ol("sbc\thl,de");
