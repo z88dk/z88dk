@@ -76,23 +76,23 @@ time @ 4MHz  = 246162688 / 4x10^6 = 61.54 seconds
 dhrystones/s = 20000 / 61.54 = 324.9883
 DMIPS        = 324.9883 / 1757 = 0.1850
 
-Z88DK November 8, 2026
+Z88DK December 9, 2026
 sccz80 / classic c library
-8366 bytes less page zero
+8571 bytes less page zero
 
-cycle count  = 473021519
-time @ 4MHz  = 473021519 / 4x10^6 = 118.26 seconds
-dhrystones/s = 20000 / (473021519 / 4x10^6) = 169.1255
-DMIPS        = 169.1255 / 1757 = 0.0963
+cycle count  = 373061478
+time @ 4MHz  = 373061478 / 4x10^6 = 93.27 seconds
+dhrystones/s = 20000 / (373061478 / 4x10^6) = 214.4419
+DMIPS        = 214.4419 / 1757 = 0.1220
 
-Z88DK November 8, 2026
+Z88DK December 9, 2026
 sccz80 / classic c library / 8085
-7972 bytes less page zero
+7988 bytes less page zero
 
-cycle count  = 385680196
-time @ 4MHz  = 385680196 / 4x10^6 = 96.42 seconds
-dhrystones/s = 20000 / (385680196 / 4x10^6) = 207.4257
-DMIPS        = 207.4257 / 1757 = 0.1181
+cycle count  = 329960196
+time @ 4MHz  = 329960196 / 4x10^6 = 82.49 seconds
+dhrystones/s = 20000 / (329960196 / 4x10^6) = 242.4526
+DMIPS        = 242.4526 / 1757 = 0.1380
 
 Z88DK November 8, 2026
 80cc / classic c library
@@ -112,38 +112,3 @@ time @ 4MHz  = 287860112 / 4x10^6 = 71.97 seconds
 dhrystones/s = 20000 / (287860112 / 4x10^6) = 277.9128
 DMIPS        = 277.9128 / 1757 = 0.1582
 
-Z88DK December 9, 2026
-sccz80 / classic c library
-8375 bytes less page zero
-
-cycle count  = 434901519
-time @ 4MHz  = 434901519 / 4x10^6 = 108.73 seconds
-dhrystones/s = 20000 / (434901519 / 4x10^6) = 183.9524
-DMIPS        = 183.9524 / 1757 = 0.1047
-
-Z88DK December 9, 2026
-sccz80 / classic c library / inline
-8571 bytes less page zero
-
-cycle count  = 373061478
-time @ 4MHz  = 373061478 / 4x10^6 = 93.27 seconds
-dhrystones/s = 20000 / (373061478 / 4x10^6) = 214.4419
-DMIPS        = 214.4419 / 1757 = 0.1220
-
-Z88DK December 9, 2026
-sccz80 / classic c library / 8085
-7981 bytes less page zero
-
-cycle count  = 342840196
-time @ 4MHz  = 342840196 / 4x10^6 = 85.71 seconds
-dhrystones/s = 20000 / (342840196 / 4x10^6) = 233.3393
-DMIPS        = 233.3393 / 1757 = 0.1328
-
-Z88DK December 9, 2026
-sccz80 / classic c library / 8085 / inline
-7988 bytes less page zero
-
-cycle count  = 329960196
-time @ 4MHz  = 329960196 / 4x10^6 = 82.49 seconds
-dhrystones/s = 20000 / (329960196 / 4x10^6) = 242.4526
-DMIPS        = 242.4526 / 1757 = 0.1380

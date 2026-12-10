@@ -64,20 +64,20 @@ prematurely terminated so rerun with a higher counter if that is the case.
 RESULT
 ======
 
-Z88DK July 20, 2026
+Z88DK December 9, 2026
 classic/sccz80/8085
-1719 bytes less page zero
+1726 bytes less page zero
 
-cycle count  = 67749895
-time @ 4MHz  = 67749895 / 4*10^6 = 16.94 sec
+cycle count  = 67328442
+time @ 4MHz  = 67328442 / 4*10^6 = 16.83 sec
 
 
-Z88DK January 3, 2022
+Z88DK December 9, 2026
 classic/sccz80
-1763 bytes less page zero
+1929 bytes less page zero
 
-cycle count  = 75381296
-time @ 4MHz  = 75381296 / 4*10^6 = 18.84 sec
+cycle count  = 73015993
+time @ 4MHz  = 73015993 / 4*10^6 = 18.25 sec
 
 
 Z88DK October 15, 2026
@@ -103,18 +103,3 @@ classic/zsdcc 4.6.0 #16639
 cycle count  = 62181357
 time @ 4MHz  = 62181357 / 4*10^6 =   15.5 sec
 
-
-Z88DK December 9, 2026
-classic/sccz80 inline
-1929 bytes less page zero
-
-cycle count  = 73015993
-time @ 4MHz  = 73015993 / 4*10^6 = 18.25 sec
-
-
-Z88DK December 9, 2026
-classic/sccz80/8085
-1726 bytes less page zero
-
-cycle count  = 67328442
-time @ 4MHz  = 67328442 / 4*10^6 = 16.83 sec
