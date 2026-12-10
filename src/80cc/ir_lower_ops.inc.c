@@ -746,7 +746,6 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
             for (int u = 0; u < nu; u++) if (uses[u] == v) nx_reads = 1;
         }
         if (v == op->src[0] && !nx_reads && !dehl_has(v)
-            && !opt_disabled("long-step-mhl")
             && ir_home_at(f, v) == IR_PR_SPILL && !vreg_is_pr_dehl(f, v)
             && slot_off(f, v) >= 0
             && !L.la.cur_dehl_dst_dead_safe && !L.la.cur_dehl_push_to_stack) {
@@ -1028,7 +1027,7 @@ static int gen_copy_step_brz(FILE *out, Func *f, const Op *op)
    then reached as (ix+0) / (iy+0), with no copy of the pointer into HL. */
 static const char *idx_ptr_reg(const Func *f, int p)
 {
-    if (opt_disabled("idx-deref") || opt_disabled("idx-cmp-mem")) return NULL;
+    if (opt_disabled("idx-cmp-mem")) return NULL;
     if (!f || p < 0 || p >= f->n_vregs) return NULL;
     int pr = vreg_idx_home(f, p);
     if (pr != IR_PR_IX && pr != IR_PR_IY) return NULL;
@@ -2189,10 +2188,6 @@ static int bc_args_save_depth;
    DEFAULT-ON; `IR_OFF=bc-save-live` opts out. It is the necessary PARTNER of
    prepush-narrow and was flipped with it — see the note at
    prepushnarrow_on. */
-static int bcsave_live_on(void)
-{
-    return !opt_disabled("bc-save-live");
-}
 
 /* True if v is one of the plain PR_BC tenants a call must preserve. */
 static int bc_plain_tenant(const Func *f, int v)
@@ -2229,7 +2224,7 @@ static int bc_tenant_live_over(const Func *f, int lo, int hi)
 /* For a save emitted immediately before the call being lowered. */
 static int bc_tenant_live_here(const Func *f)
 {
-    if (!bcsave_live_on() || !f || !f->vreg_to_phys || !cur_bb) return 1;
+    if (!f || !f->vreg_to_phys || !cur_bb) return 1;
     int g = bc_op_global_index(f, cur_bb, cur_op_idx);
     if (g < 0) return 1;
     if (opt_disabled("bc-save-arg")) return bc_tenant_live_over(f, g, g);
@@ -2253,7 +2248,7 @@ static int bc_tenant_live_here(const Func *f)
    group and anything after it. */
 static int bc_tenant_live_to_call(const Func *f)
 {
-    if (!bcsave_live_on() || !f || !f->vreg_to_phys || !cur_bb) return 1;
+    if (!f || !f->vreg_to_phys || !cur_bb) return 1;
     int lo = bc_op_global_index(f, cur_bb, cur_op_idx);
     if (lo < 0) return 1;
     int hi = bc_op_global_index(f, cur_bb, cur_bb->n_ops - 1);
@@ -2943,12 +2938,7 @@ static int gen_conv_trunc(FILE *out, Func *f, const Op *op)
            the slot that had just been written (`ld (ix-N),hl; ld de,(ix-N)`
            where `ex de,hl` would do). commit_hl_result also lets the dead-store
            pass drop the spill outright and routes a PR_DE dst into DE. */
-        if (truncres_enabled()) {
-            commit_hl_result(out, f, op->dst);
-        } else {
-            store_hl(out, f, op->dst);
-            invalidate_hl_cache();
-        }
+        commit_hl_result(out, f, op->dst);
         return 0;
     }
     if (src_w == 4 && dst_w == 1) {
@@ -3665,8 +3655,7 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
            A, `add a,a` loop — same portable body as const, no djnz. */
         if (op->src[1] >= 0) {
             int n = L.cmp_label_counter++;
-            int stage_value = !IS_808x() && !IS_Z80N() && !IS_RABBIT()
-                            && !opt_disabled("var-byte-shift");
+            int stage_value = !IS_808x() && !IS_Z80N() && !IS_RABBIT();
             int byte_home = L.cur_byte_home_vreg;
             int de_home = L.cur_de_byte_home_vreg;
             int e_home = de_home >= 0
@@ -4458,7 +4447,6 @@ static void frame_store_drops_beliefs(int slot)
    --opt-disable=idx-deref opts out. */
 static const char *idx_deref_reg(const Func *f, const Op *op, int width)
 {
-    if (opt_disabled("idx-deref")) return NULL;
     if (!f || !op || op->mem.kind != IR_MEM_VREG) return NULL;
     if (op->mem.post_step != 0 || mem_bank_fn(&op->mem)) return NULL;
     int b = op->mem.base;
@@ -6106,7 +6094,7 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                load_to_de DID clobber HL, the inc0 vemit tracker drops rs.hl (base
                is slot-backed = hlde_belief_droppable) and load_to_hl reloads it.
                Gated: needs the tracker active, and base recoverable. */
-            if (hl_carry_enabled() && hl_has(op->mem.base)
+            if (hl_has(op->mem.base)
                 && hlde_belief_droppable(op->mem.base)
                 /* The VALUE must also be recoverable to DE without HL: base owns HL
                    here, so load_to_de(value) can't lean on an HL belief. If the
@@ -6776,10 +6764,6 @@ static int try_index_half_word_add(FILE *out, Func *f, const Op *op)
 
 
 /* [add-bc] `add hl,bc` when ONE operand is BC-resident. IR_OFF=add-bc opts out. */
-static int addbc_enabled(void)
-{
-    return !opt_disabled("add-bc");
-}
 
 /* [long-rmw-walk] `g op= h` on long globals: walk both a byte at a time through
    A and write the result straight back to g. The first load, the second load
@@ -7352,7 +7336,7 @@ static int gen_add(FILE *out, Func *f, const Op *op)
        slot (the IVSR walking-pointer bound `base(BC) + idx(HL)` shape). BC holds
        the value on entry AND after (add hl,bc doesn't write BC), so its cache
        stays valid. */
-    if (op->src[1] >= 0 && L.pending_spill_v < 0 && addbc_enabled()
+    if (op->src[1] >= 0 && L.pending_spill_v < 0
         && (bc_has(op->src[0]) || bc_has(op->src[1]))) {
         /* Only ONE operand need be resident: load the other into HL (load_to_hl
            preserves BC, as gen_sub's BC path relies on). Requiring BOTH cached

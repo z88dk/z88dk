@@ -9004,7 +9004,7 @@ static int build_stmt(Builder *b, Node *n)
         /* 8085 DEC rr sets K only for -1, not zero. A reversed loop has a
            fresh positive literal trip counter, so seed it at N-1 and make its
            latch branch on NK. The shift is not observable by the source IV. */
-        int ktrip = CPU_HAS_JP_K() && !opt_disabled("k-trip")
+        int ktrip = CPU_HAS_JP_K()
                  && n->loop_init->ast_type == AST_LITERAL
                  && node_int_value(n->loop_init) > 0;
         if (ktrip) {

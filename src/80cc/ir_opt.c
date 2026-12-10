@@ -3664,7 +3664,6 @@ int ir_opt_sym_addr_fold(Func *f)
        sp_cmp_slot) which read a NO_SLOT vreg's slot and emitted `ld hl,-1;
        add hl,sp`. Both now carry the guard their two siblings already had; the
        fold is only safe with those in place. */
-    if (opt_disabled("sym-addr-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     /* FUNCTION-WIDE, not per-BB: the addend is materialised by its own LD_IMM
@@ -3839,7 +3838,7 @@ int ir_opt_sym_addr_fold(Func *f)
    symbol displacement cannot affect another read of the base. */
 int ir_opt_symidx_mem_late(Func *f)
 {
-    if (!f || opt_disabled("sym-addr-fold")
+    if (!f
         || opt_disabled("symidx-mem-late")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
@@ -3927,7 +3926,6 @@ int ir_opt_symidx_mem_late(Func *f)
 int ir_opt_sym_deref_fold(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("sym-deref-fold")) return 0;
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
     SYMBOL **sym  = calloc((size_t)nv, sizeof(SYMBOL *));
@@ -4055,7 +4053,7 @@ static int deref_idx_home_possible(const Func *f, int derefs)
 
 int ir_opt_deref_offset(Func *f)
 {
-    if (!f || opt_disabled("deref-offset")) return 0;
+    if (!f) return 0;
     if (IS_808x() || IS_GBZ80()) return 0;      /* no (ix+d) to fold towards */
     int nv = f->n_vregs;
     if (nv <= 0) return 0;
@@ -4198,7 +4196,7 @@ int ir_opt_deref_offset(Func *f)
    volatile, post-step, banked, or mixed-base stores, and preserve source order. */
 int ir_opt_store_chain(Func *f)
 {
-    if (!f || opt_disabled("store-chain") || IS_GBZ80()) return 0;
+    if (!f || IS_GBZ80()) return 0;
     int changed = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
@@ -5020,8 +5018,7 @@ static int narrow_kind(const Op *op)
         /* Low byte is independent of source width. The variable route is
            enabled only where its size and tick scans both won. */
         return op->src[1] == -1
-            || (!IS_808x() && !IS_Z80N() && !IS_RABBIT()
-                && !opt_disabled("var-byte-shift"));
+            || (!IS_808x() && !IS_Z80N() && !IS_RABBIT());
     /* A constant in [0,255] has an 8-bit lowering (`ld a,n` / a byte home)
        and its high byte is zero, so narrowing is exact. This was the single
        largest def-gate rejection on emu.c (409 of 1258, IR_NARROWPROBE) and
@@ -5177,11 +5174,7 @@ static int v_is_logical_shr(const Func *f, int v)
     return seen;
 }
 
-static int shrwide_on(void)
-{ return !opt_disabled("shr-wide"); }                                   /* default ON */
 
-static int shrmask_on(void)
-{ return !opt_disabled("shr-mask"); }
 
 /* A constant-count right shift narrows only when the SOURCE provably fits a
    byte. Unlike a left shift — where the low byte of `src << n` depends only on
@@ -5200,7 +5193,6 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        masked extract there is no result-mask proof to use here. */
     if (op->src[1] >= 0) {
         if (IS_808x() || IS_Z80N() || IS_RABBIT()
-            || opt_disabled("var-byte-shift")
             || v_is_literal_imm(f, op->src[1])) return 0;
         if (op->imm & IR_SHR_ARITH)
             return v_is_sx_of_byte(f, op->src[0]);
@@ -5220,7 +5212,6 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        808x costs the most exactly where it is dearest. */
     if (op->imm & IR_SHR_ARITH) return IS_808x() ? 0 : v_is_sx_of_byte(f, op->src[0]);
     if (!IS_808x() && v_fits_byte(f, op->src[0])) return 1;
-    if (!shrmask_on()) return 0;
     return shr_result_masked_below(f, op) || shr_result_byte_wide(f, op);
 }
 
@@ -5398,15 +5389,14 @@ static int demands_low_byte_only(const Func *f, int v)
                Narrowing v makes the shift produce a byte; every reader of the
                narrowed v loads it through the width-aware path, which
                zero-extends. IR_SHRWIDE=0 opts out. */
-            if (shrwide_on() && u->kind == IR_AND && u->src[1] == -1
+            if (u->kind == IR_AND && u->src[1] == -1
                 && (u->imm & ~0xFFLL) == 0 && v_is_const_shr(f, v))
                 continue;
             /* A variable-count right shift can narrow its SOURCE only when
                that source proof made the high byte dead. Do not narrow a
                vreg that is also the count operand. */
             if (u->kind == IR_SHR && u->src[0] == v && u->src[1] >= 0
-                && u->src[1] != v && !IS_808x() && !IS_Z80N() && !IS_RABBIT()
-                && !opt_disabled("var-byte-shift") && u->dst >= 0
+                && u->src[1] != v && !IS_808x() && !IS_Z80N() && !IS_RABBIT() && u->dst >= 0
                 && f->vregs[u->dst].width == 1) {
                 int arith = (u->imm & IR_SHR_ARITH) != 0;
                 if (arith ? v_is_sx_of_byte(f, v) : v_fits_byte(f, v))
@@ -6232,7 +6222,6 @@ static int cn_const_nonneg(const Func *f, int c)
 int ir_opt_cmp_unsign(Func *f)
 {
     if (!f) return 0;
-    if (opt_disabled("cmp-unsign")) return 0;
     int changed = 0;
     /* Decide every compare first, convert afterwards: converting a loop's test to
        unsigned would otherwise hide the guard another compare's proof leans on. */
@@ -6556,21 +6545,19 @@ int ir_opt_narrow_byte(Func *f)
             }
         }
     }
-    if (shrmask_on()) {
-        for (int b = 0; b < f->n_bbs; b++) {
-            BB *bb = &f->bbs[b];
-            for (int j = 0; j < bb->n_ops; j++) {
-                Op *op = &bb->ops[j];
-                if (op->kind != IR_SHR || op->src[1] != -1) continue;
-                if (op->imm & IR_SHR_ARITH) continue;
-                if (op->dst < 0 || op->dst >= f->n_vregs) continue;
-                if (f->vregs[op->dst].width != 1) continue;
-                if (shr_result_masked_below(f, op))
-                    op->imm |= IR_SHR_MASKED;
-                else if (shr_result_byte_wide(f, op)
-                         && (IS_808x() || !v_fits_byte(f, op->src[0])))
-                    op->imm |= IR_SHR_TOPBYTE;   /* a byte source rotates instead */
-            }
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *op = &bb->ops[j];
+            if (op->kind != IR_SHR || op->src[1] != -1) continue;
+            if (op->imm & IR_SHR_ARITH) continue;
+            if (op->dst < 0 || op->dst >= f->n_vregs) continue;
+            if (f->vregs[op->dst].width != 1) continue;
+            if (shr_result_masked_below(f, op))
+                op->imm |= IR_SHR_MASKED;
+            else if (shr_result_byte_wide(f, op)
+                     && (IS_808x() || !v_fits_byte(f, op->src[0])))
+                op->imm |= IR_SHR_TOPBYTE;   /* a byte source rotates instead */
         }
     }
 

@@ -52,7 +52,7 @@ static void emit_bc_reload(FILE *out, const Func *f, int vreg_id, int sp_adj)
         return;
     }
     int bc_ez = IS_EZ80();
-    if (sp_adj == 0 && slotaddr_widen()) {
+    if (sp_adj == 0) {
         emit_slot_addr_off(out, f, slot_off(f, vreg_id));
     } else {
         emit(out, "ld\thl,%d", off);
@@ -67,7 +67,7 @@ static void emit_bc_reload(FILE *out, const Func *f, int vreg_id, int sp_adj)
     cache_bc(vreg_id);
     invalidate_hl_cache();
     /* As the DE path: HL is a live slot address, not junk. */
-    if (sp_adj == 0 && slotaddr_widen())
+    if (sp_adj == 0)
         cache_hl_addr_off(slot_off(f, vreg_id) + (bc_ez ? 0 : 1));
 }
 
@@ -393,9 +393,7 @@ int slot_size_helpers_ok(const Func *f)
 static int tos_pushpop_load_ok(const Func *f)
 {
     (void)f;
-    return !(IS_RABBIT()
-             || IS_KC160()
-             || (IS_GBZ80() && opt_disabled("gbz80-tos-read")));
+    return !(IS_RABBIT() || IS_KC160());
 }
 
 /* Same sp+0 trick for the LONG (32-bit) ex-free paths — additionally allowed on
@@ -842,7 +840,7 @@ static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        width==1 rung above does — an `inc hl`/`dec hl` walk beats the 4B
        `ld hl,nn;add hl,sp`. sp_adj must be 0: the cache is kept at the
        canonical sp (emit_slot_addr_off adds cur_sp_adjust itself). */
-    if (sp_adj == 0 && slotaddr_widen()) {
+    if (sp_adj == 0) {
         emit_slot_addr_off(out, f, slot_off(f, vreg_id));
     } else {
         emit(out, "ld\thl,%d", off);
@@ -957,7 +955,6 @@ static void load_byte_half_to_a(FILE *out, const Func *f, int v, int hi)
 static int load_to_hl_fold_off(FILE *out, const Func *f, int base, int off)
 {
     if (off <= 0 || !g_hc.remat_def) goto plain;
-    if (opt_disabled("symaddr-deref")) goto plain;
     if (!hl_load_takes_remat(f, base)) goto plain;
     {
         const Op *o = g_hc.remat_def[base];
@@ -1149,12 +1146,7 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
            path above). */
         pending_spill_resolve();
         ss_note_reload(f, vreg_id);
-        if (slotaddr_widen()) {
-            emit_slot_addr_off(out, f, slot_off(f, vreg_id));
-        } else {
-            emit(out, "ld\thl,%d", off);
-            emit(out, "add\thl,sp");
-        }
+        emit_slot_addr_off(out, f, slot_off(f, vreg_id));
         int ez = IS_EZ80();
         if (ez) {
             emit(out, "ld\tde,(hl)");   /* ez80: DE = *HL (HL preserved) */
@@ -1167,8 +1159,7 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
            byte after the two-byte walk. Keep it as a reuse source rather
            than throwing it away. */
         hl_about_to_change(-1);
-        if (slotaddr_widen())
-            cache_hl_addr_off(slot_off(f, vreg_id) + (ez ? 0 : 1));
+        cache_hl_addr_off(slot_off(f, vreg_id) + (ez ? 0 : 1));
         return;
     }
     /* Byte → DE directly (zero-extend: E=byte, D=0), mirroring load_to_hl's
@@ -1602,7 +1593,7 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
     }
     /* Keep the optional selector default-on only for the CPU with no losing
        corpus cells. Volatile write-only handling above is unconditional. */
-    int tos_store_selector_on = IS_GBZ80() && !opt_disabled("tos-store");
+    int tos_store_selector_on = IS_GBZ80();
     if (off == 0 && !fp_active(f) && tos_store_ok && f->frame_size >= 2
         && vreg_id >= 0) {
         int is_volatile = (f->vregs[vreg_id].flags & IR_VREG_VOLATILE) != 0;
@@ -1692,7 +1683,7 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
        of recomputing `ld hl,nn;add hl,sp`. invalidate_hl_cache() first, for the
        DE/DEHL/A clobbers and the pending-spill flush it also performs. */
     invalidate_hl_cache();         /* HL holds the slot address, not the value */
-    if (slotaddr_widen()) cache_hl_addr_off(slot_off(f, vreg_id) + hl_hi);
+    cache_hl_addr_off(slot_off(f, vreg_id) + hl_hi);
     return 0;                      /* value left in DE */
 }
 
@@ -1732,7 +1723,6 @@ static int a_cache_carry_safe(const Func *f, int vreg_id)
        which drops rs.a
        across any A-value-changing line. Cross-BB carry stays gated by bb_a_out;
        the A-cache resets at every BB entry, so within-BB read-only suffices. */
-    if (!a_carry_enabled()) return 0;
     if (!cur_bb) return 0;                                /* no context → refuse */
     for (int j = cur_op_idx + 1; j < cur_bb->n_ops; j++) {
         const Op *o = &cur_bb->ops[j];
@@ -1977,9 +1967,9 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
        load_byte_to_a(v) elides the reload AT SOURCE — the byte analog of inc1
        (what copt #269/#R2 recover post-hoc). Slot-backed here ⇒ recoverable, and
        the default-on A-invalidator drops rs.a if a later op value-changes A, so
-       the belief can't go stale. Gated on a_carry_enabled() (IR_OFF=a-carry =
+       the belief can't go stale. Gated on 1 (IR_OFF=a-carry =
        pre-tracker, byte-identical) and !VOLATILE (a volatile must reload). */
-    int a_stays = a_carry_enabled()
+    int a_stays = 1
                   && !(f->vregs[vreg_id].flags & IR_VREG_VOLATILE);
     /* [ss-byte] Lazy spill: no later use reads this slot. Every path below
        leaves the value in A (cached when a_stays); the last one first
@@ -2121,10 +2111,6 @@ static void partial_load_long_shr(FILE *out, const Func *f, int v,
    following CONV_TRUNC keeps. DEFAULT-ON; IR_SHRNARROW=0 reverts,
    byte-identical. Evidence, and the exhaustive validation sweep it needed:
    adr/0053. */
-static int shrnarrow_on(void)
-{
-    return !opt_disabled("shr-narrow");
-}
 
 /* [IR_SHRNARROW] The whole-byte part of a long shift right whose value is already
    in DEHL, when only the low `W` bytes of the result are read (the CONV_TRUNC that
@@ -2904,7 +2890,7 @@ static void emit_idx_word_to_reg(FILE *out, const Func *f, int vreg_id,
                                  const char *rr);
 static int emit_idx_word_from_hl_ptr(FILE *out, const Func *f, int vreg_id)
 {
-    if (!IS_EZ80() || opt_disabled("idx-fill")) return 0;
+    if (!IS_EZ80()) return 0;
     emit(out, "ld\t%s,(hl)", vreg_idx_name(f, vreg_id));
     return 1;
 }
@@ -2923,7 +2909,6 @@ static int emit_idx_word_from_hl_ptr(FILE *out, const Func *f, int vreg_id)
 static int emit_idx_word_from_sp(FILE *out, const Func *f, int vreg_id,
                                  int sp_off)
 {
-    if (opt_disabled("idx-fill")) return 0;
     if (sp_off < 0 || sp_off >= sp_rel_max(f)) return 0;   /* also excludes -1 */
     if (IS_KC160()) {
         emit(out, "ld\t%s,(sp+%d)", vreg_idx_name(f, vreg_id), sp_off);
@@ -2942,7 +2927,6 @@ static int emit_idx_word_from_sp(FILE *out, const Func *f, int vreg_id,
 static int emit_idx_word_from_frame(FILE *out, const Func *f, int vreg_id,
                                     int disp)
 {
-    if (opt_disabled("idx-fill")) return 0;
     if (!fp_active(f) || L.cur_frameless) return 0;
     if (!fp_offset_fits(disp) || !fp_offset_fits(disp + 1)) return 0;
     if (IS_EZ80() || IS_KC160()) {
@@ -4008,7 +3992,6 @@ static int op_de_clean(const Func *f, const Op *o)
    and that branch itself — both of which lower to the A+BC-only
    `ld a,c; sub mem; ld a,b; sbc a,mem; jp` form. Everything else defers to
    the runtime op_de_clean. */
-static int cmpk_enabled(void);
 
 /* The byte-wise signed form loses on the 8085, whose native 16-bit subtract
    makes the `sbc hl,de` route the same size or smaller. */
@@ -4026,7 +4009,7 @@ static int cmpk_imm_shape_ok(const Func *f, const Op *o)
     if (o->kind != IR_CMP_ULT && o->kind != IR_CMP_UGE
         && !(sgn && cmpk_signed_enabled()))
         return 0;
-    if (!cmpk_enabled() || o->src[0] < 0 || o->src[1] != -1 || o->imm_sym) return 0;
+    if (o->src[0] < 0 || o->src[1] != -1 || o->imm_sym) return 0;
     if (o->src[0] >= f->n_vregs || f->vregs[o->src[0]].width != 2) return 0;
     if (sgn ? (o->imm < -32768 || o->imm > 32767) : (o->imm < 0 || o->imm > 0xffff)) return 0;
     if (sgn && o->imm == 0) return 0;      /* the sign-bit test handles it */

@@ -942,12 +942,8 @@ all:	ldsiaddr_8085_keep.bin
 $(call longir,ldhiaddr,std fp 8085 8080,-lm)
 all:	ldhiaddr_8085_keep.bin
 $(call longir,znadda,std fp z80n z80n_fp 8080,-lm)
-all:	znadda_z80n_keep.bin
 $(call longir,incmem,std fp 8080 gbz80 8085 r4k,-lm)
-$(call longir,incmem_keep,std,-Cc--opt-disable=inc-mem -lm,incmem.c)
-all:	incmem_fp_keep.bin
 $(call longir,leafa,std fp ez80 ez80_fp 8080,-lm)
-all:	leafa_ez80_fp_keep.bin
 $(call longir,cfescape,std fp 8080 gbz80 8085 r4k,-lm)
 all:	cfescape_ez80.bin
 $(call longir,aliaswr,std fp 8080 gbz80 8085 r4k,-lm)
@@ -1032,22 +1028,14 @@ $(call longir,widen2,std fp)
 $(call longir,fnptr_fastcall,r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,rabmul,std fp r2ka r4k r6k 8080 r2ka_fp r4k_fp r6k_fp)
 $(call longir,delive,std fp 8085 z80n 8080,-lm)
-all:	delive_8085_keep.bin
 $(call longir,dewiden,std fp 8080 gbz80 r4k,-lm)
-$(call longir,dewiden_keep,std,-Cc--opt-disable=de-widen -lm,dewiden.c)
-all:	dewiden_fp_keep.bin
 $(call longir,regcopyflow,std fp)
 $(call longir,regcopyflow,gbz80,-lm)
-all:	regcopyflow_gbz80_keep.bin
 $(call longir,shrdeadl,std fp)
-$(call longir,shrdeadl_keep,std fp,-Cc--opt-disable=shr-dead-l,shrdeadl.c)
-all:	shrdeadl_fp_keep.bin
 $(call longir,shrdeadl,8080,-lm)
 $(call longir,shrtbac,std fp)
-$(call longir,shrtbac_keep,std fp,-Cc--opt-disable=shr-tbac,shrtbac.c)
 $(call longir,shrtbac,gbz80 8080,-lm)
 $(call longir,leapro,std fp ez80_fp 8080,-lm)
-all:	leapro_ez80_fp_keep.bin
 $(call longir,longmemrhs,std fp 8080 8085 gbz80 r4k ez80 z80n z180,-lm)
 $(call longir,longmemrhs,kc160 r2ka kc160_fp r2ka_fp)
 $(call longir,longmempark,std fp 8080 8085 gbz80 r4k ez80 z80n z180,-lm)
@@ -1219,22 +1207,6 @@ ldhiaddr_8085_keep.bin: $(SOURCES) ldhiaddr.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=8085 -Cc--opt-disable=ldhi-addr -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE) -m8085 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
-znadda_z80n_keep.bin: $(SOURCES) znadda.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=z80n -Cc--opt-disable=z80n-add-a -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) -mz80n $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
-dewiden_fp_keep.bin: $(SOURCES) dewiden.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -fframe-pointer -Cc--opt-disable=de-widen -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
-shrdeadl_fp_keep.bin: $(SOURCES) shrdeadl.c
-	$(call compile,-Cc-fframe-pointer -Cc--opt-disable=shr-dead-l)
-	$(runtest)
-
-regcopyflow_gbz80_keep.bin: $(SOURCES) regcopyflow.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -Cc--opt-disable=regcopy-flow -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) -mgbz80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
 lcallflags_8085_keep.bin: $(SOURCES) lcallflags.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=8085 -Cc--opt-disable=l-call-flags -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE) -m8085 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
@@ -1278,18 +1250,6 @@ mathstash_8085.bin: $(SOURCES) ../math/math.c
 gbstorea_gbz80_keep.bin: $(SOURCES) gbstorea.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -Cc--opt-disable=gb-store-a -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE) -mgbz80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
-incmem_fp_keep.bin: $(SOURCES) incmem.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -fframe-pointer -Cc--opt-disable=inc-mem -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
-leapro_ez80_fp_keep.bin: $(SOURCES) leapro.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=ez80_z80 -fframe-pointer -Cc--opt-disable=lea-frame-prologue -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) -mez80_z80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
-
-leafa_ez80_fp_keep.bin: $(SOURCES) leafa.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=ez80_z80 -fframe-pointer -Cc--opt-disable=lea-frame-addr -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) -mez80_z80 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
 cfescape_ez80.bin: $(SOURCES) cfescape.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=ez80_z80 -fframe-pointer -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
@@ -1590,10 +1550,6 @@ fuzzp_6302_fp.bin: fuzzp_6302.c fuzzp_6302.want
 # --- Rabbit 2000 ---
 
 # --- Rabbit 4000 ---
-
-delive_8085_keep.bin: $(SOURCES) delive.c
-	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=8085 -Cc--opt-disable=de-ret,de-call -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
-	@$(MACHINE) -m8085 $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 
 # Local aggregate field promotion: positive scalar replacement plus escaping
 # and overlapping views that must retain their memory representation.

@@ -370,7 +370,6 @@ static void byte_remat_symstr(char *buf, size_t n, const Op *o)
     else               snprintf(buf, n, "%s%s", pfx, nm);
 }
 
-static int sdccdecl_byte_const_enabled(void);
 static void emit_byte_remat_to_a(FILE *out, const Op *o);
 static int rmw_chain_to_store(const Func *f, const BB *bb, int start, int vreg,
                               SYMBOL *sym, int off);
@@ -602,20 +601,12 @@ static void ex_swap_effects(char **lines, int n, const char *drop, int i,
    DEFAULT-ON. Opt out with IR_OFF=a-carry — that reproduces the pre-flip codegen
    byte-for-byte and is the regression-test path. It costs a few bytes on cold
    sites; the cause and the deferred fix are in adr/0046. */
-static int a_carry_enabled(void)
-{
-    return !opt_disabled("a-carry");
-}
 
 /* remat-lea: rematerialise &local frame-slot addresses (see the remat table in
    ir_lower_func). Default ON after the gauntlet — full byte matrix 0-regress all 9
    CPUs sp+fp (−747B), ticks 0-slower (interpbench pure win, ez80-fp excluded as a
    byte-for-tick), long_ir + run-matrix green, real files byte-identical. IR_OFF=remat-lea
    opts out (byte-identical to pre-flip). */
-static int remat_lea_enabled(void)
-{
-    return !opt_disabled("remat-lea");
-}
 
 /* IR_CALL_BREMAT: let a CALL ARGUMENT be the single use that qualifies a
    global byte load for [IR_BYTE_REMAT]. A byte argument is a TERMINAL consumer —
@@ -630,10 +621,6 @@ static int remat_lea_enabled(void)
    Default ON; IR_CALL_BREMAT=0 opts out, byte-identical. The corpus does not
    contain the shape — evidence, and the consumers deliberately left out of the
    list, are in adr/0044. */
-static int call_bremat_enabled(void)
-{
-    return !opt_disabled("call-bremat");
-}
 
 /* IR_FCLONG_CARRY: carry an auto-pushed width-4 fastcall param in its arrival
    registers past the prologue instead of reloading the four bytes the entry push
@@ -646,10 +633,6 @@ static int call_bremat_enabled(void)
 
    Default ON; IR_FCLONG_CARRY=0 opts out, byte-identical. The bench corpus does
    not contain the shape — evidence is emu.c, in adr/0043. */
-static int fclong_carry_enabled(void)
-{
-    return !opt_disabled("fclong-carry");
-}
 
 /* trunc-res: a long->int narrowing leaves its result in HL, so say so instead
    of spilling it and then invalidating the cache — which made the consumer one
@@ -660,10 +643,6 @@ static int fclong_carry_enabled(void)
 
    The 2->2 narrowing case is left on the old path; it was never measured on its
    own. */
-static int truncres_enabled(void)
-{
-    return !opt_disabled("trunc-res");
-}
 
 /* hl-carry (opt-in, WIP): the same invalidate-by-default tracker extended to
    HL and DE — the vehicle for HL/DE operand-residency carry (the #2 size bucket).
@@ -685,15 +664,7 @@ static int truncres_enabled(void)
    high byte. This widens the cache to the word paths in both directions —
    consume an in-range belief, publish the trailing address. Opt out with
    IR_OFF=slot-addr-widen, which reproduces the pre-change codegen byte-for-byte. */
-static int slotaddr_widen(void)
-{
-    return !opt_disabled("slot-addr-widen");
-}
 
-static int hl_carry_enabled(void)
-{
-    return !opt_disabled("hl-carry");
-}
 
 /* The HL/DE tracker may only drop a belief whose value is RECOVERABLE without it
    — i.e. the tenant has a spill slot. Unlike A (always transient, always slot-
@@ -873,99 +844,94 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
     if (emit_trace_on < 0)  emit_trace_on  = getenv("IR_EMIT_TRACE") ? 1 : 0;
     if (park_verify_on < 0) { park_verify_on = getenv("IR_PARK_VERIFY") ? 1 : 0;
                               if (park_verify_on) atexit(park_verify_report); }
-    int acarry = a_carry_enabled();
-    int hlcarry = hl_carry_enabled();
-    if (spill_stats_on || verify_on || clob_verify_on || getenv("IR_HOME_SLOT_VERIFY")
-        || emit_trace_on || acarry || hlcarry || frameprobe_on() || park_verify_on) {
-        /* Fully-expanded instruction text. Buffer only when a probe is on; the
-           emitted bytes are unchanged. */
-        char buf[256];
-        va_list ap2; va_copy(ap2, ap);
-        vsnprintf(buf, sizeof buf, fmt, ap2);
-        va_end(ap2);
-        if (spill_stats_on) {
-            if (strstr(buf, "(ix") || strstr(buf, "(iy")) L.spill_ix++;
-            if (strstr(buf, "add\thl,sp")) L.spill_sp++;
+    /* Fully-expanded instruction text. Buffer only when a probe is on; the
+       emitted bytes are unchanged. */
+    char buf[256];
+    va_list ap2; va_copy(ap2, ap);
+    vsnprintf(buf, sizeof buf, fmt, ap2);
+    va_end(ap2);
+    if (spill_stats_on) {
+        if (strstr(buf, "(ix") || strstr(buf, "(iy")) L.spill_ix++;
+        if (strstr(buf, "add\thl,sp")) L.spill_sp++;
+    }
+    if (frameprobe_on() && rec_fh_bytes && fh_cur_v >= 0 && fh_cur_v < fh_nv) {
+        int nb = frameprobe_line_bytes(buf);
+        if (nb) {
+            rec_fh_bytes[fh_cur_v] += nb;
+            if (fh_cur_red) rec_fh_redbytes[fh_cur_v] += nb;
         }
-        if (frameprobe_on() && rec_fh_bytes && fh_cur_v >= 0 && fh_cur_v < fh_nv) {
-            int nb = frameprobe_line_bytes(buf);
-            if (nb) {
-                rec_fh_bytes[fh_cur_v] += nb;
-                if (fh_cur_red) rec_fh_redbytes[fh_cur_v] += nb;
-            }
-        }
-        if ((verify_on || clob_verify_on || getenv("IR_HOME_SLOT_VERIFY"))
-            && verify_len + (int)strlen(buf) + 2 < (int)sizeof verify_buf)
-            { verify_len += snprintf(verify_buf + verify_len,
-                                   sizeof verify_buf - verify_len, "%s\n", buf);
-              verify_nlines++; }
-        if (emit_trace_on) emit_trace_check(buf);
-        if (park_verify_on) {
-            int d = pv_line_delta(buf);
-            if (d > 0) {
-                L.pv_depth++;
-                if (L.pv_expect_push) {          /* this push IS the park */
-                    if (L.pv_n < PARK_MAX) {
-                        L.pv_pd[L.pv_n] = L.pv_depth;
-                        L.pv_pv[L.pv_n] = L.pv_next_vreg;
-                        L.pv_n++;
-                    }
-                    L.pv_expect_push = 0; pv_parks++;
+    }
+    if ((verify_on || clob_verify_on || getenv("IR_HOME_SLOT_VERIFY"))
+        && verify_len + (int)strlen(buf) + 2 < (int)sizeof verify_buf)
+        { verify_len += snprintf(verify_buf + verify_len,
+                               sizeof verify_buf - verify_len, "%s\n", buf);
+          verify_nlines++; }
+    if (emit_trace_on) emit_trace_check(buf);
+    if (park_verify_on) {
+        int d = pv_line_delta(buf);
+        if (d > 0) {
+            L.pv_depth++;
+            if (L.pv_expect_push) {          /* this push IS the park */
+                if (L.pv_n < PARK_MAX) {
+                    L.pv_pd[L.pv_n] = L.pv_depth;
+                    L.pv_pv[L.pv_n] = L.pv_next_vreg;
+                    L.pv_n++;
                 }
-            } else if (d < 0) {
-                if (L.pv_expect_pop) {           /* a park's designated pop */
-                    if (L.pv_n > 0 && L.pv_depth != L.pv_pd[L.pv_n - 1]) {
-                        pv_depth_bad++;
-                        fprintf(stderr, "PARK_DEPTH fn=%s v%d parked_at=%d popped_at=%d\n",
-                                (cur_lazy_func && cur_lazy_func->fn) ? ir_sym_name(cur_lazy_func->fn) : "?",
-                                L.pv_pv[L.pv_n - 1], L.pv_pd[L.pv_n - 1], L.pv_depth);
-                    }
-                    if (L.pv_n > 0) L.pv_n--;
-                    L.pv_expect_pop = 0;
-                } else {
-                    for (int k = 0; k < L.pv_n; k++) {
-                        if (L.pv_depth != L.pv_pd[k]) continue;
-                        pv_steal++;              /* somebody else took the park */
-                        fprintf(stderr, "PARK_STEAL fn=%s v%d at_depth=%d by: %s\n",
-                                (cur_lazy_func && cur_lazy_func->fn) ? ir_sym_name(cur_lazy_func->fn) : "?",
-                                L.pv_pv[k], L.pv_depth, buf);
-                        L.pv_n = k;
-                        break;
-                    }
+                L.pv_expect_push = 0; pv_parks++;
+            }
+        } else if (d < 0) {
+            if (L.pv_expect_pop) {           /* a park's designated pop */
+                if (L.pv_n > 0 && L.pv_depth != L.pv_pd[L.pv_n - 1]) {
+                    pv_depth_bad++;
+                    fprintf(stderr, "PARK_DEPTH fn=%s v%d parked_at=%d popped_at=%d\n",
+                            (cur_lazy_func && cur_lazy_func->fn) ? ir_sym_name(cur_lazy_func->fn) : "?",
+                            L.pv_pv[L.pv_n - 1], L.pv_pd[L.pv_n - 1], L.pv_depth);
                 }
-                L.pv_depth--;
+                if (L.pv_n > 0) L.pv_n--;
+                L.pv_expect_pop = 0;
+            } else {
+                for (int k = 0; k < L.pv_n; k++) {
+                    if (L.pv_depth != L.pv_pd[k]) continue;
+                    pv_steal++;              /* somebody else took the park */
+                    fprintf(stderr, "PARK_STEAL fn=%s v%d at_depth=%d by: %s\n",
+                            (cur_lazy_func && cur_lazy_func->fn) ? ir_sym_name(cur_lazy_func->fn) : "?",
+                            L.pv_pv[k], L.pv_depth, buf);
+                    L.pv_n = k;
+                    break;
+                }
             }
-            L.pv_expect_push = L.pv_expect_pop = 0;
+            L.pv_depth--;
         }
-        /* a-carry partner: invalidate-by-default A tracker. Keep rs.a only if
-           this line PROVABLY preserves A's value (recognised AND either does not
-           write A or self-preserves it, e.g. `or a`/`and a` flag tests). An
-           unknown or A-writing line drops the belief — the sole codegen-affecting
-           branch here, gated so gate-off stays byte-identical. cache_a after an
-           establishing `ld a,…` re-sets rs.a, so being invalidated on that line
-           is harmless. */
-        if ((acarry && L.rs.a >= 0) || (hlcarry && (L.rs.hl >= 0 || L.rs.de >= 0))) {
-            InstrEffects e = instr_effects(buf);
-            if (acarry && L.rs.a >= 0
-                && (e.unknown || ((e.writes & IR_R_A) && !(e.self_pres & IR_R_A))))
-                L.rs.a = -1;
-            if (hlcarry) {
-                /* HL: respect the lazy word spill — while a spill is pending the
-                   choke owns HL and flushes before the physical clobber, so the
-                   belief there is the choke's to manage, not ours. */
-                if (L.rs.hl >= 0 && L.pending_spill_v < 0
-                    && hlde_belief_droppable(L.rs.hl)
-                    && (e.unknown || ((e.writes & IR_R_HL)
-                                      && !(e.self_pres & IR_R_HL)
-                                      && !(e.swapped & IR_R_HL))))
-                    L.rs.hl = -1;
-                if (L.rs.de >= 0
-                    && hlde_belief_droppable(L.rs.de)
-                    && (e.unknown || ((e.writes & IR_R_DE)
-                                      && !(e.self_pres & IR_R_DE)
-                                      && !(e.swapped & IR_R_DE))))
-                    L.rs.de = -1;
-            }
+        L.pv_expect_push = L.pv_expect_pop = 0;
+    }
+    /* a-carry partner: invalidate-by-default A tracker. Keep rs.a only if
+       this line PROVABLY preserves A's value (recognised AND either does not
+       write A or self-preserves it, e.g. `or a`/`and a` flag tests). An
+       unknown or A-writing line drops the belief — the sole codegen-affecting
+       branch here, gated so gate-off stays byte-identical. cache_a after an
+       establishing `ld a,…` re-sets rs.a, so being invalidated on that line
+       is harmless. */
+    if (L.rs.a >= 0 || L.rs.hl >= 0 || L.rs.de >= 0) {
+        InstrEffects e = instr_effects(buf);
+        if (L.rs.a >= 0
+            && (e.unknown || ((e.writes & IR_R_A) && !(e.self_pres & IR_R_A))))
+            L.rs.a = -1;
+        {
+            /* HL: respect the lazy word spill — while a spill is pending the
+               choke owns HL and flushes before the physical clobber, so the
+               belief there is the choke's to manage, not ours. */
+            if (L.rs.hl >= 0 && L.pending_spill_v < 0
+                && hlde_belief_droppable(L.rs.hl)
+                && (e.unknown || ((e.writes & IR_R_HL)
+                                  && !(e.self_pres & IR_R_HL)
+                                  && !(e.swapped & IR_R_HL))))
+                L.rs.hl = -1;
+            if (L.rs.de >= 0
+                && hlde_belief_droppable(L.rs.de)
+                && (e.unknown || ((e.writes & IR_R_DE)
+                                  && !(e.self_pres & IR_R_DE)
+                                  && !(e.swapped & IR_R_DE))))
+                L.rs.de = -1;
         }
     }
     /* Invalidate rs.z_from_a by default: every emitted line clears the claim,
@@ -1197,7 +1163,7 @@ static int branch_relax_enabled(void)
 {
     /* 8080/8085 have no `jr` at all. Every other supported CPU has both the
        unconditional form and the nz/z/nc/c conditionals. */
-    return !opt_disabled("jr-relax") && !IS_808x();
+    return 1 && !IS_808x();
 }
 
 /* Exact-enough sizes for register-only forms; 0 = not a register form. */
@@ -1662,7 +1628,7 @@ static void filter_relax_branches(FILE *out, FILE *src, const Func *f)
    conditional jump has a second successor. */
 static int hlde_dead_at_jump(char **lines, int n, int at)
 {
-    if (!IS_GBZ80() || opt_disabled("regcopy-flow")) return 0;
+    if (!IS_GBZ80()) return 0;
     int j = at;
     while (j < n && (hlde_skippable_between(lines[j])
                      || !strcmp(lines[j], "\tinc\tbc\n")
@@ -1713,7 +1679,6 @@ static int hlde_dead_at_jump(char **lines, int n, int at)
    having never been emitted. */
 static int shr_dead_l_store(char **lines, int n, int at)
 {
-    if (opt_disabled("shr-dead-l")) return 0;
     if (strcmp(lines[at], "\tld\tl,a\n")) return 0;
     int j = at + 1, drop = 1;
     if (j < n && !strcmp(lines[j], "\tld\ta,l\n")) { j++; drop = 2; }
@@ -2055,7 +2020,7 @@ static void decall_note(const char *sym, int clean, int bc_clean, int a_clean)
    and 1 when BC is dead into this call. */
 static int xline_call_bc_fact(const char *line)
 {
-    if (xf_decall_full || opt_disabled("bc-call")
+    if (xf_decall_full
         || opt_disabled("bc-call-meta") || !xline_plain_call(line))
         return -1;
     const char *p = xline_call_operand(line);
@@ -2125,7 +2090,7 @@ static int xline_plain_call(const char *line)
    asm-linkage or double-underscored target is never even looked up. */
 static int xline_call_de_clean(const char *line)
 {
-    if (xf_decall_full || opt_disabled("de-call")) return 0;
+    if (xf_decall_full) return 0;
     if (!xline_c_call(line)) {
         /* [de-call-asm] An asm-linkage target: the emitter's record answers
            for it too, and two runtime helpers are clean by audit — l_case
@@ -2163,7 +2128,7 @@ static int func_ret_reads_a(const Func *f)
 
 static int func_ret_reads_de(const Func *f)
 {
-    if (!f || opt_disabled("de-ret")) return 1;
+    if (!f) return 1;
     if (f->ret_width > 2)             return 1;   /* DE:HL, or unmodelled */
     if (f->flags & SDCCCALL1)         return 1;   /* 2-byte return is in DE */
     if (f->is_interrupt || f->is_naked) return 1;
@@ -2213,10 +2178,6 @@ static int bb_de_carry_compare_first(const BB *bb, int v)
 
    Default ON; IR_OFF=xor-a opts out, byte-identical. NB the rewrite rides the
    park sweep, so --opt-disable=bc-live also turns it off. Evidence: adr/0045. */
-static int xora_enabled(void)
-{
-    return !opt_disabled("xor-a");
-}
 
 static int xora_line_reads_f(const char *line)
 {
@@ -2249,10 +2210,6 @@ static int xora_line_reads_f(const char *line)
 
 /* bc-call: treat a `call _sym` as killing BC in the park sweep (see
    xline_c_call). IR_OFF=bc-call opts out. */
-static int bccall_enabled(void)
-{
-    return !opt_disabled("bc-call");
-}
 
 /* [bc-call] Is this line a call to a COMPILED C function (`call _sym`)? No
    z88dk calling convention passes an argument in BC — smallc and stdc stack
@@ -2280,7 +2237,6 @@ static int xline_c_call(const char *line)
 
 static int xline_call_bc_kills(const char *line)
 {
-    if (!bccall_enabled()) return 0;
     int fact = xline_call_bc_fact(line);
     if (fact >= 0) return fact;
     /* A full table may hide a BC-preserving direct call.  Keep the older
@@ -2326,10 +2282,6 @@ static int xline_l_call(const char *line)
    killer with every intervening line on a proven no-read list. Anything
    unrecognised — any branch, any call, any line not in the tables — answers
    LIVE and the fold does not happen. */
-static int gwiden_enabled(void)
-{
-    return !opt_disabled("gwiden");
-}
 
 /* mnemonic + operand split, shared by the two tables below. Returns 0 for a
    label, directive, comment or blank — none of which is code. */
@@ -2587,7 +2539,6 @@ static int gw_byte_global_load(const char *line, char *sym, size_t symsz)
    the liveness scan below sees. */
 static void gw_fold_byte_global_widens(char **lines, int n, char *drop)
 {
-    if (!gwiden_enabled()) return;
     /* gbz80 has no `ld hl,(nn)`; z80asm would synthesise one, which is longer
        AND goes through A — the very register this fold is spending. */
     if (IS_GBZ80()) return;
@@ -2667,10 +2618,6 @@ static void gw_fold_byte_ld_direct(char **lines, int n, char *drop)
    IR_OFF=bc-flow opts out, byte-identical to the pre-flip compiler.
    IR_BCFLOW_DBG=1 reports the label count and how many have BC dead.
    Evidence: adr/0049. */
-static int bcflow_enabled(void)
-{
-    return !opt_disabled("bc-flow");
-}
 
 /* de-flow: follow intra-function branches when deciding DE liveness in the
    park sweep, exactly as [bc-flow] does for BC. Without it a branch is a black
@@ -2685,10 +2632,6 @@ static int bcflow_enabled(void)
    [IR_DELIVE_PROBE].
 
    IR_OFF=de-flow opts out. Rationale: adr/0047. */
-static int deflow_enabled(void)
-{
-    return !opt_disabled("de-flow");
-}
 
 /* [bc-flow] Is this line a label of the form `name:` at column 0? */
 static int xline_label(const char *l, char *out, size_t n)
@@ -2795,7 +2738,7 @@ static void bc_live_at_labels(char **lines, int n, char **lbl,
                 continue;
             }
             if (e.is_call) {   /* call/rst, or an indirect jump */
-                if (xline_c_call(lines[i]) && bccall_enabled())
+                if (xline_c_call(lines[i]))
                      { b_live = c_live = f_live = 0; }
                 else if (xline_l_call(lines[i]))
                      { b_live = c_live = 1; f_live = 0; }
@@ -2888,7 +2831,6 @@ static int is_plain_const_or_sym_operand(const char *op)
 static void fold_de_pool_remat_add(char **lines, char *drop, int i,
                                    int d_live, int e_live)
 {
-    if (opt_disabled("pool-remat-add-fold")) return;
     if (strcmp(lines[i], "\tadd\thl,de\n") != 0) return;
     if (i < 2 || drop[i] || drop[i - 1] || drop[i - 2]) return;
     /* `ex de,hl` is an equally valid predecessor here: either spelling ends
@@ -2963,7 +2905,6 @@ static int deadde_match_def(const char *l)
 
 static void fold_dead_de_reload(char **lines, char *drop, int n)
 {
-    if (opt_disabled("dead-de-reload")) return;
     for (int i = 0; i < n; i++) {
         if (drop[i] || !deadde_match_def(lines[i])) continue;
         int seen_store = 0, store_off = 0, sp_adj = 0;
@@ -3092,7 +3033,6 @@ static int line_reads_pair(const char *line, const char *pairname,
    flip and the def alone. */
 static void fold_const_xorflip(char **lines, char *drop, int n)
 {
-    if (opt_disabled("xorflip-const")) return;
     for (int i = 0; i + 2 < n; i++) {
         if (drop[i]) continue;
         int is_d = !strcmp(lines[i], "\tld\ta,d\n")
@@ -3170,7 +3110,6 @@ static void fold_const_xorflip(char **lines, char *drop, int n)
    leaves the reload in place. */
 static void fold_xorflip_chain(char **lines, char *drop, int n)
 {
-    if (opt_disabled("xorflip-chain")) return;
     for (int i = 0; i + 4 < n; i++) {
         if (drop[i]) continue;
         if (strcmp(lines[i], "\txor\t0x80\n") != 0) continue;
@@ -4659,41 +4598,35 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
            the buffer end is the end of this function's text, and the walk has
            seen nothing yet. */
         int f_live = 1;
-        int do_xora = xora_enabled();
         /* [bc-flow] Label table + BC liveness at each label, so a branch can
            be followed instead of assumed to read BC. */
         char **lbl = NULL; char *lb = NULL, *lc = NULL, *lf = NULL;
         /* [de-flow] DE liveness at each label, from the same fixpoint. */
         char *ldl = NULL, *lel = NULL;
-        int nlbl = 0, bcflow = bcflow_enabled();
-        int deflow = deflow_enabled();
-        if (bcflow || deflow) {
-            lbl = calloc((size_t)(n > 0 ? n : 1), sizeof *lbl);
-            lb  = calloc((size_t)(n > 0 ? n : 1), 1);
-            lc  = calloc((size_t)(n > 0 ? n : 1), 1);
-            lf  = calloc((size_t)(n > 0 ? n : 1), 1);
-            if (deflow) {
-                ldl = calloc((size_t)(n > 0 ? n : 1), 1);
-                lel = calloc((size_t)(n > 0 ? n : 1), 1);
-                if (!ldl || !lel) deflow = 0;
-            }
-            if (!lbl || !lb || !lc || !lf) bcflow = deflow = 0;
-            else {
-                for (int i = 0; i < n; i++) {
-                    char nm[64];
-                    if (xline_label(lines[i], nm, sizeof nm)) {
-                        lbl[nlbl] = strdup(nm);
-                        if (!lbl[nlbl]) { bcflow = deflow = 0; break; }
-                        nlbl++;
-                    }
+        int nlbl = 0, bcflow = 1;
+        int deflow = 1;
+        lbl = calloc((size_t)(n > 0 ? n : 1), sizeof *lbl);
+        lb  = calloc((size_t)(n > 0 ? n : 1), 1);
+        lc  = calloc((size_t)(n > 0 ? n : 1), 1);
+        lf  = calloc((size_t)(n > 0 ? n : 1), 1);
+        ldl = calloc((size_t)(n > 0 ? n : 1), 1);
+        lel = calloc((size_t)(n > 0 ? n : 1), 1);
+        if (!ldl || !lel) deflow = 0;
+        if (!lbl || !lb || !lc || !lf) bcflow = deflow = 0;
+        else {
+            for (int i = 0; i < n; i++) {
+                char nm[64];
+                if (xline_label(lines[i], nm, sizeof nm)) {
+                    lbl[nlbl] = strdup(nm);
+                    if (!lbl[nlbl]) { bcflow = deflow = 0; break; }
+                    nlbl++;
                 }
             }
-            /* One fixpoint serves both: DE is computed only when asked for, so
-               IR_OFF=de-flow leaves the BC/F answers bit-for-bit unchanged. */
-            if (bcflow || deflow)
-                bc_live_at_labels(lines, n, lbl, nlbl, lb, lc, lf,
-                                  deflow ? ldl : NULL, deflow ? lel : NULL);
         }
+        /* One fixpoint serves BC, F and DE. */
+        if (bcflow || deflow)
+            bc_live_at_labels(lines, n, lbl, nlbl, lb, lc, lf,
+                              deflow ? ldl : NULL, deflow ? lel : NULL);
         int de_verify  = de_sweep_on();              /* IR_DEPARK_SWEEP */
         if (de_verify) dpk_funcs++;
         for (int i = n - 1; i >= 0; i--) {
@@ -4768,7 +4701,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
             /* [xor-a] f_live here is the answer for the code AFTER line i,
                which is exactly what decides whether defining F costs anything.
                Rewrite first, then fold line i into the liveness. */
-            if (do_xora && !f_live && !strcmp(lines[i], "\tld\ta,0\n")) {
+            if (!f_live && !strcmp(lines[i], "\tld\ta,0\n")) {
                 char *nl = strdup("\txor\ta\n");
                 if (nl) { free(lines[i]); lines[i] = nl; }
             }
@@ -4827,7 +4760,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                  - A preserved between the pair and the add, and D/E unread
                    there — see zn_widen_pair_for, which walks that window.
                `--opt-disable=z80n-add-a` opts out. adr/0078. */
-            if (IS_Z80N() && !opt_disabled("z80n-add-a")
+            if (IS_Z80N()
                 && !d_live && !e_live && !f_live
                 && !drop[i] && !strcmp(lines[i], "\tadd\thl,de\n")) {
                 int p = zn_widen_pair_for(lines, i, drop);
@@ -4862,7 +4795,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                    on HL, and byte stores; none of the four reads F and `inc
                    hl`/`dec hl` do not touch it either.
                `--opt-disable=idx-rmw-de` opts out. adr/0088. */
-            if (!opt_disabled("idx-rmw-de") && !b_live && !c_live
+            if (!b_live && !c_live
                 && !d_live && !e_live
                 && i >= 9 && !drop[i] && !drop[i-1] && !drop[i-2] && !drop[i-3]
                 && !drop[i-4] && !drop[i-5] && !drop[i-6] && !drop[i-7]
@@ -4904,20 +4837,18 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                value there. Flags are NOT a condition — the two are the same
                8-bit INC and set the same bits, carry included (untouched).
                `--opt-disable=inc-mem` opts out. adr/0080. */
-            if (!opt_disabled("inc-mem")) {
-                char mem[64];
-                const char *op = im_rmw_triple(lines, i, drop, mem, sizeof mem);
-                unsigned char *seen = op ? calloc((size_t)(n > 0 ? n : 1), 1) : NULL;
-                int a_dead = seen && !im_a_live_walk(lines, n, i + 1, seen, 0);
-                free(seen);
-                if (op && a_dead) {
-                    char buf[80];
-                    snprintf(buf, sizeof buf, "\t%s\t%s\n", op, mem);
-                    char *nl = strdup(buf);
-                    if (nl) {
-                        free(lines[i]); lines[i] = nl;
-                        drop[i - 1] = drop[i - 2] = 1;
-                    }
+            char mem[64];
+            const char *op = im_rmw_triple(lines, i, drop, mem, sizeof mem);
+            unsigned char *seen = op ? calloc((size_t)(n > 0 ? n : 1), 1) : NULL;
+            int a_dead = seen && !im_a_live_walk(lines, n, i + 1, seen, 0);
+            free(seen);
+            if (op && a_dead) {
+                char buf[80];
+                snprintf(buf, sizeof buf, "\t%s\t%s\n", op, mem);
+                char *nl = strdup(buf);
+                if (nl) {
+                    free(lines[i]); lines[i] = nl;
+                    drop[i - 1] = drop[i - 2] = 1;
                 }
             }
             /* [de-widen] A byte zero-extended into DE and then copied to HL
@@ -4939,7 +4870,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                is an ALLOWLIST, not an anything: see dw_operand_ok, because
                `ld e,ixh` has no `ld l,ixh`.
                `--opt-disable=de-widen` opts out. adr/0085. */
-            if (!opt_disabled("de-widen") && !d_live && !e_live
+            if (!d_live && !e_live
                 && i >= 2 && !drop[i] && !drop[i - 1] && !drop[i - 2]
                 && !strcmp(lines[i], "\tld\thl,de\n")
                 && !strcmp(lines[i - 1], "\tld\td,0\n")
@@ -4970,7 +4901,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                them — the same fact about BC that [bc-call] rests on, and the
                same `_sym` discriminator, so an asm-linkage call stays a reader.
                Checked first: xora_line_reads_f calls every branch a reader. */
-            if (xline_c_call(lines[i]) && bccall_enabled()) f_live = 0;
+            if (xline_c_call(lines[i])) f_live = 0;
             else if (xline_l_call(lines[i]))   f_live = 0;
             /* [bc-flow] An UNCONDITIONAL branch to a label in this function
                reads no flags — take the target's. A conditional one reads F by
@@ -7700,10 +7631,6 @@ static int edge_unsafe(int pred, int tgt)
 }
 
 /* Cross-BB HL slot-address carry (default on; IR_OFF=hl-addr-carry reverts). */
-static int hladdr_bb_carry_on(void)
-{
-    return !opt_disabled("hl-addr-carry");
-}
 static void swap_hl_de_caches(void);
 
 /* Lazy-spill choke-point helpers. Defined
@@ -8006,8 +7933,7 @@ static int store_long_hl(FILE *out)
    `--opt-disable=lea-frame-addr` opts out. adr/0081. */
 static void emit_frame_addr_hl(FILE *out, const Func *f, int canon_off)
 {
-    if (IS_EZ80() && fp_active(f) && !L.cur_frameless
-        && !opt_disabled("lea-frame-addr")) {
+    if (IS_EZ80() && fp_active(f) && !L.cur_frameless) {
         int ixoff = canon_off - f->frame_size;
         if (fp_offset_fits(ixoff)) {
             if (rec_counting) ds_ixaccess++;       /* mirrors slot_ix_off */
@@ -8508,10 +8434,6 @@ static int rec_enabled(void)
 /* Width-2 half of dead-store (dead call-result / word slot stores).
    Default-on; `IR_OFF=dead-store-word` opts out, leaving the width-1 behaviour that
    shipped with #10 — the bisect handle for this bug family. */
-static int dsw_enabled(void)
-{
-    return !opt_disabled("dead-store-word");
-}
 
 /* [dead-store-share] Block a dead store only when a byte-sharing reader never
    writes its own slot (the channel shape), instead of on any sharing reader at
@@ -8522,15 +8444,7 @@ static int dsw_enabled(void)
    `rec_slotwrite == 0`. See the marking site — a MULTI-DEF reader can have one
    def that stores and another that rides a register, and the first version of
    this shipped that way and miscompiled emu.c. */
-static int ds_share_on(void)
-{
-    return !opt_disabled("dead-store-share");
-}
 
-static int dsx_enabled(void)
-{
-    return !opt_disabled("dead-store");
-}
 
 static void rec_reset(void)
 {
@@ -8884,14 +8798,13 @@ static void rec_end(const Func *f)
         }
         /* [dead-store, INERT] Write-only (dead-store) byte-slot report. Uses
            the read/write split: reads[v] = rec_slotuse[v] - rec_slotwrite[v].
-           Coalescing-aware: readb[p]=1 iff SOME spill covering byte p was read,
+           Coalescing-aware: readb_chan[p]=1 iff a spill covering byte p was read by a reader that never wrote it,
            so a shared slot read via a different vreg keeps the store live (the
            set_arg1 protection). A trustable scalar spill written but with reads==0
            and NONE of its bytes read-by-others is a genuine dead store. No
            codegen change — this only prints; validates the model before elision. */
-        char *readb = dsx_enabled() ? calloc((size_t)fs, 1) : NULL;
         /* [dead-store-share] The byte a coalesced reader reads WITHOUT EVER WRITING
-           IT. `readb` blocks on any sharing reader at all, which is a blanket
+           IT. Blocking on any sharing reader at all would be a blanket
            distrust of the slot allocator: ir_slots coalesces only vregs whose
            live ranges do not interfere, so a reader that also STORES its own
            slot is served by that store, never by the dead one — v is not live
@@ -8903,8 +8816,8 @@ static void rec_end(const Func *f)
            the dead-looking store is the thing filling it. That is set_arg1 at
            (ix-12), the miscompile this check was added for. Blocking on only
            that shape keeps the protection and stops vetoing the rest. */
-        char *readb_chan = dsx_enabled() ? calloc((size_t)fs, 1) : NULL;
-        if (readb && readb_chan && rec_slotwrite) {
+        char *readb_chan = calloc((size_t)fs, 1);
+        if (readb_chan && rec_slotwrite) {
             for (int v = 0; v < rec_nv && v < f->n_vregs; v++) {
                 int is_spill = ir_home_assigned(f, v) == IR_PR_SPILL;
                 int off = is_spill ? f->vreg_spill_slot[v] : -1;
@@ -8923,10 +8836,9 @@ static void rec_end(const Func *f)
                     for (int j = 0; j < f->bbs[b].n_ops; j++)
                         if (f->bbs[b].ops[j].dst == v && ++ndef >= 2) break;
                 int self_served = (ndef == 1 && rec_slotwrite[v] > 0);
-                for (int p = off; p < off + w && p < fs; p++) {
-                    readb[p] = 1;
-                    if (!self_served) readb_chan[p] = 1;
-                }
+                if (!self_served)
+                    for (int p = off; p < off + w && p < fs; p++)
+                        readb_chan[p] = 1;
             }
             for (int v = 0; v < rec_nv && v < f->n_vregs; v++) {
                 if (!f->vreg_to_phys || ir_home_assigned(f, v) != IR_PR_SPILL) continue;
@@ -8946,15 +8858,13 @@ static void rec_end(const Func *f)
                                      | IR_VREG_NO_SLOT)))
                     continue;
                 int shared_read = 0;                    /* coalesced-with-a-reader? */
-                const char *blockmap = ds_share_on() ? readb_chan : readb;
                 for (int p = off; p < off + w && p < fs; p++)
-                    if (blockmap[p]) { shared_read = 1; break; }
+                    if (readb_chan[p]) { shared_read = 1; break; }
                 if (shared_read) continue;
                 if (ds_ndead < (int)(sizeof ds_dead / sizeof ds_dead[0]))
                     ds_dead[ds_ndead++] = v;
             }
         }
-        free(readb);
         free(readb_chan);
         free(covered); free(live);
     }
@@ -9949,7 +9859,7 @@ static void emit_prologue(FILE *out, Func *f)
                re-establish the DEHL cache invariant "BC = low half", so the first
                read is served from registers instead of reloading the 4 bytes we
                just pushed. One `ld bc,hl` buys a 12-byte (ix+d) pair reload. */
-            if (fclong_carry_enabled() && fclong_carry_pays(f, fc_vreg))
+            if (fclong_carry_pays(f, fc_vreg))
                 emit_hl_to_bc(out);
         }
         else        { emit(out, "push\thl");                        autopush_bytes = 2; }
@@ -10010,8 +9920,7 @@ static void emit_prologue(FILE *out, Func *f)
             /* The frame register was set before any auto-pushed param. The
                full frame size, not alloc_size, is its displacement. */
             if (IS_EZ80() && fp_active(f) && !L.cur_frameless
-                && fp_offset_fits(-f->frame_size)
-                && !opt_disabled("lea-frame-prologue")) {
+                && fp_offset_fits(-f->frame_size)) {
                 emit(out, "lea\thl,%s-%d", frame_reg(), f->frame_size);
             } else {
                 emit(out, "ld\thl,-%d", alloc_size);
@@ -10067,7 +9976,7 @@ static void emit_prologue(FILE *out, Func *f)
            invalidate_de_cache/invalidate_hl_cache both clear rs.dehl. When the
            alloc also left HL intact, say so: the cache hit then emits nothing at
            all rather than `ld hl,bc`. */
-        if (f->vregs[fc_vreg].width == 4 && fclong_carry_enabled()
+        if (f->vregs[fc_vreg].width == 4
             && fclong_carry_pays(f, fc_vreg)) {
             if (alloc_size <= 4) hl_about_to_change(fc_vreg);
             cache_dehl(fc_vreg);
@@ -10219,7 +10128,7 @@ static void emit_prologue(FILE *out, Func *f)
                 continue;      /* one instruction; clobbers neither HL nor A */
             if (emit_idx_word_from_sp(out, f, v->id, poff))
                 continue;      /* kc160 sp-mode: same, straight off sp */
-            if (IS_EZ80() && !opt_disabled("idx-fill")) {
+            if (IS_EZ80()) {
                                /* address only; `ld <idx>,(hl)` does the rest */
                 emit(out, "ld\thl,%d", poff);
                 emit(out, "add\thl,sp");
@@ -11177,8 +11086,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
                 if (f->vregs[d].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
                     continue;
                 const Op *const_origin = NULL;
-                if (sdccdecl_byte_const_enabled()
-                    && byte_call_only_sdccdecl(f, d))
+                if (byte_call_only_sdccdecl(f, d))
                     const_origin = byte_imm_origin(f, d, 0);
                 if (const_origin) {
                     g_hc.byte_remat[d] = const_origin;
@@ -11246,7 +11154,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
                    the marshaller reads the byte once and pushes it, through
                    push_arg_byte_to_a (stacked), load_to_hl_adj (sc1 register)
                    or load_byte_to_a (fastcall) — all three rematerialise. */
-                if (!use_ok && uop->kind == IR_CALL && call_bremat_enabled())
+                if (!use_ok && uop->kind == IR_CALL)
                     use_ok = 1;
                 if (!use_ok) continue;
                 /* no memory-writing op between the load and its use */
@@ -11853,8 +11761,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
                                                     && !opt_disabled("lea-call-args")))
                              && ir_home_at(f, o->dst) != IR_PR_STACK
                              && !(IS_EZ80() && fp_active(f)
-                                  && opt_disabled("remat-lea-ez80fp"))
-                             && remat_lea_enabled())
+                                  && opt_disabled("remat-lea-ez80fp")))
                         rd = o;
                     if (rd) {
                         g_hc.remat_def[d] = rd;
@@ -12378,8 +12285,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        RESULT store (it is committed via store_hl_keep_hl), which is the most
        common word dead-store shape there is: 46 in the bench corpus, 15 in
        emu.c. Runs before deadframe. */
-    if (dsx_enabled() && !ds_retry_done && rc == 0 && ds_ndead > 0
-        && (a_carry_enabled() || (hl_carry_enabled() && dsw_enabled()))) {
+    if (!ds_retry_done && rc == 0 && ds_ndead > 0) {
         /* EXCLUDE STORE BASES (width-2 only — the pointer case). The read/write
            counts come from render #1, where a store base is cache-served and so
            shows zero slot reads; but the pointer-store RMW holds the base in a
@@ -12403,8 +12309,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             int v = ds_dead[i];
             if (v < 0 || v >= f->n_vregs) continue;
             int w = f->vregs[v].width;
-            if (w == 1 ? !a_carry_enabled()
-                       : (w != 2 || !hl_carry_enabled() || !dsw_enabled()))
+            if (w != 1 && w != 2)
                 continue;
             if (w == 2 && (!st_base || st_base[v])) continue;
             /* EXCLUDE gbz80 from the width-2 half: it has no `ex de,hl`, which
@@ -13395,7 +13300,6 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                              const int *bb_pred_cnt, int *const *bb_preds,
                              const int *bb_alias)
 {
-    const int de_carry_on = !opt_disabled("de-carry");
     if (clob_verify_on > 0) clob_render_begin(f);
     accdrop_begin(f);
     wpp_n = 0;
@@ -13621,7 +13525,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 bb_hl_out[bb->id] = -1;
             /* The same for A: the trampoline runs nothing, so what its
                predecessors agree is in A is still in A at its successor. */
-            if (L.bb_a_out && a_carry_enabled() && !opt_disabled("late-join")) {
+            if (L.bb_a_out && !opt_disabled("late-join")) {
                 int a2 = -2;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
@@ -13636,7 +13540,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                      && ir_bitset_get((const BitSet *)bb->live_in, a2))
                     ? a2 : -1;
             }
-            if (de_carry_on && bb_de_out) {
+            if (bb_de_out) {
                 int dcarry = -2;
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
@@ -13841,7 +13745,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
            here. A predecessor records -1 after any operation that invalidates
            DE, including calls and inline assembly. */
         int dcarry = -2;
-        if (de_carry_on && bb_de_out) {
+        if (bb_de_out) {
             for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                 int pid = bb_preds[bb->id][p];
                 if (!bb_lowered[pid]) { dcarry = -1; break; }
@@ -13857,7 +13761,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             && ir_bitset_get((const BitSet *)bb->live_in, dcarry)
             && bb_de_carry_compare_first(bb, dcarry))
             cache_de(dcarry);
-        else if (de_carry_on && bb_pred_cnt[bb->id] == 0 && entry_de >= 0 && bb->live_in
+        else if (bb_pred_cnt[bb->id] == 0 && entry_de >= 0 && bb->live_in
                  && ir_bitset_get((const BitSet *)bb->live_in, entry_de))
             cache_de(entry_de);
         /* The exit flush stores DE and leaves it intact, so a read of the home
@@ -13897,8 +13801,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
            exclusive, since cache_hl_slot_addr clears rs.hl and
            hl_about_to_change clears the address — and when a home exit-flush
            already clobbered HL. IR_OFF=hl-addr-carry opts out. */
-        if (carry < 0 && !hl_clobbered_at_entry && bb_hl_addr_out
-            && hladdr_bb_carry_on()) {
+        if (carry < 0 && !hl_clobbered_at_entry && bb_hl_addr_out) {
             int addr_carry = -2;
             for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                 int pid = bb_preds[bb->id][p];
@@ -14258,7 +14161,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                to leave the high bytes wrong — a second reader could take them
                from the DEHL cache, not just from the slot. */
             L.la.cur_shr_trunc_bytes = 0;
-            if (shrnarrow_on() && op->kind == IR_SHR && op->dst >= 0
+            if (op->kind == IR_SHR && op->dst >= 0
                 && f->vregs[op->dst].width == 4
                 && op->src[1] < 0                     /* constant count */
                 && j + 1 < bb->n_ops) {
@@ -15026,7 +14929,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             L.bb_hlm_off[bb->id] = L.hlm_off;
         }
         if (bb_bc_out) bb_bc_out[bb->id] = side_over_blk ? -1 : L.rs.bc;
-        if (bb_de_out) bb_de_out[bb->id] = (de_carry_on && !side_over_blk) ? L.rs.de : -1;
+        if (bb_de_out) bb_de_out[bb->id] = (!side_over_blk) ? L.rs.de : -1;
         if (bb_hl_addr_out) bb_hl_addr_out[bb->id] = side_over_blk ? -1 : L.cur_hl_addr_off;
         /* A holds a known byte here only if a byte compare (cp/or a) left it —
            word compares and calls clear rs.a. So rs.a captures A-preservation
@@ -15055,10 +14958,6 @@ cleanup_err:
    instead of assigning them a frame slot. The values are terminal call-only
    uses; dynamic bytes and ordinary smallc arguments are deliberately excluded.
    Default ON; IR_OFF=sdccdecl-byte-const opts out, byte-identically. */
-static int sdccdecl_byte_const_enabled(void)
-{
-    return !opt_disabled("sdccdecl-byte-const");
-}
 
 /* Materialise a byte-remat source in A. Global byte loads re-issue the
    absolute memory read; constants load their low byte directly. */
