@@ -79,7 +79,7 @@
 	sbc	a
 	ld	h,a
 
-	call	l_gint2sp	;
+	call	l_gint2sp%1
 =
 	ld	hl,2
 	add	hl,sp
@@ -87,7 +87,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint3sp	;
+	call	l_gint3sp%1
 =
 	ld	hl,3
 	add	hl,sp
@@ -95,7 +95,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint4sp	;
+	call	l_gint4sp%1
 =
 	ld	hl,4
 	add	hl,sp
@@ -103,7 +103,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint5sp	;
+	call	l_gint5sp%1
 =
 	ld	hl,5
 	add	hl,sp
@@ -111,7 +111,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint6sp	;
+	call	l_gint6sp%1
 =
 	ld	hl,6
 	add	hl,sp
@@ -119,7 +119,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint7sp	;
+	call	l_gint7sp%1
 =
 	ld	hl,7
 	add	hl,sp
@@ -127,7 +127,7 @@
 	ld	h,(hl)
 	ld	l,a
 
-	call	l_gint8sp	;
+	call	l_gint8sp%1
 =
 	ld	hl,8
 	add	hl,sp
