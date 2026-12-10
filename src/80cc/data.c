@@ -110,7 +110,7 @@ int c_reserve_ix = 0;
 
 /* Keep one loop-invariant in the spare index register (the one NOT used as
    the frame pointer). Command-line settable (--idx2-invariant / --no-idx2-
-   invariant); IR_NO_IDX2 in the environment forces off. Resolved per-CPU to
+   invariant); `--opt-disable=idx2` forces it off. Resolved per-CPU to
    a concrete register by ir_idx2_reg(). */
 int c_idx2_invariant = 1;
 /* Second index-register residency (sp-mode only): keep a hot loop-carried
@@ -128,7 +128,7 @@ int c_idx3_residency = 0;
 int c_exx_residency = 0;
 /* Width-1 byte-register residency: keep a hot loop-carried char accumulator
    in a byte register (C in the no-call BC-clean envelope) instead of a frame
-   slot. IR_NO_BYTE_RESIDENT in the environment forces off. */
+   slot. `--opt-disable=byte-resident` in the environment forces off. */
 int c_byte_resident = 1;
 
 /* Word (int) accumulator residency: keep a hot loop-carried width-2
@@ -137,7 +137,7 @@ int c_byte_resident = 1;
    on a resident-loop region forming (else it reverts to the plain slot, so
    non-clean loops never regress), accumulates via `add hl,de; ex de,hl` with
    a DE-clean signed loop test. DEFAULT ON; --no-word-resident /
-   IR_NO_WORD_RESIDENT opts out. */
+   `--opt-disable=word-resident` opts out. */
 int c_word_resident = 1;
 
 
