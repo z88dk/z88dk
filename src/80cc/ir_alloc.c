@@ -740,15 +740,14 @@ static inline void add_cand(Cand *out, int *n, int cap, int v, long benefit,
 
 
 /* Defined with the iteration-weight block below (trip-count term). */
-static long bb_iter_weight(const int *bb_loop_depth, int b, int depth_flat);
+static long bb_iter_weight(const int *bb_loop_depth, int b);
 
 static long cs_call_weight(const Func *f, int lo, int hi,
                            const int *bb_first_op, const int *bb_loop_depth)
 {
     long n = 0;
-    int depth_flat = opt_disabled("depth-weight");
     for (int b = 0; b < f->n_bbs; b++) {
-        long w = bb_iter_weight(bb_loop_depth, b, depth_flat);
+        long w = bb_iter_weight(bb_loop_depth, b);
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int g = bb_first_op[b] + j;
             if (g < lo || g > hi) continue;
@@ -763,9 +762,8 @@ static long cs_span_benefit(const Func *f, int v, int lo, int hi,
                             const int *bb_first_op, const int *bb_loop_depth)
 {
     long ben = 0;
-    int depth_flat = opt_disabled("depth-weight");
     for (int b = 0; b < f->n_bbs; b++) {
-        long w = bb_iter_weight(bb_loop_depth, b, depth_flat);
+        long w = bb_iter_weight(bb_loop_depth, b);
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int g = bb_first_op[b] + j;
             if (g < lo || g > hi) continue;
@@ -1165,7 +1163,7 @@ static unsigned idx2_home_realizable(const Func *f, int v,
     /* Stepping counter: only-init(<=1) + steps write it. On z80/z80n/z180 skip
        the idx2 home when the counter feeds address/ALU work that would push iy;
        pop hl every iteration (idx2_counter_hostile_use). */
-    if (!opt_disabled("idx2-counter") && cstep[v] >= 1 && cother[v] == 0
+    if (cstep[v] >= 1 && cother[v] == 0
         && cinit[v] <= 1 && idx2_counter_hostile_use(f, v) == 0)
         return CF_IDX2_COUNTER;
     /* Read-only invariant param. */
@@ -2167,7 +2165,7 @@ static int collect_home_candidates(const Func *f,
                                           wd_base, wd_acc, wd_ldef))
                     add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v],
                              last_use[v], RC_DE_ACC, CF_DE_GENERAL);
-        if (!opt_disabled("de-home") && !opt_disabled("loop-ra"))
+        if (!opt_disabled("de-home"))
             for (int v = 0; v < f->n_vregs; v++)
                 if (de_ptr_realizable(f, v, use_count, wd_base, wd_ldef)
                     && (de_whole || (n_ptr_cands == 1
@@ -2183,32 +2181,31 @@ static int collect_home_candidates(const Func *f,
                 add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v], last_use[v],
                          RC_IDX3, 0);
     /* (7) IV-residency — hot write-many BC-stamped int IV (CF_SPECULATIVE). */
-    if (!opt_disabled("iv-resident"))
-        for (int v = 0; v < f->n_vregs; v++)
-            if (iv_home_realizable(f, v, use_count, write_count, all_defs_ok,
-                                   has_prepushed_call, entry_live)) {
-                /* [IR_IVWHY] INERT census of the gap between the two BC gates:
-                   a value that clears the IV shape but is turned away as "cold"
-                   is one bc_home_realizable also refused (it is write-many). */
-                int hot = iv_home_hot_enough(f, v, use_count,
-                                             bb_loop_depth, bb_cond_shift)
-                       && (use_count[v] >= 8
-                           || iv_acc_bc_wins(f, v, pool, n, first_use, last_use,
-                                             bb_loop_depth, bb_cond_shift));
-                if (getenv("IR_IVWHY"))
-                    fprintf(stderr, "IVWHY %s v%d w=%d u=%d ben=%ld rival=%ld %s\n",
-                            f->fn ? ir_sym_name(f->fn) : "?", v,
-                            write_count[v], use_count[v],
-                            bb_loop_depth ? interval_benefit_x(f, v, bb_loop_depth,
-                                                bb_cond_shift, GR_BC, 1) : -1L,
-                            iv_acc_rival_benefit(f, v, pool, n, first_use,
-                                                 last_use, bb_loop_depth,
-                                                 bb_cond_shift, NULL),
-                            hot ? "ADMIT" : "REJECT cold");
-                if (!hot) continue;
-                add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v], last_use[v],
-                         RC_BC, CF_SPECULATIVE);
-            }
+    for (int v = 0; v < f->n_vregs; v++)
+        if (iv_home_realizable(f, v, use_count, write_count, all_defs_ok,
+                               has_prepushed_call, entry_live)) {
+            /* [IR_IVWHY] INERT census of the gap between the two BC gates:
+               a value that clears the IV shape but is turned away as "cold"
+               is one bc_home_realizable also refused (it is write-many). */
+            int hot = iv_home_hot_enough(f, v, use_count,
+                                         bb_loop_depth, bb_cond_shift)
+                   && (use_count[v] >= 8
+                       || iv_acc_bc_wins(f, v, pool, n, first_use, last_use,
+                                         bb_loop_depth, bb_cond_shift));
+            if (getenv("IR_IVWHY"))
+                fprintf(stderr, "IVWHY %s v%d w=%d u=%d ben=%ld rival=%ld %s\n",
+                        f->fn ? ir_sym_name(f->fn) : "?", v,
+                        write_count[v], use_count[v],
+                        bb_loop_depth ? interval_benefit_x(f, v, bb_loop_depth,
+                                            bb_cond_shift, GR_BC, 1) : -1L,
+                        iv_acc_rival_benefit(f, v, pool, n, first_use,
+                                             last_use, bb_loop_depth,
+                                             bb_cond_shift, NULL),
+                        hot ? "ADMIT" : "REJECT cold");
+            if (!hot) continue;
+            add_cand(pool, &n, pool_cap, v, use_count[v], first_use[v], last_use[v],
+                     RC_BC, CF_SPECULATIVE);
+        }
 done:
     free(is_base); free(cstep); free(cinit); free(cother);
     free(wd_base); free(wd_acc); free(wd_ldef); free(wd_lread); free(wd_addr);
@@ -2582,7 +2579,7 @@ static long bc_call_save_charge(const Func *f, int v, const int *bb_loop_depth,
     long charge = 0;
     int flat = 0;
     for (int b = 0; b < f->n_bbs; b++) {
-        long w = bb_loop_depth ? bb_iter_weight(bb_loop_depth, b, 0) : 1;
+        long w = bb_loop_depth ? bb_iter_weight(bb_loop_depth, b) : 1;
         if (bb_cond_shift)
             for (int i = 0; i < bb_cond_shift[b] && w > 1; i++) w /= 2;
         for (int j = 0; j < f->bbs[b].n_ops; j++, flat++) {
@@ -3529,7 +3526,6 @@ static void ir_iy_reduction_pack(Func *f, const int *bb_in_loop,
                                  const int *use_count)
 {
     IyPick pick;
-    if (opt_disabled("lra")) return;
     if (!lra_iy_available(f)) return;
     if (!lra_iy_discover(f, bb_in_loop, use_count, -1, &pick)) return;
     long win_score = pick.win_score;
@@ -3991,7 +3987,6 @@ static void ir_bc_pack(Func *f, const int *first_use, const int *last_use,
                        const long *cost_benefit, int vetoed,
                        const int *bb_loop_depth, const int *bb_cond_shift)
 {
-    if (opt_disabled("bc-pack")) return;
     if (f->n_vregs <= 0) return;
 
     /* Per-vreg iteration-local shape (itloc/itlo/ithi) + the born-killed candidate
@@ -4034,7 +4029,7 @@ static void ir_bc_pack(Func *f, const int *first_use, const int *last_use,
        vreg (a param reads its caller slot in place). Benefit is the depth-weighted
        cost model (unit-weighted, not T-state-grounded, which future cost tuning
        tightens). IR_ALLOC_PROBE prints the decision. */
-    if (!opt_disabled("bc-evict") && cost_benefit && nc > 0) {
+    if (cost_benefit && nc > 0) {
         int *evictable = calloc((size_t)f->n_vregs, sizeof(int));
         if (evictable) {
             long evict_ben = 0;
@@ -4191,10 +4186,9 @@ static void ir_bc_pack(Func *f, const int *first_use, const int *last_use,
 
 
 /* The weight of BB b before the conditional-shift halving each caller applies. */
-static long bb_iter_weight(const int *bb_loop_depth, int b, int depth_flat)
+static long bb_iter_weight(const int *bb_loop_depth, int b)
 {
     int depth = bb_loop_depth[b];
-    if (depth_flat && depth > 1) depth = 1;
     long w = 1;
     for (int dw = 0; dw < depth && dw < 8; dw++) w *= 4;
     return w;
@@ -4313,7 +4307,6 @@ static int is_cmp_op(int k);
 static void ir_stack_spill(Func *f, const int *bb_first_op, const int *def_kind,
                            const int *write_count)
 {
-    if (opt_disabled("stack-spill")) return;   /* default ON; opts out */
     if (f->n_vregs <= 0) return;
     /* Gate: z80/z80n/z180/8080/8085/gbz80, sp AND fp — every CPU with expensive
        word slot access (fp: 2× ld (ix+d) ~38T; sp: ld hl,N;add hl,sp;…) vs
@@ -4813,7 +4806,6 @@ static void ir_iy_temp_pack(Func *f, const int *bb_first_op,
                             const int *write_count, const int *use_count,
                             int leave_single_use)
 {
-    if (opt_disabled("iy-temp-pack")) return;
     if (!lra_iy_available(f)) return;
     if (f->n_vregs <= 0) return;
 
@@ -5094,7 +5086,7 @@ static long interval_benefit_x(const Func *f, int v, const int *bb_loop_depth,
     }
     long ben = 0;
     for (int b = 0; b < f->n_bbs; b++) {
-        long w = bb_iter_weight(bb_loop_depth, b, 0);
+        long w = bb_iter_weight(bb_loop_depth, b);
         if (bb_cond_shift)
             for (int i = 0; i < bb_cond_shift[b] && w > 1; i++) w /= 2;
         /* [mwbc] 4^depth counts ITERATIONS; it says nothing about which
@@ -5237,10 +5229,6 @@ static long rank_benefit(const Func *f, int v, unsigned allowed,
    when it saves code (in sp the dear `ld hl,N;add hl,sp` slot access makes byte
    and cycle savings correlate, so net-bytes>0 ⇒ a balanced win; the gate rejects
    break-even shapes that only pay the +4B IY-save). */
-static int idxhalf_enabled(void)
-{
-    return !opt_disabled("idxhalf");   /* default on; --opt-disable=idxhalf opts out */
-}
 /* A loop counter: defined twice, by an immediate in the ENTRY block (which
    dominates every use, so the half is always valid at a read) and by a step of
    itself (inc/dec/add or sub of an immediate) anywhere. The usual
@@ -5263,7 +5251,6 @@ static int idxhalf_counter_shape(const Func *f, int v)
 
 static void assign_idxhalf_homes(Func *f)
 {
-    if (!idxhalf_enabled()) return;                 /* default on; --opt-disable=idxhalf opts out */
     if (c_framepointer_is_ix != -1) return;         /* SP MODE ONLY (see above) */
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || IS_EZ80())) return;
     if (!f || f->n_vregs <= 0 || !f->vreg_to_phys) return;
@@ -6656,11 +6643,10 @@ void ir_alloc(Func *f)
            depth 0 → 1, depth 1 → 4 (identical to the old flat in-loop×4, so
            functions with no nesting deeper than one loop stay byte-identical);
            depth n → 4^n, capped. IR_NO_DEPTH_WEIGHT restores the flat weight. */
-        int depth_flat = opt_disabled("depth-weight");
         int global = 0;
         for (int i = 0; i < f->n_bbs; i++) {
             BB *bb = &f->bbs[i];
-            long weight = bb_iter_weight(bb_loop_depth, i, depth_flat);
+            long weight = bb_iter_weight(bb_loop_depth, i);
             /* In-loop uses/defs must hold BC across every iteration,
                so their interval is the whole loop body; straight-line
                ops use the per-op `global` index. */
@@ -6933,12 +6919,10 @@ void ir_alloc(Func *f)
                    byte-identically in sp on all CPUs and improves fp (z180 matrix
                    −4.76%, ez80 struct −2.09%); the keep-rule is subsumed. */
                 long *idx_ben = NULL;
-                if (!opt_disabled("graph-alloc")) {
-                    idx_ben = calloc((size_t)f->n_vregs, sizeof(long));
-                    if (idx_ben)
-                        for (int v = 0; v < f->n_vregs; v++)
-                            idx_ben[v] = interval_benefit(f, v, bb_loop_depth, bb_cond_shift, GR_IX);
-                }
+                idx_ben = calloc((size_t)f->n_vregs, sizeof(long));
+                if (idx_ben)
+                    for (int v = 0; v < f->n_vregs; v++)
+                        idx_ben[v] = interval_benefit(f, v, bb_loop_depth, bb_cond_shift, GR_IX);
                 /* [IR_RANKDUMP] Inert: the arbiter's INPUTS — every candidate,
                    the classes it is allowed, and the benefit it was ranked by.
                    IR_HOMEMAP prints who won; this prints why. */

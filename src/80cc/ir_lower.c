@@ -4695,13 +4695,11 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                                   deflow ? ldl : NULL, deflow ? lel : NULL);
         }
         int de_verify  = de_sweep_on();              /* IR_DEPARK_SWEEP */
-        int de_rewrite = !opt_disabled("de-park");
-        int de_sweep   = (de_verify || de_rewrite);
         if (de_verify) dpk_funcs++;
         for (int i = n - 1; i >= 0; i--) {
             if (drop[i]) continue;                 /* collapsed recover: gone */
             int poff = 0;
-            if (de_sweep && de_park_group(lines, i, &poff)) {
+            if (de_park_group(lines, i, &poff)) {
                 int back_dead = (!d_live && !e_live);
                 int reader = -1;
                 int fwd = de_verify
@@ -4720,14 +4718,12 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
                 else if (de_verify) dpk_conserv++;
                 if (back_dead) {
                     if (de_verify) dpk_dead++;
-                    if (de_rewrite) {
-                        char *nl = malloc(40);
-                        if (nl) {
-                            snprintf(nl, 40, "\tld\tde,sp+%d\n", poff);
-                            free(lines[i - 2]); lines[i - 2] = nl;
-                            drop[i] = drop[i - 3] = 1;     /* pop de, push de */
-                        } else if (de_verify) dpk_dead--;   /* OOM: not dropped */
-                    }
+                    char *nl = malloc(40);
+                    if (nl) {
+                        snprintf(nl, 40, "\tld\tde,sp+%d\n", poff);
+                        free(lines[i - 2]); lines[i - 2] = nl;
+                        drop[i] = drop[i - 3] = 1;     /* pop de, push de */
+                    } else if (de_verify) dpk_dead--;   /* OOM: not dropped */
                 }
                 /* Either way DE's liveness passes through unchanged: parked, the
                    pair is restored; unparked, it was dead on both sides. */
@@ -6400,7 +6396,6 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
         while (fgets(line, sizeof line, rout)) fputs(line, out);
         return;
     }
-    int do_retthread = !opt_disabled("ret-thread");
     /* Branch relaxation runs LAST: threading, dead-label elision and the
        peepholes below all change the span a `jr` has to reach, so measuring
        before them would be measuring the wrong function. `fout` is the real
@@ -6498,7 +6493,7 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
     long nlines = 0;
     rewind(rout);
     while (fgets(line, sizeof line, rout)) nlines++;
-    char *conv = do_retthread ? calloc((size_t)(nlines > 0 ? nlines : 1), 1) : NULL;
+    char *conv = calloc((size_t)(nlines > 0 ? nlines : 1), 1);
     if (conv) {
         long idx = 0, cand = -1;
         int cand_tgt = -1, cand_cond = 0, prev_cond_jp = 0;
@@ -6587,8 +6582,6 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
     /* Pass 2/3 write to `dst`; when a final peephole (dead-reg-copy and/or the
        bc-live park sweep) is enabled dst is a scratch temp filtered into `out`,
        else dst == out. */
-    int do_regcopy = !opt_disabled("dead-regcopy");
-    int do_bc_live = !opt_disabled("bc-live");
     /* Tail merging sits between the peepholes and relaxation: it needs the FINAL
        text (so it can see identical tails the peepholes just produced) and its
        inserted `jp`s must still be relaxable to `jr`. */
@@ -6600,7 +6593,7 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
     FILE *brf = opt_disabled("byte-ret") ? NULL : tmpfile();
     FILE *after_tm = brf ? brf : (blf ? blf : fout);
     FILE *fout2 = tmf ? tmf : after_tm;
-    FILE *peep = (do_regcopy || do_bc_live) ? tmpfile() : NULL;
+    FILE *peep = tmpfile();
     FILE *dst = peep ? peep : fout2;
     /* Pass 2: emit, dropping `L_f<d>_bb_<n>:` lines whose n is unreferenced, and
        DEFERRING `defc L_f..._bb_...` alias lines. The defc's are 0-byte symbol
@@ -6651,20 +6644,14 @@ static void emit_dropping_dead_bb_labels(FILE *out, FILE *rout, int max_bb,
     }
     if (peep) {
         rewind(peep);
-        if (do_regcopy && do_bc_live) {
-            FILE *scratch = tmpfile();
-            if (scratch) {
-                filter_dead_reg_copies(scratch, peep);
-                rewind(scratch);
-                filter_dead_bc_parks(fout2, scratch);
-                fclose(scratch);
-            } else {
-                filter_dead_reg_copies(fout2, peep);  /* OOM: skip bc stage */
-            }
-        } else if (do_bc_live) {
-            filter_dead_bc_parks(fout2, peep);
+        FILE *scratch = tmpfile();
+        if (scratch) {
+            filter_dead_reg_copies(scratch, peep);
+            rewind(scratch);
+            filter_dead_bc_parks(fout2, scratch);
+            fclose(scratch);
         } else {
-            filter_dead_reg_copies(fout2, peep);
+            filter_dead_reg_copies(fout2, peep);  /* OOM: skip bc stage */
         }
         fclose(peep);
     }
@@ -7026,11 +7013,8 @@ static int fp_active(const Func *f)
    acc / interrupt / naked / fastcall / sdcccall1 / idx3-saved functions are
    excluded (special framing or register-arg entry). Opt-in IR_FRAMELESS. */
 static int frame_has_saved_iy(const Func *f);
-static int autopush_param_on(void);
-static int deadframe_on(void);
 static int frameless_ok(const Func *f)
 {
-    if (opt_disabled("frameless")) return 0;
     if (c_framepointer_is_ix == -1) return 0;    /* sp-mode is already frameless */
     if (f->is_naked || f->is_interrupt || f->uses_acc) return 0;
     if (f->frame_size != 0) return 0;
@@ -7087,7 +7071,7 @@ static int frameless_ok(const Func *f)
 static int apf_veto;   /* [apf-ticks] render with the IX frame instead */
 static int autopush_frameless(const Func *f)
 {
-    if (!autopush_param_on() || apf_veto) return 0;
+    if (apf_veto) return 0;
     if (c_framepointer_is_ix == -1) return 0;   /* sp-mode: no IX anyway */
     if (c_debug_adb_defc) return 0;   /* -debug: the records need the IX frame base */
     if (!f || f->is_naked || f->is_interrupt || f->uses_acc) return 0;
@@ -7928,7 +7912,6 @@ static int lower_verify_on;
    its sole use is the stacked operand of a later HCALL (l_f32_mul etc.),
    instead of spilling to a frame slot and reloading. Off via
    IR_NO_F32_STACK_ARG. */
-static int f32_stack_arg_on;
 
 static int sp_rel_max(const Func *f);
 
@@ -8570,8 +8553,7 @@ static void rec_begin(const Func *f)
 {
     rec_reset();
     ds_ixaccess = 0;                  /* [#13] per-render (ix+-d)-access count */
-    if ((!rec_enabled() && !deadframe_on() && !dsx_enabled() && !home_slot_verify_enabled())
-        || L.ss_phase == 1 || f->n_vregs <= 0)
+    if (L.ss_phase == 1 || f->n_vregs <= 0)
         return;
     rec_nv = f->n_vregs;
     rec_reg   = calloc((size_t)rec_nv, sizeof(int));
@@ -8763,8 +8745,7 @@ static void rec_end(const Func *f)
        spans p. dead = covered & !live — the exact droppable frame shrink. This
        is also increment-2's drop rule: only drop a slot whose members are ALL
        dead. */
-    if ((deadframe_on() || dsx_enabled())
-        && f->frame_size > 0 && f->vreg_spill_slot) {
+    if (f->frame_size > 0 && f->vreg_spill_slot) {
         int fs = f->frame_size;
         char *covered = calloc((size_t)fs, 1);
         char *live    = calloc((size_t)fs, 1);
@@ -9739,7 +9720,7 @@ static int fc1_decide(Func *f)
         f->vregs[da].flags &= ~IR_VREG_AUTOPUSH;
         f->vregs[ha].flags &= ~IR_VREG_AUTOPUSH;
     }
-    if (da >= 0 && autopush_param_on() && !opt_disabled("fastcall1-fast")) {
+    if (da >= 0 && !opt_disabled("fastcall1-fast")) {
         int ok = 1, r[2] = { da, ha }, slotted[2] = { 0, 0 };
         for (int i = 0; i < 2 && ok; i++) {
             int v = r[i], w = f->vregs[v].width;
@@ -10706,7 +10687,6 @@ static int no_slot_consumer_safe(const Func *f, const BB *bb, int j)
    the byte analogue the ss machinery doesn't cover. */
 static void compute_no_slot_bytes(Func *f)
 {
-    if (opt_disabled("slot-prune")) return;
     for (int v = 0; v < f->n_vregs; v++) {
         VReg *vr = &f->vregs[v];
         if (vr->width != 1) continue;
@@ -11186,7 +11166,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        sdccdecl-byte-const disables only the immediate-call case. */
     g_hc.byte_remat = calloc((size_t)(f->n_vregs > 0 ? f->n_vregs : 1),
                              sizeof(const Op *));
-    if (g_hc.byte_remat && !opt_disabled("byte-remat")) {
+    if (g_hc.byte_remat) {
         for (int b = 0; b < f->n_bbs; b++) {
             const BB *bb = &f->bbs[b];
             for (int j = 0; j < bb->n_ops; j++) {
@@ -11725,7 +11705,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        DE, BC or an index register (one move before the frame allocation). Any
        other shape takes the general placement in emit_prologue. */
     fc1_decide(f);
-    if (autopush_param_on() && ir_fastcall_de_arg_vreg(f) < 0) {
+    if (ir_fastcall_de_arg_vreg(f) < 0) {
         int fc = ir_fastcall_arg_vreg(f);
         /* Only when the fastcall arg is the SOLE parameter. With any caller-stack
            param (multi-arg fastcall: rightmost in HL, the rest pushed), the
@@ -11932,9 +11912,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     /* Lazy-spill config (per-pass deferral state lives in
        lower_func_render). Default ON (sound static reaching-reloads model);
        IR_NO_LAZY_SPILL opts out to the single-pass lowering for A/B. */
-    L.lazy_spill_on = !opt_disabled("lazy-spill");
+    L.lazy_spill_on = 1;
     int want_lazy = L.lazy_spill_on;
-    f32_stack_arg_on = !opt_disabled("f32-stack-arg");
 
     /* No function label here — the surrounding legacy scaffolding
        (declparse.c + codegen.c) already emits `._<name>`. The render
@@ -12055,12 +12034,11 @@ static int ir_lower_func_body(FILE *out, Func *f)
        bb_hl_out HL-tenant map (deferral never changes which vreg HL holds at
        a BB end), then pass 2 renders for real with deferral on, its cross-BB
        defer decision consulting that complete map. */
-    ir_alloc_de_veto_state_reset();
     int rc;
     /* Render the function body to a scratch file, then copy to `out` dropping
        dead BB labels (emit_dropping_dead_bb_labels). IR_NO_LABEL_ELIDE opts out
        to writing `out` directly. */
-    int elide_labels = !opt_disabled("label-elide");
+    int elide_labels = 1;
     int max_bb = -1;
     for (int i = 0; i < f->n_bbs; i++)
         if (f->bbs[i].id > max_bb) max_bb = f->bbs[i].id;
@@ -12077,6 +12055,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     rearb_bias = 0;
     int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
     ir_alloc_veto_reset();   /* vetoes last across the retries of ONE function */
+    ir_alloc_de_veto_state_reset();
     /* [IR_HOMEMAP] Inert: dump every vreg's home, slot and residency window.
        hr_recoverability_verify only compares vregs that BOTH carry a pair/byte
        home in vreg_to_phys, so it is blind to a home clobbered by a register
@@ -12466,7 +12445,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     /* __z88dk_fastcall(1) arguments pushed at entry but never read from their
        slots: with the slots marked unused the entry leaves them in the
        registers they arrived in and pushes nothing, so the frame can go. */
-    if (deadframe_on() && !df_retry_done && rc == 0 && df_autopush && L.fc1_fast
+    if (!df_retry_done && rc == 0 && df_autopush && L.fc1_fast
         && L.frame_fully_dead && rout != out && !opt_disabled("fastcall1-noslot")) {
         int okk = 1, r[2] = { ir_fastcall_de_arg_vreg(f), ir_fastcall_arg_vreg(f) };
         for (int v = 0; v < f->n_vregs; v++)
@@ -12489,7 +12468,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             }
         }
     }
-    if (deadframe_on() && !df_retry_done && rc == 0 && !df_autopush
+    if (!df_retry_done && rc == 0 && !df_autopush
         && L.frame_fully_dead && f->frame_size > 0 && rout != out) {
         df_retry_done = 1;
         /* Clear every slot. A vreg with a RANGED
@@ -12625,7 +12604,6 @@ static int ir_lower_func_body(FILE *out, Func *f)
             emit_dropping_dead_bb_labels(out, rout, max_bb, f);
         else { rewind(rout); char buf[1024];   /* verbatim: no elision, or error */
                while (fgets(buf, sizeof buf, rout)) fputs(buf, out); }
-    ir_alloc_de_veto_state_reset();
         fclose(rout);
     }
     free(bb_hl_out_p1);
@@ -12647,6 +12625,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(g_hc.long_mem); g_hc.long_mem = NULL;
     free(g_hc.wide_mem); g_hc.wide_mem = NULL;
     ir_alloc_veto_reset();      /* the vetoes belong to this function's retries */
+    ir_alloc_de_veto_state_reset();
     free(g_hc.word_mem); g_hc.word_mem = NULL;
     free(g_hc.long_zx); g_hc.long_zx = NULL;
     free(g_hc.long_zx_keep); g_hc.long_zx_keep = NULL;
@@ -13496,7 +13475,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
     L.cur_home_exit_lazy = 0;
     L.cur_home_exit_dead = 0;
     if (L.cur_func_ehome >= 0
-        && L.cur_home_region_lo >= 0 && !opt_disabled("wh-exit-hoist")) {
+        && L.cur_home_region_lo >= 0) {
         int tgt = -1, ok = 1;
         for (int b = L.cur_home_region_lo; b <= L.cur_home_region_hi && ok; b++) {
             const BB *sb = &f->bbs[b];
@@ -14743,8 +14722,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     if (op->hcall->args[a] == L.la.cur_dehl_inline_push) {
                         pending_ok = 1; break;
                     }
-            if (f32_stack_arg_on
-                && !L.la.cur_dehl_push_to_stack
+            if (!L.la.cur_dehl_push_to_stack
                 && !fp_active(f)
                 && !func_has_pr_bc(f)
                 && !L.la.cur_dehl_dst_dead_safe

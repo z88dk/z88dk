@@ -2336,8 +2336,7 @@ static int build_float_compound(Builder *b, Node *n, const char *stem)
         && arg_pure_nonvolatile(lvn, &nvol)
         && arg_pure_nonvolatile(n->right, &nvol) && nvol == 0;
     int fc_commutative = !is_acc
-        && (!strcmp(stem, "add") || !strcmp(stem, "mul"))
-        && !opt_disabled("f32-stack-arg");
+        && (!strcmp(stem, "add") || !strcmp(stem, "mul"));
     #define COMPOUND_ARITH(LV) (is_acc \
         ? emit_acc_binop(b, stem, (LV), rv) \
         : fc_commutative ? emit_float_arith(b, fk, stem, rv, (LV)) \
@@ -7678,8 +7677,7 @@ static int build_muldiv_integer(Builder *b, Node *n)
        IR_NO_NARROW_MUL opts out. */
     if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
         && n->type && type_width(n->type) == 4
-        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */
-        && !opt_disabled("narrow-mul")) {
+        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */) {
         Node *ln = mul_u16_narrow_src(n->left);   /* type width <= 2, unsigned */
         Node *rn = mul_u16_narrow_src(n->right);
         if (ln && rn) {
@@ -8618,7 +8616,7 @@ static int build_cond(Builder *b, Node *n, int true_bb, int false_bb)
 {
     if (!n) return build_fail("build_cond: null condition");
     /* Only the truth value matters here, so an identity constant drops out:
-       1 && x, x && 1, 0 || x, x || 0 are all just x. */
+       1 && x, x, 0 || x, x || 0 are all just x. */
     for (;;) {
         int t;
         if (n->ast_type == OP_ANDAND && n->left && n->right) {

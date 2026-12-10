@@ -810,8 +810,7 @@ static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            the register cache tracks only whole pairs (rs.a/bc/de/hl), so a value
            living in E or D alone is invisible to it and any belief-only test is
            unsound. Widening this needs real liveness, not a bigger gate. */
-        if (!opt_disabled("depark")
-            && !func_has_de_home(f) && L.pending_spill_v < 0
+        if (!func_has_de_home(f) && L.pending_spill_v < 0
             && lower_cur_op && lower_cur_op->kind == IR_PUSH_ARG
             && cur_bb && cur_op_idx + 1 < cur_bb->n_ops
             && (cur_bb->ops[cur_op_idx + 1].kind == IR_CALL
@@ -2525,7 +2524,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        to address the high half — 52c/9B against the byte walk's 66c/11B, and
        60c/11B against 74c/13B when HL has to end up holding the low half.
        A is untouched either way. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && off >= 0 && off + 2 <= 255) {
         emit(out, "ld\tde,sp+%d", off);
         emit(out, "ld\thl,(de)");    /* HL = low half */
         emit(out, "ld\tbc,hl");      /* BC = low half (cache invariant) */
@@ -2559,7 +2558,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
     /* Keep rs.hl honest: HL holds the low half (!no_hl) or junk (no_hl).
        Else a stale tenant feeds bb_hl_out and makes an if/else (or ||/&&)
        merge carry trust HL holding a vreg it didn't — e.g. `return
-       (long_v || 0)` returning 0 on the short-circuit edge (sp-mode). */
+       (long_v)` returning 0 on the short-circuit edge (sp-mode). */
     hl_about_to_change(no_hl ? -1 : vreg_id);
     cache_dehl(vreg_id);
 }
@@ -2666,7 +2665,7 @@ static void store_dehl(FILE *out, const Func *f, int vreg_id)
        the value back), and the low half's two bytes go out through HL, which
        reads B and C without disturbing DE. 62c/11B against 74c/13B.
        A is untouched. LDSI's offset is an unsigned byte. */
-    if (IS_8085() && !size_slot_long_ok() && !opt_disabled("lhlx-long") && off >= 0 && off + 2 <= 255) {
+    if (IS_8085() && !size_slot_long_ok() && off >= 0 && off + 2 <= 255) {
         if (!bc_low) emit(out, "ld\tbc,hl");   /* BC = low half (contract) */
         emit_ex_de_hl(out);          /* HL = high half */
         emit(out, "ld\tde,sp+%d", off + 2);
@@ -3353,7 +3352,6 @@ static int cmp_ixd_fold_de_clean_ok(const Func *f, const Op *o)
        counter etc.) — mirrors try_cmp_ixd_fold's word-acc gate. */
     int word_acc = (g_hc.de_home < 0 && g_hc.home_is_word);
     if (g_hc.de_home < 0 && !word_acc) return 0;
-    if (opt_disabled("ixd-fold")) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     switch (o->kind) {
@@ -3382,8 +3380,7 @@ static int cmp_ixd_fold_de_clean_ok(const Func *f, const Op *o)
    is the ONLY path for AND/OR/XOR.) */
 static int binop_ixd_fold_de_clean_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("alu-fold")) return 0;
-    if (g_hc.de_home < 0 || opt_disabled("ixd-fold")) return 0;
+    if (g_hc.de_home < 0) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     switch (o->kind) {
@@ -3446,7 +3443,6 @@ static int de_home_indexed_add_ok(const Func *f, const Op *o)
    so the region proof and codegen agree. */
 static int de_home_clean_bitop_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
@@ -3492,7 +3488,6 @@ static int de_clean_store_base_ok(const Func *f, int base)
 
 static int de_home_clean_store_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
     /* sp only for the reduction ACCUMULATOR home (general DE-home's sp block);
        the value class further restricts sp to the home value (E/D). */
@@ -3521,7 +3516,6 @@ static int de_home_clean_store_ok(const Func *f, const Op *o)
    and the AND-side region proof exactly. */
 static const Op *fused_mask_store_mask(const Func *f, const Op *store_op)
 {
-    if (opt_disabled("declean")) return NULL;
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return NULL;
     /* sp only for the reduction accumulator home (reads home E/D, masks via A,
        address ld hl,bc / remat — all DE-clean in sp). */
@@ -3578,7 +3572,6 @@ static int op_is_fused_mask(const Func *f, const Op *o)
 static int sp_accum_deref_hl_carried(const Func *f, const Op *o)
 {
     if (fp_active(f)) return 0;
-    if (opt_disabled("declean")) return 0;
     /* Only where the sp reduction region can actually form (a DE-clean loop
        compare exists) — else this partial clean-rule perturbs codegen on CPUs
        that never complete the region (a Rabbit regression). Matches
@@ -3649,7 +3642,6 @@ static int sp_cmp_slot(const Func *f, int v)
    has no (ix+d) so the bound is read via HL. Mirrors try_sp_dehome_loop_cmp. */
 static int sp_dehome_loop_cmp_ok(const Func *f, const Op *o)
 {
-    if (opt_disabled("declean")) return 0;
     if (fp_active(f)) return 0;
     if (!g_hc.home_is_word || g_hc.func_whome < 0 || g_hc.de_home >= 0) return 0;
     /* z80/z80n: counter in an index half or BC. z180/808x: no usable index half
@@ -3764,7 +3756,7 @@ static int op_de_clean(const Func *f, const Op *o)
         if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
             && o->dst != g_hc.func_whome
             && (fp_active(f)
-                || (!opt_disabled("declean") && g_hc.de_home < 0 && f->vreg_to_phys
+                || (g_hc.de_home < 0 && f->vreg_to_phys
                     && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_808x())
                     && (vreg_in_pr_bc(f, o->dst)
                         || vreg_in_idx2(f, o->dst)))))
@@ -3940,7 +3932,6 @@ static int op_de_clean(const Func *f, const Op *o)
         int s  = o->src[0];
         int sw = (s >= 0 && s < f->n_vregs) ? f->vregs[s].width : 2;
         if (sw <= 1) return 1;        /* byte → `or a`, DE-clean on all CPUs */
-        if (opt_disabled("word-ztest")) return 0;   /* opt-out → baseline */
         /* The tested word already rides HL (a POSTSTEP result): `ld a,h; or l`
            reads nothing from a slot, so DE survives in sp mode too. */
         if (sw == 2 && g_hc.de_home >= 0 && f->vreg_to_phys

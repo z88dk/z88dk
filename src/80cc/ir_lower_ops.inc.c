@@ -1,24 +1,15 @@
 /* ir_lower_ops.inc.c — part of ir_lower.c, #included (single TU). Do not compile standalone. */
 
-/* Auto-push param (default ON; opt out --opt-disable=autopush-param): materialise
-   a spilled fastcall register param by a `push` at function entry (sccz80-style)
-   instead of the stash-across-frame-alloc + store dance. The param becomes an
-   ordinary top-of-frame slot. Opt-out is byte-identical to the old pickers. */
-static int autopush_param_on(void)
-{
-    return !opt_disabled("autopush-param");
-}
+/* Auto-push param: a spilled fastcall register param is materialised by a
+   `push` at function entry (sccz80-style) instead of the stash-across-frame-alloc
+   + store dance. The param becomes an ordinary top-of-frame slot.
 
-/* Dead-frame elision (default ON; opt out --opt-disable=deadframe): a function
-   whose ENTIRE frame is dead (every spill slot goes unaccessed — values served
-   from registers/remat/push-pop) is re-lowered with frame_size=0, dropping the
-   frame alloc + IX. Measured, not predicted: the first render's slot-use counts
-   (rec_slotuse) prove the frame dead (trusted only for width<=2 non-addr-taken
-   spills — see rec_end), then the pass driver re-lowers frameless. */
-static int deadframe_on(void)
-{
-    return !opt_disabled("deadframe");
-}
+   Dead-frame elision: a function whose ENTIRE frame is dead (every spill slot
+   goes unaccessed — values served from registers/remat/push-pop) is re-lowered
+   with frame_size=0, dropping the frame alloc + IX. Measured, not predicted:
+   the first render's slot-use counts (rec_slotuse) prove the frame dead
+   (trusted only for width<=2 non-addr-taken spills — see rec_end), then the
+   pass driver re-lowers frameless. */
 
 static int gen_nop(FILE *out, Func *f, const Op *op)
 {
@@ -805,7 +796,7 @@ static int gen_step(FILE *out, Func *f, const Op *op, int step)
        Falling through to load_to_hl, step HL, then commit_hl_word writes both. */
     int bc_resident = vreg_in_pr_bc(f, op->dst) && bc_has(op->dst);
     int de_resident = vreg_in_pr_de(f, op->dst) && de_has(op->dst);
-    if (op->dst == op->src[0] && !opt_disabled("gpderef")
+    if (op->dst == op->src[0]
         && !(f->vregs[op->dst].flags & IR_VREG_CALL_SPLIT)
         && (bc_resident || de_resident)) {
         emit(out, "%s\t%s", mnem, bc_resident ? "bc" : "de");
@@ -1798,8 +1789,6 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
     /* A char scrutinee is staged in A, not widened to HL first: the bias/bound
        and the cp chain both work in A, and the table path re-widens for the
        index anyway. `--opt-disable=switch-byte-a` reverts. */
-    int byte_a = !opt_disabled("switch-byte-a");
-
     if (sw->is_char && !is_long) {
         /* A dense contiguous char switch → jump table + `jp (hl)` instead of the
            linear cp chain. Size-benefit (no span cap — a full 256-way bytecode
@@ -1827,7 +1816,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
                    when neither fires, skip the HL->A->HL round-trip — load_to_hl
                    already has the index in HL (avoids a duplicate ld l,a;ld h,0). */
                 int need_a = (mn != 0) || (span < 256 && !in_range);
-                int via_a  = need_a && byte_a;
+                int via_a  = need_a;
                 if (via_a) {
                     /* load_to_hl's widen would be overwritten by the one below
                        without ever being read: 2 instrs, 11 T per dispatch. */
@@ -1867,12 +1856,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
         /* Inline cp chain — cp is cheap and the table's call/terminator
            overhead doesn't pay for byte compares. */
         /* The chain only compares in A, so the HL widen is pure loss. */
-        if (byte_a) {
-            load_byte_to_a(out, f, op->src[0]);
-        } else {
-            load_to_hl(out, f, op->src[0]);  /* no-op on HL hit; records cacheread */
-            emit(out, "ld\ta,l");
-        }
+        load_byte_to_a(out, f, op->src[0]);
         for (int i = 0; i < sw->n_cases; i++) {
             int k = (int)(sw->values[i] & 0xFF);
             if (k == 0) emit(out, "and\ta");
@@ -4377,7 +4361,6 @@ static int frame_slot_of(const Func *f, const Op *op, int *ofs)
    LDSI. Out of every range, the caller materialises the address instead. */
 static int frame_direct_ok(const Func *f, int slot, int ofs, int width)
 {
-    if (opt_disabled("frame-index")) return 0;
     if (fp_active(f) && !L.cur_frameless) {
         int d = slot_ix_off(f, slot) + ofs;
         if (fp_offset_fits(d) && (width == 1 || fp_offset_fits(d + 1))) return 1;
@@ -4395,7 +4378,6 @@ static int frame_direct_ok(const Func *f, int slot, int ofs, int width)
 
 static int frame_ix_disp(const Func *f, const Op *op, int width)
 {
-    if (opt_disabled("frame-index")) return FRAME_IX_NONE;
     int ofs, slot = frame_slot_of(f, op, &ofs);
     if (slot < 0) return FRAME_IX_NONE;
     if (!fp_active(f) || L.cur_frameless) return FRAME_IX_NONE;
@@ -4919,7 +4901,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                with no HL round-trip. Keeps DE = the stepped pointer, so a
                DE-homed src pointer (strcpy `*s++`) stays resident and DE-clean.
                IR_NO_GPDEREF opts out. */
-            if (vreg_in_pr_de(f, base) && !opt_disabled("gpderef")
+            if (vreg_in_pr_de(f, base)
                 && (op->mem.post_step == 1 || op->mem.post_step == -1)) {
                 emit(out, "ld\ta,(de)");               /* A = *p */
                 emit(out, op->mem.post_step > 0 ? "inc\tde" : "dec\tde");
@@ -5043,8 +5025,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
            ever being loaded there (`return *p_local` → ld a,(bc) with
            BC=0). */
         if (op->dst >= 0 && f->vregs[op->dst].width == 1
-            && op->mem.offset == 0 && !hl_has(op->mem.base)
-            && !opt_disabled("gpderef")) {
+            && op->mem.offset == 0 && !hl_has(op->mem.base)) {
             if (bc_has(op->mem.base)) {
                 emit(out, "ld\ta,(bc)");
                 commit_a_byte(out, f, op->dst);
@@ -5078,7 +5059,6 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
            14T). A function that homes something in DE can still take the fold
            at an op where that value is not live. */
         int lhlx_deref = CPU_HAS_LD_HL_IND_DE() && dst_w == 2
-            && !opt_disabled("lhlx-deref")
             && !de_home_live_here(f)
             && op->mem.kind == IR_MEM_VREG && op->mem.post_step == 0
             && op->mem.elem != KIND_CPTR && mem_bank_fn(&op->mem) == NULL
@@ -5883,8 +5863,7 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                (3 bytes) beats copying the pointer into HL for `ld (hl),K` (4). It
                leaves the pointer pair and HL alone. Not when HL already holds it. */
             if (w == 1 && op->mem.offset == 0 && !op->mem.post_step
-                && !op->mem.volatile_ && !hl_has(op->mem.base)
-                && !opt_disabled("gpderef") && !opt_disabled("st-imm-gp")
+                && !op->mem.volatile_ && !hl_has(op->mem.base) && !opt_disabled("st-imm-gp")
                 && (vreg_in_pr_bc(f, op->mem.base) || vreg_in_pr_de(f, op->mem.base))) {
                 int in_bc = vreg_in_pr_bc(f, op->mem.base);
                 emit(out, "ld\ta,%d", (int)((uint32_t)op->imm & 0xff));
@@ -5926,7 +5905,6 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
                register keeps the pointer coherent. This is what makes the store
                DE-clean, so op_de_clean can admit the region. */
             if (op->mem.offset == 0 && (!hl_has(op->mem.base) || st_step)
-                && !opt_disabled("gpderef")
                 && (vreg_in_pr_bc(f, op->mem.base) || vreg_in_pr_de(f, op->mem.base))) {
                 int in_bc = vreg_in_pr_bc(f, op->mem.base);
                 int hl_had_base = hl_has(op->mem.base);
@@ -6093,7 +6071,6 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             int shlx_remat = vreg_is_remat(f, op->mem.base)
                           && !remat_word_clobbers_hl(f, op->mem.base);
             if (CPU_HAS_LD_IND_DE_HL() && !IS_8085()
-                && !opt_disabled("shlx-store")
                 && op->mem.offset == 0 && op->mem.post_step == 0
                 && op->mem.elem != KIND_CPTR && mem_bank_fn(&op->mem) == NULL
                 && (shlx_bc || shlx_remat)) {
@@ -6615,7 +6592,6 @@ static int gen_long_fold(FILE *out, Func *f, const Op *op)
    halves of the word inside the displacement range). */
 static int try_binop_r6k_ixd(FILE *out, Func *f, const Op *op, const char *mnem)
 {
-    if (opt_disabled("r6k-ixd-alu")) return 0;
     if (!IS_R6K() || !fp_active(f)) return 0;
     if (op->dst < 0 || f->vregs[op->dst].width != 2) return 0;
     if (vreg_is_pr_de(f, op->dst)) return 0;   /* mirrors the hl,de path */
@@ -6650,7 +6626,6 @@ static int try_binop_r6k_ixd(FILE *out, Func *f, const Op *op, const char *mnem)
 static int try_binop_ixd_fold(FILE *out, Func *f, const Op *op,
                               const char *lo_op, const char *hi_op)
 {
-    if (opt_disabled("alu-fold")) return 0;
     if (g_hc.de_home < 0) return 0;           /* only inside a DE-home region */
     if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
@@ -6771,7 +6746,6 @@ static int try_de_home_def(FILE *out, Func *f, const Op *op)
    z80/z80n (index halves). Returns 1 if emitted. */
 static int try_index_half_word_add(FILE *out, Func *f, const Op *op)
 {
-    if (opt_disabled("ixd-fold")) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N())) return 0;
     /* Co-design helper for the sp-mode idx3/exx layout (writable loop words in
        index regs). Off in fp mode and in default sp builds so codegen there is
@@ -7414,7 +7388,7 @@ static int gen_add(FILE *out, Func *f, const Op *op)
    family has `sbc hl,bc`. Reverts with `--opt-disable=dsub`. */
 static int dsub_ok(void)
 {
-    return CPU_HAS_SUB_HL_BC() && !opt_disabled("dsub");
+    return CPU_HAS_SUB_HL_BC();
 }
 
 /* The KR580VM1 has the DE form as well, which is the one the lowerer wants:
@@ -7423,8 +7397,7 @@ static int dsub_ok(void)
    must first `ld bc,de` and can only do that when BC is free. */
 static int sub_hl_de_ok(void)
 {
-    return CPU_HAS_SUB_HL_DE() && !IS_RABBIT()   /* rabbit has its own branch */
-        && !opt_disabled("dsub");
+    return CPU_HAS_SUB_HL_DE() && !IS_RABBIT()   /* rabbit has its own branch */;
 }
 
 /* True iff no vreg in this function is homed in BC or a BC half. Staging a

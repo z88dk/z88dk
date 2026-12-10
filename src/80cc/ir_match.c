@@ -1486,7 +1486,6 @@ static int derefcmp_check(Func *f, BB *bb, const int idx[],
                           const int64_t imm[], const int bind[], const int uc[])
 {
     (void)imm; (void)uc; (void)bind;
-    if (opt_disabled("deref-cmp")) return 0;
     const Op *lda = &bb->ops[idx[0]];
     const Op *ldb = &bb->ops[idx[1]];
     const Op *cmp = &bb->ops[idx[2]];
@@ -1650,13 +1649,11 @@ int ir_match_run_early(Func *f)
     n += ir_match_run_table(f, &pat_shr8trunc, 1);
     n += ir_match_run_table(f, &pat_derefpp, 1);
     /* stpp needs the POSTSTEP that poststep just produced. Default-on with
-       the loop register allocator (IR_NO_LOOP_RA opts out) — it feeds the
+       the loop register allocator — it feeds the
        DE/BC walking-pointer home (`*d++` → `ld (de),a; inc de`). */
-    if (!opt_disabled("loop-ra")) {
-        n += ir_match_run_table(f, &pat_stpp, 1);
-        /* copystep needs the post-step LD_MEM (derefpp) + ST_MEM (stpp). */
-        n += ir_match_run_table(f, &pat_copystep, 1);
-    }
+    n += ir_match_run_table(f, &pat_stpp, 1);
+    /* copystep needs the post-step LD_MEM (derefpp) + ST_MEM (stpp). */
+    n += ir_match_run_table(f, &pat_copystep, 1);
     n += ir_match_run_table(f, &pat_movfuse, 1);
     /* derefcmp: two byte derefs + CMP_EQ/NE + branch → IR_DEREF_CMP_BR
        (memcmp/strcmp idiom). IR_NO_DEREF_CMP opts out. */
@@ -1907,8 +1904,6 @@ static int packbytes_check(Func *f, BB *bb, const int idx[],
        prefix -- and `--opt-disable=pattern:packbytes` would switch off the
        long-standing width-4 little-endian fold too, which is not what someone
        bisecting this arm wants. */
-    if (f->vregs[bb->ops[idx[0]].dst].width == 2 && opt_disabled("pack16"))
-        return 0;
     return 1;
 }
 

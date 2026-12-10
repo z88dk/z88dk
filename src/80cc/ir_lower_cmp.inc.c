@@ -29,7 +29,6 @@ static int cpu_has_index_halves(void)
    byte-wise subtract + CF) and EQ/NE. Default-on; IR_NO_IXD_FOLD opts out. */
 static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
 {
-    if (opt_disabled("ixd-fold")) return 0;
     if (g_hc.branch_test_kind == 0) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     /* Fires in BOTH fp and sp mode. In sp there are no (ix+d) slot operands
@@ -408,7 +407,6 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
        `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero.
        --opt-disable=cmp-hi. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE)
-        && !opt_disabled("cmp-hi")
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
         && f->vregs[op->src[0]].width == 2
@@ -1317,8 +1315,7 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
             }
         } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
                    && ((uint16_t)op->imm & 0xff00) == 0
-                   && g_hc.branch_test_kind != 0
-                   && !opt_disabled("byte-cmp-const")) {
+                   && g_hc.branch_test_kind != 0) {
             /* x == K / != K where K fits a byte (high half 0) and the compare
                feeds a branch. `ld a,l; sub K; or h` sets Z iff x==K — no
                `ld de,K`, and HL is left holding x (a following compare of the
