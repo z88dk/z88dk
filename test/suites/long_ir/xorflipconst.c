@@ -24,7 +24,7 @@
  * (confirmed no-op on the CPU family with a native `sbc hl,de`).
  *
  * cmp_lt_const(): the exact shape — one side of `<` is a literal. Proven to
- * fire by diffing `-a` output with IR_OFF=xorflip-const: `ld de,11` becomes
+ * fire by diffing `-a` output against a compiler from before the fold (xorflip-const, now always on): `ld de,11` becomes
  * `ld de,32779` (11 with the high byte's sign bit pre-flipped, 0x800B) and
  * the three-line runtime flip disappears.
  *

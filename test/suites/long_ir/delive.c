@@ -31,8 +31,8 @@
  * move: isum/imix return ints through frame-word loads (the 8085 park shape),
  * and they call stacked-ABI helpers, which take nothing in DE.
  *
- * `--opt-disable=de-ret,de-call` restores the old answers; delive_8085_keep is
- * that build, and it must agree with delive_8085 on every value.
+ * (The old-answers build, delive_8085_keep, went when de-ret and de-call became
+ * permanent.)
  *
  * NOT pinned here, and deliberately said so: __preserves_regs(d,e) on a call
  * target. It is the third way a call can make DE matter, it is handled
