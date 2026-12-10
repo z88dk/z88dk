@@ -226,6 +226,7 @@ int ir_opt_const_local(Func *f);
  * narrow_byte, whose narrowed CONV operands are byte-identity copies that
  * would otherwise spill to a slot. Returns operands rewritten. */
 int ir_opt_copy_prop(Func *f);
+int ir_opt_copy_prop_global(Func *f);
 int ir_opt_sink_trunc(Func *f);
 int ir_opt_rotl_bitop(Func *f);
 int ir_opt_fuse_bswap_store(Func *f);

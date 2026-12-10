@@ -137,6 +137,10 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0164](0164-ivsr-multiplies-and-byte-counters.md) | **Accepted** — `ivsr-mul` (counter times a loop-invariant becomes a running sum) and `ivsr-zx` (a byte counter indexes through a zero-extension): CoreMark -8.5%, stdcbench -7.8%, aes256 -10.8%; the chained second round and byte-counter LFTR were rejected |
 | [0165](0165-store-address-hoisting.md) | **Accepted** — `licm-store-addr`: the address inside a store target is hoisted with the rest of the invariants; CoreMark -5.3%, linsolve -2.4%, puff +1.0% |
 | [0166](0166-switch-table-speed.md) | **Accepted** — `switch-table-speed`: a table up to 8 bytes over the `l_case` alternative is taken unless `--opt-code-size`; CoreMark -3.0% |
+| [0167](0167-global-copy-propagation.md) | **Accepted** — `copy-prop-global`: a copy of an unwritten parameter is propagated across blocks; Dhrystone -1.5% |
+| [0168](0168-licm-of-arithmetic-chains.md) | **Rejected** — hoisting loop-invariant arithmetic chains: helped only Dhrystone, +9 insns on one example |
+| [0169](0169-global-cse-of-pure-chains.md) | **Rejected** — CSE of chains across blocks: helped only Dhrystone; ~450 lines with its own bugs |
+| [0170](0170-range-narrowing-needs-a-byte-home.md) | **Rejected** — narrowing a constant-stepped int to a byte on range alone: no free byte register, slower and bigger |
 | [0089](0089-addition-swap-has-no-scalar-two-pass-gate.md) | **Rejected** — a sound addition swap gate needs a second pass-1 render; md5 −6 % but binary-trees +28 B and emu.c +75 B |
 | [0088](0088-indexed-word-rmw-address-restoration-is-a-small-rung.md) | **Sized** — one histbench site in 8 CPU/frame cells, 40 B total; no emitter change |
 | [0073](0073-ask-slot-off-not-the-spill-slot.md) | **Accepted** — ask `slot_off`, not `vreg_spill_slot`; the wrong query cost structbench +10.5 % |

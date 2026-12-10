@@ -65,6 +65,7 @@ exists (ADR 0010).
 | `aggregate-promote` | keep fixed-offset fields of non-escaping local structs in memory |
 | `st2ld-wide-keep` | a load wider than 4 bytes is forwarded from an earlier store or load of the same address into a copy, which lives in a frame slot |
 | `coalesce-copies` | keep `IR_MOV` copies that could be coalesced away |
+| `copy-prop-global` | a copy of an unwritten parameter (`char c = param;`) is read through the copy in the other blocks too, so the copy keeps a frame slot |
 | `narrow-byte` | keep a word value wide when every use fits a byte |
 | `narrow-load` | a 32-bit or 16-bit load read only through a truncate fetches the whole object and truncates |
 | `long-mask-byte` | a 32-bit AND with a byte constant stays a four-byte AND instead of a byte AND zero-extended |
