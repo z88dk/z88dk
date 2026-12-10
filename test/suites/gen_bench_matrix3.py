@@ -12,6 +12,9 @@ Output goes to stdout as the box-drawn table for BENCH_MATRIX.txt.
     gen_bench_matrix3.py --add-x80cc|--add-llvmz80 BENCH_MATRIX.txt [bench ...]
 adds, or refreshes, the x80cc (z80 and 8080) or llvmz80 (z80) column of an
 existing matrix, and leaves the other columns alone.
+    gen_bench_matrix3.py --refresh-sccz80 BENCH_MATRIX.txt [bench ...]
+replaces the sccz80 column with a sccz80+inline column measured with
+--opt-code-speed=inlineints, leaving the other columns alone.
 """
 import os, re, subprocess, sys
 
@@ -69,20 +72,21 @@ def sh(cmd, cwd=SUITES, timeout=400):
         return None
 
 
-def cell(bench, cpu_flag, mach, compiler, fp):
+def cell(bench, cpu_flag, mach, compiler, fp, extra=""):
     """Build and run one cell; return 'NNNNB / N.NNM', or a marker."""
     # most benches are <dir>/<dir>.c but not all (rle/rle_encode.c) — glob
     import glob as _g
     cands = sorted(_g.glob(os.path.join(SUITES, bench, "*.c")))
     src = next((c for c in cands if os.path.basename(c) == bench + ".c"), None) or cands[0]
-    out = os.path.join(TMP, f"{bench}_{compiler}_{'fp' if fp else 'sp'}.bin")
+    tag = "_inline" if "inlineints" in extra else ""
+    out = os.path.join(TMP, f"{bench}_{compiler}_{'fp' if fp else 'sp'}{tag}.bin")
     fpflag = "-Cc-fframe-pointer" if fp else ""
     # the llvmz80 clang calls through function pointers via __call_iy, which the
     # classic library does not provide yet: a harness-only `jp (iy)` shim
-    extra = f"{SUITES}/llvmz80_call_iy.asm" if compiler == "llvmz80" else ""
-    cmd = (f"zcc +test -vn {cpu_flag} -compiler={compiler} {fpflag} "
+    extra_shim = f"{SUITES}/llvmz80_call_iy.asm" if compiler == "llvmz80" else ""
+    cmd = (f"zcc +test -vn {cpu_flag} -compiler={compiler} {fpflag} {extra} "
            f"-DNO_LOG_RUNNING -DNO_LOG_PASSED -I{SUITES}/../framework "
-           f"-I{SUITES}/{bench} {SUITES}/../framework/test.c {src} {extra} "
+           f"-I{SUITES}/{bench} {SUITES}/../framework/test.c {src} {extra_shim} "
            f"-o {out} -create-app")
     r = sh(cmd)
     if r is None or r.returncode != 0 or not os.path.exists(out):
@@ -212,8 +216,58 @@ def add_column(path, name, only):
     print("\n".join(out + text[last + 1:]), end="")
 
 
+def refresh_sccz80(path, only):
+    """Replace the sccz80 column in `path` with a sccz80+inline column.
+
+    The column is built with --opt-code-speed=inlineints, the switch that
+    loads lib/sccz80_inline_common. The old non-inline sccz80 column is
+    removed. Every other column is carried over unchanged. Rows not named
+    in `only` keep their old values."""
+    text = open(path, encoding="utf-8").read().split("\n")
+    first = next(i for i, l in enumerate(text) if l.startswith("┌"))
+    last = max(i for i, l in enumerate(text) if l.startswith("└"))
+    rows = [[c.strip() for c in l.strip("│").split("│")]
+            for l in text[first:last + 1] if l.startswith("│")]
+    hdr, data = rows[0], rows[1:]
+    if "sccz80" in hdr:
+        si = hdr.index("sccz80")
+        hdr.pop(si)
+        for r in data:
+            r.pop(si)
+    else:
+        si = hdr.index("sccz80+inline") if "sccz80+inline" in hdr else 1
+    name = "sccz80+inline"
+    if name in hdr:
+        ii = hdr.index(name)
+    else:
+        ii = si
+        hdr.insert(ii, name)
+        for r in data:
+            r.insert(ii, "—")
+    cfg = {cpu: (cflag, mach) for cpu, _t, cflag, mach in CPUS}
+    for r in data:
+        if r[1] in cfg and (not only or r[0] in only):
+            cflag, mach = cfg[r[1]]
+            r[ii] = cell(r[0], cflag, mach, "sccz80", False,
+                         "--opt-code-speed=inlineints")
+            print(f"  {r[0]:<13} {r[1]:<6} {r[ii]}",
+                  file=sys.stderr, flush=True)
+    rows = [hdr] + data
+    n = len(hdr)
+    w = [max(len(r[i]) for r in rows) for i in range(n)]
+    def line(l, m, rr): return l + m.join("─" * (x + 2) for x in w) + rr
+    def row(c):  return "│ " + " │ ".join(c[i].ljust(w[i]) for i in range(n)) + " │"
+    out = text[:first] + [line("┌", "┬", "┐"), row(hdr), line("├", "┼", "┤")]
+    for i, r in enumerate(data):
+        out.append(row(r))
+        out.append(line("├", "┼", "┤") if i != len(data) - 1 else line("└", "┴", "┘"))
+    print("\n".join(out + text[last + 1:]), end="")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] in ("--add-x80cc", "--add-llvmz80"):
         add_column(sys.argv[2], sys.argv[1][6:], sys.argv[3:])
+    elif len(sys.argv) > 2 and sys.argv[1] == "--refresh-sccz80":
+        refresh_sccz80(sys.argv[2], sys.argv[3:])
     else:
         main()

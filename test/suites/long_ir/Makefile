@@ -2580,3 +2580,64 @@ all:	empty_tu.bin
 empty_tu.bin: empty_tu.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S empty_tu.c -o empty_tu.asm
 	@rm -f empty_tu.asm
+
+# main falls off its closing brace: it returns 0 (C99 5.1.2.2.3); a void main is left alone
+mainret_80cc.asm: mainret.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+mainret_void_80cc.asm: mainret_void.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@
+mainret_80cc.ok: mainret_80cc.asm
+	@test $$(awk '/^\._main$$/{p=1;next} /^\._/{p=0} p' $< | tr -d '\r' | grep -cE '^[[:space:]]ld[[:space:]]+hl,0') -ge 1 || { echo "main does not load 0 before returning ($<)"; exit 1; }
+	@touch $@
+mainret_void_80cc.ok: mainret_void_80cc.asm
+	@test $$(awk '/^\._main$$/{p=1;next} /^\._/{p=0} p' $< | tr -d '\r' | grep -cE '^[[:space:]]ld[[:space:]]+hl,0') -eq 0 || { echo "a void main loads a return value ($<)"; exit 1; }
+	@touch $@
+all: mainret_80cc.ok mainret_void_80cc.ok
+
+# N3344: the void of an empty parameter list takes no qualifier, storage class or `...`. The file builds as it
+# is, and each -DCASE=n is rejected.
+voidparam.ok: voidparam.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o voidparam_ok.asm
+	@for n in 1 2 3; do \
+	  if zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -DCASE=$$n -S $< -o voidparam_$$n.asm > /dev/null 2>&1; then \
+	    echo "$(RED)" `date +%H:%M:%S` " Test failure: voidparam.c -DCASE=$$n was accepted $(RESET)"; exit 1; fi; done
+	@rm -f voidparam_*.asm
+	@touch $@
+all: voidparam.ok
+
+# N3410: one identifier cannot have both internal and external linkage in a file. The file builds without a
+# warning as it is, and each -DCASE=n gives a linkage-conflict warning.
+linkageconflict.ok: linkageconflict.c
+	@zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o linkageconflict_ok.asm 2> linkageconflict_ok.log; \
+	  if grep -q linkage-conflict linkageconflict_ok.log; then echo "$(RED)" `date +%H:%M:%S` " Test failure: linkageconflict.c warns as it is $(RESET)"; exit 1; fi
+	@for n in 1 2; do \
+	  zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -DCASE=$$n -S $< -o linkageconflict_$$n.asm 2> linkageconflict_$$n.log; \
+	  if ! grep -q linkage-conflict linkageconflict_$$n.log; then echo "$(RED)" `date +%H:%M:%S` " Test failure: linkageconflict.c -DCASE=$$n gave no warning $(RESET)"; exit 1; fi; done
+	@rm -f linkageconflict_*.asm linkageconflict_*.log
+	@touch $@
+all: linkageconflict.ok
+
+# N2432: an identifier-list definition warns, once, and only that one; the warning can be turned off
+krdef.ok: krdef.c
+	@zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o krdef.asm 2> krdef.log; \
+	  test $$(grep -c 'Wkr-definition' krdef.log) -eq 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: krdef.c does not warn exactly once $(RESET)"; exit 1; }
+	@zcc +test -vn -compiler=80cc -Cc-Wno-kr-definition -I$(FRAMEWORK_DIR) -S $< -o krdef.asm 2> krdef.log; \
+	  test $$(grep -c 'Wkr-definition' krdef.log) -eq 0 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: -Wno-kr-definition still warns $(RESET)"; exit 1; }
+	@zcc +test -vn -compiler=80cc -Cc--no-c23 -I$(FRAMEWORK_DIR) -S $< -o krdef.asm 2> krdef.log; \
+	  test $$(grep -c 'Wkr-definition' krdef.log) -eq 0 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: --no-c23 still warns $(RESET)"; exit 1; }
+	@rm -f krdef.asm krdef.log
+	@touch $@
+all: krdef.ok
+
+$(call longir,truefalse,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,u8type,std fp 8080 gbz80 r4k ez80,-lm)
+
+# C2y constraints: each file builds as it is, and its -DCASE=1 is rejected
+c2yconstraints.ok: blockstatic.c incompletelvalue.c
+	@for f in blockstatic incompletelvalue; do \
+	  zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $$f.c -o $$f.asm > /dev/null 2>&1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f.c does not build $(RESET)"; exit 1; }; \
+	  if zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -DCASE=1 -S $$f.c -o $$f.asm > /dev/null 2>&1; then \
+	    echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f.c -DCASE=1 was accepted $(RESET)"; exit 1; fi; done
+	@rm -f blockstatic.asm incompletelvalue.asm
+	@touch $@
+all: c2yconstraints.ok

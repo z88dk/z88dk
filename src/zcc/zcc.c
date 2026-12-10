@@ -394,6 +394,7 @@ static char  *c_coptrules3 = NULL;
 static char  *c_coptrules9 = NULL;
 static char  *c_coptrules_user = NULL;
 static char  *c_coptrules_sccz80 = NULL;
+static char  *c_coptrules_inline_common = NULL;
 static char  *c_coptrules_target = NULL;
 static char  *coptrules_cpu = NULL;
 static char  *coptrules_cpu_intrinsic = NULL;
@@ -479,6 +480,7 @@ static arg_t  config[] = {
     { "COPTRULES3", 0, SetStringConfig, &c_coptrules3, NULL, "", "\"DESTDIR/lib/sccz80_rules.3\"" },
     { "COPTRULES9", 0, SetStringConfig, &c_coptrules9, NULL, "", "\"DESTDIR/lib/z88dk_intrinsic\"" },
     { "COPTRULESINLINE", 0, SetStringConfig, &c_coptrules_sccz80, NULL, "Optimisation file for inlining sccz80 ops", "\"DESTDIR/lib/sccz80_inline\"" },
+    { "COPTINLINECOMMON", 0, SetStringConfig, &c_coptrules_inline_common, NULL, "Common sccz80 helper inlines for -O2 and above", "\"DESTDIR/lib/sccz80_inline_common\"" },
     { "COPTRULESTARGET", 0, SetStringConfig, &c_coptrules_target, NULL, "Optimisation file for target specific operations",NULL },
     { "EZ80CLANGRULES", 0, SetStringConfig, &c_ez80clang_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/clang_rules.1"},
     { "X80CCRULES", 0, SetStringConfig, &c_x80cc_opt, NULL, "Rules for ez80 clang", "DESTDIR/lib/x80cc_rules.1"},
@@ -2467,6 +2469,11 @@ static int fill_sccz80_copt_rules(char **rules)
         rules[num_rules++] = c_coptrules_target;
     if (coptrules_cpu)
         rules[num_rules++] = coptrules_cpu;
+    /* Common helper inlines run after the CPU rules so a CPU with a better
+       sequence has already replaced the call. They expand the call sites,
+       so they use the same switch as lib/sccz80_inline. */
+    if (c_sccz80_inline_ints && c_coptrules_inline_common)
+        rules[num_rules++] = c_coptrules_inline_common;
     if (c_coptrules_sccz80)
         rules[num_rules++] = c_coptrules_sccz80;
     if (c_coptrules_user)

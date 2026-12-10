@@ -383,6 +383,7 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
         tk_getc(t);
         if (c == '"') {
             lex_string(t, tok);
+            tok->str_u8 = 1;
         } else {
             lex_char(t, tok);
             if (tok->num.value < 0 || tok->num.value > 127)
@@ -885,6 +886,7 @@ static void lex_string(Tokeniser *t, Token *tok)
     }
 done:
     tok->kind = TK_STRING;
+    tok->str_u8 = 0;
     tok->text = malloc(len + 1);
     if (tok->text) {
         memcpy(tok->text, buf, len);

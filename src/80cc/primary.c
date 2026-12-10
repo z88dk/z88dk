@@ -134,8 +134,8 @@ int primary(LVALUE* lval)
                     (strcmp(sname, "true") == 0 || strcmp(sname, "false") == 0 ||
                      strcmp(sname, "nullptr") == 0) &&
                     !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
-            /* C23 keyword constants. true/false are int (bool is a byte
-               type here); nullptr is a null void pointer. */
+            /* C23 keyword constants. true/false are bool; nullptr is a null void
+               pointer. */
             int isnull = sname[0] == 'n';
             lval->const_val = (sname[0] == 't');
             lval->is_const = 1;
@@ -145,8 +145,11 @@ int primary(LVALUE* lval)
                 lval->ptr_type = KIND_VOID;
                 lval->val_type = KIND_INT;
             } else {
-                lval->ltype = type_int;
-                lval->val_type = KIND_INT;
+                /* C23 6.4.4.6: `true` and `false` have type bool (a byte type here) */
+                static Type bool_type = { KIND_CHAR, 1, 1, .len = 1, .isbool = 1 };
+
+                lval->ltype = &bool_type;
+                lval->val_type = KIND_CHAR;
             }
             lval->node = ast_literal(lval->ltype, lval->const_val);
             return 0;

@@ -30,6 +30,7 @@ static elem_t    *bigconst_queue = NULL;
 
 static int  pstr(LVALUE *lval);
 static int  tstr(int32_t *val);
+static int  tstr_u8;      /* the literal tstr just read had a u8 prefix */
 static int  fnumber(LVALUE *val);
 static int  number(LVALUE *lval);
 
@@ -61,11 +62,12 @@ int constant(LVALUE* lval)
     } else if (tstr(&val)) {
         lval->const_val = val;
         lval->is_const = 0; /* string address not constant */
-        lval->ltype = make_pointer(c_default_unsigned ? type_uchar : type_char);
+        lval->ltype = make_pointer(c_default_unsigned || tstr_u8 ? type_uchar : type_char);
         lval->ptr_type = KIND_CHAR;
         lval->val_type = KIND_INT;
         lval->flags = FLAGS_NONE;
         lval->node = ast_str_lit((int)val);
+        if (tstr_u8) lval->node->type = lval->ltype;     /* C23: u8"" is char8_t[], char8_t being unsigned char */
         return (1);
     }
     lval->is_const = 0;
@@ -229,11 +231,14 @@ int tstr(int32_t* val)
     if (tk_peek_kind_at_lptr() != TK_STRING)
         return 0;
     int n = 0;
+
+    tstr_u8 = 0;
     /* Adjacent literals concatenate across lines; the tokeniser only joins
        them within one fed line, so walk the TK_STRING tokens here. */
     do {
         Token *tok = tk_peek(current_tokeniser, 0);
         int tlen = tok->text_len;
+        if (tok->str_u8) tstr_u8 = 1;
         if (n + tlen >= FNMAX) tlen = FNMAX - 1 - n;
         if (tlen < 0) tlen = 0;
         for (int i = 0; i < tlen; i++)
@@ -580,6 +585,10 @@ void size_of(LVALUE* lval)
             } else {
                 lval->const_val = 2;
             }
+        } else if ( c_c23 && (!strcmp(sname, "true") || !strcmp(sname, "false")) ) {
+            lval->const_val = 1;            /* sizeof of a bool constant */
+        } else if ( c_c23 && !strcmp(sname, "nullptr") ) {
+            lval->const_val = 2;            /* sizeof of a near null pointer */
         } else {
             errorfmt("Unknown symbol: %s", 1, sname);
         }
