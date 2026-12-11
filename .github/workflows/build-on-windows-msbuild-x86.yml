@@ -37,7 +37,7 @@ jobs:
         submodules: 'true'
     - name: Get latest nightly
       run: |
-        curl -L -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
         unzip -o -q -d win32-latest z88dk-win32-latest.zip
     - name: Find MSBuild
       uses: microsoft/setup-msbuild@v3
