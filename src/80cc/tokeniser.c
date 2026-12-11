@@ -392,6 +392,11 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
         }
         return;
     }
+    /* L"..." u"..." U"..." and the same for a character constant: wide and Unicode literals are not supported. Say so,
+       rather than letting the prefix be read as an identifier ("Unknown symbol: L"). */
+    if (len == 1 && (buf[0] == 'L' || buf[0] == 'u' || buf[0] == 'U') && (c == '"' || c == '\''))
+        errorfmt("a wide or Unicode %s literal (the %c prefix) is not supported; u8 is", 1,
+                 c == '"' ? "string" : "character", buf[0]);
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the
@@ -818,6 +823,10 @@ static int lex_escape(Tokeniser *t)
                 tk_getc(t);
                 v = v*8 + (d - '0');
             } else break;
+        }
+        if (v > 255) {
+            warningfmt("parser", "Octal escape sequence out of range");
+            v &= 0xff;
         }
         return v;
     }

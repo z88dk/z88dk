@@ -2549,6 +2549,17 @@ ucn_diag.bin: ucn_diag_a.c ucn_diag_b.c ucn_diag_c.c ucn_diag_d.c ucn_diag_e.c
 	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
 	done
 
+# wide and Unicode literal prefixes are refused by name, and an out-of-range octal escape is reported
+all:	strlit_diag.bin
+strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
+	@for t in "a:the L prefix" "b:the u prefix" "c:the U prefix" "d:Octal escape sequence out of range"; do \
+	  f=strlit_diag_$${t%%:*}.c; want="$${t#*:}"; \
+	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o strlit_diag.asm 2> strlit_diag.log; \
+	  n=`grep -c "$$want" strlit_diag.log`; \
+	  rm -f strlit_diag.asm strlit_diag.log; \
+	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
+	done
+
 # an object of an empty struct type is refused with a message that names the problem
 all:	emptystruct_diag.bin
 emptystruct_diag.bin: emptystruct_diag.c
