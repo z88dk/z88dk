@@ -15,22 +15,65 @@ static void ensure_list(array **list)
     if (*list == NULL) *list = array_init(NULL);
 }
 
-/* A cast in front of a string literal, as in `(unsigned char *)"text"` or `(char *)u8"text"`: skip the cast so
-   the literal is read as the string it is. Anything else is left exactly where it was. */
+/* What stands round a string literal in a static initialiser: casts, a `&`, and plain parentheses, as in
+   `(unsigned char *)"text"`, `(char *)u8"text"`, `((const char *)"text")` and `&"text"[1]`. The casts and the `&` are
+   skipped, the parentheses counted so they can be closed after the literal. Anything else is left exactly where it
+   was, and the counts are zero. */
+static int str_parens;
+static int str_addr;
+
 static void skip_cast_before_string(void)
 {
     int save = lptr;
 
-    while ( rcmatch('(') ) {
-        lptr++;
-        if ( tk_peek_kind_at_lptr() == TK_EOF || parse_expr_type() == NULL ) {
-            lptr = save;
-            return;
+    str_parens = 0;
+    str_addr = 0;
+    for ( ;; ) {
+        if ( cmatch('&') ) {
+            str_addr = 1;
+        } else if ( rcmatch('(') ) {
+            lptr++;
+            if ( tk_peek_kind_at_lptr() == TK_EOF )
+                break;
+            if ( parse_expr_type() != NULL )
+                needchar(')');          /* a cast */
+            else
+                str_parens++;           /* a parenthesis round the literal */
+        } else {
+            break;
         }
-        needchar(')');
     }
-    if ( tk_peek_kind_at_lptr() != TK_STRING )      /* a u8 literal is a string token as well */
+    if ( tk_peek_kind_at_lptr() != TK_STRING ) {    /* a u8 literal is a string token as well */
         lptr = save;
+        str_parens = 0;
+        str_addr = 0;
+    }
+}
+
+/* After the literal: `+ n`, `- n` or, with a `&` in front, `[n]` move the address within the string, then the
+   parentheses opened before it are closed. Returns the offset to add to the literal's place in the string pool. */
+static int string_suffix(void)
+{
+    int    delta = 0;
+    double v;
+    Kind   vt;
+
+    if ( str_addr && cmatch('[') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = (int)v;
+        needchar(']');
+    } else if ( cmatch('+') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = (int)v;
+    } else if ( cmatch('-') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = -(int)v;
+    }
+    while ( str_parens > 0 ) {
+        needchar(')');
+        str_parens--;
+    }
+    return delta;
 }
 
 /* Emit "defb" with the low n (3 or 4) bytes of val, least significant first */
@@ -849,6 +892,10 @@ static int init(Type *type, int dump, Node **out_node)
         if ( type->kind == KIND_ARRAY ) {
             /* Dump the literals where they are, padding out as appropriate */
             int orig_sz = sz;
+            while ( str_parens > 0 ) {      /* char a[] = ("text"); */
+                needchar(')');
+                str_parens--;
+            }
             unsigned char *str_bytes = NULL;
             if (type->len != -1 && sz - 1 > type->len) {
                 /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
@@ -899,6 +946,7 @@ static int init(Type *type, int dump, Node **out_node)
             /* Store the literals in the queue! */
             storeq(sz, glbq, &ivalue);
             gltptr = 0;
+            ivalue += string_suffix();      /* "text" + 1, &"text"[1] */
             defword();
             printlabel(litlab);
             outbyte('+');
