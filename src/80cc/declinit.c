@@ -850,12 +850,15 @@ static int init(Type *type, int dump, Node **out_node)
             /* Dump the literals where they are, padding out as appropriate */
             int orig_sz = sz;
             unsigned char *str_bytes = NULL;
-            if (type->len != -1 &&  sz > type->len) {
-                /* Ooops, initialised to long a string! */
+            if (type->len != -1 && sz - 1 > type->len) {
+                /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
+            }
+            if (type->len != -1 && sz > type->len) {
+                /* sz counts the terminating NUL. An exact fit (`char a[3] = "abc";`) is valid C and simply has no
+                   NUL; a longer string loses its tail as well. Either way the array holds len characters. */
                 sz = type->len;
                 gltptr = sz;
-                *(glbq + sz - 1) = '\0'; /* Terminate string */
             }
             /* Capture string-init bytes for AST before dumplits clears glbq. */
             if (out_node) {

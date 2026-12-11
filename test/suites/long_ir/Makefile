@@ -2502,6 +2502,7 @@ $(call longir,stdbit_ull,std fp ez80 r4k,-lm)
 
 $(call longir,ucn,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,u8cast,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,strinit,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,dehome_shift,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)
