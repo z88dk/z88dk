@@ -492,6 +492,13 @@
 	ld	h,0
 	add	hl,hl
 
+	ld	h,0
+	ld	de,2
+	call	l_mult_u
+=
+	ld	h,0
+	add	hl,hl
+
 %not %1 hl
 	ld	l,(hl)
 	ld	a,l

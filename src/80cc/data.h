@@ -9,6 +9,7 @@ extern SYMBOL *locptr;
 extern int glbcnt;
 extern WHILE_TAB *wqueue;
 extern WHILE_TAB *wqptr;
+extern char pending_loop_name[], loop_name_next[];
 extern unsigned char *litq;
 extern unsigned char *dubq;
 extern unsigned char *glbq;

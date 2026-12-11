@@ -863,6 +863,12 @@
 	ld	h,l
 	ld	l,0
 
+	ld	de,256
+	call	l_mult_u
+=
+	ld	h,l
+	ld	l,0
+
 	dec	(hl)
 	ld	l,(hl)
 	ld	h,0

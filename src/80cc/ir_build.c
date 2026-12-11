@@ -7677,7 +7677,7 @@ static int build_muldiv_integer(Builder *b, Node *n)
        multiply on z180/ez80/z80n/kc160/rabbit and the size/speed loop on z80.
        Unsigned only (no signed 16x16→32 helper). Checked before building the
        operands so the wide casts are never emitted (no double-evaluation).
-       IR_NO_NARROW_MUL opts out. */
+       */
     if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
         && n->type && type_width(n->type) == 4
         && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */) {

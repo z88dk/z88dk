@@ -284,6 +284,7 @@ struct whiletab_s {
         int loop ;              /* label for top of loop */
         int exit ;              /* label at end of loop */
         SYMBOL *loop_symptr;    /* Symbol pointer at start of loop */
+        char name[NAMESIZE];    /* C2y named loop: the label in front of it, or empty */
 } ;
 
 #define NUMGOTO         100
