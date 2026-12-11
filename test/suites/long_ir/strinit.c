@@ -8,6 +8,8 @@ static char fit_u8[3] = u8"xyz";
 static char roomy[6] = "abc";
 static char exact_nul[4] = "abc";
 static char embedded[] = "a\0b";
+/* more characters than elements: z88dk keeps what fits and terminates it, so strcmp() on the array stays safe */
+static char over[3] = "abcdef";
 
 static int local_sum(void)
 {
@@ -37,6 +39,9 @@ static void test_unchanged(void)
     assertEqual(roomy[5], 0);
     assertEqual(exact_nul[2], 'c');
     assertEqual(exact_nul[3], 0);
+    assertEqual(over[0], 'a');
+    assertEqual(over[1], 'b');
+    assertEqual(over[2], 0);
     assertEqual(sizeof(embedded), 4);
     assertEqual(embedded[0], 'a');
     assertEqual(embedded[1], 0);

@@ -898,12 +898,15 @@ static int init(Type *type, int dump, Node **out_node)
             }
             unsigned char *str_bytes = NULL;
             if (type->len != -1 && sz - 1 > type->len) {
-                /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
+                /* Ooops, initialised to long a string! z88dk truncates it and terminates what is left, so a
+                   strcmp() on the array stays safe (test/suites/sccz80/autoinit.c depends on it). */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
-            }
-            if (type->len != -1 && sz > type->len) {
-                /* sz counts the terminating NUL. An exact fit (`char a[3] = "abc";`) is valid C and simply has no
-                   NUL; a longer string loses its tail as well. Either way the array holds len characters. */
+                sz = type->len;
+                gltptr = sz;
+                *(glbq + sz - 1) = '\0'; /* Terminate string */
+            } else if (type->len != -1 && sz - 1 == type->len) {
+                /* An exact fit (`char a[3] = "abc";`) is valid C: the terminating NUL is left out and the array holds
+                   all len characters. It used to be treated as too long, and the last character became the NUL. */
                 sz = type->len;
                 gltptr = sz;
             }
