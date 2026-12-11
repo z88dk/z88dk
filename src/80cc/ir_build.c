@@ -780,6 +780,13 @@ static int usual_arith_unsigned(const Type *a, const Type *b)
     return wa > wb ? ua : ub;
 }
 
+/* The long long push-from-memory helper (HL = address), or NULL to load into the
+   accumulator and push from there. */
+static const char *i64_loadpush_name(void)
+{
+    return opt_disabled("acc-i64-loadpush") ? NULL : "l_i64_loadpush";
+}
+
 /* l_i64_* helper name for an i64 op stem. `is_unsigned` selects the *_u
    variants for mul/div/mod and the unsigned compares; add/sub/bitwise and
    eq/ne are sign-independent. Returns NULL for an unknown stem. */
@@ -1433,7 +1440,7 @@ static int emit_acc_int_binop(Builder *b, const char *stem,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_commutative = acc_stem_commutative(stem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }
@@ -1463,7 +1470,7 @@ static int emit_acc_int_shift(Builder *b, const char *stem, int val,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_count_in_a = 1;
     op->hcall = hi;
@@ -1491,7 +1498,7 @@ static int emit_acc_int_cmp(Builder *b, const char *cstem, int lv, int l_pool,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_push = "l_i64_push";
-    hi->acc_loadpush = NULL;
+    hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0;
     hi->acc_commutative = acc_stem_commutative(cstem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }

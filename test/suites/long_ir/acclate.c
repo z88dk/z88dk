@@ -133,6 +133,36 @@ void test_partner_already_pushed(void)
     Assert((int)t_prepushed_d(v_d, v_di) == -10, "double a / 2 - (double)(i * ga + 1)");
 }
 
+/* Operands in frame slots are pushed straight from memory (l_i64_loadpush), not loaded into
+   the accumulator and copied: as call arguments, as the pushed side of a non-commutative op,
+   and as the pushed side of a compare. */
+static u64 __attribute__((noinline)) add3(u64 a, u64 b, u64 c)
+{
+    return a * 3 + b * 5 + c;
+}
+
+static u64 t_slot_args(u64 x, u64 y)
+{
+    u64 z = x ^ y;
+    return add3(z, x, y) + add3(y, z, x);
+}
+
+static i64 __attribute__((noinline)) t_div64(i64 a, i64 b) { return a / b; }
+static i64 __attribute__((noinline)) t_mod64(i64 a, i64 b) { return a % b; }
+static int __attribute__((noinline)) t_lt64(i64 a, i64 b)  { return a < b; }
+
+volatile u64 v_x = 0x0123456789abcdefULL, v_y = 0xfedcba9876543210ULL;
+volatile i64 v_n = -100000000000LL, v_m = 1000003;
+
+void test_slot_push(void)
+{
+    Assert(t_slot_args(v_x, v_y) == 0x02468acf13579bd2ULL, "64-bit arguments from slots");
+    Assert(t_div64(v_n, v_m) == -99999, "a / b, both from slots");
+    Assert(t_mod64(v_n, v_m) == -700003, "a % b, both from slots");
+    Assert(t_lt64(-5, v_m) && !t_lt64(v_m, -5), "a < b, both from slots");
+    Assert(!t_lt64(0x7fffffffffffffffLL, v_n), "a < b, large positive against negative");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -142,5 +172,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_divisor);
     suite_add_test(test_compare);
     suite_add_test(test_partner_already_pushed);
+    suite_add_test(test_slot_push);
     return suite_run();
 }

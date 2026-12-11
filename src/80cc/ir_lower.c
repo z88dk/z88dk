@@ -7072,14 +7072,16 @@ static void emit_acc_slot_addr(FILE *out, const Func *f, int vreg, int adj)
    one function — so the family can't be a Func-global; it keys off the
    vreg. Non-long-long wide kinds use the maths-mode names ir_build stored
    on the Func. `which` is "load"/"store"/"push"/"loadpush"; returns NULL
-   for the (absent) i64 loadpush so the caller falls back to load+push. */
+   where there is none, so the caller falls back to load+push. */
 static const char *acc_prim(const Func *f, int vreg, const char *which)
 {
     if (vreg >= 0 && f->vregs[vreg].kind == KIND_LONGLONG) {
         if (!strcmp(which, "load"))  return "l_i64_load";
         if (!strcmp(which, "store")) return "l_i64_store";
         if (!strcmp(which, "push"))  return "l_i64_push";
-        return NULL;                 /* no combined loadpush for i64 */
+        if (!strcmp(which, "loadpush") && !opt_disabled("acc-i64-loadpush"))
+            return "l_i64_loadpush";
+        return NULL;
     }
     if (!strcmp(which, "load"))     return f->acc_load;
     if (!strcmp(which, "store"))    return f->acc_store;

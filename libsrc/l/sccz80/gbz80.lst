@@ -66,6 +66,7 @@ ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_neg
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_or
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_pop
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_push
+${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_loadpush
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_sint2i64
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_store
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_sub
