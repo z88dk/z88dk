@@ -1,3 +1,50 @@
 ;; Reserved for z80 peepholes.
 ;; z80, z80_ixiy and z80_strict share this file.
 ;; copt accepts a file with no rules.
+;;
+;; A byte shift whose result is stored back to its own slot does not need the
+;; 16-bit widen. `ld d,h` / `ld e,l` keep the address for copt's pointer-pop
+;; shape without a stack round trip, A holds the shifted byte, and the
+;; trailing `ld l,a` / `ld h,0` leaves HL as the zero-extended result the front
+;; end materialises for the next use. Memory, A, HL and DE are unchanged.
+;; The mask arm keeps the flags of the original because both forms end in the
+;; same xor. In the plain arm `add a,a` replaces `add hl,hl`. Both define C and
+;; H, and the carry differs; but a C shift has no carry result to observe, and
+;; sccz80 materialises the value and tests it with `ld a,h` / `or l` rather
+;; than branching on the shift's carry.
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	ld	h,0
+	ld	a,l
+	xor	%1
+	ld	l,a
+	pop	de
+	ld	(de),a
+=
+	ld	d,h
+	ld	e,l
+	ld	a,(hl)
+	add	a,a
+	xor	%1
+	ld	(hl),a
+	ld	l,a
+	ld	h,0
+
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	pop	de
+	ld	a,l
+	ld	(de),a
+	ld	h,0
+=
+	ld	d,h
+	ld	e,l
+	ld	a,(hl)
+	add	a,a
+	ld	(hl),a
+	ld	l,a
+	ld	h,0
