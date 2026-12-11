@@ -75,6 +75,28 @@ void test_chained(void)
     Assert(a * b % c + a / d == (1536365LL), "left operand survives the other op");
 }
 
+/* g divides and multiplies itself, so a call to it clobbers __i64_extra */
+__attribute__((noinline)) i64 g(i64 x)
+{
+    return x / 7 + x % 11 + x * 3;
+}
+
+/* A left operand kept for a multiply or divide survives anything that uses
+   __i64_extra before the operation: a call, another divide or multiply. */
+void test_window(void)
+{
+    i64 a = vA, b = vB, c = vC;
+    unsigned long n = (unsigned long)vD;
+    unsigned short m = (unsigned short)vB;
+    Assert(a * 3 / g(b) == (7731759LL), "left operand across a call");
+    Assert((a + c) % g(b) == (27513LL), "resident left across a call");
+    Assert((unsigned long long)n * g(c) == (20343405707ULL), "zero-extended long left across a call");
+    Assert((unsigned long long)m * g(c) == (3832023795ULL), "zero-extended int left across a call");
+    Assert(a * 3 / (b * 5) == (4860267LL), "left operand across a multiply");
+    Assert(a * 3 % (c / b + 1) == (3LL), "left operand across a divide");
+    Assert((unsigned long long)n * (unsigned long long)(a * b) == (7118450207588956331ULL), "zero-extended left across a multiply");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -86,5 +108,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_constants);
     suite_add_test(test_resident);
     suite_add_test(test_chained);
+    suite_add_test(test_window);
     return suite_run();
 }

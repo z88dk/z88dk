@@ -68,6 +68,7 @@ ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_pop
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_push
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_loadpush
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_loadx
+${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_savex
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_div_x
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_div_u_x
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_80cc_i64_mod_x

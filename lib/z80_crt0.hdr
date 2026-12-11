@@ -386,11 +386,13 @@
 ;--------------------------------------------------
 
 	EXTERN	__i64_acc
+	EXTERN	__i64_extra
 	EXTERN	l_i64_load
 	EXTERN	l_i64_store
 	EXTERN	l_i64_push
 	EXTERN	l_80cc_i64_loadpush
 	EXTERN	l_80cc_i64_loadx
+	EXTERN	l_80cc_i64_savex
 	EXTERN	l_80cc_i64_div_x
 	EXTERN	l_80cc_i64_div_u_x
 	EXTERN	l_80cc_i64_mod_x

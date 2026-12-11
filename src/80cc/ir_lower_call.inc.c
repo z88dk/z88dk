@@ -892,6 +892,7 @@ static int call_sole_wide_arg(const Func *f, const CallInfo *ci, int v)
 /* Does `nx` read `v` once, straight from the accumulator when v is resident?
    Every consumer listed checks wide_acc_cell before loading the slot. */
 static int wide_prepush_target(const Func *f, const BB *bb, int j, int v);
+static const char *acc_x_entry(const char *name);
 
 /* Is the operand of the acc op at (bb, k) other than `v` pushed at its def
    (wide_prepush_target), so `v` is read from the accumulator in place? */
@@ -1024,6 +1025,27 @@ static int wide_prepush_target(const Func *f, const BB *bb, int j, int v)
     return k;
 }
 
+/* Is a value defined at j for the multiply/divide at k kept in __i64_extra
+   rather than pushed? Only if nothing in between can use __i64_extra: another
+   multiply, divide or modulo, or a call. */
+static int wide_prepush_to_extra(const Func *f, const BB *bb, int j, int k)
+{
+    (void)f;
+    const HelperInfo *h = bb->ops[k].hcall;
+    if (bb->ops[k].kind != IR_ACC_BINOP || opt_disabled("acc-prepush-x")
+        || !acc_x_entry(h->name) || h->acc_width != 8)
+        return 0;
+    for (int i = j + 1; i < k; i++) {
+        const Op *o = &bb->ops[i];
+        if (o->kind == IR_CALL) return 0;
+        if (o->hcall && o->hcall->name
+            && (strstr(o->hcall->name, "i64_mult") || strstr(o->hcall->name, "i64_div")
+                || strstr(o->hcall->name, "i64_mod")))
+            return 0;
+    }
+    return 1;
+}
+
 /* Push the just-produced wide result `v` (resident in the accumulator) for its
    consumer, instead of storing it. */
 static int wide_prepush(FILE *out, const Func *f, int v)
@@ -1032,8 +1054,15 @@ static int wide_prepush(FILE *out, const Func *f, int v)
     int k = wide_prepush_target(f, cur_bb, cur_op_idx, v);
     if (k < 0) return 0;
     const HelperInfo *h = cur_bb->ops[k].hcall;
+    if (wide_prepush_to_extra(f, cur_bb, cur_op_idx, k)) {
+        emit(out, "call\tl_80cc_i64_savex");
+        wpp_x[wpp_n] = 1;
+        wpp_stack[wpp_n++] = v;
+        return 1;
+    }
     emit(out, "call\t%s", h->acc_push);
     L.cur_sp_adjust += h->acc_width;
+    wpp_x[wpp_n] = 0;
     wpp_stack[wpp_n++] = v;
     return 1;
 }
@@ -1323,7 +1352,13 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
        copied out of the accumulator) or when an operand was pushed at its def. */
     const char *xn = acc_x_entry(hi->name);
     int x_pos = 0;                       /* operand that goes to __i64_extra */
-    if (xn && hi->acc_width == 8 && hi->n_args == 2) {
+    int x_pre = 0;                       /* the left operand is already in __i64_extra */
+    if (xn && hi->acc_width == 8 && hi->n_args == 2 && wpp_n > 0 && wpp_x[wpp_n - 1]) {
+        int top = wpp_stack[wpp_n - 1];
+        for (int p = 0; p < 2; p++)
+            if (!hi->acc_src_is_pool[p] && hi->args[p] == top) { x_pos = p; x_pre = 1; }
+        if (x_pre) wpp_n--; else xn = NULL;
+    } else if (xn && hi->acc_width == 8 && hi->n_args == 2) {
         int a0 = hi->args[0], a1 = hi->args[1];
         if (hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) x_pos = 1;
         else if (!hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) xn = NULL;
@@ -1336,8 +1371,10 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
         xn = NULL;
     }
     if (xn) {
-        emit_acc_operand_addr(out, f, hi, x_pos);
-        emit(out, "call\tl_80cc_i64_loadx");
+        if (!x_pre) {
+            emit_acc_operand_addr(out, f, hi, x_pos);
+            emit(out, "call\tl_80cc_i64_loadx");
+        }
         if (!acc_operand_resident(f, hi, 1 - x_pos)) {
             emit_acc_operand_addr(out, f, hi, 1 - x_pos);
             emit(out, "call\t%s", hi->acc_load);
@@ -1449,6 +1486,23 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
             for (int i = 0; hk && i < wpp_n; i++)
                 if (wpp_stack[i] == hk->args[0] || wpp_stack[i] == hk->args[1])
                     hk = NULL;
+            if (hk && hk->acc_push && !strcmp(hk->acc_push, "l_i64_push")
+                && !IS_GBZ80() && wide_prepush_to_extra(f, cur_bb, cur_op_idx, k)) {
+                /* left operand of an _x entry: written straight into __i64_extra */
+                if (zw == 4) load_to_dehl(out, f, src);
+                else         load_to_hl(out, f, src);
+                emit(out, "ld\t(__i64_extra),hl");
+                if (zw == 4) { emit(out, "ex\tde,hl"); emit(out, "ld\t(__i64_extra+2),hl"); }
+                emit(out, "ld\thl,0");
+                if (zw == 2) emit(out, "ld\t(__i64_extra+2),hl");
+                emit(out, "ld\t(__i64_extra+4),hl");
+                emit(out, "ld\t(__i64_extra+6),hl");
+                wpp_x[wpp_n] = 1;
+                wpp_stack[wpp_n++] = dst;
+                invalidate_hl_bc();
+                invalidate_de_cache();
+                return 0;
+            }
             if (hk && hk->acc_push && !strcmp(hk->acc_push, "l_i64_push")) {
                 if (zw == 4) load_to_dehl(out, f, src);
                 else         load_to_hl(out, f, src);
@@ -1459,6 +1513,7 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
                 emit(out, "push\tde");
                 emit(out, "push\thl");
                 L.cur_sp_adjust += 8;
+                wpp_x[wpp_n] = 0;
                 wpp_stack[wpp_n++] = dst;
                 invalidate_hl_bc();
                 invalidate_de_cache();
@@ -1471,14 +1526,20 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
             while (c->kind == IR_NOP) c++;
             const HelperInfo *h2 = c->hcall;
             int push_pos = h2->acc_holds_lhs ? 1 : 0;
+            int to_x = wide_prepush_to_extra(f, cur_bb, cur_op_idx, (int)(c - cur_bb->ops));
             emit_acc_operand_addr(out, f, h2, push_pos);
-            if (h2->acc_loadpush) {
-                emit(out, "call\t%s", h2->acc_loadpush);
+            if (to_x) {
+                emit(out, "call\tl_80cc_i64_loadx");
             } else {
-                emit(out, "call\t%s", h2->acc_load);
-                emit(out, "call\t%s", h2->acc_push);
+                if (h2->acc_loadpush) {
+                    emit(out, "call\t%s", h2->acc_loadpush);
+                } else {
+                    emit(out, "call\t%s", h2->acc_load);
+                    emit(out, "call\t%s", h2->acc_push);
+                }
+                L.cur_sp_adjust += h2->acc_width;
             }
-            L.cur_sp_adjust += h2->acc_width;
+            wpp_x[wpp_n] = to_x;
             wpp_stack[wpp_n++] = late;
             invalidate_hl_bc();
             invalidate_de_cache();

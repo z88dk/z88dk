@@ -486,6 +486,7 @@ static void compute_no_slot_wide(Func *f);
 /* [acc-prepush] Wide values pushed at their def and not yet consumed by their
    acc op, innermost last (wide_prepush). */
 static int wpp_stack[8];
+static char wpp_x[8];         /* held in __i64_extra, not on the stack */
 static int acc_late_partner(const Func *f, const BB *bb, int j, int dst);
 static int wpp_n;
 static int wide_prepush(FILE *out, const Func *f, int v);
