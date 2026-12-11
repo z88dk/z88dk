@@ -3873,9 +3873,12 @@ static int op_de_clean(const Func *f, const Op *o)
                        ? f->vregs[o->src[0]].width : 0;
                 return rw <= 2;
             }
-            /* Word const shift (mid=(lo+hi)>>1): srl h;rr l — HL only, DE clean. */
+            /* Word const shift (mid=(lo+hi)>>1): srl h;rr l — HL only, DE clean. A result that goes to a frame slot in
+               sp mode is stored by store_hl, which stages through DE (`ex de,hl`) and so destroys the home. */
             if ((o->kind == IR_SHL || o->kind == IR_SHR) && dw == 2
-                && o->src[1] < 0 && o->dst != g_hc.func_whome)
+                && o->src[1] < 0 && o->dst != g_hc.func_whome
+                && (fp_active(f) || !vreg_is_spilled(f, o->dst)
+                    || (f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL))))
                 return 1;
             /* `dst = other + home` (dst != home): try_de_home_operand_add loads
                other→HL and `add hl,de` — the home in DE survives. */
