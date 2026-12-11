@@ -2652,6 +2652,9 @@ static int pack8_sp_direct_ok(const Func *f, int v);
    into register `r` (e, l, d) instead of through A. Returns 1 when it did. */
 static int byte_to_reg_direct_ex(FILE *out, const Func *f, int v, const char *r, int check_soon)
 {
+    /* A already holds the byte: a slot reload is pointless, and if lazy spill
+       elided the store it reads a slot that was never written. */
+    if (a_has(v)) return 0;
     if (opt_disabled("byte-direct-l") || (check_soon && read_again_soon(f, v))) return 0;
     if (check_soon == 2 && opt_disabled("byte-direct-st")) return 0;
     if (!(pack8_direct_ok(f, v) || pack8_sp_direct_ok(f, v))) return 0;

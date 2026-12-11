@@ -3,7 +3,12 @@
 /* A non-power-of-two struct stride reaches the multiply helper from the
    array subscript path. The low 16 bits of the product do not depend on
    the operand's signedness, so the signed and unsigned subscripts must
-   address the same elements. */
+   address the same elements.
+
+   The two adjacent field stores are plain C for every compiler that runs
+   this suite. They also pin the 80cc dead-park shape: dropping a park must
+   keep a cached byte in A, or the second field is written with the first
+   field's value. */
 
 struct s127 {
     unsigned char x[127];
