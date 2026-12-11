@@ -7080,7 +7080,7 @@ static const char *acc_prim(const Func *f, int vreg, const char *which)
         if (!strcmp(which, "store")) return "l_i64_store";
         if (!strcmp(which, "push"))  return "l_i64_push";
         if (!strcmp(which, "loadpush") && !opt_disabled("acc-i64-loadpush"))
-            return "l_i64_loadpush";
+            return "l_80cc_i64_loadpush";
         return NULL;
     }
     if (!strcmp(which, "load"))     return f->acc_load;

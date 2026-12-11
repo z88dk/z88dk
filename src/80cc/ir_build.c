@@ -784,7 +784,7 @@ static int usual_arith_unsigned(const Type *a, const Type *b)
    accumulator and push from there. */
 static const char *i64_loadpush_name(void)
 {
-    return opt_disabled("acc-i64-loadpush") ? NULL : "l_i64_loadpush";
+    return opt_disabled("acc-i64-loadpush") ? NULL : "l_80cc_i64_loadpush";
 }
 
 /* l_i64_* helper name for an i64 op stem. `is_unsigned` selects the *_u

@@ -1241,6 +1241,29 @@ static int acc_late_partner(const Func *f, const BB *bb, int j, int dst)
     return uses == 1 ? p : -1;
 }
 
+/* The entry of a 64-bit multiply/divide/modulo that takes its left operand in
+   __i64_extra rather than on the stack (the wrapper then skips the copy in and
+   the stack pop), or NULL. The 8080-class multiply reads its operand from the
+   stack, so it has none. */
+static const char *acc_x_entry(const char *name)
+{
+    static const char *const t[][2] = {
+        { "l_i64_div",    "l_80cc_i64_div_x" },
+        { "l_i64_div_u",  "l_80cc_i64_div_u_x" },
+        { "l_i64_mod",    "l_80cc_i64_mod_x" },
+        { "l_i64_mod_u",  "l_80cc_i64_mod_u_x" },
+        { "l_i64_mult",   "l_80cc_i64_mult_x" },
+        { "l_i64_mult_u", "l_80cc_i64_mult_u_x" },
+    };
+    if (!name || opt_disabled("acc-i64-x")) return NULL;
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
+        if (!strcmp(name, t[i][0])) {
+            if (i >= 4 && (IS_8080() || IS_8085() || IS_KR580VM1() || IS_GBZ80())) return NULL;
+            return t[i][1];
+        }
+    return NULL;
+}
+
 /* Wide memory-accumulator binop (IR_ACC_BINOP). Operands and result are
    slot-resident wide vregs (width 6/8); the accumulator (FA / __i64_acc) is
    the working store. Sequence (sp-relative; ir_build gates to !fp_active):
@@ -1295,6 +1318,32 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
     }
 
     (void)lhs; (void)rhs;
+    /* Left operand into __i64_extra, right in the accumulator: no stack
+       traffic. Not when the left is the resident one (it would have to be
+       copied out of the accumulator) or when an operand was pushed at its def. */
+    const char *xn = acc_x_entry(hi->name);
+    int x_pos = 0;                       /* operand that goes to __i64_extra */
+    if (xn && hi->acc_width == 8 && hi->n_args == 2) {
+        int a0 = hi->args[0], a1 = hi->args[1];
+        if (hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) x_pos = 1;
+        else if (!hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) xn = NULL;
+        if (xn && wpp_n > 0) {
+            int top = wpp_stack[wpp_n - 1];
+            for (int p = 0; p < 2; p++)
+                if (!hi->acc_src_is_pool[p] && hi->args[p] == top) xn = NULL;
+        }
+    } else {
+        xn = NULL;
+    }
+    if (xn) {
+        emit_acc_operand_addr(out, f, hi, x_pos);
+        emit(out, "call\tl_80cc_i64_loadx");
+        if (!acc_operand_resident(f, hi, 1 - x_pos)) {
+            emit_acc_operand_addr(out, f, hi, 1 - x_pos);
+            emit(out, "call\t%s", hi->acc_load);
+        }
+        emit(out, "call\t%s", xn);
+    } else {
     /* 1. push one operand (from the accumulator if already resident). */
     int mirrored, prepushed;
     int acc_pos = acc_push_one_operand(out, f, hi, &mirrored, &prepushed);
@@ -1310,6 +1359,7 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
     emit(out, "call\t%s", mirrored ? acc_mirror(hi->name, &then) : hi->name);
     if (then) emit(out, "call\t%s", then);
     L.cur_sp_adjust -= w;
+    }
     /* 4. acc -> dst slot — unless the result is consumed straight from the
        accumulator by the next op and dies there (slot never read). */
     if (!wide_acc_result_dead_in_acc(f, hi->ret_vreg)

@@ -133,7 +133,7 @@ void test_partner_already_pushed(void)
     Assert((int)t_prepushed_d(v_d, v_di) == -10, "double a / 2 - (double)(i * ga + 1)");
 }
 
-/* Operands in frame slots are pushed straight from memory (l_i64_loadpush), not loaded into
+/* Operands in frame slots are pushed straight from memory (l_80cc_i64_loadpush), not loaded into
    the accumulator and copied: as call arguments, as the pushed side of a non-commutative op,
    and as the pushed side of a compare. */
 static u64 __attribute__((noinline)) add3(u64 a, u64 b, u64 c)
