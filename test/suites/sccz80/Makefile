@@ -27,6 +27,11 @@ CFILES = $(wildcard *.c)
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out constpush.c conv.c,$(CFILES))
 endif
+# stdbit_ull.c needs the 64-bit forms, which sccz80 and 80cc have on the Z80 family (sdcc takes a 64-bit argument on the
+# stack in newlib only).
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out stdbit_ull.c,$(CFILES))
+endif
 # stdbit.c uses <stdbit.h>, which sccz80, sdcc and 80cc provide.
 ifeq ($(filter $(COMPILER),sccz80 sdcc 80cc),)
 CFILES := $(filter-out stdbit.c,$(CFILES))
