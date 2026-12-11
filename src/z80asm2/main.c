@@ -7,6 +7,7 @@
 #include "errors.h"
 #include "lexer.h"
 #include "options.h"
+#include "preproc.h"
 #include "source.h"
 #include "utlist.h"
 #include <stdio.h>
@@ -43,7 +44,6 @@ int main(int argc, char* argv[]) {
 
             printf("Read source file: %s\n", entry->filename);
             source_lines_dump(lines, stdout);
-
             source_lines_free_all(&lines);
         }
         return EXIT_SUCCESS;
@@ -65,9 +65,18 @@ int main(int argc, char* argv[]) {
 
             printf("Scan source file: %s\n", entry->filename);
             tokens_dump(tokens, stdout);
-
             tokens_free_all(&tokens);
             source_lines_free_all(&lines);
+        }
+        return EXIT_SUCCESS;
+    }
+
+    // preprocess the source files
+    if (g_options.dump_level == 4) {
+        FileEntry* entry = NULL;
+        DL_FOREACH(g_options.files, entry) {
+            printf("Preprocess source file: %s\n", entry->filename);
+            preproc_dump(entry->filename, stdout);
         }
         return EXIT_SUCCESS;
     }

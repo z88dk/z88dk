@@ -24,16 +24,16 @@ typedef enum {
     OP_TERNARY_CONDITIONAL,
 } OpType;
 
-typedef struct expr_node_t {
+typedef struct ExprNode {
     OpType op;                      // operator type
     union {
         int int_value;              // valid if op == OP_INT
         const char* symbol_name;    // valid if op == OP_IDENT
     } value;
-    struct expr_node_t* next, * prev;   // linked list
+    struct ExprNode* next, * prev;  // linked list
 } ExprNode;
 
-typedef struct expr_t {
+typedef struct Expr {
     UT_string* text;    // expression text
     ExprNode* rpn;      // expression in Reverse Polish Notation
     const char* filename; // source filename for error reporting, in string pool
@@ -62,7 +62,7 @@ typedef enum {
     EXPR_EVAL_ASSEMBLER,
 } ExprEvalMode;
 
-typedef struct {
+typedef struct ExprEvalContext {
     ExprEvalMode mode;
     const ConstSymbol* symbols;
 } ExprEvalContext;

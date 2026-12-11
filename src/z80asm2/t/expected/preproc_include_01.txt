@@ -1,0 +1,5 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_include_01.asm
+Add input file: t//input/preproc_include_01.asm
+Preprocess source file: t//input/preproc_include_01.asm
+t//input/preproc_include_01.asm:1: error: Expected filename after INCLUDE

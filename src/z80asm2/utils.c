@@ -6,9 +6,11 @@
 
 #include "uthash.h"
 #include "utils.h"
+#include "utstring.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 //-----------------------------------------------------------------------------
 // assertions
@@ -121,7 +123,67 @@ const char* format_number(int value) {
     return spool_add(buffer);
 }
 
-const char* file_stem(const char* filename) {
+const char* format_c_string(const char* value) {
+    UT_string* str;
+    utstring_new(str);
+
+    utstring_printf(str, "\"");
+    for (const char* p = value; *p; p++) {
+        unsigned char c = (unsigned char) * p;
+        switch (c) {
+        case '\n':
+            utstring_printf(str, "\\n");
+            break;
+        case '\t':
+            utstring_printf(str, "\\t");
+            break;
+        case '\r':
+            utstring_printf(str, "\\r");
+            break;
+        case '\b':
+            utstring_printf(str, "\\b");
+            break;
+        case '\a':
+            utstring_printf(str, "\\a");
+            break;
+        case '\f':
+            utstring_printf(str, "\\f");
+            break;
+        case '\v':
+            utstring_printf(str, "\\v");
+            break;
+        case '\\':
+            utstring_printf(str, "\\\\");
+            break;
+        case '\'':
+            utstring_printf(str, "\\'");
+            break;
+        case '"':
+            utstring_printf(str, "\\\"");
+            break;
+        case '?':
+            utstring_printf(str, "\\?");
+            break;
+        default:
+            if (c >= 0x20 && c <= 0x7E) {
+                utstring_bincpy(str, &c, 1);
+            }
+            else if (c < 8) {
+                utstring_printf(str, "\\%d", c);
+            }
+            else {
+                utstring_printf(str, "\\x%02x", c);
+            }
+        }
+    }
+    utstring_printf(str, "\"");
+
+    const char* result = spool_add(utstring_body(str));
+    utstring_free(str);
+    return result;
+}
+
+const char* file_filename(const char* filename) {
     const char* last_sep = file_last_separator(filename);
     if (last_sep == NULL) {
         return spool_add(filename);
@@ -132,8 +194,8 @@ const char* file_stem(const char* filename) {
 }
 
 const char* file_ext(const char* filename) {
-    const char* stem = file_stem(filename);
-    const char* dot = file_last_dot(stem);
+    const char* filename_part = file_filename(filename);
+    const char* dot = file_last_dot(filename_part);
     if (dot == NULL) {
         return spool_add("");
     }
@@ -143,12 +205,28 @@ const char* file_ext(const char* filename) {
 }
 
 const char* file_basename(const char* filename) {
-    const char* stem = file_stem(filename);
-    const char* dot = file_last_dot(stem);
+    const char* filename_part = file_filename(filename);
+    const char* dot = file_last_dot(filename_part);
     if (dot == NULL) {
-        return spool_add(stem);
+        return spool_add(filename_part);
     }
     else {
-        return spool_add_n(stem, dot - stem);
+        return spool_add_n(filename_part, dot - filename_part);
     }
+}
+
+const char* file_dirname(const char* filename) {
+    const char* last_sep = file_last_separator(filename);
+    if (last_sep == NULL) {
+        return spool_add(".");
+    }
+    else {
+        return spool_add_n(filename, last_sep - filename);
+    }
+}
+
+bool file_is_regular(const char* filename) {
+    struct stat st;
+    return stat(filename, &st) == 0 &&
+           (st.st_mode & S_IFMT) == S_IFREG;
 }

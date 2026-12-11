@@ -9,13 +9,13 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-typedef struct token_t Token;
+typedef struct Token Token;
 
-typedef struct source_line_t {
+typedef struct SourceLine {
     char* text;
     const char* filename;
     int line_num;
-    struct source_line_t* next, * prev; // linked list
+    struct SourceLine* next, * prev; // linked list
 } SourceLine;
 
 SourceLine* source_line_new(const char* text, const char* filename,

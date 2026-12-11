@@ -1,0 +1,7 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_include_03.asm
+Add input file: t//input/preproc_include_03.asm
+Preprocess source file: t//input/preproc_include_03.asm
+t//input/preproc_include_03.asm:1: ld a,1
+t//input/preproc_include_03.asm:2: error: Cannot open source file 'file-not-found.inc'
+t//input/preproc_include_03.asm:3: ld a,2

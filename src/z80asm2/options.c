@@ -42,6 +42,7 @@ static void exit_help(void) {
     printf("\n");
     printf("Preprocessor Options:\n");
     printf("  -IXIY                 Swap IX and IY registers\n");
+    printf("  -I[=]DIR              Add directory to include search path\n");
     printf("  -D[=]SYMBOL[=VALUE]   Define a static symbol in decimal or hex\n");
     printf("  -ucase                Convert identifiers to upper case\n");
     printf("  -raw-strings          Double-quoted strings may include any character\n");
@@ -235,15 +236,20 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
 // parsing
 //-----------------------------------------------------------------------------
 static void parse_option(const char* arg, const char* filename, int line_num) {
-    if (strncmp(arg, "-D", 2) == 0) {
+    if (strncmp(arg, "-D", 2) == 0 && arg[2] != '\0') {
         parse_define(&arg[2], filename, line_num);
     }
-    else if (strncmp(arg, "-d", 2) == 0) {
+    else if (strncmp(arg, "-d", 2) == 0 && arg[2] != '\0') {
         g_options.dump_level = atoi(&arg[2]);
         g_options.verbose = true;
     }
     else if (strcmp(arg, "-IXIY") == 0) {
         g_options.swap_ixiy = true;
+    }
+    else if (strncmp(arg, "-I", 2) == 0 && arg[2] != '\0') {
+        FileEntry* entry = xnew(FileEntry);
+        entry->filename = spool_add(&arg[2]);
+        DL_APPEND(g_options.includes, entry);
     }
     else if (strcmp(arg, "-raw-strings") == 0) {
         g_options.raw_strings = true;
@@ -312,22 +318,35 @@ bool parse_args(int argc, char* argv[]) {
 // Dumping
 //-----------------------------------------------------------------------------
 void dump_args(FILE* fp) {
-    printf("Command line arguments:\n");
-    printf("  Verbose: %s\n", g_options.verbose ? "true" : "false");
-    printf("  Upper case identifiers: %s\n",
-           g_options.ucase_ident ? "true" : "false");
-    printf("  Raw strings: %s\n", g_options.raw_strings ? "true" : "false");
-    printf("  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
-    printf("  Dump level: %d\n", g_options.dump_level);
+    fprintf(fp, "Command line arguments:\n");
+    fprintf(fp, "  Verbose: %s\n", g_options.verbose ? "true" : "false");
+    fprintf(fp, "  Upper case identifiers: %s\n",
+            g_options.ucase_ident ? "true" : "false");
+    fprintf(fp, "  Raw strings: %s\n", g_options.raw_strings ? "true" : "false");
+    fprintf(fp, "  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
+    fprintf(fp, "  Dump level: %d\n", g_options.dump_level);
 
-    ConstSymbol* sym, *tmp;
-    printf("  Defines:\n");
-    HASH_ITER(hh, g_options.defines, sym, tmp) {
-        printf("    %-8s = %8s\n", sym->name, format_number(sym->value));
+    if (g_options.defines != NULL) {
+        ConstSymbol* sym, * tmp;
+        fprintf(fp, "  Defines:\n");
+        HASH_ITER(hh, g_options.defines, sym, tmp) {
+            fprintf(fp, "    %s = %s\n", sym->name, format_number(sym->value));
+        }
     }
 
-    FileEntry* entry = NULL;
-    DL_FOREACH(g_options.files, entry) {
-        fprintf(fp, "File: %s\n", entry->filename);
+    if (g_options.includes != NULL) {
+        FileEntry* entry = NULL;
+        fprintf(fp, "  Include directories:\n");
+        DL_FOREACH(g_options.includes, entry) {
+            fprintf(fp, "    %s\n", entry->filename);
+        }
+    }
+
+    if (g_options.files != NULL) {
+        FileEntry* entry = NULL;
+        fprintf(fp, "Files:\n");
+        DL_FOREACH(g_options.files, entry) {
+            fprintf(fp, "  %s\n", entry->filename);
+        }
     }
 }

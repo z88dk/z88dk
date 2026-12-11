@@ -93,6 +93,27 @@ Keyword keyword_lookup(const char* text, size_t size) {
     return KW_NONE;
 }
 
+Token* token_clone(const Token* token) {
+    if (token == NULL) {
+        return NULL;
+    }
+    Token* new_token = xnew(Token);
+    *new_token = *token;
+    new_token->next = NULL;
+    new_token->prev = NULL;
+    return new_token;
+}
+
+Token* tokens_clone_all(const Token* head) {
+    Token* new_head = NULL;
+    const Token* token;
+    DL_FOREACH(head, token) {
+        Token* new_token = token_clone(token);
+        DL_APPEND(new_head, new_token);
+    }
+    return new_head;
+}
+
 //-----------------------------------------------------------------------------
 // tokens
 //-----------------------------------------------------------------------------
@@ -104,29 +125,26 @@ void tokens_free_all(Token** head) {
     }
 }
 
-static void dump_string_hex_non_printable(FILE* fp, const char* s) {
-    if (!fp || !s) {
-        return;
-    }
-
-    while (*s) {
-        unsigned char c = (unsigned char) * s;
-        if (c >= 0x20 && c <= 0x7E) {
-            fputc(c, fp);
+void tokens_remove_last_eol(Token** head) {
+    Token* token, * tmp;
+    DL_FOREACH_SAFE(*head, token, tmp) {
+        if (token->type == TK_EOL && token->next == NULL) {
+            DL_DELETE(*head, token);
+            xfree(token);
         }
-        else {
-            fprintf(fp, "\\x%02x", c);
-        }
-        s++;
     }
 }
 
+//-----------------------------------------------------------------------------
+// tokens dump
+//-----------------------------------------------------------------------------
 void token_dump(const Token* token, FILE* fp) {
     if (!token || !fp) {
         return;
     }
 
-    fprintf(fp, "%s:%d:%d: %s", token->filename, token->line_num, token->column,
+    fprintf(fp, "%s:%d:%d: %s",
+            token->filename, token->line_num, token->column,
             token_type_to_string(token->type));
 
     if (token->type == TK_IDENT) {
@@ -140,14 +158,12 @@ void token_dump(const Token* token, FILE* fp) {
         fprintf(fp, "=%g", token->value.float_value);
     }
     else if (token->type == TK_STR) {
-        fprintf(fp, "=\"");
-        dump_string_hex_non_printable(fp,
-                                      token->value.str_value ? token->value.str_value : "");
-        fprintf(fp, "\"");
+        fprintf(fp, "=%s", format_c_string(token->value.str_value ?
+                                           token->value.str_value : ""));
     }
 
     if (token->text && token->length > 0) {
-        fprintf(fp, " text=\"%s\" (col=%d, len=%d)", token->text, token->column,
+        fprintf(fp, " text=%s (col=%d, len=%d)", token->text, token->column,
                 token->length);
     }
 
@@ -163,6 +179,54 @@ void tokens_dump(const Token* head, FILE* fp) {
     DL_FOREACH(head, token) {
         token_dump(token, fp);
     }
+}
+
+const char* tokens_to_string(const Token* head) {
+    UT_string* str;
+    utstring_new(str);
+
+    if (head == NULL) {
+        utstring_printf(str, "(null)");
+    }
+    else {
+        int last_col = 0;
+        for (const Token* p = head; p != NULL; p = p->next) {
+            // add space if needed
+            if (p->column > last_col) {
+                // add space if source had a space
+                utstring_printf(str, " ");
+            }
+            last_col = p->column + p->length;
+
+            // output token value
+            switch (p->type) {
+            case TK_EOL:
+                utstring_printf(str, "\n");
+                break;
+            case TK_IDENT:
+                utstring_printf(str, "%s", p->value.str_value);
+                break;
+            case TK_INT:
+                utstring_printf(str, "%s",
+                                format_number(p->value.int_value));
+                break;
+            case TK_FLOAT:
+                utstring_printf(str, "%g", p->value.float_value);
+                break;
+            case TK_STR:
+                utstring_printf(str, "%s",
+                                format_c_string(p->value.str_value));
+                break;
+            default:
+                utstring_printf(str, "%s", p->text);
+                break;
+            }
+        }
+    }
+
+    const char* result = spool_add(utstring_body(str));
+    utstring_free(str);
+    return result;
 }
 
 //-----------------------------------------------------------------------------

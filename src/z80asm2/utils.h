@@ -94,7 +94,17 @@ static inline int ascii_digit_value(int c) {
 // insert a minus sign if negative, and return the string in the string pool
 const char* format_number(int value);
 
+// format a string with escapes for non-printable chars and with double quotes
+// result in the string pool
+const char* format_c_string(const char* value);
+
+
 // file pathname manipulations; return strings in string pool
-const char* file_stem(const char* filename);
+// for "dir/file.asm":
+const char* file_filename(const char* filename);// "file.asm"
 const char* file_ext(const char* filename);     // ".asm"
-const char* file_basename(const char* filename);
+const char* file_basename(const char* filename);// "file"
+const char* file_dirname(const char* filename); // "dir" or "."
+
+// filesystem checks
+bool file_is_regular(const char* filename);

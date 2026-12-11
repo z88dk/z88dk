@@ -147,6 +147,7 @@
     <ClCompile Include="..\..\src\z80asm2\lexer.c" />
     <ClCompile Include="..\..\src\z80asm2\main.c" />
     <ClCompile Include="..\..\src\z80asm2\options.c" />
+    <ClCompile Include="..\..\src\z80asm2\preproc.c" />
     <ClCompile Include="..\..\src\z80asm2\source.c" />
     <ClCompile Include="..\..\src\z80asm2\utils.c" />
   </ItemGroup>
@@ -158,6 +159,7 @@
     <ClInclude Include="..\..\src\z80asm2\float.h" />
     <ClInclude Include="..\..\src\z80asm2\lexer.h" />
     <ClInclude Include="..\..\src\z80asm2\options.h" />
+    <ClInclude Include="..\..\src\z80asm2\preproc.h" />
     <ClInclude Include="..\..\src\z80asm2\source.h" />
     <ClInclude Include="..\..\src\z80asm2\uthash.h" />
     <ClInclude Include="..\..\src\z80asm2\utils.h" />

@@ -33,7 +33,7 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
             elem->value = value;
 
             if (g_options.verbose) {
-                printf("Replace constant: %-8s = %8s at %s:%d\n",
+                printf("Replace constant: %s = %s at %s:%d\n",
                        name, format_number(value), filename, line_num);
             }
         }
@@ -53,7 +53,7 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
     HASH_ADD_STR(*head, name, elem);
 
     if (g_options.verbose) {
-        printf("Define constant:  %-8s = %8s at %s:%d\n",
+        printf("Define constant: %s = %s at %s:%d\n",
                name, format_number(value), filename, line_num);
     }
 }

@@ -9,5 +9,5 @@ Command line arguments:
   Raw strings: false
   Swap IX and IY: false
   Dump level: 1
-  Defines:
-File: t//input/empty.asm
+Files:
+  t//input/empty.asm

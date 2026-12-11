@@ -1,10 +1,10 @@
 Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 @t//input/expr_literal.lst t//input/empty.asm
-Define constant:  E00      =        0 at t//input/expr_literal.lst:1
-Define constant:  E01      =        1 at t//input/expr_literal.lst:2
-Define constant:  E02      =   $1e240 at t//input/expr_literal.lst:3
-Define constant:  E03      =       -5 at t//input/expr_literal.lst:4
-Define constant:  E04      =        7 at t//input/expr_literal.lst:5
+Define constant: E00 = 0 at t//input/expr_literal.lst:1
+Define constant: E01 = 1 at t//input/expr_literal.lst:2
+Define constant: E02 = $1e240 at t//input/expr_literal.lst:3
+Define constant: E03 = -5 at t//input/expr_literal.lst:4
+Define constant: E04 = 7 at t//input/expr_literal.lst:5
 Add input file: t//input/empty.asm
 Command line arguments:
   Verbose: true
@@ -13,9 +13,10 @@ Command line arguments:
   Swap IX and IY: false
   Dump level: 1
   Defines:
-    E00      =        0
-    E01      =        1
-    E02      =   $1e240
-    E03      =       -5
-    E04      =        7
-File: t//input/empty.asm
+    E00 = 0
+    E01 = 1
+    E02 = $1e240
+    E03 = -5
+    E04 = 7
+Files:
+  t//input/empty.asm

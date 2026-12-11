@@ -2,19 +2,19 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_ucase_01.asm
 Add input file: t//input/lexer_ucase_01.asm
 Scan source file: t//input/lexer_ucase_01.asm
-t//input/lexer_ucase_01.asm:1:0: Identifier(kw=,str="hello") text="hello" (col=0, len=5)
-t//input/lexer_ucase_01.asm:1:6: Identifier(kw=,str="hello") text="hello" (col=6, len=5)
+t//input/lexer_ucase_01.asm:1:0: Identifier(kw=,str="hello") text=hello (col=0, len=5)
+t//input/lexer_ucase_01.asm:1:6: Identifier(kw=,str="hello") text=hello (col=6, len=5)
 t//input/lexer_ucase_01.asm:1:11: End of Line
-t//input/lexer_ucase_01.asm:2:0: Identifier(kw=,str="Hello") text="Hello" (col=0, len=5)
-t//input/lexer_ucase_01.asm:2:6: Identifier(kw=,str="WORLD") text="WORLD" (col=6, len=5)
+t//input/lexer_ucase_01.asm:2:0: Identifier(kw=,str="Hello") text=Hello (col=0, len=5)
+t//input/lexer_ucase_01.asm:2:6: Identifier(kw=,str="WORLD") text=WORLD (col=6, len=5)
 t//input/lexer_ucase_01.asm:2:11: End of Line
-t//input/lexer_ucase_01.asm:3:0: Identifier(kw=,str="_hello") text="_hello" (col=0, len=6)
-t//input/lexer_ucase_01.asm:3:7: Identifier(kw=,str="_") text="_" (col=7, len=1)
-t//input/lexer_ucase_01.asm:3:9: Identifier(kw=,str="hello_") text="hello_" (col=9, len=6)
-t//input/lexer_ucase_01.asm:3:16: Identifier(kw=,str="_123") text="_123" (col=16, len=4)
+t//input/lexer_ucase_01.asm:3:0: Identifier(kw=,str="_hello") text=_hello (col=0, len=6)
+t//input/lexer_ucase_01.asm:3:7: Identifier(kw=,str="_") text=_ (col=7, len=1)
+t//input/lexer_ucase_01.asm:3:9: Identifier(kw=,str="hello_") text=hello_ (col=9, len=6)
+t//input/lexer_ucase_01.asm:3:16: Identifier(kw=,str="_123") text=_123 (col=16, len=4)
 t//input/lexer_ucase_01.asm:3:20: End of Line
-t//input/lexer_ucase_01.asm:4:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
-t//input/lexer_ucase_01.asm:4:3: Identifier(kw=A,str="a") text="a" (col=3, len=1)
-t//input/lexer_ucase_01.asm:4:4: , text="," (col=4, len=1)
-t//input/lexer_ucase_01.asm:4:6: Integer=3 text="3" (col=6, len=1)
+t//input/lexer_ucase_01.asm:4:0: Identifier(kw=LD,str="ld") text=ld (col=0, len=2)
+t//input/lexer_ucase_01.asm:4:3: Identifier(kw=A,str="a") text=a (col=3, len=1)
+t//input/lexer_ucase_01.asm:4:4: , text=, (col=4, len=1)
+t//input/lexer_ucase_01.asm:4:6: Integer=3 text=3 (col=6, len=1)
 t//input/lexer_ucase_01.asm:4:7: End of Line

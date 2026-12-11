@@ -21,6 +21,16 @@ void error_at_line(const SourceLine* line, const char* fmt, ...) {
     g_errors.count++;
 }
 
+void error_at_token(const Token* token, const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    fprintf(stderr, "%s:%d: error: ", token->filename, token->line_num);
+    vfprintf(stderr, fmt, args);
+    fprintf(stderr, "\n");
+    va_end(args);
+    g_errors.count++;
+}
+
 void error_at_filename(const char* filename, int line_num,
                        const char* fmt, ...) {
     va_list args;
@@ -46,6 +56,15 @@ void warning_at_line(const SourceLine* line, const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
     fprintf(stderr, "%s:%d: warning: ", line->filename, line->line_num);
+    vfprintf(stderr, fmt, args);
+    fprintf(stderr, "\n");
+    va_end(args);
+}
+
+void warning_at_token(const Token* token, const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    fprintf(stderr, "%s:%d: warning: ", token->filename, token->line_num);
     vfprintf(stderr, fmt, args);
     fprintf(stderr, "\n");
     va_end(args);

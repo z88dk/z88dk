@@ -8,7 +8,7 @@
 
 #include "uthash.h"
 
-typedef struct const_symbol_t {
+typedef struct ConstSymbol {
     const char* name;           // stored in string pool
     const char* filename;       // stored in string pool
     int line_num;

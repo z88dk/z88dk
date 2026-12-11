@@ -1,0 +1,7 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 -It//input/library t//input/preproc_include_06.asm
+Add input file: t//input/preproc_include_06.asm
+Preprocess source file: t//input/preproc_include_06.asm
+t//input/preproc_include_06.asm:1: ld a, 1
+t//input/library/preproc_include_06.inc:1:  ld ix, 1
+t//input/preproc_include_06.asm:3: ld a, 2

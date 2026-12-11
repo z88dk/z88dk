@@ -1,0 +1,74 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+#pragma once
+
+#include "lexer.h"
+#include "uthash.h"
+
+// maximum depth of nested preprocessor includes and macro expansions
+#define MAX_PREPROC_DEPTH   64
+
+// maximum depth of nested #if, #ifdef, #ifndef, #else, #elif, #endif
+#define MAX_IF_DEPTH        64
+
+// defined symbols (#define, DEFINE, -D)
+typedef struct PPSymbol {
+    const char* name;           // stored in string pool
+    const char* filename;       // stored in string pool
+    int line_num;
+    Token* tokens;              // replacement tokens
+    UT_hash_handle hh;          // makes this structure hashable
+} PPSymbol;
+
+PPSymbol* pp_symbol_new(const char* name, const char* filename, int line_num);
+void pp_symbols_free_all(PPSymbol** head);
+void pp_symbols_dump(PPSymbol** head, FILE* fp);
+
+// type of input
+typedef enum {
+    INPUT_FILE,
+    INPUT_MACRO,
+} InputType;
+
+// entry of the input stack
+typedef struct InputEntry {
+    InputType type;             // type of input
+    Token* tokens;              // linked list of tokens for this input
+    Token* cur_token;           // current token being processed
+    const char* filename;       // source file, in string pool
+    const char* dir;            // directory of the file, in string pool
+    const char* macro_name;     // macro name, in string pool
+} InputEntry;
+
+// preprocessor state
+typedef struct Preproc {
+    // input stack
+    InputEntry input_stack[MAX_PREPROC_DEPTH];
+    int input_depth;            // current depth of the stack
+    PPSymbol* defines;          // list of defines
+    /*
+    IfFrame if_stack[MAX_IF_DEPTH];
+    int if_depth;
+    Macro* macros;
+    */
+} Preproc;
+
+Preproc* preproc_new(void);
+void preproc_free(Preproc* preproc);
+bool preproc_push_file(Preproc* preproc, const char* filename,
+                       const char* parent_filename, int parent_line_num);
+bool preproc_push_macro(Preproc* preproc, const char* macro_name,
+                        const Token* tokens);
+void preproc_pop(Preproc* preproc);
+
+// Returns ownership of the next logical line.
+// Caller must free the returned token list.
+bool preproc_next_line(Preproc* preproc,
+                       Token** line_tokens);
+
+// preprocess a file and dump the result to the given file handle
+void preproc_dump(const char* filename, FILE* fp);

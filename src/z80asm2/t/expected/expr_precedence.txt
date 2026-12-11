@@ -1,15 +1,15 @@
 Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 @t//input/expr_precedence.lst t//input/empty.asm
-Define constant:  E00      =        7 at t//input/expr_precedence.lst:1
-Define constant:  E01      =        9 at t//input/expr_precedence.lst:2
-Define constant:  E02      =        9 at t//input/expr_precedence.lst:3
-Define constant:  E03      =    $000a at t//input/expr_precedence.lst:4
-Define constant:  E04      =    $000e at t//input/expr_precedence.lst:5
-Define constant:  E05      =    $000e at t//input/expr_precedence.lst:6
-Define constant:  E06      =    $0014 at t//input/expr_precedence.lst:7
-Define constant:  E07      =    $0014 at t//input/expr_precedence.lst:8
-Define constant:  E08      =        0 at t//input/expr_precedence.lst:9
-Define constant:  E09      =        0 at t//input/expr_precedence.lst:10
+Define constant: E00 = 7 at t//input/expr_precedence.lst:1
+Define constant: E01 = 9 at t//input/expr_precedence.lst:2
+Define constant: E02 = 9 at t//input/expr_precedence.lst:3
+Define constant: E03 = $000a at t//input/expr_precedence.lst:4
+Define constant: E04 = $000e at t//input/expr_precedence.lst:5
+Define constant: E05 = $000e at t//input/expr_precedence.lst:6
+Define constant: E06 = $0014 at t//input/expr_precedence.lst:7
+Define constant: E07 = $0014 at t//input/expr_precedence.lst:8
+Define constant: E08 = 0 at t//input/expr_precedence.lst:9
+Define constant: E09 = 0 at t//input/expr_precedence.lst:10
 Add input file: t//input/empty.asm
 Command line arguments:
   Verbose: true
@@ -18,14 +18,15 @@ Command line arguments:
   Swap IX and IY: false
   Dump level: 1
   Defines:
-    E00      =        7
-    E01      =        9
-    E02      =        9
-    E03      =    $000a
-    E04      =    $000e
-    E05      =    $000e
-    E06      =    $0014
-    E07      =    $0014
-    E08      =        0
-    E09      =        0
-File: t//input/empty.asm
+    E00 = 7
+    E01 = 9
+    E02 = 9
+    E03 = $000a
+    E04 = $000e
+    E05 = $000e
+    E06 = $0014
+    E07 = $0014
+    E08 = 0
+    E09 = 0
+Files:
+  t//input/empty.asm

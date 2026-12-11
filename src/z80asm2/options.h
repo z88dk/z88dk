@@ -12,18 +12,19 @@
 
 #define MAX_SOURCE_FILE_PATH 1024
 
-typedef struct file_entry_t {
+typedef struct FileEntry {
     const char* filename;       // stored in string pool
-    struct file_entry_t* next, * prev;   // linked list
+    struct FileEntry* next, * prev;   // linked list
 } FileEntry;
 
-typedef struct options_t {
+typedef struct Options {
     bool verbose;               // -v option
     bool ucase_ident;           // -ucase option
     bool raw_strings;           // -raw-strings option
     bool swap_ixiy;             // -IXIY option
     int dump_level;             // -d option
     ConstSymbol* defines;       // -D option defines
+    FileEntry* includes;        // -I option include directories
 
     FileEntry* files;
 } Options;

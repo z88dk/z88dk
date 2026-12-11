@@ -2,20 +2,20 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d3 t//input/lexer_keywords.asm
 Add input file: t//input/lexer_keywords.asm
 Scan source file: t//input/lexer_keywords.asm
-t//input/lexer_keywords.asm:1:0: Identifier(kw=A,str="a") text="a" (col=0, len=1)
-t//input/lexer_keywords.asm:1:2: Identifier(kw=A',str="a'") text="a'" (col=2, len=2)
-t//input/lexer_keywords.asm:1:5: Identifier(kw=AF,str="AF") text="AF" (col=5, len=2)
-t//input/lexer_keywords.asm:1:8: Identifier(kw=AF',str="AF'") text="AF'" (col=8, len=3)
+t//input/lexer_keywords.asm:1:0: Identifier(kw=A,str="a") text=a (col=0, len=1)
+t//input/lexer_keywords.asm:1:2: Identifier(kw=A',str="a'") text=a' (col=2, len=2)
+t//input/lexer_keywords.asm:1:5: Identifier(kw=AF,str="AF") text=AF (col=5, len=2)
+t//input/lexer_keywords.asm:1:8: Identifier(kw=AF',str="AF'") text=AF' (col=8, len=3)
 t//input/lexer_keywords.asm:1:11: End of Line
-t//input/lexer_keywords.asm:2:0: Identifier(kw=C,str="c") text="c" (col=0, len=1)
-t//input/lexer_keywords.asm:2:2: Identifier(kw=NC,str="nc") text="nc" (col=2, len=2)
-t//input/lexer_keywords.asm:2:5: Identifier(kw=Z,str="z") text="z" (col=5, len=1)
-t//input/lexer_keywords.asm:2:7: Identifier(kw=NZ,str="nz") text="nz" (col=7, len=2)
+t//input/lexer_keywords.asm:2:0: Identifier(kw=C,str="c") text=c (col=0, len=1)
+t//input/lexer_keywords.asm:2:2: Identifier(kw=NC,str="nc") text=nc (col=2, len=2)
+t//input/lexer_keywords.asm:2:5: Identifier(kw=Z,str="z") text=z (col=5, len=1)
+t//input/lexer_keywords.asm:2:7: Identifier(kw=NZ,str="nz") text=nz (col=7, len=2)
 t//input/lexer_keywords.asm:2:9: End of Line
-t//input/lexer_keywords.asm:3:0: Identifier(kw=LD,str="ld") text="ld" (col=0, len=2)
-t//input/lexer_keywords.asm:3:3: Identifier(kw=LD,str="LD") text="LD" (col=3, len=2)
-t//input/lexer_keywords.asm:3:6: Identifier(kw=LD,str="Ld") text="Ld" (col=6, len=2)
+t//input/lexer_keywords.asm:3:0: Identifier(kw=LD,str="ld") text=ld (col=0, len=2)
+t//input/lexer_keywords.asm:3:3: Identifier(kw=LD,str="LD") text=LD (col=3, len=2)
+t//input/lexer_keywords.asm:3:6: Identifier(kw=LD,str="Ld") text=Ld (col=6, len=2)
 t//input/lexer_keywords.asm:3:8: End of Line
-t//input/lexer_keywords.asm:4:0: Identifier(kw=NOP,str="nop") text="nop" (col=0, len=3)
-t//input/lexer_keywords.asm:4:4: Identifier(kw=HALT,str="HALT") text="HALT" (col=4, len=4)
+t//input/lexer_keywords.asm:4:0: Identifier(kw=NOP,str="nop") text=nop (col=0, len=3)
+t//input/lexer_keywords.asm:4:4: Identifier(kw=HALT,str="HALT") text=HALT (col=4, len=4)
 t//input/lexer_keywords.asm:4:8: End of Line
