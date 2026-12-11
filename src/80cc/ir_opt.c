@@ -6658,6 +6658,77 @@ int ir_opt_copy_prop(Func *f)
     return changed;
 }
 
+
+/* ---- Global copy propagation (ir_opt_copy_prop_global) --------------
+   The per-block pass above stops at a block boundary, so `char c = param;` leaves the copy alive for
+   every use outside the block that holds it, and the copy takes a frame slot (a store and a reload).
+   Here an identity copy `vd <- vs` is propagated everywhere when that is trivially sound:
+   - vd has no other def, so every read of it (reached from this copy) sees this value;
+   - vs is never written anywhere in the function (an unmodified parameter), so it still holds that
+     value wherever vd is read, loops included.
+   Scoped like the local pass (byte copies and pointer copies), and call arguments and POSTSTEP are left
+   alone for the same reasons. DCE removes the copy once it is unread. */
+int ir_opt_copy_prop_global(Func *f)
+{
+    if (!f || f->n_vregs <= 0 || opt_disabled("copy-prop-global")) return 0;
+    int n = f->n_vregs, changed = 0;
+    int *ndef = calloc((size_t)n, sizeof *ndef);
+    int *root = malloc((size_t)n * sizeof *root);
+    if (!ndef || !root) { free(ndef); free(root); return 0; }
+    for (int i = 0; i < n; i++) root[i] = -1;
+    int defs[8];
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int nd = ir_op_defs(&f->bbs[b].ops[j], defs, 8);
+            for (int d = 0; d < nd; d++)
+                if (defs[d] >= 0 && defs[d] < n) ndef[defs[d]]++;
+        }
+    const int bad_vd = IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE | IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE;
+    const int bad_vs = IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE;
+    int any = 0, grew;
+    /* A chain `v3 <- v2 <- v0` resolves by taking a source that is itself a propagated copy. */
+    for (int round = 0; round < 4; round++) {
+        grew = 0;
+        for (int b = 0; b < f->n_bbs; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *op = &f->bbs[b].ops[j];
+                int vd = op->dst, vs = op->src[0];
+                if (op->kind != IR_MOV && op->kind != IR_CONV_SX && op->kind != IR_CONV_ZX
+                    && op->kind != IR_CONV_TRUNC) continue;
+                if (vd < 0 || vd >= n || vs < 0 || vs >= n || vs == vd || root[vd] >= 0) continue;
+                if (ndef[vd] != 1 || (ndef[vs] != 0 && root[vs] < 0)) continue;
+                if ((f->vregs[vd].flags & bad_vd) || (f->vregs[vs].flags & bad_vs)) continue;
+                int pointer_copy = op->kind == IR_MOV
+                    && f->vregs[vd].width == 2 && f->vregs[vs].width == 2
+                    && (f->vregs[vd].kind == KIND_PTR || f->vregs[vd].kind == KIND_CPTR)
+                    && (f->vregs[vs].kind == KIND_PTR || f->vregs[vs].kind == KIND_CPTR);
+                if (!pointer_copy && (f->vregs[vd].width != 1 || f->vregs[vs].width != 1)) continue;
+                root[vd] = root[vs] >= 0 ? root[vs] : vs;
+                any = grew = 1;
+            }
+        if (!grew) break;
+    }
+    if (any) {
+        for (int b = 0; b < f->n_bbs; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                Op *op = &f->bbs[b].ops[j];
+                for (int s = 0; s < 2; s++) {
+                    int v = op->src[s];
+                    if (op->kind == IR_POSTSTEP && s == 0) continue;
+                    if (v >= 0 && v < n && root[v] >= 0) { op->src[s] = root[v]; changed++; }
+                }
+                if ((op->kind == IR_LD_MEM || op->kind == IR_ST_MEM) && op->mem.kind == IR_MEM_VREG
+                    && op->mem.base >= 0 && op->mem.base < n && root[op->mem.base] >= 0) {
+                    op->mem.base = root[op->mem.base];
+                    changed++;
+                }
+            }
+    }
+    free(ndef);
+    free(root);
+    return changed;
+}
+
 /* ---- Byte-copy coalescing into the home accumulator (ir_opt_coalesce_copies)
    The char ternary `c = (c&m) ? (uchar)(c<<1)^p : (uchar)(c<<1)` lowers to a
    diamond that defines a RESULT TEMP in each arm and copies it to the

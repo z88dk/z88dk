@@ -10144,6 +10144,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            byte-identity copies; propagate them away (else they spill to a
            slot) and DCE the now-dead copies. */
         int cprop   = ir_opt_copy_prop(f);
+        cprop += ir_opt_copy_prop_global(f);   /* the same across blocks, for a copy of an unwritten param */
         if (cprop) dce += ir_opt_dce(f);
         /* A truncation of a constant that narrowing created is itself a
            constant; fold it so every store of it is an immediate. */

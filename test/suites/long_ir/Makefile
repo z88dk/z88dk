@@ -2494,6 +2494,18 @@ $(call longir,ifdecl,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,braceinit,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,namedloop,std fp 8080 gbz80 ez80 r4k,-lm)
 
+$(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,copyprop_global_off,std,-Cc--opt-disable=copy-prop-global -lm,copyprop_global.c)
+
+# a copy of an unwritten parameter, read in two blocks, keeps no frame slot; copy-prop-global is what removes it
+all: copyprop_global_asm.ok
+copyprop_global_asm.asm: copyprop_global.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+copyprop_global_asm.ok: copyprop_global_asm.asm
+	@n=$$(awk '$$0 == "._across_blocks" {p=1; next} p && /^\._/ {exit} p' $< | grep -cE '^[[:space:]]+(dec|inc)[[:space:]]+sp' || true); \
+	  test $$n -eq 0 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: across_blocks keeps a frame slot ($$n sp adjusts) $(RESET)" ; exit 1; }
+	@touch $@
+
 $(call longir,noreturn,std fp 8080 gbz80 r2ka z180,-lm)
 
 # a [[noreturn]] callee drops the clean-up and epilogue after the call
