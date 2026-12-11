@@ -307,6 +307,8 @@ exists (ADR 0010).
 | `acc-drop-slot` | a double / long long whose every store is dropped still gets a frame slot |
 | `acc-mirror` | a compare or long long subtract whose right operand is in the accumulator and left is not reloads the right operand instead of calling the mirrored helper |
 | `acc-prepush` | the operand a double / long long binop or compare pushes is stored at its def and reloaded at the op, instead of being pushed when computed (sccz80 order) |
+| `acc-prepush-call` | a long long / double operand pushed at its def is no longer kept on the stack across a call whose arguments are pushed and popped in between (`n * fact(n - 1)`); it is stored to a slot and reloaded, as before |
+| `acc-late-push` | an int widened to a long long / double that the next div, mod or compare takes in the accumulator is widened first and stored to its slot, then reloaded after the other operand is loaded and pushed, instead of widened after that push |
 | `acc-conv-hl` | a word converted from the float accumulator is always stored, and a value whose next op converts it to double is stored though the conversion reads it from HL |
 | `reg-int-literal` | an integer literal used as a 4-byte / 2-byte float operand or cast to one is converted at run time (l_f32_sint2f) instead of becoming a float constant |
 | `hcall-commit` | a word result of a helper call is always stored to its slot (not dead-aware) |

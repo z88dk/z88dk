@@ -774,6 +774,8 @@ ivsrzx_off.bin: $(SOURCES) ivsrzx.c
 all: ivsrzx_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,acclate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,acclate_gm,std fp,--genmath,acclate.c)
 $(call longir,puresef,std fp 8080 gbz80 r4k ez80,-lm)
 # z80: mul0e keeps the live terms only (xtime called 1 + 2 + 3 times), not the dead 4-call chain.
 all: puresef_asm.ok

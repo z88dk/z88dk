@@ -486,6 +486,7 @@ static void compute_no_slot_wide(Func *f);
 /* [acc-prepush] Wide values pushed at their def and not yet consumed by their
    acc op, innermost last (wide_prepush). */
 static int wpp_stack[8];
+static int acc_late_partner(const Func *f, const BB *bb, int j, int dst);
 static int wpp_n;
 static int wide_prepush(FILE *out, const Func *f, int v);
 static int wide_prepush_target(const Func *f, const BB *bb, int j, int v);
@@ -9569,7 +9570,10 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
                     && ko->kind == IR_ACC_UNOP && ko->hcall
                     && ko->hcall->acc_subkind == ACC_SUB_INT2ACC
                     && ko->hcall->n_args == 1 && ko->hcall->args[0] == op->dst
-                    && (f->vregs[op->dst].width == 2 || f->vregs[op->dst].width == 4);
+                    && (f->vregs[op->dst].width == 2 || f->vregs[op->dst].width == 4)
+                    /* A widen that waits for its partner's load and push reads the int
+                       after the registers are gone. */
+                    && acc_late_partner(f, bb, k, ko->hcall->ret_vreg) < 0;
                 /* The fp slot-to-slot compare reads both operands in place,
                    whatever the registers hold. */
                 int slot_cmp = ko->kind >= IR_CMP_ULT && ko->kind <= IR_CMP_UGE

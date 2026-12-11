@@ -986,13 +986,23 @@ static int wide_prepush_target(const Func *f, const BB *bb, int j, int v)
         if (h->args[pp] != v) return -1;     /* a pool operand: keep the default */
     } else if (h->args[pp] != v && !(h->acc_commutative && h->args[1 - pp] == v))
         return -1;
+    int grp = 0;    /* a call's pushed arguments, opened and closed inside the window */
     for (int i = j + 1; i < k; i++) {
         const Op *o = &bb->ops[i];
         switch (o->kind) {
-        case IR_PUSH_ARG: case IR_PUSH_STRUCT: case IR_ASM: case IR_SWITCH: case IR_RET:
+        case IR_PUSH_ARG:
+            if (opt_disabled("acc-prepush-call")) return -1;
+            if (o->imm == 1) grp++;
+            else if (!grp) return -1;
+            break;
+        case IR_PUSH_STRUCT: case IR_ASM: case IR_SWITCH: case IR_RET:
             return -1;
         case IR_CALL:
-            if (!o->call || o->call->pre_pushed > 0) return -1;
+            if (!o->call) return -1;
+            if (o->call->pre_pushed > 0) {
+                if (opt_disabled("acc-prepush-call") || !grp) return -1;
+                grp--;
+            }
             break;
         case IR_HCALL:
             if (!o->hcall || o->hcall->n_stacked > 0) return -1;
@@ -1010,6 +1020,7 @@ static int wide_prepush_target(const Func *f, const BB *bb, int j, int v)
             if (!after || ir_bitset_get(after, d[q])) return -1;
         }
     }
+    if (grp) return -1;
     return k;
 }
 
@@ -1181,6 +1192,55 @@ static int wide_acc_result_dead_in_acc(const Func *f, int v)
     return dead;
 }
 
+/* [acc-late-push] A widened operand `dst` that the next wide binop or compare wants in the
+   accumulator, while the operand it pushes is not resident and the op has no mirrored helper
+   (a div, mod or compare). Widening first leaves dst in the accumulator just as the other
+   operand must be loaded and pushed through it, so dst was stored to its slot and reloaded.
+   Returns the operand to load and push first, then widen, else -1. */
+static int acc_late_partner(const Func *f, const BB *bb, int j, int dst)
+{
+    if (opt_disabled("acc-late-push") || !bb || dst < 0 || dst >= f->n_vregs) return -1;
+    const VReg *vr = &f->vregs[dst];
+    if (vr->width <= 4
+        || (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM)))
+        return -1;
+    if (bb->live_out && ir_bitset_get(bb->live_out, dst)) return -1;
+    int k = j + 1;
+    while (k < bb->n_ops && bb->ops[k].kind == IR_NOP) k++;
+    if (k >= bb->n_ops) return -1;
+    const Op *c = &bb->ops[k];
+    const HelperInfo *h = c->hcall;
+    if ((c->kind != IR_ACC_BINOP && c->kind != IR_ACC_CMP) || !h || h->n_args != 2
+        || h->acc_count_in_a || h->args[0] == h->args[1]
+        || h->acc_src_is_pool[0] || h->acc_src_is_pool[1])
+        return -1;
+    int push_pos = h->acc_holds_lhs ? 1 : 0, acc_pos = 1 - push_pos;
+    int p = h->args[push_pos];
+    if (h->args[acc_pos] != dst || p < 0 || p >= f->n_vregs || p == dst
+        || f->vregs[p].width <= 4)
+        return -1;
+    /* The partner's load and push are helper calls that run before the int is read: it
+       must be in its frame slot, not a register they would clobber. */
+    const HelperInfo *hu = bb->ops[j].hcall;
+    if (!hu || hu->n_args != 1) return -1;
+    int src = hu->args[0];
+    if (src < 0 || src >= f->n_vregs || !f->vreg_to_phys
+        || (f->vreg_to_phys[src] != IR_PR_SPILL && f->vreg_to_phys[src] != IR_PR_NONE))
+        return -1;
+    if (acc_op_pushes_from_acc(h, dst) || acc_operand_resident(f, h, push_pos))
+        return -1;
+    for (int i = 0; i < wpp_n; i++)         /* already pushed at its def */
+        if (wpp_stack[i] == p) return -1;
+    int uses = 0;
+    for (int b2 = 0; b2 < f->n_bbs; b2++)
+        for (int i = 0; i < f->bbs[b2].n_ops; i++) {
+            int u[16]; int nu = ir_op_uses(&f->bbs[b2].ops[i], u, 16);
+            for (int q = 0; q < nu; q++)
+                if (u[q] == dst) uses++;
+        }
+    return uses == 1 ? p : -1;
+}
+
 /* Wide memory-accumulator binop (IR_ACC_BINOP). Operands and result are
    slot-resident wide vregs (width 6/8); the accumulator (FA / __i64_acc) is
    the working store. Sequence (sp-relative; ir_build gates to !fp_active):
@@ -1325,6 +1385,31 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
     if (hi->acc_subkind == ACC_SUB_INT2ACC) {
         /* int → acc: load the int into HL/DEHL, convert (result in the
            accumulator), store the accumulator to the dst slot. */
+        int late = acc_late_partner(f, cur_bb, cur_op_idx, dst);
+        if (late >= 0 && wpp_n < (int)(sizeof wpp_stack / sizeof wpp_stack[0])) {
+            const Op *c = &cur_bb->ops[cur_op_idx + 1];
+            while (c->kind == IR_NOP) c++;
+            const HelperInfo *h2 = c->hcall;
+            int push_pos = h2->acc_holds_lhs ? 1 : 0;
+            emit_acc_operand_addr(out, f, h2, push_pos);
+            if (h2->acc_loadpush) {
+                emit(out, "call\t%s", h2->acc_loadpush);
+            } else {
+                emit(out, "call\t%s", h2->acc_load);
+                emit(out, "call\t%s", h2->acc_push);
+            }
+            L.cur_sp_adjust += h2->acc_width;
+            wpp_stack[wpp_n++] = late;
+            invalidate_hl_bc();
+            invalidate_de_cache();
+            invalidate_a_cache();
+            if (f->vregs[src].width == 4) load_to_dehl(out, f, src);
+            else                          load_to_hl(out, f, src);
+            emit(out, "call\t%s", hi->name);
+            invalidate_hl_bc();
+            *wide_acc_cell(f, dst) = dst;
+            return 0;
+        }
         if (f->vregs[src].width == 4) load_to_dehl(out, f, src);
         else                          load_to_hl(out, f, src);
         emit(out, "call\t%s", hi->name);
