@@ -27,6 +27,10 @@ CFILES = $(wildcard *.c)
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out constpush.c conv.c,$(CFILES))
 endif
+# stdbit.c uses <stdbit.h>, which sccz80, sdcc and 80cc provide.
+ifeq ($(filter $(COMPILER),sccz80 sdcc 80cc),)
+CFILES := $(filter-out stdbit.c,$(CFILES))
+endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # declbad.c is expected to fail. It is checked separately, not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
@@ -337,6 +341,11 @@ test_vm1_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 test_gbz80_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 	$(call compile_gbz80,-lm)
 	$(runtest_gbz80)
+
+# unreachable() and nullptr_t exist in sdcc only with -std=c23 (80cc has them anyway)
+ifneq ($(filter $(COMPILER),sdcc 80cc),)
+test_stddefc23.bin: CFLAGS += -std=c23
+endif
 
 test_%.bin: $(SOURCES) %.c
 	$(compile)

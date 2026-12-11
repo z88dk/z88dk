@@ -1,5 +1,6 @@
  
 #include "ccdefs.h"
+#include "io.h"
 #include "define.h" 
 #include "utlist.h"
 
@@ -760,9 +761,12 @@ static Type *parse_type(void)
         of = parse_expr_type();
         if ( of == NULL ) {
             LVALUE lv = {0};
+            int    is_lvalue;
 
-            heir1(&lv);
-            of = lv.ltype;
+            unevaluated++;
+            is_lvalue = heir1(&lv);
+            unevaluated--;
+            of = expression_type(&lv, is_lvalue);
             if ( of == NULL )
                 errorfmt("typeof needs a type or an expression", 1);
         }
@@ -1775,7 +1779,62 @@ SYMBOL *declare_temp_local(Type *type)
 
 /* The next token is the `{` of a compound literal of aggregate type `type`.
    Parses the initialiser into a hidden local and returns its symbol. */
-SYMBOL *declare_compound_literal(Type *type)
+/* A compound literal with static storage: any at file scope, and `(static T){...}` in a block. It is an
+   anonymous static object whose data is written like a static's, after the initialiser that holds it. */
+static SYMBOL *declare_static_compound_literal(Type *type)
+{
+    static int count;
+    char    name[NAMESIZE];
+    char    dropname[NAMESIZE * 2 + 20];
+    Type   *t;
+    SYMBOL *sym;
+    Node   *init_node = NULL;
+    int     saved_gltptr = gltptr, saved_glblab = glblab;
+    unsigned char *saved_q = NULL;
+    const char    *saved_section = get_current_section();
+    OutCapture    *cap;
+    char          *text;
+    size_t         len;
+
+    snprintf(name, sizeof(name), "__complit_s%d", count++);
+    t = CALLOC(1, sizeof(*t));
+    *t = *type;
+    strcpy(t->name, name);
+    if ( currfn )
+        snprintf(dropname, sizeof(dropname), "st_%s_%s", currfn->name, name);
+    else
+        snprintf(dropname, sizeof(dropname), "%s", name);
+    sym = addglb(dropname, t, ID_VARIABLE, t->kind, 0, LSTATIC);   /* static to this file: not exported */
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    if ( currfn && !unevaluated )
+        c_fn_local_statics = 1;          /* its data is written with the function */
+
+    /* initials() uses the string literal queue for its own strings; keep the ones the enclosing expression has
+       queued, and the section it is writing in */
+    if ( saved_gltptr > 0 ) {
+        saved_q = malloc(saved_gltptr);
+        memcpy(saved_q, glbq, saved_gltptr);
+    }
+    set_current_section("");             /* so the captured text names its own section */
+    cap = outcapture_start();
+    initials(dropname, t, &init_node);
+    text = outcapture_finish(cap, &len);
+    gltptr = saved_gltptr;
+    glblab = saved_glblab;
+    if ( saved_q ) {
+        memcpy(glbq, saved_q, saved_gltptr);
+        free(saved_q);
+    }
+    set_current_section(saved_section);
+    if ( unevaluated )
+        free(text);                      /* only its type is wanted */
+    else
+        emit_static_data(text, len);
+    return sym;
+}
+
+SYMBOL *declare_compound_literal(Type *type, int is_static)
 {
     static int count;
     char    name[NAMESIZE];
@@ -1787,11 +1846,8 @@ SYMBOL *declare_compound_literal(Type *type)
     int     saved_gltptr = gltptr, saved_glblab = glblab;
     unsigned char *saved_q = NULL;
 
-    if ( currfn == NULL ) {
-        errorfmt("A compound literal outside a function is not supported", 1);
-        junk();
-        return NULL;
-    }
+    if ( currfn == NULL || is_static )
+        return declare_static_compound_literal(type);
     snprintf(name, sizeof(name), "__complit_%d", count++);
     t = CALLOC(1, sizeof(*t));
     *t = *type;
@@ -1824,6 +1880,13 @@ SYMBOL *declare_compound_literal(Type *type)
         free(saved_q);
     }
 
+    if ( unevaluated ) {
+        /* Only its type is wanted (sizeof, typeof): reserve no frame space and run no initialiser. */
+        declared -= size;
+        if ( t->kind == KIND_ARRAY )
+            sym->size += (alloc_size - size);
+        return sym;
+    }
     declared += (alloc_size - size);
     if ( t->kind == KIND_ARRAY ) {
         sym->offset.i -= (alloc_size - size);

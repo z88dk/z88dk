@@ -32,7 +32,6 @@ int old_sizes(void)
     return sizeof(int) + sizeof(a) + sizeof(*p) + sizeof(a[1]) + sizeof(n);
 }
 
-#ifndef __80CC
 int new_sizes(void)
 {
     char buf[sizeof(1 + 2)];
@@ -65,23 +64,18 @@ void test_unevaluated(void)
     assertEqual(calls, 0);
     assertEqual(n, 3);
 }
-#endif
 
 void test_sizes(void)
 {
     assertEqual(old_sizes(), 16);
-#ifndef __80CC
     assertEqual(new_sizes(), 26);
-#endif
 }
 
 int suite_sizeofexpr(void)
 {
     suite_setup("sizeof expression");
     suite_add_test(test_sizes);
-#ifndef __80CC
     suite_add_test(test_unevaluated);
-#endif
     return suite_run();
 }
 

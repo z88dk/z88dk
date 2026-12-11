@@ -13,6 +13,7 @@
 @../newlib/im2/im2_sccz80.lst
 @../newlib/input/zx/input_sccz80.lst
 @../inttypes/inttypes_sccz80.lst
+@../stdbit/stdbit_sccz80.lst
 @../l/l_z80.lst
 @../libgen/libgen_sccz80.lst
 @../locale/locale.lst

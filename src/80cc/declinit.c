@@ -7,6 +7,7 @@
 /* Set while parsing the initialiser of an automatic object, whose elements
    may be run-time expressions (C99) */
 int init_nonconst;
+int unevaluated;   /* inside sizeof/typeof: no code is wanted from the operand */
 
 /* Allocate *list on first use */
 static void ensure_list(array **list)
@@ -58,11 +59,41 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied);
  * If `out_init` is NULL, no AST is built (matches legacy behaviour for
  * callers that don't yet need it, e.g. file-scope globals).
  */
+/* The data of a static compound literal is written after the initialiser that holds it, not in the middle of
+   it. While an initials() is running its text is kept here; the outermost one writes it when it is done. */
+static int    initials_depth;
+static char  *deferred_data;
+static size_t deferred_len;
+
+static void write_static_data(const char *text, size_t len)
+{
+    const char *saved = get_current_section();
+
+    outbytes(text, len);
+    if ( saved[0] ) {
+        outfmt("\tSECTION\t%s\n", saved);   /* the captured text ended in another section */
+    }
+}
+
+void emit_static_data(char *text, size_t len)
+{
+    if ( initials_depth == 0 ) {
+        write_static_data(text, len);
+        free(text);
+        return;
+    }
+    deferred_data = realloc(deferred_data, deferred_len + len);
+    memcpy(deferred_data + deferred_len, text, len);
+    deferred_len += len;
+    free(text);
+}
+
 int initials(const char *dropname, Type *type, Node **out_init)
 {
     int desize = 0;
     Node *node_local = NULL;
     Node **want = out_init ? &node_local : NULL;
+    initials_depth++;
     gltptr = 0;
     glblab = getlabel();
 
@@ -128,6 +159,15 @@ int initials(const char *dropname, Type *type, Node **out_init)
     }
     gen_switch_section(currfn && currfn->flags & NONBANKED ? c_home_section : c_code_section);
     if (out_init) *out_init = node_local;
+    if ( --initials_depth == 0 && deferred_len ) {
+        char  *text = deferred_data;
+        size_t len = deferred_len;
+
+        deferred_data = NULL;
+        deferred_len = 0;
+        write_static_data(text, len);
+        free(text);
+    }
     return (desize);
 }
 
@@ -750,6 +790,24 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
  * this is used for structures and arrays of pointers to char, so that the
  * struct or array is built immediately and the char strings are dumped later
  */
+/* A compound literal in a static initialiser: `int *p = (int[]){1, 2, 3};`, `&(struct S){...}`. It becomes an
+   anonymous static object and the initialiser is its address. Returns NULL, consuming nothing, if this is not one. */
+static SYMBOL *init_compound_literal(int gotref)
+{
+    int    klptr = lptr;
+    Type  *ctype;
+
+    if ( !rcmatch('(') )
+        return NULL;
+    lptr++;
+    swallow(KW_STATIC);
+    if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL && cmatch(')') && rcmatch('{')
+         && (ctype->kind == KIND_ARRAY || gotref) )
+        return declare_compound_literal(ctype, 1);
+    lptr = klptr;
+    return NULL;
+}
+
 static int init(Type *type, int dump, Node **out_node)
 {
     double value;
@@ -867,8 +925,10 @@ static int init(Type *type, int dump, Node **out_node)
             errorfmt("Expecting a constant expression for static initialisation\n",1);
         }
         
+        SYMBOL *complit = init_compound_literal(0);
+
         // Kill any casts
-        if (rcmatch('(') ) {
+        if (!complit && rcmatch('(') ) {
             Type  *ctype;
             int klptr = lptr;
             lptr++;
@@ -883,13 +943,15 @@ static int init(Type *type, int dump, Node **out_node)
             }
         }
 
-        gotref = cmatch('&');
+        gotref = complit ? 0 : cmatch('&');
+        if ( !complit )
+            complit = init_compound_literal(gotref);
 
         // Might be a cast afterwards as well
         parencount = 0;
         klptr = lptr;
 again:
-        if (rcmatch('(') ) {
+        if (!complit && rcmatch('(') ) {
             Type  *ctype;
             lptr++;
             /* Phase L3c-8i: legacy ch() returned the next char (or
@@ -905,7 +967,7 @@ again:
         }
 
 
-        if (symname(sname) ) {
+        if (complit ? (snprintf(sname, sizeof(sname), "%s", complit->name), 1) : symname(sname) ) {
             /* `sizeof` / `__builtin_offsetof` read as plain identifiers here.
                The unparenthesised form is taken by the rmatch2() branch above;
                a parenthesised one — `(sizeof(T) + 3) & ~3` — walks the paren

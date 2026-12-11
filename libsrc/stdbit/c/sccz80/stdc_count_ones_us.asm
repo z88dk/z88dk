@@ -1,0 +1,24 @@
+
+; unsigned int stdc_count_ones_us(unsigned short value)
+
+SECTION code_clib
+SECTION code_stdbit
+
+PUBLIC stdc_count_ones_us
+
+EXTERN asm_stdc_count_ones_ui
+
+defc stdc_count_ones_us = asm_stdc_count_ones_ui
+
+; SDCC bridge for Classic
+IF __CLASSIC
+PUBLIC _stdc_count_ones_us
+defc _stdc_count_ones_us = stdc_count_ones_us
+ENDIF
+
+
+; Clang bridge for Classic
+IF __CLASSIC
+PUBLIC ___stdc_count_ones_us
+defc ___stdc_count_ones_us = stdc_count_ones_us
+ENDIF

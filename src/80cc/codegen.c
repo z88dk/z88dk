@@ -301,6 +301,16 @@ void defer_flush(void)
     n_deferred = 0;
 }
 
+const char *get_current_section(void)
+{
+    return current_section;
+}
+
+void set_current_section(const char *section_name)
+{
+    current_section = section_name;
+}
+
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */

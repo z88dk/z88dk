@@ -10,6 +10,7 @@
 @../font/fzx/fzx_sdcc_ix.lst
 @../newlib/im2/im2_sdcc.lst
 @../inttypes/inttypes_sdcc_ix.lst
+@../stdbit/stdbit_sdcc_ix.lst
 @../l/l_z80.lst
 @../libgen/libgen_sdcc.lst
 @../locale/locale.lst
