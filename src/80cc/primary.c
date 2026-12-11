@@ -47,7 +47,10 @@ int primary_complit(LVALUE *lval, SYMBOL *ptr)
     lval->val_type = lval->indirect_kind = ptr->type;
     lval->flags = ptr->flags;
     lval->ptr_type = KIND_NONE;
-    lval->node = ast_local_var(ptr, ptr->name);
+    if ( ptr->storage == LSTATIC || ptr->storage == STATIK )
+        lval->node = ast_global_var(ptr, ptr->name);     /* a static compound literal */
+    else
+        lval->node = ast_local_var(ptr, ptr->name);
     if ( ispointer(lval->ltype) ) {
         lval->ptr_type = ptr->ctype->ptr->kind;
         lval->indirect_kind = lval->val_type = lval->ltype->kind;

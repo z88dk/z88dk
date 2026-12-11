@@ -524,14 +524,24 @@ int heira(LVALUE *lval)
     /* Cast check, little kludge here */
     if (rcmatch('(') ) {
         Type  *ctype;
+        int    is_static = 0;
         klptr = lptr;
         lptr++;
+        /* C23: a compound literal may name a storage class, `(static int){5}`; static makes it a static object */
+        if ( tk_peek_kw_at_lptr() == KW_STATIC ) {
+            swallow(KW_STATIC);
+            is_static = 1;
+        }
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
             needchar(')');
+            if ( is_static && !rcmatch('{') ) {
+                errorfmt("A storage class is only allowed in a compound literal", 1);
+                is_static = 0;
+            }
             if ( rcmatch('{') ) {
                 /* C99 compound literal: (type){ initialiser } */
-                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY ) {
-                    complit_sym = declare_compound_literal(ctype);
+                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY || is_static || currfn == NULL ) {
+                    complit_sym = declare_compound_literal(ctype, is_static);
                     if ( complit_sym == NULL )
                         return 0;
                     return heirb(lval);

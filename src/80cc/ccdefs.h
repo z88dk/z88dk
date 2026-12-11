@@ -145,7 +145,7 @@ extern Node      *ast_clone(Node *n);
 extern int        init_nonconst;
 extern array     *hoist_take(void);
 extern void       hoist_set(array *a);
-extern SYMBOL    *declare_compound_literal(Type *type);
+extern SYMBOL    *declare_compound_literal(Type *type, int is_static);
 extern SYMBOL    *declare_temp_local(Type *type);
 extern int        primary_complit(LVALUE *lval, SYMBOL *sym);
 extern void       attr_skip_parens(void);
@@ -223,6 +223,9 @@ extern int      rmatch2(char* lit);
 extern int      rcmatch(char lit);
 extern int      amatch(char *lit);
 extern int      swallow(int kw_id);
+extern const char *get_current_section(void);
+extern void     emit_static_data(char *text, size_t len);
+extern void     set_current_section(const char *section_name);
 extern int      checkws(void);
 
 

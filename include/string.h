@@ -141,6 +141,11 @@ extern void __LIB__ *memset_wr_callee(volatile void *s,int c,size_t n) __smallc 
 #define memset_wr(a,b,c) memset_wr_callee(a,b,c)
 #endif
 
+/* C23 memset_explicit(): a memset the compiler may not drop. memset_wr() is an external routine that only
+ * writes, so the call stays even when the buffer is never read again (clearing a key or a password).
+ */
+#define memset_explicit(s,c,n) ((void)memset_wr((s),(c),(n)))
+
 __ZPROTO3(void,*,memswap,void *,s,void *,s2,size_t,n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
 extern void __LIB__ *memswap_callee(void *s1,void *s2,size_t n) __smallc __z88dk_callee;

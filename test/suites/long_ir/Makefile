@@ -2495,6 +2495,7 @@ $(call longir,braceinit,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,namedloop,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,sizeof_expr,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,c23defs,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,complit_static,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,dehome_shift,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)

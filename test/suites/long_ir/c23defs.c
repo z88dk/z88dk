@@ -1,5 +1,6 @@
-/* C23 <stddef.h>: unreachable() and nullptr_t. */
+/* C23 <stddef.h>: unreachable() and nullptr_t; <string.h>: memset_explicit(). */
 #include <stddef.h>
+#include <string.h>
 #include "test.h"
 
 static int classify(int x)
@@ -28,10 +29,26 @@ static void test_defs(void)
     assertEqual(sizeof(nullptr_t), sizeof(void *));
 }
 
+static void test_memset_explicit(void)
+{
+    char buf[6] = { 1, 2, 3, 4, 5, 6 };
+
+    memset_explicit(buf + 1, 0x5a, 3);
+    assertEqual(buf[0], 1);
+    assertEqual(buf[1], 0x5a);
+    assertEqual(buf[2], 0x5a);
+    assertEqual(buf[3], 0x5a);
+    assertEqual(buf[4], 5);
+    assertEqual(buf[5], 6);
+    memset_explicit(buf, 0, sizeof buf);
+    assertEqual(buf[0] | buf[3] | buf[5], 0);
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
     suite_setup("C23 stddef");
     suite_add_test(test_defs);
+    suite_add_test(test_memset_explicit);
     return suite_run();
 }
