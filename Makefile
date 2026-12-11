@@ -208,6 +208,7 @@ bin/z88dk-zx81bas$(EXESUFFIX): src/config.h | bin
 libs: $(BINS)
 	$(MAKE) -C libsrc
 	$(MAKE) -C libsrc  install
+	$(MAKE) -C libsrc/newlib
 
 install: install-clean
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(prefix_share)/lib $(DESTDIR)$(prefix_share)/src
@@ -252,8 +253,9 @@ install-clean:
 	#find libsrc -type f -exec $(INSTALL) -m 664 {,$(prefix_share)/}{} \;
 
 
-# Needs to have a dependency on libs
-test: $(ALL)
+# The suites link both the classic and the newlib target libraries, so a
+# fresh tree must build both before the tests.
+test: $(ALL) libs
 	$(MAKE) -C test
 
 testsuite: $(BINS)
@@ -302,7 +304,7 @@ testsuite-clean:
 examples-clean:
 	$(MAKE) -C examples clean
 
-.PHONY: test testsuite
+.PHONY: test testsuite libs
 
 
 .PHONY: snap
