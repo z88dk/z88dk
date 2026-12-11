@@ -4,6 +4,7 @@ stdbit/c/sccz80/stdc_bit_ceil_ui
 stdbit/c/sccz80/stdc_bit_ceil_ui_fastcall
 stdbit/c/sccz80/stdc_bit_ceil_ul
 stdbit/c/sccz80/stdc_bit_ceil_ul_fastcall
+stdbit/c/sccz80/stdc_bit_ceil_ull_fastcall
 stdbit/c/sccz80/stdc_bit_ceil_us
 stdbit/c/sccz80/stdc_bit_ceil_us_fastcall
 stdbit/c/sccz80/stdc_bit_floor_uc
@@ -12,6 +13,7 @@ stdbit/c/sccz80/stdc_bit_floor_ui
 stdbit/c/sccz80/stdc_bit_floor_ui_fastcall
 stdbit/c/sccz80/stdc_bit_floor_ul
 stdbit/c/sccz80/stdc_bit_floor_ul_fastcall
+stdbit/c/sccz80/stdc_bit_floor_ull_fastcall
 stdbit/c/sccz80/stdc_bit_floor_us
 stdbit/c/sccz80/stdc_bit_floor_us_fastcall
 stdbit/c/sccz80/stdc_bit_width_uc
@@ -20,6 +22,7 @@ stdbit/c/sccz80/stdc_bit_width_ui
 stdbit/c/sccz80/stdc_bit_width_ui_fastcall
 stdbit/c/sccz80/stdc_bit_width_ul
 stdbit/c/sccz80/stdc_bit_width_ul_fastcall
+stdbit/c/sccz80/stdc_bit_width_ull_fastcall
 stdbit/c/sccz80/stdc_bit_width_us
 stdbit/c/sccz80/stdc_bit_width_us_fastcall
 stdbit/c/sccz80/stdc_count_ones_uc
@@ -28,6 +31,7 @@ stdbit/c/sccz80/stdc_count_ones_ui
 stdbit/c/sccz80/stdc_count_ones_ui_fastcall
 stdbit/c/sccz80/stdc_count_ones_ul
 stdbit/c/sccz80/stdc_count_ones_ul_fastcall
+stdbit/c/sccz80/stdc_count_ones_ull_fastcall
 stdbit/c/sccz80/stdc_count_ones_us
 stdbit/c/sccz80/stdc_count_ones_us_fastcall
 stdbit/c/sccz80/stdc_count_zeros_uc
@@ -36,6 +40,7 @@ stdbit/c/sccz80/stdc_count_zeros_ui
 stdbit/c/sccz80/stdc_count_zeros_ui_fastcall
 stdbit/c/sccz80/stdc_count_zeros_ul
 stdbit/c/sccz80/stdc_count_zeros_ul_fastcall
+stdbit/c/sccz80/stdc_count_zeros_ull_fastcall
 stdbit/c/sccz80/stdc_count_zeros_us
 stdbit/c/sccz80/stdc_count_zeros_us_fastcall
 stdbit/c/sccz80/stdc_first_leading_one_uc
@@ -44,6 +49,7 @@ stdbit/c/sccz80/stdc_first_leading_one_ui
 stdbit/c/sccz80/stdc_first_leading_one_ui_fastcall
 stdbit/c/sccz80/stdc_first_leading_one_ul
 stdbit/c/sccz80/stdc_first_leading_one_ul_fastcall
+stdbit/c/sccz80/stdc_first_leading_one_ull_fastcall
 stdbit/c/sccz80/stdc_first_leading_one_us
 stdbit/c/sccz80/stdc_first_leading_one_us_fastcall
 stdbit/c/sccz80/stdc_first_leading_zero_uc
@@ -52,6 +58,7 @@ stdbit/c/sccz80/stdc_first_leading_zero_ui
 stdbit/c/sccz80/stdc_first_leading_zero_ui_fastcall
 stdbit/c/sccz80/stdc_first_leading_zero_ul
 stdbit/c/sccz80/stdc_first_leading_zero_ul_fastcall
+stdbit/c/sccz80/stdc_first_leading_zero_ull_fastcall
 stdbit/c/sccz80/stdc_first_leading_zero_us
 stdbit/c/sccz80/stdc_first_leading_zero_us_fastcall
 stdbit/c/sccz80/stdc_first_trailing_one_uc
@@ -60,6 +67,7 @@ stdbit/c/sccz80/stdc_first_trailing_one_ui
 stdbit/c/sccz80/stdc_first_trailing_one_ui_fastcall
 stdbit/c/sccz80/stdc_first_trailing_one_ul
 stdbit/c/sccz80/stdc_first_trailing_one_ul_fastcall
+stdbit/c/sccz80/stdc_first_trailing_one_ull_fastcall
 stdbit/c/sccz80/stdc_first_trailing_one_us
 stdbit/c/sccz80/stdc_first_trailing_one_us_fastcall
 stdbit/c/sccz80/stdc_first_trailing_zero_uc
@@ -68,6 +76,7 @@ stdbit/c/sccz80/stdc_first_trailing_zero_ui
 stdbit/c/sccz80/stdc_first_trailing_zero_ui_fastcall
 stdbit/c/sccz80/stdc_first_trailing_zero_ul
 stdbit/c/sccz80/stdc_first_trailing_zero_ul_fastcall
+stdbit/c/sccz80/stdc_first_trailing_zero_ull_fastcall
 stdbit/c/sccz80/stdc_first_trailing_zero_us
 stdbit/c/sccz80/stdc_first_trailing_zero_us_fastcall
 stdbit/c/sccz80/stdc_has_single_bit_uc
@@ -76,6 +85,7 @@ stdbit/c/sccz80/stdc_has_single_bit_ui
 stdbit/c/sccz80/stdc_has_single_bit_ui_fastcall
 stdbit/c/sccz80/stdc_has_single_bit_ul
 stdbit/c/sccz80/stdc_has_single_bit_ul_fastcall
+stdbit/c/sccz80/stdc_has_single_bit_ull_fastcall
 stdbit/c/sccz80/stdc_has_single_bit_us
 stdbit/c/sccz80/stdc_has_single_bit_us_fastcall
 stdbit/c/sccz80/stdc_leading_ones_uc
@@ -84,6 +94,7 @@ stdbit/c/sccz80/stdc_leading_ones_ui
 stdbit/c/sccz80/stdc_leading_ones_ui_fastcall
 stdbit/c/sccz80/stdc_leading_ones_ul
 stdbit/c/sccz80/stdc_leading_ones_ul_fastcall
+stdbit/c/sccz80/stdc_leading_ones_ull_fastcall
 stdbit/c/sccz80/stdc_leading_ones_us
 stdbit/c/sccz80/stdc_leading_ones_us_fastcall
 stdbit/c/sccz80/stdc_leading_zeros_uc
@@ -92,6 +103,7 @@ stdbit/c/sccz80/stdc_leading_zeros_ui
 stdbit/c/sccz80/stdc_leading_zeros_ui_fastcall
 stdbit/c/sccz80/stdc_leading_zeros_ul
 stdbit/c/sccz80/stdc_leading_zeros_ul_fastcall
+stdbit/c/sccz80/stdc_leading_zeros_ull_fastcall
 stdbit/c/sccz80/stdc_leading_zeros_us
 stdbit/c/sccz80/stdc_leading_zeros_us_fastcall
 stdbit/c/sccz80/stdc_trailing_ones_uc
@@ -100,6 +112,7 @@ stdbit/c/sccz80/stdc_trailing_ones_ui
 stdbit/c/sccz80/stdc_trailing_ones_ui_fastcall
 stdbit/c/sccz80/stdc_trailing_ones_ul
 stdbit/c/sccz80/stdc_trailing_ones_ul_fastcall
+stdbit/c/sccz80/stdc_trailing_ones_ull_fastcall
 stdbit/c/sccz80/stdc_trailing_ones_us
 stdbit/c/sccz80/stdc_trailing_ones_us_fastcall
 stdbit/c/sccz80/stdc_trailing_zeros_uc
@@ -108,6 +121,7 @@ stdbit/c/sccz80/stdc_trailing_zeros_ui
 stdbit/c/sccz80/stdc_trailing_zeros_ui_fastcall
 stdbit/c/sccz80/stdc_trailing_zeros_ul
 stdbit/c/sccz80/stdc_trailing_zeros_ul_fastcall
+stdbit/c/sccz80/stdc_trailing_zeros_ull_fastcall
 stdbit/c/sccz80/stdc_trailing_zeros_us
 stdbit/c/sccz80/stdc_trailing_zeros_us_fastcall
 @stdbit/stdbit_asm.lst

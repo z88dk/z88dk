@@ -2497,6 +2497,8 @@ $(call longir,sizeof_expr,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,c23defs,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,complit_static,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,stdbit,std fp 8080 gbz80 ez80 r4k,-lm)
+# the 64-bit forms are for the Z80 family; the others keep a 64-bit value in memory
+$(call longir,stdbit_ull,std fp ez80 r4k,-lm)
 $(call longir,dehome_shift,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)

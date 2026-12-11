@@ -6,7 +6,8 @@
  * builds. Where the compiler has _Generic the type-generic form, stdc_<operation>(value), picks one by type; it
  * evaluates its argument once.
  *
- * 64-bit (_ull) forms are not provided yet.
+ * The 64-bit forms (_ull) exist for the Z80 family only. sdcc takes the argument on the stack, through
+ * stdc_<operation>_ull_callee(); the others pass it in the 64-bit accumulator (fastcall).
  *
  * Calling convention: the argument is passed in l, hl or dehl (fastcall), so a call to stdc_count_ones_ui() is
  * `ld hl,value / call`. sdcc names the register form stdc_<operation>_<suffix>_fastcall and a macro maps the plain name
@@ -289,14 +290,131 @@ extern unsigned long __LIB__ stdc_bit_ceil_ul_fastcall(unsigned long value) __z8
 
 #endif
 
+/* 64-bit: the Z80 family only. A 64-bit value is held in registers there and in memory on the others. */
+#if !defined(__8080) && !defined(__8085) && !defined(__VM1) && !defined(__GBZ80)
+
+#define __STDBIT_ULL 1
+
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_leading_zeros_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_leading_zeros_ull(a) stdc_leading_zeros_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_leading_zeros_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_leading_zeros_ull(a) stdc_leading_zeros_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_leading_ones_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_leading_ones_ull(a) stdc_leading_ones_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_leading_ones_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_leading_ones_ull(a) stdc_leading_ones_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_trailing_zeros_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_trailing_zeros_ull(a) stdc_trailing_zeros_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_trailing_zeros_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_trailing_zeros_ull(a) stdc_trailing_zeros_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_trailing_ones_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_trailing_ones_ull(a) stdc_trailing_ones_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_trailing_ones_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_trailing_ones_ull(a) stdc_trailing_ones_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_first_leading_zero_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_first_leading_zero_ull(a) stdc_first_leading_zero_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_first_leading_zero_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_first_leading_zero_ull(a) stdc_first_leading_zero_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_first_leading_one_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_first_leading_one_ull(a) stdc_first_leading_one_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_first_leading_one_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_first_leading_one_ull(a) stdc_first_leading_one_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_first_trailing_zero_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_first_trailing_zero_ull(a) stdc_first_trailing_zero_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_first_trailing_zero_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_first_trailing_zero_ull(a) stdc_first_trailing_zero_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_first_trailing_one_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_first_trailing_one_ull(a) stdc_first_trailing_one_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_first_trailing_one_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_first_trailing_one_ull(a) stdc_first_trailing_one_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_count_zeros_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_count_zeros_ull(a) stdc_count_zeros_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_count_zeros_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_count_zeros_ull(a) stdc_count_zeros_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_count_ones_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_count_ones_ull(a) stdc_count_ones_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_count_ones_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_count_ones_ull(a) stdc_count_ones_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern __STDBIT_BOOL __LIB__ stdc_has_single_bit_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_has_single_bit_ull(a) stdc_has_single_bit_ull_callee(a)
+#else
+extern __STDBIT_BOOL __LIB__ stdc_has_single_bit_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_has_single_bit_ull(a) stdc_has_single_bit_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned int __LIB__ stdc_bit_width_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_bit_width_ull(a) stdc_bit_width_ull_callee(a)
+#else
+extern unsigned int __LIB__ stdc_bit_width_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_bit_width_ull(a) stdc_bit_width_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned long long __LIB__ stdc_bit_floor_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_bit_floor_ull(a) stdc_bit_floor_ull_callee(a)
+#else
+extern unsigned long long __LIB__ stdc_bit_floor_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_bit_floor_ull(a) stdc_bit_floor_ull_fastcall(a)
+#endif
+#ifdef __SDCC
+extern unsigned long long __LIB__ stdc_bit_ceil_ull_callee(unsigned long long value) __z88dk_callee;
+#define stdc_bit_ceil_ull(a) stdc_bit_ceil_ull_callee(a)
+#else
+extern unsigned long long __LIB__ stdc_bit_ceil_ull_fastcall(unsigned long long value) __z88dk_fastcall;
+#define stdc_bit_ceil_ull(a) stdc_bit_ceil_ull_fastcall(a)
+#endif
+
+#endif
+
 #endif
 
 /* The type-generic forms. */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 
+#ifdef __STDBIT_ULL
+#ifdef __SDCC
+#define __STDBIT_ULL_CASE(op) , unsigned long long: op##_ull##_callee
+#else
+#define __STDBIT_ULL_CASE(op) , unsigned long long: op##_ull##_fastcall
+#endif
+#else
+#define __STDBIT_ULL_CASE(op)
+#endif
+
 #define __STDBIT_GENERIC(op, value) _Generic((value), \
     unsigned char: op##_uc##_fastcall, unsigned short: op##_us##_fastcall, \
-    unsigned int: op##_ui##_fastcall, unsigned long: op##_ul##_fastcall)(value)
+    unsigned int: op##_ui##_fastcall, unsigned long: op##_ul##_fastcall \
+    __STDBIT_ULL_CASE(op))(value)
 
 #define stdc_leading_zeros(value) __STDBIT_GENERIC(stdc_leading_zeros, value)
 #define stdc_leading_ones(value) __STDBIT_GENERIC(stdc_leading_ones, value)
