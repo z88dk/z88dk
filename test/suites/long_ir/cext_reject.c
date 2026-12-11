@@ -11,6 +11,11 @@ int f(void) { return 0o17; }
 int f(void) { return '\x{41}'; }
 #elif defined(T_COUNTOF)
 int f(void) { int a[3]; return _Countof(a); }
+#elif defined(T_NAMED_LOOPS)
+int f(void) { a: for (;;) { for (;;) break a; } return 1; }
+#elif defined(T_SELECTION_DECLARATIONS)
+int g(void) { return 1; }
+int f(void) { if (int x = g(); x > 0) return x; return 0; }
 #elif defined(T_UTF8_IDENTIFIERS)
 int f(void) { int café = 1; return café; }
 #else

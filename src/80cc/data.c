@@ -26,6 +26,8 @@ int glbcnt; /* number of globals used */
 
 WHILE_TAB* wqueue; /* start of while queue */
 WHILE_TAB* wqptr; /* ptr to next entry */
+char pending_loop_name[NAMESIZE]; /* a label just parsed: names the loop or switch that follows */
+char loop_name_next[NAMESIZE];    /* the name addwhile gives the entry it is about to add */
 
 unsigned char *litq, *dubq; /* literal pool */
 unsigned char* glbq; /* global literal queue */

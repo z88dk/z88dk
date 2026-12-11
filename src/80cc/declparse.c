@@ -1574,6 +1574,12 @@ Type *parse_expr_type(void)
 
 /** \brief Declare a local variableif we need to
  */
+/* C2y selection headers (N3356): `if (int x = f(); x > 2)` and `if (int x = f())`. In header mode the
+   declaration ends at `;` or, for the simple form, is left at the `)`. */
+int     decl_header_mode;
+int     decl_header_simple;
+SYMBOL *decl_header_sym;
+
 Node *declare_local(int local_static)
 {
     Type *type;
@@ -1675,24 +1681,35 @@ Node *declare_local(int local_static)
                     int   vconst;
                     struct nodepair *pair;
                     zdouble val;
+                    /* A scalar takes one value in braces (C99) and, since C23 (N2900), none:
+                       `int n = {5};`, `int n = {};` (the empty list is zero of the type). */
+                    int braced = cmatch('{');
 
-                    pair = expression(&vconst, &val, &expr_type);
-                    if ( type->isbool && !expr_type->isbool )
-                        pair->node = ast_to_bool(pair->node);
-                    array_add(arr, ast_decl(sym, pair->node));
-                    if ( expr_type->kind == KIND_VOID ) {
-                        warningfmt("void","Assigning from a void expression");
+                    if ( braced && cmatch('}') ) {
+                        array_add(arr, ast_decl(sym, ast_cast(type, ast_literal(type_int, 0))));
+                    } else {
+                        pair = expression(&vconst, &val, &expr_type);
+                        if ( braced ) {
+                            cmatch(',');
+                            needchar('}');
+                        }
+                        if ( type->isbool && !expr_type->isbool )
+                            pair->node = ast_to_bool(pair->node);
+                        array_add(arr, ast_decl(sym, pair->node));
+                        if ( expr_type->kind == KIND_VOID ) {
+                            warningfmt("void","Assigning from a void expression");
+                        }
+                        check_pointer_namespace(type, expr_type);
+                        if ( ispointer(expr_type) && !ispointer(type) ) {
+                            UT_string  *str;
+                            utstring_new(str);
+                            utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
+                            type_describe(expr_type, str);
+                            utstring_printf(str, " to ");
+                            type_describe(type, str);
+                            warningfmt("incompatible-pointer-types","%s", utstring_body(str));
+                            utstring_free(str);
                     }
-                    check_pointer_namespace(type, expr_type);
-                    if ( ispointer(expr_type) && !ispointer(type) ) {
-                        UT_string  *str;
-                        utstring_new(str);
-                        utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
-                        type_describe(expr_type, str);
-                        utstring_printf(str, " to ");
-                        type_describe(type, str);
-                        warningfmt("incompatible-pointer-types","%s", utstring_body(str));
-                        utstring_free(str);
                     }
                 }
             } else {
@@ -1700,7 +1717,11 @@ Node *declare_local(int local_static)
             }
         }
     } while ( cmatch(','));
-    needchar(';');
+    if ( decl_header_mode ) {
+        decl_header_sym = sym;
+        decl_header_simple = !cmatch(';');
+    } else
+        needchar(';');
     return array_len(arr) == 1 ? array_get_byindex(arr,0) : ast_compound(arr);
 }
 

@@ -2477,7 +2477,7 @@ utf8id_ascii.ok: utf8id.c
 # without it, or with an unrelated name, the feature compiles.
 all: cext_reject.ok
 cext_reject.ok: cext_reject.c
-	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y utf8-identifiers:c23; do \
+	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y selection-declarations:c2y named-loops:c2y utf8-identifiers:c23; do \
 	  name=$${t%%:*}; group=$${t##*:}; def=T_$$(echo $$name | tr 'a-z-' 'A-Z_'); \
 	  zcc +test -vn -compiler=80cc -D$$def -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name does not compile by default"; exit 1; }; \
 	  zcc +test -vn -compiler=80cc -D$$def -Cc--reject=unrelated -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name rejected by an unrelated name"; exit 1; }; \
@@ -2489,6 +2489,10 @@ cext_reject.ok: cext_reject.c
 	done
 	@rm -f cext_reject.o
 	@touch $@
+
+$(call longir,ifdecl,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,braceinit,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,namedloop,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,noreturn,std fp 8080 gbz80 r2ka z180,-lm)
 
