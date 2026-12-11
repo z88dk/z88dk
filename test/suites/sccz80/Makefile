@@ -338,6 +338,11 @@ test_gbz80_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 	$(call compile_gbz80,-lm)
 	$(runtest_gbz80)
 
+# unreachable() and nullptr_t exist in sdcc only with -std=c23 (80cc has them anyway)
+ifneq ($(filter $(COMPILER),sdcc 80cc),)
+test_stddefc23.bin: CFLAGS += -std=c23
+endif
+
 test_%.bin: $(SOURCES) %.c
 	$(compile)
 	$(runtest)

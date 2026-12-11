@@ -106,6 +106,7 @@ extern int        storeq(int length, unsigned char *queue,int32_t *val);
 extern int        qstr(double *val);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
+extern Type       *expression_type(LVALUE *lv, int is_lvalue);
 extern void       count_of(LVALUE *lval);
 extern int        generic_selection(LVALUE *lval);
 extern int        ext_check(const char *name, const char *group, const char *what);

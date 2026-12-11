@@ -8811,6 +8811,9 @@ static int build_stmt(Builder *b, Node *n)
         if ((Kind)n->sym->type == KIND_STRUCT
             || (Kind)n->sym->type == KIND_ARRAY) {
             int sz = n->sym->ctype ? n->sym->ctype->size : 0;
+            if (sz == 0 && (Kind)n->sym->type == KIND_STRUCT)
+                return build_fail("'%s' has an empty struct type, which is not supported "
+                                  "(a struct needs at least one member)", n->sym->name);
             if (sz <= 0 || sz > 65000)
                 return build_fail("AST_DECL aggregate sym=%s size=%d "
                                   "out of int16_t slot range",

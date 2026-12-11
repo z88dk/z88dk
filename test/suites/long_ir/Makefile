@@ -2493,6 +2493,8 @@ cext_reject.ok: cext_reject.c
 $(call longir,ifdecl,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,braceinit,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,namedloop,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,sizeof_expr,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,c23defs,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,copyprop_global_off,std,-Cc--opt-disable=copy-prop-global -lm,copyprop_global.c)
@@ -2523,6 +2525,14 @@ attr_diag.bin: attr_diag.c
 	d=`grep -c 'Wdeprecated-declarations' attr_diag.log`; n=`grep -c 'Wunused-result' attr_diag.log`; \
 	rm -f attr_diag.asm attr_diag.log; \
 	if [ "$$d" != 6 ] || [ "$$n" != 2 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: attribute diagnostics ($$d deprecated, $$n nodiscard) $(RESET)" ; exit 1; fi
+
+# an object of an empty struct type is refused with a message that names the problem
+all:	emptystruct_diag.bin
+emptystruct_diag.bin: emptystruct_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S emptystruct_diag.c -o emptystruct_diag.asm 2> emptystruct_diag.log; \
+	n=`grep -c 'empty struct type' emptystruct_diag.log`; \
+	rm -f emptystruct_diag.asm emptystruct_diag.log; \
+	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: empty struct diagnostic ($$n messages) $(RESET)" ; exit 1; fi
 
 # a noreturn function that can return warns
 all:	noreturn_diag.bin

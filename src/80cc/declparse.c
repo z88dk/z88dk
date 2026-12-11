@@ -760,9 +760,12 @@ static Type *parse_type(void)
         of = parse_expr_type();
         if ( of == NULL ) {
             LVALUE lv = {0};
+            int    is_lvalue;
 
-            heir1(&lv);
-            of = lv.ltype;
+            unevaluated++;
+            is_lvalue = heir1(&lv);
+            unevaluated--;
+            of = expression_type(&lv, is_lvalue);
             if ( of == NULL )
                 errorfmt("typeof needs a type or an expression", 1);
         }
@@ -1824,6 +1827,13 @@ SYMBOL *declare_compound_literal(Type *type)
         free(saved_q);
     }
 
+    if ( unevaluated ) {
+        /* Only its type is wanted (sizeof, typeof): reserve no frame space and run no initialiser. */
+        declared -= size;
+        if ( t->kind == KIND_ARRAY )
+            sym->size += (alloc_size - size);
+        return sym;
+    }
     declared += (alloc_size - size);
     if ( t->kind == KIND_ARRAY ) {
         sym->offset.i -= (alloc_size - size);

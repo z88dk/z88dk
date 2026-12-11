@@ -478,47 +478,44 @@ int generic_selection(LVALUE *lval)
 }
 
 /* Perform a sizeof (works on variables as well */
+/* The type of a parsed expression, for sizeof and typeof. A cast on an lvalue is deferred in cast_type. An
+   arithmetic operator on char operands keeps char as its type here, but in C the operands are promoted first, so the
+   result is an int. */
+Type *expression_type(LVALUE *lv, int is_lvalue)
+{
+    Type *t = lv->cast_type ? lv->cast_type : lv->ltype;
+    Node *n = lv->node;
+
+    if ( !is_lvalue && lv->cast_type == NULL && t != NULL && n != NULL && t->size == 1 && kind_is_integer(t->kind) ) {
+        switch ( n->ast_type ) {
+        case OP_MULT: case OP_DIV: case OP_MOD: case OP_ADD: case OP_SUB:
+        case OP_OR: case OP_AND: case OP_XOR:
+        case OP_USHR: case OP_USHL: case OP_SSHR: case OP_SSHL:
+        case OP_COMP: case OP_NEG: case AST_TERNARY:
+        case OP_EQ: case OP_NE: case OP_GT: case OP_GE: case OP_LT: case OP_LE:
+        case OP_OROR: case OP_ANDAND: case OP_LNEG:
+            return type_int;
+        default:
+            break;
+        }
+    }
+    return t;
+}
+
 void size_of(LVALUE* lval)
 {
-    char sname[NAMESIZE];
     Type *type;
-    SYMBOL *ptr;
-    int          deref = 0;
-    int     brackets = 0;
+    int   brackets = 0;
 
     if ( rcmatch('(')) {
         brackets = 1;
-        needchar('(');        
-    }
-    while ( cmatch('*') ) {
-        deref++;
+        needchar('(');
     }
     lval->ltype = type_int;
     lval->ptr_type = KIND_NONE;
 
     if ( (type = parse_expr_type()) != NULL ) {
-        if ( deref && type->kind != KIND_PTR ) {
-            UT_string *str;
-            utstring_new(str);
-            type_describe(type, str);
-            errorfmt("sizeof expects a pointer but got %s", 1, utstring_body(str) );
-            utstring_free(str);
-            lval->const_val = 2;
-            lval->is_const = 1;
-            return;
-        }
-        while ( deref && type ) {
-            Type *next = type->ptr;
-            type = next;
-            deref--;
-        }
-        if ( type == NULL ) {
-            lval->const_val = 2;
-            lval->is_const = 1;            
-            errorfmt("Cannot dereference far enough, assuming size of 2",1);
-        } else {
-            lval->const_val = type->size;
-        }
+        lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
         int total = 0;
         /* Walk consecutive TK_STRING tokens for cross-line concat. */
@@ -530,67 +527,20 @@ void size_of(LVALUE* lval)
             tk_consume(current_tokeniser);
         } while (tk_peek_kind_at_lptr() == TK_STRING);
         lval->const_val = total + 1; /* +1 for trailing '\0' */
-        if ( deref )
-            lval->const_val = 1;
-    } else if (symname(sname)) { /* Size of an object */
-        Type *type;
-        if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
-            type = ptr->ctype;
-            lval->const_val = type->size;
-            
-            if (type->kind != KIND_FUNC) {
-                if ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT ) {
-                    type = type->ptr;
-                }
-                if (type->kind != KIND_STRUCT ) {
-                } else {
-                    Type *mptr;
+    } else {
+        /* An expression: parsed for its type and not evaluated, as typeof does. */
+        LVALUE lv = {0};
 
-                    /* We're a member of a structure */
-                    do {
-                        if ( (mptr = get_member(type->kind == KIND_STRUCT ? type->tag : type->ptr->tag) ) != NULL ) {
-                            type = mptr;
-                            if ( ( mptr->kind == KIND_PTR || mptr->kind == KIND_CPTR) && deref ) {
-                                // Do nothing
-                            } else {
-                                // tag_sym->size = numner of elements
-                                lval->const_val = mptr->size;
-                            }
-                        } else {
-                            lval->const_val = type->size;
-                        }
-                    } while ( mptr && ( (mptr->kind == KIND_STRUCT && rcmatch('.')) ||
-                                      ( ispointer(mptr) && mptr->ptr->kind == KIND_STRUCT && rmatch2("->"))) );
-                }
-                /* Check for index operator on array */
-                if (type->kind == KIND_ARRAY ) {
-                    if (rcmatch('[')) {
-                        double val;
-                        Kind valtype;
-                        needchar('[');
-                        constexpr(&val, &valtype,  1);
-                        needchar(']');
-                        deref++;
-                        lval->const_val = type->size / type->len;
-                    }
-                }
-                while ( deref && type ) {
-                    lval->const_val = type->size;
-                    type = type->ptr;  
-                    if ( type ) {
-                        lval->const_val = type->size;
-                    } 
-                    deref--;                         
-                }
-            } else {
-                lval->const_val = 2;
-            }
-        } else if ( c_c23 && (!strcmp(sname, "true") || !strcmp(sname, "false")) ) {
-            lval->const_val = 1;            /* sizeof of a bool constant */
-        } else if ( c_c23 && !strcmp(sname, "nullptr") ) {
-            lval->const_val = 2;            /* sizeof of a near null pointer */
+        unevaluated++;
+        int is_lvalue = brackets ? heir1(&lv) : heira(&lv);
+        unevaluated--;
+        Type *of = expression_type(&lv, is_lvalue);
+
+        if ( of == NULL ) {
+            errorfmt("sizeof needs a type or an expression", 1);
+            lval->const_val = 2;
         } else {
-            errorfmt("Unknown symbol: %s", 1, sname);
+            lval->const_val = of->kind == KIND_FUNC ? 2 : of->size;
         }
     }
     if ( brackets )

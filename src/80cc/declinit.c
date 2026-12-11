@@ -7,6 +7,7 @@
 /* Set while parsing the initialiser of an automatic object, whose elements
    may be run-time expressions (C99) */
 int init_nonconst;
+int unevaluated;   /* inside sizeof/typeof: no code is wanted from the operand */
 
 /* Allocate *list on first use */
 static void ensure_list(array **list)
