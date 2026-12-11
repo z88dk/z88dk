@@ -86,6 +86,7 @@ include classic/floppy/floppy.mak
 include setjmp/setjmp.mak
 include classic/string/string.mak
 include string/string.mak
+include stdbit/stdbit.mak
 include classic/stdlib/stdlib.mak
 include time/time.mak
 include sound/ay/ay.mak

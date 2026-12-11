@@ -44,6 +44,7 @@ section code_math
 section code_sound_bit
 section code_stdio
 section code_stdlib
+section code_stdbit
 section code_string
 section code_time
 section code_z180

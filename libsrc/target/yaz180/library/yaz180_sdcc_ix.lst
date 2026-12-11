@@ -12,6 +12,7 @@
 @../newlib/im2/im2_sdcc.lst
 @../newlib/input/cpm/input_sdcc_ix.lst
 @../inttypes/inttypes_sdcc_ix.lst
+@../stdbit/stdbit_sdcc_ix.lst
 @../l/l_z180.lst
 @../libgen/libgen_sdcc.lst
 @../locale/locale.lst
