@@ -11,12 +11,40 @@ void test_string_array(void)
      assertEqual(11, sizeof(string));
 }
 
+/* As in C, an array initialised from a string holds the first len characters and no terminating NUL when the text is
+   as long as the array or longer. The compiler warns about the longer one. */
 void test_string_array_overflow(void)
 {
      char    string[5] = "HelloThere";
 
-     assertEqual(0, strcmp(string,"Hell"));
+     assertEqual(0, memcmp(string, "Hello", 5));
+     assertEqual('o', string[4]);
      assertEqual(5, sizeof(string));
+}
+
+void test_string_array_exact_fit(void)
+{
+     char    string[5] = "Hello";
+     char    three[3] = "abc";
+
+     assertEqual(0, memcmp(string, "Hello", 5));
+     assertEqual('o', string[4]);
+     assertEqual(5, sizeof(string));
+     assertEqual('a', three[0]);
+     assertEqual('b', three[1]);
+     assertEqual('c', three[2]);
+}
+
+static char global_exact[3] = "abc";
+static char global_over[4] = "abcdefgh";
+
+void test_string_array_global(void)
+{
+     assertEqual(3, sizeof(global_exact));
+     assertEqual('a', global_exact[0]);
+     assertEqual('b', global_exact[1]);
+     assertEqual('c', global_exact[2]);
+     assertEqual(0, memcmp(global_over, "abcd", 4));
 }
 
 
@@ -85,6 +113,8 @@ int suite_autoinit()
 
     suite_add_test(test_string_array);
     suite_add_test(test_string_array_overflow);
+    suite_add_test(test_string_array_exact_fit);
+    suite_add_test(test_string_array_global);
     suite_add_test(test_string_array_underflow);
     suite_add_test(test_int_array);
     suite_add_test(test_double_array);

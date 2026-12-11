@@ -1,5 +1,6 @@
 /* A string that exactly fills a char array has no terminating NUL, which C allows: `char a[3] = "abc";` holds a, b and
- * c. It was emitted as "ab" and a NUL, and warned about truncation. A longer string still loses its tail.
+ * c. It was emitted as "ab" and a NUL, and warned about truncation. A longer string keeps its first len characters,
+ * also without a NUL, and the compiler warns.
  */
 #include "test.h"
 
@@ -8,7 +9,7 @@ static char fit_u8[3] = u8"xyz";
 static char roomy[6] = "abc";
 static char exact_nul[4] = "abc";
 static char embedded[] = "a\0b";
-/* more characters than elements: z88dk keeps what fits and terminates it, so strcmp() on the array stays safe */
+/* more characters than elements: as in C, the first len characters and no NUL (the compiler warns) */
 static char over[3] = "abcdef";
 
 static int local_sum(void)
@@ -41,7 +42,7 @@ static void test_unchanged(void)
     assertEqual(exact_nul[3], 0);
     assertEqual(over[0], 'a');
     assertEqual(over[1], 'b');
-    assertEqual(over[2], 0);
+    assertEqual(over[2], 'c');
     assertEqual(sizeof(embedded), 4);
     assertEqual(embedded[0], 'a');
     assertEqual(embedded[1], 0);

@@ -347,12 +347,15 @@ static int init(Type *type, int dump)
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             /* Dump the literals where they are, padding out as appropriate */
-            if (type->len != -1 &&  sz > type->len) {
-                /* Ooops, initialised to long a string! */
+            if (type->len != -1 && sz - 1 > type->len) {
+                /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
+            }
+            if (type->len != -1 && sz > type->len) {
+                /* sz counts the terminating NUL. As in C, the array holds the first len characters and no NUL: for an
+                   exact fit (`char a[3] = "abc";`) that is all of them, and for a longer string it is the start of it. */
                 sz = type->len;
                 gltptr = sz;
-                *(glbq + sz - 1) = '\0'; /* Terminate string */
             }
             dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
             gltptr = 0;
