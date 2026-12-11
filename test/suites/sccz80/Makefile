@@ -56,7 +56,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into
+all: test_calllimit test_declbad test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -296,6 +296,24 @@ test_constlit.bin: $(SOURCES) constlit.c
 test_compare.bin: $(SOURCES) compare.c
 	$(call compile, $(OPT_CODE_SPEED),)
 	$(runtest)
+
+# The constant multiply budget: 127 and 511 are inlined instead of
+# calling the helper, so the same value checks run over that path too.
+test_mulscale_opt.bin: $(SOURCES) mulscale.c
+	$(call compile, $(OPT_CODE_SPEED),)
+	$(runtest)
+
+# An unsigned struct subscript must call l_mult_u; a signed one keeps
+# l_mult. The constmul build inlines the 127/511 scales and constants.
+.PHONY: test_mulscale_codegen
+test_mulscale_codegen: mulscale.c
+	zcc +test -vn -compiler=sccz80 -I../../framework -S $< -o $@.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult_u$$' $@.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult$$' $@.lst
+	zcc +test -vn -compiler=sccz80 -I../../framework -Cc--opt-code-speed=constmul -S $< -o $@_opt.lst
+	grep -qE '^[[:space:]]+add[[:space:]]+hl,bc$$' $@_opt.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult' $@_opt.lst && exit 1 || true
+	rm -f $@.lst $@_opt.lst
 
 # 0x12345678 is not exact in a 24-bit mantissa. --genmath keeps the 6-byte value.
 test_literal.bin: $(SOURCES) literal.c

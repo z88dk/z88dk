@@ -1167,7 +1167,8 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         if (lval->ptr_type != KIND_NONE ) {
             // LHS is a constant pointer, primary is loaded with RHS, need to scale it
             scale(lval->ptr_type, lval->ptr_type == KIND_STRUCT && lval->ltype && lval->ltype->ptr
-                                  ? lval->ltype->ptr->tag : NULL);
+                                  ? lval->ltype->ptr->tag : NULL,
+                  lval2->ltype != NULL && lval2->ltype->isunsigned);
         } else if (lval2->ptr_type != KIND_NONE ) {
             int ival = lval->const_val;
             /* are adding lval to pointer, adjust size */
@@ -1394,7 +1395,8 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         } else {
             /* non-constant on both sides  */
             if (dbltest(lval, lval2)) {
-                scale(lval->ptr_type, lval->ptr_type == KIND_STRUCT ? lval->ltype->ptr->tag : NULL);
+                scale(lval->ptr_type, lval->ptr_type == KIND_STRUCT ? lval->ltype->ptr->tag : NULL,
+                      lval2->ltype != NULL && lval2->ltype->isunsigned);
             }
             if (widen_if_float(lval, lval2,operator_is_commutative(oper))) {
                 /* floating point operation */

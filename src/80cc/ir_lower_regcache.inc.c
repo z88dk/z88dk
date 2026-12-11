@@ -215,7 +215,10 @@ static void park_drop_dead(FILE *out, int op_idx)
        which takes the word: a register belief would let it skip the pop. */
     for (int k = 0; k < L.n_park; k++) {
         if (L.park_last[k] != op_idx) continue;
-        if (L.rs.hl == L.park_v[k]) invalidate_hl_cache();
+        /* Dropping a dead park only steps sp; A is untouched, so a byte the
+           cache holds must survive to its reader (the reader needs it: an
+           elided lazy-spill store left it only in A). */
+        if (L.rs.hl == L.park_v[k]) invalidate_hl_keep_a();
         if (L.rs.de == L.park_v[k]) invalidate_de_cache();
     }
     while (L.n_park > 0 && L.park_last[L.n_park - 1] < op_idx
