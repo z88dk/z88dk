@@ -95,6 +95,10 @@ void test_window(void)
     Assert(a * 3 / (b * 5) == (4860267LL), "left operand across a multiply");
     Assert(a * 3 % (c / b + 1) == (3LL), "left operand across a divide");
     Assert((unsigned long long)n * (unsigned long long)(a * b) == (7118450207588956331ULL), "zero-extended left across a multiply");
+    Assert((unsigned long long)n + g(c) == (375948ULL), "zero-extended long + call");
+    Assert(((unsigned long long)m ^ g(c)) == (298162ULL), "zero-extended int ^ call");
+    Assert(((unsigned long long)n & g(c)) == (1ULL), "zero-extended long & call");
+    Assert(((unsigned long long)m | g(c)) == (310459ULL), "zero-extended int | call");
 }
 
 int main(int argc, char *argv[])

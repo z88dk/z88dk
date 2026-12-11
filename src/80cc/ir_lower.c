@@ -10185,6 +10185,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            call-crossing fusion; the broader same-BB push/pop set remains
            gated by want_pushes because its staging cost is not generally
            profitable there. */
+        ir_opt_commute_widen(f);
         int pushes  = ir_opt_insert_long_pushes(f, want_pushes);
         if ((hoisted > 0 || ivsr > 0 || fwd > 0 || cfold > 0
              || packs > 0 || dce > 0 || early > 0
