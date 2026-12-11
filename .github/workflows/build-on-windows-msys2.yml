@@ -126,7 +126,7 @@ jobs:
     # and the suites that compile with -compiler=sdcc.
     - name: Get zsdcc from latest nightly
       run: |
-        curl -fsSL -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
         mkdir -p bin
         unzip -o -q -j z88dk-win32-latest.zip 'z88dk/bin/z88dk-zsdcc.exe' -d bin
         ls -l bin/z88dk-zsdcc.exe
