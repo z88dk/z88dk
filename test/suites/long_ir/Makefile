@@ -2499,6 +2499,11 @@ $(call longir,complit_static,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,stdbit,std fp 8080 gbz80 ez80 r4k,-lm)
 # the 64-bit forms are for the Z80 family; the others keep a 64-bit value in memory
 $(call longir,stdbit_ull,std fp ez80 r4k,-lm)
+
+$(call longir,ucn,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,u8cast,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,strinit,std fp 8080 gbz80 ez80 r4k,-lm)
+$(call longir,strptr,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,dehome_shift,std fp 8080 gbz80 ez80 r4k,-lm)
 
 $(call longir,copyprop_global,std fp 8080 gbz80 ez80 r4k,-lm)
@@ -2530,6 +2535,31 @@ attr_diag.bin: attr_diag.c
 	d=`grep -c 'Wdeprecated-declarations' attr_diag.log`; n=`grep -c 'Wunused-result' attr_diag.log`; \
 	rm -f attr_diag.asm attr_diag.log; \
 	if [ "$$d" != 6 ] || [ "$$n" != 2 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: attribute diagnostics ($$d deprecated, $$n nodiscard) $(RESET)" ; exit 1; fi
+
+# a universal character name that is not valid, or a character that does not fit a character constant, says why.
+# One file each: a lexical error is fatal, so a file reports only its first.
+all:	ucn_diag.bin
+ucn_diag.bin: ucn_diag_a.c ucn_diag_b.c ucn_diag_c.c ucn_diag_d.c ucn_diag_e.c
+	@for t in "a:does not fit a character constant" "b:is not a valid universal character name" \
+	          "c:incomplete universal character name" "d:is not a valid universal character name" \
+	          "e:a character constant holds one byte"; do \
+	  f=ucn_diag_$${t%%:*}.c; want="$${t#*:}"; \
+	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o ucn_diag.asm 2> ucn_diag.log; \
+	  n=`grep -c "$$want" ucn_diag.log`; \
+	  rm -f ucn_diag.asm ucn_diag.log; \
+	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
+	done
+
+# wide and Unicode literal prefixes are refused by name, and an out-of-range octal escape is reported
+all:	strlit_diag.bin
+strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
+	@for t in "a:the L prefix" "b:the u prefix" "c:the U prefix" "d:Octal escape sequence out of range"; do \
+	  f=strlit_diag_$${t%%:*}.c; want="$${t#*:}"; \
+	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o strlit_diag.asm 2> strlit_diag.log; \
+	  n=`grep -c "$$want" strlit_diag.log`; \
+	  rm -f strlit_diag.asm strlit_diag.log; \
+	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
+	done
 
 # an object of an empty struct type is refused with a message that names the problem
 all:	emptystruct_diag.bin

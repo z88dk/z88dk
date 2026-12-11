@@ -392,6 +392,11 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
         }
         return;
     }
+    /* L"..." u"..." U"..." and the same for a character constant: wide and Unicode literals are not supported. Say so,
+       rather than letting the prefix be read as an identifier ("Unknown symbol: L"). */
+    if (len == 1 && (buf[0] == 'L' || buf[0] == 'u' || buf[0] == 'U') && (c == '"' || c == '\''))
+        errorfmt("a wide or Unicode %s literal (the %c prefix) is not supported; u8 is", 1,
+                 c == '"' ? "string" : "character", buf[0]);
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the
@@ -819,6 +824,10 @@ static int lex_escape(Tokeniser *t)
                 v = v*8 + (d - '0');
             } else break;
         }
+        if (v > 255) {
+            warningfmt("parser", "Octal escape sequence out of range");
+            v &= 0xff;
+        }
         return v;
     }
     default:
@@ -827,10 +836,82 @@ static int lex_escape(Tokeniser *t)
     }
 }
 
+/* C99 universal character name, after the `\u` or `\U`: `n` hex digits (4 or 8) give a Unicode code point. Returns
+   it, or -1 after an error. A surrogate or a value past 0x10FFFF is not a character. */
+static long lex_ucn_value(Tokeniser *t, int n)
+{
+    unsigned long v = 0;
+
+    for (int i = 0; i < n; i++) {
+        int d = tk_peekc(t);
+
+        if (!isxdigit(d)) {
+            errorfmt("incomplete universal character name: \\%c needs %d hex digits", 1, n == 4 ? 'u' : 'U', n);
+            return -1;
+        }
+        tk_getc(t);
+        v = v * 16 + (isdigit(d) ? d - '0' : (d | 0x20) - 'a' + 10);
+    }
+    if (v > 0x10FFFFUL || (v >= 0xD800UL && v <= 0xDFFFUL)) {
+        errorfmt("%08lx is not a valid universal character name", 1, v);
+        return -1;
+    }
+    return (long)v;
+}
+
+/* The bytes of a code point in UTF-8 (1 to 4). */
+static int utf8_encode(unsigned long cp, char out[4])
+{
+    if (cp < 0x80) {
+        out[0] = (char)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        out[0] = (char)(0xE0 | (cp >> 12));
+        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    out[0] = (char)(0xF0 | (cp >> 18));
+    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+    out[3] = (char)(0x80 | (cp & 0x3F));
+    return 4;
+}
+
 static void lex_char(Tokeniser *t, Token *tok)
 {
     int c = tk_getc(t);
-    int v = (c == '\\') ? lex_escape(t) : c;
+    int v;
+
+    if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
+        /* \u00e9 is two bytes in UTF-8: only an ASCII one fits a character constant */
+        int  kind = tk_getc(t);
+        long cp = lex_ucn_value(t, kind == 'u' ? 4 : 8);
+
+        if (cp > 0x7F)
+            errorfmt("the universal character name \\%c%0*lx does not fit a character constant (it is %d bytes in UTF-8)", 1,
+                     kind, kind == 'u' ? 4 : 8, cp, cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);
+        v = cp < 0 || cp > 0x7F ? 0 : (int)cp;
+    } else {
+        v = (c == '\\') ? lex_escape(t) : c;
+        if (c >= 0xC2 && c <= 0xF4) {
+            /* the first byte of a multi-byte UTF-8 character: say what is wrong, not just "malformed" */
+            int n = 1;
+
+            while ((tk_peekc(t) & 0xC0) == 0x80) {
+                tk_getc(t);
+                n++;
+            }
+            errorfmt("a character constant holds one byte, and this character is %d bytes in UTF-8", 1, n);
+            v = 0;
+        }
+    }
     int close = tk_getc(t);
     if (close != '\'') {
         errorfmt("malformed character literal", 1);
@@ -858,6 +939,20 @@ static void lex_string(Tokeniser *t, Token *tok)
                 errorfmt("unterminated string literal", 1);
                 t->lineno++;
                 goto done;
+            }
+            if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
+                /* a universal character name is written as its UTF-8 bytes, as a u8 literal's characters are */
+                int  kind = tk_getc(t);
+                long cp = lex_ucn_value(t, kind == 'u' ? 4 : 8);
+
+                if (cp >= 0) {
+                    char u[4];
+                    int  n = utf8_encode((unsigned long)cp, u);
+
+                    for (int k = 0; k < n && len < TK_STRING_MAX; k++)
+                        buf[len++] = u[k];
+                }
+                continue;
             }
             int v = (c == '\\') ? lex_escape(t) : c;
             if (len < TK_STRING_MAX) buf[len++] = (char)v;
