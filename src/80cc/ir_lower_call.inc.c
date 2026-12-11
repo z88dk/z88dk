@@ -1385,6 +1385,36 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
     if (hi->acc_subkind == ACC_SUB_INT2ACC) {
         /* int → acc: load the int into HL/DEHL, convert (result in the
            accumulator), store the accumulator to the dst slot. */
+        /* [acc-inline-widen-push] A zero-extended int that its consumer pushes right away
+           is pushed as four words (high words zero), without building it in the
+           accumulator for l_i64_push to copy: the stack image is the same. */
+        int zw = !strcmp(hi->name, "l_i64_uint2i64") ? 2
+               : !strcmp(hi->name, "l_i64_ulong2i64") ? 4 : 0;
+        if (zw && !opt_disabled("acc-inline-widen-push")
+            && wpp_n < (int)(sizeof wpp_stack / sizeof wpp_stack[0])
+            && f->vregs[src].width == zw) {
+            int k = wide_prepush_target(f, cur_bb, cur_op_idx, dst);
+            const HelperInfo *hk = k >= 0 ? cur_bb->ops[k].hcall : NULL;
+            /* the consumer's other operand must not be on the stack already */
+            for (int i = 0; hk && i < wpp_n; i++)
+                if (wpp_stack[i] == hk->args[0] || wpp_stack[i] == hk->args[1])
+                    hk = NULL;
+            if (hk && hk->acc_push && !strcmp(hk->acc_push, "l_i64_push")) {
+                if (zw == 4) load_to_dehl(out, f, src);
+                else         load_to_hl(out, f, src);
+                const char *zero = zw == 4 ? "bc" : "de";
+                emit(out, "ld\t%s,0", zero);
+                emit(out, "push\t%s", zero);
+                emit(out, "push\t%s", zero);
+                emit(out, "push\tde");
+                emit(out, "push\thl");
+                L.cur_sp_adjust += 8;
+                wpp_stack[wpp_n++] = dst;
+                invalidate_hl_bc();
+                invalidate_de_cache();
+                return 0;
+            }
+        }
         int late = acc_late_partner(f, cur_bb, cur_op_idx, dst);
         if (late >= 0 && wpp_n < (int)(sizeof wpp_stack / sizeof wpp_stack[0])) {
             const Op *c = &cur_bb->ops[cur_op_idx + 1];

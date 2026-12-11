@@ -38,6 +38,25 @@ static u64 t_two_calls(u8 n, u16 k)
     return n * (sq1(k) + sq1(n));
 }
 
+typedef unsigned long u32;
+
+static u64 mix32(u32 a)
+{
+    return (u64)a * 3 + 1;
+}
+
+/* a 32-bit source widened and pushed, then a call (the DEHL form) */
+static u64 t_zext32(u32 x, u16 k)
+{
+    return x * mix32(x + k);
+}
+
+/* the pushed 16-bit source is read again after the call */
+static u64 t_zext16_again(u16 x)
+{
+    return x * mix(x, x, x) + x;
+}
+
 static u64 t_noarg(u8 n)
 {
     extern u64 seven(void);
@@ -78,6 +97,9 @@ void test_call_window(void)
     Assert(t_args(3, 5) == 18015009ULL, "call with three arguments read from the frame");
     Assert(t_two_calls(3, 4) == 81, "two calls between the widen and the multiply");
     Assert(t_noarg(6) == 42, "a call with no arguments");
+    Assert(t_zext32(0x80000001UL, 2) == 0x80000001ULL * ((0x80000003ULL * 3) + 1), "u32 widened and pushed");
+    Assert(t_zext32(7, 5) == 7ULL * ((12ULL * 3) + 1), "u32, small");
+    Assert(t_zext16_again(65535) == 65535ULL * (65535ULL * 1000000ULL + 65535ULL * 1000 + 65535) + 65535, "u16 above 32767 stays zero-extended");
 }
 
 void test_divisor(void)
