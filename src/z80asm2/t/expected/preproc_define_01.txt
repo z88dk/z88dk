@@ -5,9 +5,32 @@ Define constant: D2 = 2 at <command line>:0
 Define constant: D3 = 3 at <command line>:0
 Add input file: t//input/preproc_define_01.asm
 Preprocess source file: t//input/preproc_define_01.asm
-t//input/preproc_define_01.asm:1: ld a, D1
-t//input/preproc_define_01.asm:2: ld b, D2
-t//input/preproc_define_01.asm:3: ld c, D3
-Prepoc.define D1 (<command line>:0) = 1
-Prepoc.define D2 (<command line>:0) = 2
-Prepoc.define D3 (<command line>:0) = 3
+t//input/preproc_define_01.asm:1: error: Expected identifier after DEFINE
+t//input/preproc_define_01.asm:3: error: Redefinition of symbol 'X'
+t//input/preproc_define_01.asm:5: error: Redefinition of symbol 'Y'
+t//input/preproc_define_01.asm:6: error: Expected identifier in macro argument list
+t//input/preproc_define_01.asm:7: error: Expected identifier in macro argument list
+t//input/preproc_define_01.asm:8: error: Expected identifier in macro argument list
+t//input/preproc_define_01.asm:9: error: Duplicate macro argument 'p1'
+t//input/preproc_define_01.asm:11: defb M5(1,2) 
+t//input/preproc_define_01.asm:12: defb M5 (1,2) 
+t//input/preproc_define_01.asm:14: defb M6 
+t//input/preproc_define_01.asm:15: defb M6( 
+t//input/preproc_define_01.asm:16: defb M6(1,2,3) 
+t//input/preproc_define_01.asm:17: defb M6(1,(2,3)) 
+t//input/preproc_define_01.asm:21: defb M7 
+t//input/preproc_define_01.asm:22: defb X,X,Y,Y
+t//input/preproc_define_01.asm:23: ld a, D1
+t//input/preproc_define_01.asm:24: ld b, D2
+t//input/preproc_define_01.asm:25: ld c, D3
+Define at <command line>:0: D1 = 1
+Define at <command line>:0: D2 = 2
+Define at <command line>:0: D3 = 3
+Define at t//input/preproc_define_01.asm:2: X = (null)
+Define at t//input/preproc_define_01.asm:4: Y = (null)
+Define at t//input/preproc_define_01.asm:9: M4(p1) = (null)
+Define at t//input/preproc_define_01.asm:10: M5 =  (p1,p2)
+Define at t//input/preproc_define_01.asm:13: M6(p1, p2) =  (p1+p2)
+Define at t//input/preproc_define_01.asm:18: M7 =  M8
+Define at t//input/preproc_define_01.asm:19: M8 =  M9
+Define at t//input/preproc_define_01.asm:20: M9 =  M7

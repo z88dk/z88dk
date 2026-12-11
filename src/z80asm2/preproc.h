@@ -8,25 +8,33 @@
 
 #include "lexer.h"
 #include "uthash.h"
+#include <stdio.h>
 
 // maximum depth of nested preprocessor includes and macro expansions
-#define MAX_PREPROC_DEPTH   64
+#define MAX_PREPROC_DEPTH   256
+
+// maximum number of macro arguments
+#define MAX_MACRO_ARGS      32
 
 // maximum depth of nested #if, #ifdef, #ifndef, #else, #elif, #endif
-#define MAX_IF_DEPTH        64
+#define MAX_IF_DEPTH        256
 
 // defined symbols (#define, DEFINE, -D)
-typedef struct PPSymbol {
+typedef struct Define {
     const char* name;           // stored in string pool
+    int num_args;               // number of arguments, 0 for no args
+    const char* args[MAX_MACRO_ARGS];  // argument names, stored in string pool
+    Token* tokens;              // replacement tokens
     const char* filename;       // stored in string pool
     int line_num;
-    Token* tokens;              // replacement tokens
     UT_hash_handle hh;          // makes this structure hashable
-} PPSymbol;
+} Define;
 
-PPSymbol* pp_symbol_new(const char* name, const char* filename, int line_num);
-void pp_symbols_free_all(PPSymbol** head);
-void pp_symbols_dump(PPSymbol** head, FILE* fp);
+Define* define_new(const char* name, const char* filename, int line_num);
+void define_add_arg(Define* define, const char* arg_name);
+void define_free(Define* define);
+void defines_free_all(Define** head);
+void defines_dump(Define** head, FILE* fp);
 
 // type of input
 typedef enum {
@@ -49,7 +57,8 @@ typedef struct Preproc {
     // input stack
     InputEntry input_stack[MAX_PREPROC_DEPTH];
     int input_depth;            // current depth of the stack
-    PPSymbol* defines;          // list of defines
+
+    Define* defines;            // list of defines
     /*
     IfFrame if_stack[MAX_IF_DEPTH];
     int if_depth;

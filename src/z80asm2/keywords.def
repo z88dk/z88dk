@@ -127,14 +127,15 @@ X(KW_SUB, "SUB")
 X(KW_XOR, "XOR")
 
 // preprocessor
-X(KW_INCLUDE, "INCLUDE")
-X(KW_INCBIN, "INCBIN")
-X(KW_BINARY, "BINARY")
-X(KW_LINE, "LINE")
 X(KW_C_LINE, "C_LINE")
+X(KW_DEFINE, "DEFINE")
+X(KW_INCLUDE, "INCLUDE")
+X(KW_LINE, "LINE")
 
 // directives
 X(KW_EQU, "EQU")
+X(KW_INCBIN, "INCBIN")
+X(KW_BINARY, "BINARY")
 
 // special keyword
 X(KW_ASMPC, "ASMPC")

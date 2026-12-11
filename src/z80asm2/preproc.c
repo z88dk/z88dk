@@ -15,31 +15,62 @@
 #include <stdio.h>
 
 //-----------------------------------------------------------------------------
-// Preprocessor symbol
+// Preprocessor define
 //-----------------------------------------------------------------------------
-PPSymbol* pp_symbol_new(const char* name, const char* filename, int line_num) {
-    PPSymbol* sym = xnew(PPSymbol);
-    sym->name = spool_add(name);
-    sym->filename = spool_add(filename);
-    sym->line_num = line_num;
-    return sym;
+Define* define_new(const char* name, const char* filename, int line_num) {
+    Define* define = xnew(Define);
+    define->name = spool_add(name);
+    define->filename = spool_add(filename);
+    define->line_num = line_num;
+    return define;
 }
 
-void pp_symbols_free_all(PPSymbol** head) {
-    PPSymbol* sym, * tmp;
-    HASH_ITER(hh, *head, sym, tmp) {
-        HASH_DEL(*head, sym);  // delete; head advances to next
-        tokens_free_all(&sym->tokens);
-        xfree(sym);
+void define_add_arg(Define* define, const char* arg_name) {
+    if (define->num_args >= MAX_MACRO_ARGS) {
+        error_at_filename(define->filename, define->line_num,
+                          "Too many macro arguments, max %d", MAX_MACRO_ARGS);
+        return;
+    }
+    for (int i = 0; i < define->num_args; i++) {
+        if (strcmp(define->args[i], arg_name) == 0) {
+            error_at_filename(define->filename, define->line_num,
+                              "Duplicate macro argument '%s'", arg_name);
+            return;
+        }
+    }
+
+    define->args[define->num_args++] = spool_add(arg_name);
+}
+
+void define_free(Define* define) {
+    tokens_free_all(&define->tokens);
+    xfree(define);
+}
+
+void defines_free_all(Define** head) {
+    Define* define, * tmp;
+    HASH_ITER(hh, *head, define, tmp) {
+        HASH_DEL(*head, define);  // delete; head advances to next
+        define_free(define);
     }
 }
 
-void pp_symbols_dump(PPSymbol** head, FILE* fp) {
-    PPSymbol* sym, * tmp;
-    HASH_ITER(hh, *head, sym, tmp) {
-        fprintf(fp, "Prepoc.define %s (%s:%d) = %s\n",
-                sym->name, sym->filename, sym->line_num,
-                tokens_to_string(sym->tokens));
+void defines_dump(Define** head, FILE* fp) {
+    Define* define, * tmp;
+    HASH_ITER(hh, *head, define, tmp) {
+        fprintf(fp, "Define at %s:%d: %s",
+                define->filename, define->line_num, define->name);
+        if (define->num_args > 0) {
+            fprintf(fp, "(");
+            for (int i = 0; i < define->num_args; i++) {
+                fprintf(fp, "%s", define->args[i]);
+                if (i < define->num_args - 1) {
+                    fprintf(fp, ", ");
+                }
+            }
+            fprintf(fp, ")");
+        }
+        fprintf(fp, " = %s\n", tokens_to_string(define->tokens));
     }
 }
 
@@ -54,8 +85,8 @@ Preproc* preproc_new(void) {
     ConstSymbol* c_sym, *c_tmp;
     HASH_ITER(hh, g_options.defines, c_sym, c_tmp) {
         // create new symbol
-        PPSymbol* p_sym = pp_symbol_new(c_sym->name,
-                                        c_sym->filename, c_sym->line_num);
+        Define* p_sym = define_new(c_sym->name,
+                                   c_sym->filename, c_sym->line_num);
 
         // scan numeric representation of value
         bool ok = scan_text(&p_sym->tokens,
@@ -67,7 +98,7 @@ Preproc* preproc_new(void) {
         tokens_remove_last_eol(&p_sym->tokens);
 
         // insert to pp->defines
-        PPSymbol* s;
+        Define* s;
         HASH_FIND_STR(pp->defines, c_sym->name, s);
         xassert(s == NULL);     // symbol cannot exist
         HASH_ADD_STR(pp->defines, name, p_sym);
@@ -80,7 +111,7 @@ void preproc_free(Preproc* pp) {
     while (pp->input_depth > 0) {
         preproc_pop(pp);
     }
-    pp_symbols_free_all(&pp->defines);
+    defines_free_all(&pp->defines);
     xfree(pp);
 }
 
@@ -355,6 +386,82 @@ static bool process_include(Preproc* pp, Token* tokens) {
     return true;
 }
 
+static bool process_define(Preproc* pp, Token* tokens) {
+    Token* p = tokens;
+
+    // find #DEFINE or DEFINE
+    if (p && p->keyword == KW_DEFINE) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_DEFINE) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not DEFINE
+    }
+
+    // must have a name
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(tokens, "Expected identifier after DEFINE");
+        return true;    // found DEFINE but error
+    }
+    const char* name = p->value.str_value;
+    Define* define = define_new(name, p->filename, p->line_num);
+
+    // check if there's a '(' immediately after the name for macro arguments
+    if (p->next && p->next->type == TK_LEFT_PAREN &&
+            p->column + p->length == p->next->column) {
+        p = p->next->next;
+        while (p && p->type != TK_RIGHT_PAREN) {
+            if (p->type != TK_IDENT) {
+                error_at_token(tokens,
+                               "Expected identifier in macro argument list");
+                define_free(define);
+                return true;    // found DEFINE but error
+            }
+            define_add_arg(define, p->value.str_value);
+            p = p->next;
+            if (p && p->type == TK_COMMA) {
+                p = p->next; // skip comma
+            }
+        }
+        if (!p || p->type != TK_RIGHT_PAREN) {
+            error_at_token(tokens,
+                           "Expected ')' to close macro argument list");
+            define_free(define);
+            return true;    // found DEFINE but error
+        }
+    }
+
+    // move past the closing parenthesis or the name if no arguments
+    p = p->next;
+
+    // skip an optional '=' sign
+    if (p && p->type == TK_EQUAL) {
+        p = p->next;
+    }
+
+    // collect the rest of the tokens as the replacement list
+    while (p && p->type != TK_EOL) {
+        Token* new_token = token_clone(p);
+        DL_APPEND(define->tokens, new_token);
+        p = p->next;
+    }
+
+    // insert to pp->defines
+    Define* existing;
+    HASH_FIND_STR(pp->defines, name, existing);
+    if (existing) {
+        error_at_token(tokens, "Redefinition of symbol '%s'", name);
+        define_free(define);
+        return true;    // found DEFINE but error
+    }
+    HASH_ADD_STR(pp->defines, name, define);
+
+    return true;
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
@@ -366,12 +473,12 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             continue;
         }
 
-        /*
         if (process_define(pp, *line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
 
+        /*
         if (process_equ(pp, *line_tokens)) {
             // EQU is interpreted to generate a variable and
             // returned to the assember for further processing
@@ -411,7 +518,7 @@ void preproc_dump(const char* filename, FILE* fp) {
     }
 
     // dump symbols
-    pp_symbols_dump(&pp->defines, fp);
+    defines_dump(&pp->defines, fp);
 
     preproc_free(pp);
 }
