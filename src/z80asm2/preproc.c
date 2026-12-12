@@ -347,6 +347,11 @@ static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
             }
         }
         else if (token->type == TK_COMMA && paren_depth == 1) {
+            if (*num_args >= MAX_MACRO_ARGS) {
+                error_at_filename(filename, line_num,
+                                  "Too many macro arguments, max %d", MAX_MACRO_ARGS);
+                goto fail;
+            }
             // end of current argument
             Token* arg_copy = tokens_clone_all(arg_tokens);
             args[(*num_args)++] = arg_copy;
@@ -361,25 +366,29 @@ static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
         next_token(pp);
     }
 
-    // add last argument if any
-    if (arg_tokens != NULL) {
-        Token* arg_copy = tokens_clone_all(arg_tokens);
-        args[(*num_args)++] = arg_copy;
-        tokens_free_all(&arg_tokens);
-    }
-
     // check parens balance
     if (paren_depth != 0) {
         error_at_filename(filename, line_num,
                           "Unmatched '(' in macro arguments");
-        for (int i = 0; i < *num_args; i++) {
-            tokens_free_all(&args[i]);
-        }
-        *num_args = 0;
-        return false;
+        goto fail;
     }
 
+    if (*num_args >= MAX_MACRO_ARGS) {
+        error_at_filename(filename, line_num,
+                          "Too many macro arguments, max %d", MAX_MACRO_ARGS);
+        goto fail;
+    }
+
+    args[(*num_args)++] = arg_tokens;
     return true;
+
+fail:
+    tokens_free_all(&arg_tokens);
+    for (int i = 0; i < *num_args; i++) {
+        tokens_free_all(&args[i]);
+    }
+    *num_args = 0;
+    return false;
 }
 
 typedef struct MacroArg {
@@ -427,6 +436,31 @@ static Token* expand_macro(Preproc* pp, const Define* define,
             t != NULL && t->type != TK_EOL;
             t = t->next
         ) {
+        if (t->type == TK_HASH && t->next && t->next->type == TK_IDENT) {
+            MacroArg* arg = NULL;
+            HASH_FIND_STR(arg_table, t->next->value.str_value, arg);
+            if (arg != NULL) {
+                UT_string* text;
+                utstring_new(text);
+                const Token* previous = NULL;
+                for (const Token* arg_t = arg->tokens; arg_t;
+                        arg_t = arg_t->next) {
+                    if (previous &&
+                            arg_t->column > previous->column + previous->length) {
+                        utstring_printf(text, " ");
+                    }
+                    utstring_printf(text, "%s", arg_t->text);
+                    previous = arg_t;
+                }
+                Token* new_token = token_clone(t);
+                new_token->type = TK_STRINGIZE;
+                new_token->value.str_value = spool_add(utstring_body(text));
+                utstring_free(text);
+                DL_APPEND(replacement_tokens, new_token);
+                t = t->next;
+                continue;
+            }
+        }
         if (t->type == TK_IDENT) {
             MacroArg* arg = NULL;
             HASH_FIND_STR(arg_table, t->value.str_value, arg);
@@ -517,6 +551,16 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
                 preproc_push_macro(pp, name, replacement_tokens);
                 tokens_free_all(&replacement_tokens);
             }
+            continue;
+        }
+
+        if (token->type == TK_STRINGIZE) {
+            Token* new_token = token_clone(token);
+            new_token->type = TK_STR;
+            new_token->text = format_c_string(new_token->value.str_value);
+            new_token->length = (int)strlen(new_token->text);
+            DL_APPEND(*line_tokens, new_token);
+            next_token(pp);
             continue;
         }
 

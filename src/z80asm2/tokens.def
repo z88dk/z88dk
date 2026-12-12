@@ -11,6 +11,7 @@ X(TK_IDENT, "Identifier")
 X(TK_INT, "Integer")
 X(TK_FLOAT, "Float")
 X(TK_STR, "String")
+X(TK_STRINGIZE, "Stringize")
 
 // Operators
 X(TK_PLUS, "+")
