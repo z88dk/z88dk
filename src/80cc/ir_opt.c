@@ -7256,6 +7256,94 @@ static void op_rename_vreg(Op *op, int from, int to)
     }
 }
 
+/* [param-copy] A word parameter that a loop writes is copied into a fresh local at entry
+   and the body works on the copy. The allocator will not give a written parameter a BC
+   home (BC has no slot, so a reload after a call would read the caller's stale slot), but a
+   local with the same writes can ride the register pairs. Only where the register-pair
+   forms exist (z80 family), and only for a width-2 scalar written in a loop.
+   --opt-disable=param-copy turns it off. */
+int ir_opt_param_copy(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("param-copy")) return 0;
+    /* A loop entered at block 0 would run the copy every trip. */
+    for (int b = 0; b < f->n_bbs; b++) {
+        int ns = ir_bb_n_succ(&f->bbs[b]);
+        for (int k = 0; k < ns; k++)
+            if (ir_bb_succ_at(&f->bbs[b], k) == 0) return 0;
+    }
+    /* A call in a loop clobbers the registers the values would live in. */
+    for (int b = 0; b < f->n_bbs; b++) {
+        int in_loop = 0;
+        for (int c = b; c < f->n_bbs && !in_loop; c++)
+            for (int k = 0; k < 2; k++) {
+                int t = f->bbs[c].succ[k];
+                if (t >= 0 && t <= b) { in_loop = 1; break; }
+            }
+        if (!in_loop) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++)
+            if (f->bbs[b].ops[j].kind == IR_CALL || f->bbs[b].ops[j].kind == IR_HCALL) return 0;
+    }
+    int changed = 0, n0 = f->n_vregs;
+    for (int p = 0; p < n0; p++) {
+        VReg *vp = &f->vregs[p];
+        if (!(vp->flags & IR_VREG_PARAM) || vp->width != 2) continue;
+        if (vp->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM_IN_PLACE)) continue;
+        if (vp->kind != KIND_INT && vp->kind != KIND_SHORT && vp->kind != KIND_ENUM) continue;
+        int written_in_loop = 0;
+        for (int b = 0; b < f->n_bbs && !written_in_loop; b++) {
+            int in_loop = 0;
+            for (int c = b; c < f->n_bbs && !in_loop; c++)
+                for (int k = 0; k < 2; k++) {
+                    int t = f->bbs[c].succ[k];
+                    if (t >= 0 && t <= b) { in_loop = 1; break; }
+                }
+            if (!in_loop) continue;
+            for (int j = 0; j < f->bbs[b].n_ops && !written_in_loop; j++) {
+                int d[8], nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+                for (int k = 0; k < nd; k++) if (d[k] == p) { written_in_loop = 1; break; }
+            }
+        }
+        if (!written_in_loop) continue;
+        /* Only a parameter that meets another word in a compare or subtract can use the
+           register-pair forms. A bare move does not pay (a rotation of three words copied
+           them all and none reached a register), and neither does a counter that is only
+           stepped. */
+        int pair_shaped = 0;
+        for (int b = 0; b < f->n_bbs && !pair_shaped; b++)
+            for (int j = 0; j < f->bbs[b].n_ops && !pair_shaped; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                if (o->src[0] < 0 || o->src[1] < 0) continue;
+                if ((o->src[0] == p || o->src[1] == p)
+                    && f->vregs[o->src[0]].width == 2 && f->vregs[o->src[1]].width == 2
+                    && (o->kind == IR_SUB || (o->kind >= IR_CMP_EQ && o->kind <= IR_CMP_UGE)))
+                    pair_shaped = 1;
+            }
+        if (!pair_shaped) continue;
+        Kind pk = vp->kind;
+        int pw = vp->width, phz = vp->hi_zero;
+        int q = ir_vreg_new(f, pk, NULL, 0);   /* may move f->vregs: vp is stale now */
+        f->vregs[q].width = pw;
+        f->vregs[q].hi_zero = phz;
+        for (int b = 0; b < f->n_bbs; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++)
+                op_rename_vreg(&f->bbs[b].ops[j], p, q);
+        Op mv;
+        memset(&mv, 0, sizeof mv);
+        mv.kind = IR_MOV;
+        mv.dst = q;
+        mv.src[0] = p;
+        mv.src[1] = -1;
+        mv.label = -1;
+        if (f->bbs[0].n_ops > 0) {
+            const Op *o0 = &f->bbs[0].ops[0];
+            mv.file = o0->file; mv.line = o0->line; mv.level = o0->level; mv.block = o0->block;
+        }
+        if (ivsr_insert_at(&f->bbs[0], 0, &mv) != 0) return changed;
+        changed++;
+    }
+    return changed;
+}
+
 int ir_opt_coalesce_copies(Func *f)
 {
     if (!f) return 0;

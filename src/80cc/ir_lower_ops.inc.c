@@ -395,6 +395,7 @@ static int try_tos_swap(FILE *out, Func *f, const Op *op)
     return 1;
 }
 
+static int try_pair_mov(FILE *out, Func *f, const Op *op);
 static int gen_mov(FILE *out, Func *f, const Op *op)
 {
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
@@ -457,6 +458,7 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
         emit(out, "ld\t(hl),d");
         return 0;
     }
+    if (dst_w == 2 && try_pair_mov(out, f, op)) return 0;
     if (dst_w == 2 && try_tos_pair(out, f, op)) return 0;
     if (dst_w == 2 && try_tos_swap(out, f, op)) return 0;
     if (vreg_is_pr_de(f, op->dst)) {
@@ -871,6 +873,12 @@ static void emit_test_zero(FILE *out, Func *f, int src)
            just spend two different bytes on the same job. Touches only A, so
            every other cache (HL, BC, DE) stays exactly as valid as before. */
         if (!hl_has(src)) {
+            if (g_hc.home_is_word && src == g_hc.func_whome && byte_home_holds(src)
+                && !opt_disabled("home-test-zero")) {
+                ss_note_cache_read(f, src);
+                emit(out, "ld\ta,d"); emit(out, "or\te");
+                return;
+            }
             if (bc_has(src)) { ss_note_cache_read(f, src); emit(out, "ld\ta,b"); emit(out, "or\tc"); return; }
             if (de_has(src)) { ss_note_cache_read(f, src); emit(out, "ld\ta,d"); emit(out, "or\te"); return; }
         }
@@ -2544,6 +2552,83 @@ static int try_pair_bitop(FILE *out, Func *f, const Op *op, const char *mnem)
     if (hl_has(op->dst)) invalidate_hl_cache();
     if (de_has(op->dst)) invalidate_de_cache();
     cache_bc(op->dst);
+    return 1;
+}
+
+/* The two byte registers of a word held in a register pair, for reading or
+   writing it half by half. */
+static void pair_half_names(const Func *f, int v, char *lo, char *hi, size_t n)
+{
+    if (g_hc.home_is_word && v == g_hc.func_whome) { snprintf(lo, n, "e"); snprintf(hi, n, "d"); }
+    else if (vreg_in_pr_bc(f, v))                  { snprintf(lo, n, "c"); snprintf(hi, n, "b"); }
+    else { const char *r = vreg_idx_name(f, v); snprintf(lo, n, "%sl", r); snprintf(hi, n, "%sh", r); }
+}
+
+/* A source pair read in place: HL first when it holds the newest value. */
+static int pair_src_halves(FILE *out, Func *f, int v, char *lo, char *hi, size_t n)
+{
+    if (hl_has(v)) { snprintf(lo, n, "l"); snprintf(hi, n, "h"); return 1; }
+    if (g_hc.home_is_word && v == g_hc.func_whome && !byte_home_holds(v)) {
+        if (!rehome_word_home(out, f)) load_to_de(out, f, v);
+    }
+    int idxhalf_ok = ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || IS_EZ80());
+    int c = cmp_byte_src(f, v, idxhalf_ok, lo, hi, n);
+    if (c == 0 && vreg_in_pr_bc(f, v)) {
+        emit_bc_reload(out, f, v, 0);
+        c = cmp_byte_src(f, v, idxhalf_ok, lo, hi, n);
+    }
+    return c;
+}
+
+/* After writing dst's halves directly: beliefs that named its old value are stale,
+   and the register it lives in now holds it. */
+static void pair_dst_written(const Func *f, int d)
+{
+    if (hl_has(d)) invalidate_hl_cache();
+    if (de_has(d)) invalidate_de_cache();
+    if (bc_has(d)) invalidate_bc_cache();
+    invalidate_a_cache();
+    if (g_hc.home_is_word && d == g_hc.func_whome) {
+        cache_de(d);
+        byte_home_note(d);
+        L.cur_de_byte_home_dirty = 1;
+    } else if (vreg_in_pr_bc(f, d)) {
+        cache_bc(d);
+    }
+}
+
+/* Register-pair MOV while a word DE home is live (pair_mov_shape_ok). */
+static int try_pair_mov(FILE *out, Func *f, const Op *op)
+{
+    if (!pair_mov_shape_ok(f, op)) return 0;
+    char slo[16], shi[16], dlo[16], dhi[16];
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    if (pair_src_halves(out, f, op->src[0], slo, shi, sizeof slo) == 0) return 0;
+    pair_half_names(f, op->dst, dlo, dhi, sizeof dlo);
+    ss_note_cache_read(f, op->src[0]);
+    emit(out, "ld\t%s,%s", dlo, slo);
+    emit(out, "ld\t%s,%s", dhi, shi);
+    pair_dst_written(f, op->dst);
+    return 1;
+}
+
+/* `home = x - y`, byte-wise through A into E/D (pair_sub_home_shape_ok). */
+static int try_pair_sub_home(FILE *out, Func *f, const Op *op)
+{
+    if (!pair_sub_home_shape_ok(f, op)) return 0;
+    char lo[2][16], hi[2][16];
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    for (int k = 0; k < 2; k++)
+        if (pair_src_halves(out, f, op->src[k], lo[k], hi[k], sizeof lo[k]) == 0) return 0;
+    ss_note_cache_read(f, op->src[0]);
+    ss_note_cache_read(f, op->src[1]);
+    emit(out, "ld\ta,%s", lo[0]);
+    emit(out, "sub\t%s", lo[1]);
+    emit(out, "ld\te,a");
+    emit(out, "ld\ta,%s", hi[0]);
+    emit(out, "sbc\ta,%s", hi[1]);
+    emit(out, "ld\td,a");
+    pair_dst_written(f, op->dst);
     return 1;
 }
 
@@ -7405,6 +7490,7 @@ static int func_has_bc_home(const Func *f)
 
 static int gen_sub(FILE *out, Func *f, const Op *op)
 {
+    if (try_pair_sub_home(out, f, op)) return 0;
     if (gen_word_mem_rhs(out, f, op)) return 0;
     if (try_de_home_def(out, f, op))
         return 0;

@@ -245,6 +245,7 @@ int ir_opt_self_ops(Func *f);
  * use alone is not sufficient). `--opt-disable=coalesce-copies` opts out. Run after
  * narrow_byte + copy_prop, before ir_alloc. Returns copies coalesced. */
 int ir_opt_coalesce_copies(Func *f);
+int ir_opt_param_copy(Func *f);
 
 /* Local (per-BB) constant folding + algebraic identity: track each vreg's
  * known constant and simplify `x op identity` (x+0, x-0, x|0, x^0, x&0,

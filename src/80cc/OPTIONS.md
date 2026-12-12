@@ -377,6 +377,12 @@ exists (ADR 0010).
 | `cse-alias` | arithmetic CSE keys on the operand vreg as written, so a value computed from a copy (or a repeated `&sym`) of an earlier operand is not matched with the first computation |
 | `cse-alias-pick` | a function where `cse-alias` rewrote something is not lowered a second time, through every stage, without it (ADR 0175), so the alias result is kept even when the plain one is the same size or smaller |
 | `pair-bitop` | a word AND/OR/XOR/NOT with its result in BC stages operands through HL and DE instead of working byte-wise through A |
+| `cmp-pair-bytewise` | a branch-fused word compare between two register-pair words (BC, the DE word home, an index pair) is done half by half through A, so neither is staged through HL; the region proof counts it DE-clean |
+| `pair-mov` | a MOV between register-pair words while a word DE home is live is two byte moves, not a trip through HL |
+| `pair-sub-home` | `home = x - y` on the word DE home, with x and y in register pairs, is a byte-wise subtract through A straight into E and D |
+| `home-test-zero` | a zero test of the word DE home reads `d` and `e` through A (`ld a,d; or e`) and counts as DE-clean in sp mode |
+| `pair-forms-cover` | a DE home admitted only through the register-pair forms is kept only if a pair `SUB` or `MOV` defines it, its region covers every loop block that touches it, and every def outside the region is an `LD_IMM` or `MOV`; otherwise the proof is as it was before the forms (a compare alone made a plain `s += i` loop 10% slower, and a region over an inner loop alone made `josephus_no_mod` twice as slow) |
+| `param-copy` | a word parameter that a loop writes and compares or subtracts against another word is copied into a fresh local at entry, so the allocator can give it a register pair; skipped when any loop contains a call (ADR 0176) |
 | `de-home-step` | `i++` / `i--` of a word DE home goes through HL (`ld hl,de; inc hl; ex de,hl`) instead of `inc de`, and ends the DE-home region |
 | `dehome-dead-exit` | a general DE home is not kept resident in a loop whose leaving edge follows a redefinition of the home, even when the home is dead at the exit |
 | `switch-chain` | a small word switch calls `l_case` with a case table instead of an inline `dec hl` / zero-test chain, even when the chain is no larger |

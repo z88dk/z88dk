@@ -9137,7 +9137,7 @@ static void emit_prologue(FILE *out, Func *f)
             emit(out, alloc_size == 2 ? "push\taf" : "dec\tsp");
         } else if (use_add_sp(f, -alloc_size, 0)) {
             emit_add_sp_chain(out, -alloc_size);
-        } else if ((sff = small_frame_form(alloc_size, fc_autopush)) == 2) {
+        } else if ((sff = small_frame_form(alloc_size, fc_autopush || L.fc1_fast)) == 2) {
             for (int k = 0; k < 4; k++) emit(out, "dec\tsp");
         } else if (alloc_size <= 4 && !sff) {
             /* Small frame: reserve with `push af` (2 bytes) + `dec sp` (1) — 1-2
@@ -9860,6 +9860,34 @@ static int op_is_commutative(OpKind kind)
    from scratch and can re-pick a word-home with no memory that an earlier pick failed this validation.
    Left unchecked the render believes DE is live across a span the body clobbers and a loop-carried value
    never counts down (countborrow.c hung under IR_BC_STEP_CALL). The gap is general, not specific to that gate. */
+/* Does every loop block that reads or writes v lie inside [lo,hi], and is every def of v
+   outside it an LD_IMM or MOV? Those are the defs that note the home resident and dirty;
+   any other (a NEG, a shift) leaves the slot stale for the preheader's re-home to read. */
+static int home_region_covers_loops(const Func *f, int v, int lo, int hi)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (b >= lo && b <= hi) continue;
+        const BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            const Op *o = &bb->ops[j];
+            int d[8], nd = ir_op_defs(o, d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] == v && o->kind != IR_LD_IMM && o->kind != IR_MOV) return 0;
+        }
+    }
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (b >= lo && b <= hi) continue;
+        const BB *bb = &f->bbs[b];
+        if (!bb_in_loop(f, bb)) continue;
+        for (int j = 0; j < bb->n_ops; j++) {
+            int d[8], u[16];
+            int nd = ir_op_defs(&bb->ops[j], d, 8), nu = ir_op_uses(&bb->ops[j], u, 16);
+            for (int k = 0; k < nd; k++) if (d[k] == v) return 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) return 0;
+        }
+    }
+    return 1;
+}
 static int whome_rejected;   /* [de-rearb] this lowering rejected a DE pick */
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
 {
@@ -9878,6 +9906,37 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
         g_hc.de_home = -1;
         /* No region formed: the render cannot keep the promise the pick
            made, so reject it. The allocator reverts its own plan. */
+        /* Admitted only through the register-pair forms: those were not part of the proof
+           the allocator's pick was made under. Keep the home only when the region covers
+           every loop block that touches it; a region over an inner loop alone leaves the
+           outer loop to read and write the home's slot on every trip, which the tick
+           estimate does not see (m4 josephus_no_mod: twice as slow). */
+        if (wlo >= 0 && !opt_disabled("pair-forms-cover")) {
+            int wlo2 = -1, whi2 = -1;
+            g_hc.home_is_word = 1;
+            g_hc.func_whome = f->word_home_vreg;
+            g_hc.branch_test_kind = 0;
+            if (f->de_home_general) g_hc.de_home = f->word_home_vreg;
+            pair_forms_off = 1;
+            compute_home_region(f, f->word_home_vreg, bb_alias, &wlo2, &whi2);
+            pair_forms_off = 0;
+            /* The pair forms must DEFINE the home (a pair SUB or MOV into it). Merely making
+               a compare DE-clean lets a DE home through where the accumulator already had a
+               better one: a plain `s += i` loop went from IY to DE and ran 10% slower. */
+            int pair_def = 0;
+            for (int b = wlo; b <= whi && !pair_def; b++)
+                for (int j = 0; j < f->bbs[b].n_ops && !pair_def; j++) {
+                    const Op *o = &f->bbs[b].ops[j];
+                    if (o->dst == f->word_home_vreg
+                        && (pair_mov_shape_ok(f, o) || pair_sub_home_shape_ok(f, o)))
+                        pair_def = 1;
+                }
+            g_hc.home_is_word = 0;
+            g_hc.func_whome = -1;
+            g_hc.de_home = -1;
+            if (wlo2 < 0 && (!pair_def || !home_region_covers_loops(f, f->word_home_vreg, wlo, whi)))
+                wlo = -1;
+        }
         if (wlo < 0) {
             int hv = f->word_home_vreg;
             int was_ptr = f->de_home_is_ptr;
@@ -10172,6 +10231,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            (MOV-narrow makes the temp byte) + copy_prop, before alloc. */
         int coal    = ir_opt_coalesce_copies(f);
         if (coal) dce += ir_opt_dce(f);
+        ir_opt_param_copy(f);
         /* Long push/pop insertion runs last — it expects the IR in its
            final shape. Default ON in fp mode (small size win), OFF in sp
            mode where the staging costs slightly more than the slot writes

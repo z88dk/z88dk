@@ -26,7 +26,10 @@ static int cpu_has_index_halves(void)
 static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
 {
     if (g_hc.branch_test_kind == 0) return 0;
-    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
+    /* The slot-operand forms only gain on the CPUs that load a slot word in two steps; the
+       register-pair shape gains everywhere. */
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)
+        && !cmp_pair_bytewise_shape_ok(f, op)) return 0;
     /* Fires in BOTH fp and sp mode. In sp there are no (ix+d) slot operands
        (op_is_ixd_slot is fp-gated → cmp_byte_src yields only reg-half / idx-half /
        none), so the fold applies to a compare whose operands are the value/counter
@@ -41,9 +44,11 @@ static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
        be read from e/d, also DE-clean, but that path is the general DE-home's.) */
     if (g_hc.home_is_word && g_hc.de_home < 0) {
         int hs0 = op->src[0], hs1 = op->src[1];
-        if (hs0 == g_hc.func_whome || hs1 == g_hc.func_whome) return 0;
+        if ((hs0 == g_hc.func_whome || hs1 == g_hc.func_whome)
+            && !cmp_pair_bytewise_shape_ok(f, op))
+            return 0;
     }
-    int idxhalf_ok = ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N());   /* z180 traps index halves */
+    int idxhalf_ok = ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || IS_EZ80());   /* z180 traps index halves */
     OpKind k = op->kind;
     int s0 = op->src[0], s1 = op->src[1];
     if (s0 < 0 || s1 < 0 || s0 == s1) return 0;
@@ -58,8 +63,21 @@ static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
     char s0lo[16], s0hi[16], s1lo[16], s1hi[16];
     int c0 = cmp_byte_src(f, s0, idxhalf_ok, s0lo, s0hi, sizeof s0lo);
     int c1 = cmp_byte_src(f, s1, idxhalf_ok, s1lo, s1hi, sizeof s1lo);
+    if (cmp_pair_bytewise_shape_ok(f, op)) {   /* the region proof counted on this form */
+        if (c0 == 0 && vreg_in_pr_bc(f, s0)) {
+            emit_bc_reload(out, f, s0, 0);
+            c0 = cmp_byte_src(f, s0, idxhalf_ok, s0lo, s0hi, sizeof s0lo);
+        }
+        if (c1 == 0 && vreg_in_pr_bc(f, s1)) {
+            emit_bc_reload(out, f, s1, 0);
+            c1 = cmp_byte_src(f, s1, idxhalf_ok, s1lo, s1hi, sizeof s1lo);
+        }
+    }
     if (c0 == 0 || c1 == 0) return 0;          /* an operand not readable in place */
-    if (c0 == 1 && c1 == 1) return 0;          /* both gp pairs → sbc hl,de is shorter */
+    /* Both in gp pairs: `sbc hl,de` is shorter only when one is already in HL;
+       two register pairs would be copied through HL first. */
+    if (c0 == 1 && c1 == 1 && !cmp_pair_bytewise_shape_ok(f, op))
+        return 0;
 
     /* Lazy-spill bookkeeping (mirror the load path we replace). Key on how
        cmp_byte_src ACTUALLY read the operand, not on whether it could be a slot:
