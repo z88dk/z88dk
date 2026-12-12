@@ -170,6 +170,53 @@ NI unsigned int top_store(unsigned int n)            /* the loop writes what the
     return acc;
 }
 
+
+/* a function that indexes and writes a local array is still pure (ADR 0174) */
+NI static unsigned int hc_vm(unsigned int n)
+{
+    unsigned int r[8], i;
+    for (i = 0; i < 8; i++) r[i] = 0;
+    for (i = 0; i < n; i++) r[(i * 3) & 7] += i + 1;
+    return r[1] + r[2] * 3 + r[5];
+}
+/* the local array's address leaves the function through a store, so it is not */
+static unsigned int *gesc;
+static unsigned int gcnt;
+NI static unsigned int hc_esc(unsigned int n)
+{
+    unsigned int r[4], i;
+    for (i = 0; i < 4; i++) r[i] = n + i;
+    gesc = r;
+    gcnt++;
+    return r[1];
+}
+/* a pointer that is a local array on one path and the caller's on the other */
+static unsigned int gout[4];
+NI static unsigned int hc_mix(unsigned int *p, unsigned int c)
+{
+    unsigned int r[4], *q = c ? r : p;
+    q[0] += 1;
+    return c + 1;
+}
+NI unsigned int hoist_local(void)
+{
+    unsigned int acc = 0, r;
+    for (r = 0; r < 5; r++) acc += hc_vm(9);
+    return acc;
+}
+NI unsigned int keep_esc(void)
+{
+    unsigned int acc = 0, r;
+    for (r = 0; r < 5; r++) acc += hc_esc(7);
+    return acc;
+}
+NI unsigned int keep_mix(void)
+{
+    unsigned int acc = 0, r;
+    for (r = 0; r < 5; r++) acc += hc_mix(gout, 0);
+    return acc;
+}
+
 static unsigned int ref_sum(unsigned int n)
 {
     volatile unsigned int s = 0, i;
@@ -244,6 +291,25 @@ static void test_keep(void)
     gk = 3;
 }
 
+
+static void test_local_stores(void)
+{
+    volatile unsigned int vn;
+    unsigned int r[8], i, exp = 0, one;
+
+    for (i = 0; i < 8; i++) r[i] = 0;
+    for (vn = 9, i = 0; i < vn; i++) r[(i * 3) & 7] += i + 1;
+    one = r[1] + r[2] * 3 + r[5];
+    Assert(hoist_local() == 5u * one, "pure function with a local array, called once");
+    gcnt = 0;
+    for (vn = 7, i = 0; i < 5; i++) exp += vn + 1;
+    Assert(keep_esc() == exp, "local array escapes: result");
+    Assert(gcnt == 5, "local array escapes: the call is made every time");
+    gout[0] = 0;
+    Assert(keep_mix() == 5, "caller's array written: result");
+    Assert(gout[0] == 5, "caller's array written: the call is made every time");
+}
+
 static void test_zero_trip(void)
 {
     fill();
@@ -284,6 +350,7 @@ int main(int argc, char *argv[])
     suite_setup("Loop-invariant pure calls");
     suite_add_test(test_hoist);
     suite_add_test(test_keep);
+    suite_add_test(test_local_stores);
     suite_add_test(test_zero_trip);
     suite_add_test(test_top);
     return suite_run();
