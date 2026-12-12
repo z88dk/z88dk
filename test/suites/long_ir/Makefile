@@ -861,6 +861,7 @@ licmcall_off.bin: $(SOURCES) licmcall.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=licm-call -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: licmcall_off.bin
+$(call longir,aliaspick,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,pureattr,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # hoist_*: the call is made outside the loop; keep_*: it stays; drop_unused: it is not made.
 pureattr_asm.asm: pureattr.c
