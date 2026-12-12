@@ -1,0 +1,32 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_macro_23.asm
+Add input file: t//input/preproc_macro_23.asm
+Preprocess source file: t//input/preproc_macro_23.asm
+t//input/preproc_macro_23.asm:1:  
+t//input/preproc_macro_23.asm:5: label1:
+t//input/preproc_macro_23.asm:3:  ld a,1
+t//input/preproc_macro_23.asm:9: label2:
+t//input/preproc_macro_23.asm:7:  ld a,2
+t//input/preproc_macro_23.asm:14: label3:
+t//input/preproc_macro_23.asm:3:  ld a,1
+t//input/preproc_macro_23.asm:7:  ld a,2
+t//input/preproc_macro_23.asm:18: label4:
+t//input/preproc_macro_23.asm:3:  ld a,1
+t//input/preproc_macro_23.asm:7:  ld a,2
+Macro at t//input/preproc_macro_23.asm:2: M1:
+ ld a,1
+
+ENDM
+Macro at t//input/preproc_macro_23.asm:6: M2:
+ ld a,2
+
+ENDM
+Macro at t//input/preproc_macro_23.asm:10: M3:
+ M1
+M2
+
+ENDM
+Macro at t//input/preproc_macro_23.asm:15: M4:
+ M3
+
+ENDM

@@ -37,6 +37,24 @@ void define_free(Define* define);
 void defines_free_all(Define** head);
 void defines_dump(Define** head, FILE* fp);
 
+// macros
+typedef struct Macro {
+    const char* name;           // stored in string pool
+    int num_args;               // number of arguments, 0 for no args
+    const char* args[MAX_MACRO_ARGS];  // argument names, stored in string pool
+    Token* tokens;              // replacement tokens
+    const char* filename;       // stored in string pool
+    int line_num;
+    bool probing;
+    UT_hash_handle hh;          // makes this structure hashable
+} Macro;
+
+Macro* macro_new(const char* name, const char* filename, int line_num);
+bool macro_add_arg(Macro* macro, const char* arg_name);
+void macro_free(Macro* macro);
+void macros_free_all(Macro** head);
+void macros_dump(Macro** head, FILE* fp);
+
 // type of input
 typedef enum {
     INPUT_FILE,
@@ -51,6 +69,8 @@ typedef struct InputEntry {
     const char* filename;       // source file, in string pool
     const char* dir;            // directory of the file, in string pool
     const char* macro_name;     // macro name, in string pool
+    const Macro* macro;
+    bool exitm_called;          // true if EXITM was called in this macro
 } InputEntry;
 
 // IF-stack entry for nested #if, #ifdef, #ifndef, #else, #elif, #endif
@@ -72,6 +92,9 @@ typedef struct Preproc {
     // list of defines
     Define* defines;
 
+    // macros
+    Macro* macros;
+
     // nested IF stack for #if, #ifdef, #ifndef, #else, #elif, #endif
     IfFrame if_stack[MAX_IF_DEPTH];
     int if_depth;
@@ -88,6 +111,10 @@ void preproc_pop(Preproc* preproc);
 // Takes ownership of define, including when redefinition is rejected.
 bool preproc_define_add(Define** defines, Define* define);
 Define* preproc_define_lookup(Define** defines, const char* name);
+
+// Takes ownership of macro, including when redefinition is rejected.
+bool preproc_macro_add(Macro** macros, Macro* macro);
+Macro* preproc_macro_lookup(Macro** macros, const char* name);
 
 // Returns ownership of the next logical line.
 // Caller must free the returned token list.

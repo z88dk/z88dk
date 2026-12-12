@@ -1,0 +1,36 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_macro_12.asm
+Add input file: t//input/preproc_macro_12.asm
+Preprocess source file: t//input/preproc_macro_12.asm
+t//input/preproc_macro_12.asm:1:  
+t//input/preproc_macro_12.asm:9: error: Recursive macro call 'M1'
+t//input/preproc_macro_12.asm:12: halt 
+t//input/preproc_macro_12.asm:14: error: Recursive macro call 'SELF'
+t//input/preproc_macro_12.asm:18:  defb $002a
+t//input/preproc_macro_12.asm:18:  defb $002a
+t//input/preproc_macro_12.asm:18:  defb $002a
+Macro at t//input/preproc_macro_12.asm:2: M1:
+ M2
+
+ENDM
+Macro at t//input/preproc_macro_12.asm:5: M2:
+ M3
+
+ENDM
+Macro at t//input/preproc_macro_12.asm:8: M3:
+ M1
+
+ENDM
+Macro at t//input/preproc_macro_12.asm:13: SELF:
+ SELF
+
+ENDM
+Macro at t//input/preproc_macro_12.asm:17: LEAF:
+ defb $002a
+
+ENDM
+Macro at t//input/preproc_macro_12.asm:20: PARENT:
+ LEAF
+LEAF
+
+ENDM
