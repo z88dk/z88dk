@@ -101,3 +101,43 @@ itself a call or changes each trip, or a literal already folded. Much of this co
 written with the call hoisted by hand (in `examples`, 41 uses assign `strlen` to a variable
 against 6 in a loop condition), so the count is a lower bound for new code.
 
+### What blocks it on real code
+
+The same corpus, with a count of what stops a pure call in a loop (first stage: the first
+op in the loop that is not effect-free; second stage: why a call in an otherwise clean loop
+stays). `examples`: 39 of 289 compiled files have a pure call inside a loop. `support/benchmarks`:
+none. `libsrc`: 17 of 757.
+
+| `examples`, 233 pure calls blocked by a store or an impure call | calls |
+|---|---|
+| an argument is built in the loop (mostly varies each trip, so rightly left alone) | 144 |
+| arguments from outside the loop, blocked by an impure call | 33 |
+| arguments from outside the loop, blocked by a store | 20 |
+| arguments are named objects or constants, blocked by an impure call | 23 |
+
+So the calls that better memory knowledge could free are the 76 whose arguments are invariant by
+construction: 56 behind an impure call and 20 behind a store. 30 of the 56 are `l_car` and `l_cdr`,
+the list walkers of the `clisp` example; `printf` is 6 and `fgets`, `clg` and `getmov` 3 each.
+In `libsrc` the number is 1. A clean loop that still does not hoist has an argument that changes
+(29 of the 31 `libsrc` cases) or a call that is not on every trip (14 in `examples`).
+
+Follow-ups, in the order the counts favour:
+
+1. **Say what an I/O function can write.** `printf`, `putchar`, `gotoxy` and the like write
+   only library state, never the caller's objects (LLVM's `inaccessiblememonly`). Marking them in
+   the headers would let a pure call move past them. About 10 of the 56 sites.
+2. **Write-set summaries.** Work out per function what it writes (ADR 0145's analysis already
+   walks the body), so a pure call can move past an impure one, or a store, that provably does
+   not touch what it reads. The rest of the 76, and the 20 behind a store; the article's case
+   (`char *` against a global) stays unprovable.
+3. **Float accumulator ops are effect-free.** `ACC_BINOP`, `ACC_UNOP` and `ACC_CMP` in a loop
+   keep it from qualifying: 16 `libsrc` loops.
+4. **A load as an invariant argument** (`strlen(node->name)`), which needs the same memory
+   knowledge as 2. Not counted above: it is inside the 144.
+5. **`loop-accum`**, the closed form of `acc ^= k` over a counted loop, which removes the loop
+   that is left once the call has moved. Built and tested, then backed out (crcbench -31 bytes,
+   intbench -18, nothing else changes); it is on the local branch `80cc-loop-accum-hold`.
+   It also needs the 8085's counter (`IR_BRCOND_KTRIP`) understood: the first version ran a
+   trip short there.
+6. **A callee that indexes a local array** is not pure under ADR 0145 (interpbench's `vm_run`).
+
