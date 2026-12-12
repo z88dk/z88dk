@@ -364,6 +364,8 @@ def parse_md(path):
             bench = ln[3:].strip()
             continue
         c = [x.strip() for x in ln.strip().strip("|").split("|")]
+        if c[1:2] == ["80cc-fp"] and c[0] in gm.NO_IX:
+            continue                         # no index register: fp is sp, not a result
         if bench and len(c) == 6 and c[2] == "BUILDFAIL":
             cols.setdefault(c[1], {})[(bench, c[0])] = (None, None, "BUILD",
                                                          float(c[4]) if c[4][:1].isdigit() else None)
@@ -465,6 +467,10 @@ def cmd_check(a):
     dates = [r["date"] for r in recs]
     for r in recs:
         assert r.get("v") == SCHEMA and r["type"] in ("run", "event"), r.get("id")
+    stray = [(r["id"], c[0], c[1]) for r in runs for c in r["cells"]
+             if c[2] == "80cc-fp" and c[1] in gm.NO_IX]
+    if stray:
+        print(f"warning: {len(stray)} 80cc-fp cells on CPUs without IX (fp is sp there), e.g. {stray[0]}")
     print(f"{len(runs)} runs ({sum(len(r['cells']) for r in runs)} cells), {len(evs)} events")
     if dates:
         print("from", min(dates), "to", max(dates))
