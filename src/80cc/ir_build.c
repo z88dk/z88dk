@@ -3893,6 +3893,14 @@ static int pure_op_ok(const Func *f, const Op *o)
     }
 }
 
+/* An op that has no effect on memory or the outside world: pure_op_ok minus
+   the writes to the function's own frame. A loop made only of these, and calls
+   to pure functions, changes nothing a pure callee can read. */
+int ir_op_effect_free(const Func *f, const Op *o)
+{
+    return o->kind != IR_ST_MEM && pure_op_ok(f, o);
+}
+
 /* Every cycle of the CFG needs a conditional branch that leaves it. */
 static int pure_loops_exit(const Func *f)
 {

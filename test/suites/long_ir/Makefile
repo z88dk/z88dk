@@ -841,6 +841,23 @@ purefn_calls.ok: purefn_calls.asm
 	@test $$(grep -cE 'call[[:space:]]+_pd_' $<) -eq 0
 	@for f in ip_st ip_vol ip_call ip_forever ip_ptr; do test $$(grep -cE "call[[:space:]]+_$$f\$$" $<) -ge 1 || { echo "missing call to $$f"; exit 1; }; done
 	@touch $@
+$(call longir,licmcall,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# hoist_*: the call is made outside the loop (the number is how many loops still
+# surround it); keep_*: it stays in its loop.
+licmcall_asm.asm: licmcall.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+licmcall_asm.ok: licmcall_asm.asm licmcall_loop.awk
+	@for t in hoist_xor:hc_sum:0 hoist_add:hc_k:0 hoist_cond:hc_len:0 hoist_chain:hc_k:0 hoist_chain:hc_inc:0 \
+	  keep_store:hc_sum:1 keep_var:hc_sq:1 keep_cond:hc_k:1 keep_effect:hc_k:1; do \
+	  f=$${t%%:*}; r=$${t#*:}; c=$${r%%:*}; want=$${r##*:}; \
+	  got=$$(awk -v fn=$$f -v callee=$$c -f licmcall_loop.awk $<); \
+	  test "$$got" = "$$want" || { echo "$$f: $$c is in $$got loops, want $$want"; exit 1; }; done
+	@touch $@
+all: licmcall_asm.ok
+licmcall_off.bin: $(SOURCES) licmcall.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=licm-call -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: licmcall_off.bin
 $(call longir,ldhioff,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
 all: sizelong_calls.ok
