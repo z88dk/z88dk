@@ -4,9 +4,9 @@
 #include <sys/compiler.h>
 #include <sys/types.h>
 
-__ZPROTO3(int,,bcmp,const void *,b1,const void *,b2,size_t,len)
+__ZPROTO3_PURE(int,,bcmp,const void *,b1,const void *,b2,size_t,len)
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ bcmp_callee(const void *b1,const void *b2,size_t len) __smallc __z88dk_callee;
+extern int __LIB__ bcmp_callee(const void *b1,const void *b2,size_t len) __smallc __z88dk_callee __z88dk_pure;
 #define bcmp(a,b,c) bcmp_callee(a,b,c)
 #endif
 
@@ -84,16 +84,16 @@ extern void __LIB__ *memccpy_callee(void *dst,const void *src,int c,size_t n) __
 #define memccpy(a,b,c,d) memccpy_callee(a,b,c,d)
 #endif
 
-__ZPROTO3(void,*,memchr,const void *,s,int,c,size_t,n)
+__ZPROTO3_PURE(void,*,memchr,const void *,s,int,c,size_t,n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern void __LIB__ *memchr_callee(const void *s,int c,size_t n) __smallc __z88dk_callee;
+extern void __LIB__ *memchr_callee(const void *s,int c,size_t n) __smallc __z88dk_callee __z88dk_pure;
 #define memchr(a,b,c) memchr_callee(a,b,c)
 #endif
 
 
-__ZPROTO3(int,,memcmp,const void *,s1,const void *,s2,size_t,n)
+__ZPROTO3_PURE(int,,memcmp,const void *,s1,const void *,s2,size_t,n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern int __LIB__ memcmp_callee(const void *s1,const void *s2,size_t n) __smallc __z88dk_callee;
+extern int __LIB__ memcmp_callee(const void *s1,const void *s2,size_t n) __smallc __z88dk_callee __z88dk_pure;
 #define memcmp(a,b,c) memcmp_callee(a,b,c)
 #endif
 
@@ -119,9 +119,9 @@ extern void __LIB__ *memmove_callee(void *dst,const void *src,size_t n) __smallc
 #endif
 
 
-__ZPROTO3(void,*,memrchr,const void *,s,int,c,size_t,n)
+__ZPROTO3_PURE(void,*,memrchr,const void *,s,int,c,size_t,n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern void __LIB__ *memrchr_callee(const void *s,int c,size_t n) __smallc __z88dk_callee;
+extern void __LIB__ *memrchr_callee(const void *s,int c,size_t n) __smallc __z88dk_callee __z88dk_pure;
 #define memrchr(a,b,c) memrchr_callee(a,b,c)
 #endif
 
@@ -165,9 +165,9 @@ extern char __LIB__ *stpncpy_callee(char *dst,const char *src,size_t n) __smallc
 #define stpncpy(a,b,c) stpncpy_callee(a,b,c)
 #endif
 
-__ZPROTO2(int,,strcasecmp,const char *,s1,const char *,s2)
+__ZPROTO2_PURE(int,,strcasecmp,const char *,s1,const char *,s2)
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ strcasecmp_callee(const char *s1,const char *s2) __smallc __z88dk_callee;
+extern int __LIB__ strcasecmp_callee(const char *s1,const char *s2) __smallc __z88dk_callee __z88dk_pure;
 #define strcasecmp(a,b) strcasecmp_callee(a,b)
 #endif
 
@@ -177,9 +177,9 @@ extern char __LIB__ *strcat_callee(char *dst,const char *src) __smallc __z88dk_c
 #define strcat(a,b) strcat_callee(a,b)
 #endif
 
-__ZPROTO2(char,*,strchr,const char *,s,int,c)
+__ZPROTO2_PURE(char,*,strchr,const char *,s,int,c)
 #ifndef __STDC_ABI_ONLY
-extern char __LIB__ *strchr_callee(const char *s,int c) __smallc __z88dk_callee;
+extern char __LIB__ *strchr_callee(const char *s,int c) __smallc __z88dk_callee __z88dk_pure;
 #define strchr(a,b) strchr_callee(a,b)
 #endif
 
@@ -189,15 +189,15 @@ extern char __LIB__ *strchrnul_callee(const char *s,int c) __smallc __z88dk_call
 #define strchrnul(a,b) strchrnul_callee(a,b)
 #endif
 
-__ZPROTO2(int,,strcmp,const char *,s1,const char *,s2)
+__ZPROTO2_PURE(int,,strcmp,const char *,s1,const char *,s2)
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ strcmp_callee(const char *s1,const char *s2) __smallc __z88dk_callee;
+extern int __LIB__ strcmp_callee(const char *s1,const char *s2) __smallc __z88dk_callee __z88dk_pure;
 #define strcmp(a,b) strcmp_callee(a,b)
 #endif
 
-__ZPROTO2(int,,strcoll,const char *,s1,const char *,s2)
+__ZPROTO2_PURE(int,,strcoll,const char *,s1,const char *,s2)
 #ifndef __STDC_ABI_ONLY
-extern int __LIB__ strcoll_callee(const char *s1,const char *s2) __smallc __z88dk_callee;
+extern int __LIB__ strcoll_callee(const char *s1,const char *s2) __smallc __z88dk_callee __z88dk_pure;
 #define strcoll(a,b) strcoll_callee(a,b)
 #endif
 
@@ -207,9 +207,9 @@ extern char __LIB__ *strcpy_callee(char *dst,const char *src) __smallc __z88dk_c
 #define strcpy(a,b) strcpy_callee(a,b)
 #endif
 
-__ZPROTO2(size_t,,strcspn,const char *,s,const char *,nspn)
+__ZPROTO2_PURE(size_t,,strcspn,const char *,s,const char *,nspn)
 #ifndef __STDC_ABI_ONLY
-extern size_t __LIB__ strcspn_callee(const char *s,const char *nspn) __smallc __z88dk_callee;
+extern size_t __LIB__ strcspn_callee(const char *s,const char *nspn) __smallc __z88dk_callee __z88dk_pure;
 #define strcspn(a,b) strcspn_callee(a,b)
 #endif
 
@@ -247,11 +247,11 @@ extern size_t __LIB__ strlcpy_callee(char *dst,const char *src,size_t n) __small
 #endif
 
 
-__ZPROTO1(size_t,__LIB__,,strlen,const char *,s,)
+__ZPROTO1(size_t,__LIB__,,strlen,const char *,s,__z88dk_pure)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern size_t __LIB__  strlen_fastcall(const char *s) __z88dk_fastcall;
+extern size_t __LIB__  strlen_fastcall(const char *s) __z88dk_fastcall __z88dk_pure;
 #ifdef __80CC
-extern size_t __LIB__  __builtin_strlen_fastcall(const char *s) __z88dk_fastcall;
+extern size_t __LIB__  __builtin_strlen_fastcall(const char *s) __z88dk_fastcall __z88dk_pure;
 #define strlen(x) __builtin_strlen_fastcall(x)
 #else
 #define strlen(x) strlen_fastcall(x)
@@ -266,9 +266,9 @@ extern char __LIB__  *strlwr_fastcall(char *s) __z88dk_fastcall;
 #define strlwr(x) strlwr_fastcall(x)
 #endif
 
-__ZPROTO3(int,,strncasecmp,const char *,s1,const char *,s2,size_t,n)
+__ZPROTO3_PURE(int,,strncasecmp,const char *,s1,const char *,s2,size_t,n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern int __LIB__ strncasecmp_callee(const char *s1,const char *s2,size_t n) __smallc __z88dk_callee;
+extern int __LIB__ strncasecmp_callee(const char *s1,const char *s2,size_t n) __smallc __z88dk_callee __z88dk_pure;
 #define strncasecmp(a,b,c) strncasecmp_callee(a,b,c)
 #endif
 
@@ -285,9 +285,9 @@ extern char __LIB__ *strnchr_callee(const char *s,size_t n,int c) __smallc __z88
 #endif
 
 
-__ZPROTO3(int,,strncmp,const char *,s1, const char *,s2, size_t, n)
+__ZPROTO3_PURE(int,,strncmp,const char *,s1, const char *,s2, size_t, n)
 #if !__GBZ80 && !defined(__STDC_ABI_ONLY)
-extern int __LIB__ strncmp_callee(const char *s1,const char *s2,size_t n) __smallc __z88dk_callee;
+extern int __LIB__ strncmp_callee(const char *s1,const char *s2,size_t n) __smallc __z88dk_callee __z88dk_pure;
 #define strncmp(a,b,c) strncmp_callee(a,b,c)
 #endif
 
@@ -309,21 +309,21 @@ extern int __LIB__ strnicmp_callee(const char *s1,const char *s2,size_t n) __sma
 #define strnicmp(a,b,c) strnicmp_callee(a,b,c)
 #endif
 
-__ZPROTO2(size_t,,strnlen,const char *,s,size_t,max_len)
+__ZPROTO2_PURE(size_t,,strnlen,const char *,s,size_t,max_len)
 #ifndef __STDC_ABI_ONLY
-extern size_t __LIB__ strnlen_callee(const char *s,size_t max_len) __smallc __z88dk_callee;
+extern size_t __LIB__ strnlen_callee(const char *s,size_t max_len) __smallc __z88dk_callee __z88dk_pure;
 #define strnlen(a,b) strnlen_callee(a,b)
 #endif
 
 __ZPROTO2(char,*,strpkbrk,const char *,s,const char *,set)
 #ifndef __STDC_ABI_ONLY
-extern char __LIB__ *strpbrk_callee(const char *s,const char *set) __smallc __z88dk_callee;
+extern char __LIB__ *strpbrk_callee(const char *s,const char *set) __smallc __z88dk_callee __z88dk_pure;
 #define strpbrk(a,b) strpbrk_callee(a,b)
 #endif
 
-__ZPROTO2(char,*,strrchr,const char *,s,int,c)
+__ZPROTO2_PURE(char,*,strrchr,const char *,s,int,c)
 #ifndef __STDC_ABI_ONLY
-extern char __LIB__ *strrchr_callee(const char *s,int c) __smallc __z88dk_callee;
+extern char __LIB__ *strrchr_callee(const char *s,int c) __smallc __z88dk_callee __z88dk_pure;
 #define strrchr(a,b) strrchr_callee(a,b)
 #endif
 
@@ -360,15 +360,15 @@ extern char __LIB__ *strsep_callee(char **s,const char *delim) __smallc __z88dk_
 #define strsep(a,b) strsep_callee(a,b)
 #endif
 
-__ZPROTO2(size_t,,strspn,const char *,s,const char *,pfx)
+__ZPROTO2_PURE(size_t,,strspn,const char *,s,const char *,pfx)
 #ifndef __STDC_ABI_ONLY
-extern size_t __LIB__ strspn_callee(const char *s,const char *pfx) __smallc __z88dk_callee;
+extern size_t __LIB__ strspn_callee(const char *s,const char *pfx) __smallc __z88dk_callee __z88dk_pure;
 #define strspn(a,b) strspn_callee(a,b)
 #endif
 
-__ZPROTO2(char,*,strstr,const char *,s,const char *,subs)
+__ZPROTO2_PURE(char,*,strstr,const char *,s,const char *,subs)
 #ifndef __STDC_ABI_ONLY
-extern char __LIB__ *strstr_callee(const char *s,const char *subs) __smallc __z88dk_callee;
+extern char __LIB__ *strstr_callee(const char *s,const char *subs) __smallc __z88dk_callee __z88dk_pure;
 #define strstr(a,b) strstr_callee(a,b)
 #endif
 
@@ -486,7 +486,7 @@ extern int __LIB__         memcmpf(const void *__far s1,const void *__far s2,siz
    #ifndef __DISABLE_BUILTIN_STRCHR
    #undef  strchr
    #define strchr(a,b)     __builtin_strchr(a,b)
-   extern char __LIB__    *__builtin_strchr(const char *haystack, int needle) __smallc;
+   extern char __LIB__    *__builtin_strchr(const char *haystack, int needle) __smallc __z88dk_pure;
    #endif
 
    #endif

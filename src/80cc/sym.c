@@ -300,6 +300,8 @@ SYMBOL* addglb(
 {
     SYMBOL* ptr;
     if ((ptr = findglb(sname))) {
+        /* an attribute on any declaration of a function holds for all of them */
+        if (type && (type->flags & PUREATTR)) ptr->pure_attr = 1;
         /*
          * djm, this is not to be abused!!!!
          *
@@ -332,6 +334,7 @@ SYMBOL* addglb(
     initialise_sym(ptr, sname, id, kind, storage);
     ptr->offset.i = value;
     ptr->ctype = type;
+    if (type && (type->flags & PUREATTR)) ptr->pure_attr = 1;
     ptr->level = ncmp;
     ptr->scope_block = current_block;
     HASH_ADD_STR(symtab, name, ptr);  

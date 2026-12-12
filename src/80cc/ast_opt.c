@@ -1425,7 +1425,7 @@ int is_side_effect_free(Node *n)
         int na = n->args ? (int)array_len(n->args) : 0;
         int np;
 
-        if (!n->sym || !n->sym->pure_fn || opt_disabled("pure-call") || opt_disabled("pure-sef"))
+        if (!n->sym || !sym_is_pure(n->sym) || opt_disabled("pure-call") || opt_disabled("pure-sef"))
             return 0;
         np = n->sym->ctype && n->sym->ctype->parameters ? (int)array_len(n->sym->ctype->parameters) : 0;
         if (na != np) return 0;

@@ -1020,6 +1020,15 @@ static void parse_one_attribute(Type *bag, int gnu)
             return;
         }
     }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        /* GNU pure (reads memory) and const (reads none), C23 reproducible and unsequenced */
+        if (attr_name_eq(name, "pure") || attr_name_eq(name, "const")
+            || attr_name_eq(name, "reproducible") || attr_name_eq(name, "unsequenced")) {
+            bag->flags |= PUREATTR;
+            attr_skip_parens();
+            return;
+        }
+    }
     for (i = 0; attr_ignored[i]; i++) {
         if (attr_name_eq(name, attr_ignored[i])) {
             attr_skip_parens();
@@ -2851,7 +2860,8 @@ static void declfunc(Type *functype, enum storage_type storage)
         // Take the prototype flags
         currfn->flags = functype->flags = (functype->flags & ~(SMALLC)) | currfn->ctype->flags;
         /* __naked may appear only on the definition; the IR reads the prototype's ctype */
-        currfn->ctype->flags |= functype->flags & NAKED;
+        /* so may pure/const: the definition's attribute holds whichever Type the symbol keeps */
+        currfn->ctype->flags |= functype->flags & (NAKED | PUREATTR);
         if ( currfn->ctype->funcattrs.params_offset ) 
             functype->funcattrs.params_offset = currfn->ctype->funcattrs.params_offset;
         functype->funcattrs.shortcall_rst = currfn->ctype->funcattrs.shortcall_rst;

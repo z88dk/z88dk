@@ -140,6 +140,8 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0167](0167-global-copy-propagation.md) | **Accepted** — `copy-prop-global`: a copy of an unwritten parameter is propagated across blocks; Dhrystone -1.5% |
 | [0168](0168-licm-of-arithmetic-chains.md) | **Rejected** — hoisting loop-invariant arithmetic chains: helped only Dhrystone, +9 insns on one example |
 | [0169](0169-global-cse-of-pure-chains.md) | **Rejected** — CSE of chains across blocks: helped only Dhrystone; ~450 lines with its own bugs |
+| [0173](0173-pure-attribute-and-read-only-libc.md) | **Accepted** — `pure-attr`: a function marked pure counts as pure, and the libc headers mark the read-only ones with `__z88dk_pure` |
+| [0171](0171-loop-invariant-pure-calls.md) | **Accepted** — `licm-call`: a loop-invariant call to a pure function is made once, before the loop; crcbench 107M → 2.2M, fixedbench 14.0M → 0.28M |
 | [0170](0170-range-narrowing-needs-a-byte-home.md) | **Rejected** — narrowing a constant-stepped int to a byte on range alone: no free byte register, slower and bigger |
 | [0089](0089-addition-swap-has-no-scalar-two-pass-gate.md) | **Rejected** — a sound addition swap gate needs a second pass-1 render; md5 −6 % but binary-trees +28 B and emu.c +75 B |
 | [0088](0088-indexed-word-rmw-address-restoration-is-a-small-rung.md) | **Sized** — one histbench site in 8 CPU/frame cells, 40 B total; no emitter change |

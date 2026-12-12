@@ -3862,6 +3862,28 @@ static int pure_helper(const char *nm)
         || !strncmp(nm, "l_fix16_", 8) || !strncmp(nm, "l_fix32_", 8);
 }
 
+/* A function the programmer says has no effect but its result (pure, const,
+   [[reproducible]], [[unsequenced]]) is taken at its word, whether or not its body
+   is in this file, as long as it has the plain scalar signature ADR 0145 needs. */
+static int pure_attr(const SYMBOL *s)
+{
+    const Type *ft = s->ctype;
+    if (!ft || !(s->pure_attr || (ft->flags & PUREATTR)) || opt_disabled("pure-attr")) return 0;
+    if (ft->flags & (NAKED | INTERRUPT | BANKED | CRITICAL | NORETURN)) return 0;
+    if (ft->funcattrs.hasva || ft->funcattrs.oldstyle) return 0;
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return 0;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i))) return 0;
+    return 1;
+}
+
+int sym_is_pure(const SYMBOL *s)
+{
+    return s && (s->pure_fn || pure_attr(s));
+}
+
 static int pure_op_ok(const Func *f, const Op *o)
 {
     switch (o->kind) {
@@ -3872,6 +3894,7 @@ static int pure_op_ok(const Func *f, const Op *o)
     case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
     case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
     case IR_EXTRACT_BYTE: case IR_NOP: case IR_PUSH_ARG:
+    case IR_STRCHR:                     /* an inline scan: reads the string, writes nothing */
     case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
     case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
     case IR_CMP_UGT: case IR_CMP_UGE:
@@ -3887,10 +3910,18 @@ static int pure_op_ok(const Func *f, const Op *o)
         return o->hcall && pure_helper(o->hcall->name);
     case IR_CALL:
         return o->call && o->call->target && o->call->target != f->fn
-            && o->call->target->pure_fn && !o->call->returns_twice;
+            && sym_is_pure(o->call->target) && !o->call->returns_twice;
     default:
         return 0;
     }
+}
+
+/* An op that has no effect on memory or the outside world: pure_op_ok minus
+   the writes to the function's own frame. A loop made only of these, and calls
+   to pure functions, changes nothing a pure callee can read. */
+int ir_op_effect_free(const Func *f, const Op *o)
+{
+    return o->kind != IR_ST_MEM && pure_op_ok(f, o);
 }
 
 /* Every cycle of the CFG needs a conditional branch that leaves it. */
@@ -9293,7 +9324,7 @@ static int build_stmt(Builder *b, Node *n)
            A side-effecting subexpression (`arr[i++];`, `(a=f())==0;`)
            still fires. build_expr emits its own diagnostic for a node it
            genuinely cannot build, so a real gap is never silent. */
-        if (n->ast_type == AST_FUNC_CALL && n->sym && n->sym->pure_fn
+        if (n->ast_type == AST_FUNC_CALL && n->sym && sym_is_pure(n->sym)
             && !opt_disabled("pure-call") && !b->f->is_naked) {
             /* The callee has no effect but its result and the result is not
                used: no call. The arguments are still evaluated, for their own
