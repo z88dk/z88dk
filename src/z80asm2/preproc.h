@@ -74,7 +74,10 @@ bool preproc_push_file(Preproc* preproc, const char* filename,
 bool preproc_push_macro(Preproc* preproc, const char* macro_name,
                         const Token* tokens);
 void preproc_pop(Preproc* preproc);
-Define* preproc_define_lookup(Define* defines, const char* name);
+
+// Takes ownership of define, including when redefinition is rejected.
+bool preproc_define_add(Define** defines, Define* define);
+Define* preproc_define_lookup(Define** defines, const char* name);
 
 // Returns ownership of the next logical line.
 // Caller must free the returned token list.

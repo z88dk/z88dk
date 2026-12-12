@@ -737,7 +737,7 @@ bool int_modulo(int a, int b, int* result,
 //-----------------------------------------------------------------------------
 // Expression evaluation
 //-----------------------------------------------------------------------------
-bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
+bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
     int* stack = NULL;
     size_t stack_size = 0;
     size_t stack_capacity = 0;
@@ -821,8 +821,8 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
                 break;
 
             case EXPR_EVAL_IF: {
-                const Define* define = preproc_define_lookup(ctx->defines,
-                                       node->value.symbol_name);
+                Define* define = preproc_define_lookup(&ctx->defines,
+                                                       node->value.symbol_name);
                 // undefined symbols are treated as 0 in preprocessor expressions
                 if (define == NULL) {
                     value = 0;
@@ -1079,7 +1079,7 @@ bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
 
 bool expr_define_is_const(const char* name, Define* defines,
                           int* result) {
-    Define* define = preproc_define_lookup(defines, name);
+    Define* define = preproc_define_lookup(&defines, name);
     if (define == NULL || define->probing) {
         return false;
     }

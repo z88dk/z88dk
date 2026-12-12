@@ -129,9 +129,24 @@ void preproc_pop(Preproc* pp) {
     tokens_free_all(&entry->tokens);
 }
 
-Define* preproc_define_lookup(Define* defines, const char* name) {
+// Takes ownership of define, including when redefinition is rejected.
+bool preproc_define_add(Define** defines, Define* define) {
+    Define* existing;
+    HASH_FIND_STR(*defines, define->name, existing);
+    if (existing) {
+        error_at_filename(define->filename, define->line_num,
+                          "Redefinition of symbol '%s'", define->name);
+        define_free(define);
+        return false;
+    }
+
+    HASH_ADD_STR(*defines, name, define);
+    return true;
+}
+
+Define* preproc_define_lookup(Define** defines, const char* name) {
     Define* define = NULL;
-    HASH_FIND_STR(defines, name, define);
+    HASH_FIND_STR(*defines, name, define);
     return define;
 }
 
@@ -537,7 +552,7 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
         const char* name = NULL;
         if (token->type == TK_IDENT &&
                 (name = token->value.str_value) != NULL &&
-                (define = preproc_define_lookup(pp->defines, name)) != NULL &&
+                (define = preproc_define_lookup(&pp->defines, name)) != NULL &&
                 !macro_in_stack(pp, name) &&
                 !is_define(*line_tokens)
            ) {
@@ -757,14 +772,10 @@ static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
     }
 
     // insert to pp->defines
-    Define* existing;
-    HASH_FIND_STR(pp->defines, name, existing);
-    if (existing) {
-        error_at_token(*head, "Redefinition of symbol '%s'", name);
-        define_free(define);
+    if (!preproc_define_add(&pp->defines, define)) {
+        // error already reported
         return true;    // found DEFINE but error
     }
-    HASH_ADD_STR(pp->defines, name, define);
 
     // if replacement list is a constant expression, evaluate it and store
     // the result as a constant
@@ -867,16 +878,61 @@ static bool process_equ(Preproc* pp, Token** head) {
     DL_APPEND(define->tokens, value_token);
 
     // add to pp->defines, check for redefinition
-    Define* existing;
-    HASH_FIND_STR(pp->defines, define->name, existing);
-    if (existing) {
-        error_at_token(*head, "Redefinition of symbol '%s'", define->name);
-        define_free(define);
+    if (!preproc_define_add(&pp->defines, define)) {
+        // error already reported
         return true;    // found EQU but error
     }
-    HASH_ADD_STR(pp->defines, name, define);
 
     return true; // found EQU and defined constant
+}
+
+static bool process_defc(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // first token must be DEFC
+    if (!p || p->keyword != KW_DEFC) {
+        return false;   // not DEFC
+    }
+    p = p->next;
+
+    // next there must be an identifier
+    if (!p || p->type != TK_IDENT) {
+        return false;   // not DEFC
+    }
+    Token* name_token = p;
+    p = p->next;
+
+    // next there must be a '='
+    if (!p || p->type != TK_EQUAL) {
+        return false;   // not DEFC
+    }
+    p = p->next;
+
+    // check if expression evaluates to a constant
+    int value = 0;
+    if (!expr_tokens_is_const(p, pp->defines, &value)) {
+        return true;   // DEFC passed to assembler for further processing
+    }
+
+    // define the constant
+    Define* define = define_new(name_token->value.str_value,
+                                name_token->filename, name_token->line_num);
+
+    Token* value_token = xnew(Token);
+    value_token->type = TK_INT;
+    value_token->text = format_number(value);
+    value_token->value.int_value = value;
+    value_token->filename = name_token->filename;
+    value_token->line_num = name_token->line_num;
+    DL_APPEND(define->tokens, value_token);
+
+    // add to pp->defines, check for redefinition
+    if (!preproc_define_add(&pp->defines, define)) {
+        // error already reported
+        return true;    // found DEFC but error
+    }
+
+    return true; // found DEFC and defined constant
 }
 
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
@@ -888,6 +944,12 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         // process EQU/DEFC before DEFINE
         if (process_equ(pp, line_tokens)) {
             // EQU is interpreted to generate a variable and
+            // returned to the assember for further processing
+            return true;
+        }
+
+        if (process_defc(pp, line_tokens)) {
+            // DEFC is interpreted to generate a variable and
             // returned to the assember for further processing
             return true;
         }
