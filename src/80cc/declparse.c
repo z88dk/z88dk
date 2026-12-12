@@ -492,20 +492,150 @@ static void publish_struct_size(Type *tag)
         publish_one(sym->ctype, tag, 0);
 }
 
+/* Same-content test for a redefined tag (C23, N3037): members in the same
+   order with the same names, types, offsets and bit-fields. An anonymous
+   struct or union is compared by its members, and a named one by identity. */
+static int type_same(const Type *a, const Type *b)
+{
+    size_t i;
+
+    if (a->kind != b->kind || a->size != b->size || a->isunsigned != b->isunsigned ||
+        a->isconst != b->isconst || a->isvolatile != b->isvolatile || a->len != b->len ||
+        a->offset != b->offset || a->bit_size != b->bit_size || a->bit_offset != b->bit_offset ||
+        strcmp(a->name, b->name) != 0)
+        return 0;
+    if ((a->enum_tag == NULL) != (b->enum_tag == NULL) ||
+        (a->enum_tag && strcmp(a->enum_tag, b->enum_tag) != 0))
+        return 0;
+    if ((a->ptr == NULL) != (b->ptr == NULL) || (a->ptr && !type_same(a->ptr, b->ptr)))
+        return 0;
+    if ((a->return_type == NULL) != (b->return_type == NULL) ||
+        (a->return_type && !type_same(a->return_type, b->return_type)))
+        return 0;
+    if ((a->parameters == NULL) != (b->parameters == NULL))
+        return 0;
+    if (a->parameters) {
+        if (array_len(a->parameters) != array_len(b->parameters))
+            return 0;
+        for (i = 0; i < array_len(a->parameters); i++)
+            if (!type_same(array_get_byindex(a->parameters, i), array_get_byindex(b->parameters, i)))
+                return 0;
+    }
+    if (a->tag != b->tag) {
+        if (a->tag == NULL || b->tag == NULL || a->tag->name[0] != '0' || b->tag->name[0] != '0')
+            return 0;
+        if (a->tag->isstruct != b->tag->isstruct || !type_same(a->tag, b->tag))
+            return 0;
+    }
+    if ((a->fields == NULL) != (b->fields == NULL))
+        return 0;
+    if (a->fields) {
+        if (array_len(a->fields) != array_len(b->fields))
+            return 0;
+        for (i = 0; i < array_len(a->fields); i++)
+            if (!type_same(array_get_byindex(a->fields, i), array_get_byindex(b->fields, i)))
+                return 0;
+    }
+    return 1;
+}
+
+/* The braces of a struct or union: reads the members into str and gives it its size */
+static void parse_struct_body(Type *str, char isstruct)
+{
+    size_t  offset = 0;
+    int     size = 0;
+    Type *elem;
+    Type *base_type = NULL;        
+    needchar('{');
+    do {
+        // Read each field now */
+        blanks();
+        elem = dodeclare2(&base_type, MODE_NONE);
+        
+        if ( elem != NULL ) {
+            if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
+	           errorfmt("Field '%s' has incomplete type", 1, elem->name);
+            }
+            if ( strlen(elem->name) == 0 && elem->kind != KIND_STRUCT ) {
+                if ( !rcmatch(':')) {
+                    errorfmt("Member variables must be named",1);
+                } else {
+                    // It's a padding bitfield
+                }
+            }
+            elem->offset = offset;
+            if ( isstruct ) {
+                // Accept arr[0] as a synonym for arr[] for flexible members
+                if ( elem->size == 0 && elem->kind == KIND_ARRAY ) {
+                    elem->size = -1;
+                    elem->len = -1;
+                }
+                if ( elem->size != -1 ) {
+                    offset += elem->size;
+                    size += elem->size;
+                }
+            } else { 
+                if ( elem->size > size ) size = elem->size;
+            }
+            array_add(str->fields, elem);
+        } else {
+            break;
+        }
+        // Parse out bitfields
+        parse_bitfield(elem);
+
+        // It was a flexible member, this needs to be last in the sturct
+        if ( elem->size <= 0 ) {
+            if ( rcmatch(';') == 0 ) {
+                errorfmt("Flexible member needs to be last element of struct",1);
+            }
+            needchar(';');
+            if ( rcmatch('}') == 0 ) {
+                errorfmt("Flexible member needs to be last element of struct",1);
+            }
+            break;
+        }
+
+        if ( rcmatch('}')) 
+            break;
+        if ( cmatch(';')) {
+            base_type = NULL;
+            continue;
+        }
+        needchar(',');
+    } while ( 1 );
+    needchar('}');
+    if ( isstruct ) {
+        size = align_struct(str);
+    }
+    str->size = size;  // It's now defined
+    str->weak = 0;
+}
+
 Type *parse_struct(Type *type, char isstruct)
 {
     char    sname[NAMESIZE];
     Type   *str = NULL;
-    size_t  offset = 0;
-    int     size = 0;
     static int num_structs;
 
     if ( symname(sname) ) {
         str = find_tag(sname);
         if ( str && str->weak == 0) {
             if (rcmatch('{')) {
-                multidef(sname);
-                return NULL;
+                /* C23 (N3037): a repeat of the same definition is not an error */
+                Type *again = CALLOC(1,sizeof(*again));
+
+                again->kind = KIND_STRUCT;
+                again->weak = 1;
+                again->size = -1;
+                again->fields = array_init(free_type);
+                again->isstruct = isstruct;
+                strcpy(again->name, sname);
+                parse_struct_body(again, isstruct);
+                if (str->isstruct != isstruct || str->size != again->size || !type_same(str, again)) {
+                    errorfmt("Redefinition of %s '%s' with different content", 1, isstruct ? "struct" : "union", sname);
+                    return NULL;
+                }
             } 
             type->kind = KIND_STRUCT;
             type->size = str->size;
@@ -535,72 +665,7 @@ Type *parse_struct(Type *type, char isstruct)
         add_tag(str);        
     } 
     if ( rcmatch('{')) {
-        Type *elem;
-        Type *base_type = NULL;        
-        needchar('{');
-        do {
-            // Read each field now */
-            blanks();
-            elem = dodeclare2(&base_type, MODE_NONE);
-            
-            if ( elem != NULL ) {
-                if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
-	           errorfmt("Field '%s' has incomplete type", 1, elem->name);
-                }
-                if ( strlen(elem->name) == 0 && elem->kind != KIND_STRUCT ) {
-                    if ( !rcmatch(':')) {
-                        errorfmt("Member variables must be named",1);
-                    } else {
-                        // It's a padding bitfield
-                    }
-                }
-                elem->offset = offset;
-                if ( isstruct ) {
-                    // Accept arr[0] as a synonym for arr[] for flexible members
-                    if ( elem->size == 0 && elem->kind == KIND_ARRAY ) {
-                        elem->size = -1;
-                        elem->len = -1;
-                    }
-                    if ( elem->size != -1 ) {
-                        offset += elem->size;
-                        size += elem->size;
-                    }
-                } else { 
-                    if ( elem->size > size ) size = elem->size;
-                }
-                array_add(str->fields, elem);
-            } else {
-                break;
-            }
-            // Parse out bitfields
-            parse_bitfield(elem);
-
-            // It was a flexible member, this needs to be last in the sturct
-            if ( elem->size <= 0 ) {
-                if ( rcmatch(';') == 0 ) {
-                    errorfmt("Flexible member needs to be last element of struct",1);
-                }
-                needchar(';');
-                if ( rcmatch('}') == 0 ) {
-                    errorfmt("Flexible member needs to be last element of struct",1);
-                }
-                break;
-            }
-
-            if ( rcmatch('}')) 
-                break;
-            if ( cmatch(';')) {
-                base_type = NULL;
-                continue;
-            }
-            needchar(',');
-        } while ( 1 );
-        needchar('}');
-        if ( isstruct ) {
-            size = align_struct(str);
-        }
-        str->size = size;  // It's now defined
-        str->weak = 0;
+        parse_struct_body(str, isstruct);
         publish_struct_size(str);
         debug_write_type(str);
     }
@@ -1604,6 +1669,11 @@ Node *declare_local(int local_static)
         type = dodeclare2(&base_type, MODE_NONE);
         if ( type == NULL ) {
             return NULL;
+        }
+        /* `struct S { ... };` declares a tag and no object */
+        if ( !decl_header_mode && type->name[0] == 0 && rcmatch(';') && array_len(arr) == 0 ) {
+            needchar(';');
+            return ast_compound(arr);
         }
         /* C2y (Slay Some Earthly Demons I): a function declared in a block takes no storage class but extern */
         if ( local_static && type->kind == KIND_FUNC ) {

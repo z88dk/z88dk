@@ -2520,6 +2520,7 @@ c23off.bin: c23off.c
 	@rm -f c23off.asm
 $(call longir,c99ext,std fp 8080 gbz80,-lm)
 $(call longir,designated,std fp 8080 gbz80 r2ka z180,-lm)
+$(call longir,structinit,std fp 8080 gbz80 r2ka z180,-lm)
 $(call longir,complit,std fp 8080 gbz80 r2ka z180,-lm)
 $(call longir,preproc,std fp 8080 gbz80,-lm)
 $(call longir,ppfeatures,std fp 8080 gbz80 r4k ez80,-lm)
@@ -2629,6 +2630,14 @@ emptystruct_diag.bin: emptystruct_diag.c
 	n=`grep -c 'empty struct type' emptystruct_diag.log`; \
 	rm -f emptystruct_diag.asm emptystruct_diag.log; \
 	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: empty struct diagnostic ($$n messages) $(RESET)" ; exit 1; fi
+
+# a tag redefined with different content is refused
+all:	structinit_diag.bin
+structinit_diag.bin: structinit_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S structinit_diag.c -o structinit_diag.asm 2> structinit_diag.log; \
+	n=`grep -c 'with different content' structinit_diag.log`; \
+	rm -f structinit_diag.asm structinit_diag.log; \
+	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: tag redefinition diagnostic ($$n messages) $(RESET)" ; exit 1; fi
 
 # a noreturn function that can return warns
 all:	noreturn_diag.bin
