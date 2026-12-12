@@ -3991,6 +3991,86 @@ static int pure_loops_exit(const Func *f)
     return ok;
 }
 
+/* Stores through a pointer into the function's own frame (ADR 0174). A local
+   array or an address-taken local is reached by `LEA` and indexed with plain
+   arithmetic, so the store is `ST_MEM [p]` with p a vreg. It is the function's
+   own memory when p is only ever made from LEAs by MOV/ADD/SUB/INC/DEC, and no
+   such pointer is passed, stored, returned or otherwise let out: nothing outside
+   can then see the write. A vreg with no def (a parameter) is never one. */
+static int pure_ptr_use(const Op *o, const char *L, int nv, int v)
+{
+    (void)o; (void)nv;
+    return v >= 0 && v < nv && L[v];
+}
+
+static int pure_local_stores(const Func *f, char **out)
+{
+    int nv = f->n_vregs;
+    char *L = calloc((size_t)(nv > 0 ? nv : 1), 1);
+    int changed = 1;
+    *out = L;
+    if (!L) return 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst >= 0 && o->dst < nv) L[o->dst] = 1;
+        }
+    while (changed) {
+        changed = 0;
+        for (int b = 0; b < f->n_bbs; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int d = o->dst, keep;
+                if (d < 0 || d >= nv || !L[d]) continue;
+                switch (o->kind) {
+                case IR_LEA: keep = 1; break;
+                case IR_MOV: case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC:
+                    keep = pure_ptr_use(o, L, nv, o->src[0])
+                        || (o->kind == IR_ADD && pure_ptr_use(o, L, nv, o->src[1]));
+                    break;
+                default: keep = 0; break;
+                }
+                if (!keep) { L[d] = 0; changed = 1; }
+            }
+    }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u0 = pure_ptr_use(o, L, nv, o->src[0]);
+            int u1 = pure_ptr_use(o, L, nv, o->src[1]);
+            int ub = o->mem.kind == IR_MEM_VREG && pure_ptr_use(o, L, nv, o->mem.base);
+            switch (o->kind) {
+            case IR_LEA:
+                if (o->dst < 0 || !L[o->dst]) return 0;
+                continue;
+            case IR_MOV: case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC:
+                if ((u0 || u1) && !(o->dst >= 0 && L[o->dst])) return 0;
+                continue;
+            case IR_LD_MEM:
+                continue;
+            case IR_ST_MEM:
+                if (u0) return 0;       /* the pointer itself is stored */
+                continue;
+            case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+            case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+            case IR_CMP_UGT: case IR_CMP_UGE:
+                continue;
+            default:
+                if (u0 || u1 || ub) return 0;
+                break;
+            }
+            if (o->call) {
+                for (int a = 0; a < o->call->n_args; a++)
+                    if (pure_ptr_use(o, L, nv, o->call->args[a])) return 0;
+                if (pure_ptr_use(o, L, nv, o->call->fnptr_vreg)) return 0;
+            }
+            if (o->hcall)
+                for (int a = 0; a < o->hcall->n_args; a++)
+                    if (pure_ptr_use(o, L, nv, o->hcall->args[a])) return 0;
+        }
+    return 1;
+}
+
 static void pure_register(const Func *f, SYMBOL *fn)
 {
     Type *ft = fn->ctype;
@@ -4006,11 +4086,27 @@ static void pure_register(const Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
-    for (int i = 0; i < f->n_vregs; i++)
-        if (f->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return;
+    char *L = NULL;
+    int any_taken = 0;
+    for (int i = 0; i < f->n_vregs; i++) {
+        if (f->vregs[i].flags & IR_VREG_VOLATILE) return;
+        if (f->vregs[i].flags & IR_VREG_ADDR_TAKEN) any_taken = 1;
+    }
+    if (any_taken && (opt_disabled("pure-local-stores") || !pure_local_stores(f, &L))) {
+        free(L);
+        return;
+    }
     for (int b = 0; b < f->n_bbs; b++)
-        for (int j = 0; j < f->bbs[b].n_ops; j++)
-            if (!pure_op_ok(f, &f->bbs[b].ops[j])) return;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (pure_op_ok(f, o)) continue;
+            if (o->kind == IR_ST_MEM && L && o->mem.kind == IR_MEM_VREG
+                && o->mem.base >= 0 && o->mem.base < f->n_vregs && L[o->mem.base]
+                && !o->mem.volatile_ && !o->mem.bank_fn) continue;
+            free(L);
+            return;
+        }
+    free(L);
     if (!pure_loops_exit(f)) return;
     fn->pure_fn = 1;
 }

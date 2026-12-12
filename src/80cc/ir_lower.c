@@ -11840,17 +11840,19 @@ static void record_callee_cost(FILE *src, Func *f)
    [cse-alias-pick] CSE by alias shares values the allocator may then have to keep alive across more
    code. When it fired in this function, lower a pristine clone again without it and keep the alias
    render only when it is clearly smaller (the estimate misses what copt does afterwards). */
-int ir_lower_func(FILE *out, Func *f)
+static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
 {
-    if (!f || f->is_naked
-        || (opt_disabled("de-rearb") && opt_disabled("cse-alias-pick")))
-        return ir_lower_func_body(out, f);
     Func *c = ir_clone_func(f);
     FILE *buf = c ? tmpfile() : NULL;
     if (!buf) {
         if (c) ir_free_cloned_func(c);
-        return ir_lower_func_body(out, f);
+        ir_cse_alias_veto = veto;
+        int rcd = ir_lower_func_body(out, f);
+        ir_cse_alias_veto = 0;
+        if (size_out) *size_out = -1;
+        return rcd;
     }
+    ir_cse_alias_veto = veto;
     whome_rejected = 0;
     sff_used = 0;
     ir_cse_alias_fired = 0;
@@ -11905,25 +11907,6 @@ int ir_lower_func(FILE *out, Func *f)
         } else if (cb) {
             ir_free_cloned_func(cb);
         }
-    }
-    if (rc == 0 && ir_cse_alias_fired && !opt_disabled("cse-alias-pick")) {
-        Func *ca = ir_clone_func(c);
-        FILE *ba = ca ? tmpfile() : NULL;
-        if (ba) {
-            ir_cse_alias_veto = 1;
-            int rca = ir_lower_func_body(ba, ca);
-            ir_cse_alias_veto = 0;
-            if (rca == 0 && render_size(ba) + rearb_bias <= so + 2 + so / 100) {
-                src = ba; fin = ca; alias_off = 1;
-                f->frame_size = ca->frame_size;
-                if (ca->n_vregs == f->n_vregs && ca->vreg_spill_slot && f->vreg_spill_slot)
-                    memcpy(f->vreg_spill_slot, ca->vreg_spill_slot,
-                           (size_t)f->n_vregs * sizeof(int));
-            } else {
-                fclose(ba); ba = NULL;
-            }
-        }
-        if (!alias_off && ca) ir_free_cloned_func(ca);
     }
     /* [slot0-pick] The hottest word at offset 0 is chosen from access counts,
        which do not say what each access costs, so it can lose to the layout it
@@ -12027,12 +12010,13 @@ int ir_lower_func(FILE *out, Func *f)
         if (c3) ir_free_cloned_func(c3);
     }
     whome_rejected = 0;
+    if (size_out) *size_out = rc == 0 ? render_size(src) + rearb_bias : -1;
     rewind(src);
     char ch[4096]; size_t n;
     while ((n = fread(ch, 1, sizeof ch, src)) > 0) fwrite(ch, 1, n, out);
     ir_slot0_veto = 0;
     ir_bb_order_veto = 0;
-    if (rc == 0) record_callee_cost(src, f);
+    ir_cse_alias_veto = 0;
     if (src != buf) fclose(src);
     if (s0buf && s0buf != src) fclose(s0buf);
     fclose(buf);
@@ -12041,6 +12025,64 @@ int ir_lower_func(FILE *out, Func *f)
     if (bofin) ir_free_cloned_func(bofin);
     if (alias_off && fin) ir_free_cloned_func(fin);
     ir_free_cloned_func(c);
+    return rc;
+}
+
+/* [cse-alias-pick] CSE by alias shares values the allocator may then have to keep alive across
+   more code. When it fired in this function, run the whole pipeline (bb-order, slot0, DE
+   re-arbitration) a second time from a pristine clone with it vetoed, and keep the alias result
+   only when it is clearly smaller. Both candidates have been through the same stages: judging the
+   alias render before DE re-arbitration threw away renders that the stage would have made the
+   smaller (vm_run's pc*2 moves into IY). */
+int ir_lower_func(FILE *out, Func *f)
+{
+    if (!f || f->is_naked
+        || (opt_disabled("de-rearb") && opt_disabled("cse-alias-pick")))
+        return ir_lower_func_body(out, f);
+    if (opt_disabled("cse-alias-pick")) {
+        FILE *b0 = tmpfile();
+        long z;
+        if (!b0) return ir_lower_func_body(out, f);
+        int rc0 = lower_pipeline(b0, f, 0, &z);
+        if (rc0 == 0) record_callee_cost(b0, f);
+        rewind(b0);
+        char ch[4096]; size_t n;
+        while ((n = fread(ch, 1, sizeof ch, b0)) > 0) fwrite(ch, 1, n, out);
+        fclose(b0);
+        return rc0;
+    }
+    Func *pb = ir_clone_func(f);
+    FILE *ba = tmpfile();
+    long sa = -1, sb = -1;
+    if (!pb || !ba) {
+        if (pb) ir_free_cloned_func(pb);
+        if (ba) fclose(ba);
+        return ir_lower_func_body(out, f);
+    }
+    int rc = lower_pipeline(ba, f, 0, &sa);
+    FILE *chosen = ba;
+    if (rc == 0 && ir_cse_alias_fired) {
+        int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
+        FILE *bp = tmpfile();
+        int rcp = bp ? lower_pipeline(bp, pb, 1, &sb) : -1;
+        if (rcp == 0 && sb >= 0 && sb <= sa + 2 + sa / 100) {
+            chosen = bp;
+            f->frame_size = pb->frame_size;
+            if (pb->n_vregs == f->n_vregs && pb->vreg_spill_slot && f->vreg_spill_slot)
+                memcpy(f->vreg_spill_slot, pb->vreg_spill_slot,
+                       (size_t)f->n_vregs * sizeof(int));
+        } else {
+            ds_ixaccess = sv_ix; ds_last_framed = sv_fr;
+            if (bp) fclose(bp);
+        }
+    }
+    ir_free_cloned_func(pb);
+    if (rc == 0) record_callee_cost(chosen, f);
+    rewind(chosen);
+    char ch[4096]; size_t n;
+    while ((n = fread(ch, 1, sizeof ch, chosen)) > 0) fwrite(ch, 1, n, out);
+    if (chosen != ba) fclose(chosen);
+    fclose(ba);
     return rc;
 }
 
