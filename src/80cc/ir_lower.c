@@ -486,6 +486,8 @@ static void compute_no_slot_wide(Func *f);
 /* [acc-prepush] Wide values pushed at their def and not yet consumed by their
    acc op, innermost last (wide_prepush). */
 static int wpp_stack[8];
+static char wpp_x[8];         /* held in __i64_extra, not on the stack */
+static int acc_late_partner(const Func *f, const BB *bb, int j, int dst);
 static int wpp_n;
 static int wide_prepush(FILE *out, const Func *f, int v);
 static int wide_prepush_target(const Func *f, const BB *bb, int j, int v);
@@ -7071,14 +7073,16 @@ static void emit_acc_slot_addr(FILE *out, const Func *f, int vreg, int adj)
    one function — so the family can't be a Func-global; it keys off the
    vreg. Non-long-long wide kinds use the maths-mode names ir_build stored
    on the Func. `which` is "load"/"store"/"push"/"loadpush"; returns NULL
-   for the (absent) i64 loadpush so the caller falls back to load+push. */
+   where there is none, so the caller falls back to load+push. */
 static const char *acc_prim(const Func *f, int vreg, const char *which)
 {
     if (vreg >= 0 && f->vregs[vreg].kind == KIND_LONGLONG) {
         if (!strcmp(which, "load"))  return "l_i64_load";
         if (!strcmp(which, "store")) return "l_i64_store";
         if (!strcmp(which, "push"))  return "l_i64_push";
-        return NULL;                 /* no combined loadpush for i64 */
+        if (!strcmp(which, "loadpush") && !opt_disabled("acc-i64-loadpush"))
+            return "l_80cc_i64_loadpush";
+        return NULL;
     }
     if (!strcmp(which, "load"))     return f->acc_load;
     if (!strcmp(which, "store"))    return f->acc_store;
@@ -9569,7 +9573,10 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
                     && ko->kind == IR_ACC_UNOP && ko->hcall
                     && ko->hcall->acc_subkind == ACC_SUB_INT2ACC
                     && ko->hcall->n_args == 1 && ko->hcall->args[0] == op->dst
-                    && (f->vregs[op->dst].width == 2 || f->vregs[op->dst].width == 4);
+                    && (f->vregs[op->dst].width == 2 || f->vregs[op->dst].width == 4)
+                    /* A widen that waits for its partner's load and push reads the int
+                       after the registers are gone. */
+                    && acc_late_partner(f, bb, k, ko->hcall->ret_vreg) < 0;
                 /* The fp slot-to-slot compare reads both operands in place,
                    whatever the registers hold. */
                 int slot_cmp = ko->kind >= IR_CMP_ULT && ko->kind <= IR_CMP_UGE
@@ -10178,6 +10185,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            call-crossing fusion; the broader same-BB push/pop set remains
            gated by want_pushes because its staging cost is not generally
            profitable there. */
+        ir_opt_commute_widen(f);
         int pushes  = ir_opt_insert_long_pushes(f, want_pushes);
         if ((hoisted > 0 || ivsr > 0 || fwd > 0 || cfold > 0
              || packs > 0 || dce > 0 || early > 0

@@ -764,6 +764,29 @@ static int is_acc_int_kind(Kind k)
     return k == KIND_LONGLONG;
 }
 
+/* Whether the usual arithmetic conversions make `a OP b` unsigned: 1 or 0, or
+   -1 when either type is not a plain integer (the callers keep their own rule
+   for those). A type narrower than int promotes to signed int; operands of one
+   size are unsigned if either is; otherwise the wider one decides, so a signed
+   `long long` or `long` divided by a `uint16_t` stays signed. The tree keeps a
+   narrow operand's own type, so "either operand unsigned" misread that case. */
+static int usual_arith_unsigned(const Type *a, const Type *b)
+{
+    if (!a || !b || !kind_is_integer(a->kind) || !kind_is_integer(b->kind))
+        return -1;
+    int wa = a->size < 2 ? 2 : a->size, ua = a->size < 2 ? 0 : a->isunsigned;
+    int wb = b->size < 2 ? 2 : b->size, ub = b->size < 2 ? 0 : b->isunsigned;
+    if (wa == wb) return ua || ub;
+    return wa > wb ? ua : ub;
+}
+
+/* The long long push-from-memory helper (HL = address), or NULL to load into the
+   accumulator and push from there. */
+static const char *i64_loadpush_name(void)
+{
+    return opt_disabled("acc-i64-loadpush") ? NULL : "l_80cc_i64_loadpush";
+}
+
 /* l_i64_* helper name for an i64 op stem. `is_unsigned` selects the *_u
    variants for mul/div/mod and the unsigned compares; add/sub/bitwise and
    eq/ne are sign-independent. Returns NULL for an unknown stem. */
@@ -1417,7 +1440,7 @@ static int emit_acc_int_binop(Builder *b, const char *stem,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_commutative = acc_stem_commutative(stem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }
@@ -1447,7 +1470,7 @@ static int emit_acc_int_shift(Builder *b, const char *stem, int val,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_count_in_a = 1;
     op->hcall = hi;
@@ -1475,7 +1498,7 @@ static int emit_acc_int_cmp(Builder *b, const char *cstem, int lv, int l_pool,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_push = "l_i64_push";
-    hi->acc_loadpush = NULL;
+    hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0;
     hi->acc_commutative = acc_stem_commutative(cstem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }
@@ -2605,9 +2628,12 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
        the count's signedness is irrelevant (and `<<` ignores it). Other
        ops use the usual either-operand-unsigned rule. */
     int is_shift = (!strcmp(stem, "shl") || !strcmp(stem, "shr"));
-    int is_uns = is_shift
-        ? n->left->type->isunsigned
-        : (n->left->type->isunsigned || n->right->type->isunsigned);
+    int is_uns = n->left->type->isunsigned;
+    if (!is_shift) {
+        is_uns = usual_arith_unsigned(n->left->type, n->right->type);
+        if (is_uns < 0)
+            is_uns = n->left->type->isunsigned || n->right->type->isunsigned;
+    }
     /* A literal shift count becomes an immediate (no count vreg); otherwise
        build it. For a shift the count stays an int (low byte in A, not widened);
        other ops promote the rhs to long long (`x += 3`). */
@@ -3116,8 +3142,12 @@ static int build_binop_i64(Builder *b, Node *n)
     }
     /* Shift helper signedness comes from the op (asr vs asr_u); other ops use
        the usual either-operand-unsigned rule. */
-    int is_uns = (shift_uns >= 0) ? shift_uns
-        : ((lvt && lvt->isunsigned) || (rvt && rvt->isunsigned));
+    int is_uns = shift_uns;
+    if (is_uns < 0) {
+        is_uns = usual_arith_unsigned(lvt, rvt);
+        if (is_uns < 0)
+            is_uns = (lvt && lvt->isunsigned) || (rvt && rvt->isunsigned);
+    }
     int l = build_expr(b, n->left);
     if (l < 0) return -1;
     int is_shift = stem && (!strcmp(stem, "shl") || !strcmp(stem, "shr"));
@@ -3195,7 +3225,9 @@ static int muldiv_is_i64(Node *n)
 /* long long mul/div/mod → l_i64_* via IR_ACC_*. */
 static int build_muldiv_i64(Builder *b, Node *n)
 {
-    int is_uns = (n->left->type && n->left->type->isunsigned)
+    int is_uns = usual_arith_unsigned(n->left->type, n->right->type);
+    if (is_uns < 0)
+        is_uns = (n->left->type && n->left->type->isunsigned)
               || (n->right->type && n->right->type->isunsigned);
     int l = build_i64_operand(b, n->left, n->left->type && n->left->type->isunsigned);
     if (l < 0) return -1;
@@ -3635,8 +3667,10 @@ static int build_compound_muldiv(Builder *b, Node *n)
         rhs_v = tmp;
     }
 
-    int unsigned_op = (n->type && n->type->isunsigned)
-        || (n->left->type && n->left->type->isunsigned);
+    int unsigned_op = usual_arith_unsigned(n->left->type, n->right->type);
+    if (unsigned_op < 0)
+        unsigned_op = (n->type && n->type->isunsigned)
+            || (n->left->type && n->left->type->isunsigned);
     const char *helper;
     int n_stacked = 0, ret_in_de = 0;
     int *args = calloc(2, sizeof(int));
@@ -7811,11 +7845,13 @@ static int build_muldiv_integer(Builder *b, Node *n)
             if (srd >= 0) return srd;
         }
     }
-    /* C arithmetic conversion: result is unsigned if either
-       operand is unsigned. */
-    int unsigned_op = (n->type && n->type->isunsigned)
-        || (n->left  && n->left->type  && n->left->type->isunsigned)
-        || (n->right && n->right->type && n->right->type->isunsigned);
+    /* Unsigned only if the usual arithmetic conversions say so. */
+    int unsigned_op = n->left && n->right
+        ? usual_arith_unsigned(n->left->type, n->right->type) : -1;
+    if (unsigned_op < 0)
+        unsigned_op = (n->type && n->type->isunsigned)
+            || (n->left  && n->left->type  && n->left->type->isunsigned)
+            || (n->right && n->right->type && n->right->type->isunsigned);
     /* Two provably non-negative operands divide the same signed or unsigned,
        and the unsigned form is the cheaper one. */
     if (!unsigned_op && (n->ast_type == OP_DIV || n->ast_type == OP_MOD)

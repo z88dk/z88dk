@@ -7982,6 +7982,65 @@ static int op_is_branch_or_call_d(OpKind k)
         || k == IR_CRITICAL_ENTER || k == IR_CRITICAL_LEAVE;
 }
 
+/* [acc-commute-widen] A commutative wide op whose zero-extended operand is built
+   before a call that produces the other one: build it after the call instead. The call's
+   result is then still in the accumulator, and the widened operand goes straight
+   to the stack or __i64_extra, with no call in between to clobber it. The widened
+   value is read once, by the op, and its source int is left alone by the window. */
+int ir_opt_commute_widen(Func *f)
+{
+    if (opt_disabled("acc-commute-widen")) return 0;
+    int n = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int k = 0; k < bb->n_ops; k++) {
+            Op *kop = &bb->ops[k];
+            const HelperInfo *h = kop->hcall;
+            if (kop->kind != IR_ACC_BINOP || !h || h->n_args != 2 || !h->acc_commutative
+                || h->acc_count_in_a || h->acc_width != 8 || h->args[0] == h->args[1]
+                || h->acc_src_is_pool[0] || h->acc_src_is_pool[1])
+                continue;
+            for (int pos = 0; pos < 2; pos++) {
+                int w = h->args[pos], r = h->args[1 - pos];
+                if (w < 0 || r < 0) continue;
+                int j = -1;
+                for (int i = k - 1; i >= 0 && j < 0; i--) {
+                    int d[8]; int nd = ir_op_defs(&bb->ops[i], d, 8);
+                    for (int q = 0; q < nd; q++) if (d[q] == w) j = i;
+                }
+                if (j < 0) continue;
+                Op *wop = &bb->ops[j];
+                const HelperInfo *wh = wop->hcall;
+                if (wop->kind != IR_ACC_UNOP || !wh || wh->acc_subkind != ACC_SUB_INT2ACC
+                    || wh->ret_vreg != w || wh->n_args != 1
+                    || (strcmp(wh->name, "l_i64_uint2i64") && strcmp(wh->name, "l_i64_ulong2i64")))
+                    continue;
+                int s = wh->args[0];
+                if (s < 0 || (f->vregs[s].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) continue;
+                /* r comes from a call in the window, and the op follows it directly */
+                int rc = -1, ok = 1;
+                for (int i = j + 1; i < k && ok; i++) {
+                    const Op *o = &bb->ops[i];
+                    if (o->kind == IR_NOP) continue;
+                    if (o->kind == IR_CALL && o->call && o->call->ret_vreg == r) rc = i;
+                    else if (rc >= 0) ok = 0;
+                    int d[8]; int nd = ir_op_defs(o, d, 8);
+                    for (int q = 0; q < nd; q++) if (d[q] == s || d[q] == w) ok = 0;
+                    int u[16]; int nu = ir_op_uses(o, u, 16);
+                    for (int q = 0; q < nu; q++) if (u[q] == w) ok = 0;
+                }
+                if (!ok || rc < 0) continue;
+                Op tmp = *wop;
+                memmove(&bb->ops[j], &bb->ops[j + 1], (size_t)(k - 1 - j) * sizeof(Op));
+                bb->ops[k - 1] = tmp;
+                n++;
+                break;
+            }
+        }
+    }
+    return n;
+}
+
 /* A long can cross one call when the call is immediately followed by the
    consuming operation.  Argument construction may contain arbitrary pure
    IR, but branches, nested calls and explicit stack preservation are not

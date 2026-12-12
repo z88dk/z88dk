@@ -302,6 +302,7 @@ int ir_opt_drop_dead_ret(Func *f);
 /* allow_regular is false in SP mode: retain only the call-crossing fusion,
    whose stack save is profitable even where the broader long-push pass is
    not. */
+int ir_opt_commute_widen(Func *f);
 int ir_opt_insert_long_pushes(Func *f, int allow_regular);
 
 /* fold_imm_conv lived here until it became the ir_match table's

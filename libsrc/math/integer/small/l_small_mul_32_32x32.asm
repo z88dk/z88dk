@@ -63,11 +63,15 @@ l_small_mul_32_32x32:
 l0_small_mul_32_32x32:
 
     ; dede' = 32-bit multiplicand
-    ; bcbc' = 32-bit multiplicand
+    ; bcbc' = 32-bit multiplier
     ; hlhl' = 0
 
     ld a,b
+    or c                        ; multiplier below 65536: 16 iterations
+    ld a,b
     ld b,32
+    jr nz, loop_0
+    ld b,16
 
 loop_0:
 

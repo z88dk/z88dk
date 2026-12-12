@@ -892,6 +892,8 @@ static int call_sole_wide_arg(const Func *f, const CallInfo *ci, int v)
 /* Does `nx` read `v` once, straight from the accumulator when v is resident?
    Every consumer listed checks wide_acc_cell before loading the slot. */
 static int wide_prepush_target(const Func *f, const BB *bb, int j, int v);
+static const char *acc_x_entry(const char *name);
+static int zext_inline_target(const Func *f, const BB *bb, int j, int *to_x);
 
 /* Is the operand of the acc op at (bb, k) other than `v` pushed at its def
    (wide_prepush_target), so `v` is read from the accumulator in place? */
@@ -921,6 +923,17 @@ static int wide_next_reads_acc(const Func *f, const BB *bb, int k, int v)
     switch (nx->kind) {
     case IR_ACC_UNOP: {
         const HelperInfo *h = nx->hcall;
+        {
+            /* a zero-extended operand written aside for the op that follows leaves v in the
+               accumulator for it */
+            int tx, c = zext_inline_target(f, bb, k, &tx);
+            if (c >= 0 && c > k && bb->ops[c].hcall->acc_commutative) {
+                int nz = 1;
+                for (int i = k + 1; i < c; i++) if (bb->ops[i].kind != IR_NOP) nz = 0;
+                const HelperInfo *hc = bb->ops[c].hcall;
+                if (nz && (hc->args[0] == v || hc->args[1] == v)) return 1;
+            }
+        }
         return h && h->n_args == 1 && h->args[0] == v
             && h->acc_subkind != ACC_SUB_INT2ACC && h->acc_subkind != ACC_SUB_CROSS;
     }
@@ -986,13 +999,23 @@ static int wide_prepush_target(const Func *f, const BB *bb, int j, int v)
         if (h->args[pp] != v) return -1;     /* a pool operand: keep the default */
     } else if (h->args[pp] != v && !(h->acc_commutative && h->args[1 - pp] == v))
         return -1;
+    int grp = 0;    /* a call's pushed arguments, opened and closed inside the window */
     for (int i = j + 1; i < k; i++) {
         const Op *o = &bb->ops[i];
         switch (o->kind) {
-        case IR_PUSH_ARG: case IR_PUSH_STRUCT: case IR_ASM: case IR_SWITCH: case IR_RET:
+        case IR_PUSH_ARG:
+            if (opt_disabled("acc-prepush-call")) return -1;
+            if (o->imm == 1) grp++;
+            else if (!grp) return -1;
+            break;
+        case IR_PUSH_STRUCT: case IR_ASM: case IR_SWITCH: case IR_RET:
             return -1;
         case IR_CALL:
-            if (!o->call || o->call->pre_pushed > 0) return -1;
+            if (!o->call) return -1;
+            if (o->call->pre_pushed > 0) {
+                if (opt_disabled("acc-prepush-call") || !grp) return -1;
+                grp--;
+            }
             break;
         case IR_HCALL:
             if (!o->hcall || o->hcall->n_stacked > 0) return -1;
@@ -1010,6 +1033,56 @@ static int wide_prepush_target(const Func *f, const BB *bb, int j, int v)
             if (!after || ir_bitset_get(after, d[q])) return -1;
         }
     }
+    if (grp) return -1;
+    return k;
+}
+
+/* Is a value defined at j for the multiply/divide at k kept in __i64_extra
+   rather than pushed? Only if nothing in between can use __i64_extra: another
+   multiply, divide or modulo, or a call. */
+static int wide_prepush_to_extra(const Func *f, const BB *bb, int j, int k)
+{
+    (void)f;
+    const HelperInfo *h = bb->ops[k].hcall;
+    if (bb->ops[k].kind != IR_ACC_BINOP || opt_disabled("acc-prepush-x")
+        || !acc_x_entry(h->name) || h->acc_width != 8)
+        return 0;
+    for (int i = j + 1; i < k; i++) {
+        const Op *o = &bb->ops[i];
+        if (o->kind == IR_CALL) return 0;
+        if (o->hcall && o->hcall->name
+            && (strstr(o->hcall->name, "i64_mult") || strstr(o->hcall->name, "i64_div")
+                || strstr(o->hcall->name, "i64_mod")))
+            return 0;
+    }
+    return 1;
+}
+
+/* The op at j widens a zero-extended int that its consumer takes at once, so the lowering
+   writes it straight to the stack ([acc-inline-widen-push]) or to __i64_extra instead of
+   building it in the accumulator. Returns the consumer's index, else -1; *to_x is set for
+   the __i64_extra form. wide_next_reads_acc relies on it to leave the other operand in the
+   accumulator, so it must agree with the lowering exactly. */
+static int zext_inline_target(const Func *f, const BB *bb, int j, int *to_x)
+{
+    const Op *o = &bb->ops[j];
+    const HelperInfo *hi = o->hcall;
+    if (o->kind != IR_ACC_UNOP || !hi || hi->acc_subkind != ACC_SUB_INT2ACC || hi->n_args != 1
+        || opt_disabled("acc-inline-widen-push")
+        || wpp_n >= (int)(sizeof wpp_stack / sizeof wpp_stack[0]))
+        return -1;
+    int zw = !strcmp(hi->name, "l_i64_uint2i64") ? 2
+           : !strcmp(hi->name, "l_i64_ulong2i64") ? 4 : 0;
+    int src = hi->args[0], dst = hi->ret_vreg;
+    if (!zw || f->vregs[src].width != zw) return -1;
+    int k = wide_prepush_target(f, bb, j, dst);
+    if (k < 0) return -1;
+    const HelperInfo *hk = bb->ops[k].hcall;
+    /* the consumer's other operand must not be on the stack already */
+    for (int i = 0; i < wpp_n; i++)
+        if (wpp_stack[i] == hk->args[0] || wpp_stack[i] == hk->args[1]) return -1;
+    if (!hk->acc_push || strcmp(hk->acc_push, "l_i64_push")) return -1;
+    *to_x = !IS_GBZ80() && wide_prepush_to_extra(f, bb, j, k);
     return k;
 }
 
@@ -1021,8 +1094,15 @@ static int wide_prepush(FILE *out, const Func *f, int v)
     int k = wide_prepush_target(f, cur_bb, cur_op_idx, v);
     if (k < 0) return 0;
     const HelperInfo *h = cur_bb->ops[k].hcall;
+    if (wide_prepush_to_extra(f, cur_bb, cur_op_idx, k)) {
+        emit(out, "call\tl_80cc_i64_savex");
+        wpp_x[wpp_n] = 1;
+        wpp_stack[wpp_n++] = v;
+        return 1;
+    }
     emit(out, "call\t%s", h->acc_push);
     L.cur_sp_adjust += h->acc_width;
+    wpp_x[wpp_n] = 0;
     wpp_stack[wpp_n++] = v;
     return 1;
 }
@@ -1172,13 +1252,87 @@ static int wide_acc_result_dead_in_acc(const Func *f, int v)
         /* v must be read by the next op and dead after it (its slot then
            never read). */
         if (j < cur_bb->n_ops && wide_next_reads_acc(f, cur_bb, j, v)) {
-            const BitSet *after = (j + 1 < cur_bb->n_ops)
-                ? ir_op_live_in(cur_bb, j + 1) : cur_bb->live_out;
+            int tx, c = zext_inline_target(f, cur_bb, j, &tx);   /* v is read by the op after it */
+            int e = c > j ? c : j;
+            const BitSet *after = (e + 1 < cur_bb->n_ops)
+                ? ir_op_live_in(cur_bb, e + 1) : cur_bb->live_out;
             dead = after && !ir_bitset_get(after, v);
         }
     }
     accdrop_mark(v, dead);
     return dead;
+}
+
+/* [acc-late-push] A widened operand `dst` that the next wide binop or compare wants in the
+   accumulator, while the operand it pushes is not resident and the op has no mirrored helper
+   (a div, mod or compare). Widening first leaves dst in the accumulator just as the other
+   operand must be loaded and pushed through it, so dst was stored to its slot and reloaded.
+   Returns the operand to load and push first, then widen, else -1. */
+static int acc_late_partner(const Func *f, const BB *bb, int j, int dst)
+{
+    if (opt_disabled("acc-late-push") || !bb || dst < 0 || dst >= f->n_vregs) return -1;
+    const VReg *vr = &f->vregs[dst];
+    if (vr->width <= 4
+        || (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM)))
+        return -1;
+    if (bb->live_out && ir_bitset_get(bb->live_out, dst)) return -1;
+    int k = j + 1;
+    while (k < bb->n_ops && bb->ops[k].kind == IR_NOP) k++;
+    if (k >= bb->n_ops) return -1;
+    const Op *c = &bb->ops[k];
+    const HelperInfo *h = c->hcall;
+    if ((c->kind != IR_ACC_BINOP && c->kind != IR_ACC_CMP) || !h || h->n_args != 2
+        || h->acc_count_in_a || h->args[0] == h->args[1]
+        || h->acc_src_is_pool[0] || h->acc_src_is_pool[1])
+        return -1;
+    int push_pos = h->acc_holds_lhs ? 1 : 0, acc_pos = 1 - push_pos;
+    int p = h->args[push_pos];
+    if (h->args[acc_pos] != dst || p < 0 || p >= f->n_vregs || p == dst
+        || f->vregs[p].width <= 4)
+        return -1;
+    /* The partner's load and push are helper calls that run before the int is read: it
+       must be in its frame slot, not a register they would clobber. */
+    const HelperInfo *hu = bb->ops[j].hcall;
+    if (!hu || hu->n_args != 1) return -1;
+    int src = hu->args[0];
+    if (src < 0 || src >= f->n_vregs || !f->vreg_to_phys
+        || (f->vreg_to_phys[src] != IR_PR_SPILL && f->vreg_to_phys[src] != IR_PR_NONE))
+        return -1;
+    if (acc_op_pushes_from_acc(h, dst) || acc_operand_resident(f, h, push_pos))
+        return -1;
+    for (int i = 0; i < wpp_n; i++)         /* already pushed at its def */
+        if (wpp_stack[i] == p) return -1;
+    int uses = 0;
+    for (int b2 = 0; b2 < f->n_bbs; b2++)
+        for (int i = 0; i < f->bbs[b2].n_ops; i++) {
+            int u[16]; int nu = ir_op_uses(&f->bbs[b2].ops[i], u, 16);
+            for (int q = 0; q < nu; q++)
+                if (u[q] == dst) uses++;
+        }
+    return uses == 1 ? p : -1;
+}
+
+/* The entry of a 64-bit multiply/divide/modulo that takes its left operand in
+   __i64_extra rather than on the stack (the wrapper then skips the copy in and
+   the stack pop), or NULL. The 8080-class multiply reads its operand from the
+   stack, so it has none. */
+static const char *acc_x_entry(const char *name)
+{
+    static const char *const t[][2] = {
+        { "l_i64_div",    "l_80cc_i64_div_x" },
+        { "l_i64_div_u",  "l_80cc_i64_div_u_x" },
+        { "l_i64_mod",    "l_80cc_i64_mod_x" },
+        { "l_i64_mod_u",  "l_80cc_i64_mod_u_x" },
+        { "l_i64_mult",   "l_80cc_i64_mult_x" },
+        { "l_i64_mult_u", "l_80cc_i64_mult_u_x" },
+    };
+    if (!name || opt_disabled("acc-i64-x")) return NULL;
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
+        if (!strcmp(name, t[i][0])) {
+            if (i >= 4 && (IS_8080() || IS_8085() || IS_KR580VM1() || IS_GBZ80())) return NULL;
+            return t[i][1];
+        }
+    return NULL;
 }
 
 /* Wide memory-accumulator binop (IR_ACC_BINOP). Operands and result are
@@ -1235,6 +1389,40 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
     }
 
     (void)lhs; (void)rhs;
+    /* Left operand into __i64_extra, right in the accumulator: no stack
+       traffic. Not when the left is the resident one (it would have to be
+       copied out of the accumulator) or when an operand was pushed at its def. */
+    const char *xn = acc_x_entry(hi->name);
+    int x_pos = 0;                       /* operand that goes to __i64_extra */
+    int x_pre = 0;                       /* the left operand is already in __i64_extra */
+    if (xn && hi->acc_width == 8 && hi->n_args == 2 && wpp_n > 0 && wpp_x[wpp_n - 1]) {
+        int top = wpp_stack[wpp_n - 1];
+        for (int p = 0; p < 2; p++)
+            if (!hi->acc_src_is_pool[p] && hi->args[p] == top) { x_pos = p; x_pre = 1; }
+        if (x_pre) wpp_n--; else xn = NULL;
+    } else if (xn && hi->acc_width == 8 && hi->n_args == 2) {
+        int a0 = hi->args[0], a1 = hi->args[1];
+        if (hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) x_pos = 1;
+        else if (!hi->acc_commutative && a0 != a1 && acc_operand_resident(f, hi, 0)) xn = NULL;
+        if (xn && wpp_n > 0) {
+            int top = wpp_stack[wpp_n - 1];
+            for (int p = 0; p < 2; p++)
+                if (!hi->acc_src_is_pool[p] && hi->args[p] == top) xn = NULL;
+        }
+    } else {
+        xn = NULL;
+    }
+    if (xn) {
+        if (!x_pre) {
+            emit_acc_operand_addr(out, f, hi, x_pos);
+            emit(out, "call\tl_80cc_i64_loadx");
+        }
+        if (!acc_operand_resident(f, hi, 1 - x_pos)) {
+            emit_acc_operand_addr(out, f, hi, 1 - x_pos);
+            emit(out, "call\t%s", hi->acc_load);
+        }
+        emit(out, "call\t%s", xn);
+    } else {
     /* 1. push one operand (from the accumulator if already resident). */
     int mirrored, prepushed;
     int acc_pos = acc_push_one_operand(out, f, hi, &mirrored, &prepushed);
@@ -1250,6 +1438,7 @@ static int gen_acc_binop(FILE *out, Func *f, const Op *op)
     emit(out, "call\t%s", mirrored ? acc_mirror(hi->name, &then) : hi->name);
     if (then) emit(out, "call\t%s", then);
     L.cur_sp_adjust -= w;
+    }
     /* 4. acc -> dst slot — unless the result is consumed straight from the
        accumulator by the next op and dies there (slot never read). */
     if (!wide_acc_result_dead_in_acc(f, hi->ret_vreg)
@@ -1325,6 +1514,71 @@ static int gen_acc_unop(FILE *out, Func *f, const Op *op)
     if (hi->acc_subkind == ACC_SUB_INT2ACC) {
         /* int → acc: load the int into HL/DEHL, convert (result in the
            accumulator), store the accumulator to the dst slot. */
+        /* [acc-inline-widen-push] A zero-extended int that its consumer pushes right away
+           is pushed as four words (high words zero), without building it in the
+           accumulator for l_i64_push to copy: the stack image is the same. */
+        int zw = !strcmp(hi->name, "l_i64_uint2i64") ? 2
+               : !strcmp(hi->name, "l_i64_ulong2i64") ? 4 : 0;
+        int to_x = 0;
+        if (zext_inline_target(f, cur_bb, cur_op_idx, &to_x) >= 0) {
+            if (zw == 4) load_to_dehl(out, f, src);
+            else         load_to_hl(out, f, src);
+            if (to_x) {
+                /* left operand of an _x entry: written straight into __i64_extra */
+                emit(out, "ld\t(__i64_extra),hl");
+                if (zw == 4) { emit(out, "ex\tde,hl"); emit(out, "ld\t(__i64_extra+2),hl"); }
+                emit(out, "ld\thl,0");
+                if (zw == 2) emit(out, "ld\t(__i64_extra+2),hl");
+                emit(out, "ld\t(__i64_extra+4),hl");
+                emit(out, "ld\t(__i64_extra+6),hl");
+            } else {
+                const char *zero = zw == 4 ? "bc" : "de";
+                emit(out, "ld\t%s,0", zero);
+                emit(out, "push\t%s", zero);
+                emit(out, "push\t%s", zero);
+                emit(out, "push\tde");
+                emit(out, "push\thl");
+                L.cur_sp_adjust += 8;
+            }
+            wpp_x[wpp_n] = to_x;
+            wpp_stack[wpp_n++] = dst;
+            int acc_was = L.rs.i64_acc;      /* the accumulator itself is not touched */
+            invalidate_hl_bc();
+            invalidate_de_cache();
+            L.rs.i64_acc = acc_was;
+            return 0;
+        }
+        int late = acc_late_partner(f, cur_bb, cur_op_idx, dst);
+        if (late >= 0 && wpp_n < (int)(sizeof wpp_stack / sizeof wpp_stack[0])) {
+            const Op *c = &cur_bb->ops[cur_op_idx + 1];
+            while (c->kind == IR_NOP) c++;
+            const HelperInfo *h2 = c->hcall;
+            int push_pos = h2->acc_holds_lhs ? 1 : 0;
+            int to_x = wide_prepush_to_extra(f, cur_bb, cur_op_idx, (int)(c - cur_bb->ops));
+            emit_acc_operand_addr(out, f, h2, push_pos);
+            if (to_x) {
+                emit(out, "call\tl_80cc_i64_loadx");
+            } else {
+                if (h2->acc_loadpush) {
+                    emit(out, "call\t%s", h2->acc_loadpush);
+                } else {
+                    emit(out, "call\t%s", h2->acc_load);
+                    emit(out, "call\t%s", h2->acc_push);
+                }
+                L.cur_sp_adjust += h2->acc_width;
+            }
+            wpp_x[wpp_n] = to_x;
+            wpp_stack[wpp_n++] = late;
+            invalidate_hl_bc();
+            invalidate_de_cache();
+            invalidate_a_cache();
+            if (f->vregs[src].width == 4) load_to_dehl(out, f, src);
+            else                          load_to_hl(out, f, src);
+            emit(out, "call\t%s", hi->name);
+            invalidate_hl_bc();
+            *wide_acc_cell(f, dst) = dst;
+            return 0;
+        }
         if (f->vregs[src].width == 4) load_to_dehl(out, f, src);
         else                          load_to_hl(out, f, src);
         emit(out, "call\t%s", hi->name);
