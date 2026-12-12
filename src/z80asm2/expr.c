@@ -84,11 +84,60 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
         *cur_token = (*cur_token)->next; // consume integer
         return true;
 
+    case TK_FLOAT:
+        expr_node_alloc(expr, OP_INT)
+        ->value.int_value = (int)(token->value.float_value);
+        *cur_token = (*cur_token)->next; // consume integer
+        return true;
+
+    case TK_EOL:
+        if (!expr->silent) {
+            error_at_filename(expr->filename, expr->line_num,
+                              "Unexpected end of expression");
+        }
+        return false;
+
+    case TK_STR:
+    case TK_STRINGIZE:
+    case TK_PLUS:
+    case TK_MINUS:
+    case TK_MULTIPLY:
+    case TK_DIVIDE:
+    case TK_MODULO:
+    case TK_POWER:
+    case TK_BITWISE_AND:
+    case TK_BITWISE_OR:
+    case TK_BITWISE_XOR:
+    case TK_BITWISE_NOT:
+    case TK_LEFT_SHIFT:
+    case TK_RIGHT_SHIFT:
+    case TK_LOGICAL_AND:
+    case TK_LOGICAL_OR:
+    case TK_LOGICAL_XOR:
+    case TK_LOGICAL_NOT:
+    case TK_EQUAL:
+    case TK_NOT_EQUAL:
+    case TK_LESS_THAN:
+    case TK_LESS_THAN_EQUAL:
+    case TK_GREATER_THAN:
+    case TK_GREATER_THAN_EQUAL:
+    case TK_LEFT_PAREN:
+    case TK_RIGHT_PAREN:
+    case TK_LEFT_BRACKET:
+    case TK_RIGHT_BRACKET:
+    case TK_LEFT_BRACE:
+    case TK_RIGHT_BRACE:
+    case TK_COMMA:
+    case TK_COLON:
+    case TK_DOT:
+    case TK_QUESTION:
+    case TK_HASH:
+    case TK_DOUBLE_HASH:
     default:
         if (!expr->silent) {
             error_at_filename(token->filename, token->line_num,
                               "Unexpected token '%s' in expression",
-                              token_type_to_string(token->type));
+                              token->text);
         }
         return false;
     }
@@ -159,6 +208,42 @@ static bool expr_parse_unary(Expr* expr, const Token** cur_token) {
         return true;
     }
 
+    case TK_EOL:
+    case TK_IDENT:
+    case TK_INT:
+    case TK_FLOAT:
+    case TK_STR:
+    case TK_STRINGIZE:
+    case TK_MULTIPLY:
+    case TK_DIVIDE:
+    case TK_MODULO:
+    case TK_POWER:
+    case TK_BITWISE_AND:
+    case TK_BITWISE_OR:
+    case TK_BITWISE_XOR:
+    case TK_LEFT_SHIFT:
+    case TK_RIGHT_SHIFT:
+    case TK_LOGICAL_AND:
+    case TK_LOGICAL_OR:
+    case TK_LOGICAL_XOR:
+    case TK_EQUAL:
+    case TK_NOT_EQUAL:
+    case TK_LESS_THAN:
+    case TK_LESS_THAN_EQUAL:
+    case TK_GREATER_THAN:
+    case TK_GREATER_THAN_EQUAL:
+    case TK_RIGHT_PAREN:
+    case TK_RIGHT_BRACKET:
+    case TK_LEFT_BRACE:
+    case TK_RIGHT_BRACE:
+    case TK_COMMA:
+    case TK_COLON:
+    case TK_DOT:
+    case TK_QUESTION:
+    case TK_HASH:
+    case TK_DOUBLE_HASH:
+    case TK_DOLLAR:
+    case TK_ASMPC:
     default:
         return expr_parse_primary(expr, cur_token);
     }
@@ -967,6 +1052,31 @@ bool expr_probe_const(const Expr* expr, Define* defines, int* result) {
     return expr_eval(expr, &ctx, result);
 }
 
+bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
+    // parse the expression text of the define into an Expr
+    Expr* expr = expr_new();
+    const Token* p = tokens;
+    if (!expr_parse_tokens(expr, &p, true)) {
+        expr_free(expr);
+        return false;
+    }
+
+    // check if parse consumed all tokens
+    if (p != NULL && p->type != TK_EOL) {
+        expr_free(expr);
+        return false;
+    }
+
+    // probe the expression to see if it can be evaluated as a constant
+    if (!expr_probe_const(expr, defines, result)) {
+        expr_free(expr);
+        return false;
+    }
+
+    expr_free(expr);
+    return true;
+}
+
 bool expr_define_is_const(const char* name, Define* defines,
                           int* result) {
     Define* define = preproc_define_lookup(defines, name);
@@ -975,31 +1085,7 @@ bool expr_define_is_const(const char* name, Define* defines,
     }
 
     define->probing = true;
-
-    // parse the expression text of the define into an Expr
-    Expr* expr = expr_new();
-    const Token* p = define->tokens;
-    if (!expr_parse_tokens(expr, &p, true)) {
-        define->probing = false;
-        expr_free(expr);
-        return false;
-    }
-
-    // check if parse consumed all tokens
-    if (p != NULL) {
-        define->probing = false;
-        expr_free(expr);
-        return false;
-    }
-
-    // probe the expression to see if it can be evaluated as a constant
-    if (!expr_probe_const(expr, defines, result)) {
-        define->probing = false;
-        expr_free(expr);
-        return false;
-    }
-
+    bool is_const = expr_tokens_is_const(define->tokens, defines, result);
     define->probing = false;
-    expr_free(expr);
-    return true;
+    return is_const;
 }

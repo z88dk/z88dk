@@ -827,13 +827,70 @@ static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
     return true;
 }
 
+static bool process_equ(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // first token must be an identifier
+    if (!p || p->type != TK_IDENT) {
+        return false;   // not EQU
+    }
+    Token* name_token = p;
+    p = p->next;
+
+    // there can be an optional ':'
+    if (p && p->type == TK_COLON) {
+        p = p->next;
+    }
+
+    // next must be '=' or 'EQU'
+    if (!p || (p->type != TK_EQUAL && p->keyword != KW_EQU)) {
+        return false;   // not EQU
+    }
+    p = p->next;
+
+    // check if expression evaluates to a constant
+    int value = 0;
+    if (!expr_tokens_is_const(p, pp->defines, &value)) {
+        return true;   // EQU passed to assembler for further processing
+    }
+
+    // define the constant
+    Define* define = define_new(name_token->value.str_value,
+                                name_token->filename, name_token->line_num);
+
+    Token* value_token = xnew(Token);
+    value_token->type = TK_INT;
+    value_token->text = format_number(value);
+    value_token->value.int_value = value;
+    value_token->filename = name_token->filename;
+    value_token->line_num = name_token->line_num;
+    DL_APPEND(define->tokens, value_token);
+
+    // add to pp->defines, check for redefinition
+    Define* existing;
+    HASH_FIND_STR(pp->defines, define->name, existing);
+    if (existing) {
+        error_at_token(*head, "Redefinition of symbol '%s'", define->name);
+        define_free(define);
+        return true;    // found EQU but error
+    }
+    HASH_ADD_STR(pp->defines, name, define);
+
+    return true; // found EQU and defined constant
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
             return false;
         }
 
-        // process DEFC before DEFINE
+        // process EQU/DEFC before DEFINE
+        if (process_equ(pp, line_tokens)) {
+            // EQU is interpreted to generate a variable and
+            // returned to the assember for further processing
+            return true;
+        }
 
         // process DEFINE
         bool modified_line = false;
@@ -852,12 +909,6 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         /*
-        if (process_equ(pp, *line_tokens)) {
-            // EQU is interpreted to generate a variable and
-            // returned to the assember for further processing
-            return true;
-        }
-
         if (process_undef(pp, *line_tokens)) {
             tokens_free_all(line_tokens);
             continue;

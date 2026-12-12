@@ -1,0 +1,18 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 -DD1=1 -DD2=2 -DD3=3 t//input/preproc_equ_02.asm
+Define constant: D1 = 1 at <command line>:0
+Define constant: D2 = 2 at <command line>:0
+Define constant: D3 = 3 at <command line>:0
+Add input file: t//input/preproc_equ_02.asm
+Preprocess source file: t//input/preproc_equ_02.asm
+t//input/preproc_equ_02.asm:1: sym1: equ 1
+t//input/preproc_equ_02.asm:2: sym2: equ 2*3
+t//input/preproc_equ_02.asm:3: sym3: equ 4*5
+t//input/preproc_equ_02.asm:4: sym4: equ $
+t//input/preproc_equ_02.asm:5: sym5: equ external
+Define at <command line>:0: D1 = 1
+Define at <command line>:0: D2 = 2
+Define at <command line>:0: D3 = 3
+Define at t//input/preproc_equ_02.asm:1: sym1 = 1
+Define at t//input/preproc_equ_02.asm:2: sym2 = 6
+Define at t//input/preproc_equ_02.asm:3: sym3 = $0014

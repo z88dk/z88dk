@@ -77,7 +77,7 @@ Keyword keyword_lookup(const char* text, size_t size) {
     // convert input text to upper case for case-insensitive comparison
     char* buffer = xmalloc(size + 1);
     for (size_t i = 0; i < size; i++) {
-        buffer[i] = ascii_toupper(text[i]);
+        buffer[i] = (char)ascii_toupper(text[i]);
     }
     buffer[size] = '\0';
 
@@ -228,9 +228,51 @@ const char* tokens_to_string(const Token* head) {
                 utstring_printf(str, "%s",
                                 format_c_string(p->value.str_value));
                 break;
+            case TK_STRINGIZE:
+                utstring_printf(str, "%s",
+                                format_c_string(p->value.str_value));
+                break;
             case TK_MODULO:
                 utstring_printf(str, "%% ");    // bacause %1010 is a valid number
                 break;
+            case TK_ASMPC:
+                utstring_printf(str, "$");
+                break;
+
+            case TK_PLUS:
+            case TK_MINUS:
+            case TK_MULTIPLY:
+            case TK_DIVIDE:
+            case TK_POWER:
+            case TK_BITWISE_AND:
+            case TK_BITWISE_OR:
+            case TK_BITWISE_XOR:
+            case TK_BITWISE_NOT:
+            case TK_LEFT_SHIFT:
+            case TK_RIGHT_SHIFT:
+            case TK_LOGICAL_AND:
+            case TK_LOGICAL_OR:
+            case TK_LOGICAL_XOR:
+            case TK_LOGICAL_NOT:
+            case TK_EQUAL:
+            case TK_NOT_EQUAL:
+            case TK_LESS_THAN:
+            case TK_LESS_THAN_EQUAL:
+            case TK_GREATER_THAN:
+            case TK_GREATER_THAN_EQUAL:
+            case TK_LEFT_PAREN:
+            case TK_RIGHT_PAREN:
+            case TK_LEFT_BRACKET:
+            case TK_RIGHT_BRACKET:
+            case TK_LEFT_BRACE:
+            case TK_RIGHT_BRACE:
+            case TK_COMMA:
+            case TK_COLON:
+            case TK_DOT:
+            case TK_QUESTION:
+            case TK_HASH:
+            case TK_DOUBLE_HASH:
+            case TK_DOLLAR:
             default:
                 if (ascii_isalnum(last_char) || last_char == '_') {
                     if (p->text && p->text[0] != '\0' &&
@@ -735,7 +777,7 @@ static const char* ident_to_upper(const char* ident) {
     size_t size = strlen(ident);
     char* upper = xmalloc(size);
     for (size_t i = 0; i < size; i++) {
-        upper[i] = ascii_toupper(ident[i]);
+        upper[i] = (char)ascii_toupper(ident[i]);
     }
     const char* ident_upper = spool_add_n(upper, size);
     xfree(upper);

@@ -20,7 +20,7 @@ TARGET_EXE	= $(PROJ)$(EXESUFFIX)
 CC 			?= gcc
 INSTALL 	?= install
 OPT 		= -O3
-LOCAL_CFLAGS= -std=gnu11 -MMD -Wall -Wextra -Werror $(OPT)
+LOCAL_CFLAGS= -std=gnu11 -MMD -Wall -Wextra -Werror -I.. $(OPT)
 LDFLAGS		=
 STYLE_WIDTH = 80
 ASTYLE		= astyle --style=attach --pad-oper --align-pointer=type \

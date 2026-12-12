@@ -1,8 +1,8 @@
 Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 @t//input/expr_error_syntax.lst t//input/empty.asm
-t//input/expr_error_syntax.lst:1: error: Unexpected token 'End of Line' in expression
+t//input/expr_error_syntax.lst:1: error: Unexpected end of expression
 t//input/expr_error_syntax.lst:2: error: Unexpected token '*' in expression
-t//input/expr_error_syntax.lst:3: error: Unexpected token 'End of Line' in expression
+t//input/expr_error_syntax.lst:3: error: Unexpected end of expression
 t//input/expr_error_syntax.lst:4: error: Expected ')' in expression
 t//input/expr_error_syntax.lst:5: error: Extra tokens after expression: ')'
 t//input/expr_error_syntax.lst:6: error: Expected ')' in expression

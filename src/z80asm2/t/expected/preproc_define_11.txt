@@ -1,0 +1,40 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 -DD1=1 -DD2=2 -DD3=3 t//input/preproc_define_11.asm
+Define constant: D1 = 1 at <command line>:0
+Define constant: D2 = 2 at <command line>:0
+Define constant: D3 = 3 at <command line>:0
+Add input file: t//input/preproc_define_11.asm
+Preprocess source file: t//input/preproc_define_11.asm
+t//input/preproc_define_11.asm:1: error: Expected identifier after DEFINE
+t//input/preproc_define_11.asm:2: DEFC X=1
+t//input/preproc_define_11.asm:3: error: Redefinition of symbol 'X'
+t//input/preproc_define_11.asm:4: DEFC Y=1
+t//input/preproc_define_11.asm:5: error: Redefinition of symbol 'Y'
+t//input/preproc_define_11.asm:6: error: Expected identifier in macro argument list
+t//input/preproc_define_11.asm:7: error: Expected identifier in macro argument list
+t//input/preproc_define_11.asm:8: error: Expected identifier in macro argument list
+t//input/preproc_define_11.asm:9: error: Duplicate macro argument 'p1'
+t//input/preproc_define_11.asm:11: defb (p1,p2)(1,2) 
+t//input/preproc_define_11.asm:12: defb (p1,p2)(1,2) 
+t//input/preproc_define_11.asm:14: error: Expected '(' after macro name
+t//input/preproc_define_11.asm:14: defb 
+t//input/preproc_define_11.asm:15: error: Unmatched '(' in macro arguments
+t//input/preproc_define_11.asm:15: defb 
+t//input/preproc_define_11.asm:16: error: Macro 'M6' expects 2 arguments, got 3
+t//input/preproc_define_11.asm:16: defb 
+t//input/preproc_define_11.asm:17: defb (1 +(2,3) )
+t//input/preproc_define_11.asm:21: defb M7 
+t//input/preproc_define_11.asm:22: defb 1 ,1 ,1 ,1 
+t//input/preproc_define_11.asm:23: ld a,1 
+t//input/preproc_define_11.asm:24: ld b,2 
+t//input/preproc_define_11.asm:25: ld c,3 
+Define at <command line>:0: D1 = 1
+Define at <command line>:0: D2 = 2
+Define at <command line>:0: D3 = 3
+Define at t//input/preproc_define_11.asm:2: X = 1
+Define at t//input/preproc_define_11.asm:4: Y = 1
+Define at t//input/preproc_define_11.asm:10: M5 =  (p1,p2)
+Define at t//input/preproc_define_11.asm:13: M6(p1, p2) =  (p1+p2)
+Define at t//input/preproc_define_11.asm:18: M7 =  M8
+Define at t//input/preproc_define_11.asm:19: M8 =  M9
+Define at t//input/preproc_define_11.asm:20: M9 =  M7

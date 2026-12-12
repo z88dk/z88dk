@@ -81,5 +81,7 @@ bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
                      int* result);
 bool expr_probe_const(const Expr* expr, Define* defines,
                       int* result);
+bool expr_tokens_is_const(const Token* tokens, Define* defines,
+                          int* result);
 bool expr_define_is_const(const char* name, Define* defines,
                           int* result);
