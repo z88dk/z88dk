@@ -51,6 +51,7 @@ char* xmalloc_strndup_(const char* str, size_t n);
 // intern a string in the string pool and return a pointer to it
 const char* spool_add(const char* str);
 const char* spool_add_n(const char* str, size_t size);
+const char* spool_printf(const char* fmt, ...);
 
 
 // ctype signed vs unsigned

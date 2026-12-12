@@ -7,6 +7,7 @@
 #include "uthash.h"
 #include "utils.h"
 #include "utstring.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +89,18 @@ const char* spool_add_n(const char* str, size_t size) {
     char* temp = xstrndup(str, size);
     const char* result = spool_add(temp);
     xfree(temp);
+    return result;
+}
+
+const char* spool_printf(const char* fmt, ...) {
+    UT_string* str;
+    utstring_new(str);
+    va_list ap;
+    va_start(ap, fmt);
+    utstring_printf_va(str, fmt, ap);
+    va_end(ap);
+    const char* result = spool_add(utstring_body(str));
+    utstring_free(str);
     return result;
 }
 

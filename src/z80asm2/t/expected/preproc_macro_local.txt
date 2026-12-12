@@ -1,0 +1,22 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_macro_local.asm
+Add input file: t//input/preproc_macro_local.asm
+Preprocess source file: t//input/preproc_macro_local.asm
+t//input/preproc_macro_local.asm:3:  jr loop_1
+t//input/preproc_macro_local.asm:3:  jr loop_2
+t//input/preproc_macro_local.asm:8: error: Local symbol 'arg' already defined
+t//input/preproc_macro_local.asm:12: error: Extra text after LOCAL 'extra'
+t//input/preproc_macro_local.asm:15: halt
+Macro at t//input/preproc_macro_local.asm:1: M:
+ local loop
+jr loop
+
+ENDM
+Macro at t//input/preproc_macro_local.asm:7: DUP(arg):
+ local arg
+
+ENDM
+Macro at t//input/preproc_macro_local.asm:11: EXTRA:
+ local name extra
+
+ENDM
