@@ -18,7 +18,9 @@ replaces the sccz80 column with a sccz80+inline column measured with
 """
 import os, re, subprocess, sys
 
-SUITES = os.path.dirname(os.path.realpath(__file__))
+# MX_SUITES names another test/suites (an old checkout, for a backfill): its
+# benchmark sources and framework are measured instead of this tree's.
+SUITES = os.environ.get("MX_SUITES") or os.path.dirname(os.path.realpath(__file__))
 ROOT   = os.path.abspath(os.path.join(SUITES, "../.."))
 # MX_ROOT names the tree whose bin/ and lib/ to run (default: this one), for a
 # machine where the tools of this tree are not the ones that run.
@@ -100,7 +102,7 @@ def measure(bench, cpu_flag, mach, compiler, fp, extra=""):
     src = next((c for c in cands if os.path.basename(c) == bench + ".c"), None) or cands[0]
     tag = "_inline" if "inlineints" in extra else ""
     out = os.path.join(TMP, f"{bench}_{compiler}_{'fp' if fp else 'sp'}{tag}.bin")
-    fpflag = "-Cc-fframe-pointer" if fp else ""
+    fpflag = os.environ.get("MX_FPFLAG", "-Cc-fframe-pointer") if fp else ""
     # the llvmz80 clang calls through function pointers via __call_iy, which the
     # classic library does not provide yet: a harness-only `jp (iy)` shim
     extra_shim = f"{SUITES}/llvmz80_call_iy.asm" if compiler == "llvmz80" else ""
