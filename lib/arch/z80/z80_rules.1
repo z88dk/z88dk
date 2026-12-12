@@ -48,3 +48,144 @@
 	ld	(hl),a
 	ld	l,a
 	ld	h,0
+
+;; CRC shift-and-test fuse. Matches the post-copt diamond
+;;   if (v & 0x8000) v = (v << 1) ^ K; else v <<= 1;
+;; for a stack slot, and the 32-bit form with mask 0x80000000.
+;; add hl,hl / rl d leaves the tested bit in carry, so the
+;; destroying test and the second shift go away. The store uses
+;; inc de / inc bc (16-bit), which keep flags, same as l_pint /
+;; l_plong. HL (and DEHL) still hold the stored value. The jp
+;; over the else arm is deleted because both arms collapse into
+;; one store and the instruction after the else arm is the join.
+
+;; -O2: pop de / call l_pint
+	call	l_gint1sp	;
+	ld	a,h
+	and	128
+	ld	h,a
+	ld	l,0
+	jp	z,%1	;
+	ld	hl,%2	;const
+	add	hl,sp
+	push	hl
+	call	l_gint	;
+	add	hl,hl
+	ld	de,%3
+	call	l_xor
+	pop	de
+	call	l_pint
+	jp	%4	;%5
+.%1
+	ld	hl,%2	;const
+	add	hl,sp
+	push	hl
+	call	l_gint	;
+	add	hl,hl
+	pop	de
+	call	l_pint
+=
+	ld	hl,%2	;const
+	add	hl,sp
+	push	hl
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	add	hl,hl
+	jp	nc,%1
+	ld	a,l
+	xor	%eval(%3 256 %%)
+	ld	l,a
+	ld	a,h
+	xor	%eval(%3 256 /)
+	ld	h,a
+.%1
+	pop	de
+	ld	a,l
+	ld	(de),a
+	inc	de
+	ld	a,h
+	ld	(de),a
+
+;; 32-bit: if (v & 0x80000000) v = (v << 1) ^ K; else v <<= 1;
+;; Carry out of rl d is the old bit 31. K is the ld hl / ld de pair
+;; (low word, high word), matching l_long_xor's last xor (the high byte).
+	ld	hl,%1	;const
+	add	hl,sp
+	call	l_glong2sp
+	ld	hl,0	;const
+	ld	de,32768
+	call	l_long_and
+	ld	a,h
+	or	l
+	or	d
+	or	e
+	jp	z,%2	;
+	ld	hl,%1	;const
+	add	hl,sp
+	push	hl
+	call	l_glong
+	add	hl,hl
+	rl	e
+	rl	d
+	push	de
+	push	hl
+	ld	hl,%3	;const
+	ld	de,%4
+	call	l_long_xor
+	pop	bc
+	call	l_plong
+	jp	%5	;%6
+.%2
+	ld	hl,%1	;const
+	add	hl,sp
+	push	hl
+	call	l_glong
+	add	hl,hl
+	rl	e
+	rl	d
+	pop	bc
+	call	l_plong
+=
+	ld	hl,%1	;const
+	add	hl,sp
+	push	hl
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	ex	de,hl
+	add	hl,hl
+	rl	e
+	rl	d
+	jp	nc,%2
+	ld	a,l
+	xor	%eval(%3 256 %%)
+	ld	l,a
+	ld	a,h
+	xor	%eval(%3 256 /)
+	ld	h,a
+	ld	a,e
+	xor	%eval(%4 256 %%)
+	ld	e,a
+	ld	a,d
+	xor	%eval(%4 256 /)
+	ld	d,a
+.%2
+	pop	bc
+	ld	a,l
+	ld	(bc),a
+	inc	bc
+	ld	a,h
+	ld	(bc),a
+	inc	bc
+	ld	a,e
+	ld	(bc),a
+	inc	bc
+	ld	a,d
+	ld	(bc),a
