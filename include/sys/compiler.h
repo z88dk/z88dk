@@ -72,6 +72,19 @@
 
 #endif
 
+/* A function with no effect but its result, and that returns. 80cc folds, hoists out of
+   loops and drops calls to it; the other compilers do not use the hint. __z88dk_pure may
+   read memory it is given or global memory, __z88dk_const reads none. Put it after the
+   declarator: `extern size_t __LIB__ strlen_fastcall(const char *s) __z88dk_fastcall __z88dk_pure;`
+   Only a function with scalar arguments and result is used this way. */
+#if defined(__80CC) && !defined(__CLION_IDE__) && !defined(__INTELLISENSE__)
+#define __z88dk_pure __attribute__((pure))
+#define __z88dk_const __attribute__((const))
+#else
+#define __z88dk_pure
+#define __z88dk_const
+#endif
+
 #ifdef __8080
 #define __DISABLE_BUILTIN
 #endif

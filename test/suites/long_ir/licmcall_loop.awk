@@ -14,7 +14,7 @@ sec {
         t = line; sub(/.*[ \t,]/, "", t)
         if (t in lab) { nr++; rs[nr] = lab[t]; re[nr] = n }
     }
-    if (line ~ ("^[ \t]+call[ \t]+_" callee "$")) { nc++; cl[nc] = n }
+    if (line ~ ("^[ \t]+call[ \t]+_?" callee "$")) { nc++; cl[nc] = n }
 }
 END {
     if (nc == 0) { print "none"; exit }

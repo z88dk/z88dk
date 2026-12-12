@@ -858,6 +858,40 @@ licmcall_off.bin: $(SOURCES) licmcall.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=licm-call -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: licmcall_off.bin
+$(call longir,pureattr,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# hoist_*: the call is made outside the loop; keep_*: it stays; drop_unused: it is not made.
+pureattr_asm.asm: pureattr.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+pureattr_asm.ok: pureattr_asm.asm licmcall_loop.awk
+	@for t in hoist_pure:pa_sum:0 hoist_const:pa_const:0 hoist_repro:pa_repro:0 hoist_unseq:pa_unseq:0 \
+	  hoist_redecl:pa_redecl:0 hoist_def_only:pa_proto_plain:0 keep_plain:pa_plain:1 keep_store:pa_sum:1 \
+	  drop_unused:pa_sum:none; do \
+	  f=$${t%%:*}; r=$${t#*:}; c=$${r%%:*}; want=$${r##*:}; \
+	  got=$$(awk -v fn=$$f -v callee=$$c -f licmcall_loop.awk $<); \
+	  test "$$got" = "$$want" || { echo "$$f: $$c is in $$got loops, want $$want"; exit 1; }; done
+	@touch $@
+all: pureattr_asm.ok
+pureattr_off.bin: $(SOURCES) pureattr.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=pure-attr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: pureattr_off.bin
+$(call longir,purelibc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# hoist_*: the library call is made outside the loop; keep_*: it stays.
+purelibc_asm.asm: purelibc.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+purelibc_asm.ok: purelibc_asm.asm licmcall_loop.awk
+	@for t in hoist_len:strlen_fastcall:0 hoist_sum:strlen_fastcall:0 hoist_sum:abs_fastcall:0 hoist_chr:strlen_fastcall:0 \
+	  hoist_more:atoi_fastcall:0 hoist_more:strnlen_callee:0 hoist_more:strcasecmp_callee:0 \
+	  keep_store:strlen_fastcall:1 keep_ptr:strlen_fastcall:1; do \
+	  f=$${t%%:*}; r=$${t#*:}; c=$${r%%:*}; want=$${r##*:}; \
+	  got=$$(awk -v fn=$$f -v callee=$$c -f licmcall_loop.awk $<); \
+	  test "$$got" = "$$want" || { echo "$$f: $$c is in $$got loops, want $$want"; exit 1; }; done
+	@touch $@
+all: purelibc_asm.ok
+purelibc_off.bin: $(SOURCES) purelibc.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=pure-attr -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: purelibc_off.bin
 $(call longir,ldhioff,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,sizelong,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,--opt-code-size -lm,sizelong.c)
 all: sizelong_calls.ok

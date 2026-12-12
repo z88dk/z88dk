@@ -1390,6 +1390,23 @@ static int hoist_collect(HoistCtx *c, int bb, int j, int *n_push)
     return 1;
 }
 
+/* The same for an inline read-only builtin (IR_STRCHR): the op and what builds its operands. */
+static int hoist_collect_op(HoistCtx *c, int bb, int j)
+{
+    const Func *f = c->f;
+    const Op *o = &f->bbs[bb].ops[j];
+    int rv = o->dst;
+
+    c->n_mv = 0;
+    if (rv < 0 || rv >= f->n_vregs || c->dcnt[rv] != 1 || c->in_defs[rv] != 1
+        || (f->vregs[rv].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) return 0;
+    for (int s = 0; s < 2; s++)
+        if (o->src[s] >= 0 && !hoist_invariant(c, o->src[s], 0)) return 0;
+    if (c->n_mv >= HOIST_MAX) return 0;
+    c->mv[c->n_mv].bb = bb; c->mv[c->n_mv].idx = j; c->n_mv++;
+    return 1;
+}
+
 static int hoist_append(BB *dst, const Op *src_op)
 {
     if (dst->n_ops >= dst->cap_ops) {
@@ -1535,8 +1552,12 @@ static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
             int np;
+            if (o->kind == IR_STRCHR) {
+                if (hoist_collect_op(&c, b, j) && hoist_move(&c, ph)) return 1;
+                continue;
+            }
             if (o->kind != IR_CALL || !o->call || !o->call->target
-                || !o->call->target->pure_fn) continue;
+                || !sym_is_pure(o->call->target)) continue;
             if (hoist_collect(&c, b, j, &np) && hoist_move(&c, ph)) return 1;
         }
     }
@@ -1551,8 +1572,8 @@ static int licm_calls_once(Func *f)
     for (int b = 0; b < n && !have; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            if (o->kind == IR_CALL && o->call && o->call->target
-                && o->call->target->pure_fn) { have = 1; break; }
+            if ((o->kind == IR_CALL && o->call && o->call->target
+                 && sym_is_pure(o->call->target)) || o->kind == IR_STRCHR) { have = 1; break; }
         }
     if (!have) return 0;
 

@@ -51,6 +51,19 @@
   }
 #endif
 
+// __ZPROTO2/3 for a function with no effect but its result (__z88dk_pure in sys/compiler.h): the
+// same declaration with the mark in it. __ZPROTO1 takes it in its attr argument.
+#if __SCCZ80
+#define __ZPROTO2_PURE(r,p, n,t1,a1,t2,a2) extern r __LIB__ p n(t1 a1,t2 a2) __smallc __z88dk_pure;
+#define __ZPROTO3_PURE(r,p, n,t1,a1,t2,a2,t3,a3) extern r __LIB__ p n(t1 a1,t2 a2, t3 a3) __smallc __z88dk_pure;
+#elif __SDCC
+#define __ZPROTO2_PURE(r,p, n,t1,a1,t2,a2) extern r p n(t1 a1,t2 a2) __smallc __z88dk_pure;
+#define __ZPROTO3_PURE(r,p, n,t1,a1,t2,a2,t3,a3) extern r p n(t1 a1,t2 a2, t3 a3) __smallc __z88dk_pure;
+#else
+#define __ZPROTO2_PURE(r,p, n,t1,a1,t2,a2) __ZPROTO2(r,p, n,t1,a1,t2,a2)
+#define __ZPROTO3_PURE(r,p, n,t1,a1,t2,a2,t3,a3) __ZPROTO3(r,p, n,t1,a1,t2,a2,t3,a3)
+#endif
+
 #if __SCCZ80
 #define __ZPROTO4(r,p, n,t1,a1,t2,a2,t3,a3,t4,a4) extern r __LIB__ p n(t1 a1,t2 a2, t3 a3,t4 a4) __smallc;
 #elif __SDCC

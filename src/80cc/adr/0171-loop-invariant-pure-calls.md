@@ -39,6 +39,14 @@ new block on the edge to the header, which only the entering path runs.
 
 Loops are tried innermost first, one call per round, until nothing moves.
 
+## What it assumes
+
+Pure here means read-only (GCC's `pure`), so a hoisted call also assumes nothing outside
+the loop changes what it reads while the loop runs: no interrupt handler, DMA or
+hardware, unless the access is `volatile`. A loop that polls a flag through a function
+needs the flag `volatile`, as one that reads it directly already does. ADR 0173 has the
+detail and the example.
+
 ## What it does not reach
 
 - **A loop that tests its bound at the top.** The call sits after the exit test,
