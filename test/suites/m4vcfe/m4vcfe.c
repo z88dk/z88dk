@@ -1,10 +1,14 @@
 /* Adapted from M4_FORTH_Benchmark, Copyright (c) 2024 DW0RKiN.
  * https://codeberg.org/DW0RKiN/M4_FORTH_Benchmark (MIT License). */
 #include "test.h"
+/* Reads of this are opaque to every compiler. OR-ing it into the inputs (it is always 0)
+   stops a compiler running the whole loop while compiling, so every compiler does the work. */
+static volatile unsigned char rep_zero;
 static volatile unsigned long calls;
-static unsigned int countup(void) { unsigned int i = 0; do i++; while (i <= 9999); return i; }
-static unsigned int arithmetic(void) { unsigned int i = 0, j = 0; do { i++; j = i; j /= i; j *= i; j += i; j -= i; } while (i <= 9999); return j; }
-static unsigned int logic_ops(void) { unsigned int i = 0, j = 0; do { i++; j = ~i; j &= i; j |= i; j ^= i; } while (i <= 9999); return j; }
+static volatile unsigned int vlimit = 9999;   /* read each trip: no compiler can turn the loop into its final value */
+static unsigned int countup(void) { unsigned int i = rep_zero; do i++; while (i <= vlimit); return i; }
+static unsigned int arithmetic(void) { unsigned int i = rep_zero, j = 0; do { i++; j = i; j /= i; j *= i; j += i; j -= i; } while (i <= vlimit); return j; }
+static unsigned int logic_ops(void) { unsigned int i = rep_zero, j = 0; do { i++; j = ~i; j &= i; j |= i; j ^= i; } while (i <= vlimit); return j; }
 static void bottom(void) { calls++; }
 static void nest1(void) { bottom(); bottom(); }
 static void nest2(void) { nest1(); nest1(); }
