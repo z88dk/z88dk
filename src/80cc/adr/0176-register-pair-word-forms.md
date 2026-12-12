@@ -2,7 +2,7 @@
 
 Status: **Accepted**. On by default, every CPU. Opt out with `--opt-disable=NAME` for `cmp-pair-bytewise`,
 `pair-mov`, `pair-sub-home`, `home-test-zero`, `pair-forms-cover`, `param-copy`. Regression test:
-`test/suites/long_ir/pairloop.c` (behaviour on 13 builds, and a z80 asm check).
+`test/suites/long_ir/pairloop.c` (behaviour on 11 builds, and a z80 asm check).
 
 ## Context
 
