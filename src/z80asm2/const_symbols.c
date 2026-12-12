@@ -70,8 +70,8 @@ void const_symbols_replace(ConstSymbol** head, const char* name, int value,
     const_symbols_add_internal(head, name, value, filename, line_num, true);
 }
 
-const ConstSymbol* const_symbols_lookup(const ConstSymbol* const* head,
-                                        const char* name) {
+ConstSymbol* const_symbols_lookup(ConstSymbol* const* head,
+                                  const char* name) {
     ConstSymbol* elem;
     HASH_FIND_STR(*head, name, elem);  // elem: output pointer
     return elem;

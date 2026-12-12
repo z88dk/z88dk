@@ -6,10 +6,12 @@
 
 #pragma once
 
-#include "const_symbols.h"
 #include "lexer.h"
 #include "utstring.h"
 #include <stdbool.h>
+
+typedef struct ConstSymbol ConstSymbol;
+typedef struct Define Define;
 
 typedef enum {
     OP_INT, OP_ASMPC, OP_IDENT,
@@ -38,12 +40,13 @@ typedef struct Expr {
     ExprNode* rpn;      // expression in Reverse Polish Notation
     const char* filename; // source filename for error reporting, in string pool
     int line_num;       // source line number for error reporting
+    bool silent;
 } Expr;
 
 Expr* expr_new(void);
 void expr_free(Expr* expr);
 
-bool expr_parse_tokens(Expr* expr, const Token** cur_token);
+bool expr_parse_tokens(Expr* expr, const Token** cur_token, bool silent);
 bool expr_parse_text(Expr* expr, const char* text,
                      const char* error_filename, int error_line_num);
 
@@ -58,13 +61,15 @@ bool int_modulo(int a, int b, int* result,
 
 typedef enum {
     EXPR_EVAL_CONST,
+    EXPR_PROBE_CONST,
     EXPR_EVAL_IF,
     EXPR_EVAL_ASSEMBLER,
 } ExprEvalMode;
 
 typedef struct ExprEvalContext {
     ExprEvalMode mode;
-    const ConstSymbol* symbols;
+    ConstSymbol* symbols;
+    Define* defines;
 } ExprEvalContext;
 
 bool expr_eval(
@@ -72,4 +77,9 @@ bool expr_eval(
     const ExprEvalContext* ctx,
     int* result);
 
-bool expr_eval_const(const Expr* expr, const ConstSymbol* symbols, int* result);
+bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
+                     int* result);
+bool expr_probe_const(const Expr* expr, Define* defines,
+                      int* result);
+bool expr_define_is_const(const char* name, Define* defines,
+                          int* result);

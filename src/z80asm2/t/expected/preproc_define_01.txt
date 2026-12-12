@@ -6,7 +6,9 @@ Define constant: D3 = 3 at <command line>:0
 Add input file: t//input/preproc_define_01.asm
 Preprocess source file: t//input/preproc_define_01.asm
 t//input/preproc_define_01.asm:1: error: Expected identifier after DEFINE
+t//input/preproc_define_01.asm:2: DEFC X=1
 t//input/preproc_define_01.asm:3: error: Redefinition of symbol 'X'
+t//input/preproc_define_01.asm:4: DEFC Y=1
 t//input/preproc_define_01.asm:5: error: Redefinition of symbol 'Y'
 t//input/preproc_define_01.asm:6: error: Expected identifier in macro argument list
 t//input/preproc_define_01.asm:7: error: Expected identifier in macro argument list
@@ -22,16 +24,15 @@ t//input/preproc_define_01.asm:16: error: Macro 'M6' expects 2 arguments, got 3
 t//input/preproc_define_01.asm:16: defb 
 t//input/preproc_define_01.asm:17: defb (1 +(2,3) )
 t//input/preproc_define_01.asm:21: defb M7 
-t//input/preproc_define_01.asm:22: defb , , , 
+t//input/preproc_define_01.asm:22: defb 1 ,1 ,1 ,1 
 t//input/preproc_define_01.asm:23: ld a,1 
 t//input/preproc_define_01.asm:24: ld b,2 
 t//input/preproc_define_01.asm:25: ld c,3 
 Define at <command line>:0: D1 = 1
 Define at <command line>:0: D2 = 2
 Define at <command line>:0: D3 = 3
-Define at t//input/preproc_define_01.asm:2: X = (null)
-Define at t//input/preproc_define_01.asm:4: Y = (null)
-Define at t//input/preproc_define_01.asm:9: M4(p1) = (null)
+Define at t//input/preproc_define_01.asm:2: X = 1
+Define at t//input/preproc_define_01.asm:4: Y = 1
 Define at t//input/preproc_define_01.asm:10: M5 =  (p1,p2)
 Define at t//input/preproc_define_01.asm:13: M6(p1, p2) =  (p1+p2)
 Define at t//input/preproc_define_01.asm:18: M7 =  M8

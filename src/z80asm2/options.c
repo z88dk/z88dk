@@ -201,7 +201,7 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
     // parse expression
     const Token* cur_token = third_token;
     Expr* expr = expr_new();
-    if (!expr_parse_tokens(expr, &cur_token)) {
+    if (!expr_parse_tokens(expr, &cur_token, false)) {
         // error message already printed
         expr_free(expr);
         tokens_free_all(&expr_tokens);

@@ -22,5 +22,5 @@ void const_symbols_add(ConstSymbol** head, const char* name, int value,
                        const char* filename, int line_num);
 void const_symbols_replace(ConstSymbol** head, const char* name, int value,
                            const char* filename, int line_num);
-const ConstSymbol* const_symbols_lookup(const ConstSymbol* const* head,
-                                        const char* name);
+ConstSymbol* const_symbols_lookup(ConstSymbol* const* head,
+                                  const char* name);

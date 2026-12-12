@@ -4,9 +4,11 @@
 // License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
 //-----------------------------------------------------------------------------
 
+#include "const_symbols.h"
 #include "errors.h"
 #include "expr.h"
 #include "lexer.h"
+#include "preproc.h"
 #include "source.h"
 #include "utils.h"
 #include "utlist.h"
@@ -20,6 +22,7 @@ Expr* expr_new(void) {
     Expr* expr = xnew(Expr);
     utstring_new(expr->text);
     expr->rpn = NULL;
+    expr->silent = false;
     return expr;
 }
 
@@ -54,8 +57,10 @@ static ExprNode* expr_node_alloc(Expr* expr, OpType op) {
 
 static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
     if (*cur_token == NULL) {
-        error_at_filename(expr->filename, expr->line_num,
-                          "Unexpected end of expression");
+        if (!expr->silent) {
+            error_at_filename(expr->filename, expr->line_num,
+                              "Unexpected end of expression");
+        }
         return false;
     }
 
@@ -80,17 +85,21 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
         return true;
 
     default:
-        error_at_filename(token->filename, token->line_num,
-                          "Unexpected token '%s' in expression",
-                          token_type_to_string(token->type));
+        if (!expr->silent) {
+            error_at_filename(token->filename, token->line_num,
+                              "Unexpected token '%s' in expression",
+                              token_type_to_string(token->type));
+        }
         return false;
     }
 }
 
 static bool expr_parse_unary(Expr* expr, const Token** cur_token) {
     if (*cur_token == NULL) {
-        error_at_filename(expr->filename, expr->line_num,
-                          "Unexpected end of expression");
+        if (!expr->silent) {
+            error_at_filename(expr->filename, expr->line_num,
+                              "Unexpected end of expression");
+        }
         return false;
     }
 
@@ -137,9 +146,12 @@ static bool expr_parse_unary(Expr* expr, const Token** cur_token) {
         }
 
         if (*cur_token == NULL || ((*cur_token)->type != close_type)) {
-            error_at_filename(expr->filename,
-                              expr->line_num,
-                              "Expected '%c' in expression", (close_type == TK_RIGHT_PAREN) ? ')' : ']');
+            if (!expr->silent) {
+                error_at_filename(expr->filename,
+                                  expr->line_num,
+                                  "Expected '%c' in expression",
+                                  (close_type == TK_RIGHT_PAREN) ? ')' : ']');
+            }
             return false;
         }
 
@@ -160,7 +172,8 @@ static bool expr_parse_power(Expr* expr, const Token** cur_token) {
     while (*cur_token != NULL && (*cur_token)->type == TK_POWER) {
         *cur_token = (*cur_token)->next; // consume '**'
 
-        if (!expr_parse_power(expr, cur_token)) {	// right-associative, recurse
+        // right-associative, recurse
+        if (!expr_parse_power(expr, cur_token)) {
             return false;
         }
 
@@ -482,8 +495,10 @@ static bool expr_parse_ternary(Expr* expr, const Token** cur_token) {
         }
 
         if (*cur_token == NULL || (*cur_token)->type != TK_COLON) {
-            error_at_filename(question_token->filename, question_token->line_num,
-                              "Expected ':' in ternary expression");
+            if (!expr->silent) {
+                error_at_filename(question_token->filename, question_token->line_num,
+                                  "Expected ':' in ternary expression");
+            }
             return false;
         }
 
@@ -498,8 +513,9 @@ static bool expr_parse_ternary(Expr* expr, const Token** cur_token) {
     return true;
 }
 
-bool expr_parse_tokens(Expr* expr, const Token** cur_token) {
+bool expr_parse_tokens(Expr* expr, const Token** cur_token, bool silent) {
     const Token* head = *cur_token;
+    expr->silent = silent;
 
     // get filename and line number from the first token
     if (head) {
@@ -562,12 +578,13 @@ bool expr_parse_text(Expr* expr, const char* text, const char* error_filename,
 
     // parse the expression
     const Token* cur_token = tokens;
-    bool result = expr_parse_tokens(expr, &cur_token);
+    bool result = expr_parse_tokens(expr, &cur_token, false);
 
     // check if there are any remaining tokens that were not consumed
     if (result && cur_token != NULL && cur_token->type != TK_EOL) {
         error_at_filename(error_filename, error_line_num,
-                          "Unexpected token '%s'", token_type_to_string(cur_token->type));
+                          "Unexpected token '%s'",
+                          token_type_to_string(cur_token->type));
         result = false;
     }
 
@@ -640,11 +657,16 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
     size_t stack_size = 0;
     size_t stack_capacity = 0;
 
+#define PUSH(value) \
+    do { \
+        VECTOR_GROW(stack, stack_size + 1, stack_capacity, int); \
+        stack[stack_size++] = (value); \
+    } while (0)
+
     for (ExprNode* node = expr->rpn; node != NULL; node = node->next) {
         switch (node->op) {
         case OP_INT:
-            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
-            stack[stack_size++] = node->value.int_value;
+            PUSH(node->value.int_value);
             break;
 
         case OP_ASMPC: {
@@ -652,19 +674,26 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
             switch (ctx->mode) {
             case EXPR_EVAL_CONST:
                 error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) is not supported in constant expressions");
+                                  "Assembler program counter ($) "
+                                  "is not supported in constant expressions");
+                xfree(stack);
+                return false;
+
+            case EXPR_PROBE_CONST:
                 xfree(stack);
                 return false;
 
             case EXPR_EVAL_IF:
                 error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) is not supported in preprocessor expressions");
+                                  "Assembler program counter ($) "
+                                  "is not supported in preprocessor expressions");
                 xfree(stack);
                 return false;
 
             case EXPR_EVAL_ASSEMBLER:
                 error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) not yet implemented");
+                                  "Assembler program counter ($) "
+                                  "not yet implemented");
                 xfree(stack);
                 return false;
 
@@ -672,43 +701,67 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
                 xassert(0);
             }
 
-            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
-            stack[stack_size++] = value;
+            PUSH(value);
             break;
         }
         case OP_IDENT: {
             int value = 0;
-            const ConstSymbol* symbol = const_symbols_lookup(&ctx->symbols,
-                                        node->value.symbol_name);
-            if (symbol == NULL) {
-                switch (ctx->mode) {
-                case EXPR_EVAL_CONST:
+            switch (ctx->mode) {
+            case EXPR_EVAL_CONST: {
+                ConstSymbol* symbol = const_symbols_lookup(&ctx->symbols,
+                                      node->value.symbol_name);
+                if (symbol == NULL) {
                     error_at_filename(expr->filename, expr->line_num,
-                                      "Undefined symbol '%s'", node->value.symbol_name);
+                                      "Undefined symbol '%s'",
+                                      node->value.symbol_name);
                     xfree(stack);
                     return false;
-
-                case EXPR_EVAL_IF:
-                    value = 0; // undefined symbols are treated as 0 in preprocessor expressions
-                    break;
-
-                case EXPR_EVAL_ASSEMBLER:
-                    error_at_filename(expr->filename, expr->line_num,
-                                      "Undefined symbol '%s'", node->value.symbol_name);
-                    xfree(stack);
-                    return false;
-
-                default:
-                    xassert(0);
                 }
+                else {
+                    value = symbol->value;
+                }
+
+                PUSH(value);
                 break;
             }
-            else {
-                value = symbol->value;
+
+            case EXPR_PROBE_CONST:
+                if (!expr_define_is_const(node->value.symbol_name, ctx->defines,
+                                          &value)) {
+                    xfree(stack);
+                    return false;
+                }
+
+                PUSH(value);
+                break;
+
+            case EXPR_EVAL_IF: {
+                const Define* define = preproc_define_lookup(ctx->defines,
+                                       node->value.symbol_name);
+                // undefined symbols are treated as 0 in preprocessor expressions
+                if (define == NULL) {
+                    value = 0;
+                }
+                else if (!expr_define_is_const(node->value.symbol_name, ctx->defines,
+                                               &value)) {
+                    xfree(stack);
+                    return false;
+                }
+
+                PUSH(value);
+                break;
             }
 
-            VECTOR_GROW(stack, stack_size + 1, stack_capacity, int);
-            stack[stack_size++] = value;
+            case EXPR_EVAL_ASSEMBLER: {
+                error_at_filename(expr->filename, expr->line_num,
+                                  "Symbol lookup not yet implemented '%s'",
+                                  node->value.symbol_name);
+                xfree(stack);
+                return false;
+            }
+            default:
+                xassert(0);
+            }
             break;
         }
         case OP_UNARY_MINUS:
@@ -739,7 +792,8 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
 
         case OP_MULTIPLY:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] * stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] * stack[stack_size - 1];
             stack_size--;
             break;
 
@@ -767,103 +821,120 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
 
         case OP_PLUS:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] + stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] + stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_MINUS:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] - stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] - stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LEFT_SHIFT:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] << stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] << stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_RIGHT_SHIFT:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] >> stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] >> stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_BITWISE_AND:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] & stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] & stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_BITWISE_XOR:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] ^ stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] ^ stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_BITWISE_OR:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] | stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] | stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LOGICAL_AND:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] && stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] && stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LOGICAL_XOR:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = !!stack[stack_size - 2] != !!stack[stack_size - 1];
+            stack[stack_size - 2] =
+                !!stack[stack_size - 2] != !!stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LOGICAL_OR:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] || stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] || stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_EQUAL:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] == stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] == stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_NOT_EQUAL:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] != stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] != stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LESS_THAN:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] < stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] < stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_LESS_THAN_EQUAL:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] <= stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] <= stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_GREATER_THAN:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] > stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] > stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_GREATER_THAN_EQUAL:
             xassert(stack_size >= 2);
-            stack[stack_size - 2] = stack[stack_size - 2] >= stack[stack_size - 1];
+            stack[stack_size - 2] =
+                stack[stack_size - 2] >= stack[stack_size - 1];
             stack_size--;
             break;
 
         case OP_TERNARY_CONDITIONAL:
             xassert(stack_size >= 3);
-            stack[stack_size - 3] = stack[stack_size - 3] ? stack[stack_size - 2] :
+            stack[stack_size - 3] = stack[stack_size - 3] ?
+                                    stack[stack_size - 2] :
                                     stack[stack_size - 1];
             stack_size -= 2;
             break;
@@ -873,16 +944,62 @@ bool expr_eval(const Expr* expr, const ExprEvalContext* ctx, int* result) {
         }
     }
 
+#undef PUSH
+
     xassert(stack_size == 1);
     *result = stack[0];
     xfree(stack);
     return true;
 }
 
-bool expr_eval_const(const Expr* expr, const ConstSymbol* symbols,
+bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
                      int* result) {
-    ExprEvalContext ctx;
+    ExprEvalContext ctx = { 0 };
     ctx.mode = EXPR_EVAL_CONST;
     ctx.symbols = symbols;
     return expr_eval(expr, &ctx, result);
+}
+
+bool expr_probe_const(const Expr* expr, Define* defines, int* result) {
+    ExprEvalContext ctx = { 0 };
+    ctx.mode = EXPR_PROBE_CONST;
+    ctx.defines = defines;
+    return expr_eval(expr, &ctx, result);
+}
+
+bool expr_define_is_const(const char* name, Define* defines,
+                          int* result) {
+    Define* define = preproc_define_lookup(defines, name);
+    if (define == NULL || define->probing) {
+        return false;
+    }
+
+    define->probing = true;
+
+    // parse the expression text of the define into an Expr
+    Expr* expr = expr_new();
+    const Token* p = define->tokens;
+    if (!expr_parse_tokens(expr, &p, true)) {
+        define->probing = false;
+        expr_free(expr);
+        return false;
+    }
+
+    // check if parse consumed all tokens
+    if (p != NULL) {
+        define->probing = false;
+        expr_free(expr);
+        return false;
+    }
+
+    // probe the expression to see if it can be evaluated as a constant
+    if (!expr_probe_const(expr, defines, result)) {
+        define->probing = false;
+        expr_free(expr);
+        return false;
+    }
+
+    define->probing = false;
+    expr_free(expr);
+    return true;
 }

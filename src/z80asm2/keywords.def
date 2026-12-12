@@ -133,9 +133,10 @@ X(KW_INCLUDE, "INCLUDE")
 X(KW_LINE, "LINE")
 
 // directives
+X(KW_BINARY, "BINARY")
+X(KW_DEFC, "DEFC")
 X(KW_EQU, "EQU")
 X(KW_INCBIN, "INCBIN")
-X(KW_BINARY, "BINARY")
 
 // special keyword
 X(KW_ASMPC, "ASMPC")

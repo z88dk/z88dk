@@ -27,11 +27,12 @@ typedef struct Define {
     Token* tokens;              // replacement tokens
     const char* filename;       // stored in string pool
     int line_num;
+    bool probing;
     UT_hash_handle hh;          // makes this structure hashable
 } Define;
 
 Define* define_new(const char* name, const char* filename, int line_num);
-void define_add_arg(Define* define, const char* arg_name);
+bool define_add_arg(Define* define, const char* arg_name);
 void define_free(Define* define);
 void defines_free_all(Define** head);
 void defines_dump(Define** head, FILE* fp);
@@ -73,6 +74,7 @@ bool preproc_push_file(Preproc* preproc, const char* filename,
 bool preproc_push_macro(Preproc* preproc, const char* macro_name,
                         const Token* tokens);
 void preproc_pop(Preproc* preproc);
+Define* preproc_define_lookup(Define* defines, const char* name);
 
 // Returns ownership of the next logical line.
 // Caller must free the returned token list.

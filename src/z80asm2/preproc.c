@@ -6,6 +6,7 @@
 
 #include "const_symbols.h"
 #include "errors.h"
+#include "expr.h"
 #include "options.h"
 #include "preproc.h"
 #include "uthash.h"
@@ -22,24 +23,26 @@ Define* define_new(const char* name, const char* filename, int line_num) {
     define->name = spool_add(name);
     define->filename = spool_add(filename);
     define->line_num = line_num;
+    define->probing = false;
     return define;
 }
 
-void define_add_arg(Define* define, const char* arg_name) {
+bool define_add_arg(Define* define, const char* arg_name) {
     if (define->num_args >= MAX_MACRO_ARGS) {
         error_at_filename(define->filename, define->line_num,
                           "Too many macro arguments, max %d", MAX_MACRO_ARGS);
-        return;
+        return false;
     }
     for (int i = 0; i < define->num_args; i++) {
         if (strcmp(define->args[i], arg_name) == 0) {
             error_at_filename(define->filename, define->line_num,
                               "Duplicate macro argument '%s'", arg_name);
-            return;
+            return false;
         }
     }
 
     define->args[define->num_args++] = spool_add(arg_name);
+    return true;
 }
 
 void define_free(Define* define) {
@@ -126,9 +129,9 @@ void preproc_pop(Preproc* pp) {
     tokens_free_all(&entry->tokens);
 }
 
-static Define* preproc_define_lookup(Preproc* preproc, const char* name) {
+Define* preproc_define_lookup(Define* defines, const char* name) {
     Define* define = NULL;
-    HASH_FIND_STR(preproc->defines, name, define);
+    HASH_FIND_STR(defines, name, define);
     return define;
 }
 
@@ -367,7 +370,8 @@ static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
 
     // check parens balance
     if (paren_depth != 0) {
-        error_at_filename(filename, line_num, "Unmatched '(' in macro arguments");
+        error_at_filename(filename, line_num,
+                          "Unmatched '(' in macro arguments");
         for (int i = 0; i < *num_args; i++) {
             tokens_free_all(&args[i]);
         }
@@ -419,13 +423,19 @@ static Token* expand_macro(Preproc* pp, const Define* define,
     // create the replacement list of tokens, replacing macro arguments
     // with their values
     Token* replacement_tokens = NULL;
-    for (Token* t = define->tokens; t != NULL && t->type != TK_EOL; t = t->next) {
+    for (Token* t = define->tokens;
+            t != NULL && t->type != TK_EOL;
+            t = t->next
+        ) {
         if (t->type == TK_IDENT) {
             MacroArg* arg = NULL;
             HASH_FIND_STR(arg_table, t->value.str_value, arg);
             if (arg != NULL) {
                 // replace with argument tokens
-                for (Token* arg_t = arg->tokens; arg_t != NULL; arg_t = arg_t->next) {
+                for (Token* arg_t = arg->tokens;
+                        arg_t != NULL;
+                        arg_t = arg_t->next
+                    ) {
                     Token* new_token = token_clone(arg_t);
                     DL_APPEND(replacement_tokens, new_token);
                 }
@@ -489,11 +499,11 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
         }
 
         // expand macros if defined and not already in the stack
-        Define* define = NULL;
+        const Define* define = NULL;
         const char* name = NULL;
         if (token->type == TK_IDENT &&
                 (name = token->value.str_value) != NULL &&
-                (define = preproc_define_lookup(pp, name)) != NULL &&
+                (define = preproc_define_lookup(pp->defines, name)) != NULL &&
                 !macro_in_stack(pp, name) &&
                 !is_define(*line_tokens)
            ) {
@@ -501,7 +511,8 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
             int line_num = token->line_num;
             next_token(pp);
 
-            Token* replacement_tokens = expand_macro(pp, define, filename, line_num);
+            Token* replacement_tokens = expand_macro(pp, define,
+                                        filename, line_num);
             if (replacement_tokens != NULL) {
                 preproc_push_macro(pp, name, replacement_tokens);
                 tokens_free_all(&replacement_tokens);
@@ -524,8 +535,8 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
 //-----------------------------------------------------------------------------
 // Preproc directives processing
 //-----------------------------------------------------------------------------
-static bool process_include(Preproc* pp, Token* tokens) {
-    Token* p = tokens;
+static bool process_include(Preproc* pp, Token** head) {
+    Token* p = *head;
 
     // find #INCLUDE or INCLUDE
     Token* filename_tok = NULL;
@@ -542,13 +553,13 @@ static bool process_include(Preproc* pp, Token* tokens) {
 
     // check arguments
     if (!filename_tok || filename_tok->type != TK_STR) {
-        error_at_token(tokens, "Expected filename after INCLUDE");
+        error_at_token(*head, "Expected filename after INCLUDE");
         return true;    // found INCLUDE but error
     }
     const char* filename = filename_tok->value.str_value;
 
     if (filename_tok->next && filename_tok->next->type != TK_EOL) {
-        error_at_token(tokens, "Extra text after INCLUDE '%s'",
+        error_at_token(*head, "Extra text after INCLUDE '%s'",
                        filename_tok->next->text);
         return true;    // found INCLUDE but error
     }
@@ -558,7 +569,7 @@ static bool process_include(Preproc* pp, Token* tokens) {
         InputEntry* entry = &pp->input_stack[i];
         if (entry->type == INPUT_FILE &&
                 strcmp(entry->filename, filename) == 0) {
-            error_at_token(tokens, "Recursive include file '%s'",
+            error_at_token(*head, "Recursive include file '%s'",
                            filename);
             return true;    // found INCLUDE but error
         }
@@ -574,8 +585,10 @@ static bool process_include(Preproc* pp, Token* tokens) {
     return true;
 }
 
-static bool process_define(Preproc* pp, Token* tokens) {
-    Token* p = tokens;
+static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
+    Token* p = *head;
+    const char* filename = p ? p->filename : NULL;
+    int line_num = p ? p->line_num : 0;
 
     // find #DEFINE or DEFINE
     if (p && p->keyword == KW_DEFINE) {
@@ -591,7 +604,7 @@ static bool process_define(Preproc* pp, Token* tokens) {
 
     // must have a name
     if (!p || p->type != TK_IDENT) {
-        error_at_token(tokens, "Expected identifier after DEFINE");
+        error_at_token(*head, "Expected identifier after DEFINE");
         return true;    // found DEFINE but error
     }
     const char* name = p->value.str_value;
@@ -603,19 +616,23 @@ static bool process_define(Preproc* pp, Token* tokens) {
         p = p->next->next;
         while (p && p->type != TK_RIGHT_PAREN) {
             if (p->type != TK_IDENT) {
-                error_at_token(tokens,
+                error_at_token(*head,
                                "Expected identifier in macro argument list");
                 define_free(define);
                 return true;    // found DEFINE but error
             }
-            define_add_arg(define, p->value.str_value);
+            if (!define_add_arg(define, p->value.str_value)) {
+                // error already reported
+                define_free(define);
+                return true;    // found DEFINE but error
+            }
             p = p->next;
             if (p && p->type == TK_COMMA) {
                 p = p->next; // skip comma
             }
         }
         if (!p || p->type != TK_RIGHT_PAREN) {
-            error_at_token(tokens,
+            error_at_token(*head,
                            "Expected ')' to close macro argument list");
             define_free(define);
             return true;    // found DEFINE but error
@@ -637,15 +654,84 @@ static bool process_define(Preproc* pp, Token* tokens) {
         p = p->next;
     }
 
+    // if replacement list is empty, define as a constant with value 1
+    if (define->tokens == NULL) {
+        Token* one_token = xnew(Token);
+        one_token->type = TK_INT;
+        one_token->text = spool_add("1");
+        one_token->value.int_value = 1;
+        one_token->filename = filename;
+        one_token->line_num = line_num;
+        DL_APPEND(define->tokens, one_token);
+    }
+
     // insert to pp->defines
     Define* existing;
     HASH_FIND_STR(pp->defines, name, existing);
     if (existing) {
-        error_at_token(tokens, "Redefinition of symbol '%s'", name);
+        error_at_token(*head, "Redefinition of symbol '%s'", name);
         define_free(define);
         return true;    // found DEFINE but error
     }
     HASH_ADD_STR(pp->defines, name, define);
+
+    // if replacement list is a constant expression, evaluate it and store
+    // the result as a constant
+    int value = 0;
+    if (expr_define_is_const(name, pp->defines, &value)) {
+        tokens_free_all(&define->tokens);
+        Token* value_token = xnew(Token);
+        value_token->type = TK_INT;
+        value_token->text = format_number(value);
+        value_token->value.int_value = value;
+        value_token->filename = filename;
+        value_token->line_num = line_num;
+        DL_APPEND(define->tokens, value_token);
+
+        // create DEFC instruction to define the constant in the output
+        *modified_line = true;
+        tokens_free_all(head);
+        Token* defc_token = xnew(Token);
+        defc_token->type = TK_IDENT;
+        defc_token->keyword = KW_DEFC;
+        defc_token->text = spool_add("DEFC");
+        defc_token->value.str_value = defc_token->text;
+        defc_token->filename = filename;
+        defc_token->line_num = line_num;
+        DL_APPEND(*head, defc_token);
+
+        Token* name_token = xnew(Token);
+        name_token->type = TK_IDENT;
+        name_token->text = spool_add(name);
+        name_token->value.str_value = name_token->text;
+        name_token->filename = filename;
+        name_token->line_num = line_num;
+        DL_APPEND(*head, name_token);
+
+        Token* equal_token = xnew(Token);
+        equal_token->type = TK_EQUAL;
+        equal_token->text = spool_add("=");
+        equal_token->filename = filename;
+        equal_token->line_num = line_num;
+        DL_APPEND(*head, equal_token);
+
+        Token* value_token2 = xnew(Token);
+        value_token2->type = TK_INT;
+        value_token2->text = format_number(value);
+        value_token2->value.int_value = value;
+        value_token2->filename = filename;
+        value_token2->line_num = line_num;
+        DL_APPEND(*head, value_token2);
+
+        Token* eol_token = xnew(Token);
+        eol_token->type = TK_EOL;
+        eol_token->text = spool_add("\n");
+        eol_token->filename = filename;
+        eol_token->line_num = line_num;
+        DL_APPEND(*head, eol_token);
+
+        return false; // found DEFINE and modified line to DEFC
+    }
 
     return true;
 }
@@ -656,12 +742,20 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             return false;
         }
 
-        if (process_include(pp, *line_tokens)) {
-            tokens_free_all(line_tokens);
-            continue;
+        // process DEFC before DEFINE
+
+        // process DEFINE
+        bool modified_line = false;
+        if (process_define(pp, line_tokens, &modified_line)) {
+            if (!modified_line) { // rewrite DEFINE as DEFC
+                tokens_free_all(line_tokens);
+                continue;
+            }
         }
 
-        if (process_define(pp, *line_tokens)) {
+        // process all other directives after DEFINE
+
+        if (process_include(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
