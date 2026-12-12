@@ -284,6 +284,11 @@ def cmd_event(a):
     print("appended event", date, file=sys.stderr)
 
 
+# The columns that are a compiler. Old matrix files also held small side tables (a CPU
+# comparison, before/after pairs) whose headers are not compilers: they are not results.
+KNOWN_COLUMNS = {"sccz80", "sccz80+inline", "sdcc", "sdcc-max", "xcc -Os", "xcc -Of",
+                 "x80cc", "llvmz80", "80cc-fp", "80cc-sp"}
+
 CELL = re.compile(r"^(\d[\d,]*)\s*B\s*(?:/\s*(?:([\d.]+)\s*M|(RUN|WRONG|HANG)))?$")
 
 
@@ -300,6 +305,8 @@ def parse_matrix(text):
         if hdr is None or len(cells) != len(hdr) + 2:
             continue
         for c, v in zip(hdr, cells[2:]):
+            if c not in KNOWN_COLUMNS:
+                continue
             m = CELL.match(v)
             if m:
                 size = int(m.group(1).replace(",", ""))
@@ -409,7 +416,7 @@ def cmd_import_legacy(a):
                       "versions": {}, "notes": "", "cols": cols, "source": "legacy-md",
                       "exact": True, "compile_s": ct})
     snaps.sort(key=lambda s: s["date"])
-    keep = [r for r in load() if r.get("source") == "measured" or r["type"] == "event"]
+    keep = [r for r in load() if r.get("source") in ("measured", "rebuilt") or r["type"] == "event"]
     prev, n = {}, 0
     out = []
     for sn in snaps:
