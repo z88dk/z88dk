@@ -512,12 +512,19 @@ static bool is_define(const Token* tokens) {
     const Token* p = tokens;
 
     // find #DEFINE or DEFINE
-    if (p && p->keyword == KW_DEFINE) {
+    if (p && (p->keyword == KW_DEFINE ||
+              p->keyword == KW_UNDEF ||
+              p->keyword == KW_UNDEFINE)
+       ) {
         return true;
     }
 
     if (p && p->type == TK_HASH &&
-            p->next && p->next->keyword == KW_DEFINE) {
+            p->next &&
+            (p->next->keyword == KW_DEFINE ||
+             p->next->keyword == KW_UNDEF ||
+             p->next->keyword == KW_UNDEFINE)
+       ) {
         return true;
     }
 
@@ -867,6 +874,77 @@ static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
     return true;
 }
 
+static bool process_undef(Preproc* pp, Token** head, bool* modified_line) {
+    Token* p = *head;
+    const char* filename = p ? p->filename : NULL;
+    int line_num = p ? p->line_num : 0;
+
+    // find #UNDEF or UNDEF
+    if (p && (p->keyword == KW_UNDEF || p->keyword == KW_UNDEFINE)) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next &&
+             (p->next->keyword == KW_UNDEF || p->next->keyword == KW_UNDEFINE)) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not UNDEF
+    }
+
+    // must have a name
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Expected identifier after UNDEF");
+        return true;    // found UNDEF but error
+    }
+    const char* name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after UNDEF
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after UNDEF '%s'", p->text);
+        return true;    // found UNDEF but error
+    }
+
+    // remove from pp->defines
+    Define* define = NULL;
+    HASH_FIND_STR(pp->defines, name, define);
+    if (define) {
+        HASH_DEL(pp->defines, define);
+        define_free(define);
+    }
+
+    // create an UNDEF instruction to the assembler
+    tokens_free_all(head);
+    Token* undef_token = xnew(Token);
+    undef_token->type = TK_IDENT;
+    undef_token->keyword = KW_UNDEF;
+    undef_token->text = spool_add("UNDEF");
+    undef_token->value.str_value = undef_token->text;
+    undef_token->filename = filename;
+    undef_token->line_num = line_num;
+    DL_APPEND(*head, undef_token);
+
+    Token* name_token = xnew(Token);
+    name_token->type = TK_IDENT;
+    name_token->text = spool_add(name);
+    name_token->value.str_value = name_token->text;
+    name_token->filename = filename;
+    name_token->line_num = line_num;
+    DL_APPEND(*head, name_token);
+
+    Token* eol_token = xnew(Token);
+    eol_token->type = TK_EOL;
+    eol_token->text = spool_add("\n");
+    eol_token->filename = filename;
+    eol_token->line_num = line_num;
+    DL_APPEND(*head, eol_token);
+
+    *modified_line = true;
+
+    return true; // found UNDEF and removed symbol if it existed
+}
+
 static bool process_equ(Preproc* pp, Token** head) {
     Token* p = *head;
 
@@ -1037,7 +1115,7 @@ static bool process_ifdef(Preproc* pp, Token** head) {
 
     // check if there is extra text after the identifier
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after IFDEF");
+        error_at_token(*head, "Extra text after IFDEF '%s'", p->text);
         return true;    // found IFDEF but error
     }
 
@@ -1087,7 +1165,7 @@ static bool process_ifndef(Preproc* pp, Token** head) {
 
     // check if there is extra text after the identifier
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after IFNDEF");
+        error_at_token(*head, "Extra text after IFNDEF '%s'", p->text);
         return true;    // found IFNDEF but error
     }
 
@@ -1187,7 +1265,7 @@ static bool process_elseifdef(Preproc* pp, Token** head) {
 
     // check if there is extra text after the identifier
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSEIFDEF");
+        error_at_token(*head, "Extra text after ELSEIFDEF '%s'", p->text);
         return true;    // found ELSEIFDEF but error
     }
 
@@ -1238,7 +1316,7 @@ static bool process_elseifndef(Preproc* pp, Token** head) {
 
     // check if there is extra text after the identifier
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSEIFNDEF");
+        error_at_token(*head, "Extra text after ELSEIFNDEF '%s'", p->text);
         return true;    // found ELSEIFNDEF but error
     }
 
@@ -1279,7 +1357,7 @@ static bool process_else(Preproc* pp, Token** head) {
 
     // check if there is extra text after ELSE
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSE");
+        error_at_token(*head, "Extra text after ELSE '%s'", p->text);
         return true;    // found ELSE but error
     }
 
@@ -1318,7 +1396,7 @@ static bool process_endif(Preproc* pp, Token** head) {
 
     // check if there is extra text after ENDIF
     if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ENDIF");
+        error_at_token(*head, "Extra text after ENDIF '%s'", p->text);
         return true;    // found ENDIF but error
     }
 
@@ -1400,19 +1478,20 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             }
         }
 
+        modified_line = false;
+        if (process_undef(pp, line_tokens, &modified_line)) {
+            if (!modified_line) { // rewrite #undef as UNDEF
+                tokens_free_all(line_tokens);
+                continue;
+            }
+        }
+
         // process all other directives after DEFINE
 
         if (process_include(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
-
-        /*
-        if (process_undef(pp, *line_tokens)) {
-            tokens_free_all(line_tokens);
-            continue;
-        }
-        */
 
         return true;
     }

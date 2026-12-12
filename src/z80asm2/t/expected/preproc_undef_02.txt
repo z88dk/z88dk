@@ -1,0 +1,9 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_undef_02.asm
+Add input file: t//input/preproc_undef_02.asm
+Preprocess source file: t//input/preproc_undef_02.asm
+t//input/preproc_undef_02.asm:2: defb hello
+t//input/preproc_undef_02.asm:3: UNDEF X
+t//input/preproc_undef_02.asm:4: defb X
+t//input/preproc_undef_02.asm:5: UNDEF X
+t//input/preproc_undef_02.asm:6: defb X

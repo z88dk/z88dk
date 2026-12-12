@@ -11,22 +11,6 @@ TODO
 - include file without quotes
 - -E option to dump preprocessed source file
 
-# Preprocessor
-
-1. Expression evaluator
-2. Constant definitions
-3. INCLUDE
-4. IF/ELSE/ENDIF
-5. Macros
-
-Preprocessor input: Token stream
-
-Preprocessor output: Token stream
-
-Features: INCLUDE DEFINE IF MACRO REPT
-
-The preprocessor does not: parse expressions evaluate symbols know assembler internals build output files
-
 # Help from z80asm1 with options still not done
 
 Usage:
