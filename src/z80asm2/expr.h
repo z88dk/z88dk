@@ -74,7 +74,7 @@ typedef struct ExprEvalContext {
 
 bool expr_eval(
     const Expr* expr,
-    const ExprEvalContext* ctx,
+    ExprEvalContext* ctx,
     int* result);
 
 bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
