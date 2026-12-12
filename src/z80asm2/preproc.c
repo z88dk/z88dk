@@ -524,6 +524,34 @@ static bool is_define(const Token* tokens) {
     return false;
 }
 
+static bool is_ifdef(const Token* tokens) {
+    const Token* p = tokens;
+
+    // find #IFDEF or IFDEF
+    if (p &&
+            (p->keyword == KW_IFDEF ||
+             p->keyword == KW_IFNDEF ||
+             p->keyword == KW_ELIFDEF ||
+             p->keyword == KW_ELIFNDEF ||
+             p->keyword == KW_ELSEIFDEF ||
+             p->keyword == KW_ELSEIFNDEF)) {
+        return true;
+    }
+
+    if (p && p->type == TK_HASH &&
+            p->next &&
+            (p->next->keyword == KW_IFDEF ||
+             p->next->keyword == KW_IFNDEF ||
+             p->next->keyword == KW_ELIFDEF ||
+             p->next->keyword == KW_ELIFNDEF ||
+             p->next->keyword == KW_ELSEIFDEF ||
+             p->next->keyword == KW_ELSEIFNDEF)) {
+        return true;
+    }
+
+    return false;
+}
+
 static bool macro_in_stack(Preproc* pp, const char* macro_name) {
     for (int i = 0; i < pp->input_depth; i++) {
         InputEntry* entry = &pp->input_stack[i];
@@ -554,7 +582,8 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
                 (name = token->value.str_value) != NULL &&
                 (define = preproc_define_lookup(&pp->defines, name)) != NULL &&
                 !macro_in_stack(pp, name) &&
-                !is_define(*line_tokens)
+                !is_define(*line_tokens) &&
+                !is_ifdef(*line_tokens)
            ) {
             const char* filename = token->filename;
             int line_num = token->line_num;
@@ -983,6 +1012,106 @@ static bool process_if(Preproc* pp, Token** head) {
     return true; // found IF and processed it
 }
 
+static bool process_ifdef(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #IFDEF or IFDEF
+    if (p && p->keyword == KW_IFDEF) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_IFDEF) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not IFDEF
+    }
+
+    // check if there is an identifier after IFDEF
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after IFDEF");
+        return true;    // found IFDEF but error
+    }
+    const char* name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after the identifier
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after IFDEF");
+        return true;    // found IFDEF but error
+    }
+
+    // push new IF frame
+    if (pp->if_depth >= MAX_IF_DEPTH) {
+        error_at_token(*head, "Too many nested IF blocks, max %d",
+                       MAX_IF_DEPTH);
+        return true;    // found IFDEF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    frame->filename = (*head)->filename;
+    frame->line_num = (*head)->line_num;
+    frame->parent_active =
+        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+    frame->emitting = frame->parent_active &&
+                      (preproc_define_lookup(&pp->defines, name) != NULL);
+    frame->branch_taken = frame->emitting;
+    frame->seen_else = false;
+    pp->if_depth++;
+
+    return true; // found IFDEF and processed it
+}
+
+static bool process_ifndef(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #IFNDEF or IFNDEF
+    if (p && p->keyword == KW_IFNDEF) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_IFNDEF) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not IFNDEF
+    }
+
+    // check if there is an identifier after IFNDEF
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after IFNDEF");
+        return true;    // found IFNDEF but error
+    }
+    const char* name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after the identifier
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after IFNDEF");
+        return true;    // found IFNDEF but error
+    }
+
+    // push new IF frame
+    if (pp->if_depth >= MAX_IF_DEPTH) {
+        error_at_token(*head, "Too many nested IF blocks, max %d",
+                       MAX_IF_DEPTH);
+        return true;    // found IFNDEF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    frame->filename = (*head)->filename;
+    frame->line_num = (*head)->line_num;
+    frame->parent_active =
+        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+    frame->emitting = frame->parent_active &&
+                      (preproc_define_lookup(&pp->defines, name) == NULL);
+    frame->branch_taken = frame->emitting;
+    frame->seen_else = false;
+    pp->if_depth++;
+
+    return true; // found IFNDEF and processed it
+}
+
 static bool process_elseif(Preproc* pp, Token** head) {
     Token* p = *head;
 
@@ -1030,6 +1159,107 @@ static bool process_elseif(Preproc* pp, Token** head) {
     frame->branch_taken |= frame->emitting;
 
     return true; // found ELSEIF and processed it
+}
+
+static bool process_elseifdef(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #ELSEIFDEF or ELSEIFDEF
+    if (p && (p->keyword == KW_ELSEIFDEF || p->keyword == KW_ELIFDEF)) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next &&
+             (p->next->keyword == KW_ELSEIFDEF || p->next->keyword == KW_ELIFDEF)) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ELSEIFDEF
+    }
+
+    // check if there is an identifier after ELSEIFDEF
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after ELSEIFDEF");
+        return true;    // found ELSEIFDEF but error
+    }
+    const char* name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after the identifier
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ELSEIFDEF");
+        return true;    // found ELSEIFDEF but error
+    }
+
+    // check if we are inside an IF block
+    if (pp->if_depth <= 0) {
+        error_at_token(*head, "ELSEIFDEF without matching IF");
+        return true;    // found ELSEIFDEF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    if (frame->seen_else) {
+        error_at_token(*head, "ELSEIFDEF after ELSE");
+        return true;    // found ELSEIFDEF but error
+    }
+
+    // update emitting state based on parent and branch taken
+    frame->emitting = frame->parent_active &&
+                      !frame->branch_taken &&
+                      (preproc_define_lookup(&pp->defines, name) != NULL);
+    frame->branch_taken |= frame->emitting;
+
+    return true; // found ELSEIFDEF and processed it
+}
+
+static bool process_elseifndef(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #ELSEIFNDEF or ELSEIFNDEF
+    if (p && (p->keyword == KW_ELSEIFNDEF || p->keyword == KW_ELIFNDEF)) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next &&
+             (p->next->keyword == KW_ELSEIFNDEF || p->next->keyword == KW_ELIFNDEF)) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ELSEIFNDEF
+    }
+
+    // check if there is an identifier after ELSEIFNDEF
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after ELSEIFNDEF");
+        return true;    // found ELSEIFNDEF but error
+    }
+    const char* name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after the identifier
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ELSEIFNDEF");
+        return true;    // found ELSEIFNDEF but error
+    }
+
+    // check if we are inside an IF block
+    if (pp->if_depth <= 0) {
+        error_at_token(*head, "ELSEIFNDEF without matching IF");
+        return true;    // found ELSEIFNDEF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    if (frame->seen_else) {
+        error_at_token(*head, "ELSEIFNDEF after ELSE");
+        return true;    // found ELSEIFNDEF but error
+    }
+
+    // update emitting state based on parent and branch taken
+    frame->emitting = frame->parent_active &&
+                      !frame->branch_taken &&
+                      (preproc_define_lookup(&pp->defines, name) == NULL);
+    frame->branch_taken |= frame->emitting;
+    return true; // found ELSEIFNDEF and processed it
 }
 
 static bool process_else(Preproc* pp, Token** head) {
@@ -1122,6 +1352,22 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             continue;
         }
         if (process_endif(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_ifdef(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_ifndef(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_elseifdef(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_elseifndef(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
