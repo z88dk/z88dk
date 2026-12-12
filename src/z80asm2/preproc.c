@@ -520,6 +520,53 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
             continue;
         }
 
+        // expand token pasting operator '##' if in macro expansion
+        if (token->type == TK_DOUBLE_HASH &&
+                cur_entry(pp)->type == INPUT_MACRO) {
+            Token* left_token = *line_tokens ? (*line_tokens)->prev : NULL;
+            const char* filename = token->filename;
+            int line_num = token->line_num;
+            next_token(pp);
+
+            const Token* right_token = peek_token(pp);
+            if (left_token == NULL || left_token->type == TK_EOL ||
+                    right_token == NULL || right_token->type == TK_EOL) {
+                error_at_filename(filename, line_num,
+                                  "Expected tokens on both sides of '##'");
+                continue;
+            }
+
+            UT_string* paste_text;
+            utstring_new(paste_text);
+            utstring_printf(paste_text, "%s%s", left_token->text,
+                            right_token->text);
+
+            Token* pasted_tokens = NULL;
+            bool paste_ok = scan_text(&pasted_tokens,
+                                      utstring_body(paste_text),
+                                      filename, line_num);
+            tokens_remove_last_eol(&pasted_tokens);
+            if (!paste_ok || pasted_tokens == NULL ||
+                    pasted_tokens->next != NULL) {
+                if (paste_ok) {
+                    error_at_filename(filename, line_num,
+                                      "Token paste does not form one token");
+                }
+                tokens_free_all(&pasted_tokens);
+            }
+            else {
+                left_token->type = pasted_tokens->type;
+                left_token->keyword = pasted_tokens->keyword;
+                left_token->text = pasted_tokens->text;
+                left_token->length = pasted_tokens->length;
+                left_token->value = pasted_tokens->value;
+                tokens_free_all(&pasted_tokens);
+            }
+            utstring_free(paste_text);
+            next_token(pp);
+            continue;
+        }
+
         // copy token to line_tokens, exit loop if EOL
         Token* new_token = token_clone(token);
         DL_APPEND(*line_tokens, new_token);

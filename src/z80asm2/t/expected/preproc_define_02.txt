@@ -1,0 +1,22 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 -DD1=1 -DD2=2 -DD3=3 t//input/preproc_define_02.asm
+Define constant: D1 = 1 at <command line>:0
+Define constant: D2 = 2 at <command line>:0
+Define constant: D3 = 3 at <command line>:0
+Add input file: t//input/preproc_define_02.asm
+Preprocess source file: t//input/preproc_define_02.asm
+t//input/preproc_define_02.asm:1: DEFC M1=1
+t//input/preproc_define_02.asm:2: defb 1 
+t//input/preproc_define_02.asm:3: DEFC M2=1
+t//input/preproc_define_02.asm:4: defb 1 
+t//input/preproc_define_02.asm:5: DEFC M3=6
+t//input/preproc_define_02.asm:6: defb 6 
+t//input/preproc_define_02.asm:7: DEFC M4=$0012
+t//input/preproc_define_02.asm:8: defb $0012 
+Define at <command line>:0: D1 = 1
+Define at <command line>:0: D2 = 2
+Define at <command line>:0: D3 = 3
+Define at t//input/preproc_define_02.asm:1: M1 = 1
+Define at t//input/preproc_define_02.asm:3: M2 = 1
+Define at t//input/preproc_define_02.asm:5: M3 = 6
+Define at t//input/preproc_define_02.asm:7: M4 = $0012
