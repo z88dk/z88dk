@@ -22,7 +22,9 @@ Records ("v": 1). The file only grows; a consumer replays it in order.
   run    id, date, source ("measured" | "legacy-git"), note, git{sha,branch,dirty},
          env{host, tools{name:{version,sha}}, rules{file:sha}}, bench_rev{bench:tree},
          ticks_exact, columns[], cells[[bench, cpu, column, bytes, ticks, status(, compile_s)]]
-  event  id, date, text, tags[], compilers[]
+  event  id, date, text, tags[], compilers[], optional cpus[] (the CPUs whose cells it can
+         change) and commit. Tag "measurement" marks a change to z88dk-ticks or the
+         harness: a cell that moves after one is not a compiler change on those CPUs.
 
 status is OK, BUILD, RUN, WRONG or HANG. ticks is the exact count from z88dk-ticks
 for a measured run; a legacy cell has only millions to two places (ticks_exact is
@@ -272,8 +274,13 @@ def cmd_run(a):
 
 def cmd_event(a):
     date = a.date or now()
-    append(out=a.out, rec={"type": "event", "id": date, "date": date, "text": a.text,
-                           "tags": a.tag or [], "compilers": a.compiler or []})
+    rec = {"type": "event", "id": date, "date": date, "text": a.text,
+           "tags": a.tag or [], "compilers": a.compiler or []}
+    if a.cpus:
+        rec["cpus"] = a.cpus
+    if a.commit:
+        rec["commit"] = a.commit
+    append(out=a.out, rec=rec)
     print("appended event", date, file=sys.stderr)
 
 
@@ -473,6 +480,8 @@ def main():
     e.add_argument("--date")
     e.add_argument("--tag", action="append")
     e.add_argument("--compiler", action="append")
+    e.add_argument("--cpus", nargs="*", help="the CPUs whose cells the event can change")
+    e.add_argument("--commit", help="the commit that made the change")
     e.add_argument("--out", help="write DIR/events/<id>.json instead of appending to the history")
     e.set_defaults(f=cmd_event)
     x = sp.add_parser("export")
