@@ -717,8 +717,8 @@ static int licm_reaches(Func *f, int from, int to)
    spurious inner back-edge whose "pre-header" was a dead block — LICM then
    hoisted invariants into unreachable code (a miscompile). Dominance is
    the correct back-edge test and handles non-contiguous bodies. */
-static void licm_find_loops(Func *f, int *in_loop, int *loop_header,
-                            int *loop_end)
+static void licm_find_loops_dom(Func *f, int *in_loop, int *loop_header,
+                                int *loop_end, char **dom_out)
 {
     for (int i = 0; i < f->n_bbs; i++) {
         in_loop[i]     = 0;
@@ -831,8 +831,15 @@ static void licm_find_loops(Func *f, int *in_loop, int *loop_header,
             }
         }
     }
-    free(inthis); free(wstack); free(tmp); free(dom);
+    free(inthis); free(wstack); free(tmp);
+    if (dom_out) *dom_out = dom; else free(dom);
     free(reachable);
+}
+
+static void licm_find_loops(Func *f, int *in_loop, int *loop_header,
+                            int *loop_end)
+{
+    licm_find_loops_dom(f, in_loop, loop_header, loop_end, NULL);
 }
 
 /* Find the unique outside predecessor of `header`. Returns its BB id,
@@ -1267,6 +1274,442 @@ int ir_opt_licm(Func *f)
     free(loop_end);
     free(pre_header);
     return hoisted;
+}
+
+/* ---- Loop-invariant calls to pure functions (ADR 0145) ---------------- */
+
+/* A call to a pure function whose arguments do not change in the loop returns
+   the same value every time, when nothing in the loop can change what the callee
+   reads. The loop here is made only of effect-free ops and calls to pure
+   functions, so nothing can. The call, its argument pushes and the invariant ops
+   that make its arguments move together to the loop's entry edge. A call that
+   does not dominate every exit of the loop stays, so a hoisted call runs only
+   where the original would have run too. */
+
+#define HOIST_MAX 24
+#define HOIST_GONE (-2)     /* dst of an op already copied to the entry edge */
+
+typedef struct { int bb, idx; } HoistPos;
+
+typedef struct {
+    Func           *f;
+    int             h;                  /* loop header */
+    const int      *dcnt, *dbb, *didx;  /* defs per vreg; where the only one is */
+    const int      *in_defs;            /* defs per vreg inside this loop */
+    HoistPos        mv[HOIST_MAX];      /* ops to move, dependencies first */
+    int             n_mv;
+} HoistCtx;
+
+static int hoist_producer_kind(OpKind k)
+{
+    return k == IR_LD_IMM || k == IR_LD_SYM || k == IR_LD_STR || k == IR_LEA
+        || k == IR_MOV || k == IR_CONV_ZX || k == IR_CONV_SX || k == IR_CONV_TRUNC
+        || k == IR_ADD || k == IR_SUB || k == IR_RSUB || k == IR_AND || k == IR_OR
+        || k == IR_XOR || k == IR_SHL || k == IR_SHR || k == IR_MUL || k == IR_NEG
+        || k == IR_NOT;
+}
+
+static int hoist_listed(const HoistCtx *c, int bb, int idx)
+{
+    for (int i = 0; i < c->n_mv; i++)
+        if (c->mv[i].bb == bb && c->mv[i].idx == idx) return 1;
+    return 0;
+}
+
+/* v has the same value on every iteration. An in-loop def qualifies when it is
+   the only def and is a plain value op over invariant sources: it is queued to
+   move with the call. */
+static int hoist_invariant(HoistCtx *c, int v, int depth)
+{
+    const Func *f = c->f;
+    if (v < 0 || v >= f->n_vregs || depth > 6) return 0;
+    if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    if (c->in_defs[v] == 0) return 1;
+    if (c->in_defs[v] != 1 || c->dcnt[v] != 1) return 0;
+    int bb = c->dbb[v], idx = c->didx[v];
+    const Op *o = &f->bbs[bb].ops[idx];
+    if (!hoist_producer_kind(o->kind) || o->dst != v || o->mem.volatile_) return 0;
+    if (hoist_listed(c, bb, idx)) return 1;
+    for (int s = 0; s < 2; s++)
+        if (o->src[s] >= 0 && !hoist_invariant(c, o->src[s], depth + 1)) return 0;
+    if (c->n_mv >= HOIST_MAX) return 0;
+    c->mv[c->n_mv].bb = bb; c->mv[c->n_mv].idx = idx; c->n_mv++;
+    return 1;
+}
+
+/* Can the call at (bb, j) move? On success c->mv lists the producers followed by
+   the call's pushes and the call, and *n_push is the number of pushes. */
+static int hoist_collect(HoistCtx *c, int bb, int j, int *n_push)
+{
+    const Func *f = c->f;
+    const Op *call_op = &f->bbs[bb].ops[j];
+    const CallInfo *ci = call_op->call;
+
+    c->n_mv = 0;
+    if (!ci || ci->fnptr_vreg >= 0 || ci->returns_twice || ci->ret_longlong
+        || ci->is_critical || ci->is_variadic
+        || ci->noreturn || ci->n_args > 8) return 0;
+    int rv = ci->ret_vreg;
+    if (rv < 0 || rv >= f->n_vregs || call_op->dst != rv
+        || c->dcnt[rv] != 1 || c->in_defs[rv] != 1
+        || (f->vregs[rv].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) return 0;
+    for (int a = 0; a < ci->n_args; a++) {
+        int av = ci->args[a];
+        /* a struct by value is pushed by bytes, not as a scalar */
+        if (av < 0 || av >= f->n_vregs
+            || (ci->arg_pushed_bytes && ci->arg_pushed_bytes[a] != f->vregs[av].width))
+            return 0;
+    }
+    for (int a = 0; a < ci->n_args; a++)
+        if (!hoist_invariant(c, ci->args[a], 0)) return 0;
+
+    /* the pushes sit right before the call, apart from the producers moving.
+       Arguments in registers have none; a push that feeds such a call is not
+       a shape handled here. */
+    int pushes[8], np = 0, pos = j - 1;
+    if (!ci->pre_pushed) {
+        for (int q = 0; q < j; q++)
+            if (f->bbs[bb].ops[q].kind == IR_PUSH_ARG) return 0;
+    }
+    for (int a = ci->pre_pushed ? ci->n_args - 1 : -1; a >= 0; ) {
+        if (pos < 0) return 0;
+        const Op *o = &f->bbs[bb].ops[pos];
+        if (o->kind == IR_PUSH_ARG && o->src[0] == ci->args[a]) {
+            pushes[np++] = pos; a--;
+        } else if (!hoist_listed(c, bb, pos)) {
+            return 0;
+        }
+        pos--;
+    }
+    if (c->n_mv + np + 1 > HOIST_MAX) return 0;
+    for (int k = np - 1; k >= 0; k--) {
+        c->mv[c->n_mv].bb = bb; c->mv[c->n_mv].idx = pushes[k]; c->n_mv++;
+    }
+    c->mv[c->n_mv].bb = bb; c->mv[c->n_mv].idx = j; c->n_mv++;
+    *n_push = np;
+    return 1;
+}
+
+/* The same for an inline read-only builtin (IR_STRCHR): the op and what builds its operands. */
+static int hoist_collect_op(HoistCtx *c, int bb, int j)
+{
+    const Func *f = c->f;
+    const Op *o = &f->bbs[bb].ops[j];
+    int rv = o->dst;
+
+    c->n_mv = 0;
+    if (rv < 0 || rv >= f->n_vregs || c->dcnt[rv] != 1 || c->in_defs[rv] != 1
+        || (f->vregs[rv].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) return 0;
+    for (int s = 0; s < 2; s++)
+        if (o->src[s] >= 0 && !hoist_invariant(c, o->src[s], 0)) return 0;
+    if (c->n_mv >= HOIST_MAX) return 0;
+    c->mv[c->n_mv].bb = bb; c->mv[c->n_mv].idx = j; c->n_mv++;
+    return 1;
+}
+
+static int hoist_append(BB *dst, const Op *src_op)
+{
+    if (dst->n_ops >= dst->cap_ops) {
+        int cap = dst->cap_ops ? dst->cap_ops * 2 : 8;
+        Op *p = realloc(dst->ops, (size_t)cap * sizeof(Op));
+        if (!p) return -1;
+        memset(&p[dst->cap_ops], 0, (size_t)(cap - dst->cap_ops) * sizeof(Op));
+        dst->ops = p; dst->cap_ops = cap;
+    }
+    dst->ops[dst->n_ops++] = *src_op;
+    return 0;
+}
+
+/* A new empty block on the edge from -> to: every branch of `from` that goes to
+   `to` goes to it instead. The caller appends the ops and the branch on to `to`. */
+static int split_edge(Func *f, int from, int to)
+{
+    int nb = ir_bb_new(f);              /* may move f->bbs */
+    BB *p = &f->bbs[from];
+    f->bbs[nb].crit_in = p->crit_in;
+    f->bbs[nb].loop_depth = p->loop_depth;
+    for (int q = 0; q < p->n_ops; q++) {
+        Op *o = &p->ops[q];
+        if ((o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO)
+            && o->label == to) o->label = nb;
+    }
+    for (int s = 0; s < 2; s++)
+        if (p->succ[s] == to) p->succ[s] = nb;
+    return nb;
+}
+
+/* Remove the ops c->mv named from their blocks: mark, then compact each block once. */
+static void hoist_drop_originals(HoistCtx *c)
+{
+    Func *f = c->f;
+    for (int i = 0; i < c->n_mv; i++) {
+        Op *o = &f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
+        o->kind = IR_NOP; o->dst = HOIST_GONE;
+    }
+    for (int i = 0; i < c->n_mv; i++) {
+        BB *b = &f->bbs[c->mv[i].bb];
+        int w = 0;
+        for (int k = 0; k < b->n_ops; k++)
+            if (!(b->ops[k].kind == IR_NOP && b->ops[k].dst == HOIST_GONE))
+                b->ops[w++] = b->ops[k];
+        b->n_ops = w;
+    }
+}
+
+/* Move c->mv to the entry edge of the loop whose only outside predecessor is
+   ph: into ph itself when it falls straight into the header, else into a new
+   block on that edge (ph is a guard that may skip the loop). */
+static int hoist_move(HoistCtx *c, int ph)
+{
+    Func *f = c->f;
+    int h = c->h;
+    Op moved[HOIST_MAX];
+    for (int i = 0; i < c->n_mv; i++) moved[i] = f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
+
+    BB *p = &f->bbs[ph];
+    int straight = ir_bb_n_succ(p) == 1 && p->succ[0] == h
+                && p->n_ops > 0 && p->ops[p->n_ops - 1].kind == IR_BR;
+    if (straight) {
+        for (int i = 0; i < c->n_mv; i++)
+            if (licm_insert_before_terminator(&f->bbs[ph], &moved[i]) != 0) return 0;
+    } else {
+        int nb = split_edge(f, ph, h);
+        for (int i = 0; i < c->n_mv; i++)
+            if (hoist_append(&f->bbs[nb], &moved[i]) != 0) return 0;
+        ir_emit_br(&f->bbs[nb], h);
+    }
+    hoist_drop_originals(c);
+    return 1;
+}
+
+/* The same for a loop that tests at the top, where the loop may run no times and the
+   call must not be made then. The entry edge goes to a copy of the header's test; when
+   it passes, a block with the moved ops leads on into the loop (whose own first test
+   repeats it), and when it fails, the exit is taken as before. t_in is the header
+   successor inside the loop. The header holds only plain ops up to its two branches
+   (licm_calls_loop checked), so the copy shares nothing with it. */
+static int hoist_move_guarded(HoistCtx *c, int ph, int t_in)
+{
+    Func *f = c->f;
+    int h = c->h;
+    Op moved[HOIST_MAX];
+    for (int i = 0; i < c->n_mv; i++) moved[i] = f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
+    int hn = f->bbs[h].n_ops;
+    Op *hops = malloc((size_t)hn * sizeof *hops);
+    if (!hops) return 0;
+    memcpy(hops, f->bbs[h].ops, (size_t)hn * sizeof *hops);
+
+    int g = split_edge(f, ph, h);
+    int x = ir_bb_new(f);                       /* may move f->bbs */
+    f->bbs[x].crit_in = f->bbs[g].crit_in;
+    f->bbs[x].loop_depth = f->bbs[g].loop_depth;
+    for (int i = 0; i < hn - 2; i++)
+        if (hoist_append(&f->bbs[g], &hops[i]) != 0) { free(hops); return 0; }
+    const Op *br = &hops[hn - 2], *fall = &hops[hn - 1];
+    int t1 = br->label == t_in ? x : br->label;
+    int t2 = fall->label == t_in ? x : fall->label;
+    Op *o = br->kind == IR_BR_COND ? ir_emit_br_cond(&f->bbs[g], br->src[0], t1)
+                                   : ir_emit_br_zero(&f->bbs[g], br->src[0], t1);
+    o->imm = br->imm; o->file = br->file; o->line = br->line;
+    o = ir_emit_br(&f->bbs[g], t2);
+    o->file = fall->file; o->line = fall->line;
+    for (int i = 0; i < c->n_mv; i++)
+        if (hoist_append(&f->bbs[x], &moved[i]) != 0) { free(hops); return 0; }
+    ir_emit_br(&f->bbs[x], h);
+    free(hops);
+    hoist_drop_originals(c);
+    return 1;
+}
+
+/* Fill mem[] with the natural loop of header h (h, and everything that reaches
+   a latch without passing h). Returns its size, 0 if h has no back-edge. */
+static int hoist_loop_members(const Func *f, const char *dom, int h, char *mem, int *stk)
+{
+    int n = f->n_bbs, sp = 0, size = 1, latches = 0;
+    memset(mem, 0, (size_t)n);
+    mem[h] = 1;
+    for (int b = 0; b < n; b++) {
+        if (!dom[b * n + h]) continue;      /* h does not dominate b: no back-edge */
+        for (int s = 0; s < ir_bb_n_succ(&f->bbs[b]); s++)
+            if (ir_bb_succ_at(&f->bbs[b], s) == h) {
+                latches++;
+                if (!mem[b]) { mem[b] = 1; stk[sp++] = b; size++; }
+                break;
+            }
+    }
+    if (!latches) return 0;
+    while (sp > 0) {
+        int x = stk[--sp];
+        for (int p = 0; p < n; p++) {
+            if (mem[p] || !dom[p * n]) continue;       /* in, or unreachable */
+            for (int s = 0; s < ir_bb_n_succ(&f->bbs[p]); s++)
+                if (ir_bb_succ_at(&f->bbs[p], s) == x) {
+                    mem[p] = 1; stk[sp++] = p; size++;
+                    break;
+                }
+        }
+    }
+    return size;
+}
+
+/* Try the loop with header h; returns 1 if a call moved out of it. */
+static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
+                           const int *dcnt, const int *dbb, const int *didx,
+                           int *in_defs)
+{
+    int n = f->n_bbs, nv = f->n_vregs > 0 ? f->n_vregs : 1;
+    int ph = -1, entries = 0, exits = 0, ex[64];
+
+    for (int b = 0; b < n; b++) {
+        const BB *bb = &f->bbs[b];
+        if (mem[b]) {
+            for (int j = 0; j < bb->n_ops; j++)
+                if (!ir_op_effect_free(f, &bb->ops[j]) || bb->ops[j].kind == IR_SWITCH)
+                    return 0;
+            int leaves = ir_bb_n_succ(bb) == 0;
+            for (int s = 0; s < ir_bb_n_succ(bb); s++) {
+                int t = ir_bb_succ_at(bb, s);
+                if (t < 0 || !mem[t]) leaves = 1;
+            }
+            if (leaves) {
+                if (exits >= 64) return 0;
+                ex[exits++] = b;
+            }
+        } else {
+            for (int s = 0; s < ir_bb_n_succ(bb); s++)
+                if (ir_bb_succ_at(bb, s) == h) { ph = b; entries++; break; }
+        }
+    }
+    if (entries != 1 || ph < 0 || exits == 0) return 0;
+    {
+        const BB *pb = &f->bbs[ph];
+        if (pb->n_ops <= 0 || pb->ops[pb->n_ops - 1].kind == IR_SWITCH) return 0;
+    }
+    memset(in_defs, 0, (size_t)nv * sizeof(int));
+    for (int b = 0; b < n; b++) {
+        if (!mem[b]) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int defs[16];
+            int nd = ir_op_defs(&f->bbs[b].ops[j], defs, 16);
+            for (int k = 0; k < nd; k++)
+                if (defs[k] >= 0 && defs[k] < f->n_vregs) in_defs[defs[k]]++;
+        }
+    }
+    /* A loop that tests at the top: its header ends in the exit test and holds only plain ops
+       before it (no call, whose payload a copy would share), so a copy of it can guard the
+       entry (hoist_move_guarded). t_in is the header successor inside the loop. */
+    int t_in = -1;
+    {
+        const BB *hb = &f->bbs[h];
+        int hn = hb->n_ops;
+        if (hn >= 2 && hb->ops[hn - 1].kind == IR_BR
+            && (hb->ops[hn - 2].kind == IR_BR_ZERO || hb->ops[hn - 2].kind == IR_BR_COND)) {
+            int l1 = hb->ops[hn - 2].label, l2 = hb->ops[hn - 1].label, plain = 1;
+            for (int j = 0; j < hn - 2; j++) {
+                OpKind k = hb->ops[j].kind;
+                if (k == IR_CALL || k == IR_HCALL || k == IR_SWITCH) plain = 0;
+            }
+            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2])
+                t_in = mem[l1] ? l1 : l2;
+        }
+    }
+    HoistCtx c = { f, h, dcnt, dbb, didx, in_defs, {{0}}, 0 };
+    for (int b = 0; b < n; b++) {
+        if (!mem[b]) continue;
+        int dominates = 1, guarded = 0;
+        for (int e = 0; e < exits; e++)
+            if (!dom[ex[e] * n + b]) { dominates = 0; break; }
+        if (!dominates) {
+            /* Not certain to run before the loop is left: the header's test comes first. It is
+               still certain to run on every trip once that test has passed, if it is on the way
+               to every other exit and to every way round to the header. */
+            if (t_in < 0 || b == h) continue;
+            int ok = 1;
+            for (int e = 0; e < exits && ok; e++)
+                if (ex[e] != h && !dom[ex[e] * n + b]) ok = 0;
+            for (int l = 0; l < n && ok; l++) {
+                if (!mem[l]) continue;
+                for (int s = 0; s < ir_bb_n_succ(&f->bbs[l]); s++)
+                    if (ir_bb_succ_at(&f->bbs[l], s) == h && !dom[l * n + b]) ok = 0;
+            }
+            if (!ok) continue;
+            guarded = 1;
+        }
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int np, ok;
+            if (o->kind == IR_STRCHR)
+                ok = hoist_collect_op(&c, b, j);
+            else if (o->kind == IR_CALL && o->call && o->call->target
+                     && sym_is_pure(o->call->target))
+                ok = hoist_collect(&c, b, j, &np);
+            else
+                continue;
+            if (ok && (guarded ? hoist_move_guarded(&c, ph, t_in) : hoist_move(&c, ph)))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+/* Hoist one call; returns 1 if it did, so the caller re-derives the analyses.
+   Innermost loops first, so a call leaves as many loops as it can over rounds. */
+static int licm_calls_once(Func *f)
+{
+    int have = 0, n = f->n_bbs, done = 0;
+    for (int b = 0; b < n && !have; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if ((o->kind == IR_CALL && o->call && o->call->target
+                 && sym_is_pure(o->call->target)) || o->kind == IR_STRCHR) { have = 1; break; }
+        }
+    if (!have) return 0;
+
+    int nv = f->n_vregs > 0 ? f->n_vregs : 1;
+    int *in_loop = calloc((size_t)n, sizeof(int)), *hdr = calloc((size_t)n, sizeof(int));
+    int *end = calloc((size_t)n, sizeof(int)), *stk = calloc((size_t)n, sizeof(int));
+    int *order = calloc((size_t)n, sizeof(int)), *size = calloc((size_t)n, sizeof(int));
+    int *dcnt = calloc((size_t)nv, sizeof(int)), *dbb = calloc((size_t)nv, sizeof(int));
+    int *didx = calloc((size_t)nv, sizeof(int)), *in_defs = calloc((size_t)nv, sizeof(int));
+    char *mem = malloc((size_t)n), *dom = NULL;
+
+    if (in_loop && hdr && end && stk && order && size && dcnt && dbb && didx
+        && in_defs && mem) {
+        licm_find_loops_dom(f, in_loop, hdr, end, &dom);
+        for (int b = 0; b < n; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                int defs[16];
+                int nd = ir_op_defs(&f->bbs[b].ops[j], defs, 16);
+                for (int k = 0; k < nd; k++)
+                    if (defs[k] >= 0 && defs[k] < f->n_vregs) {
+                        dcnt[defs[k]]++; dbb[defs[k]] = b; didx[defs[k]] = j;
+                    }
+            }
+    }
+    int nh = 0;
+    for (int h = 0; dom && h < n; h++) {
+        size[h] = hoist_loop_members(f, dom, h, mem, stk);
+        if (size[h] > 0) order[nh++] = h;
+    }
+    for (int i = 1; i < nh; i++)            /* smallest loop first */
+        for (int k = i; k > 0 && size[order[k]] < size[order[k - 1]]; k--) {
+            int tmp = order[k]; order[k] = order[k - 1]; order[k - 1] = tmp;
+        }
+    for (int i = 0; !done && i < nh; i++) {
+        hoist_loop_members(f, dom, order[i], mem, stk);
+        done = licm_calls_loop(f, dom, order[i], mem, dcnt, dbb, didx, in_defs);
+    }
+    free(in_loop); free(hdr); free(end); free(stk); free(order); free(size);
+    free(dcnt); free(dbb); free(didx); free(in_defs); free(mem); free(dom);
+    return done;
+}
+
+int ir_opt_licm_calls(Func *f)
+{
+    int total = 0;
+    if (!f || f->n_bbs <= 0 || opt_disabled("licm-call")) return 0;
+    while (total < 32 && licm_calls_once(f)) total++;
+    return total;
 }
 
 /* ---- 3f: induction-variable strength reduction (IVSR) ------------ */

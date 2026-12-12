@@ -106,6 +106,10 @@ int ir_opt_addr_cse(Func *f);
  * Returns the number of ops hoisted.
  */
 int ir_opt_licm(Func *f);
+/* Hoist loop-invariant calls to pure functions out of loops (ir_opt.c). */
+int ir_opt_licm_calls(Func *f);
+/* ir_build.c: no effect on memory or the outside world (not even a frame store). */
+int ir_op_effect_free(const Func *f, const Op *o);
 
 /* Induction-variable strength reduction (roadmap #3f).
  *

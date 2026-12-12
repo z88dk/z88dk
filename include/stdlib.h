@@ -36,15 +36,15 @@
 __ZPROTO1(double,,,atof,const char *,s,)
 #endif
 
-__ZPROTO1(int,__LIB__,,atoi,const char *,s,)
+__ZPROTO1(int,__LIB__,,atoi,const char *,s,__z88dk_pure)
 #ifndef __STDC_ABI_ONLY
-extern int  __LIB__   atoi_fastcall(const char *s) __z88dk_fastcall;
+extern int  __LIB__   atoi_fastcall(const char *s) __z88dk_fastcall __z88dk_pure;
 #define atoi(x) atoi_fastcall(x)
 #endif
 
-__ZPROTO1(long,__LIB__,,atol,const char *,s,)
+__ZPROTO1(long,__LIB__,,atol,const char *,s,__z88dk_pure)
 #ifndef __STDC_ABI_ONLY
-extern long __LIB__   atol_fastcall(const char *s) __z88dk_fastcall;
+extern long __LIB__   atol_fastcall(const char *s) __z88dk_fastcall __z88dk_pure;
 #define atol(x) atol_fastcall(x)
 #endif
 
@@ -287,15 +287,15 @@ extern void __LIB__ _ldivu__callee(ldivu_t *ld,unsigned long numer,unsigned long
 //// Misc Number Functions
 //////////////////////////
 
-__ZPROTO1(int,__LIB__,,abs,int,n,)
+__ZPROTO1(int,__LIB__,,abs,int,n,__z88dk_pure)
 #ifndef __STDC_ABI_ONLY
-extern int  __LIB__  abs_fastcall(int n) __z88dk_fastcall;
+extern int  __LIB__  abs_fastcall(int n) __z88dk_fastcall __z88dk_pure;
 #define abs(x) abs_fastcall(x)
 #endif
 
-__ZPROTO1(long,__LIB__,,labs,long,n,)
+__ZPROTO1(long,__LIB__,,labs,long,n,__z88dk_pure)
 #ifndef __STDC_ABI_ONLY
-extern long  __LIB__  labs_fastcall(long n) __z88dk_fastcall;
+extern long  __LIB__  labs_fastcall(long n) __z88dk_fastcall __z88dk_pure;
 #define labs(x) labs_fastcall(x)
 #endif
 

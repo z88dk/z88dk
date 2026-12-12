@@ -283,6 +283,8 @@ exists (ADR 0010).
 | `ldhi-offset` | 8085: a pointer-field offset of 4..255 is added with `ld de,hl+n; ex de,hl` (3 bytes, 14 T), not `ld rr,n; add hl,rr` |
 | `pure-call` | a call in statement position to a function with no effect but its result is not made; its arguments are still evaluated (ADR 0145) |
 | `pure-sef` | a call to a pure function counts as having no side effects when its arguments have none, so a call under a constant zero multiplier or mask (`0 * f(x)`, `0 & f(x)`) is dropped |
+| `pure-attr` | a function marked `pure`, `const`, `[[reproducible]]` or `[[unsequenced]]` is taken as having no effect but its result, wherever its body is; the libc headers mark the read-only functions this way (ADR 0173) |
+| `licm-call` | a call to a pure function whose arguments do not change in a loop that has no store or impure call, and that is made on every path out of the loop (or on every trip, once the test of a loop that tests at the top has passed, when it is made behind a copy of that test), is made once before the loop; the callee reads only memory nothing else changes meanwhile, so a flag polled through a function must be `volatile` (ADR 0171) |
 | `countdown` | a loop index read only by its exit test, starting at 0 and stepping by 1, counts a copy of the bound down to zero (ADR 0145) |
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
