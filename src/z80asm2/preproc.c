@@ -126,6 +126,12 @@ void preproc_pop(Preproc* pp) {
     tokens_free_all(&entry->tokens);
 }
 
+static Define* preproc_define_lookup(Preproc* preproc, const char* name) {
+    Define* define = NULL;
+    HASH_FIND_STR(preproc->defines, name, define);
+    return define;
+}
+
 // looks for a file in the parent directories of the current input files
 // returns NULL if not found, or the full path in string pool if found
 static const char* find_in_input_stack(Preproc* pp, const char* filename) {
@@ -273,42 +279,205 @@ static InputEntry* cur_entry(Preproc* pp) {
 }
 
 static const Token* peek_token(Preproc* pp) {
-    InputEntry* entry = cur_entry(pp);
-    if (entry == NULL) {
-        return NULL;
-    }
-    return entry->cur_token;
-}
-
-static const Token* next_token(Preproc* pp) {
-    InputEntry* entry = cur_entry(pp);
-    if (entry == NULL) {
-        return NULL;
-    }
-    Token* next_token = entry->cur_token->next;
-    if (next_token != NULL) {
-        entry->cur_token = next_token;
-        return next_token;
-    }
-
-    // pop a level and return cur_token of the new top level
     while (true) {
-        preproc_pop(pp);
-        entry = cur_entry(pp);
+        InputEntry* entry = cur_entry(pp);
         if (entry == NULL) {
-            break;
+            return NULL;
         }
         if (entry->cur_token != NULL) {
             return entry->cur_token;
         }
+        preproc_pop(pp);
     }
-    return NULL; // end of input
+}
+
+// Keep exhausted macro entries until their nested expansions finish.
+static const Token* peek_unpopped_token(Preproc* pp) {
+    for (int i = pp->input_depth - 1; i >= 0; i--) {
+        if (pp->input_stack[i].cur_token != NULL) {
+            return pp->input_stack[i].cur_token;
+        }
+    }
+    return NULL;
+}
+
+static void next_token(Preproc* pp) {
+    for (int i = pp->input_depth - 1; i >= 0; i--) {
+        InputEntry* entry = &pp->input_stack[i];
+        if (entry->cur_token != NULL) {
+            entry->cur_token = entry->cur_token->next;
+            return;
+        }
+    }
 }
 
 //-----------------------------------------------------------------------------
 // Preproc line scanning and macro expansion
 //-----------------------------------------------------------------------------
+static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
+                               const char* filename, int line_num
+                              ) {
+    *num_args = 0;
+    Token* arg_tokens = NULL;
+
+    const Token* token = peek_unpopped_token(pp);
+    if (token == NULL || token->type != TK_LEFT_PAREN) {
+        error_at_filename(filename, line_num, "Expected '(' after macro name");
+        return false;
+    }
+    next_token(pp); // skip '('
+
+    int paren_depth = 1;
+    while (true) {
+        token = peek_unpopped_token(pp);
+        if (token == NULL || token->type == TK_EOL) {
+            break;
+        }
+        if (token->type == TK_LEFT_PAREN) {
+            paren_depth++;
+        }
+        else if (token->type == TK_RIGHT_PAREN) {
+            if (--paren_depth == 0) {
+                // end of argument list
+                next_token(pp); // consume ')'
+                break;
+            }
+        }
+        else if (token->type == TK_COMMA && paren_depth == 1) {
+            // end of current argument
+            Token* arg_copy = tokens_clone_all(arg_tokens);
+            args[(*num_args)++] = arg_copy;
+            tokens_free_all(&arg_tokens);
+            next_token(pp); // consume ','
+            continue;
+        }
+
+        // copy token to current argument
+        Token* new_token = token_clone(token);
+        DL_APPEND(arg_tokens, new_token);
+        next_token(pp);
+    }
+
+    // add last argument if any
+    if (arg_tokens != NULL) {
+        Token* arg_copy = tokens_clone_all(arg_tokens);
+        args[(*num_args)++] = arg_copy;
+        tokens_free_all(&arg_tokens);
+    }
+
+    // check parens balance
+    if (paren_depth != 0) {
+        error_at_filename(filename, line_num, "Unmatched '(' in macro arguments");
+        for (int i = 0; i < *num_args; i++) {
+            tokens_free_all(&args[i]);
+        }
+        *num_args = 0;
+        return false;
+    }
+
+    return true;
+}
+
+typedef struct MacroArg {
+    const char* name;
+    Token* tokens;
+    UT_hash_handle hh;
+} MacroArg;
+
+static Token* expand_macro(Preproc* pp, const Define* define,
+                           const char* filename, int line_num
+                          ) {
+    Token* args[MAX_MACRO_ARGS] = { 0 };
+    int num_args = 0;
+
+    // collect macro arguments if any
+    if (define->num_args > 0) {
+        if (!collect_macro_args(pp, args, &num_args, filename, line_num)) {
+            // error already reported
+            return NULL;
+        }
+        if (num_args != define->num_args) {
+            error_at_filename(filename, line_num,
+                              "Macro '%s' expects %d arguments, got %d",
+                              define->name, define->num_args, num_args);
+            for (int i = 0; i < num_args; i++) {
+                tokens_free_all(&args[i]);
+            }
+            return NULL;
+        }
+    }
+
+    // make a hash table of macro arguments for easy lookup
+    MacroArg* arg_table = NULL;
+    for (int i = 0; i < define->num_args; i++) {
+        MacroArg* arg = xnew(MacroArg);
+        arg->name = define->args[i];
+        arg->tokens = args[i];
+        HASH_ADD_STR(arg_table, name, arg);
+    }
+
+    // create the replacement list of tokens, replacing macro arguments
+    // with their values
+    Token* replacement_tokens = NULL;
+    for (Token* t = define->tokens; t != NULL && t->type != TK_EOL; t = t->next) {
+        if (t->type == TK_IDENT) {
+            MacroArg* arg = NULL;
+            HASH_FIND_STR(arg_table, t->value.str_value, arg);
+            if (arg != NULL) {
+                // replace with argument tokens
+                for (Token* arg_t = arg->tokens; arg_t != NULL; arg_t = arg_t->next) {
+                    Token* new_token = token_clone(arg_t);
+                    DL_APPEND(replacement_tokens, new_token);
+                }
+                continue;
+            }
+        }
+
+        // copy token as is
+        Token* new_token = token_clone(t);
+        DL_APPEND(replacement_tokens, new_token);
+    }
+
+    // delete the argument hash table
+    MacroArg* arg, * tmp;
+    HASH_ITER(hh, arg_table, arg, tmp) {
+        HASH_DEL(arg_table, arg);
+        tokens_free_all(&arg->tokens);
+        xfree(arg);
+    }
+
+    return replacement_tokens;
+}
+
+static bool is_define(const Token* tokens) {
+    const Token* p = tokens;
+
+    // find #DEFINE or DEFINE
+    if (p && p->keyword == KW_DEFINE) {
+        return true;
+    }
+
+    if (p && p->type == TK_HASH &&
+            p->next && p->next->keyword == KW_DEFINE) {
+        return true;
+    }
+
+    return false;
+}
+
+static bool macro_in_stack(Preproc* pp, const char* macro_name) {
+    for (int i = 0; i < pp->input_depth; i++) {
+        InputEntry* entry = &pp->input_stack[i];
+        if (entry->type == INPUT_MACRO &&
+                strcmp(entry->macro_name, macro_name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool collect_line(Preproc* pp, Token** line_tokens) {
+    // initialize return value
     *line_tokens = NULL;
 
     // collect tokens until EOL or EOF
@@ -319,7 +488,26 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
             break;
         }
 
-        // TODO: expand macros
+        // expand macros if defined and not already in the stack
+        Define* define = NULL;
+        const char* name = NULL;
+        if (token->type == TK_IDENT &&
+                (name = token->value.str_value) != NULL &&
+                (define = preproc_define_lookup(pp, name)) != NULL &&
+                !macro_in_stack(pp, name) &&
+                !is_define(*line_tokens)
+           ) {
+            const char* filename = token->filename;
+            int line_num = token->line_num;
+            next_token(pp);
+
+            Token* replacement_tokens = expand_macro(pp, define, filename, line_num);
+            if (replacement_tokens != NULL) {
+                preproc_push_macro(pp, name, replacement_tokens);
+                tokens_free_all(&replacement_tokens);
+            }
+            continue;
+        }
 
         // copy token to line_tokens, exit loop if EOL
         Token* new_token = token_clone(token);

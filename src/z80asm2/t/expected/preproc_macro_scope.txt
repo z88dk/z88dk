@@ -1,0 +1,28 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_macro_scope.asm
+Add input file: t//input/preproc_macro_scope.asm
+Preprocess source file: t//input/preproc_macro_scope.asm
+t//input/preproc_macro_scope.asm:14: defb 7, 7
+t//input/preproc_macro_scope.asm:15: defb , 
+t//input/preproc_macro_scope.asm:16: defb A, A
+t//input/preproc_macro_scope.asm:17: defb 7 7, 7 7
+t//input/preproc_macro_scope.asm:18: defb 1 , 2 
+t//input/preproc_macro_scope.asm:19: defb 3 , 4 
+t//input/preproc_macro_scope.asm:20: defb LOOP(5 ), LOOP(6 )
+t//input/preproc_macro_scope.asm:21: defb 7 +7 ,7 ,7 +7 
+t//input/preproc_macro_scope.asm:22: defb 7 ,7,7 ,7 
+t//input/preproc_macro_scope.asm:23: defb FIRST(8 ), FIRST(9 )
+t//input/preproc_macro_scope.asm:24: defb 9 
+Define at t//input/preproc_macro_scope.asm:1: V =  7
+Define at t//input/preproc_macro_scope.asm:2: EMPTY = (null)
+Define at t//input/preproc_macro_scope.asm:3: A =  B
+Define at t//input/preproc_macro_scope.asm:4: B =  A
+Define at t//input/preproc_macro_scope.asm:5: P =  Q V
+Define at t//input/preproc_macro_scope.asm:6: Q =  V
+Define at t//input/preproc_macro_scope.asm:7: ID(x) =  x
+Define at t//input/preproc_macro_scope.asm:8: ALIAS =  ID
+Define at t//input/preproc_macro_scope.asm:9: LOOP(x) =  LOOP(x)
+Define at t//input/preproc_macro_scope.asm:10: WRAP(x) =  x+x
+Define at t//input/preproc_macro_scope.asm:11: TWICE =  V,V
+Define at t//input/preproc_macro_scope.asm:12: FIRST =  SECOND
+Define at t//input/preproc_macro_scope.asm:13: SECOND(x) =  FIRST(x)

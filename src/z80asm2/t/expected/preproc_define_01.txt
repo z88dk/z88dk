@@ -12,17 +12,20 @@ t//input/preproc_define_01.asm:6: error: Expected identifier in macro argument l
 t//input/preproc_define_01.asm:7: error: Expected identifier in macro argument list
 t//input/preproc_define_01.asm:8: error: Expected identifier in macro argument list
 t//input/preproc_define_01.asm:9: error: Duplicate macro argument 'p1'
-t//input/preproc_define_01.asm:11: defb M5(1,2) 
-t//input/preproc_define_01.asm:12: defb M5 (1,2) 
-t//input/preproc_define_01.asm:14: defb M6 
-t//input/preproc_define_01.asm:15: defb M6( 
-t//input/preproc_define_01.asm:16: defb M6(1,2,3) 
-t//input/preproc_define_01.asm:17: defb M6(1,(2,3)) 
+t//input/preproc_define_01.asm:11: defb (p1,p2)(1,2) 
+t//input/preproc_define_01.asm:12: defb (p1,p2)(1,2) 
+t//input/preproc_define_01.asm:14: error: Expected '(' after macro name
+t//input/preproc_define_01.asm:14: defb 
+t//input/preproc_define_01.asm:15: error: Unmatched '(' in macro arguments
+t//input/preproc_define_01.asm:15: defb 
+t//input/preproc_define_01.asm:16: error: Macro 'M6' expects 2 arguments, got 3
+t//input/preproc_define_01.asm:16: defb 
+t//input/preproc_define_01.asm:17: defb (1 +(2,3) )
 t//input/preproc_define_01.asm:21: defb M7 
-t//input/preproc_define_01.asm:22: defb X,X,Y,Y
-t//input/preproc_define_01.asm:23: ld a, D1
-t//input/preproc_define_01.asm:24: ld b, D2
-t//input/preproc_define_01.asm:25: ld c, D3
+t//input/preproc_define_01.asm:22: defb , , , 
+t//input/preproc_define_01.asm:23: ld a,1 
+t//input/preproc_define_01.asm:24: ld b,2 
+t//input/preproc_define_01.asm:25: ld c,3 
 Define at <command line>:0: D1 = 1
 Define at <command line>:0: D2 = 2
 Define at <command line>:0: D3 = 3

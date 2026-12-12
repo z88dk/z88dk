@@ -199,25 +199,46 @@ const char* tokens_to_string(const Token* head) {
             last_col = p->column + p->length;
 
             // output token value
+            char last_char = utstring_len(str) > 0 ?
+                             utstring_body(str)[utstring_len(str) - 1] : '\0';
             switch (p->type) {
             case TK_EOL:
                 utstring_printf(str, "\n");
                 break;
             case TK_IDENT:
+                if (ascii_isalnum(last_char) || last_char == '_') {
+                    utstring_printf(str, " ");
+                }
                 utstring_printf(str, "%s", p->value.str_value);
                 break;
             case TK_INT:
+                if (ascii_isalnum(last_char) || last_char == '_') {
+                    utstring_printf(str, " ");
+                }
                 utstring_printf(str, "%s",
                                 format_number(p->value.int_value));
                 break;
             case TK_FLOAT:
+                if (ascii_isalnum(last_char) || last_char == '_') {
+                    utstring_printf(str, " ");
+                }
                 utstring_printf(str, "%g", p->value.float_value);
                 break;
             case TK_STR:
                 utstring_printf(str, "%s",
                                 format_c_string(p->value.str_value));
                 break;
+            case TK_MODULO:
+                utstring_printf(str, "%% ");    // bacause %1010 is a valid number
+                break;
             default:
+                if (ascii_isalnum(last_char) || last_char == '_') {
+                    if (p->text && p->text[0] != '\0' &&
+                            (ascii_isalnum(p->text[0]) || p->text[0] == '_')
+                       ) {
+                        utstring_printf(str, " ");
+                    }
+                }
                 utstring_printf(str, "%s", p->text);
                 break;
             }
