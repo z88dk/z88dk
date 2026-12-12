@@ -29,6 +29,11 @@
 #define BUF_LEN 1024
 #define REPS    63
 
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
+
 static unsigned char buffer[BUF_LEN];
 
 /*
@@ -105,6 +110,7 @@ static void charbench_run(void)
     /* unsigned char path */
     crc = 0;
     for (rep = 0; rep < REPS; rep++) {
+        buffer[0] |= rep_zero;
         crc ^= crc8_ccitt(buffer, BUF_LEN);
     }
     assertEqual(crc, 0x4EU);
@@ -115,6 +121,7 @@ static void charbench_run(void)
        per-pass value, which we assert against. */
     signed char mix = 0;
     for (rep = 0; rep < REPS; rep++) {
+        buffer[0] |= rep_zero;
         mix = (signed char)(mix ^ schar_mix((signed char *)buffer, BUF_LEN));
     }
     assertEqual((unsigned char)mix, 0xB2U);

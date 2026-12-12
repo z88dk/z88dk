@@ -86,8 +86,12 @@ Those are the nine of the 41 benchmarks that change; the other 32 are byte and t
 identical. The sp column moves the same way. Binaries grow by 8 to 44 bytes: the result is
 live across the loop, and a guarded loop gets one more block.
 
-These benchmarks repeat one computation, so the matrix marks the ticks of these
-nine as not comparable (`FOLD` in `test/suites/benchsite/template.html`).
+These benchmarks repeat one computation, so any compiler that makes the call once gets a
+result that is not comparable with the rest. The nine now OR a `volatile` zero (`rep_zero`)
+into the data the call reads, once per rep. The compiler cannot prove the data is unchanged,
+so no compiler (80cc, llvm, gcc) can make the call once, and every one does all REPS passes.
+Checksums are unchanged and the cost is about 4k ticks (crcbench 113.281M against 113.277M
+with `licm-call` off). The `licm-call` pass itself is unchanged and still fires on real code.
 
 ## On real code
 

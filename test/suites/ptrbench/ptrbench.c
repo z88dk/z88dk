@@ -43,6 +43,11 @@
 #define STRUCT_LEN  64         /* 64 × 8-byte structs = 512 B, 256 ints = same sum as arr */
 #define REPS        63
 
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
+
 static unsigned char buffer[BUF_LEN];
 
 struct rec { int a, b, c, d; };
@@ -151,23 +156,38 @@ static void ptrbench_run(void)
     /* Each kernel runs REPS times so the inner-loop cost dominates. */
 
     sum = 0;
-    for (rep = 0; rep < REPS; rep++) sum += index_walk_int(arr, ARR_LEN);
+    for (rep = 0; rep < REPS; rep++) {
+        arr[0] |= rep_zero;
+        sum += index_walk_int(arr, ARR_LEN);
+    }
     assertEqual(sum, (int)0x8000);   /* host-computed */
 
     sum = 0;
-    for (rep = 0; rep < REPS; rep++) sum += matrix_walk(mat);
+    for (rep = 0; rep < REPS; rep++) {
+        mat[0][0] |= rep_zero;
+        sum += matrix_walk(mat);
+    }
     assertEqual(sum, (int)0x8000);
 
     sum = 0;
-    for (rep = 0; rep < REPS; rep++) sum += matrix_walk_global();
+    for (rep = 0; rep < REPS; rep++) {
+        mat[0][0] |= rep_zero;
+        sum += matrix_walk_global();
+    }
     assertEqual(sum, (int)0x8000);
 
     sum = 0;
-    for (rep = 0; rep < REPS; rep++) sum += struct_field_sum(recs, STRUCT_LEN);
+    for (rep = 0; rep < REPS; rep++) {
+        recs[0].a |= rep_zero;
+        sum += struct_field_sum(recs, STRUCT_LEN);
+    }
     assertEqual(sum, (int)0x8000);
 
     sum = 0;
-    for (rep = 0; rep < REPS; rep++) sum += multi_deref(recs, STRUCT_LEN);
+    for (rep = 0; rep < REPS; rep++) {
+        recs[0].a |= rep_zero;
+        sum += multi_deref(recs, STRUCT_LEN);
+    }
     assertEqual(sum, (int)0x8000);
 }
 

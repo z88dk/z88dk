@@ -28,6 +28,11 @@
 
 #define N     64
 #define REPS  40
+
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
 #define CHK   41472u        /* host-verified (gcc -DHOST_VERIFY) */
 
 static unsigned char ux[N], uy[N];
@@ -62,6 +67,8 @@ static unsigned int charmul_compute(void)
         sy[i] = (signed char)(i * 5 - 60);
     }
     for (r = 0; r < REPS; r++) {
+        ux[0] |= rep_zero;
+        sx[0] |= rep_zero;
         chk = (chk + u8dot(N)) & 0xffffu;
         chk = (chk + s8dot(N)) & 0xffffu;
     }
