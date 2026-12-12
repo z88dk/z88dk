@@ -848,6 +848,8 @@ licmcall_asm.asm: licmcall.c
 	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 licmcall_asm.ok: licmcall_asm.asm licmcall_loop.awk
 	@for t in hoist_xor:hc_sum:0 hoist_add:hc_k:0 hoist_cond:hc_len:0 hoist_chain:hc_k:0 hoist_chain:hc_inc:0 \
+	  zero_trip:hc_sum:0 top_n:hc_sum:0 top_expr:hc_sum:0 hoist_inner:hc_sum:1 \
+	  top_break:hc_sum:1 top_cond:hc_sum:1 top_store:hc_sum:1 \
 	  keep_store:hc_sum:1 keep_var:hc_sq:1 keep_cond:hc_k:1 keep_effect:hc_k:1; do \
 	  f=$${t%%:*}; r=$${t#*:}; c=$${r%%:*}; want=$${r##*:}; \
 	  got=$$(awk -v fn=$$f -v callee=$$c -f licmcall_loop.awk $<); \

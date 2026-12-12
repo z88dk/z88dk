@@ -125,6 +125,51 @@ NI unsigned int zero_trip(unsigned int n)
     return acc;
 }
 
+/* loops that test their count at the top, so that may run no times: the call is made once
+   behind a copy of the test (hoist), unless the call is not certain to run on every trip
+   once the test has passed (keep) */
+NI unsigned int top_n(unsigned int n)
+{
+    unsigned int acc = 0, i;
+    for (i = 0; i < n; i++) acc ^= hc_sum(gbuf, 64);
+    return acc;
+}
+
+NI unsigned int top_expr(unsigned int n)             /* the test computes its bound */
+{
+    unsigned int acc = 0, i;
+    for (i = 0; i < n + 1; i++) acc ^= hc_sum(gbuf, 64);
+    return acc;
+}
+
+NI unsigned int top_break(unsigned int n)            /* leaves before the call on trip 3 */
+{
+    unsigned int acc = 0, i;
+    for (i = 0; i < n; i++) {
+        if (i == 3) break;
+        acc ^= hc_sum(gbuf, 64);
+    }
+    return acc;
+}
+
+NI unsigned int top_cond(unsigned int n)             /* the call is on odd trips only */
+{
+    unsigned int acc = 0, i;
+    for (i = 0; i < n; i++)
+        if (i & 1) acc ^= hc_sum(gbuf, 64);
+    return acc;
+}
+
+NI unsigned int top_store(unsigned int n)            /* the loop writes what the call reads */
+{
+    unsigned int acc = 0, i;
+    for (i = 0; i < n; i++) {
+        gbuf[0] = (unsigned char)(i + 1);
+        acc ^= hc_sum(gbuf, 64);
+    }
+    return acc;
+}
+
 static unsigned int ref_sum(unsigned int n)
 {
     volatile unsigned int s = 0, i;
@@ -208,6 +253,31 @@ static void test_zero_trip(void)
     Assert(zero_trip(5) == ref_sum(64), "five equal xors");
 }
 
+static void test_top(void)
+{
+    unsigned int n, s;
+    volatile unsigned int vi, vx;
+
+    fill();
+    s = ref_sum(64);
+    for (n = 0; n < 7; n++) {
+        for (vx = 0, vi = 0; vi < n; vi++) vx ^= s;
+        Assert(top_n(n) == vx, "top-tested loop, call hoisted behind the test");
+        for (vx = 0, vi = 0; vi < n + 1; vi++) vx ^= s;
+        Assert(top_expr(n) == vx, "the test computes its bound");
+        for (vx = 0, vi = 0; vi < n && vi < 3; vi++) vx ^= s;
+        Assert(top_break(n) == vx, "exit before the call");
+        for (vx = 0, vi = 0; vi < n; vi++) if (vi & 1) vx ^= s;
+        Assert(top_cond(n) == vx, "call on odd trips");
+    }
+    for (n = 0; n < 5; n++) {
+        /* trip i sets gbuf[0] to i + 1 (it held 1), so the sum is s + i */
+        for (vx = 0, vi = 0; vi < n; vi++) vx ^= (s + vi);
+        fill();
+        Assert(top_store(n) == vx, "store in a top-tested loop");
+    }
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -215,5 +285,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_hoist);
     suite_add_test(test_keep);
     suite_add_test(test_zero_trip);
+    suite_add_test(test_top);
     return suite_run();
 }

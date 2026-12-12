@@ -37,6 +37,15 @@ the only outside predecessor falls straight into the header the ops go at the en
 of that block; if it is a guard (`BR_ZERO` that may skip the loop) they go into a
 new block on the edge to the header, which only the entering path runs.
 
+**A loop that tests at the top** (`for (i = 0; i < n; i++)` with a run-time `n`) leaves
+the call after the exit test, so rule 5 fails: it may run no times. The call still moves
+if it is certain to run on every trip once the test has passed: its block dominates every
+latch and every exit except the header's own test. The entry edge then goes to a copy of
+the header's test (`hoist_move_guarded`): when it fails the exit is taken as before, when
+it passes a block holding the moved ops leads into the loop, whose own first test repeats
+it. The header must end in its two branches and hold no call, so the copy shares nothing
+with it. A call after a `break`, on some trips only, or after a store keeps its place.
+
 Loops are tried innermost first, one call per round, until nothing moves.
 
 ## What it assumes
@@ -49,13 +58,9 @@ detail and the example.
 
 ## What it does not reach
 
-- **A loop that tests its bound at the top.** The call sits after the exit test,
-  so it does not dominate that exit and stays. Counted loops with a constant
-  count are already rotated by the time this runs and are covered;
-  `for (i = 0; i < n; i++)` with a run-time `n` is not. Hoisting out of these
-  needs the loop rotated behind a guard.
-- **A call in an inner loop's body when the inner loop has its own guard.** The
-  guard is not folded yet, so the call does not dominate the outer loop's exits.
+- **A call that leaves an inner loop that has its own guard, further out.** The guard is not
+  folded yet, so the call does not dominate the outer loop's exits; it moves out of the
+  inner loop only.
 - **A callee that is not pure.** `vm_run` in interpbench indexes a local array, so
   its address is taken and ADR 0145 does not call it pure. interpbench does not
   change.
@@ -83,3 +88,16 @@ live across the loop, and a guarded loop gets one more block.
 
 These benchmarks repeat one computation, so the matrix marks the ticks of these
 nine as not comparable (`FOLD` in `test/suites/benchsite/template.html`).
+
+## On real code
+
+A census compiled 1,157 files from `examples`, `support/benchmarks` and `libsrc` with the pass
+off and on and compared the assembly. It changes one: `libsrc/target/trs80/fcntl/addext.c`
+(`strlen(filespec)` in a loop condition), and only once the headers mark `strlen` pure
+(ADR 0173). Making top-tested loops eligible changed that count by none. The other nine
+`strlen`-in-a-loop-condition sites are blocked for the right reasons: an impure call in the
+loop (`printf`), a store through a pointer that may alias the string, an argument that is
+itself a call or changes each trip, or a literal already folded. Much of this code was
+written with the call hoisted by hand (in `examples`, 41 uses assign `strlen` to a variable
+against 6 in a loop condition), so the count is a lower bound for new code.
+

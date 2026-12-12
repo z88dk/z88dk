@@ -1420,6 +1420,42 @@ static int hoist_append(BB *dst, const Op *src_op)
     return 0;
 }
 
+/* A new empty block on the edge from -> to: every branch of `from` that goes to
+   `to` goes to it instead. The caller appends the ops and the branch on to `to`. */
+static int split_edge(Func *f, int from, int to)
+{
+    int nb = ir_bb_new(f);              /* may move f->bbs */
+    BB *p = &f->bbs[from];
+    f->bbs[nb].crit_in = p->crit_in;
+    f->bbs[nb].loop_depth = p->loop_depth;
+    for (int q = 0; q < p->n_ops; q++) {
+        Op *o = &p->ops[q];
+        if ((o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO)
+            && o->label == to) o->label = nb;
+    }
+    for (int s = 0; s < 2; s++)
+        if (p->succ[s] == to) p->succ[s] = nb;
+    return nb;
+}
+
+/* Remove the ops c->mv named from their blocks: mark, then compact each block once. */
+static void hoist_drop_originals(HoistCtx *c)
+{
+    Func *f = c->f;
+    for (int i = 0; i < c->n_mv; i++) {
+        Op *o = &f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
+        o->kind = IR_NOP; o->dst = HOIST_GONE;
+    }
+    for (int i = 0; i < c->n_mv; i++) {
+        BB *b = &f->bbs[c->mv[i].bb];
+        int w = 0;
+        for (int k = 0; k < b->n_ops; k++)
+            if (!(b->ops[k].kind == IR_NOP && b->ops[k].dst == HOIST_GONE))
+                b->ops[w++] = b->ops[k];
+        b->n_ops = w;
+    }
+}
+
 /* Move c->mv to the entry edge of the loop whose only outside predecessor is
    ph: into ph itself when it falls straight into the header, else into a new
    block on that edge (ph is a guard that may skip the loop). */
@@ -1437,34 +1473,51 @@ static int hoist_move(HoistCtx *c, int ph)
         for (int i = 0; i < c->n_mv; i++)
             if (licm_insert_before_terminator(&f->bbs[ph], &moved[i]) != 0) return 0;
     } else {
-        int nb = ir_bb_new(f);              /* may move f->bbs */
-        p = &f->bbs[ph];
-        f->bbs[nb].crit_in = p->crit_in;
-        f->bbs[nb].loop_depth = p->loop_depth;
+        int nb = split_edge(f, ph, h);
         for (int i = 0; i < c->n_mv; i++)
             if (hoist_append(&f->bbs[nb], &moved[i]) != 0) return 0;
         ir_emit_br(&f->bbs[nb], h);
-        for (int q = 0; q < p->n_ops; q++) {
-            Op *o = &p->ops[q];
-            if ((o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO)
-                && o->label == h) o->label = nb;
-        }
-        for (int s = 0; s < 2; s++)
-            if (p->succ[s] == h) p->succ[s] = nb;
     }
-    /* drop the originals: mark, then compact each block once */
-    for (int i = 0; i < c->n_mv; i++) {
-        Op *o = &f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
-        o->kind = IR_NOP; o->dst = HOIST_GONE;
-    }
-    for (int i = 0; i < c->n_mv; i++) {
-        BB *b = &f->bbs[c->mv[i].bb];
-        int w = 0;
-        for (int k = 0; k < b->n_ops; k++)
-            if (!(b->ops[k].kind == IR_NOP && b->ops[k].dst == HOIST_GONE))
-                b->ops[w++] = b->ops[k];
-        b->n_ops = w;
-    }
+    hoist_drop_originals(c);
+    return 1;
+}
+
+/* The same for a loop that tests at the top, where the loop may run no times and the
+   call must not be made then. The entry edge goes to a copy of the header's test; when
+   it passes, a block with the moved ops leads on into the loop (whose own first test
+   repeats it), and when it fails, the exit is taken as before. t_in is the header
+   successor inside the loop. The header holds only plain ops up to its two branches
+   (licm_calls_loop checked), so the copy shares nothing with it. */
+static int hoist_move_guarded(HoistCtx *c, int ph, int t_in)
+{
+    Func *f = c->f;
+    int h = c->h;
+    Op moved[HOIST_MAX];
+    for (int i = 0; i < c->n_mv; i++) moved[i] = f->bbs[c->mv[i].bb].ops[c->mv[i].idx];
+    int hn = f->bbs[h].n_ops;
+    Op *hops = malloc((size_t)hn * sizeof *hops);
+    if (!hops) return 0;
+    memcpy(hops, f->bbs[h].ops, (size_t)hn * sizeof *hops);
+
+    int g = split_edge(f, ph, h);
+    int x = ir_bb_new(f);                       /* may move f->bbs */
+    f->bbs[x].crit_in = f->bbs[g].crit_in;
+    f->bbs[x].loop_depth = f->bbs[g].loop_depth;
+    for (int i = 0; i < hn - 2; i++)
+        if (hoist_append(&f->bbs[g], &hops[i]) != 0) { free(hops); return 0; }
+    const Op *br = &hops[hn - 2], *fall = &hops[hn - 1];
+    int t1 = br->label == t_in ? x : br->label;
+    int t2 = fall->label == t_in ? x : fall->label;
+    Op *o = br->kind == IR_BR_COND ? ir_emit_br_cond(&f->bbs[g], br->src[0], t1)
+                                   : ir_emit_br_zero(&f->bbs[g], br->src[0], t1);
+    o->imm = br->imm; o->file = br->file; o->line = br->line;
+    o = ir_emit_br(&f->bbs[g], t2);
+    o->file = fall->file; o->line = fall->line;
+    for (int i = 0; i < c->n_mv; i++)
+        if (hoist_append(&f->bbs[x], &moved[i]) != 0) { free(hops); return 0; }
+    ir_emit_br(&f->bbs[x], h);
+    free(hops);
+    hoist_drop_originals(c);
     return 1;
 }
 
@@ -1542,23 +1595,58 @@ static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
                 if (defs[k] >= 0 && defs[k] < f->n_vregs) in_defs[defs[k]]++;
         }
     }
+    /* A loop that tests at the top: its header ends in the exit test and holds only plain ops
+       before it (no call, whose payload a copy would share), so a copy of it can guard the
+       entry (hoist_move_guarded). t_in is the header successor inside the loop. */
+    int t_in = -1;
+    {
+        const BB *hb = &f->bbs[h];
+        int hn = hb->n_ops;
+        if (hn >= 2 && hb->ops[hn - 1].kind == IR_BR
+            && (hb->ops[hn - 2].kind == IR_BR_ZERO || hb->ops[hn - 2].kind == IR_BR_COND)) {
+            int l1 = hb->ops[hn - 2].label, l2 = hb->ops[hn - 1].label, plain = 1;
+            for (int j = 0; j < hn - 2; j++) {
+                OpKind k = hb->ops[j].kind;
+                if (k == IR_CALL || k == IR_HCALL || k == IR_SWITCH) plain = 0;
+            }
+            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2])
+                t_in = mem[l1] ? l1 : l2;
+        }
+    }
     HoistCtx c = { f, h, dcnt, dbb, didx, in_defs, {{0}}, 0 };
     for (int b = 0; b < n; b++) {
         if (!mem[b]) continue;
-        int dominates = 1;
+        int dominates = 1, guarded = 0;
         for (int e = 0; e < exits; e++)
             if (!dom[ex[e] * n + b]) { dominates = 0; break; }
-        if (!dominates) continue;
+        if (!dominates) {
+            /* Not certain to run before the loop is left: the header's test comes first. It is
+               still certain to run on every trip once that test has passed, if it is on the way
+               to every other exit and to every way round to the header. */
+            if (t_in < 0 || b == h) continue;
+            int ok = 1;
+            for (int e = 0; e < exits && ok; e++)
+                if (ex[e] != h && !dom[ex[e] * n + b]) ok = 0;
+            for (int l = 0; l < n && ok; l++) {
+                if (!mem[l]) continue;
+                for (int s = 0; s < ir_bb_n_succ(&f->bbs[l]); s++)
+                    if (ir_bb_succ_at(&f->bbs[l], s) == h && !dom[l * n + b]) ok = 0;
+            }
+            if (!ok) continue;
+            guarded = 1;
+        }
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            int np;
-            if (o->kind == IR_STRCHR) {
-                if (hoist_collect_op(&c, b, j) && hoist_move(&c, ph)) return 1;
+            int np, ok;
+            if (o->kind == IR_STRCHR)
+                ok = hoist_collect_op(&c, b, j);
+            else if (o->kind == IR_CALL && o->call && o->call->target
+                     && sym_is_pure(o->call->target))
+                ok = hoist_collect(&c, b, j, &np);
+            else
                 continue;
-            }
-            if (o->kind != IR_CALL || !o->call || !o->call->target
-                || !sym_is_pure(o->call->target)) continue;
-            if (hoist_collect(&c, b, j, &np) && hoist_move(&c, ph)) return 1;
+            if (ok && (guarded ? hoist_move_guarded(&c, ph, t_in) : hoist_move(&c, ph)))
+                return 1;
         }
     }
     return 0;
