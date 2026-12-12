@@ -21,7 +21,7 @@ Records ("v": 1). The file only grows; a consumer replays it in order.
 
   run    id, date, source ("measured" | "legacy-git"), note, git{sha,branch,dirty},
          env{host, tools{name:{version,sha}}, rules{file:sha}}, bench_rev{bench:tree},
-         ticks_exact, columns[], cells[[bench, cpu, column, bytes, ticks, status]]
+         ticks_exact, columns[], cells[[bench, cpu, column, bytes, ticks, status(, compile_s)]]
   event  id, date, text, tags[], compilers[]
 
 status is OK, BUILD, RUN, WRONG or HANG. ticks is the exact count from z88dk-ticks
@@ -319,42 +319,118 @@ def parse_matrix(text):
     return rows, versions, notes
 
 
-def cmd_import_legacy(a):
-    path = "test/suites/BENCH_MATRIX.txt"
-    log = run(f"git log --reverse --format='%H%x09%h%x09%aI%x09%s' -- {path}").splitlines()
-    existing = {r["id"] for r in load() if r.get("source") == "legacy-git"}
-    prev, n = {}, 0
-    for line in log:
-        H, h, d, subj = line.split("\t", 3)
-        if d in existing:
+def full_state(cols):
+    return {c: dict(d) for c, d in cols.items()}
+
+
+def parse_history_txt(path):
+    """The older tables kept in BENCH_MATRIX.history.txt: each starts with a line
+    'DD/MM/YYYY — note', followed by prose and then a box-drawn table."""
+    text = open(path, encoding="utf-8").read()
+    starts = [m.start() for m in re.finditer(r"(?m)^\d{2}/\d{2}/\d{4} — ", text)]
+    out = []
+    for i, st in enumerate(starts):
+        chunk = text[st:(starts[i + 1] if i + 1 < len(starts) else len(text))]
+        d, mth, y = chunk[:10].split("/")
+        cols, versions, notes = parse_matrix(chunk)
+        if cols:
+            out.append({"date": f"{y}-{mth}-{d}T12:00:00Z", "sha": "", "note": chunk.split("\n", 1)[0],
+                        "versions": versions, "notes": notes, "cols": cols, "source": "legacy-history"})
+    return out
+
+
+def parse_md(path):
+    """The raw-data tables of a BENCH_MATRIX.md: '## bench' then '| CPU | Config | Bytes |
+    Ticks | Compile s | Pass |'. -> {col: {(bench, cpu): (bytes, ticks, status, compile_s)}}"""
+    cols, bench = {}, None
+    raw = open(path, encoding="utf-8").read()
+    raw = raw[raw.index("## Raw data"):]
+    for ln in raw.splitlines():
+        if ln.startswith("## ") and not ln.startswith("## Raw"):
+            bench = ln[3:].strip()
             continue
+        c = [x.strip() for x in ln.strip().strip("|").split("|")]
+        if bench and len(c) == 6 and c[2] == "BUILDFAIL":
+            cols.setdefault(c[1], {})[(bench, c[0])] = (None, None, "BUILD",
+                                                         float(c[4]) if c[4][:1].isdigit() else None)
+        elif bench and len(c) == 6 and c[2][:1].isdigit():
+            size = int(c[2].replace(",", ""))
+            ticks = int(c[3].replace(",", "")) if c[3][:1].isdigit() else None
+            if c[5].lower().startswith("pass") and ticks:
+                st = "OK"
+            elif ticks is None:
+                st = "RUN"                   # built, but no tick count
+            else:
+                st = "WRONG"                 # ran and failed its assertions
+                ticks = None
+            cols.setdefault(c[1], {})[(bench, c[0])] = (
+                size, ticks, st, float(c[4]) if c[4][:1].isdigit() else None)
+    return cols
+
+
+def cmd_import_legacy(a):
+    """Rebuild every imported record, in date order, from: the git history of
+    BENCH_MATRIX.txt; the older tables in BENCH_MATRIX.history.txt that no git snapshot
+    matches; and (--md FILE DATE BRANCH) a BENCH_MATRIX.md. Measured runs are kept."""
+    path = "test/suites/BENCH_MATRIX.txt"
+    snaps = []
+    for line in run(f"git log --reverse --format='%H%x09%h%x09%aI%x09%s' -- {path}").splitlines():
+        H, h, d, subj = line.split("\t", 3)
         try:
             text = subprocess.check_output(["git", "-C", REPO, "show", f"{H}:{path}"],
                                            text=True, errors="replace")
         except subprocess.CalledProcessError:
             continue
         cols, versions, notes = parse_matrix(text)
-        if not cols:
-            continue
+        if cols:
+            body = run(f"git log -1 --format=%b {H}")
+            snaps.append({"date": d, "sha": h, "note": subj + (("\n\n" + body) if body else ""),
+                          "versions": versions, "notes": notes, "cols": cols, "source": "legacy-git"})
+    git_states = [full_state(s["cols"]) for s in snaps]
+    hist = os.path.join(HERE, "BENCH_MATRIX.history.txt")
+    if os.path.exists(hist):
+        for h in parse_history_txt(hist):
+            if full_state(h["cols"]) in git_states:
+                continue
+            snaps.append(h)
+    if a.md:
+        md, date, branch = a.md
+        cols = {c: {k: v[:3] for k, v in d.items()} for c, d in parse_md(md).items()}
+        ct = {(c, k[0], k[1]): v[3] for c, d in parse_md(md).items() for k, v in d.items()}
+        sha = run(f"git rev-list -1 --before={date}T23:59:59 {branch} 2>/dev/null")[:10]
+        snaps.append({"date": f"{date}T12:00:00Z", "sha": sha, "note": f"BENCH_MATRIX.md of {date} (branch {branch})",
+                      "versions": {}, "notes": "", "cols": cols, "source": "legacy-md",
+                      "exact": True, "compile_s": ct})
+    snaps.sort(key=lambda s: s["date"])
+    keep = [r for r in load() if r.get("source") == "measured" or r["type"] == "event"]
+    prev, n = {}, 0
+    out = []
+    for sn in snaps:
         cells, changed = [], []
-        for c, d_ in cols.items():
-            delta = [[b, cpu, c, v[0], v[1], v[2]] for (b, cpu), v in d_.items()
-                     if prev.get((c, b, cpu)) != v]
+        for c, d_ in sn["cols"].items():
+            delta = []
+            for (b, cpu), v in d_.items():
+                if prev.get((c, b, cpu)) != v:
+                    cell = [b, cpu, c, v[0], v[1], v[2]]
+                    cs = sn.get("compile_s", {}).get((c, b, cpu))
+                    if cs is not None:
+                        cell.append(cs)
+                    delta.append(cell)
+                prev[(c, b, cpu)] = v
             if delta:
                 changed.append(c)
                 cells += delta
-            for (b, cpu), v in d_.items():
-                prev[(c, b, cpu)] = v
         if not cells:
             continue
-        body = run(f"git log -1 --format=%b {H}")
-        append({"type": "run", "id": d, "date": d, "source": "legacy-git",
-                "note": subj + (("\n\n" + body) if body else ""),
-                "git": {"sha": h, "branch": "", "dirty": []},
-                "env": {"versions": versions, "matrix_notes": notes},
-                "ticks_exact": False, "columns": changed, "cells": cells})
+        out.append({"v": SCHEMA, "type": "run", "id": sn["date"], "date": sn["date"], "source": sn["source"],
+                    "note": sn["note"], "git": {"sha": sn["sha"], "branch": "", "dirty": []},
+                    "env": {"versions": sn["versions"], "matrix_notes": sn["notes"]},
+                    "ticks_exact": bool(sn.get("exact")), "columns": changed, "cells": cells})
         n += 1
-    print(f"imported {n} snapshots", file=sys.stderr)
+    with open(HISTORY, "w", encoding="utf-8") as f:
+        for r in out + keep:
+            f.write(json.dumps(dict(r, v=SCHEMA), separators=(",", ":"), ensure_ascii=False) + "\n")
+    print(f"imported {n} snapshots, kept {len(keep)} measured runs and events", file=sys.stderr)
 
 
 def cmd_export(a):
@@ -405,7 +481,9 @@ def main():
     j = sp.add_parser("join")
     j.add_argument("dir")
     j.set_defaults(f=cmd_join)
-    sp.add_parser("import-legacy").set_defaults(f=cmd_import_legacy)
+    il = sp.add_parser("import-legacy")
+    il.add_argument("--md", nargs=3, metavar=("FILE", "DATE", "BRANCH"))
+    il.set_defaults(f=cmd_import_legacy)
     sp.add_parser("check").set_defaults(f=cmd_check)
     a = p.parse_args()
     a.f(a)
