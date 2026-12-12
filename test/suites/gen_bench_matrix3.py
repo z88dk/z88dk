@@ -72,8 +72,28 @@ def sh(cmd, cwd=SUITES, timeout=400):
         return None
 
 
+def fmt(r):
+    """Format a measure() result as 'NNNNB / N.NNM', or a marker."""
+    status, size, ticks = r
+    if status == "BUILD":
+        return "BUILD"
+    if status == "HANG":
+        return f"{size}B / HANG"
+    if status == "RUN":
+        return f"{size}B / RUN"
+    if status == "WRONG":
+        return f"{size}B / WRONG"
+    return f"{size}B / {ticks/1e6:.2f}M"
+
+
 def cell(bench, cpu_flag, mach, compiler, fp, extra=""):
     """Build and run one cell; return 'NNNNB / N.NNM', or a marker."""
+    return fmt(measure(bench, cpu_flag, mach, compiler, fp, extra))
+
+
+def measure(bench, cpu_flag, mach, compiler, fp, extra=""):
+    """Build and run one cell; return (status, bytes, ticks). status is OK, BUILD,
+    RUN (no tick count), WRONG (a failed assertion) or HANG; ticks is exact."""
     # most benches are <dir>/<dir>.c but not all (rle/rle_encode.c) — glob
     import glob as _g
     cands = sorted(_g.glob(os.path.join(SUITES, bench, "*.c")))
@@ -90,33 +110,33 @@ def cell(bench, cpu_flag, mach, compiler, fp, extra=""):
            f"-o {out} -create-app")
     r = sh(cmd)
     if r is None or r.returncode != 0 or not os.path.exists(out):
-        return "BUILD"
+        return ("BUILD", None, None)
     size = os.path.getsize(out)
     # Run FROM THE BENCH DIRECTORY. md5sum.c does MDFile("md5test.bin"), an
     # open() relative to the CWD, so a run from test/suites mismatches the digest
     # and reports a false `WRONG` on every md5 cell.
     r = sh(f"z88dk-ticks -w 300 {mach} {out}", cwd=os.path.join(SUITES, bench))
     if r is None:
-        return f"{size}B / HANG"
+        return ("HANG", size, None)
     m = re.search(r"Ticks:\s*(\d+)", r.stdout + r.stderr)
     if not m:
-        return f"{size}B / RUN"
+        return ("RUN", size, None)
     # the framework always prints "N run, N passed, M failed" — read M, do not
     # just look for the word
     fail = re.search(r"(\d+)\s+failed", r.stdout + r.stderr)
     if fail and int(fail.group(1)) > 0:
-        return f"{size}B / WRONG"
-    return f"{size}B / {int(m.group(1))/1e6:.2f}M"
+        return ("WRONG", size, None)
+    return ("OK", size, int(m.group(1)))
 
 
-def xcc_cell(bench, profile):
+def xcc_measure(bench, profile):
     """xcc is a separate toolchain outside the zcc bench harness and is z80-only.
     Its own failures (BUILD/HANG/WRONG) are its results, not ours."""
     import glob as _g
     d = os.path.join(SUITES, bench)
     srcs = sorted(os.path.basename(f) for f in _g.glob(os.path.join(d, "*.c")))
     if not srcs:
-        return "—"
+        return None
     out = os.path.join(TMP, f"{bench}_xcc{profile}.bin")
     if os.path.exists(out):
         os.remove(out)
@@ -124,18 +144,23 @@ def xcc_cell(bench, profile):
            f"-DNO_LOG_RUNNING -DNO_LOG_PASSED ../../framework/test.c "
            f"{' '.join(srcs)} -o {out} -create-app", cwd=d)
     if r is None or not os.path.exists(out):
-        return "BUILD"
+        return ("BUILD", None, None)
     size = os.path.getsize(out)
     r = sh(f"z88dk-ticks -w 300 {out}", cwd=d)
     if r is None:
-        return f"{size}B / HANG"
+        return ("HANG", size, None)
     m = re.search(r"Ticks:\s*(\d+)", r.stdout + r.stderr)
     if not m:
-        return f"{size}B / RUN"
+        return ("RUN", size, None)
     fail = re.search(r"(\d+)\s+failed", r.stdout + r.stderr)
     if fail and int(fail.group(1)) > 0:
-        return f"{size}B / WRONG"
-    return f"{size}B / {int(m.group(1))/1e6:.2f}M"
+        return ("WRONG", size, None)
+    return ("OK", size, int(m.group(1)))
+
+
+def xcc_cell(bench, profile):
+    r = xcc_measure(bench, profile)
+    return "—" if r is None else fmt(r)
 
 
 def main():
