@@ -1,0 +1,16 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_if_02.asm
+Add input file: t//input/preproc_if_02.asm
+Preprocess source file: t//input/preproc_if_02.asm
+t//input/preproc_if_02.asm:1: DEFC expr=1
+t//input/preproc_if_02.asm:2: 
+t//input/preproc_if_02.asm:4:  ld a, 1
+t//input/preproc_if_02.asm:8: 
+t//input/preproc_if_02.asm:12:  ld a, 2
+t//input/preproc_if_02.asm:14: 
+t//input/preproc_if_02.asm:18:  ld a, 3
+t//input/preproc_if_02.asm:22: 
+t//input/preproc_if_02.asm:26:  ld a, 4
+t//input/preproc_if_02.asm:30: 
+t//input/preproc_if_02.asm:34:  ld a, 5
+Define at t//input/preproc_if_02.asm:1: expr = 1

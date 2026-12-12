@@ -11,13 +11,13 @@
 #include <stdio.h>
 
 // maximum depth of nested preprocessor includes and macro expansions
-#define MAX_PREPROC_DEPTH   256
+#define MAX_PREPROC_DEPTH   64
 
 // maximum number of macro arguments
-#define MAX_MACRO_ARGS      32
+#define MAX_MACRO_ARGS      64
 
 // maximum depth of nested #if, #ifdef, #ifndef, #else, #elif, #endif
-#define MAX_IF_DEPTH        256
+#define MAX_IF_DEPTH        64
 
 // defined symbols (#define, DEFINE, -D)
 typedef struct Define {
@@ -53,18 +53,28 @@ typedef struct InputEntry {
     const char* macro_name;     // macro name, in string pool
 } InputEntry;
 
+// IF-stack entry for nested #if, #ifdef, #ifndef, #else, #elif, #endif
+typedef struct IfFrame {
+    const char* filename;       // location where struct started
+    int line_num;
+    bool parent_active;         // whether outer levels are active
+    bool emitting;              // currently emitting lines
+    bool branch_taken;          // some IF/ELIF already matched
+    bool seen_else;             // ELSE already encountered
+} IfFrame;
+
 // preprocessor state
 typedef struct Preproc {
     // input stack
     InputEntry input_stack[MAX_PREPROC_DEPTH];
     int input_depth;            // current depth of the stack
 
-    Define* defines;            // list of defines
-    /*
+    // list of defines
+    Define* defines;
+
+    // nested IF stack for #if, #ifdef, #ifndef, #else, #elif, #endif
     IfFrame if_stack[MAX_IF_DEPTH];
     int if_depth;
-    Macro* macros;
-    */
 } Preproc;
 
 Preproc* preproc_new(void);

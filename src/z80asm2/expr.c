@@ -827,8 +827,8 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
                 if (define == NULL) {
                     value = 0;
                 }
-                else if (!expr_define_is_const(node->value.symbol_name, ctx->defines,
-                                               &value)) {
+                else if (!expr_define_is_const(node->value.symbol_name,
+                                               ctx->defines, &value)) {
                     xfree(stack);
                     return false;
                 }
@@ -1069,6 +1069,38 @@ bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
 
     // probe the expression to see if it can be evaluated as a constant
     if (!expr_probe_const(expr, defines, result)) {
+        expr_free(expr);
+        return false;
+    }
+
+    expr_free(expr);
+    return true;
+}
+
+bool expr_tokens_if_expr(const Token* tokens, Define* defines, int* result) {
+    // parse the expression text of the IF argument into an Expr
+    Expr* expr = expr_new();
+    const Token* p = tokens;
+    if (!expr_parse_tokens(expr, &p, false)) {
+        // error already reported
+        expr_free(expr);
+        return false;
+    }
+
+    // check if parse consumed all tokens
+    if (p != NULL && p->type != TK_EOL) {
+        error_at_token(tokens, "Unexpected token '%s' in expression",
+                       p->text);
+        expr_free(expr);
+        return false;
+    }
+
+    // evaluate the expression
+    ExprEvalContext ctx = { 0 };
+    ctx.mode = EXPR_EVAL_IF;
+    ctx.defines = defines;
+    if (!expr_eval(expr, &ctx, result)) {
+        // error already reported
         expr_free(expr);
         return false;
     }

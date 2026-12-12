@@ -935,10 +935,201 @@ static bool process_defc(Preproc* pp, Token** head) {
     return true; // found DEFC and defined constant
 }
 
+static bool process_if(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #IF or IF
+    if (p && p->keyword == KW_IF) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_IF) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not IF
+    }
+
+    // check if there is an expression after IF
+    if (!p || p->type == TK_EOL) {
+        error_at_token(*head, "Missing expression after IF");
+        return true;    // found IF but error
+    }
+
+    // check if expression evaluates to a constant
+    int value = 0;
+    if (!expr_tokens_if_expr(p, pp->defines, &value)) {
+        // error already reported
+        return true;    // found IF but error
+    }
+
+    // push new IF frame
+    if (pp->if_depth >= MAX_IF_DEPTH) {
+        error_at_token(*head, "Too many nested IF blocks, max %d",
+                       MAX_IF_DEPTH);
+        return true;    // found IF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    frame->filename = (*head)->filename;
+    frame->line_num = (*head)->line_num;
+    frame->parent_active =
+        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+    frame->emitting = frame->parent_active && (value != 0);
+    frame->branch_taken = frame->emitting;
+    frame->seen_else = false;
+    pp->if_depth++;
+
+    return true; // found IF and processed it
+}
+
+static bool process_elseif(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #ELSEIF or ELSEIF
+    if (p && (p->keyword == KW_ELSEIF || p->keyword == KW_ELIF)) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next &&
+             (p->next->keyword == KW_ELSEIF || p->next->keyword == KW_ELIF)
+            ) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ELSEIF
+    }
+
+    // check if there is an expression after ELSEIF
+    if (!p || p->type == TK_EOL) {
+        error_at_token(*head, "Missing expression after ELSEIF");
+        return true;    // found ELSEIF but error
+    }
+
+    // check if we are inside an IF block
+    if (pp->if_depth <= 0) {
+        error_at_token(*head, "ELSEIF without matching IF");
+        return true;    // found ELSEIF but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    if (frame->seen_else) {
+        error_at_token(*head, "ELSEIF after ELSE");
+        return true;    // found ELSEIF but error
+    }
+
+    // check if expression evaluates to a constant
+    int value = 0;
+    if (!expr_tokens_if_expr(p, pp->defines, &value)) {
+        // error already reported
+        return true;    // found ELSEIF but error
+    }
+
+    // update emitting state based on parent and branch taken
+    frame->emitting = frame->parent_active && !frame->branch_taken && (value != 0);
+    frame->branch_taken |= frame->emitting;
+
+    return true; // found ELSEIF and processed it
+}
+
+static bool process_else(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #ELSE or ELSE
+    if (p && p->keyword == KW_ELSE) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_ELSE) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ELSE
+    }
+
+    // check if there is extra text after ELSE
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ELSE");
+        return true;    // found ELSE but error
+    }
+
+    // check if we are inside an IF block
+    if (pp->if_depth <= 0) {
+        error_at_token(*head, "ELSE without matching IF");
+        return true;    // found ELSE but error
+    }
+
+    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    if (frame->seen_else) {
+        error_at_token(*head, "Multiple ELSE in the same IF block");
+        return true;    // found ELSE but error
+    }
+
+    frame->seen_else = true;
+    frame->emitting = frame->parent_active && !frame->branch_taken;
+    frame->branch_taken |= frame->emitting;
+
+    return true; // found ELSE and processed it
+}
+
+static bool process_endif(Preproc* pp, Token** head) {
+    Token* p = *head;
+    // find #ENDIF or ENDIF
+    if (p && p->keyword == KW_ENDIF) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_ENDIF) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ENDIF
+    }
+
+    // check if there is extra text after ENDIF
+    if (p && p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ENDIF");
+        return true;    // found ENDIF but error
+    }
+
+    // check if we are inside an IF block
+    if (pp->if_depth <= 0) {
+        error_at_token(*head, "ENDIF without matching IF");
+        return true;    // found ENDIF but error
+    }
+    pp->if_depth--;
+
+    return true; // found ENDIF and processed it
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
-            return false;
+            break;
+        }
+
+        // process condional directives first
+        if (process_if(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_elseif(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_else(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+        if (process_endif(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (pp->if_depth > 0 && !pp->if_stack[pp->if_depth - 1].emitting) {
+            // inside a false IF block, skip this line
+            tokens_free_all(line_tokens);
+            continue;
         }
 
         // process EQU/DEFC before DEFINE
@@ -979,6 +1170,17 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
 
         return true;
     }
+
+    // no more input, check if there are IF-ENDIF blocks that were not closed
+    if (pp->if_depth > 0) {
+        IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+        if (frame && frame->filename) {
+            error_at_filename(frame->filename, frame->line_num,
+                              "Unclosed IF-ENDIF block in file");
+        }
+    }
+
+    return false;
 }
 
 //-----------------------------------------------------------------------------

@@ -1,0 +1,22 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_if_01.asm
+Add input file: t//input/preproc_if_01.asm
+Preprocess source file: t//input/preproc_if_01.asm
+t//input/preproc_if_01.asm:1: error: Missing expression after IF
+t//input/preproc_if_01.asm:2: error: ENDIF without matching IF
+t//input/preproc_if_01.asm:3: error: Unexpected token '*' in expression
+t//input/preproc_if_01.asm:4: error: ENDIF without matching IF
+t//input/preproc_if_01.asm:5: error: Assembler program counter ($) is not supported in preprocessor expressions
+t//input/preproc_if_01.asm:6: error: ENDIF without matching IF
+t//input/preproc_if_01.asm:7: error: ELSE without matching IF
+t//input/preproc_if_01.asm:8: error: Missing expression after ELSEIF
+t//input/preproc_if_01.asm:9: error: Missing expression after ELSEIF
+t//input/preproc_if_01.asm:10: error: ENDIF without matching IF
+t//input/preproc_if_01.asm:13: error: Multiple ELSE in the same IF block
+t//input/preproc_if_01.asm:17: error: Missing expression after ELSEIF
+t//input/preproc_if_01.asm:21: error: Missing expression after ELSEIF
+t//input/preproc_if_01.asm:23: error: Unexpected token 'x' in expression
+t//input/preproc_if_01.asm:24: error: ENDIF without matching IF
+t//input/preproc_if_01.asm:26: error: Unexpected token 'x' in expression
+t//input/preproc_if_01.asm:29: error: Unexpected token 'x' in expression
+t//input/preproc_if_01.asm:31: error: Unclosed IF-ENDIF block in file
