@@ -257,6 +257,16 @@ static int gen_lea(FILE *out, Func *f, const Op *op)
         return -1;
     }
     emit_slot_addr_ofs(out, f, op->src[0], 0, (int)op->imm);
+    /* DE-resident pointer home: the frame address goes into DE, its slot stale. */
+    if (vreg_in_pr_de(f, op->dst) && g_hc.home_is_word && op->dst == g_hc.func_whome
+        && f->de_home_is_ptr && !opt_disabled("de-ptr-lea")) {
+        emit(out, "ex\tde,hl");
+        invalidate_hl_cache();
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 0;
+    }
     commit_hl_word(out, f, op->dst);
     return 0;
 }
@@ -2924,6 +2934,12 @@ static int trunc_fuses_to_store(const Func *f, const Op *tr, const Op *st)
         return 0;
     if (vreg_use_count_fn(f, tr->dst) != 1) return 0;
     if (f->vregs[tr->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    /* The walking pointer homed in DE: `ld a,c; ld (de),a`. */
+    if (g_hc.home_is_word && g_hc.de_home >= 0 && f->de_home_is_ptr
+        && st->mem.base == g_hc.func_whome && vreg_in_pr_de(f, st->mem.base)
+        && !st->mem.chain && !opt_disabled("de-ptr-trunc-store")) {
+        return bc_has(tr->src[0]) && !hl_has(st->mem.base);
+    }
     /* Only where the store takes the generic byte path: every earlier form
        (chain, symbol base, DE home, frame slot, index register, BC/DE pointer)
        loads the byte through A itself. */
@@ -5958,6 +5974,12 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
         int src_w = f->vregs[op->src[0]].width;
         if (src_w == 1 && cur_bb && cur_op_idx > 0
             && trunc_fuses_to_store(f, &cur_bb->ops[cur_op_idx - 1], op)) {
+            if (vreg_in_pr_de(f, op->mem.base) && !hl_has(op->mem.base)) {
+                emit(out, "ld\ta,c");               /* the DE pointer home: HL and DE stay */
+                invalidate_a_cache();
+                emit(out, "ld\t(de),a");
+                return 0;
+            }
             load_to_hl(out, f, op->mem.base);
             emit(out, "ld\t(hl),c");
             return 0;

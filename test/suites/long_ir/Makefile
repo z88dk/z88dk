@@ -250,7 +250,9 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin
+$(call longir,deptr_lea,std fp,-lm)
+$(call longir,deptr_lea,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
 $(call longir,stkbase,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,globaladd,std fp,-lm)
@@ -1931,8 +1933,13 @@ printfmixed_asm.bin: printfmixed.c
 
 stkbase_asm.bin: stkbase.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o stkbase.asm
-	@test `grep -c 'ld[[:space:]]*(hl),c' stkbase.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the byte store is not ld (hl),c $(RESET)" ; exit 1; }
+	@test `grep -cE 'ld[[:space:]]*(\(hl\),c|\(de\),a)' stkbase.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the byte store is not ld (hl),c or ld (de),a $(RESET)" ; exit 1; }
 	@rm -f stkbase.asm
+
+deptr_lea_asm.bin: deptr_lea.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o deptr_lea.asm
+	@test `grep -c 'ld[[:space:]]*(de),a' deptr_lea.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the frame array walker is not held in DE $(RESET)" ; exit 1; }
+	@rm -f deptr_lea.asm
 
 $(call longir,minclamp,std fp,-lm)
 $(call longir,minclamp,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)

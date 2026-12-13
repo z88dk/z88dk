@@ -1341,6 +1341,42 @@ static int de_general_realizable(const Func *f, int v,
    write_count misses post_step base redefs, so don't gate on it). Local-init
    pointers are excluded (own slot unwritten → rehome reads garbage; served by
    the induction BC picker). */
+/* True if the block holding op `init` dominates every other block that references v: with that
+   block removed from the CFG, none of them is reachable from the entry. A walker initialised in
+   the body of an outer loop is then initialised before every use inside it. */
+static int def_block_dominates_refs(const Func *f, int v, const Op *init)
+{
+    int n = f->n_bbs, db = -1;
+    for (int b = 0; b < n && db < 0; b++)
+        if (init >= f->bbs[b].ops && init < f->bbs[b].ops + f->bbs[b].n_ops) db = b;
+    if (db < 0) return 0;
+    char *seen = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!seen || !stk) { free(seen); free(stk); return 0; }
+    int sp = 0, ok = 1;
+    if (db != 0) { seen[0] = 1; stk[sp++] = 0; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        int ns = ir_bb_n_succ(&f->bbs[x]);
+        for (int k = 0; k < ns; k++) {
+            int t = ir_bb_succ_at(&f->bbs[x], k);
+            if (t < 0 || t >= n || t == db || seen[t]) continue;
+            seen[t] = 1; stk[sp++] = t;
+        }
+    }
+    for (int b = 0; b < n && ok; b++) {
+        if (b == db || !seen[b]) continue;
+        for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+            int d[8], u[16];
+            int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8), nu = ir_op_uses(&f->bbs[b].ops[j], u, 16);
+            for (int k = 0; k < nd; k++) if (d[k] == v) ok = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) ok = 0;
+        }
+    }
+    free(seen); free(stk);
+    return ok;
+}
+
 static int de_ptr_realizable(const Func *f, int v, const int *use_count,
                              const int *wd_base, const int *wd_ldef)
 {
@@ -1354,12 +1390,26 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
         if (opt_disabled("de-localptr") || de_param_vetoed(f, v)
             || de_localptr_vetoed(f)) return 0;
         DefUseIdx du = vreg_def_first(f, v);
-        if (du.first_def >= f->bbs[0].n_ops) return 0;   /* init def in entry bb0 */
+        /* The init def: in the entry bb0, or (de-ptr-anyinit) in a later block such as the
+           preheader of a nested loop, where an outer-loop body re-initialises the walker. */
+        const Op *init = NULL;
+        if (du.first_def < f->bbs[0].n_ops) init = &f->bbs[0].ops[du.first_def];
+        else if (!opt_disabled("de-ptr-anyinit") && du.first_def != INT_MAX) {
+            int g = 0;
+            for (int i = 0; i < f->n_bbs && !init; g += f->bbs[i].n_ops, i++)
+                if (du.first_def < g + f->bbs[i].n_ops) init = &f->bbs[i].ops[du.first_def - g];
+        }
+        if (!init) return 0;
+        /* Past bb0 only a copy of a loop-invariant address, where an outer loop re-initialises the
+           walker for each trip (a rejected pick of any other shape left a spilled home without
+           its slot: seqloops rle on kc160). */
+        if (du.first_def >= f->bbs[0].n_ops
+            && (init->kind != IR_MOV || !def_block_dominates_refs(f, v, init))) return 0;
         if (du.first_def >= du.first_read) return 0;     /* def-first */
         /* The lowerer writes DE directly (and marks it resident) only for
            these init shapes; any other leaves the slot as the sole copy. */
-        const Op *init = &f->bbs[0].ops[du.first_def];
         int ok = init->kind == IR_LD_SYM || init->kind == IR_LD_IMM
+              || (init->kind == IR_LEA && !opt_disabled("de-ptr-lea"))
               || init->kind == IR_MOV
               || ((init->kind == IR_ADD || init->kind == IR_SUB)
                   && init->src[0] >= 0 && init->src[1] < 0

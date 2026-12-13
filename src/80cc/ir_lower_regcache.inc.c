@@ -3760,6 +3760,9 @@ static int op_de_clean(const Func *f, const Op *o)
         if (o->kind == IR_LD_SYM && o->dst == g_hc.func_whome && f->de_home_is_ptr
             && !opt_disabled("de-ptr-init"))
             return 1;
+        if (o->kind == IR_LEA && o->dst == g_hc.func_whome && f->de_home_is_ptr
+            && !opt_disabled("de-ptr-lea"))
+            return 1;
         /* A constant into a BC-homed word (`ld bc,K`) never touches DE. */
         if (o->kind == IR_LD_IMM && dw == 2 && o->dst != g_hc.func_whome
             && vreg_in_pr_bc(f, o->dst) && !opt_disabled("declean-ldimm")
@@ -3809,6 +3812,9 @@ static int op_de_clean(const Func *f, const Op *o)
         if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
             && o->dst != g_hc.func_whome
             && (fp_active(f)
+                || (g_hc.de_home >= 0 && f->de_home_is_ptr && o->src[0] == o->dst
+                    && vreg_in_pr_bc(f, o->dst) && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT)
+                    && !opt_disabled("de-ptr-bcstep"))
                 || (g_hc.de_home < 0 && f->vreg_to_phys
                     && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_808x())
                     && (vreg_in_pr_bc(f, o->dst)
@@ -4024,6 +4030,10 @@ static int op_de_clean(const Func *f, const Op *o)
            narrowed `crc ^= *data` idiom lowers to one of these. */
         int sw = (o->src[0] >= 0 && o->src[0] < f->n_vregs)
                ? f->vregs[o->src[0]].width : 2;
+        if (dw == 1 && sw == 2 && g_hc.de_home >= 0 && f->de_home_is_ptr
+            && o->src[0] >= 0 && vreg_in_pr_bc(f, o->src[0])
+            && !opt_disabled("de-ptr-trunc-store"))
+            return 1;     /* A and HL only, or fused into `ld a,c; ld (de),a` */
         return dw == 1 && sw == 1;
     }
     case IR_LD_MEM:
@@ -4325,7 +4335,7 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
 static int home_span_valid(const Func *f, int home, int lo, int hi)
 {
     const BB *hdr = &f->bbs[lo];
-    if (!hdr->live_in || !ir_bitset_get((const BitSet *)hdr->live_in, home))
+    if (!hdr->live_in || !ir_bitset_get((const BitSet *)hdr->live_in, home)) 
         return 0;
     /* The region must define `home` in-loop: that def re-establishes DE/E =
        home each iteration. A span that merely carries the home through without
@@ -4347,7 +4357,7 @@ static int home_span_valid(const Func *f, int home, int lo, int hi)
     for (int b = lo; b <= hi; b++) {
         const BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++)
-            if (!op_de_clean_static(f, bb, j))
+            if (!op_de_clean_static(f, bb, j)) 
                 return 0;
     }
     return 1;

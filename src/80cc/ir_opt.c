@@ -1821,7 +1821,7 @@ static int ivsr_base_is_const_sym(Func *f, int base, int lo, int hi)
             for (int k = 0; k < nd; k++)
                 if (defs[k] == base)
                     return o->kind == IR_LD_SYM
-                        || (o->kind == IR_LEA && !opt_disabled("ivsr-suppress-lea")
+                        || (o->kind == IR_LEA && opt_disabled("ivsr-lea")
                             && !(IS_EZ80() && c_framepointer_is_ix == -1));
         }
     }
