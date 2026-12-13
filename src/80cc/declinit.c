@@ -321,6 +321,27 @@ static Node *last_added(array **list, size_t before)
  */
 static int str_init2(Type *tag, array **out_list, int implied);
 
+/* Brace elision: a nested struct, union or array that has no braces of its own takes
+   its elements from the enclosing list (implied == 2). It stops when it is full, and
+   at a `}` or a designator, which belong to the enclosing list. If it already ate the
+   comma in front of those, the enclosing list must not ask for it again. */
+static int comma_eaten;
+
+/* The separator in front of the next element. Returns 0 if an elided list ends here. */
+static int elided_comma(int elide)
+{
+    if ( comma_eaten ) {
+        comma_eaten = 0;
+        return 1;
+    }
+    needchar(',');
+    if ( elide && ( rcmatch('}') || rcmatch('[') || ( rcmatch('.') && isalpha(line[lptr+1]) ) ) ) {
+        comma_eaten = 1;
+        return 0;
+    }
+    return 1;
+}
+
 int str_init(Type *tag, array **out_list)
 {
     return str_init2(tag, out_list, 0);
@@ -328,11 +349,13 @@ int str_init(Type *tag, array **out_list)
 
 static int str_init2(Type *tag, array **out_list, int implied)
 {
+    int elide = implied == 2;
     int sz = 0;
     Type   *ptr;
     int     i;
     int     last_offset = -1;
     int     num_fields = tag->isstruct ? array_len(tag->fields) : 1;
+    int     nfld_all = array_len(tag->fields);   /* a designator may name any member of a union */
     int     bitfield_value = 0;
     int     had_bitfield = 0;
     int     bitfield_first_idx = -1;
@@ -347,12 +370,13 @@ static int str_init2(Type *tag, array **out_list, int implied)
     size_t  caplen;
     char   *capbuf;
 
+    if ( elide ) implied = 0;
     for ( i = 0; tag->isstruct && i < num_fields; i++ ) {
         Type *f = array_get_byindex(tag->fields, i);
         if ( f && f->bit_size > 0 ) { has_bf = 1; break; }
     }
     if ( out_list && num_fields > 0 )
-        slot = calloc(num_fields, sizeof(Node *));
+        slot = calloc(nfld_all > num_fields ? nfld_all : num_fields, sizeof(Node *));
     cap = outcapture_start();
 
     /* After a designator the list can name an earlier field again, so it may
@@ -367,7 +391,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         if ( rcmatch('}')) {
             break;
         }
-        if ( nelem != 0 ) needchar(',');
+        if ( nelem != 0 && !elided_comma(elide) ) break;
         if ( ptr == NULL && !( rcmatch('.') && isalpha(line[lptr+1]) ) ) {
             if ( !rcmatch('}') )
                 errorfmt("Too many initialisers for structure", 1);
@@ -399,11 +423,15 @@ static int str_init2(Type *tag, array **out_list, int implied)
 
 
             // Start of an initialiser
+            int  dot_pos;
+
+            blanks();
+            dot_pos = lptr;
             needchar('.');
             symname(declname);
             designated = 1;
 
-            for ( j = 0; j < num_fields; j++ ) {
+            for ( j = 0; j < nfld_all; j++ ) {
                 ptr2 = array_get_byindex(tag->fields, j);
 
                 if ( strcmp(ptr2->name, declname) == 0 ) {
@@ -427,6 +455,28 @@ static int str_init2(Type *tag, array **out_list, int implied)
                     }
                 } else {
                     ptr2 = NULL;
+                }
+            }
+            if ( ptr2 == NULL ) {
+                /* A member of an anonymous struct or union is named as if it were
+                   a member of the enclosing one: the sub-list takes the designator */
+                for ( j = 0; j < nfld_all; j++ ) {
+                    Type *anon = array_get_byindex(tag->fields, j);
+
+                    if ( anon->name[0] == 0 && anon->kind == KIND_STRUCT && anon->tag
+                         && find_tag_field(anon->tag, declname) ) {
+                        if ( j < i && has_bf )
+                            errorfmt("Only forward referenced designated specifiers are supported for bitfields", 1);
+                        else if ( ptr && ptr->offset < anon->offset && had_bitfield == 0 ) {
+                            defstorage(); outdec(anon->offset - ptr->offset); nl();
+                            sz += anon->offset - ptr->offset;
+                        }
+                        lptr = dot_pos;
+                        i = j;
+                        ptr = ptr2 = anon;
+                        chain = 1;
+                        break;
+                    }
                 }
             }
             if ( ptr2 == NULL ) {
@@ -481,10 +531,12 @@ static int str_init2(Type *tag, array **out_list, int implied)
             array **subout = out_list ? &sub : NULL;
             if ( chain ) {
                 str_init2(ptr->tag, subout, 1);
-            } else {
+            } else if ( rcmatch('{') ) {
                 needchar('{');
                 str_init(ptr->tag, subout);
                 needchar('}');
+            } else {
+                str_init2(ptr->tag, subout, 2);
             }
             if (out_list) {
                 ensure_list(out_list);
@@ -495,10 +547,12 @@ static int str_init2(Type *tag, array **out_list, int implied)
             array **subout = out_list ? &sub : NULL;
             if ( chain ) {
                 agg_init2(ptr, 0, subout, 1);
-            } else {
+            } else if ( rcmatch('{') || ptr->len <= 0 ) {
                 needchar('{');
                 agg_init(ptr, ptr->size == -1 && i == num_fields - 1, subout);
                 needchar('}');
+            } else {
+                agg_init2(ptr, 0, subout, 2);
             }
             if (out_list) {
                 ensure_list(out_list);
@@ -538,7 +592,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         if ( implied )
             break;
     }
-    if ( !implied )
+    if ( !implied && !elide )
         cmatch(',');   /* L3c-11: swallow now takes a KW_ id; commas use cmatch */
 
     // And output
@@ -587,7 +641,9 @@ static int str_init2(Type *tag, array **out_list, int implied)
         /* The AST list is positional by field: place each value, zero the rest.
            A bitfield gets its own constant, not one for the whole packed run. */
         array *na = array_init(NULL);
-        for ( int k = 0; k < num_fields; k++ ) {
+        /* a union lists the members up to the one named, the rest zero */
+        int    kmax = tag->isstruct ? num_fields : prev_i + 1;
+        for ( int k = 0; k < kmax; k++ ) {
             ElemRec *r = recs_find(&recs, k);
             Node    *n = r ? r->node : slot[k];
             array_add(na, n ? n : init_placeholder(array_get_byindex(tag->fields, k)));
@@ -623,6 +679,7 @@ int agg_init(Type *type, int isflexible, array **out_list)
  */
 static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
 {
+    int elide = implied == 2;
     int done = 0;
     int cur = 0;            /* index of the next element */
     int maxcur = 0;         /* one past the highest element filled */
@@ -635,8 +692,10 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
     size_t  caplen;
     char   *capbuf;
 
+    if ( elide ) implied = 0;
     while (1) {
         int    chain = 0;
+        int    elided_elem = 0;
         int    lo, hi;               /* element range this value fills */
         size_t alen_before, rec_start;
 
@@ -646,6 +705,8 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
         if ( type->len > 0 && cur >= type->len && !( designated && rcmatch('[') ) )
             break;
 
+        if ( elide && rcmatch('[') )
+            break;
         if ( type->kind == KIND_ARRAY && rcmatch('[') ) {
             double v;
             Kind   vt;
@@ -698,6 +759,8 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(NULL));
                 }
+            } else if ( !rcmatch('{') && !designated ) {
+                elided_elem = 1;
             } else if  ( done == 0 || designated ) {
                 needchar('{');
             } else if ( cmatch('{') == 0 ) {
@@ -707,6 +770,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
                 size += chain ? str_init2(type->ptr->tag, subout, 1)
+                              : elided_elem ? str_init2(type->ptr->tag, subout, 2)
                               : str_init(type->ptr->tag, subout);
                 if (out_list) {
                     ensure_list(out_list);
@@ -714,13 +778,15 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                 }
             }
             cur++;
-            if ( !chain ) needchar('}');
+            if ( !chain && !elided_elem ) needchar('}');
         } else if ( type->ptr && type->ptr->kind == KIND_ARRAY) {
             if ( type->ptr->ptr->kind != KIND_CHAR ) {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
                 if ( chain ) {
                     size += agg_init2(type->ptr, isflexible, subout, 1);
+                } else if ( !rcmatch('{') && !designated && type->ptr->len > 0 ) {
+                    size += agg_init2(type->ptr, isflexible, subout, 2);
                 } else {
                     needchar('{');
                     size += agg_init(type->ptr, isflexible, subout);
@@ -781,7 +847,16 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
         done++;
         if ( implied )
             break;
-        if (cmatch(',') == 0)
+        if ( elide ) {
+            if ( type->len > 0 && cur >= type->len )
+                break;
+            if ( rcmatch('}') )
+                break;
+            if ( !elided_comma(1) )
+                break;
+        } else if ( comma_eaten ) {
+            comma_eaten = 0;
+        } else if (cmatch(',') == 0)
             break;
         blanks();
     }

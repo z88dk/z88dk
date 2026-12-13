@@ -1081,6 +1081,8 @@ static int init_bitfield(Builder *b, int base, int unit_off,
     return 0;
 }
 
+static int init_is_all_zero(const Node *init);
+
 static int init_typed_region(Builder *b, int base, int off,
                              Type *t, Node *init, int *budget)
 {
@@ -1088,8 +1090,37 @@ static int init_typed_region(Builder *b, int base, int off,
 
     if (t->kind == KIND_STRUCT) {
         Type *tag = t->tag ? t->tag : t;
-        if (!tag->isstruct) return -2;          /* union init */
         if (init && init->ast_type != AST_INIT_LIST) return -2;
+        if (!tag->isstruct) {
+            /* A union: zero it, then store the one member the list gives (a
+               designator past the first lists the members up to it, the rest 0). */
+            int sz = (int)t->size;
+            int nu = (init && init->stmts) ? (int)array_len(init->stmts) : 0;
+            int nf = tag->fields ? (int)array_len(tag->fields) : 0;
+            for (int i = 0; i < nf && i < nu; i++) {
+                Type *fld = array_get_byindex(tag->fields, i);
+                if (!fld || fld->bit_size > 0) return -2;
+            }
+            for (int z = 0; z < sz; ) {
+                int cw = (sz - z >= 2) ? 2 : 1;
+                if (--(*budget) < 0) return -2;
+                int zv = new_temp(b, cw); b->f->vregs[zv].width = (int16_t)cw;
+                ir_emit_ld_imm(cur_bb(b), zv, 0);
+                Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+                st->src[0] = zv; st->mem.kind = IR_MEM_VREG; st->mem.base = base;
+                st->mem.offset = off + z;
+                st->mem.elem = (cw == 1) ? KIND_CHAR : KIND_INT;
+                z += cw;
+            }
+            for (int i = 0; i < nf && i < nu; i++) {
+                Type *fld = array_get_byindex(tag->fields, i);
+                Node *sub = array_get_byindex(init->stmts, i);
+                if (!sub || init_is_all_zero(sub)) continue;
+                int rc = init_typed_region(b, base, off, fld, sub, budget);
+                if (rc < 0) return rc;
+            }
+            return 0;
+        }
         int n_init = (init && init->stmts)
                    ? (int)array_len(init->stmts) : 0;
         int n_fld = tag->fields ? (int)array_len(tag->fields) : 0;
