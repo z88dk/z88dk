@@ -2482,6 +2482,41 @@ static bool process_exitm(Preproc* pp, Token** head) {
     return true;
 }
 
+bool process_error(Preproc* pp, Token** head) {
+    (void)pp;
+    Token* p = *head;
+
+    // find #ERROR or ERROR
+    if (p && p->keyword == KW_ERROR) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_ERROR) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ERROR
+    }
+
+    // need one string argument after ERROR
+    if (!p || p->type != TK_STR) {
+        error_at_token(*head, "Missing string argument after ERROR");
+        return true;    // found ERROR but error
+    }
+    const char* message = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after ERROR
+    if (!p || p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ERROR '%s'", p->text);
+        return true;    // found ERROR but error
+    }
+
+    // report the error message
+    error_at_token(*head, "%s", message);
+
+    return true;
+}
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
@@ -2600,6 +2635,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_exitm(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_error(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
