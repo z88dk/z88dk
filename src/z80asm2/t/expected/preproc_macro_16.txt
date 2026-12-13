@@ -1,0 +1,45 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_macro_16.asm
+Add input file: t//input/preproc_macro_16.asm
+Preprocess source file: t//input/preproc_macro_16.asm
+t//input/preproc_macro_16.asm:1:  
+t//input/preproc_macro_16.asm:4:  ld a,1 
+t//input/preproc_macro_16.asm:5:  ld b,2 
+t//input/preproc_macro_16.asm:13:  ld c,3 
+t//input/preproc_macro_16.asm:20: halt
+t//input/preproc_macro_16.asm:21: error: Unexpected end of file while collecting macro body
+Macro at t//input/preproc_macro_16.asm:2: M1(p, q):
+ #macro M2
+ld a, p
+ld b, q
+#endm
+
+ENDM
+Macro at t//input/preproc_macro_16.asm:3: M2:
+ ld a,1 
+ld b,2 
+
+ENDM
+Macro at t//input/preproc_macro_16.asm:10: OUTER(x):
+ #macro MIDDLE
+#macro INNER
+ld c, x
+#endm
+#endm
+
+ENDM
+Macro at t//input/preproc_macro_16.asm:11: MIDDLE:
+ #macro INNER
+ld c,3 
+#endm
+
+ENDM
+Macro at t//input/preproc_macro_16.asm:12: INNER:
+ ld c,3 
+
+ENDM
+Macro at t//input/preproc_macro_16.asm:21: INCOMPLETE:
+ #macro NESTED
+#endm
+
+ENDM

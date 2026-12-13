@@ -1,0 +1,25 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_rept_02.asm
+Add input file: t//input/preproc_rept_02.asm
+Preprocess source file: t//input/preproc_rept_02.asm
+t//input/preproc_rept_02.asm:8:  ld a, 1
+t//input/preproc_rept_02.asm:11:  ld a, 2
+t//input/preproc_rept_02.asm:11:  ld a, 2
+t//input/preproc_rept_02.asm:15:  ld a, 4
+t//input/preproc_rept_02.asm:15:  ld a, 4
+t//input/preproc_rept_02.asm:15:  ld a, 4
+t//input/preproc_rept_02.asm:15:  ld a, 4
+t//input/preproc_rept_02.asm:19:  ld b, 5
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:30:  ld b, 7
+t//input/preproc_rept_02.asm:19:  ld b, 5
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:27:  ld b, 6
+t//input/preproc_rept_02.asm:30:  ld b, 7
+t//input/preproc_rept_02.asm:32: halt
+t//input/preproc_rept_02.asm:33: error: Unexpected end of file while collecting REPT body

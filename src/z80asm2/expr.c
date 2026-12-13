@@ -775,6 +775,13 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
                 xfree(stack);
                 return false;
 
+            case EXPR_EVAL_REPT:
+                error_at_filename(expr->filename, expr->line_num,
+                                  "Assembler program counter ($) "
+                                  "is not supported in REPT expressions");
+                xfree(stack);
+                return false;
+
             case EXPR_EVAL_ASSEMBLER:
                 error_at_filename(expr->filename, expr->line_num,
                                   "Assembler program counter ($) "
@@ -833,6 +840,28 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
                     return false;
                 }
 
+                PUSH(value);
+                break;
+            }
+
+            case EXPR_EVAL_REPT: {
+                Define* define = preproc_define_lookup(&ctx->defines,
+                                                       node->value.symbol_name);
+                if (define == NULL) {
+                    error_at_filename(expr->filename, expr->line_num,
+                                      "Undefined symbol '%s'",
+                                      node->value.symbol_name);
+                    xfree(stack);
+                    return false;
+                }
+                else if (!expr_define_is_const(node->value.symbol_name,
+                                               ctx->defines, &value)) {
+                    error_at_filename(expr->filename, expr->line_num,
+                                      "Constant expression expected '%s'",
+                                      node->value.symbol_name);
+                    xfree(stack);
+                    return false;
+                }
                 PUSH(value);
                 break;
             }
@@ -1098,6 +1127,38 @@ bool expr_tokens_if_expr(const Token* tokens, Define* defines, int* result) {
     // evaluate the expression
     ExprEvalContext ctx = { 0 };
     ctx.mode = EXPR_EVAL_IF;
+    ctx.defines = defines;
+    if (!expr_eval(expr, &ctx, result)) {
+        // error already reported
+        expr_free(expr);
+        return false;
+    }
+
+    expr_free(expr);
+    return true;
+}
+
+bool expr_tokens_rept_expr(const Token* tokens, Define* defines, int* result) {
+    // parse the expression text of the REPT argument into an Expr
+    Expr* expr = expr_new();
+    const Token* p = tokens;
+    if (!expr_parse_tokens(expr, &p, false)) {
+        // error already reported
+        expr_free(expr);
+        return false;
+    }
+
+    // check if parse consumed all tokens
+    if (p != NULL && p->type != TK_EOL) {
+        error_at_token(tokens, "Unexpected token '%s' in expression",
+                       p->text);
+        expr_free(expr);
+        return false;
+    }
+
+    // evaluate the expression
+    ExprEvalContext ctx = { 0 };
+    ctx.mode = EXPR_EVAL_REPT;
     ctx.defines = defines;
     if (!expr_eval(expr, &ctx, result)) {
         // error already reported

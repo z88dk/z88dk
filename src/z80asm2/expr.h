@@ -63,6 +63,7 @@ typedef enum {
     EXPR_EVAL_CONST,
     EXPR_PROBE_CONST,
     EXPR_EVAL_IF,
+    EXPR_EVAL_REPT,
     EXPR_EVAL_ASSEMBLER,
 } ExprEvalMode;
 
@@ -85,5 +86,7 @@ bool expr_tokens_is_const(const Token* tokens, Define* defines,
                           int* result);
 bool expr_tokens_if_expr(const Token* tokens, Define* defines,
                          int* result);
+bool expr_tokens_rept_expr(const Token* tokens, Define* defines,
+                           int* result);
 bool expr_define_is_const(const char* name, Define* defines,
                           int* result);

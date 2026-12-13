@@ -1559,6 +1559,30 @@ static bool parse_endm(Token** cursor) {
     return true;
 }
 
+static bool parse_endr(Token** cursor) {
+    Token* p = *cursor;
+
+    // find #ENDR or ENDR
+    if (p && p->keyword == KW_ENDR) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_ENDR) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ENDR
+    }
+
+    // check if there is extra text after ENDR
+    if (!p || p->type != TK_EOL) {
+        error_at_token(*cursor, "Extra text after ENDR '%s'", p->text);
+    }
+
+    *cursor = p;
+    return true;
+}
+
 static bool parse_local(Token** cursor, const char** names, int* count) {
     Token* p = *cursor;
 
@@ -1607,6 +1631,7 @@ static bool parse_local(Token** cursor, const char** names, int* count) {
     if (!p || p->type != TK_EOL) {
         error_at_token(*cursor, "Extra text after LOCAL '%s'", p->text);
     }
+
 fail_true:
     while (p && p->type != TK_EOL) {
         p = p->next; // skip to end of line
@@ -1698,8 +1723,20 @@ static bool collect_macro_formal_params(Macro* macro, Token* p,
     return true;
 }
 
+static bool is_macro_definition(const Token* p) {
+    if (p && p->type == TK_HASH) {
+        return p->next && p->next->keyword == KW_MACRO;
+    }
+    if (p && p->keyword == KW_MACRO) {
+        return true;
+    }
+    return p && p->type == TK_IDENT && p->next &&
+           p->next->keyword == KW_MACRO;
+}
+
 static bool collect_macro_body(Preproc* pp, Macro* macro) {
     Token* line_tokens = NULL;
+    int nesting = 0;
     while (true) {
         // read one line of macro body
         if (!collect_line_unexpanded(pp, &line_tokens)) {
@@ -1710,11 +1747,19 @@ static bool collect_macro_body(Preproc* pp, Macro* macro) {
             return false;
         }
 
-        // check for ENDM directive
         Token* p = line_tokens;
-        if (parse_endm(&p)) {   // end of body
-            tokens_free_all(&line_tokens);
-            break;
+        if (is_macro_definition(p)) {
+            nesting++;
+        }
+        else if ((p && p->keyword == KW_ENDM) ||
+                 (p && p->type == TK_HASH && p->next &&
+                  p->next->keyword == KW_ENDM)) {
+            if (nesting == 0) {
+                parse_endm(&p);
+                tokens_free_all(&line_tokens);
+                break;
+            }
+            nesting--;
         }
 
         // copy the line tokens to macro->tokens
@@ -1915,13 +1960,13 @@ static void expand_macro_label(const char* label, const Token* head,
     *replacement = replacement_tokens;
 }
 
-static bool expand_macro_body(const Macro* macro, MacroArg** arg_table_ptr,
+static bool expand_macro_body(Token* tokens, MacroArg** arg_table_ptr,
                               Token** replacement) {
     MacroArg* arg_table = *arg_table_ptr;
     Token* replacement_tokens = *replacement;
 
     bool at_bol = true;
-    for (Token* t = macro->tokens; t != NULL; t = t->next) {
+    for (Token* t = tokens; t != NULL; t = t->next) {
         // process LOCAL directive
         const char* local_names[MAX_MACRO_ARGS] = { 0 };
         int local_count = 0;
@@ -2022,7 +2067,8 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
     }
 
     expand_macro_label(label, *head, &replacement_tokens);
-    bool expanded = expand_macro_body(macro, &arg_table, &replacement_tokens);
+    bool expanded = expand_macro_body(macro->tokens, &arg_table,
+                                      &replacement_tokens);
 
     MacroArg* arg, * tmp;
     HASH_ITER(hh, arg_table, arg, tmp) {
@@ -2037,6 +2083,139 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
 
     tokens_free_all(&replacement_tokens);
     return true;
+}
+
+static bool is_rept_directive(const Token* p, Keyword keyword) {
+    if (p && p->type == TK_HASH) {
+        p = p->next;
+    }
+    return p && p->keyword == keyword;
+}
+
+static bool collect_rept_body(Preproc* pp, Token** body,
+                              const char* filename, int line_num
+                             ) {
+    *body = NULL;
+    Token* line_tokens = NULL;
+    int nesting = 0;
+    while (true) {
+        // read one line of REPT body
+        if (!collect_line_unexpanded(pp, &line_tokens)) {
+            error_at_filename(filename, line_num,
+                              "Unexpected end of file while collecting REPT body");
+
+            tokens_free_all(body);
+            tokens_free_all(&line_tokens);
+            return false;
+        }
+
+        if (is_rept_directive(line_tokens, KW_REPT)) {
+            nesting++;
+        }
+        else if (is_rept_directive(line_tokens, KW_ENDR)) {
+            if (nesting == 0) {
+                Token* p = line_tokens;
+                parse_endr(&p);
+                tokens_free_all(&line_tokens);
+                break;
+            }
+            nesting--;
+        }
+
+        // copy the line tokens to body
+        for (Token* p = line_tokens; p; p = p->next) {
+            Token* new_token = token_clone(p);
+            DL_APPEND(*body, new_token);
+        }
+
+        tokens_free_all(&line_tokens);
+    }
+
+    return true;
+}
+
+static bool process_rept(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #REPT or REPT
+    if (p && p->keyword == KW_REPT) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_REPT) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not REPT
+    }
+
+    // check if there is an expression after REPT
+    if (!p || p->type == TK_EOL) {
+        error_at_token(*head, "Missing expression after REPT");
+        return true;    // found REPT but error
+    }
+
+    // check if expression evaluates to a constant
+    int repeat_count = 0;
+    if (!expr_tokens_rept_expr(p, pp->defines, &repeat_count)) {
+        // error already reported
+        return true;    // found REPT but error
+    }
+
+    // collect the REPT block tokens until #ENDR or ENDR
+    Token* body = NULL;
+    if (!collect_rept_body(pp, &body, (*head)->filename, (*head)->line_num)) {
+        // error already reported
+        return true; // found REPT but error
+    }
+
+    // build the expanded token list for the REPT block
+    Token* expanded_tokens = NULL;
+
+    // build the hash table for local symbols in the REPT block
+    MacroArg* arg_table = NULL;
+    for (int i = 0; i < repeat_count; i++) {
+        // expand the REPT block body with the current iteration index
+        Token* body_expanded = NULL;
+        if (!expand_macro_body(body, &arg_table, &body_expanded)) {
+            tokens_free_all(&body_expanded);
+            tokens_free_all(&body);
+            tokens_free_all(&expanded_tokens);
+            MacroArg* arg, * tmp;
+            HASH_ITER(hh, arg_table, arg, tmp) {
+                HASH_DEL(arg_table, arg);
+                tokens_free_all(&arg->tokens);
+                xfree(arg);
+            }
+            return true; // found REPT but error
+        }
+
+        // copy the expanded body tokens to the final expanded token list
+        for (Token* t = body_expanded; t; t = t->next) {
+            Token* new_token = token_clone(t);
+            DL_APPEND(expanded_tokens, new_token);
+        }
+        tokens_free_all(&body_expanded);
+
+        // delete the local symbols from the arg_table for the next iteration
+        MacroArg* arg, * tmp;
+        HASH_ITER(hh, arg_table, arg, tmp) {
+            HASH_DEL(arg_table, arg);
+            tokens_free_all(&arg->tokens);
+            xfree(arg);
+        }
+    }
+
+    tokens_free_all(&body);
+
+    if (!preproc_push_macro(pp, "", expanded_tokens)) {
+        // error already reported
+        tokens_free_all(&expanded_tokens);
+        return true; // found REPT but error
+    }
+
+    tokens_free_all(&expanded_tokens);
+    return true; // found REPT and processed it
 }
 
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
@@ -2131,14 +2310,17 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             continue;
         }
 
-        // MACRO definition
         if (process_macro_definition(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
 
-        // MACRO usage
         if (process_macro_usage(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_rept(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
@@ -2146,6 +2328,13 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         Token* p = *line_tokens;
         if (parse_endm(&p)) {
             error_at_token(*line_tokens, "ENDM without matching MACRO");
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        p = *line_tokens;
+        if (parse_endr(&p)) {
+            error_at_token(*line_tokens, "ENDR without matching REPT");
             tokens_free_all(line_tokens);
             continue;
         }

@@ -10,6 +10,7 @@ TODO
 - <> and "" semantic in #include as in cpp
 - include file without quotes
 - -E option to dump preprocessed source file
+- #pragma once detection
 
 # Help from z80asm1 with options still not done
 

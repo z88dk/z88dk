@@ -1,0 +1,15 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_rept_11.asm
+Add input file: t//input/preproc_rept_11.asm
+Preprocess source file: t//input/preproc_rept_11.asm
+t//input/preproc_rept_11.asm:1: error: Missing expression after REPT
+t//input/preproc_rept_11.asm:2: error: ENDR without matching REPT
+t//input/preproc_rept_11.asm:3: error: Unexpected token '*' in expression
+t//input/preproc_rept_11.asm:4: error: ENDR without matching REPT
+t//input/preproc_rept_11.asm:5: error: Assembler program counter ($) is not supported in REPT expressions
+t//input/preproc_rept_11.asm:6: error: ENDR without matching REPT
+t//input/preproc_rept_11.asm:7: error: Undefined symbol 'undefined'
+t//input/preproc_rept_11.asm:8: error: ENDR without matching REPT
+t//input/preproc_rept_11.asm:9: error: Unexpected token 'extra' in expression
+t//input/preproc_rept_11.asm:10: error: ENDR without matching REPT
+t//input/preproc_rept_11.asm:11: error: Unexpected end of file while collecting REPT body
