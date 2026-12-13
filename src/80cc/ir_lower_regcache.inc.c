@@ -3876,7 +3876,10 @@ static int op_de_clean(const Func *f, const Op *o)
                 if ((o->kind == IR_LD_MEM || o->kind == IR_ST_MEM)
                     && o->mem.kind == IR_MEM_VREG
                     && o->mem.base == g_hc.func_whome
-                    && o->mem.offset == 0)
+                    && o->mem.offset == 0
+                    && !(o->kind == IR_ST_MEM && o->src[0] >= 0
+                         && o->src[0] < f->n_vregs && f->vregs[o->src[0]].width > 1
+                         && !opt_disabled("de-ptr-wstore")))
                     return 1;
                 /* Fused byte copy-loop (COPY_STEP_BRZ): the DE home is one of
                    the two stepped pointers (src[0]=source, src[1]=dest). It
