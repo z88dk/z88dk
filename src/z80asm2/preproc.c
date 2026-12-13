@@ -372,6 +372,7 @@ bool preproc_push_file(Preproc* pp, const char* filename,
     entry->dir = spool_add(file_dirname(filename));
     entry->macro_name = NULL;
     entry->macro = NULL;
+    entry->exitm_called = false;
 
     return true;
 }
@@ -394,6 +395,7 @@ bool preproc_push_macro(Preproc* pp, const char* macro_name,
     entry->dir = NULL;
     entry->macro_name = spool_add(macro_name);
     entry->macro = NULL;
+    entry->exitm_called = false;
 
     return true;
 }
@@ -2447,6 +2449,39 @@ static bool process_reptc(Preproc* pp, Token** head) {
     return true; // found REPT and processed it
 }
 
+static bool process_exitm(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #EXITM or EXITM
+    if (p && p->keyword == KW_EXITM) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_EXITM) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not EXITM
+    }
+
+    // check if there is extra text after EXITM
+    if (!p || p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after EXITM '%s'", p->text);
+    }
+
+    // mark the current macro as having called EXITM
+    if (pp->input_depth > 0 &&
+            pp->input_stack[pp->input_depth - 1].type == INPUT_MACRO
+       ) {
+        pp->input_stack[pp->input_depth - 1].exitm_called = true;
+    }
+    else {
+        error_at_token(*head, "EXITM outside of macro");
+    }
+
+    return true;
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
@@ -2560,6 +2595,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_reptc(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_exitm(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

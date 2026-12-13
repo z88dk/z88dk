@@ -1,0 +1,39 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_exitm_02.asm
+Add input file: t//input/preproc_exitm_02.asm
+Preprocess source file: t//input/preproc_exitm_02.asm
+t//input/preproc_exitm_02.asm:2:  ld a, 1
+t//input/preproc_exitm_02.asm:7: 
+t//input/preproc_exitm_02.asm:9:  ld a, 2
+t//input/preproc_exitm_02.asm:2:  ld a, 1
+t//input/preproc_exitm_02.asm:11:  ld a, 3
+t//input/preproc_exitm_02.asm:14: 
+t//input/preproc_exitm_02.asm:16:  ld a, 4
+t//input/preproc_exitm_02.asm:18:  ld a, 5
+t//input/preproc_exitm_02.asm:24: 
+t//input/preproc_exitm_02.asm:26:  ld a, 6
+t//input/preproc_exitm_02.asm:30: 
+t//input/preproc_exitm_02.asm:32:  ld a, 7+1
+t//input/preproc_exitm_02.asm:36: 
+t//input/preproc_exitm_02.asm:38:  ld a, 8+49 
+Macro at t//input/preproc_exitm_02.asm:1: X:
+ ld a, 1
+exitm
+not reached
+
+ENDM
+Macro at t//input/preproc_exitm_02.asm:8: Y:
+ ld a, 2
+X
+ld a, 3
+
+ENDM
+Macro at t//input/preproc_exitm_02.asm:15: Z:
+ ld a, 4
+rept 2
+ld a, 5
+exitm
+not reached
+endr
+
+ENDM

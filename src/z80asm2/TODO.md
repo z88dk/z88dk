@@ -4,6 +4,7 @@ TODO
 # Features implemented that do not exist in z80asm1
 
 - '_' as digit separator in numbers
+- EXITM aborts REPT, REPTI and REPTC blocks
 
 # Features posponed to after production
 
