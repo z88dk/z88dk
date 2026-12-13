@@ -1230,6 +1230,12 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                 int value = 0;
                 if (scan_digits(line, &p, 10, &value)) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
+
+                    // set saw_include after "# number" - cpp line directive
+                    if ((*tokens)->prev && (*tokens)->prev->type == TK_INT &&
+                            (*tokens)->prev->prev && (*tokens)->prev->prev->type == TK_HASH) {
+                        saw_include = true;
+                    }
                 }
                 else {
                     ok = false;

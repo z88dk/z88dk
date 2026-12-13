@@ -1,0 +1,7 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_line_01.asm
+Add input file: t//input/preproc_line_01.asm
+Preprocess source file: t//input/preproc_line_01.asm
+t//input/preproc_line_01.asm:1: nop
+t//input/preproc_line_01.asm:2: error: Missing integer argument after LINE
+t//input/preproc_line_01.asm:3: nop

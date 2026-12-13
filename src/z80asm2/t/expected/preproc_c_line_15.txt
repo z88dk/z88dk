@@ -1,0 +1,12 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_c_line_15.asm
+Add input file: t//input/preproc_c_line_15.asm
+Preprocess source file: t//input/preproc_c_line_15.asm
+t//input/preproc_c_line_15.asm:1: ld a,1
+t//input/preproc_c_line_15.asm:2: ld a,2
+t//input/preproc_c_line_15.asm:3: ld a,3 : ld a,5
+t//input/preproc_c_line_15.asm:6: ld a,6 : ld a, 8
+line_15.c:20: ld a,20
+line_15.c:20: ld a,21
+line_15.c:20: ld a,22 : ld a,24
+line_15.c:20: ld a,25 : ld a, 27

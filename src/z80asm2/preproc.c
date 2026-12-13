@@ -375,6 +375,10 @@ bool preproc_push_file(Preproc* pp, const char* filename,
     entry->macro_name = NULL;
     entry->macro = NULL;
     entry->exitm_called = false;
+    entry->loc_state = LOC_ORIGINAL;
+    entry->loc_filename = entry->filename;
+    entry->loc_line_num_offset = 0;
+    entry->loc_line_num_fixed = 0;
 
     return true;
 }
@@ -398,6 +402,10 @@ bool preproc_push_macro(Preproc* pp, const char* macro_name,
     entry->macro_name = spool_add(macro_name);
     entry->macro = NULL;
     entry->exitm_called = false;
+    entry->loc_state = LOC_ORIGINAL;
+    entry->loc_filename = NULL;
+    entry->loc_line_num_offset = 0;
+    entry->loc_line_num_fixed = 0;
 
     return true;
 }
@@ -410,6 +418,16 @@ static InputEntry* cur_entry(Preproc* pp) {
         return NULL;
     }
     return &pp->input_stack[pp->input_depth - 1];
+}
+
+static InputEntry* top_file_entry(Preproc* pp) {
+    for (int i = pp->input_depth - 1; i >= 0; i--) {
+        InputEntry* entry = &pp->input_stack[i];
+        if (entry->type == INPUT_FILE) {
+            return entry;
+        }
+    }
+    return NULL;
 }
 
 static const Token* peek_token(Preproc* pp) {
@@ -2537,11 +2555,136 @@ static bool process_assert(Preproc* pp, Token** head) {
     return true;
 }
 
+static bool process_line(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // find #LINE or LINE or # number
+    if (match_keyword(&p, KW_LINE)) {
+        // found #LINE
+    }
+    else if (p && p->type == TK_HASH && p->next && p->next->type == TK_INT) {
+        // found cpp output of # number
+        p = p->next;
+    }
+    else {
+        return false;   // not LINE
+    }
+
+    // need one integer argument after LINE
+    if (!p || p->type != TK_INT) {
+        error_at_token(*head, "Missing integer argument after LINE");
+        return true;    // found LINE but error
+    }
+    int line_num = p->value.int_value;
+    p = p->next;
+
+    // accept an optional comma and optional string argument after LINE
+    const char* filename = NULL;
+    if (p && p->type == TK_COMMA) {
+        p = p->next;
+    }
+    if (p && p->type == TK_STR) {
+        filename = p->value.str_value;
+        p = p->next;
+    }
+    // ignore further tokens as cpp writes some other fields
+
+    // get the top file entry of the input stack
+    InputEntry* entry = top_file_entry(pp);
+    if (!entry) {
+        error_at_token(*head, "LINE directive outside of input file");
+        return true;    // found LINE but error
+    }
+
+    entry->loc_state = LOC_LINE;
+    entry->loc_filename = filename ? filename : entry->filename;
+    entry->loc_line_num_offset = line_num - ((*head)->line_num + 1);
+
+    return true;
+}
+
+static bool process_c_line(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // find #C_LINE or C_LINE
+    if (!match_keyword(&p, KW_C_LINE)) {
+        return false;   // not C_LINE
+    }
+
+    // need one integer argument after C_LINE
+    if (!p || p->type != TK_INT) {
+        error_at_token(*head, "Missing integer argument after C_LINE");
+        return true;    // found C_LINE but error
+    }
+    int line_num = p->value.int_value;
+    p = p->next;
+
+    // accept an optional comma and optional string argument after C_LINE
+    const char* filename = NULL;
+    if (p && p->type == TK_COMMA) {
+        p = p->next;
+    }
+    if (p && p->type == TK_STR) {
+        filename = p->value.str_value;
+        p = p->next;
+    }
+    // ignore further tokens as cpp writes some other fields
+
+    // get the top file entry of the input stack
+    InputEntry* entry = top_file_entry(pp);
+    if (!entry) {
+        error_at_token(*head, "C_LINE directive outside of input file");
+        return true;    // found C_LINE but error
+    }
+
+    entry->loc_state = LOC_C_LINE;
+    entry->loc_filename = filename ? filename : entry->filename;
+    entry->loc_line_num_fixed = line_num;
+
+    return true;
+}
+
+static void rewrite_locations(Preproc* pp, Token* line_tokens) {
+    // get top most file entry from the input stack
+    InputEntry* entry = top_file_entry(pp);
+    if (!entry) {
+        return; // no file entry found, cannot rewrite locations
+    }
+    if (entry->loc_state == LOC_ORIGINAL) {
+        return; // no rewriting needed
+    }
+
+    // get the physical line number of the first token in the line
+    int physical_line_num = line_tokens->line_num;
+
+    for (Token* t = line_tokens; t != NULL; t = t->next) {
+        switch (entry->loc_state) {
+        case LOC_ORIGINAL:
+            // no rewriting needed
+            break;
+        case LOC_LINE:
+            t->filename = entry->loc_filename;
+            t->line_num = physical_line_num + entry->loc_line_num_offset;
+            break;
+        case LOC_C_LINE:
+            t->filename = entry->loc_filename;
+            t->line_num = entry->loc_line_num_fixed;
+            break;
+        default:
+            xassert(0);
+            break;
+        }
+    }
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
             break;
         }
+
+        // rewrite locations
+        rewrite_locations(pp, *line_tokens);
 
         // process condional directives first
         if (process_if(pp, line_tokens)) {
@@ -2670,6 +2813,16 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_assert(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_line(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_c_line(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

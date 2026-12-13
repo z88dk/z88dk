@@ -83,6 +83,12 @@ typedef enum {
     INPUT_MACRO,
 } InputType;
 
+typedef enum {
+    LOC_ORIGINAL,               // report original source line
+    LOC_LINE,                   // LINE was called, report new location
+    LOC_C_LINE,                 // C_LINE was called, report new location
+} LocState;
+
 // entry of the input stack
 typedef struct InputEntry {
     InputType type;             // type of input
@@ -91,8 +97,12 @@ typedef struct InputEntry {
     const char* filename;       // source file, in string pool
     const char* dir;            // directory of the file, in string pool
     const char* macro_name;     // macro name, in string pool
-    const Macro* macro;
+    const Macro* macro;         // reference to macro definition
     bool exitm_called;          // true if EXITM was called in this macro
+    LocState loc_state;         // state of location reporting
+    const char* loc_filename;   // location filename, in string pool
+    int loc_line_num_offset;    // value to add to physical line for LOC_LINE
+    int loc_line_num_fixed;     // line number for LOC_C_LINE
 } InputEntry;
 
 // IF-stack entry for nested #if, #ifdef, #ifndef, #else, #elif, #endif
