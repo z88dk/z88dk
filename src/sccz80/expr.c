@@ -294,6 +294,42 @@ static void join_conditional(LVALUE *false_arm, const LVALUE *true_arm, int endl
     set_common_integer(false_arm, true_arm->ltype, false_arm->ltype);
 }
 
+/* A true comparison, !, or &&/|| yields integer 1. KIND_CARRY holds that
+   only in the flag. copt rewrites the flag test and drops a 0/1 sandwich,
+   so the true path must load 1 itself. Other values stay in HL, DEHL, or
+   __i64_acc; testjump and jumpnc do not destroy those homes. */
+static int omitted_true_is_one(const LVALUE *cond)
+{
+    void (*fn)(LVALUE *);
+
+    if (cond->val_type == KIND_CARRY)
+        return 1;
+    fn = cond->binop;
+    return fn == dummy || fn == lneg || fn == zeq || fn == zne
+        || fn == zge || fn == zle || fn == zgt || fn == zlt;
+}
+
+static void materialise_omitted_true(LVALUE *cond)
+{
+    if (!omitted_true_is_one(cond))
+        return;
+    vconst(1);
+    cond->val_type = KIND_INT;
+    cond->ltype = type_int;
+    cond->binop = NULL;
+    cond->is_const = 0;
+}
+
+/* GNU ?: (N3804). An omitted middle operand reuses the condition value.
+   The true path does not evaluate it again. */
+static void conditional_true_arm(int omitted, LVALUE *cond, LVALUE *arm)
+{
+    if (omitted)
+        *arm = *cond;
+    else if (heir1(arm))
+        rvalue(arm);
+}
+
 /*
  * heir1a - conditional operator
  */
@@ -303,6 +339,7 @@ int heir1a(LVALUE* lval)
     int falselab, endlab, skiplab;
     LVALUE lval2={0};
     int k;
+    int omitted;
 
     k = heir2a(lval);
     if (cmatch('?')) {
@@ -310,14 +347,17 @@ int heir1a(LVALUE* lval)
         /* evaluate condition expression */
         if (k)
             rvalue(lval);
+        omitted = rcmatch(':');
 
         if ( lval->is_const ) {
 
             if ( lval->const_val ) {
                 // Only consider the true clause
                 /* evaluate 'true' expression */
-                if (heir1(lval))
-                    rvalue(lval);
+                if (!omitted) {
+                    if (heir1(lval))
+                        rvalue(lval);
+                }
 
                 if ( lval->is_const ) {
                     clearstage(before, 0);
@@ -331,8 +371,7 @@ int heir1a(LVALUE* lval)
                 clearstage(before, 0);
             } else {
                 // Only need to consider the false claus
-                if (heir1(&lval2))
-                    rvalue(&lval2);
+                conditional_true_arm(omitted, lval, &lval2);
                 clearstage(before,0);  // Dump true stage
                 needchar(':');
                 /* evaluate 'false' expression */
@@ -358,14 +397,16 @@ int heir1a(LVALUE* lval)
             }
             testjump(lval, falselab = getlabel());
             /* evaluate 'true' expression */
-            if (heir1(&lval2))
-                rvalue(&lval2);
+            if (omitted)
+                materialise_omitted_true(lval);
+            conditional_true_arm(omitted, lval, &lval2);
             gen_jp_label(endlab = getlabel(), 0);
             postlabel(falselab);
         } else {
             jumpnc(falselab = getlabel());
-            if (heir1(&lval2))
-                rvalue(&lval2);
+            if (omitted)
+                materialise_omitted_true(lval);
+            conditional_true_arm(omitted, lval, &lval2);
             gen_jp_label(endlab = getlabel(), 0);
             postlabel(falselab);
         }
