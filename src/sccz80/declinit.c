@@ -84,6 +84,18 @@ static int add_bitfield(Type *bitfield, int *value)
     return 1;
 }
 
+/* Bits already stored in the open unit. A later designator that writes any
+   of those bits would OR into the unit; reject that instead of merging.
+   Positional fields and forward fields with disjoint bit ranges do not hit. */
+static void claim_bitfield(Type *bitfield, int *used)
+{
+    int mask = ((1 << bitfield->bit_size) - 1) << bitfield->bit_offset;
+
+    if (*used & mask)
+        errorfmt("Overlapping bitfield designators are not supported", 1);
+    *used |= mask;
+}
+
 
 /*
  * Dump a run of bitfields: it starts at byte run_offset and its last bit
@@ -103,11 +115,15 @@ static int dump_bitfield_run(int run_offset, int end_bit, int value, int next_of
 }
 
 /* One captured initialiser. Offsets are into the t_buffer that was current
-   while the element was emitted. A later record for the same idx wins. */
+   while the element was emitted. A later full record for the same idx wins.
+   `chain` is set when the record is only part of that member (.a.b, [i].f).
+   A second record for the idx is an error when either one is a chain: the
+   two texts cannot be merged. */
 typedef struct {
     int idx;
     int start;
     int end;
+    int chain;
 } InitSpan;
 
 typedef struct {
@@ -116,8 +132,14 @@ typedef struct {
     int cap;
 } InitSpans;
 
-static void spans_add(InitSpans *rs, int idx, int start, int end)
+static void spans_add(InitSpans *rs, int idx, int start, int end, int chain)
 {
+    int i;
+
+    for (i = 0; i < rs->n; i++) {
+        if (rs->r[i].idx == idx && (rs->r[i].chain || chain))
+            errorfmt("Partial designated initialisers for the same member are not supported", 1);
+    }
     if (rs->n == rs->cap) {
         rs->cap = rs->cap ? rs->cap * 2 : 8;
         rs->r = REALLOC(rs->r, (size_t)rs->cap * sizeof(InitSpan));
@@ -125,6 +147,7 @@ static void spans_add(InitSpans *rs, int idx, int start, int end)
     rs->r[rs->n].idx = idx;
     rs->r[rs->n].start = start;
     rs->r[rs->n].end = end;
+    rs->r[rs->n].chain = chain;
     rs->n++;
 }
 
@@ -221,7 +244,7 @@ static void unshield_ellipsis(int p)
  * aggregate: parse one element and do not eat the comma that follows it.
  * Each element is captured. Out-of-order designators are replayed by offset.
  * Backward bitfield designators stay rejected: a packed unit cannot be patched
- * from a per-member text span.
+ * from a per-member text span. Overlapping bits in that unit are rejected too.
  */
 static int str_init2(Type *tag, int implied)
 {
@@ -233,6 +256,7 @@ static int str_init2(Type *tag, int implied)
     int     nfld_all = array_len(tag->fields);
     int     bitfield_value = 0;
     int     had_bitfield = 0;
+    int     bit_used = 0;
     int     has_bf = 0;
     int     nelem = 0;
     int     prev_i = -1;
@@ -278,6 +302,7 @@ static int str_init2(Type *tag, int implied)
         if (ptr && ptr->offset == last_offset) {
             had_bitfield = ptr->bit_offset + ptr->bit_size;
             if (add_bitfield(ptr, &bitfield_value)) {
+                claim_bitfield(ptr, &bit_used);
                 nelem++;
                 continue;
             }
@@ -286,6 +311,7 @@ static int str_init2(Type *tag, int implied)
             dump_bitfield_run(last_offset, had_bitfield, bitfield_value, ptr->offset);
             had_bitfield = 0;
             bitfield_value = 0;
+            bit_used = 0;
         }
 
         if (see_designator()) {
@@ -360,6 +386,7 @@ static int str_init2(Type *tag, int implied)
                 sz = ptr->offset;
                 had_bitfield = 0;
                 bitfield_value = 0;
+                bit_used = 0;
             }
         }
 
@@ -372,11 +399,13 @@ static int str_init2(Type *tag, int implied)
                 dump_bitfield_run(last_offset, had_bitfield, bitfield_value, ptr->offset);
                 had_bitfield = 0;
                 bitfield_value = 0;
+                bit_used = 0;
             }
             sz = ptr->offset;
             last_offset = ptr->offset;
             had_bitfield = ptr->bit_offset + ptr->bit_size;
-            add_bitfield(ptr, &bitfield_value);
+            if (add_bitfield(ptr, &bitfield_value))
+                claim_bitfield(ptr, &bit_used);
             nelem++;
             if (implied)
                 break;
@@ -415,7 +444,7 @@ static int str_init2(Type *tag, int implied)
         } else {
             init(ptr, 1);
         }
-        spans_add(&recs, i, rec_start, bufferlen(cap));
+        spans_add(&recs, i, rec_start, bufferlen(cap), chain);
         nelem++;
         if (implied)
             break;
@@ -613,7 +642,7 @@ static int agg_init2(Type *type, int isflexible, int implied)
             int k;
 
             for (k = lo; k <= hi; k++)
-                spans_add(&recs, k, rec_start, bufferlen(cap));
+                spans_add(&recs, k, rec_start, bufferlen(cap), chain);
         }
         if (cur > maxcur)
             maxcur = cur;
