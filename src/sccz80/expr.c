@@ -974,6 +974,7 @@ int heirb(LVALUE* lval)
                 Type *str = lval->ltype;
                 Type *member_type;
                 int   name_result;
+                int   bias = 0;
     
                 if (lval->is_const)
                    vconst(lval->const_val);
@@ -1013,7 +1014,7 @@ int heirb(LVALUE* lval)
                     junk();
                     return 0;
                 }
-                if (name_result == 0 || (member_type = find_tag_field(str, sname)) == NULL) {
+                if (name_result == 0 || (member_type = find_tag_field(str, sname, &bias)) == NULL) {
                     errorfmt("Unknown member: '%s' of struct '%s'", 1, sname, str->name);
                     junk();
                     return 0;
@@ -1039,8 +1040,8 @@ int heirb(LVALUE* lval)
                     flags |= FARACC;
                 }
                 lval->flags = flags;
-                zadd_const(lval, member_type->offset);
-	            lval->offset = member_type->offset;
+                zadd_const(lval, member_type->offset + bias);
+	            lval->offset = member_type->offset + bias;
                 lval->symbol = NULL;
                 lval->ltype = member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;

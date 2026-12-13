@@ -327,6 +327,20 @@ static int str_init2(Type *tag, array **out_list, int implied);
    comma in front of those, the enclosing list must not ask for it again. */
 static int comma_eaten;
 
+/* A designator is '.' then a member name. Blanks may sit between the dot
+   and the name, and the name may start with '_', as symname() accepts. */
+static int see_designator(void)
+{
+    int p;
+
+    if (!rcmatch('.'))
+        return 0;
+    p = lptr + 1;
+    while (line[p] == ' ' || line[p] == '\t')
+        p++;
+    return alpha(line[p]);
+}
+
 /* The separator in front of the next element. Returns 0 if an elided list ends here. */
 static int elided_comma(int elide)
 {
@@ -335,7 +349,7 @@ static int elided_comma(int elide)
         return 1;
     }
     needchar(',');
-    if ( elide && ( rcmatch('}') || rcmatch('[') || ( rcmatch('.') && isalpha(line[lptr+1]) ) ) ) {
+    if ( elide && ( rcmatch('}') || rcmatch('[') || see_designator() ) ) {
         comma_eaten = 1;
         return 0;
     }
@@ -392,7 +406,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
             break;
         }
         if ( nelem != 0 && !elided_comma(elide) ) break;
-        if ( ptr == NULL && !( rcmatch('.') && isalpha(line[lptr+1]) ) ) {
+        if ( ptr == NULL && !see_designator() ) {
             if ( !rcmatch('}') )
                 errorfmt("Too many initialisers for structure", 1);
             break;
@@ -416,7 +430,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
             bitfield_value = 0;
         }
 
-        if ( rcmatch('.') && isalpha(line[lptr+1]) ) {
+        if ( see_designator() ) {
             char declname[NAMESIZE];
             int     j;
             Type   *ptr2 = NULL;
@@ -613,7 +627,17 @@ static int str_init2(Type *tag, array **out_list, int implied)
     }
 
     capbuf = outcapture_finish(cap, &caplen);
-    if ( reorder && !has_bf ) {
+    if ( !tag->isstruct && recs.n > 1 && !has_bf ) {
+        /* Members share offset 0. A later designator replaces the earlier
+           one even when its index is higher, so the captured texts must not
+           be concatenated. */
+        ElemRec *r = &recs.r[recs.n - 1];
+        Type    *f = array_get_byindex(tag->fields, r->idx);
+        int      fsz = (f && f->size > 0) ? f->size : 0;
+
+        outbytes(capbuf + r->start, r->end - r->start);
+        emit_zero_bytes(tag->size - fsz);
+    } else if ( reorder && !has_bf ) {
         /* Designators named fields out of order: lay the fields out by offset */
         int pos = 0;
         for ( int k = 0; k < num_fields; k++ ) {

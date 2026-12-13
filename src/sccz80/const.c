@@ -712,11 +712,12 @@ void offset_of(LVALUE *lval)
                 }
             }
             if ( tag != NULL ) {
-                Type *member = find_tag_field(tag, memb_name);
+                int bias = 0;
+                Type *member = find_tag_field(tag, memb_name, &bias);
 
                 if ( member != NULL ) {
                     foundit = 1;
-                    lval->const_val = member->offset;
+                    lval->const_val = member->offset + bias;
                 }
             }
         }
@@ -978,7 +979,7 @@ static Type *get_member(Type *tag)
     if (cmatch('.') == NO && match("->") == NO)
         return NULL;
 
-    if (symname(sname) && (member = find_tag_field(tag, sname))) {
+    if (symname(sname) && (member = find_tag_field(tag, sname, NULL))) {
         return member;
     }
     errorfmt("Unknown member: %s", 1, sname);

@@ -47,7 +47,7 @@ endif
 # critical_into.c is expected to fail.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out callargs.c declspec.c critical.c,$(CFILES))
 endif
@@ -65,7 +65,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -87,6 +87,22 @@ test_declbad: declbad.c
 	grep -F "Typedef 'Tval' is not a variable" declbad.output
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
+
+# A second partial designator, and an overlapping union bitfield, are fatal.
+.PHONY: test_desigoverlap
+test_desigoverlap: desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c
+	-zcc +test -vn -c -compiler=sccz80 desig_chain.c -o desig_chain.o > desig_chain.output 2>&1
+	grep -F "Partial designated initialisers for the same member are not supported" desig_chain.output
+	-zcc +test -vn -c -compiler=sccz80 desig_mix.c -o desig_mix.o > desig_mix.output 2>&1
+	grep -F "Partial designated initialisers for the same member are not supported" desig_mix.output
+	-zcc +test -vn -c -compiler=sccz80 desig_anon.c -o desig_anon.o > desig_anon.output 2>&1
+	grep -F "Partial designated initialisers for the same member are not supported" desig_anon.output
+	-zcc +test -vn -c -compiler=sccz80 desig_arr.c -o desig_arr.o > desig_arr.output 2>&1
+	grep -F "Partial designated initialisers for the same member are not supported" desig_arr.output
+	-zcc +test -vn -c -compiler=sccz80 desig_ubits.c -o desig_ubits.o > desig_ubits.output 2>&1
+	grep -F "Overlapping bitfield designators are not supported" desig_ubits.output
+	rm -f desig_chain.o desig_mix.o desig_anon.o desig_arr.o desig_ubits.o \
+		desig_chain.output desig_mix.output desig_anon.output desig_arr.output desig_ubits.output
 
 # Each file is already invalid. Recovery must add no second diagnostic.
 .PHONY: test_declskip

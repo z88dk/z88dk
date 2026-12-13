@@ -233,27 +233,37 @@ Type *find_tag(const char *name)
     return t;
 }
 
-Type *find_tag_field(Type *tag, const char *fieldname)
+/* The field itself is the tree's type, never a copy. *bias, when bias is
+   not NULL, is the extra offset of the anonymous structs wrapped around it.
+   The caller's offset is field->offset + *bias. */
+Type *find_tag_field(Type *tag, const char *fieldname, int *bias)
 {
     size_t    i;
+
+    if (bias)
+        *bias = 0;
+    if (tag == NULL)
+        return NULL;
     for ( i = 0; i < array_len(tag->fields) ; i++ ) {
         Type *field = array_get_byindex(tag->fields, i);
 
         // Consider anonymous structs
         if ( strlen(field->name) == 0 && field->kind == KIND_STRUCT ) {
-            size_t offset = field->offset;
-            field = find_tag_field(field->tag, fieldname);
+            int inner = 0;
+            size_t parent = field->offset;
 
-            // If we found it, return a copy of it and adjust the offset
+            field = find_tag_field(field->tag, fieldname, &inner);
+
             if ( field ) {
-                Type *ret = CALLOC(1,sizeof(*ret));
-                *ret = *field;
-                ret->offset += offset;
-                return ret;
+                if (bias)
+                    *bias = (int)parent + inner;
+                return field;
             }
             continue;
         }
         if ( strcmp(field->name, fieldname) == 0 ) {
+            if (bias)
+                *bias = 0;
             return field;
         }
     }
