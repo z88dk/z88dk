@@ -8,7 +8,7 @@ t//input/preproc_local_11.asm:2: error: LOCAL outside of MACRO
 t//input/preproc_local_11.asm:4: error: Expected identifier after LOCAL
 t//input/preproc_local_11.asm:8: error: Expected identifier after LOCAL
 t//input/preproc_local_11.asm:12: error: Expected identifier after ',' in LOCAL
-t//input/preproc_local_11.asm:16: error: Extra text after LOCAL 'extra'
+t//input/preproc_local_11.asm:16: error: Expected end of line after LOCAL, got 'extra'
 t//input/preproc_local_11.asm:20: error: Local symbol 'l1' already defined
 t//input/preproc_local_11.asm:25: error: Local symbol 'l1' already defined
 t//input/preproc_local_11.asm:29: error: Expected identifier after ',' in LOCAL

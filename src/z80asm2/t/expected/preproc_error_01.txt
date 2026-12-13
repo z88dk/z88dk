@@ -5,7 +5,7 @@ Preprocess source file: t//input/preproc_error_01.asm
 t//input/preproc_error_01.asm:1: ld a, 1
 t//input/preproc_error_01.asm:2: error: Missing string argument after ERROR
 t//input/preproc_error_01.asm:3: ld a, 2
-t//input/preproc_error_01.asm:4: error: Extra text after ERROR 'extra'
+t//input/preproc_error_01.asm:4: error: Expected end of line after ERROR, got 'extra'
 t//input/preproc_error_01.asm:5: ld a, 3
 t//input/preproc_error_01.asm:6: error: Missing string argument after ERROR
 t//input/preproc_error_01.asm:7: ld a, 4

@@ -3,7 +3,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Add input file: t//input/preproc_exitm_11.asm
 Preprocess source file: t//input/preproc_exitm_11.asm
 t//input/preproc_exitm_11.asm:1: error: EXITM outside of macro
-t//input/preproc_exitm_11.asm:3: error: Extra text after EXITM 'extra'
+t//input/preproc_exitm_11.asm:3: error: Expected end of line after EXITM, got 'extra'
 Macro at t//input/preproc_exitm_11.asm:2: X:
  #exitm extra 
 

@@ -27,7 +27,7 @@ typedef enum {
 #undef X
 } Keyword;
 
-const char* keyword_type_to_string(Keyword type);
+const char* keyword_to_string(Keyword type);
 Keyword keyword_lookup(const char* text, size_t size);
 
 // tokens

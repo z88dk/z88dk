@@ -446,6 +446,38 @@ static void next_token(Preproc* pp) {
 //-----------------------------------------------------------------------------
 // Preproc line scanning and macro expansion
 //-----------------------------------------------------------------------------
+static bool match_keyword(const Token** cursor, Keyword keyword) {
+    const Token* p = *cursor;
+
+    if (p && p->keyword == keyword) {
+        *cursor = p->next;
+        return true;
+    }
+
+    if (p && p->type == TK_HASH &&
+            p->next && p->next->keyword == keyword) {
+        *cursor = p->next->next;
+        return true;
+    }
+
+    return false;
+}
+
+static bool is_directive(const Token* p, Keyword keyword) {
+    return match_keyword(&p, keyword);  // don't advance caller's cursor
+}
+
+static bool match_eol(const Token* cursor, Keyword keyword) {
+    const Token* p = cursor;
+    if (!p || p->type == TK_EOL) {
+        return true;
+    }
+
+    error_at_token(cursor, "Expected end of line after %s, got '%s'",
+                   keyword_to_string(keyword), p->text);
+
+    return false;
+}
 static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
                                const char* filename, int line_num
                               ) {
@@ -613,19 +645,9 @@ static bool is_define(const Token* tokens) {
     const Token* p = tokens;
 
     // find #DEFINE or DEFINE
-    if (p && (p->keyword == KW_DEFINE ||
-              p->keyword == KW_UNDEF ||
-              p->keyword == KW_UNDEFINE)
-       ) {
-        return true;
-    }
-
-    if (p && p->type == TK_HASH &&
-            p->next &&
-            (p->next->keyword == KW_DEFINE ||
-             p->next->keyword == KW_UNDEF ||
-             p->next->keyword == KW_UNDEFINE)
-       ) {
+    if (match_keyword(&p, KW_DEFINE) ||
+            match_keyword(&p, KW_UNDEF) ||
+            match_keyword(&p, KW_UNDEFINE)) {
         return true;
     }
 
@@ -636,24 +658,12 @@ static bool is_ifdef(const Token* tokens) {
     const Token* p = tokens;
 
     // find #IFDEF or IFDEF
-    if (p &&
-            (p->keyword == KW_IFDEF ||
-             p->keyword == KW_IFNDEF ||
-             p->keyword == KW_ELIFDEF ||
-             p->keyword == KW_ELIFNDEF ||
-             p->keyword == KW_ELSEIFDEF ||
-             p->keyword == KW_ELSEIFNDEF)) {
-        return true;
-    }
-
-    if (p && p->type == TK_HASH &&
-            p->next &&
-            (p->next->keyword == KW_IFDEF ||
-             p->next->keyword == KW_IFNDEF ||
-             p->next->keyword == KW_ELIFDEF ||
-             p->next->keyword == KW_ELIFNDEF ||
-             p->next->keyword == KW_ELSEIFDEF ||
-             p->next->keyword == KW_ELSEIFNDEF)) {
+    if (match_keyword(&p, KW_IFDEF) ||
+            match_keyword(&p, KW_IFNDEF) ||
+            match_keyword(&p, KW_ELIFDEF) ||
+            match_keyword(&p, KW_ELIFNDEF) ||
+            match_keyword(&p, KW_ELSEIFDEF) ||
+            match_keyword(&p, KW_ELSEIFNDEF)) {
         return true;
     }
 
@@ -800,31 +810,24 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
 // Preproc directives processing
 //-----------------------------------------------------------------------------
 static bool process_include(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #INCLUDE or INCLUDE
-    Token* filename_tok = NULL;
-    if (p && p->keyword == KW_INCLUDE) {
-        filename_tok = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_INCLUDE) {
-        filename_tok = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_INCLUDE)) {
         return false;   // not INCLUDE
     }
 
     // check arguments
-    if (!filename_tok || filename_tok->type != TK_STR) {
+    if (!p || p->type != TK_STR) {
         error_at_token(*head, "Expected filename after INCLUDE");
         return true;    // found INCLUDE but error
     }
+    const Token* filename_tok = p;
     const char* filename = filename_tok->value.str_value;
+    p = p->next;
 
-    if (filename_tok->next && filename_tok->next->type != TK_EOL) {
-        error_at_token(*head, "Extra text after INCLUDE '%s'",
-                       filename_tok->next->text);
+    if (!match_eol(p, KW_IF)) {
+        // error already reported
         return true;    // found INCLUDE but error
     }
 
@@ -849,26 +852,18 @@ static bool process_include(Preproc* pp, Token** head) {
     return true;
 }
 
-static bool recognize_define(Token** cursor, Define** result) {
-    Token* head = *cursor;
-    Token* p = head;
+static bool recognize_define(const Token** cursor, Define** result) {
+    const Token* p = *cursor;
     *result = NULL;
 
     // find #DEFINE or DEFINE
-    if (p && p->keyword == KW_DEFINE) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_DEFINE) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_DEFINE)) {
         return false;   // not DEFINE
     }
 
     // must have a name
     if (!p || p->type != TK_IDENT) {
-        error_at_token(head, "Expected identifier after DEFINE");
+        error_at_token(*cursor, "Expected identifier after DEFINE");
         return true;
     }
 
@@ -877,9 +872,9 @@ static bool recognize_define(Token** cursor, Define** result) {
     return true;
 }
 
-static bool parse_define_formal_params(Define* define, Token** cursor,
+static bool parse_define_formal_params(Define* define, const Token** cursor,
                                        const Token* head) {
-    Token* p = *cursor;
+    const Token* p = *cursor;
 
     // check if there's a '(' immediately after the name for macro arguments
     if (p->next && p->next->type == TK_LEFT_PAREN &&
@@ -914,7 +909,7 @@ static bool parse_define_formal_params(Define* define, Token** cursor,
     return true;
 }
 
-static void collect_define_body(Define* define, Token* p,
+static void collect_define_body(Define* define, const Token* p,
                                 const char* filename, int line_num) {
     // skip an optional '=' sign
     if (p && p->type == TK_EQUAL) {
@@ -1006,7 +1001,7 @@ static bool rewrite_define_constant(Preproc* pp, Define* define,
 }
 
 static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
-    Token* p = *head;
+    const Token* p = *head;
 
     Define* define = NULL;
     if (!recognize_define(&p, &define)) {
@@ -1031,20 +1026,14 @@ static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
 }
 
 static bool process_undef(Preproc* pp, Token** head, bool* modified_line) {
-    Token* p = *head;
+    const Token* p = *head;
     const char* filename = p ? p->filename : NULL;
     int line_num = p ? p->line_num : 0;
 
     // find #UNDEF or UNDEF
-    if (p && (p->keyword == KW_UNDEF || p->keyword == KW_UNDEFINE)) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next &&
-             (p->next->keyword == KW_UNDEF || p->next->keyword == KW_UNDEFINE)) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_UNDEF) &&
+            !match_keyword(&p, KW_UNDEFINE)
+       ) {
         return false;   // not UNDEF
     }
 
@@ -1057,8 +1046,8 @@ static bool process_undef(Preproc* pp, Token** head, bool* modified_line) {
     p = p->next;
 
     // check if there is extra text after UNDEF
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after UNDEF '%s'", p->text);
+    if (!match_eol(p, KW_UNDEF)) {
+        // error already reported
         return true;    // found UNDEF but error
     }
 
@@ -1102,13 +1091,13 @@ static bool process_undef(Preproc* pp, Token** head, bool* modified_line) {
 }
 
 static bool process_equ(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // first token must be an identifier
     if (!p || p->type != TK_IDENT) {
         return false;   // not EQU
     }
-    Token* name_token = p;
+    const Token* name_token = p;
     p = p->next;
 
     // there can be an optional ':'
@@ -1150,7 +1139,7 @@ static bool process_equ(Preproc* pp, Token** head) {
 }
 
 static bool process_defc(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // first token must be DEFC
     if (!p || p->keyword != KW_DEFC) {
@@ -1162,7 +1151,7 @@ static bool process_defc(Preproc* pp, Token** head) {
     if (!p || p->type != TK_IDENT) {
         return false;   // not DEFC
     }
-    Token* name_token = p;
+    const Token* name_token = p;
     p = p->next;
 
     // next there must be a '='
@@ -1199,17 +1188,10 @@ static bool process_defc(Preproc* pp, Token** head) {
 }
 
 static bool process_if(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #IF or IF
-    if (p && p->keyword == KW_IF) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_IF) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_IF)) {
         return false;   // not IF
     }
 
@@ -1247,17 +1229,10 @@ static bool process_if(Preproc* pp, Token** head) {
 }
 
 static bool process_ifdef(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #IFDEF or IFDEF
-    if (p && p->keyword == KW_IFDEF) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_IFDEF) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_IFDEF) ) {
         return false;   // not IFDEF
     }
 
@@ -1270,8 +1245,8 @@ static bool process_ifdef(Preproc* pp, Token** head) {
     p = p->next;
 
     // check if there is extra text after the identifier
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after IFDEF '%s'", p->text);
+    if (!match_eol(p, KW_IFDEF)) {
+        // error already reported
         return true;    // found IFDEF but error
     }
 
@@ -1297,17 +1272,10 @@ static bool process_ifdef(Preproc* pp, Token** head) {
 }
 
 static bool process_ifndef(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #IFNDEF or IFNDEF
-    if (p && p->keyword == KW_IFNDEF) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_IFNDEF) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_IFNDEF)) {
         return false;   // not IFNDEF
     }
 
@@ -1320,8 +1288,8 @@ static bool process_ifndef(Preproc* pp, Token** head) {
     p = p->next;
 
     // check if there is extra text after the identifier
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after IFNDEF '%s'", p->text);
+    if (!match_eol(p, KW_IFNDEF)) {
+        // error already reported
         return true;    // found IFNDEF but error
     }
 
@@ -1347,19 +1315,12 @@ static bool process_ifndef(Preproc* pp, Token** head) {
 }
 
 static bool process_elseif(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #ELSEIF or ELSEIF
-    if (p && (p->keyword == KW_ELSEIF || p->keyword == KW_ELIF)) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next &&
-             (p->next->keyword == KW_ELSEIF || p->next->keyword == KW_ELIF)
-            ) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ELSEIF) &&
+            !match_keyword(&p, KW_ELIF)
+       ) {
         return false;   // not ELSEIF
     }
 
@@ -1396,18 +1357,13 @@ static bool process_elseif(Preproc* pp, Token** head) {
 }
 
 static bool process_elseifdef(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #ELSEIFDEF or ELSEIFDEF
-    if (p && (p->keyword == KW_ELSEIFDEF || p->keyword == KW_ELIFDEF)) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next &&
-             (p->next->keyword == KW_ELSEIFDEF || p->next->keyword == KW_ELIFDEF)) {
-        p = p->next->next;
-    }
-    else {
+
+    if (!match_keyword(&p, KW_ELSEIFDEF) &&
+            !match_keyword(&p, KW_ELIFDEF)
+       ) {
         return false;   // not ELSEIFDEF
     }
 
@@ -1420,8 +1376,8 @@ static bool process_elseifdef(Preproc* pp, Token** head) {
     p = p->next;
 
     // check if there is extra text after the identifier
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSEIFDEF '%s'", p->text);
+    if (!match_eol(p, KW_ELSEIFDEF)) {
+        // error already reported
         return true;    // found ELSEIFDEF but error
     }
 
@@ -1447,18 +1403,12 @@ static bool process_elseifdef(Preproc* pp, Token** head) {
 }
 
 static bool process_elseifndef(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #ELSEIFNDEF or ELSEIFNDEF
-    if (p && (p->keyword == KW_ELSEIFNDEF || p->keyword == KW_ELIFNDEF)) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next &&
-             (p->next->keyword == KW_ELSEIFNDEF || p->next->keyword == KW_ELIFNDEF)) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ELSEIFNDEF) &&
+            !match_keyword(&p, KW_ELIFNDEF)
+       ) {
         return false;   // not ELSEIFNDEF
     }
 
@@ -1471,8 +1421,8 @@ static bool process_elseifndef(Preproc* pp, Token** head) {
     p = p->next;
 
     // check if there is extra text after the identifier
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSEIFNDEF '%s'", p->text);
+    if (!match_eol(p, KW_ELSEIFNDEF)) {
+        // error already reported
         return true;    // found ELSEIFNDEF but error
     }
 
@@ -1497,23 +1447,16 @@ static bool process_elseifndef(Preproc* pp, Token** head) {
 }
 
 static bool process_else(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #ELSE or ELSE
-    if (p && p->keyword == KW_ELSE) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ELSE) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ELSE)) {
         return false;   // not ELSE
     }
 
     // check if there is extra text after ELSE
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ELSE '%s'", p->text);
+    if (!match_eol(p, KW_ELSE)) {
+        // error already reported
         return true;    // found ELSE but error
     }
 
@@ -1537,22 +1480,15 @@ static bool process_else(Preproc* pp, Token** head) {
 }
 
 static bool process_endif(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
     // find #ENDIF or ENDIF
-    if (p && p->keyword == KW_ENDIF) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ENDIF) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ENDIF)) {
         return false;   // not ENDIF
     }
 
     // check if there is extra text after ENDIF
-    if (p && p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ENDIF '%s'", p->text);
+    if (!match_eol(p, KW_ENDIF)) {
+        // error already reported
         return true;    // found ENDIF but error
     }
 
@@ -1566,66 +1502,45 @@ static bool process_endif(Preproc* pp, Token** head) {
     return true; // found ENDIF and processed it
 }
 
-static bool parse_endm(Token** cursor) {
-    Token* p = *cursor;
+static bool parse_endm(const Token** cursor) {
+    const Token* p = *cursor;
 
     // find #ENDM or ENDM
-    if (p && p->keyword == KW_ENDM) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ENDM) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ENDM)) {
         return false;   // not ENDM
     }
 
     // check if there is extra text after ENDM
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*cursor, "Extra text after ENDM '%s'", p->text);
+    if (!match_eol(p, KW_ENDM)) {
+        // error already reported
     }
 
     *cursor = p;
     return true;
 }
 
-static bool parse_endr(Token** cursor) {
-    Token* p = *cursor;
+static bool parse_endr(const Token** cursor) {
+    const Token* p = *cursor;
 
     // find #ENDR or ENDR
-    if (p && p->keyword == KW_ENDR) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ENDR) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ENDR)) {
         return false;   // not ENDR
     }
 
     // check if there is extra text after ENDR
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*cursor, "Extra text after ENDR '%s'", p->text);
+    if (!match_eol(p, KW_ENDR)) {
+        // error already reported
     }
 
     *cursor = p;
     return true;
 }
 
-static bool parse_local(Token** cursor, const char** names, int* count) {
-    Token* p = *cursor;
+static bool parse_local(const Token** cursor, const char** names, int* count) {
+    const Token* p = *cursor;
 
     // find LOCAL
-    if (p && p->keyword == KW_LOCAL) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_LOCAL) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_LOCAL)) {
         return false;   // not LOCAL
     }
 
@@ -1659,8 +1574,8 @@ static bool parse_local(Token** cursor, const char** names, int* count) {
     }
 
     // check if there is extra text after LOCAL
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*cursor, "Extra text after LOCAL '%s'", p->text);
+    if (!match_eol(p, KW_LOCAL)) {
+        // error already reported
     }
 
 fail_true:
@@ -1671,29 +1586,18 @@ fail_true:
     return true;    // found LOCAL but error
 }
 
-static bool recognize_macro_definition(Token** cursor, const char** name) {
-    Token* head = *cursor;
-    Token* p = head;
+static bool recognize_macro_definition(const Token** cursor,
+                                       const char** name) {
+    const Token* p = *cursor;
     *name = NULL;
     if (p && p->type == TK_IDENT &&
             p->next && p->next->keyword == KW_MACRO) {
         *name = p->value.str_value;
         p = p->next->next;
     }
-    else if (p && p->keyword == KW_MACRO) {
-        p = p->next;
+    else if (match_keyword(&p, KW_MACRO)) {
         if (!p || p->type != TK_IDENT) {
-            error_at_token(head, "Expected identifier after MACRO");
-            return true;
-        }
-        *name = p->value.str_value;
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_MACRO) {
-        p = p->next->next;
-        if (!p || p->type != TK_IDENT) {
-            error_at_token(head, "Expected identifier after MACRO");
+            error_at_token(*cursor, "Expected identifier after MACRO");
             return true;
         }
         *name = p->value.str_value;
@@ -1702,11 +1606,12 @@ static bool recognize_macro_definition(Token** cursor, const char** name) {
     else {
         return false;
     }
+
     *cursor = p;
     return true;
 }
 
-static bool collect_macro_formal_params(Macro* macro, Token* p,
+static bool collect_macro_formal_params(Macro* macro, const Token* p,
                                         const Token* head) {
     // check if there's a '('
     bool have_parens = false;
@@ -1747,18 +1652,15 @@ static bool collect_macro_formal_params(Macro* macro, Token* p,
         }
     }
 
-    if (p && p->type != TK_EOL) {
-        error_at_token(head, "Extra text after macro definition '%s'", p->text);
+    if (!match_eol(p, KW_MACRO)) {
+        // error already reported
         return false;
     }
     return true;
 }
 
 static bool is_macro_definition(const Token* p) {
-    if (p && p->type == TK_HASH) {
-        return p->next && p->next->keyword == KW_MACRO;
-    }
-    if (p && p->keyword == KW_MACRO) {
+    if (match_keyword(&p, KW_MACRO)) {
         return true;
     }
     return p && p->type == TK_IDENT && p->next &&
@@ -1778,13 +1680,11 @@ static bool collect_macro_body(Preproc* pp, Macro* macro) {
             return false;
         }
 
-        Token* p = line_tokens;
+        const Token* p = line_tokens;
         if (is_macro_definition(p)) {
             nesting++;
         }
-        else if ((p && p->keyword == KW_ENDM) ||
-                 (p && p->type == TK_HASH && p->next &&
-                  p->next->keyword == KW_ENDM)) {
+        else if (is_directive(p, KW_ENDM)) {
             if (nesting == 0) {
                 parse_endm(&p);
                 tokens_free_all(&line_tokens);
@@ -1805,7 +1705,7 @@ static bool collect_macro_body(Preproc* pp, Macro* macro) {
 }
 
 static bool process_macro_definition(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
     const char* name = NULL;
     if (!recognize_macro_definition(&p, &name)) {
         return false;
@@ -1826,9 +1726,8 @@ static bool process_macro_definition(Preproc* pp, Token** head) {
     return true;
 }
 
-static const char* collect_macro_label(Token** cursor) {
-    Token* p = *cursor;
-
+static const char* collect_macro_label(const Token** cursor) {
+    const Token* p = *cursor;
     const char* label = NULL;
     if (p && p->type == TK_IDENT &&
             p->next && p->next->type == TK_COLON) {
@@ -1845,8 +1744,9 @@ static const char* collect_macro_label(Token** cursor) {
     return label;
 }
 
-static bool recognize_macro_call(Preproc* pp, Token** cursor, Macro** result) {
-    Token* p = *cursor;
+static bool recognize_macro_call(Preproc* pp, const Token** cursor,
+                                 Macro** result) {
+    const Token* p = *cursor;
 
     if (!p || p->type != TK_IDENT) {
         return false;
@@ -1870,7 +1770,7 @@ static bool recognize_macro_call(Preproc* pp, Token** cursor, Macro** result) {
     return true;
 }
 
-static bool collect_macro_call_args(Token* p, const Token* head,
+static bool collect_macro_call_args(const Token* p, const Token* head,
                                     Token** args, int* num_args) {
     int nesting = 0;
     bool have_parens = p && p->type == TK_LEFT_PAREN;
@@ -1921,8 +1821,8 @@ static bool collect_macro_call_args(Token* p, const Token* head,
         goto fail;
     }
 
-    if (p && p->type != TK_EOL) {
-        error_at_token(head, "Extra text after macro arguments '%s'", p->text);
+    if (!match_eol(p, KW_MACRO)) {
+        // error already reported
         goto fail;
     }
 
@@ -1990,18 +1890,18 @@ static void expand_macro_label(const char* label, const Token* head,
     *replacement = replacement_tokens;
 }
 
-static bool expand_macro_body(Token* tokens, MacroArg** arg_table_ptr,
+static bool expand_macro_body(const Token* tokens, MacroArg** arg_table_ptr,
                               Token** replacement) {
     MacroArg* arg_table = *arg_table_ptr;
     Token* replacement_tokens = *replacement;
 
     bool at_bol = true;
-    for (Token* t = tokens; t != NULL; t = t->next) {
+    for (const Token* t = tokens; t != NULL; t = t->next) {
         // process LOCAL directive
         const char* local_names[MAX_MACRO_ARGS] = { 0 };
         int local_count = 0;
 
-        Token* t0 = t;
+        const Token* t0 = t;
         if (at_bol && parse_local(&t, local_names, &local_count)) {
             static int count = 0;
 
@@ -2066,8 +1966,7 @@ fail:
 }
 
 static bool process_macro_usage(Preproc* pp, Token** head) {
-    Token* p = *head;
-
+    const Token* p = *head;
     const char* label = collect_macro_label(&p);
 
     Macro* macro = NULL;
@@ -2107,13 +2006,6 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
     return true;
 }
 
-static bool is_rept_directive(const Token* p, Keyword keyword) {
-    if (p && p->type == TK_HASH) {
-        p = p->next;
-    }
-    return p && p->keyword == keyword;
-}
-
 static bool collect_rept_body(Preproc* pp, Token** body,
                               const char* filename, int line_num
                              ) {
@@ -2131,14 +2023,14 @@ static bool collect_rept_body(Preproc* pp, Token** body,
             return false;
         }
 
-        if (is_rept_directive(line_tokens, KW_REPT) ||
-                is_rept_directive(line_tokens, KW_REPTI) ||
-                is_rept_directive(line_tokens, KW_REPTC)) {
+        if (is_directive(line_tokens, KW_REPT) ||
+                is_directive(line_tokens, KW_REPTI) ||
+                is_directive(line_tokens, KW_REPTC)) {
             nesting++;
         }
-        else if (is_rept_directive(line_tokens, KW_ENDR)) {
+        else if (is_directive(line_tokens, KW_ENDR)) {
             if (nesting == 0) {
-                Token* p = line_tokens;
+                const Token* p = line_tokens;
                 parse_endr(&p);
                 tokens_free_all(&line_tokens);
                 break;
@@ -2159,17 +2051,10 @@ static bool collect_rept_body(Preproc* pp, Token** body,
 }
 
 static bool process_rept(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #REPT or REPT
-    if (p && p->keyword == KW_REPT) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_REPT) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_REPT)) {
         return false;   // not REPT
     }
 
@@ -2234,17 +2119,10 @@ static bool process_rept(Preproc* pp, Token** head) {
 }
 
 static bool process_repti(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #REPTI or REPTI
-    if (p && p->keyword == KW_REPTI) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_REPTI) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_REPTI)) {
         return false;   // not REPTI
     }
 
@@ -2331,17 +2209,10 @@ static bool process_repti(Preproc* pp, Token** head) {
 }
 
 static bool process_reptc(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #REPTC or REPTC
-    if (p && p->keyword == KW_REPTC) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_REPTC) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_REPTC)) {
         return false;   // not REPTC
     }
 
@@ -2450,23 +2321,17 @@ static bool process_reptc(Preproc* pp, Token** head) {
 }
 
 static bool process_exitm(Preproc* pp, Token** head) {
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #EXITM or EXITM
-    if (p && p->keyword == KW_EXITM) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_EXITM) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_EXITM)) {
         return false;   // not EXITM
     }
 
     // check if there is extra text after EXITM
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after EXITM '%s'", p->text);
+    if (!match_eol(p, KW_EXITM)) {
+        // error already reported
+        return true;   // found EXITM but error
     }
 
     // mark the current macro as having called EXITM
@@ -2484,17 +2349,10 @@ static bool process_exitm(Preproc* pp, Token** head) {
 
 bool process_error(Preproc* pp, Token** head) {
     (void)pp;
-    Token* p = *head;
+    const Token* p = *head;
 
     // find #ERROR or ERROR
-    if (p && p->keyword == KW_ERROR) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ERROR) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ERROR)) {
         return false;   // not ERROR
     }
 
@@ -2507,8 +2365,8 @@ bool process_error(Preproc* pp, Token** head) {
     p = p->next;
 
     // check if there is extra text after ERROR
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ERROR '%s'", p->text);
+    if (!match_eol(p, KW_ERROR)) {
+        // error already reported
         return true;    // found ERROR but error
     }
 
@@ -2523,14 +2381,7 @@ static bool process_assert(Preproc* pp, Token** head) {
     const Token* p = *head;
 
     // find #ASSERT or ASSERT
-    if (p && p->keyword == KW_ASSERT) {
-        p = p->next;
-    }
-    else if (p && p->type == TK_HASH &&
-             p->next && p->next->keyword == KW_ASSERT) {
-        p = p->next->next;
-    }
-    else {
+    if (!match_keyword(&p, KW_ASSERT)) {
         return false;   // not ASSERT
     }
 
@@ -2563,8 +2414,8 @@ static bool process_assert(Preproc* pp, Token** head) {
     }
 
     // check if there is extra text after ASSERT
-    if (!p || p->type != TK_EOL) {
-        error_at_token(*head, "Extra text after ASSERT '%s'", p->text);
+    if (!match_eol(p, KW_ASSERT)) {
+        // error already reported
         return true;    // found ASSERT but error
     }
 
@@ -2708,7 +2559,7 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
             continue;
         }
 
-        Token* p = *line_tokens;
+        const Token* p = *line_tokens;
         if (parse_endm(&p)) {
             error_at_token(*line_tokens, "ENDM without matching MACRO");
             tokens_free_all(line_tokens);

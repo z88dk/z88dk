@@ -6,7 +6,7 @@ t//input/preproc_ifndef_11.asm:1: error: Missing identifier after IFNDEF
 t//input/preproc_ifndef_11.asm:2: error: ENDIF without matching IF
 t//input/preproc_ifndef_11.asm:3: error: Missing identifier after IFNDEF
 t//input/preproc_ifndef_11.asm:4: error: ENDIF without matching IF
-t//input/preproc_ifndef_11.asm:5: error: Extra text after IFNDEF 'extra'
+t//input/preproc_ifndef_11.asm:5: error: Expected end of line after IFNDEF, got 'extra'
 t//input/preproc_ifndef_11.asm:6: error: ENDIF without matching IF
 t//input/preproc_ifndef_11.asm:7: error: ELSE without matching IF
 t//input/preproc_ifndef_11.asm:8: error: Missing identifier after ELSEIFNDEF

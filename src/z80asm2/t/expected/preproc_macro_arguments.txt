@@ -25,7 +25,7 @@ t//input/preproc_macro_arguments.asm:2:  defb (1,2)
 t//input/preproc_macro_arguments.asm:3:  defb 3
 t//input/preproc_macro_arguments.asm:20: error: Unmatched '(' in macro arguments
 t//input/preproc_macro_arguments.asm:21: error: Unmatched ')' in macro arguments
-t//input/preproc_macro_arguments.asm:22: error: Extra text after macro arguments 'extra'
+t//input/preproc_macro_arguments.asm:22: error: Expected end of line after MACRO, got 'extra'
 t//input/preproc_macro_arguments.asm:23: error: Macro 'M' expects 2 arguments, got 1
 Macro at t//input/preproc_macro_arguments.asm:1: M(a, b):
  defb a

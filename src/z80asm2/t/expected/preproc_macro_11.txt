@@ -42,7 +42,7 @@ t//input/preproc_macro_11.asm:43: error: Macro 'M6' expects 2 arguments, got 3
 t//input/preproc_macro_11.asm:44: label8:
 t//input/preproc_macro_11.asm:35:  ld a, 1
 t//input/preproc_macro_11.asm:36:  ld b, (2,3)
-t//input/preproc_macro_11.asm:47: error: Extra text after ENDM 'extra'
+t//input/preproc_macro_11.asm:47: error: Expected end of line after ENDM, got 'extra'
 t//input/preproc_macro_11.asm:48: error: Unexpected end of file while collecting macro body
 Macro at t//input/preproc_macro_11.asm:2: X:
  ld a, 1

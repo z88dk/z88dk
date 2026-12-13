@@ -38,7 +38,7 @@ const char* token_type_to_string(TokenType type) {
 //-----------------------------------------------------------------------------
 // Keyword
 //-----------------------------------------------------------------------------
-const char* keyword_type_to_string(Keyword type) {
+const char* keyword_to_string(Keyword type) {
     static const char* keyword_strings[] = {
 #define X(name, str) str,
 #include "keywords.def"
@@ -148,7 +148,7 @@ void token_dump(const Token* token, FILE* fp) {
             token_type_to_string(token->type));
 
     if (token->type == TK_IDENT) {
-        fprintf(fp, "(kw=%s,str=\"%s\")", keyword_type_to_string(token->keyword),
+        fprintf(fp, "(kw=%s,str=\"%s\")", keyword_to_string(token->keyword),
                 token->value.str_value ? token->value.str_value : "");
     }
     else if (token->type == TK_INT) {

@@ -3,4 +3,4 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Add input file: t//input/preproc_undefine_01.asm
 Preprocess source file: t//input/preproc_undefine_01.asm
 t//input/preproc_undefine_01.asm:1: error: Expected identifier after UNDEF
-t//input/preproc_undefine_01.asm:2: error: Extra text after UNDEF 'world'
+t//input/preproc_undefine_01.asm:2: error: Expected end of line after UNDEF, got 'world'

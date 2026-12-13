@@ -4,7 +4,7 @@ Add input file: t//input/preproc_endm_01.asm
 Preprocess source file: t//input/preproc_endm_01.asm
 t//input/preproc_endm_01.asm:1: error: ENDM without matching MACRO
 t//input/preproc_endm_01.asm:2: error: ENDM without matching MACRO
-t//input/preproc_endm_01.asm:3: error: Extra text after ENDM 'x'
+t//input/preproc_endm_01.asm:3: error: Expected end of line after ENDM, got 'x'
 t//input/preproc_endm_01.asm:3: error: ENDM without matching MACRO
-t//input/preproc_endm_01.asm:4: error: Extra text after ENDM 'x'
+t//input/preproc_endm_01.asm:4: error: Expected end of line after ENDM, got 'x'
 t//input/preproc_endm_01.asm:4: error: ENDM without matching MACRO
