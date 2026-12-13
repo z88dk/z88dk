@@ -16,6 +16,48 @@
 #include <stdio.h>
 
 //-----------------------------------------------------------------------------
+// Macro argument table
+//-----------------------------------------------------------------------------
+MacroArg* macro_arg_new(const char* name, Token* tokens) {
+    MacroArg* arg = xnew(MacroArg);
+    arg->name = spool_add(name);
+    arg->tokens = tokens_clone_all(tokens);
+    return arg;
+}
+
+void macro_arg_free(MacroArg* arg) {
+    tokens_free_all(&arg->tokens);
+    xfree(arg);
+}
+
+MacroArg* macro_args_new(void) {
+    return NULL; // empty hash table
+}
+
+void macro_args_free_all(MacroArg** arg_table) {
+    MacroArg* arg, * tmp;
+    HASH_ITER(hh, *arg_table, arg, tmp) {
+        HASH_DEL(*arg_table, arg);  // delete; head advances to next
+        macro_arg_free(arg);
+    }
+}
+
+MacroArg* macro_args_add(MacroArg** arg_table, MacroArg* arg) {
+    MacroArg* existing = NULL;
+    HASH_FIND_STR(*arg_table, arg->name, existing);
+    xassert(!existing);
+
+    HASH_ADD_STR(*arg_table, name, arg);
+    return arg;
+}
+
+MacroArg* macro_args_lookup(MacroArg** arg_table, const char* name) {
+    MacroArg* arg = NULL;
+    HASH_FIND_STR(*arg_table, name, arg);
+    return arg;
+}
+
+//-----------------------------------------------------------------------------
 // Preprocessor define
 //-----------------------------------------------------------------------------
 Define* define_new(const char* name, const char* filename, int line_num) {
@@ -477,12 +519,6 @@ fail:
     return false;
 }
 
-typedef struct MacroArg {
-    const char* name;
-    Token* tokens;
-    UT_hash_handle hh;
-} MacroArg;
-
 static Token* expand_macro(Preproc* pp, const Define* define,
                            const char* filename, int line_num
                           ) {
@@ -507,12 +543,11 @@ static Token* expand_macro(Preproc* pp, const Define* define,
     }
 
     // make a hash table of macro arguments for easy lookup
-    MacroArg* arg_table = NULL;
+    MacroArg* arg_table = macro_args_new();
     for (int i = 0; i < define->num_args; i++) {
-        MacroArg* arg = xnew(MacroArg);
-        arg->name = define->args[i];
-        arg->tokens = args[i];
-        HASH_ADD_STR(arg_table, name, arg);
+        MacroArg* arg = macro_arg_new(define->args[i], args[i]);
+        macro_args_add(&arg_table, arg);
+        tokens_free_all(&args[i]); // free the original argument tokens
     }
 
     // create the replacement list of tokens, replacing macro arguments
@@ -523,8 +558,7 @@ static Token* expand_macro(Preproc* pp, const Define* define,
             t = t->next
         ) {
         if (t->type == TK_HASH && t->next && t->next->type == TK_IDENT) {
-            MacroArg* arg = NULL;
-            HASH_FIND_STR(arg_table, t->next->value.str_value, arg);
+            MacroArg* arg = macro_args_lookup(&arg_table, t->next->value.str_value);
             if (arg != NULL) {
                 UT_string* text;
                 utstring_new(text);
@@ -548,8 +582,7 @@ static Token* expand_macro(Preproc* pp, const Define* define,
             }
         }
         if (t->type == TK_IDENT) {
-            MacroArg* arg = NULL;
-            HASH_FIND_STR(arg_table, t->value.str_value, arg);
+            MacroArg* arg = macro_args_lookup(&arg_table, t->value.str_value);
             if (arg != NULL) {
                 // replace with argument tokens
                 for (Token* arg_t = arg->tokens;
@@ -569,12 +602,7 @@ static Token* expand_macro(Preproc* pp, const Define* define,
     }
 
     // delete the argument hash table
-    MacroArg* arg, * tmp;
-    HASH_ITER(hh, arg_table, arg, tmp) {
-        HASH_DEL(arg_table, arg);
-        tokens_free_all(&arg->tokens);
-        xfree(arg);
-    }
+    macro_args_free_all(&arg_table);
 
     return replacement_tokens;
 }
@@ -1922,10 +1950,9 @@ static bool build_macro_arg_table(const Macro* macro, const Token* head,
     }
 
     for (int i = 0; i < macro->num_args; i++) {
-        MacroArg* arg = xnew(MacroArg);
-        arg->name = macro->args[i];
-        arg->tokens = args[i];
-        HASH_ADD_STR(*arg_table, name, arg);
+        MacroArg* arg = macro_arg_new(macro->args[i], args[i]);
+        macro_args_add(arg_table, arg);
+        tokens_free_all(&args[i]);
     }
 
     return true;
@@ -1990,8 +2017,7 @@ static bool expand_macro_body(Token* tokens, MacroArg** arg_table_ptr,
                 new_token->line_num = t0->line_num;
 
                 // add to replacement table
-                MacroArg* existing = NULL;
-                HASH_FIND_STR(arg_table, orig_name, existing);
+                MacroArg* existing = macro_args_lookup(&arg_table, orig_name);
                 if (existing) {
                     error_at_token(t, "Local symbol '%s' already defined",
                                    orig_name);
@@ -1999,17 +2025,15 @@ static bool expand_macro_body(Token* tokens, MacroArg** arg_table_ptr,
                     goto fail;
                 }
 
-                MacroArg* arg = xnew(MacroArg);
-                arg->name = orig_name;
-                DL_APPEND(arg->tokens, new_token);
-                HASH_ADD_STR(arg_table, name, arg);
+                MacroArg* arg = macro_arg_new(orig_name, new_token);
+                macro_args_add(&arg_table, arg);
+                xfree(new_token);  // the token is now owned by the arg table
             }
             continue;
         }
 
         if (t->type == TK_IDENT) {
-            MacroArg* arg = NULL;
-            HASH_FIND_STR(arg_table, t->value.str_value, arg);
+            MacroArg* arg = macro_args_lookup(&arg_table, t->value.str_value);
             if (arg != NULL) {
                 // replace with argument tokens
                 for (Token* arg_t = arg->tokens;
@@ -2055,7 +2079,7 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
 
     Token* args[MAX_MACRO_ARGS] = { 0 };
     int num_args = 0;
-    MacroArg* arg_table = NULL;
+    MacroArg* arg_table = macro_args_new();
     Token* replacement_tokens = NULL;
 
     if (!collect_macro_call_args(p, *head, args, &num_args) ||
@@ -2071,12 +2095,7 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
     bool expanded = expand_macro_body(macro->tokens, &arg_table,
                                       &replacement_tokens);
 
-    MacroArg* arg, * tmp;
-    HASH_ITER(hh, arg_table, arg, tmp) {
-        HASH_DEL(arg_table, arg);
-        tokens_free_all(&arg->tokens);
-        xfree(arg);
-    }
+    macro_args_free_all(&arg_table);
 
     if (expanded && preproc_push_macro(pp, macro->name, replacement_tokens)) {
         pp->input_stack[pp->input_depth - 1].macro = macro;
@@ -2176,7 +2195,8 @@ static bool process_rept(Preproc* pp, Token** head) {
     Token* expanded_tokens = NULL;
 
     // build the hash table for local symbols in the REPT block
-    MacroArg* arg_table = NULL;
+    MacroArg* arg_table = macro_args_new();
+
     for (int i = 0; i < repeat_count; i++) {
         // expand the REPT block body with the current iteration index
         Token* body_expanded = NULL;
@@ -2184,12 +2204,7 @@ static bool process_rept(Preproc* pp, Token** head) {
             tokens_free_all(&body_expanded);
             tokens_free_all(&body);
             tokens_free_all(&expanded_tokens);
-            MacroArg* arg, * tmp;
-            HASH_ITER(hh, arg_table, arg, tmp) {
-                HASH_DEL(arg_table, arg);
-                tokens_free_all(&arg->tokens);
-                xfree(arg);
-            }
+            macro_args_free_all(&arg_table);
             return true; // found REPT but error
         }
 
@@ -2201,12 +2216,7 @@ static bool process_rept(Preproc* pp, Token** head) {
         tokens_free_all(&body_expanded);
 
         // delete the local symbols from the arg_table for the next iteration
-        MacroArg* arg, * tmp;
-        HASH_ITER(hh, arg_table, arg, tmp) {
-            HASH_DEL(arg_table, arg);
-            tokens_free_all(&arg->tokens);
-            xfree(arg);
-        }
+        macro_args_free_all(&arg_table);
     }
 
     tokens_free_all(&body);
@@ -2269,21 +2279,20 @@ static bool process_repti(Preproc* pp, Token** head) {
     Token* expanded_tokens = NULL;
 
     // build the hash table for local symbols in the REPT block
-    MacroArg* arg_table = NULL;
+    MacroArg* arg_table = macro_args_new();
+
     for (int i = 0; i < num_args; i++) {
         // set the current iteration index variable in the arg_table
-        MacroArg* existing = NULL;
-        HASH_FIND_STR(arg_table, var_name, existing);
+        MacroArg* existing = macro_args_lookup(&arg_table, var_name);
         if (existing) {
             tokens_free_all(&existing->tokens);
             existing->tokens = args[i];     // take ownership of the tokens
             args[i] = NULL; // prevent double free
         }
         else {
-            MacroArg* arg = xnew(MacroArg);
-            arg->name = var_name;
-            arg->tokens = args[i];
-            HASH_ADD_STR(arg_table, name, arg);
+            MacroArg* arg = macro_arg_new(var_name, args[i]);
+            macro_args_add(&arg_table, arg);
+            tokens_free_all(&args[i]); // take ownership of the tokens
         }
 
         // expand the REPT block body with the current iteration index
@@ -2292,12 +2301,7 @@ static bool process_repti(Preproc* pp, Token** head) {
             tokens_free_all(&body_expanded);
             tokens_free_all(&body);
             tokens_free_all(&expanded_tokens);
-            MacroArg* arg, * tmp;
-            HASH_ITER(hh, arg_table, arg, tmp) {
-                HASH_DEL(arg_table, arg);
-                tokens_free_all(&arg->tokens);
-                xfree(arg);
-            }
+            macro_args_free_all(&arg_table);
             return true; // found REPT but error
         }
 
@@ -2309,12 +2313,7 @@ static bool process_repti(Preproc* pp, Token** head) {
         tokens_free_all(&body_expanded);
 
         // delete the local symbols from the arg_table for the next iteration
-        MacroArg* arg, * tmp;
-        HASH_ITER(hh, arg_table, arg, tmp) {
-            HASH_DEL(arg_table, arg);
-            tokens_free_all(&arg->tokens);
-            xfree(arg);
-        }
+        macro_args_free_all(&arg_table);
     }
 
     tokens_free_all(&body);
@@ -2388,13 +2387,13 @@ static bool process_reptc(Preproc* pp, Token** head) {
     Token* expanded_tokens = NULL;
 
     // build the hash table for local symbols in the REPT block
-    MacroArg* arg_table = NULL;
+    MacroArg* arg_table = macro_args_new();
+
     for (int i = 0; i < (int)utstring_len(iter_text); i++) {
         int c = (unsigned char)utstring_body(iter_text)[i];
 
         // set the current iteration index variable in the arg_table
-        MacroArg* existing = NULL;
-        HASH_FIND_STR(arg_table, var_name, existing);
+        MacroArg* existing = macro_args_lookup(&arg_table, var_name);
         if (existing) {
             // mutate the existing token to hold the new character
             existing->tokens->text = spool_printf("%d", c);
@@ -2408,10 +2407,9 @@ static bool process_reptc(Preproc* pp, Token** head) {
             new_token->filename = (*head)->filename;
             new_token->line_num = (*head)->line_num;
 
-            MacroArg* arg = xnew(MacroArg);
-            arg->name = var_name;
-            DL_APPEND(arg->tokens, new_token);
-            HASH_ADD_STR(arg_table, name, arg);
+            MacroArg* arg = macro_arg_new(var_name, new_token);
+            macro_args_add(&arg_table, arg);
+            xfree(new_token); // macro_arg_new owns a clone, not the original
         }
 
         // expand the REPT block body with the current iteration index
@@ -2420,12 +2418,7 @@ static bool process_reptc(Preproc* pp, Token** head) {
             tokens_free_all(&body_expanded);
             tokens_free_all(&body);
             tokens_free_all(&expanded_tokens);
-            MacroArg* arg, * tmp;
-            HASH_ITER(hh, arg_table, arg, tmp) {
-                HASH_DEL(arg_table, arg);
-                tokens_free_all(&arg->tokens);
-                xfree(arg);
-            }
+            macro_args_free_all(&arg_table);
             utstring_free(iter_text);
             return true; // found REPT but error
         }
@@ -2438,12 +2431,7 @@ static bool process_reptc(Preproc* pp, Token** head) {
         tokens_free_all(&body_expanded);
 
         // delete the local symbols from the arg_table for the next iteration
-        MacroArg* arg, * tmp;
-        HASH_ITER(hh, arg_table, arg, tmp) {
-            HASH_DEL(arg_table, arg);
-            tokens_free_all(&arg->tokens);
-            xfree(arg);
-        }
+        macro_args_free_all(&arg_table);
     }
 
     utstring_free(iter_text);

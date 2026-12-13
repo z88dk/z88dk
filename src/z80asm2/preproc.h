@@ -19,6 +19,21 @@
 // maximum depth of nested #if, #ifdef, #ifndef, #else, #elif, #endif
 #define MAX_IF_DEPTH        64
 
+// hash table entry for macro argument
+typedef struct MacroArg {
+    const char* name;           // in string pool
+    Token* tokens;              // owns the tokens for this argument
+    UT_hash_handle hh;
+} MacroArg;
+
+MacroArg* macro_arg_new(const char* name, Token* tokens);
+void macro_arg_free(MacroArg* arg);
+
+MacroArg* macro_args_new(void);
+void  macro_args_free_all(MacroArg** arg_table);
+MacroArg* macro_args_lookup(MacroArg** arg_table, const char* name);
+MacroArg* macro_args_add(MacroArg** arg_table, MacroArg* arg);
+
 // defined symbols (#define, DEFINE, -D)
 typedef struct Define {
     const char* name;           // stored in string pool
