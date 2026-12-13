@@ -519,6 +519,7 @@
 	pop	bc
 	pop	bc
 	pop	bc
+	ld	hl,0	;const
 	ret
 
 

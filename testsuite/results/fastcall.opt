@@ -50,6 +50,7 @@
 	ld	hl,513	;const
 	call	_fcall_multiple
 	pop	bc
+	ld	hl,0	;const
 	ret
 
 
