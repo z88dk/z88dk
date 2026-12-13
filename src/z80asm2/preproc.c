@@ -60,8 +60,10 @@ MacroArg* macro_args_lookup(MacroArg** arg_table, const char* name) {
 //-----------------------------------------------------------------------------
 // Preprocessor define
 //-----------------------------------------------------------------------------
-Define* define_new(const char* name, const char* filename, int line_num) {
+Define* define_new(DefineType type, const char* name,
+                   const char* filename, int line_num) {
     Define* define = xnew(Define);
+    define->type = type;
     define->name = spool_add(name);
     define->filename = spool_add(filename);
     define->line_num = line_num;
@@ -192,7 +194,7 @@ Preproc* preproc_new(void) {
     ConstSymbol* c_sym, *c_tmp;
     HASH_ITER(hh, g_options.defines, c_sym, c_tmp) {
         // create new symbol
-        Define* p_sym = define_new(c_sym->name,
+        Define* p_sym = define_new(DEFINE_CONST, c_sym->name,
                                    c_sym->filename, c_sym->line_num);
 
         // scan numeric representation of value
@@ -646,8 +648,11 @@ static bool is_define(const Token* tokens) {
 
     // find #DEFINE or DEFINE
     if (match_keyword(&p, KW_DEFINE) ||
+            match_keyword(&p, KW_DEFL) ||
             match_keyword(&p, KW_UNDEF) ||
-            match_keyword(&p, KW_UNDEFINE)) {
+            match_keyword(&p, KW_UNDEFINE) ||
+            (p && p->type == TK_IDENT &&
+             p->next && p->next->keyword == KW_DEFL)) {
         return true;
     }
 
@@ -724,7 +729,7 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
                 (name = token->value.str_value) != NULL &&
                 (define = preproc_define_lookup(&pp->defines, name)) != NULL &&
                 !macro_in_stack(pp, name) &&
-                !is_define(*line_tokens) &&
+                !is_define(*line_tokens ? *line_tokens : token) &&
                 !is_ifdef(*line_tokens)
            ) {
             const char* filename = token->filename;
@@ -867,7 +872,8 @@ static bool recognize_define(const Token** cursor, Define** result) {
         return true;
     }
 
-    *result = define_new(p->value.str_value, p->filename, p->line_num);
+    *result = define_new(DEFINE_CONST, p->value.str_value,
+                         p->filename, p->line_num);
     *cursor = p;
     return true;
 }
@@ -1118,7 +1124,7 @@ static bool process_equ(Preproc* pp, Token** head) {
     }
 
     // define the constant
-    Define* define = define_new(name_token->value.str_value,
+    Define* define = define_new(DEFINE_CONST, name_token->value.str_value,
                                 name_token->filename, name_token->line_num);
 
     Token* value_token = xnew(Token);
@@ -1167,7 +1173,7 @@ static bool process_defc(Preproc* pp, Token** head) {
     }
 
     // define the constant
-    Define* define = define_new(name_token->value.str_value,
+    Define* define = define_new(DEFINE_CONST, name_token->value.str_value,
                                 name_token->filename, name_token->line_num);
 
     Token* value_token = xnew(Token);
@@ -2006,6 +2012,110 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
     return true;
 }
 
+static bool process_defl(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // name DEFL value OR DEFL name = value
+    const char* name = NULL;
+    if (p && p->type == TK_IDENT &&
+            p->next && p->next->keyword == KW_DEFL
+       ) {
+        name = p->value.str_value;
+        p = p->next->next;
+    }
+    else if (match_keyword(&p, KW_DEFL)) {
+        if (!p || p->type != TK_IDENT) {
+            error_at_token(*head, "Missing identifier after DEFL");
+            return true;    // found DEFL but error
+        }
+        name = p->value.str_value;
+        p = p->next;
+    }
+    else {
+        return false;   // not DEFL
+    }
+
+    // then an optional '='
+    if (p && p->type == TK_EQUAL) {
+        p = p->next;
+    }
+
+    // get current value of the symbol, if defined
+    Token* cur_value_tokens = NULL;
+    Define* define = preproc_define_lookup(&pp->defines, name);
+    if (define != NULL) {
+        if (define->type != DEFINE_DEFL) {
+            error_at_token(*head,
+                           "Symbol '%s' already defined as a different type", name);
+            return true;    // found DEFL but error
+        }
+        cur_value_tokens = define->tokens;
+    }
+
+    // collect the expression tokens for the value, replacing the own value
+    // if already defined
+    Token* value_tokens = NULL;
+    for (; p && p->type != TK_EOL; p = p->next) {
+        if (p->type == TK_IDENT && strcmp(p->value.str_value, name) == 0) {
+            // replace with current value tokens
+            for (Token* t = cur_value_tokens; t != NULL; t = t->next) {
+                Token* new_token = token_clone(t);
+                DL_APPEND(value_tokens, new_token);
+            }
+        }
+        else {
+            Token* new_token = token_clone(p);
+            DL_APPEND(value_tokens, new_token);
+        }
+    }
+
+    // if the value tokens are empty, define as 1
+    if (value_tokens == NULL) {
+        Token* one_token = xnew(Token);
+        one_token->type = TK_INT;
+        one_token->text = spool_add("1");
+        one_token->value.int_value = 1;
+        one_token->filename = (*head)->filename;
+        one_token->line_num = (*head)->line_num;
+        DL_APPEND(value_tokens, one_token);
+    }
+
+    // try to parse the value tokens as an expression and evaluate it
+    p = value_tokens;
+    int result = 0;
+    if (!expr_tokens_is_const(p, pp->defines, &result)) {
+        // expression not constant, discard parse and store the tokens as is
+    }
+    else {
+        // create a new define with the evaluated value
+        tokens_free_all(&value_tokens);
+        Token* value_token = xnew(Token);
+        value_token->type = TK_INT;
+        value_token->text = format_number(result);
+        value_token->value.int_value = result;
+        value_token->filename = (*head)->filename;
+        value_token->line_num = (*head)->line_num;
+        DL_APPEND(value_tokens, value_token);
+    }
+
+    // create the define and add it to the defines list
+    if (define == NULL) {
+        define = define_new(DEFINE_DEFL, name,
+                            (*head)->filename, (*head)->line_num);
+        if (!preproc_define_add(&pp->defines, define)) {
+            // error already reported
+            tokens_free_all(&value_tokens);
+            return true;    // found DEFL but error
+        }
+    }
+
+    // replace define's tokens with the new value tokens
+    tokens_free_all(&define->tokens);
+    define->tokens = value_tokens;
+
+    return true; // found DEFL and defined label as constant
+}
+
 static bool collect_rept_body(Preproc* pp, Token** body,
                               const char* filename, int line_num
                              ) {
@@ -2525,6 +2635,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_macro_usage(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_defl(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

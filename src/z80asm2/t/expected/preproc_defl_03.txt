@@ -1,0 +1,9 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_defl_03.asm
+Add input file: t//input/preproc_defl_03.asm
+Preprocess source file: t//input/preproc_defl_03.asm
+t//input/preproc_defl_03.asm:2: defb 1 
+t//input/preproc_defl_03.asm:4: defb 1 
+t//input/preproc_defl_03.asm:6: defb 6 
+t//input/preproc_defl_03.asm:8: defb (6 ),3
+Define at t//input/preproc_defl_03.asm:1: M1 =  (6 ),3

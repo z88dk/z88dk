@@ -34,8 +34,14 @@ void  macro_args_free_all(MacroArg** arg_table);
 MacroArg* macro_args_lookup(MacroArg** arg_table, const char* name);
 MacroArg* macro_args_add(MacroArg** arg_table, MacroArg* arg);
 
+typedef enum {
+    DEFINE_CONST,
+    DEFINE_DEFL,
+} DefineType;
+
 // defined symbols (#define, DEFINE, -D)
 typedef struct Define {
+    DefineType type;            // DEFL can be overwritten, CONST cannot
     const char* name;           // stored in string pool
     int num_args;               // number of arguments, 0 for no args
     const char* args[MAX_MACRO_ARGS];  // argument names, stored in string pool
@@ -46,7 +52,8 @@ typedef struct Define {
     UT_hash_handle hh;          // makes this structure hashable
 } Define;
 
-Define* define_new(const char* name, const char* filename, int line_num);
+Define* define_new(DefineType type, const char* name,
+                   const char* filename, int line_num);
 bool define_add_arg(Define* define, const char* arg_name);
 void define_free(Define* define);
 void defines_free_all(Define** head);
