@@ -426,6 +426,11 @@ exists (ADR 0010).
 | `byte-home-calls-z80` | on the Z80 family the byte home beside a call is allowed only when no single-block word temporary competes for the BC that `ir_bc_pack` would use |
 | `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
 | `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
+| `de-ptr-lea` | a pointer initialised by a frame `LEA` may take the DE pointer home; `gen_lea` writes the address into DE and marks the slot stale |
+| `de-ptr-anyinit` | the pointer's init may sit outside bb0 when its block dominates every other reference (an outer loop re-initialises the walker each trip); off means entry-block inits only |
+| `de-ptr-trunc-store` | a word-to-byte truncation whose only reader is the store through the DE pointer is fused to `ld a,c / ld (de),a` and counts as DE-clean |
+| `de-ptr-bcstep` | `inc`/`dec` of a BC-homed word is DE-clean under the pointer home, so the counter step does not end the pointer's region |
+| `ivsr-lea` | IVSR steps a pointer whose base is a frame `LEA`; off restores the old `ivsr-suppress-lea` suppression, which rebuilt the address from `sp` every trip |
 | `de-ptr-wstore` | a store through the pointer DE home counts as DE-clean only for a byte value (`ld (de),a`); a word value goes through DE, so the home is flushed and dropped first (CoreMark's `core_list_reverse` stored the previous node through the wrong address) |
 | `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |
 | `cmp-imm-bound` | the pointer-home loop test against a constant or symbol bound subtracts it as an immediate (`sub lo; sbc hi`), not through HL |

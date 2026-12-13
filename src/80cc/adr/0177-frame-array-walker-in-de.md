@@ -1,9 +1,9 @@
 # ADR 0177 — A walking pointer into a frame array lives in DE
 
 Status: **Accepted**. On by default, every CPU. Opt out with `--opt-disable=NAME` for `ivsr-lea`,
-`de-ptr-lea`, `de-ptr-anyinit`, `de-ptr-trunc-store`, `de-ptr-bcstep`. Regression test:
-`test/suites/long_ir/deptr_lea.c` (behaviour on 12 builds, and a z80 asm check); `stkbase_asm`
-now accepts the new store form.
+`de-ptr-lea`, `de-ptr-anyinit`, `de-ptr-trunc-store`, `de-ptr-bcstep`, `de-ptr-wstore`. Regression
+test: `test/suites/long_ir/deptr_lea.c` (behaviour on 12 builds, and a z80 asm check); `stkbase_asm`
+now accepts the new store form; `seqloops` covers the post-step counter home (below).
 
 ## Context
 
@@ -30,11 +30,14 @@ pointer out of DE:
 
 - A pointer initialised by a frame `LEA` may take DE. `gen_lea` writes the address into DE
   (`ex de,hl`) and marks the slot stale, as `gen_ld_sym` does for an array symbol (`de-ptr-lea`).
-- The init may be outside bb0 when it is a `MOV` whose block dominates every other reference to the
-  pointer (`def_block_dominates_refs`; `de-ptr-anyinit`). Any other shape stays bb0-only.
+- The init may be outside bb0 when its block dominates every other reference to the pointer
+  (`def_block_dominates_refs`; `de-ptr-anyinit`). This covers the loop-invariant `LEA` copy, and
+  the shapes the lowerer can write straight into DE (`LD_SYM`, `LD_IMM`, a small `ADD`/`SUB`).
 - A word to byte truncation whose only reader is the store through the DE pointer is fused:
   `ld a,c / ld (de),a`. The truncation, and `inc`/`dec` of a BC-homed word, are DE-clean under the
   pointer home (`de-ptr-trunc-store`, `de-ptr-bcstep`).
+- A word stored through the pointer home is not DE-clean: the home is flushed and dropped first,
+  so the store cannot address through the previous pointer (`de-ptr-wstore`).
 - `ivsr-suppress-lea` is inverted to `ivsr-lea`: IVSR now steps a pointer whose base is a frame
   address by default. Nothing else in the suite changed when it was off (below), so the suppression
   was only ever costing this case.
@@ -45,18 +48,25 @@ The inner loop of `m4memory` is now `ld a,c / ld (de),a / inc bc / inc de` and t
 
 z80, 80cc, `test/suites/m4memory`: 1,737,574 to 1,298,133 ticks (-25%), 3307 to 3306 bytes. All 12
 CPU builds pass. The gap to x80cc (1.14M) falls from 1.52x to about 1.14x. All 36 other bench
-suites (`*bench`, `m4*`) are identical in ticks and size, and a clean `long_ir` run passes.
+suites (`*bench`, `m4*`) are identical in ticks and size, and a clean `long_ir` run passes. With
+the wider gate (below) the 41 bench suites are again byte- and tick-identical between the narrow
+and wide compilers.
 
-## A rejected pick can leave a home without its slot
+## A rejected pick re-allocates, and a counter can move to IY
 
-Allowing the init outside bb0 for every shape broke `seqloops` `rle()` on kc160: the allocator
-picked a pointer initialised by `LD_SYM` in a later block, the lowerer rejected the pick
-(`wlo < 0`), and the retry path left the pointer spilled with a frame offset below the stack
-pointer (`ld hl,-1 / add hl,sp`). Clearing `IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL` on the rejected
-home in `ir_alloc_word_home_reject` did not cure it, so the cause is not found. The gate was
-narrowed to a dominated `MOV` instead, which `rle()` does not reach. The latent fault would
-surface for any non-entry init that is picked and then rejected: reopen it before widening the
-gate.
+Widening the init gate to every shape broke `seqloops` `rle()` on kc160, and the cause was not
+the init itself. A rejected DE pick makes the lowerer veto the local-pointer class and re-run
+`ir_alloc`. With the vetoed pool the IY pack claims IY for a loop reduction, and the index
+arbiter then homes the integer post-step counter (`o++`, an `IR_POSTSTEP` subject) in IY over the
+whole function. `gen_poststep` knew only the slot forms and the word-DE home, so it read the
+counter from its slot — a register home has none — at one byte below the frame (`(ix-9)` with an
+8-byte frame).
+
+`gen_poststep` now reads an index-homed operand with `emit_idx_word_to_reg` (`lea hl,iy` on the
+eZ80, `ld hl,iy` on the Rabbits, `push`/`pop` elsewhere) and steps the home with `inc`/`dec
+<idx>`. The gate is widened as first intended: the bug was in the lowering, not in the init
+shape. `seqloops` now covers it on all 15 builds — kc160 sp and fp failed before the fix and pass
+after it.
 
 ## Not done
 

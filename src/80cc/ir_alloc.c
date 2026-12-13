@@ -1400,11 +1400,6 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
                 if (du.first_def < g + f->bbs[i].n_ops) init = &f->bbs[i].ops[du.first_def - g];
         }
         if (!init) return 0;
-        /* Past bb0 only a copy of a loop-invariant address, where an outer loop re-initialises the
-           walker for each trip (a rejected pick of any other shape left a spilled home without
-           its slot: seqloops rle on kc160). */
-        if (du.first_def >= f->bbs[0].n_ops
-            && (init->kind != IR_MOV || !def_block_dominates_refs(f, v, init))) return 0;
         if (du.first_def >= du.first_read) return 0;     /* def-first */
         /* The lowerer writes DE directly (and marks it resident) only for
            these init shapes; any other leaves the slot as the sole copy. */
@@ -1415,6 +1410,10 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
                   && init->src[0] >= 0 && init->src[1] < 0
                   && init->imm >= 0 && init->imm <= 4);
         if (!ok) return 0;
+        /* Past bb0 the init block must dominate every other reference to the pointer:
+           an outer loop re-initialises the walker on each trip. */
+        if (du.first_def >= f->bbs[0].n_ops
+            && !def_block_dominates_refs(f, v, init)) return 0;
     }
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (!wd_base[v]) return 0;                        /* MUST be a deref base */
