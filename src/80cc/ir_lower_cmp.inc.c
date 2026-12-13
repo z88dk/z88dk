@@ -5,13 +5,9 @@
    kc160 (z80asm rejects `iyl`/`iyh` as illegal identifiers), Rabbit (no index
    halves), 808x/gbz80 (no index registers). */
 /* [cmp-k] Byte-wise width-2 compare against a constant: keeps HL and DE free
-   where `sbc hl,de` clobbers both. Default on; IR_OFF=cmp-k opts out.
+   where `sbc hl,de` clobbers both.
    808x/gbz80 already lowered the compare byte-wise but still staged the constant
    into DE via load_binop_operands; the immediate form frees it there too. */
-static int cmpk_enabled(void)
-{
-    return !opt_disabled("cmp-k");
-}
 
 static int cpu_has_index_halves(void)
 {
@@ -26,12 +22,14 @@ static int cpu_has_index_halves(void)
    the 2-op-`ld hl,(ix+d)` CPUs (z80/z80n/z180); ez80/kc160/rabbit load a slot word
    in one instr so gain nothing. idx2-half operands (`sub iyl`) are z80/z80n only
    (z180 traps undocumented index-half ops). Covers LT/LE/GT/GE (all reduced to one
-   byte-wise subtract + CF) and EQ/NE. Default-on; IR_NO_IXD_FOLD opts out. */
+   byte-wise subtract + CF) and EQ/NE. */
 static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
 {
-    if (opt_disabled("ixd-fold")) return 0;
     if (g_hc.branch_test_kind == 0) return 0;
-    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
+    /* The slot-operand forms only gain on the CPUs that load a slot word in two steps; the
+       register-pair shape gains everywhere. */
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)
+        && !cmp_pair_bytewise_shape_ok(f, op)) return 0;
     /* Fires in BOTH fp and sp mode. In sp there are no (ix+d) slot operands
        (op_is_ixd_slot is fp-gated → cmp_byte_src yields only reg-half / idx-half /
        none), so the fold applies to a compare whose operands are the value/counter
@@ -46,9 +44,11 @@ static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
        be read from e/d, also DE-clean, but that path is the general DE-home's.) */
     if (g_hc.home_is_word && g_hc.de_home < 0) {
         int hs0 = op->src[0], hs1 = op->src[1];
-        if (hs0 == g_hc.func_whome || hs1 == g_hc.func_whome) return 0;
+        if ((hs0 == g_hc.func_whome || hs1 == g_hc.func_whome)
+            && !cmp_pair_bytewise_shape_ok(f, op))
+            return 0;
     }
-    int idxhalf_ok = ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N());   /* z180 traps index halves */
+    int idxhalf_ok = ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || IS_EZ80());   /* z180 traps index halves */
     OpKind k = op->kind;
     int s0 = op->src[0], s1 = op->src[1];
     if (s0 < 0 || s1 < 0 || s0 == s1) return 0;
@@ -63,8 +63,21 @@ static int try_cmp_ixd_fold(FILE *out, const Func *f, const Op *op)
     char s0lo[16], s0hi[16], s1lo[16], s1hi[16];
     int c0 = cmp_byte_src(f, s0, idxhalf_ok, s0lo, s0hi, sizeof s0lo);
     int c1 = cmp_byte_src(f, s1, idxhalf_ok, s1lo, s1hi, sizeof s1lo);
+    if (cmp_pair_bytewise_shape_ok(f, op)) {   /* the region proof counted on this form */
+        if (c0 == 0 && vreg_in_pr_bc(f, s0)) {
+            emit_bc_reload(out, f, s0, 0);
+            c0 = cmp_byte_src(f, s0, idxhalf_ok, s0lo, s0hi, sizeof s0lo);
+        }
+        if (c1 == 0 && vreg_in_pr_bc(f, s1)) {
+            emit_bc_reload(out, f, s1, 0);
+            c1 = cmp_byte_src(f, s1, idxhalf_ok, s1lo, s1hi, sizeof s1lo);
+        }
+    }
     if (c0 == 0 || c1 == 0) return 0;          /* an operand not readable in place */
-    if (c0 == 1 && c1 == 1) return 0;          /* both gp pairs → sbc hl,de is shorter */
+    /* Both in gp pairs: `sbc hl,de` is shorter only when one is already in HL;
+       two register pairs would be copied through HL first. */
+    if (c0 == 1 && c1 == 1 && !cmp_pair_bytewise_shape_ok(f, op))
+        return 0;
 
     /* Lazy-spill bookkeeping (mirror the load path we replace). Key on how
        cmp_byte_src ACTUALLY read the operand, not on whether it could be a slot:
@@ -405,10 +418,8 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
 
        Works in BOTH fp and sp: nothing here addresses a frame slot, and the
        high byte is read from wherever the value already lives. Only `<` and
-       `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero.
-       --opt-disable=cmp-hi. */
+       `>=` narrow — `i <= K` is `i < K+1`, whose low byte is not zero. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE)
-        && !opt_disabled("cmp-hi")
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
         && f->vregs[op->src[0]].width == 2
@@ -466,7 +477,6 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
        case above is shorter still, so it goes first. cmp-k. */
     if ((op->kind == IR_CMP_ULT || op->kind == IR_CMP_UGE
          || (is_signed && cmpk_signed_enabled()))
-        && cmpk_enabled()
         && op->src[0] >= 0 && op->src[1] == -1 && op->imm_sym == NULL
         && g_hc.branch_test_kind != 0
         && f->vregs[op->src[0]].width == 2
@@ -718,6 +728,30 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "sbc\ta,(%s%+d)", frame_reg(), ix + 1);
         } else {
             int off = slot_sp_off(f, s1);
+            if (hlpin.on && cur_bb && cur_bb->id == hlpin.cmp_bb && cur_op_idx == hlpin.cmp_j
+                && s1 == hlpin.bound) {
+                /* [hl-pin] the bound is already in HL: the preheader put it there
+                   and nothing in the loop writes HL. */
+                L.hlpin_exempt = 1;
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                L.hlpin_exempt = 0;
+                L.hlpin_used = 1;
+                invalidate_hl_cache();
+            } else if (off == 0 && !opt_disabled("tos-bound-cmp")) {
+                /* The bound is the top word of the stack: `pop hl; push hl`
+                   puts it in HL, and the subtract is register to register.
+                   12 T and 3 bytes under the address walk. */
+                emit_sp(out, -2, "pop\thl");
+                emit_sp(out, 2, "push\thl");
+                emit(out, "ld\ta,c");
+                emit(out, "sub\tl");
+                emit(out, "ld\ta,b");
+                emit(out, "sbc\ta,h");
+                invalidate_hl_cache();     /* HL holds the bound, not a vreg */
+            } else {
             emit(out, "ld\thl,%d", off);
             emit(out, "add\thl,sp");
             emit(out, "ld\ta,c");
@@ -726,6 +760,7 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
             emit(out, "ld\ta,b");
             emit(out, "sbc\ta,(hl)");
             invalidate_hl_cache();     /* HL now holds the slot address */
+            }
         }
         int br_true = (g_hc.branch_test_kind == IR_BR_COND);
         int want_carry = (cf_true_long == br_true);
@@ -1292,20 +1327,28 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
             }
         } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
                    && ((uint16_t)op->imm & 0xff00) == 0
-                   && g_hc.branch_test_kind != 0
-                   && !opt_disabled("byte-cmp-const")) {
+                   && g_hc.branch_test_kind != 0) {
             /* x == K / != K where K fits a byte (high half 0) and the compare
                feeds a branch. `ld a,l; sub K; or h` sets Z iff x==K — no
                `ld de,K`, and HL is left holding x (a following compare of the
                same value reloads nothing). Only the Z flag is consumed here
                (branch-fused), so HL = x rather than the sbc form's x-K is fine
                on every CPU, including Rabbit (its bool hl is value-path only). */
+            if (!hl_has(op->src[0]) && bc_has(op->src[0])
+                && !opt_disabled("bc-home-cmpk")) {
+                /* BC holds x: compare its halves where they are, HL untouched. */
+                ss_note_cache_read(f, op->src[0]);
+                emit(out, "ld\ta,c");
+                emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+                emit(out, "or\tb");
+            } else {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
             emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
             emit(out, "or\th");
-            invalidate_a_cache();
             cmp_hl_holds_src0 = 1;
+            }
+            invalidate_a_cache();
         } else {
             load_binop_operands(out, f, op);
             emit(out, "or\ta");
@@ -1319,6 +1362,17 @@ static int gen_cmp_eq_ne(FILE *out, Func *f, const Op *op)
         ss_note_cache_read(f, op->src[0]);
         emit(out, "ld\ta,b");
         emit(out, "or\tc");
+        invalidate_a_cache();
+    } else if (op->src[1] == -1 && !op->imm_sym && src0w == 2
+               && ((uint16_t)op->imm & 0xff00) == 0 && g_hc.branch_test_kind != 0
+               && !hl_has(op->src[0]) && bc_has(op->src[0])
+               && !opt_disabled("bc-home-cmpk")) {
+        /* x == K (K a byte) feeding a branch, BC holding x: as on the Z80
+           side above. */
+        ss_note_cache_read(f, op->src[0]);
+        emit(out, "ld\ta,c");
+        emit(out, "sub\t%u", (unsigned)((uint16_t)op->imm & 0xff));
+        emit(out, "or\tb");
         invalidate_a_cache();
     } else if (op->src[1] == -1 && !op->imm_sym) {
         uint16_t k = (uint16_t)op->imm;
@@ -1442,28 +1496,11 @@ static int bb_in_loop(const Func *f, const BB *bb)
     return 0;
 }
 
-/* Which CPUs the top-byte trade actually pays on. NOT cb_shift_cpu(): the
-   chain being cheaper in BYTES is CPU-independent, but this rung SPENDS bytes
-   to buy ticks, so it needs the tick side to hold — and on ez80 and kc160 it
-   does not. There `add hl,hl` is about a cycle while the CB ops carry prefix
-   cost, so five shifts beat three `srl h; rra` pairs and the trade inverts:
-   histbench +2.438 % (ez80) and +4.632 % (kc160), predbench +0.644 % and
-   +0.900 %, for the same +4 bytes. Measured, not reasoned — an aggregate over
-   the five CPUs would have hidden it behind z80 and z180. */
-static int tbac_cpu(void)
-{
-    return ((c_cpu == CPU_Z80 || IS_R800())) || (c_cpu == CPU_Z180) || IS_GBZ80();
-}
-
-/* Default ON; `--opt-disable=shr-tbac` opts out. This is a deliberate
+/* This is a deliberate
    bytes-for-ticks trade at count 3 (+4 B to buy -19 T per execution), taken
    because it is loop-gated: it only fires where the cost is paid back every
    iteration. Measured over 15 likely benches it moves two — histbench
    -2.968 % and predbench -0.692 % — for +4 bytes each. */
-static int tbac_on(void)
-{
-    return !opt_disabled("shr-tbac");
-}
 
 /* Common Z80N variable-count 16-bit barrel shift. */
 static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
@@ -1530,7 +1567,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
     /* Z80N and Rabbit also retain the word path: measured tick rows regressed. */
     if (op->dst >= 0 && f->vregs[op->dst].width == 1
         && op->src[1] >= 0 && CPU_HAS_CB_SHIFTS()
-        && !IS_Z80N() && !IS_RABBIT() && !opt_disabled("var-byte-shift")) {
+        && !IS_Z80N() && !IS_RABBIT()) {
         int n = L.cmp_label_counter++;
         int bc_live = (L.rs.bc >= 0) || func_has_bc_byte_home(f);
         int byte_home = L.cur_byte_home_vreg;
@@ -1615,7 +1652,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             emit(out, "sbc\ta,a");          /* 0x00 / 0xFF */
             return finalize_byte_result(out, f, op, 0);
         }
-        /* [shr-topbyte-achain] PROTOTYPE, opt-in `IR_SHR_TBAC=1`.
+        /* [shr-topbyte-achain]
            Counted from a common start (value in a frame slot, so the load's
            `ld l,a` is live for the top-byte route but dies to [shr-dead-l]
            in front of the chain):
@@ -1634,8 +1671,10 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
            The saving depends on the source arriving through A from a slot. A
            source already in HL has no `ld l,a` to cancel, which costs the
            chain 2 B and turns n==3 into +4 B for -19 T. */
-        if (tbac_on() && !arith && (op->imm & IR_SHR_TOPBYTE)
-            && tbac_cpu()
+        if (!arith && (op->imm & IR_SHR_TOPBYTE)
+            /* Pays on z80/z80n-family and gbz80 only: on ez80 and kc160 `add hl,hl` is about a
+               cycle and the CB ops carry prefix cost, so the trade inverts (histbench +2.4% / +4.6%). */
+            && (c_cpu == CPU_Z80 || IS_R800() || c_cpu == CPU_Z180 || IS_GBZ80())
             && (count == 2 || (count == 3 && bb_in_loop(f, cur_bb)))) {
             load_to_hl(out, f, op->src[0]);
             emit(out, "ld\ta,l");
@@ -1950,6 +1989,10 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             goto shr_long_bit_shift;
         }
         load_to_dehl(out, f, op->src[0]);
+        {
+            int tw = shr_trunc_dehl_moves(out, count, 0);
+            if (tw) { active = tw; goto shr_long_bit_shift; }
+        }
         /* Byte shift right, strength-reduced. Layout D=byte3 E=byte2
            H=byte1 L=byte0; each byte moves down `byte_shift` and the top
            `byte_shift` bytes zero. One 4-instruction sequence per case. */
@@ -2176,8 +2219,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
                shifts at all and take a helper. gbz80 is in: its `rra` clears Z
                where the Z80's does not, which is harmless here because the
                chain's flags are dead at the closing `ld l,a`. */
-            int use_a_chain = cb_shift_cpu() && count >= 2 && count < 8
-                              && !opt_disabled("shr-a-chain");
+            int use_a_chain = cb_shift_cpu() && count >= 2 && count < 8;
             if ((op->imm & IR_SHR_BYTESRC) && cb_shift_cpu() && count >= 1 && count < 8
                 && !opt_disabled("shr-byte-src")) {
                 /* H is already zero: shift the low byte alone. */

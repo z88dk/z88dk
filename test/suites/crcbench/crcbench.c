@@ -27,6 +27,11 @@
 #define BUF_LEN 1024
 #define REPS    63
 
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
+
 static unsigned char buffer[BUF_LEN];
 
 /*
@@ -74,6 +79,7 @@ static void crcbench_run(void)
     init_data();
 
     for (rep = 0; rep < REPS; rep++) {
+        buffer[0] |= rep_zero;
         crc ^= crc32(buffer, BUF_LEN);
     }
 

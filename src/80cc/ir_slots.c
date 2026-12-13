@@ -252,6 +252,9 @@ void ir_assign_slots(Func *f)
         }
         int weighted = !opt_disabled("slot0-weight");
         int *ldepth = weighted ? slot_loop_depths(f) : NULL;
+        /* Not on ez80: any slot is a cheap `ld hl,(hl)` there, so the call result
+           moved off offset 0 costs more than the pointer gains (lexbench +2%). */
+        int adj_ok = weighted && !IS_EZ80() && !opt_disabled("slot0-adjacent");
         int di_save = CPU_HAS_DI_SAVE();
         for (int b = 0; b < f->n_bbs; b++) {
             BB *bb = &f->bbs[b];
@@ -272,6 +275,18 @@ void ir_assign_slots(Func *f)
                     int nu = ir_op_uses(op, tmp, 16);
                     for (int k = 0; k < nu; k++)
                         if (tmp[k] >= 0 && tmp[k] < n_vregs) {
+                            /* [slot0-adjacent] A call's result arrives in HL, and
+                               the op right after the call reads its first operand
+                               from there, not from the slot. Calls only: after
+                               any other def the scorer's view of the stack (no
+                               BC saves around calls) let a value read behind a
+                               `push bc` take offset 0 from a loop counter
+                               (divbench, predbench). */
+                            if (adj_ok && j > 0 && bb->ops[j - 1].dst == tmp[k]
+                                && (bb->ops[j - 1].kind == IR_CALL
+                                    || bb->ops[j - 1].kind == IR_HCALL)
+                                && op->src[0] == tmp[k])
+                                continue;
                             use_cnt[tmp[k]] += wt; st_cnt[tmp[k]]++;
                         }
                     int nd = ir_op_defs(op, tmp, 16);

@@ -71,8 +71,8 @@ toolchains: z88dk-classic/readme.txt and sibling directories.
 
 Compiler | CPU  | Ticks
 ---------|------|------------
-sccz80   | z80  | 4_769_143
-sccz80   | 8085 | 4_674_469   (Jul 2026)
+sccz80   | z80  | 4_769_143  (Dec 10, 2026)
+sccz80   | 8085 | 4_674_469  (Dec 10, 2026)
 80cc     | z80  | 3_445_306  (Oct 15, 2026)
 80cc     | 8085 | 3_551_991  (Oct 15, 2026)
 zsdcc    | z80  | 4_111_225  (Aug 16, 2026)

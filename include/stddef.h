@@ -29,5 +29,12 @@ typedef int wchar_t;
 #define offsetof(t,m) __builtin_offsetof(t,m)
 #endif
 
+/* C23: unreachable() says this point cannot be reached, and nullptr_t is the type of nullptr (a null void pointer
+   for 80cc). sdcc has the keyword and the builtin only with -std=c23; sccz80 has neither. */
+#if defined(__80CC) || (defined(__SDCC) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define unreachable() __builtin_unreachable()
+typedef typeof(nullptr) nullptr_t;
+#endif
+
 #endif
 

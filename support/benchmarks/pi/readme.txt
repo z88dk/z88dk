@@ -63,8 +63,8 @@ Timer-bounded classic +test. Full archive: z88dk-classic/readme.txt.
 
 Compiler | CPU  | Ticks
 ---------|------|----------------
-sccz80   | z80  | 1_992_348_390  (Aug 19, 2026)
-sccz80   | 8085 | 1_911_098_657  (Dec 2, 2026)
+sccz80   | z80  | 1_999_383_390  (Dec 10, 2026)
+sccz80   | 8085 | 1_911_098_657  (Dec 10, 2026)
 80cc     | z80  | 1_968_985_581  (Oct 15, 2026)
 80cc     | 8085 | 1_911_764_319  (Oct 15, 2026)
 zsdcc    | z80  | 4_012_863_322  (Aug 16, 2026)

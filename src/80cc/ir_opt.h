@@ -78,8 +78,8 @@ extern int ir_cse_alias_fired, ir_cse_alias_veto;
  * a[k+1]). Within a BB, memory accesses whose byte address is the same
  * base+index expression differing only by a compile-time constant are made to
  * share ONE computed anchor address, with the constant byte delta folded into
- * each access's mem.offset. The redundant address chains die in DCE. Gated by
- * IR_NO_ADDR_CSE; returns the number of accesses repointed. */
+ * each access's mem.offset. The redundant address chains die in DCE.
+ * Returns the number of accesses repointed. */
 int ir_opt_lea_offset(Func *f);
 int ir_opt_addr_cse(Func *f);
 
@@ -106,6 +106,10 @@ int ir_opt_addr_cse(Func *f);
  * Returns the number of ops hoisted.
  */
 int ir_opt_licm(Func *f);
+/* Hoist loop-invariant calls to pure functions out of loops (ir_opt.c). */
+int ir_opt_licm_calls(Func *f);
+/* ir_build.c: no effect on memory or the outside world (not even a frame store). */
+int ir_op_effect_free(const Func *f, const Op *o);
 
 /* Induction-variable strength reduction (roadmap #3f).
  *
@@ -119,7 +123,7 @@ int ir_opt_licm(Func *f);
  * Conservative — bails unless: the basic IV has one self-step in-loop
  * def + one LD_IMM pre-header init; the scale is 1 or a power of two; the
  * base is loop-invariant; the derived address is single-def, not
- * live-out, and every use is redirectable. IR_NO_IVSR opts out.
+ * live-out, and every use is redirectable. `--opt-disable=ivsr` opts out.
  *
  * Runs after LICM (loops found, invariants hoisted so `base` is clearly
  * invariant) and before CSE/DCE (CSE dedups duplicate inits, DCE clears
@@ -127,6 +131,7 @@ int ir_opt_licm(Func *f);
  */
 int ir_opt_ivsr(Func *f);
 int ir_opt_dead_loops(Func *f);  /* a loop that computes nothing is removed */
+int ir_opt_ivsr_mul(Func *f);    /* counter * loop-invariant becomes a running sum */
 int ir_opt_countdown(Func *f);   /* a loop index read only by its test counts down to zero */
 
 /* sym_offset_fold and vreg_offset_fold live in the ir_match table as
@@ -172,9 +177,13 @@ int ir_opt_long_mask_byte(Func *f);
  * compact the array, and remap every stored BB id (succ[], branch
  * op->label, switch targets) + renumber bb->id to the new array index
  * (an invariant every id-indexed lowerer array relies on). Runs first so
- * every later pass sees a clean CFG. IR_NO_PRUNE opts out. Returns the
+ * every later pass sees a clean CFG. `--opt-disable=prune` opts out. Returns the
  * number of blocks removed. */
 int ir_opt_prune_unreachable(Func *f);
+/* Renumber the blocks into reverse postorder (predecessors before successors) when the
+ * current order is not; see ir_opt.c. `--opt-disable=bb-order` opts out. */
+int ir_opt_bb_order(Func *f);
+extern int ir_bb_order_fired, ir_bb_order_veto;
 /* Record in BB.trips the body count of each loop whose bound is a compile-time
  * constant (a counter set from a constant, stepped by a constant, tested against
  * a constant), before the strength reducers rewrite the test. Analysis only. */
@@ -190,7 +199,7 @@ int ir_opt_switch_unreachable(Func *f);
 
 /* Byte-width narrowing: a promoted int binop (add/sub/and/or/xor/shl)
  * whose result is only truncated back to a byte is re-typed width-1 so
- * ir_lower emits the 8-bit-in-A form. IR_NO_NARROW_BYTE opts out.
+ * ir_lower emits the 8-bit-in-A form. `--opt-disable=narrow-byte` opts out.
  * Returns the number of ops narrowed. */
 int ir_opt_narrow_byte(Func *f);
 int ir_opt_byte_cleanup(Func *f);
@@ -201,7 +210,7 @@ void ir_opt_cmpsign_probe(Func *f);
 
 /* Rewrite a signed compare to its unsigned counterpart where both operands are
    provably non-negative, dropping the 7-byte sign correction. Returns the
-   number rewritten. --opt-disable=cmp-unsign / IR_CMPUNSIGN=0 opts out. */
+   number rewritten. */
 int ir_opt_cmp_unsign(Func *f);
 
 /* Compare two byte-valued operands as bytes: a zero-extended byte and a word
@@ -209,8 +218,8 @@ int ir_opt_cmp_unsign(Func *f);
 int ir_opt_cmp_byte(Func *f);
 
 /* Range-narrow a loop counter proven to fit [0,256) to a byte (width-1):
- * byte inc/dec step, 1-byte slot, int uses auto-widen. IR_NO_IV_NARROW opts
- * out. Returns the number of counters narrowed. */
+ * byte inc/dec step, 1-byte slot, int uses auto-widen. `--opt-disable=iv-narrow`
+ * opts out. Returns the number of counters narrowed. */
 int ir_opt_narrow_iv(Func *f);
 int ir_opt_step_cmp(Func *f);
 int ir_opt_const_local(Func *f);
@@ -221,6 +230,7 @@ int ir_opt_const_local(Func *f);
  * narrow_byte, whose narrowed CONV operands are byte-identity copies that
  * would otherwise spill to a slot. Returns operands rewritten. */
 int ir_opt_copy_prop(Func *f);
+int ir_opt_copy_prop_global(Func *f);
 int ir_opt_sink_trunc(Func *f);
 int ir_opt_rotl_bitop(Func *f);
 int ir_opt_fuse_bswap_store(Func *f);
@@ -232,9 +242,10 @@ int ir_opt_self_ops(Func *f);
  * every def of t to d, dropping the now-identity copy), so a char-ternary
  * update chain writes the byte-home accumulator directly instead of a temp
  * that the merge copies in. Guarded by a Chaitin interference check (single-
- * use alone is not sufficient). IR_NO_COALESCE_COPIES opts out. Run after
+ * use alone is not sufficient). `--opt-disable=coalesce-copies` opts out. Run after
  * narrow_byte + copy_prop, before ir_alloc. Returns copies coalesced. */
 int ir_opt_coalesce_copies(Func *f);
+int ir_opt_param_copy(Func *f);
 
 /* Local (per-BB) constant folding + algebraic identity: track each vreg's
  * known constant and simplify `x op identity` (x+0, x-0, x|0, x^0, x&0,
@@ -242,6 +253,9 @@ int ir_opt_coalesce_copies(Func *f);
  * acc op= …` idiom (e.g. `main`'s `res += f()`). Returns ops simplified. */
 int ir_opt_const_fold(Func *f);
 int ir_opt_bswap_fold(Func *f);
+int ir_opt_shift_product_fold(Func *f);
+int ir_opt_mulu32_const(Func *f);
+int ir_opt_cond_inc(Func *f);
 
 /* Reassociate a reduction's left-leaning add-tree (`acc += x0+x1+…+xk`)
    into k+1 direct accumulates `acc += xi`, in place (no op insertion). Frees
@@ -252,7 +266,7 @@ int ir_opt_reassoc_reduction(Func *f);
 
 /* Coalesce a left-leaning reduction chain `s=((s+a)+b)+c` (through single-use
    spine temps) back into in-place `s=s+a; s=s+b; s=s+c`, so word_acc can DE-home
-   the accumulator. Gated on c_word_resident; IR_NO_REDUCE_COALESCE opts out. */
+   the accumulator. Gated on c_word_resident. */
 int ir_opt_reduce_coalesce(Func *f);
 
 /* long_inc_mhl (the long (*p)++ triple → HCALL l_long_inc_mhl) lives
@@ -293,6 +307,7 @@ int ir_opt_drop_dead_ret(Func *f);
 /* allow_regular is false in SP mode: retain only the call-crossing fusion,
    whose stack save is profitable even where the broader long-push pass is
    not. */
+int ir_opt_commute_widen(Func *f);
 int ir_opt_insert_long_pushes(Func *f, int allow_regular);
 
 /* fold_imm_conv lived here until it became the ir_match table's

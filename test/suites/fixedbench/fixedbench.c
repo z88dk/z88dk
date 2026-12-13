@@ -19,6 +19,11 @@
 
 #define N     64
 #define REPS  120
+
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
 #define CHK   24664u          /* host-verified (gcc -DHOST_VERIFY) */
 
 static unsigned int sig[N];        /* Q8.8 input samples */
@@ -62,6 +67,7 @@ static unsigned int fixed_compute(void)
         coef[i] = (unsigned int)((seed >> 4) & 0x01ffu);
     }
     for (r = 0; r < REPS; r++) {
+        sig[0] |= rep_zero;
         chk = (unsigned int)((chk + iir()) & 0xffffu);
         chk = (unsigned int)((chk + fxdot()) & 0xffffu);
     }

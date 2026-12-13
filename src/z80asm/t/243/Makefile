@@ -151,10 +151,10 @@ link.in: $(RELTEST_RELS) Makefile
 	echo relmain/n/e >> $@
 	echo bye >> $@
 
-relmain.com: relmain.rel link.in $(RELTEST_RELS)
+relmain.com: relmain.rel link.in $(RELTEST_RELS) $(CPM_EXE) l80.com
 	$(CPM_EXE) < link.in
 
-%.rel: %.mac
+%.rel: %.mac $(CPM_EXE) m80.com
 	$(M80) $*=$*
 
 relmain.out: relmain.com tools/filter_cpm.pl $(CPM_EXE)

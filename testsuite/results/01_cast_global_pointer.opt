@@ -17,6 +17,9 @@
 	push	hl
 	ld	hl,(_st_main_c)
 	pop	bc
+	push	hl
+	pop	bc
+	ld	hl,0	;const
 	ret
 
 

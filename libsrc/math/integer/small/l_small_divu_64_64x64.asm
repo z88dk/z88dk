@@ -8,6 +8,7 @@ PUBLIC l_small_divu_64_64x64
 
 EXTERN l_setmem_hl, error_divide_by_zero_mc
 EXTERN l1_small_divu_32_32x32
+EXTERN l0_small_divu_32_32x16
 
 l_small_divu_64_64x64:
 
@@ -223,7 +224,27 @@ m_32_bit:
    ; bcbc' = 32-bit dividend
    ; hlhl' = 0
 
+   ld a,d
+   or e
+   jr nz, wide_divisor
+
+   ; a divisor below 65536: dehl = dividend, bc = divisor
+
+   push bc
+   exx
+   ld h,b
+   ld l,c
+   ld b,d
+   ld c,e
+   pop de
+   call l0_small_divu_32_32x16
+   jr have_quotient
+
+wide_divisor:
+
    call l1_small_divu_32_32x32
+
+have_quotient:
    
    ; dehl = quotient
    ; dehl'= remainder

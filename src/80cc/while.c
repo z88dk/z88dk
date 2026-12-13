@@ -17,6 +17,8 @@ void addwhile(WHILE_TAB* ptr)
         return;
     }
     wqptr->loop_symptr = locptr;
+    strcpy(wqptr->name, loop_name_next);
+    loop_name_next[0] = 0;
     ++wqptr;
 }
 

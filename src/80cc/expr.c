@@ -233,13 +233,41 @@ int heir1a(LVALUE* lval)
        AFTER, before we recurse into the ?:-branches which would overwrite. */
     Node *cond = lval->node;
     if (cmatch('?')) {
+        Node *pre = NULL;           /* evaluates the first operand once, for `a ?: b` */
+
         if (k) rvalue(lval);
 
-        /* TRUE branch into lval2, FALSE branch overwrites lval — same
-           lval roles so subsequent decisions (and the resulting
-           lval->ltype/val_type) reflect the FALSE arm. */
-        if (heir1(&lval2)) rvalue(&lval2);
-        needchar(':');
+        if (rcmatch(':')) {
+            /* GNU `a ?: b`: a if it is nonzero, else b, with a evaluated once. */
+            Node *value = lval->node, *copy = NULL;
+
+            ext_check("elvis", "gnu", "?: with the middle operand omitted");
+            lval2 = *lval;
+            if (is_side_effect_free(value) && (copy = ast_clone(value)) != NULL) {
+                lval2.node = copy;
+            } else {
+                SYMBOL *tmp = declare_temp_local(lval->ltype);
+                LVALUE  t1 = {0}, t2 = {0};
+
+                if (tmp == NULL || lval->ltype->kind == KIND_STRUCT || lval->ltype->kind == KIND_ARRAY) {
+                    errorfmt("?: with the middle operand omitted needs a scalar first operand inside a function", 1);
+                } else {
+                    pre = ast_binop(OP_ASSIGN, ast_local_var(tmp, tmp->name), value);
+                    pre->type = lval->ltype;
+                    if (primary_complit(&t1, tmp)) rvalue(&t1);
+                    if (primary_complit(&t2, tmp)) rvalue(&t2);
+                    cond = t1.node;
+                    lval2 = t2;
+                }
+            }
+            needchar(':');
+        } else {
+            /* TRUE branch into lval2, FALSE branch overwrites lval — same
+               lval roles so subsequent decisions (and the resulting
+               lval->ltype/val_type) reflect the FALSE arm. */
+            if (heir1(&lval2)) rvalue(&lval2);
+            needchar(':');
+        }
         if (heir1(lval)) rvalue(lval);
 
         /* Set the result-promotion `val_type` / `ltype` on lval; the
@@ -263,6 +291,13 @@ int heir1a(LVALUE* lval)
         /* AST shape: (?: cond TRUE FALSE). lval2 holds the TRUE
            branch (parsed first), lval holds FALSE (parsed second). */
         lval->node = ast_conditional(cond, lval2.node, lval->node);
+        if (pre) {
+            array *seq = array_init(NULL);
+
+            array_add(seq, pre);
+            array_add(seq, lval->node);
+            lval->node = ast_compound(seq);
+        }
         lval->is_const = 0;
         return 0;
     } else
@@ -489,14 +524,24 @@ int heira(LVALUE *lval)
     /* Cast check, little kludge here */
     if (rcmatch('(') ) {
         Type  *ctype;
+        int    is_static = 0;
         klptr = lptr;
         lptr++;
+        /* C23: a compound literal may name a storage class, `(static int){5}`; static makes it a static object */
+        if ( tk_peek_kw_at_lptr() == KW_STATIC ) {
+            swallow(KW_STATIC);
+            is_static = 1;
+        }
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
             needchar(')');
+            if ( is_static && !rcmatch('{') ) {
+                errorfmt("A storage class is only allowed in a compound literal", 1);
+                is_static = 0;
+            }
             if ( rcmatch('{') ) {
                 /* C99 compound literal: (type){ initialiser } */
-                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY ) {
-                    complit_sym = declare_compound_literal(ctype);
+                if ( ctype->kind == KIND_STRUCT || ctype->kind == KIND_ARRAY || is_static || currfn == NULL ) {
+                    complit_sym = declare_compound_literal(ctype, is_static);
                     if ( complit_sym == NULL )
                         return 0;
                     return heirb(lval);
@@ -513,6 +558,12 @@ int heira(LVALUE *lval)
             }
             cast_lval.cast_type = ctype;
             k = heira(lval);
+            /* C2y (Slay Some Earthly Demons XVI): the value of an lvalue of incomplete type, other than
+               an array, is never needed. `(void)*p` would be the only thing to need it here; `&*p` is fine. */
+            if ( ctype->kind == KIND_VOID && k == 1 && lval->ltype
+                 && lval->ltype->kind == KIND_STRUCT && lval->ltype->tag && lval->ltype->tag->weak ) {
+                errorfmt("The value of an lvalue of incomplete type 'struct %s' is never needed", 1, lval->ltype->tag->name);
+            }
             if ( k == 1 && lval->cast_type ) {
                 /* Nested cast on an lvalue operand (`(long long)(int)x`): the
                    inner cast was deferred onto the single cast_type slot, to be

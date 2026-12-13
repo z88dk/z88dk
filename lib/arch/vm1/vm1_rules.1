@@ -1,2 +1,47 @@
 ;; Reserved for KR580VM1 peepholes.
 ;; copt accepts a file with no rules.
+;;
+;; A byte shift whose result is stored back to its own slot does not need the
+;; 16-bit widen. The original pops the slot address into DE after the shift, so
+;; the old DE is dead: `ex de,hl` moves the address to DE for the read and the
+;; store, and leaves HL free for the zero-extended result (`ld l,a` / `ld h,0`).
+;; Memory, A, HL, DE and SP match the original. The mask arm keeps the flags of
+;; the original because both forms end in the same xor. In the plain arm
+;; `add a,a` replaces `add hl,hl`; both define C and H, and the carry differs,
+;; but a C shift has no carry result to observe, and sccz80 materialises the
+;; value and tests it with `ld a,h` / `or l` rather than branching on the
+;; shift's carry.
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	ld	h,0
+	ld	a,l
+	xor	%1
+	ld	l,a
+	pop	de
+	ld	(de),a
+=
+	ex	de,hl
+	ld	a,(de)
+	add	a,a
+	xor	%1
+	ld	(de),a
+	ld	l,a
+	ld	h,0
+
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	pop	de
+	ld	a,l
+	ld	(de),a
+	ld	h,0
+=
+	ex	de,hl
+	ld	a,(de)
+	add	a,a
+	ld	(de),a
+	ld	l,a
+	ld	h,0

@@ -23,6 +23,7 @@
    The caller is responsible for opening / closing `out`. */
 int ir_lower_func(FILE *out, Func *f);
 int ir_lower_func_flip(FILE *out, Func *f);
+int ir_lower_func_fc1(FILE *out, Func *f);
 
 /* Post-render peephole (after branch relaxation etc.): keeps a Horner
    shift-add chain's multiplicand resident in DE instead of reloading it

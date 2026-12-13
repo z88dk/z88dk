@@ -13,6 +13,7 @@ my $dir  = "${test}_dir";
 # a header named like the source, and one of the same length: neither is the source
 my $hdr_same = "h" x ( length("${test}.c") - 2 ) . ".h";
 my $hdr_pref = "${test}.c.h";
+my $is_win_path_mangle = ( $^O eq 'MSWin32' || $^O eq 'cygwin' || exists $ENV{MSYSTEM} );
 
 sub clean {
     unlink_testfiles;
@@ -78,8 +79,9 @@ for my $line ( path("${test}.map")->lines ) {
         my ( $n, $name, $addr ) = ( $1, unmangle($2), $3 );
         $name =~ s/::.*//;
         # ucpp joins the include directory to a header with a backslash on Windows and
-        # sdcc then drops the backslash: "dirhdr.h" where others have "hdr.h"
-        $name =~ s/^\Q$dir\E(?=[^\/])// if $^O eq 'MSWin32';
+        # sdcc then drops the backslash: "dirhdr.h" where others have "hdr.h".
+        # Cygwin/MSYS can run the same Windows sdcc/ucpp behavior.
+        $name =~ s/^\Q$dir\E(?=[^\/])// if $is_win_path_mangle;
         push @cline, $name;
         $ret_addr = $addr if $n == 7 && $name eq "$dir/${test}.c";
     }

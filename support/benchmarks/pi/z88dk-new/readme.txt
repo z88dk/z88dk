@@ -117,12 +117,13 @@ PR #1436 demotion of small uint32*uint32 where multipliers are uint16*uint16
 
 PI.C
 
-new/sccz80/small (6340 bytes less page zero)
+new/sccz80/small (6438 bytes less page zero)
 
 cycle count  = 5246791210 (March 2, 2017)
 cycle count  = 4012440735 (April 4, 2020)
 cycle count  = 4028061102 (April 4, 2022)
-time @ 4MHz  = 4028061102 / 4*10^6 = 17 min 47 sec
+cycle count  = 1999383390 (December 10, 2026)
+time @ 4MHz  = 1999383390 / 4*10^6 =  8 min 20 sec
 
 new/zsdcc/small (6298 bytes less page zero)
 
@@ -150,12 +151,13 @@ time @ 4MHz  = 1740634644 / 4*10^6 =  7 min 15 sec
 
 PI_LDIV.C
 
-new/sccz80/small (6428 bytes less page zero)
+new/sccz80/small (6536 bytes less page zero)
 
 cycle count  = 3810732458 (March 2, 2017)
 cycle count  = 2576381983 (April 4, 2020)
 cycle count  = 2578767150 (April 4, 2022)
-time @ 4MHz  = 2578767150 / 4*10^6 = 10 min 45 sec
+cycle count  = 1578364994 (December 10, 2026)
+time @ 4MHz  = 1578364994 / 4*10^6 =  6 min 35 sec
 
 new/zsdcc/small (6395 bytes less page zero)
 

@@ -764,6 +764,29 @@ static int is_acc_int_kind(Kind k)
     return k == KIND_LONGLONG;
 }
 
+/* Whether the usual arithmetic conversions make `a OP b` unsigned: 1 or 0, or
+   -1 when either type is not a plain integer (the callers keep their own rule
+   for those). A type narrower than int promotes to signed int; operands of one
+   size are unsigned if either is; otherwise the wider one decides, so a signed
+   `long long` or `long` divided by a `uint16_t` stays signed. The tree keeps a
+   narrow operand's own type, so "either operand unsigned" misread that case. */
+static int usual_arith_unsigned(const Type *a, const Type *b)
+{
+    if (!a || !b || !kind_is_integer(a->kind) || !kind_is_integer(b->kind))
+        return -1;
+    int wa = a->size < 2 ? 2 : a->size, ua = a->size < 2 ? 0 : a->isunsigned;
+    int wb = b->size < 2 ? 2 : b->size, ub = b->size < 2 ? 0 : b->isunsigned;
+    if (wa == wb) return ua || ub;
+    return wa > wb ? ua : ub;
+}
+
+/* The long long push-from-memory helper (HL = address), or NULL to load into the
+   accumulator and push from there. */
+static const char *i64_loadpush_name(void)
+{
+    return opt_disabled("acc-i64-loadpush") ? NULL : "l_80cc_i64_loadpush";
+}
+
 /* l_i64_* helper name for an i64 op stem. `is_unsigned` selects the *_u
    variants for mul/div/mod and the unsigned compares; add/sub/bitwise and
    eq/ne are sign-independent. Returns NULL for an unknown stem. */
@@ -1058,6 +1081,8 @@ static int init_bitfield(Builder *b, int base, int unit_off,
     return 0;
 }
 
+static int init_is_all_zero(const Node *init);
+
 static int init_typed_region(Builder *b, int base, int off,
                              Type *t, Node *init, int *budget)
 {
@@ -1065,8 +1090,37 @@ static int init_typed_region(Builder *b, int base, int off,
 
     if (t->kind == KIND_STRUCT) {
         Type *tag = t->tag ? t->tag : t;
-        if (!tag->isstruct) return -2;          /* union init */
         if (init && init->ast_type != AST_INIT_LIST) return -2;
+        if (!tag->isstruct) {
+            /* A union: zero it, then store the one member the list gives (a
+               designator past the first lists the members up to it, the rest 0). */
+            int sz = (int)t->size;
+            int nu = (init && init->stmts) ? (int)array_len(init->stmts) : 0;
+            int nf = tag->fields ? (int)array_len(tag->fields) : 0;
+            for (int i = 0; i < nf && i < nu; i++) {
+                Type *fld = array_get_byindex(tag->fields, i);
+                if (!fld || fld->bit_size > 0) return -2;
+            }
+            for (int z = 0; z < sz; ) {
+                int cw = (sz - z >= 2) ? 2 : 1;
+                if (--(*budget) < 0) return -2;
+                int zv = new_temp(b, cw); b->f->vregs[zv].width = (int16_t)cw;
+                ir_emit_ld_imm(cur_bb(b), zv, 0);
+                Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+                st->src[0] = zv; st->mem.kind = IR_MEM_VREG; st->mem.base = base;
+                st->mem.offset = off + z;
+                st->mem.elem = (cw == 1) ? KIND_CHAR : KIND_INT;
+                z += cw;
+            }
+            for (int i = 0; i < nf && i < nu; i++) {
+                Type *fld = array_get_byindex(tag->fields, i);
+                Node *sub = array_get_byindex(init->stmts, i);
+                if (!sub || init_is_all_zero(sub)) continue;
+                int rc = init_typed_region(b, base, off, fld, sub, budget);
+                if (rc < 0) return rc;
+            }
+            return 0;
+        }
         int n_init = (init && init->stmts)
                    ? (int)array_len(init->stmts) : 0;
         int n_fld = tag->fields ? (int)array_len(tag->fields) : 0;
@@ -1417,7 +1471,7 @@ static int emit_acc_int_binop(Builder *b, const char *stem,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_commutative = acc_stem_commutative(stem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }
@@ -1447,7 +1501,7 @@ static int emit_acc_int_shift(Builder *b, const char *stem, int val,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_store = "l_i64_store";
-    hi->acc_push = "l_i64_push"; hi->acc_loadpush = NULL;
+    hi->acc_push = "l_i64_push"; hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0; hi->acc_store_bc = 1;
     hi->acc_count_in_a = 1;
     op->hcall = hi;
@@ -1475,7 +1529,7 @@ static int emit_acc_int_cmp(Builder *b, const char *cstem, int lv, int l_pool,
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
     hi->name = name; hi->args = args; hi->n_args = 2; hi->ret_vreg = dst;
     hi->acc_load = "l_i64_load"; hi->acc_push = "l_i64_push";
-    hi->acc_loadpush = NULL;
+    hi->acc_loadpush = i64_loadpush_name();
     hi->acc_width = 8; hi->acc_holds_lhs = 0;
     hi->acc_commutative = acc_stem_commutative(cstem);
     if (l_pool >= 0) { hi->acc_src_is_pool[0] = 1; hi->acc_src_litlab[0] = l_pool; }
@@ -2336,8 +2390,7 @@ static int build_float_compound(Builder *b, Node *n, const char *stem)
         && arg_pure_nonvolatile(lvn, &nvol)
         && arg_pure_nonvolatile(n->right, &nvol) && nvol == 0;
     int fc_commutative = !is_acc
-        && (!strcmp(stem, "add") || !strcmp(stem, "mul"))
-        && !opt_disabled("f32-stack-arg");
+        && (!strcmp(stem, "add") || !strcmp(stem, "mul"));
     #define COMPOUND_ARITH(LV) (is_acc \
         ? emit_acc_binop(b, stem, (LV), rv) \
         : fc_commutative ? emit_float_arith(b, fk, stem, rv, (LV)) \
@@ -2606,9 +2659,12 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
        the count's signedness is irrelevant (and `<<` ignores it). Other
        ops use the usual either-operand-unsigned rule. */
     int is_shift = (!strcmp(stem, "shl") || !strcmp(stem, "shr"));
-    int is_uns = is_shift
-        ? n->left->type->isunsigned
-        : (n->left->type->isunsigned || n->right->type->isunsigned);
+    int is_uns = n->left->type->isunsigned;
+    if (!is_shift) {
+        is_uns = usual_arith_unsigned(n->left->type, n->right->type);
+        if (is_uns < 0)
+            is_uns = n->left->type->isunsigned || n->right->type->isunsigned;
+    }
     /* A literal shift count becomes an immediate (no count vreg); otherwise
        build it. For a shift the count stays an int (low byte in A, not widened);
        other ops promote the rhs to long long (`x += 3`). */
@@ -3117,8 +3173,12 @@ static int build_binop_i64(Builder *b, Node *n)
     }
     /* Shift helper signedness comes from the op (asr vs asr_u); other ops use
        the usual either-operand-unsigned rule. */
-    int is_uns = (shift_uns >= 0) ? shift_uns
-        : ((lvt && lvt->isunsigned) || (rvt && rvt->isunsigned));
+    int is_uns = shift_uns;
+    if (is_uns < 0) {
+        is_uns = usual_arith_unsigned(lvt, rvt);
+        if (is_uns < 0)
+            is_uns = (lvt && lvt->isunsigned) || (rvt && rvt->isunsigned);
+    }
     int l = build_expr(b, n->left);
     if (l < 0) return -1;
     int is_shift = stem && (!strcmp(stem, "shl") || !strcmp(stem, "shr"));
@@ -3196,7 +3256,9 @@ static int muldiv_is_i64(Node *n)
 /* long long mul/div/mod → l_i64_* via IR_ACC_*. */
 static int build_muldiv_i64(Builder *b, Node *n)
 {
-    int is_uns = (n->left->type && n->left->type->isunsigned)
+    int is_uns = usual_arith_unsigned(n->left->type, n->right->type);
+    if (is_uns < 0)
+        is_uns = (n->left->type && n->left->type->isunsigned)
               || (n->right->type && n->right->type->isunsigned);
     int l = build_i64_operand(b, n->left, n->left->type && n->left->type->isunsigned);
     if (l < 0) return -1;
@@ -3558,6 +3620,15 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
     return dst;
 }
 
+/* The 16-bit multiply helper. The low 16 bits of a product do not depend on the operands'
+   signs, so the unsigned routine serves every 16-bit multiply. On the Z80 `l_mult` is the
+   signed wrapper (absolute values in, negate out) around the same core, which `l_mult_u`
+   calls directly. */
+static const char *mult16_helper(void)
+{
+    return opt_disabled("mult-unsigned") ? "l_mult" : "l_mult_u";
+}
+
 /* Integer compound *= /= %= RMW: load lvalue, l_mult/l_long_mult/l_div,
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
@@ -3627,8 +3698,10 @@ static int build_compound_muldiv(Builder *b, Node *n)
         rhs_v = tmp;
     }
 
-    int unsigned_op = (n->type && n->type->isunsigned)
-        || (n->left->type && n->left->type->isunsigned);
+    int unsigned_op = usual_arith_unsigned(n->left->type, n->right->type);
+    if (unsigned_op < 0)
+        unsigned_op = (n->type && n->type->isunsigned)
+            || (n->left->type && n->left->type->isunsigned);
     const char *helper;
     int n_stacked = 0, ret_in_de = 0;
     int *args = calloc(2, sizeof(int));
@@ -3641,7 +3714,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
             helper = unsigned_op ? "l_long_mod_u" : "l_long_mod";
         args[0] = lhs_v; args[1] = rhs_v; n_stacked = 1;
     } else if (n->ast_type == OP_AMULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = lhs_v; args[1] = rhs_v;
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
@@ -3720,7 +3793,7 @@ static void ternary_arm_to_result(Builder *b, const Node *arm, int result, int v
    and kept here; a later direct call to it is spliced in by build_inline_call
    instead of emitted. Phase 1 handles integer and pointer parameters and
    returns of up to four bytes. */
-typedef struct { SYMBOL *sym; Func *body; } InlineEntry;
+typedef struct { SYMBOL *sym; Func *body; int big; unsigned fieldmask; } InlineEntry;  /* big: 1 address, 2 constant */
 static InlineEntry *inline_tab;
 static int          inline_n, inline_cap;
 
@@ -3739,6 +3812,37 @@ static Func *inline_lookup(const SYMBOL *s)
     return NULL;
 }
 
+/* A body kept only for a call that passes the address of a global (ADR 0149). */
+static unsigned inline_big_mask(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big ? inline_tab[i].fieldmask : ~0u;
+    return ~0u;
+}
+
+/* `&g`, or a global array decaying to a pointer, possibly cast. */
+static int inline_big_kind(const SYMBOL *s)
+{
+    for (int i = 0; i < inline_n; i++)
+        if (inline_tab[i].sym == s) return inline_tab[i].big;
+    return 0;
+}
+static int inline_arg_literal(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    return a && a->ast_type == AST_LITERAL;
+}
+static int inline_arg_global_addr(const Node *a)
+{
+    while (a && a->ast_type == OP_CAST) a = a->operand;
+    if (!a) return 0;
+    if ((a->ast_type == OP_ADDR || a->ast_type == AST_ADDR)
+        && a->operand && a->operand->ast_type == AST_GLOBAL_VAR)
+        return 1;
+    return a->ast_type == AST_GLOBAL_VAR && a->type
+        && a->type->kind == KIND_ARRAY;
+}
+
 /* Largest body, in ir_inline_cost units, that is inlined without being asked.
    Measured over the long_ir corpus (2317 binaries, ADR 0144): 4 saves 0.42 %,
    6 saves 0.60 % with the worst binary 326 B larger, 8 saves the same total
@@ -3753,6 +3857,9 @@ static Func *inline_lookup(const SYMBOL *s)
 #define INLINE_SINGLE_MAX_COST 12
 /* The most calls a static function may have and still be inlined at the lighter
    weight: with more, the copies outgrow the body that is dropped. */
+/* The largest body (ir_inline_cost) kept to be inlined at a call that passes a constant
+   to a multiplicand: a 32-bit multiply costs more than a plain operation. */
+#define INLINE_CONSTMUL_MAX_COST 24
 #define INLINE_STATIC_MAX_CALLS 4
 static int inline_auto_max(void)
 {
@@ -3776,7 +3883,7 @@ static int inline_auto_max(void)
 static int pure_helper(const char *nm)
 {
     static const char *const exact[] = {
-        "l_mult", "l_mulu_32_16x16", "l_div", "l_div_u",
+        "l_mult", "l_mult_u", "l_mulu_32_16x16", "l_div", "l_div_u",
         "l_long_mult", "l_long_mult_u", "l_long_div", "l_long_div_u",
         "l_long_mod", "l_long_mod_u", NULL };
     if (!nm) return 0;
@@ -3784,6 +3891,28 @@ static int pure_helper(const char *nm)
         if (!strcmp(nm, exact[i])) return 1;
     return !strncmp(nm, "l_f16_", 6) || !strncmp(nm, "l_f32_", 6)
         || !strncmp(nm, "l_fix16_", 8) || !strncmp(nm, "l_fix32_", 8);
+}
+
+/* A function the programmer says has no effect but its result (pure, const,
+   [[reproducible]], [[unsequenced]]) is taken at its word, whether or not its body
+   is in this file, as long as it has the plain scalar signature ADR 0145 needs. */
+static int pure_attr(const SYMBOL *s)
+{
+    const Type *ft = s->ctype;
+    if (!ft || !(s->pure_attr || (ft->flags & PUREATTR)) || opt_disabled("pure-attr")) return 0;
+    if (ft->flags & (NAKED | INTERRUPT | BANKED | CRITICAL | NORETURN)) return 0;
+    if (ft->funcattrs.hasva || ft->funcattrs.oldstyle) return 0;
+    if (ft->return_type && ft->return_type->kind != KIND_VOID
+        && !inline_scalar_type(ft->return_type)) return 0;
+    if (ft->parameters)
+        for (int i = 0; i < (int)array_len(ft->parameters); i++)
+            if (!inline_scalar_type(array_get_byindex(ft->parameters, i))) return 0;
+    return 1;
+}
+
+int sym_is_pure(const SYMBOL *s)
+{
+    return s && (s->pure_fn || pure_attr(s));
 }
 
 static int pure_op_ok(const Func *f, const Op *o)
@@ -3796,6 +3925,7 @@ static int pure_op_ok(const Func *f, const Op *o)
     case IR_JOIN16: case IR_CONV_ZX: case IR_CONV_SX: case IR_CONV_TRUNC:
     case IR_CONV_TRUNC_HI: case IR_CONV_BYTE_TO_HIGH: case IR_ROTL: case IR_ROTR:
     case IR_EXTRACT_BYTE: case IR_NOP: case IR_PUSH_ARG:
+    case IR_STRCHR:                     /* an inline scan: reads the string, writes nothing */
     case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
     case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
     case IR_CMP_UGT: case IR_CMP_UGE:
@@ -3811,10 +3941,18 @@ static int pure_op_ok(const Func *f, const Op *o)
         return o->hcall && pure_helper(o->hcall->name);
     case IR_CALL:
         return o->call && o->call->target && o->call->target != f->fn
-            && o->call->target->pure_fn && !o->call->returns_twice;
+            && sym_is_pure(o->call->target) && !o->call->returns_twice;
     default:
         return 0;
     }
+}
+
+/* An op that has no effect on memory or the outside world: pure_op_ok minus
+   the writes to the function's own frame. A loop made only of these, and calls
+   to pure functions, changes nothing a pure callee can read. */
+int ir_op_effect_free(const Func *f, const Op *o)
+{
+    return o->kind != IR_ST_MEM && pure_op_ok(f, o);
 }
 
 /* Every cycle of the CFG needs a conditional branch that leaves it. */
@@ -3884,6 +4022,86 @@ static int pure_loops_exit(const Func *f)
     return ok;
 }
 
+/* Stores through a pointer into the function's own frame (ADR 0174). A local
+   array or an address-taken local is reached by `LEA` and indexed with plain
+   arithmetic, so the store is `ST_MEM [p]` with p a vreg. It is the function's
+   own memory when p is only ever made from LEAs by MOV/ADD/SUB/INC/DEC, and no
+   such pointer is passed, stored, returned or otherwise let out: nothing outside
+   can then see the write. A vreg with no def (a parameter) is never one. */
+static int pure_ptr_use(const Op *o, const char *L, int nv, int v)
+{
+    (void)o; (void)nv;
+    return v >= 0 && v < nv && L[v];
+}
+
+static int pure_local_stores(const Func *f, char **out)
+{
+    int nv = f->n_vregs;
+    char *L = calloc((size_t)(nv > 0 ? nv : 1), 1);
+    int changed = 1;
+    *out = L;
+    if (!L) return 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst >= 0 && o->dst < nv) L[o->dst] = 1;
+        }
+    while (changed) {
+        changed = 0;
+        for (int b = 0; b < f->n_bbs; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int d = o->dst, keep;
+                if (d < 0 || d >= nv || !L[d]) continue;
+                switch (o->kind) {
+                case IR_LEA: keep = 1; break;
+                case IR_MOV: case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC:
+                    keep = pure_ptr_use(o, L, nv, o->src[0])
+                        || (o->kind == IR_ADD && pure_ptr_use(o, L, nv, o->src[1]));
+                    break;
+                default: keep = 0; break;
+                }
+                if (!keep) { L[d] = 0; changed = 1; }
+            }
+    }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u0 = pure_ptr_use(o, L, nv, o->src[0]);
+            int u1 = pure_ptr_use(o, L, nv, o->src[1]);
+            int ub = o->mem.kind == IR_MEM_VREG && pure_ptr_use(o, L, nv, o->mem.base);
+            switch (o->kind) {
+            case IR_LEA:
+                if (o->dst < 0 || !L[o->dst]) return 0;
+                continue;
+            case IR_MOV: case IR_ADD: case IR_SUB: case IR_INC: case IR_DEC:
+                if ((u0 || u1) && !(o->dst >= 0 && L[o->dst])) return 0;
+                continue;
+            case IR_LD_MEM:
+                continue;
+            case IR_ST_MEM:
+                if (u0) return 0;       /* the pointer itself is stored */
+                continue;
+            case IR_CMP_EQ: case IR_CMP_NE: case IR_CMP_LT: case IR_CMP_LE:
+            case IR_CMP_GT: case IR_CMP_GE: case IR_CMP_ULT: case IR_CMP_ULE:
+            case IR_CMP_UGT: case IR_CMP_UGE:
+                continue;
+            default:
+                if (u0 || u1 || ub) return 0;
+                break;
+            }
+            if (o->call) {
+                for (int a = 0; a < o->call->n_args; a++)
+                    if (pure_ptr_use(o, L, nv, o->call->args[a])) return 0;
+                if (pure_ptr_use(o, L, nv, o->call->fnptr_vreg)) return 0;
+            }
+            if (o->hcall)
+                for (int a = 0; a < o->hcall->n_args; a++)
+                    if (pure_ptr_use(o, L, nv, o->hcall->args[a])) return 0;
+        }
+    return 1;
+}
+
 static void pure_register(const Func *f, SYMBOL *fn)
 {
     Type *ft = fn->ctype;
@@ -3899,11 +4117,27 @@ static void pure_register(const Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
-    for (int i = 0; i < f->n_vregs; i++)
-        if (f->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return;
+    char *L = NULL;
+    int any_taken = 0;
+    for (int i = 0; i < f->n_vregs; i++) {
+        if (f->vregs[i].flags & IR_VREG_VOLATILE) return;
+        if (f->vregs[i].flags & IR_VREG_ADDR_TAKEN) any_taken = 1;
+    }
+    if (any_taken && (opt_disabled("pure-local-stores") || !pure_local_stores(f, &L))) {
+        free(L);
+        return;
+    }
     for (int b = 0; b < f->n_bbs; b++)
-        for (int j = 0; j < f->bbs[b].n_ops; j++)
-            if (!pure_op_ok(f, &f->bbs[b].ops[j])) return;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (pure_op_ok(f, o)) continue;
+            if (o->kind == IR_ST_MEM && L && o->mem.kind == IR_MEM_VREG
+                && o->mem.base >= 0 && o->mem.base < f->n_vregs && L[o->mem.base]
+                && !o->mem.volatile_ && !o->mem.bank_fn) continue;
+            free(L);
+            return;
+        }
+    free(L);
     if (!pure_loops_exit(f)) return;
     fn->pure_fn = 1;
 }
@@ -3948,9 +4182,21 @@ static void inline_register(Func *f, SYMBOL *fn)
         for (int i = 0; i < (int)array_len(ft->parameters); i++)
             if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
                 return;
+    int big = 0;
+    unsigned fieldmask = 0;
     if (single && !explicit_inline) {
-        if (!ir_inline_ok(f, max_ops)
-            || ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) return;
+        if (!ir_inline_ok(f, max_ops)) return;
+        if (ir_inline_cost(f, 3) > INLINE_SINGLE_MAX_COST) {
+            /* Too big to inline blindly; kept for a call that passes the
+               address of a global, where every field access becomes absolute. */
+            /* Not on ez80: `ld rr,(ix+d)` is native there, so the field reads
+               through the pointer cost about what the absolute ones do, and
+               the bigger caller only loses (recordbench +4.8 %). */
+            if (opt_disabled("inline-single-addr") || IS_EZ80() || !ft->parameters) return;
+            fieldmask = ir_param_field_base(f, 6);
+            if (!fieldmask) return;
+            big = 1;
+        }
     } else if (single || explicit_inline) {
         if (!ir_inline_ok(f, max_ops)) return;
     } else {
@@ -3964,7 +4210,15 @@ static void inline_register(Func *f, SYMBOL *fn)
                       && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
         if (!ir_inline_ok(f, 60)) return;
         if (ir_inline_cost(f, 8) > max_ops
-            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) return;
+            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+            /* Too big to inline everywhere, but a call that passes a constant to a
+               parameter feeding the 16x16->32 multiply turns it into shifts. */
+            if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
+            if (ir_inline_cost(f, 3) > INLINE_CONSTMUL_MAX_COST) return;
+            fieldmask = ir_param_mul_mask(f);
+            if (!fieldmask) return;
+            big = 2;
+        }
     }
 
     Func *cl = ir_clone_func(f);
@@ -3988,6 +4242,8 @@ static void inline_register(Func *f, SYMBOL *fn)
     fn->inl_kept = 1;
     inline_tab[inline_n].sym  = fn;
     inline_tab[inline_n].body = cl;
+    inline_tab[inline_n].big  = big;
+    inline_tab[inline_n].fieldmask = fieldmask;
     inline_n++;
 }
 
@@ -4005,6 +4261,17 @@ static Func *inline_candidate(const Node *n)
     if (!ft || (ft->flags & NOINLINE)) return NULL;
     np = ft->parameters ? (int)array_len(ft->parameters) : 0;
     if (np != (n->args ? (int)array_len(n->args) : 0)) return NULL;
+    unsigned fm = inline_big_mask(n->sym);
+    if (fm != ~0u) {
+        int any = 0;
+        for (i = 0; i < np && i < 32; i++)
+            if ((fm >> i & 1)
+                && (inline_big_kind(n->sym) == 2
+                        ? inline_arg_literal(array_get_byindex(n->args, i))
+                        : inline_arg_global_addr(array_get_byindex(n->args, i))))
+                any = 1;
+        if (!any) return NULL;
+    }
     for (i = 0; i < np; i++) {
         Node *a = array_get_byindex(n->args, i);
         if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;
@@ -5093,9 +5360,19 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             /* __sdcccall(1) passes its args in registers (loaded by
                gen_call), so none are pre-pushed — leave them in args[]. */
             int is_sdcccall1 = (fl & SDCCCALL1) != 0;
-            int n_to_push = is_fastcall ? n_args - 1
+            int n_to_push = is_fastcall ? n_args - ((fl & FASTCALL1) ? 2 : 1)
                           : is_sdcccall1 ? 0
                           : n_args;
+            /* [fastcall1-push] __z88dk_fastcall(1) whose second argument needs
+               computing: the first (for DE) would be live while the second is
+               built, and one of the two often loses its register to a frame
+               slot (a byte second argument, the first a plain variable). Push
+               the first at its producer instead; gen_call loads HL and pops it
+               into DE. */
+            if (is_fastcall && (fl & FASTCALL1) && n_args == 2
+                && !arg_is_trivial(array_get_byindex(n->args, 1))
+                && !opt_disabled("fastcall1-push"))
+                n_to_push = 1;
             /* control-flow arguments first */
             int pre_v[64];
             int reorder = 0, hoist = 0;
@@ -5506,7 +5783,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         /* Carry the stack-layout calling conventions onto ci so gen_call sees
            them via `& bit` (other dispatch flags like SHORTCALL/BANKED can't
            apply to a fnptr — they need a fixed symbol). */
-        ci->flags = flags & (SDCCCALL1 | SDCCDECL);
+        ci->flags = flags & (SDCCCALL1 | SDCCDECL | FASTCALL1);
         if (flags & FASTCALL)      ci->abi = IR_ABI_FASTCALL;
         else if (flags & SDCCCALL1) {
             /* sc1 cleanup is return-size dependent (same as the direct path):
@@ -5755,6 +6032,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         ld->mem.elem  = (elem_w == 1) ? KIND_CHAR
                       : (elem_w == 2) ? KIND_INT
                       : (elem_w == 4) ? KIND_LONG : KIND_LONGLONG;
+        /* Every ir_op_emit below can move the op array: `ld` is dead past here. */
+        Kind step_elem = ld->mem.elem;
+        ld = NULL;
 
         int new_v;
         if (elem_w == 8) {
@@ -5775,7 +6055,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         st->src[0]   = new_v;
         st->mem.kind = IR_MEM_VREG;
         st->mem.base = ptr_v;
-        st->mem.elem = ld->mem.elem;
+        st->mem.elem = step_elem;
 
         return is_post ? old_v : new_v;
     }
@@ -7547,6 +7827,21 @@ static Node *mul_u16_narrow_src(Node *nd)
     return NULL;
 }
 
+/* Signed widening-multiply source: `nd` is a signed 16-bit value widened to a long by
+   explicit or implicit casts; return the 16-bit signed sub-expression, else NULL. */
+static Node *mul_s16_narrow_src(Node *nd)
+{
+    Node *cur = nd;
+    while (cur && cur->ast_type == OP_CAST && cur->operand && cur->operand->type
+           && cur->type && !cur->type->isunsigned
+           && type_width(cur->type) > type_width(cur->operand->type))
+        cur = cur->operand;
+    if (cur && cur != nd && cur->type && !cur->type->isunsigned && type_width(cur->type) == 2
+        && kind_is_integer(cur->type->kind))
+        return cur;
+    return NULL;
+}
+
 /* Zero-extend a ≤16-bit unsigned operand vreg to exactly width 2 (a char u8
    widens to u16 for the 16x16 helper's HL/DE arg). */
 static int widen_u16_to_int(Builder *b, int v)
@@ -7574,11 +7869,10 @@ static int build_muldiv_integer(Builder *b, Node *n)
        multiply on z180/ez80/z80n/kc160/rabbit and the size/speed loop on z80.
        Unsigned only (no signed 16x16→32 helper). Checked before building the
        operands so the wide casts are never emitted (no double-evaluation).
-       IR_NO_NARROW_MUL opts out. */
+       */
     if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
         && n->type && type_width(n->type) == 4
-        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */
-        && !opt_disabled("narrow-mul")) {
+        && !IS_808x() && !IS_GBZ80()   /* l_mulu_32_16x16 undefined there */) {
         Node *ln = mul_u16_narrow_src(n->left);   /* type width <= 2, unsigned */
         Node *rn = mul_u16_narrow_src(n->right);
         if (ln && rn) {
@@ -7602,6 +7896,34 @@ static int build_muldiv_integer(Builder *b, Node *n)
             int *args = calloc(2, sizeof(int));
             args[0] = lv; args[1] = rv;   /* HL, DE (multiply is commutative) */
             hi->name = "l_mulu_32_16x16";
+            hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
+            hi->ret_vreg = dst; hi->ret_in_de = 0;
+            op->hcall = hi;
+            return dst;
+        }
+    }
+    /* Signed widening multiply: `(long)s16 * (long)s16` -> l_80cc_muls_32_16x16
+       (dehl = hl * de, signed: absolute values, l_mulu_32_16x16, sign fix) instead of
+       the 32x32 chain l_long_mult -> l_muls_32_32x32 -> l_mulu_32_32x32. */
+    if (n->ast_type == OP_MULT && !is_flt && !is_fix16 && !is_fix32
+        && n->type && type_width(n->type) == 4 && !n->type->isunsigned
+        && !IS_808x() && !IS_GBZ80() && !IS_R800()   /* l_mulu_32_16x16 undefined / r800 has muluw */
+        && !opt_disabled("signed-widen-mul")) {
+        Node *ln = mul_s16_narrow_src(n->left);
+        Node *rn = mul_s16_narrow_src(n->right);
+        if (ln && rn) {
+            int lv = build_expr(b, ln);
+            if (lv < 0) return -1;
+            int rv = build_expr(b, rn);
+            if (rv < 0) return -1;
+            int dst = new_temp(b, 4);
+            b->f->vregs[dst].width = 4;
+            Op *op = ir_op_emit(cur_bb(b), IR_HCALL);
+            op->dst = dst;
+            HelperInfo *hi = calloc(1, sizeof(HelperInfo));
+            int *args = calloc(2, sizeof(int));
+            args[0] = lv; args[1] = rv;   /* HL, DE (the product is commutative) */
+            hi->name = "l_80cc_muls_32_16x16";
             hi->args = args; hi->n_args = 2; hi->n_stacked = 0;
             hi->ret_vreg = dst; hi->ret_in_de = 0;
             op->hcall = hi;
@@ -7681,11 +8003,13 @@ static int build_muldiv_integer(Builder *b, Node *n)
             if (srd >= 0) return srd;
         }
     }
-    /* C arithmetic conversion: result is unsigned if either
-       operand is unsigned. */
-    int unsigned_op = (n->type && n->type->isunsigned)
-        || (n->left  && n->left->type  && n->left->type->isunsigned)
-        || (n->right && n->right->type && n->right->type->isunsigned);
+    /* Unsigned only if the usual arithmetic conversions say so. */
+    int unsigned_op = n->left && n->right
+        ? usual_arith_unsigned(n->left->type, n->right->type) : -1;
+    if (unsigned_op < 0)
+        unsigned_op = (n->type && n->type->isunsigned)
+            || (n->left  && n->left->type  && n->left->type->isunsigned)
+            || (n->right && n->right->type && n->right->type->isunsigned);
     /* Two provably non-negative operands divide the same signed or unsigned,
        and the unsigned form is the cheaper one. */
     if (!unsigned_op && (n->ast_type == OP_DIV || n->ast_type == OP_MOD)
@@ -7773,13 +8097,25 @@ static int build_muldiv_integer(Builder *b, Node *n)
         args[1] = r;            /* DEHL */
         n_stacked = 1;
     } else if (n->ast_type == OP_MULT) {
-        helper = "l_mult";
+        helper = mult16_helper();
         args[0] = l; args[1] = r;
     } else {
         /* l_div / l_div_u: hl = de/hl (quot in HL, rem in DE). */
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = r;            /* RHS → HL (primary) */
         args[1] = l;            /* LHS → DE (secondary) */
+        if (unsigned_op && width == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* A constant byte divisor: l_divu_16_16x8 takes HL = dividend,
+               E = divisor, and skips both zero tests and the width dispatch
+               l_div_u does. Same results: HL = quotient, DE = remainder. Not kc160:
+               its helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = l;        /* dividend → HL */
+            args[1] = r;        /* divisor → DE (E) */
+        }
         if (n->ast_type == OP_MOD) ret_in_de = 1;
     }
     int dst = new_temp(b, width);
@@ -8477,7 +8813,7 @@ static int build_cond(Builder *b, Node *n, int true_bb, int false_bb)
 {
     if (!n) return build_fail("build_cond: null condition");
     /* Only the truth value matters here, so an identity constant drops out:
-       1 && x, x && 1, 0 || x, x || 0 are all just x. */
+       1 && x, x, 0 || x, x || 0 are all just x. */
     for (;;) {
         int t;
         if (n->ast_type == OP_ANDAND && n->left && n->right) {
@@ -8669,6 +9005,9 @@ static int build_stmt(Builder *b, Node *n)
         if ((Kind)n->sym->type == KIND_STRUCT
             || (Kind)n->sym->type == KIND_ARRAY) {
             int sz = n->sym->ctype ? n->sym->ctype->size : 0;
+            if (sz == 0 && (Kind)n->sym->type == KIND_STRUCT)
+                return build_fail("'%s' has an empty struct type, which is not supported "
+                                  "(a struct needs at least one member)", n->sym->name);
             if (sz <= 0 || sz > 65000)
                 return build_fail("AST_DECL aggregate sym=%s size=%d "
                                   "out of int16_t slot range",
@@ -8865,7 +9204,7 @@ static int build_stmt(Builder *b, Node *n)
         /* 8085 DEC rr sets K only for -1, not zero. A reversed loop has a
            fresh positive literal trip counter, so seed it at N-1 and make its
            latch branch on NK. The shift is not observable by the source IV. */
-        int ktrip = CPU_HAS_JP_K() && !opt_disabled("k-trip")
+        int ktrip = CPU_HAS_JP_K()
                  && n->loop_init->ast_type == AST_LITERAL
                  && node_int_value(n->loop_init) > 0;
         if (ktrip) {
@@ -9112,7 +9451,7 @@ static int build_stmt(Builder *b, Node *n)
            A side-effecting subexpression (`arr[i++];`, `(a=f())==0;`)
            still fires. build_expr emits its own diagnostic for a node it
            genuinely cannot build, so a real gap is never silent. */
-        if (n->ast_type == AST_FUNC_CALL && n->sym && n->sym->pure_fn
+        if (n->ast_type == AST_FUNC_CALL && n->sym && sym_is_pure(n->sym)
             && !opt_disabled("pure-call") && !b->f->is_naked) {
             /* The callee has no effect but its result and the result is not
                used: no call. The arguments are still evaluated, for their own

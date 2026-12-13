@@ -9,6 +9,7 @@ extern SYMBOL *locptr;
 extern int glbcnt;
 extern WHILE_TAB *wqueue;
 extern WHILE_TAB *wqptr;
+extern char pending_loop_name[], loop_name_next[];
 extern unsigned char *litq;
 extern unsigned char *dubq;
 extern unsigned char *glbq;
@@ -19,6 +20,7 @@ extern SW_TAB *swnext;
 extern SW_TAB *swend;
 extern char line[];
 extern int lptr;
+extern int unevaluated;   /* inside sizeof/typeof: no code is wanted from the operand */
 extern char Filename[];
 extern int need_floatpack;
 extern int ncomp;

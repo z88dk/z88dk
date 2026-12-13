@@ -12,8 +12,8 @@
  * The whole point is that the two halves change WHICH REGISTER holds the
  * pointer and HOW MANY BYTES the access costs, never what it reads. So the
  * only thing a behavioural test can pin is exactly that: the values must not
- * move. ►► Size is NOT testable here — `--opt-disable=idx-deref` leaves this
- * test PASSING, as it must. The corpus size scan is the only gate that sees
+ * move. ►► Size is NOT testable here — the test passes whichever register
+ * holds the pointer, as it must. The corpus size scan is the only gate that sees
  * the win, and the BENCH_MATRIX regeneration is the only gate that has ever
  * caught a silent miscompile in this area.
  *

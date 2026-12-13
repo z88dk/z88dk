@@ -2238,10 +2238,12 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				ls->condmet = 1;
 				ls->condnest = ls->ifnest - 1;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
 				if (ls->ifnest == 0
 					|| condfval(ls->ifnest - 1)) {
-					error(l, "rogue #elif");
+					error(l, "rogue #%s", ls->ctok->name);
 					ret = 1;
 					goto handle_warp_ign;
 				}
@@ -2338,17 +2340,24 @@ static int handle_cpp(struct lexer_state *ls, int sharp_type)
 				condfset(ls->ifnest - 1);
 				if (ls->ifnest == 1) protect_detect.state = 0;
 				goto handle_warp;
-			} else if (!strcmp(ls->ctok->name, "elif")) {
+			} else if (!strcmp(ls->ctok->name, "elif")
+				|| !strcmp(ls->ctok->name, "elifdef")
+				|| !strcmp(ls->ctok->name, "elifndef")) {
+				int kind = ls->ctok->name[4] == 0 ? 0
+					: ls->ctok->name[7] == 0 ? 1 : 2;
+
 				if (condfval(ls->ifnest - 1)
 					&& (ls->flags & WARN_STANDARD)) {
-					warning(l, "rogue #elif in code "
-						"compiled out");
+					warning(l, "rogue #%s in code "
+						"compiled out", ls->ctok->name);
 				}
 				if (ls->condnest != ls->ifnest - 1
 					|| ls->condmet)
 					goto handle_warp_ign;
 				if (ls->ifnest == 1) protect_detect.state = 0;
-				ret = handle_if(ls);
+				ret = kind == 0 ? handle_if(ls)
+					: kind == 1 ? handle_ifdef(ls)
+					: handle_ifndef(ls);
 				if (ret > 0) {
 					ls->condcomp = 1;
 					ls->condmet = 1;
@@ -2776,6 +2785,7 @@ static void usage(char *command_name)
 	"  -Umacro         undefine 'macro'\n"
 	"  -Afoo(bar)      assert foo(bar)\n"
 	"  -Bfoo(bar)      unassert foo(bar)\n"
+	"  -std-version=N  set __STDC_VERSION__ to N (default 199901L)\n"
 	"  -Y              predefine system-dependant macros\n"
 	"  -Z              do not predefine special macros\n"
 	"  -d              emit defined macros\n"
@@ -2934,6 +2944,8 @@ static int parse_opt(int argc, char *argv[], struct lexer_state *ls)
 			outarg = argv[i];
 		} else if (!strcmp(argv[i], "-v")) {
 			print_version = 1;
+		} else if (!strncmp(argv[i], "-std-version=", 13)) {
+			/* handled once the macro table exists, below */
 		} else if (argv[i][1] != 'I' && argv[i][1] != 'J'
 			&& argv[i][1] != 'D' && argv[i][1] != 'U'
 			&& argv[i][1] != 'A' && argv[i][1] != 'B'
@@ -3014,6 +3026,15 @@ static int parse_opt(int argc, char *argv[], struct lexer_state *ls)
         }
 	if (system_macros) for (i = 0; system_macros_def[i]; i ++)
 		ret = ret || define_macro(ls, system_macros_def[i]);
+	/* -std-version=N: the value of __STDC_VERSION__ (199901L unless the driver says otherwise) */
+	for (i = 1; i < argc; i ++)
+		if (!strncmp(argv[i], "-std-version=", 13) && argv[i][13]) {
+			char def[64];
+
+			undef_macro(ls, "__STDC_VERSION__");
+			snprintf(def, sizeof def, "__STDC_VERSION__=%s", argv[i] + 13);
+			ret = ret || define_macro(ls, def);
+		}
 	for (i = 1; i < argc; i ++)
 		if (argv[i][0] == '-' && argv[i][1] == 'D')
 			ret = ret || define_macro(ls, argv[i] + 2);

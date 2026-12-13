@@ -300,6 +300,32 @@ int agg_init(Type *type, int isflexible)
 }
 
 /*
+ * A cast to a pointer type in front of a string literal is an address
+ * constant for a static initialiser. qstr() handles the literal itself,
+ * so drop the cast before the literal is looked for.
+ */
+static void skip_pointer_cast_to_string(void)
+{
+    for (;;) {
+        int save = lptr;
+        Type *ctype;
+
+        if (!rcmatch('('))
+            return;
+        lptr++;
+        if (!ch() || (ctype = parse_expr_type()) == NULL) {
+            lptr = save;
+            return;
+        }
+        needchar(')');
+        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"'))
+            continue;
+        lptr = save;
+        return;
+    }
+}
+
+/*
  * evaluate one initialiser
  *
  * if dump is TRUE, dump literal immediately
@@ -316,16 +342,20 @@ static int init(Type *type, int dump)
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
 
+    skip_pointer_cast_to_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             /* Dump the literals where they are, padding out as appropriate */
-            if (type->len != -1 &&  sz > type->len) {
-                /* Ooops, initialised to long a string! */
+            if (type->len != -1 && sz - 1 > type->len) {
+                /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
+            }
+            if (type->len != -1 && sz > type->len) {
+                /* sz counts the terminating NUL. As in C, the array holds the first len characters and no NUL: for an
+                   exact fit (`char a[3] = "abc";`) that is all of them, and for a longer string it is the start of it. */
                 sz = type->len;
                 gltptr = sz;
-                *(glbq + sz - 1) = '\0'; /* Terminate string */
             }
             dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
             gltptr = 0;

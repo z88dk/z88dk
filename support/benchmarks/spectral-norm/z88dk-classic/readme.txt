@@ -118,19 +118,19 @@ cycle count  = 14688455657
 time @ 4MHz  = 14688455657 / 4*10^6 = 61 min 12 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / math32
-5735 bytes less page zero
+5760 bytes less page zero
 
 error: 9 * 10^(-7)
 
-cycle count  = 4238626883
-time @ 4MHz  = 4238626883 / 4*10^6 =  17 min 40 sec
+cycle count  = 4205058932
+time @ 4MHz  = 4205058932 / 4*10^6 =  17 min 31 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / 8085 / math32
-6659 bytes less page zero
+6661 bytes less page zero
 
 error: 9 * 10^(-7)
 
@@ -158,7 +158,7 @@ cycle count  = 7624085173
 time @ 4MHz  = 7624085173 / 4*10^6 =  31 min 46 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / MBF32
 4705 bytes less page zero
 
@@ -168,9 +168,9 @@ cycle count  = 6346228466
 time @ 4MHz  = 6346228466 / 4*10^6 = 26 min 27 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / 8085 / MBF32
-4480 bytes less page zero
+4482 bytes less page zero
 
 error: 2 * 10^(-7)
 
@@ -178,19 +178,19 @@ cycle count  = 6227757878
 time @ 4MHz  = 6227757878 / 4*10^6 = 25 min 57 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / math16
-3709 bytes less page zero
+3725 bytes less page zero
 
-cycle count  = 2536762681
-time @ 4MHz  = 2536762681 / 4*10^6 =  10 min 34 sec
+cycle count  = 2504361601
+time @ 4MHz  = 2504361601 / 4*10^6 =  10 min 26 sec
 
 IEEE 16-bit half-float implementation (math16).
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / 8085 / math16
-3958 bytes less page zero
+3960 bytes less page zero
 
 cycle count  = 2469077571
 time @ 4MHz  = 2469077571 / 4*10^6 =  10 min 17 sec

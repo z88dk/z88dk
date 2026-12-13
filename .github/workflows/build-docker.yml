@@ -6,6 +6,10 @@ on:
       - "master"
     tags:
       - '*'
+    paths-ignore:
+      - '**.md'
+      - 'doc/**'
+      - 'changelog.txt'
   schedule:
     - cron: '00 04 * * MON'
   workflow_dispatch:

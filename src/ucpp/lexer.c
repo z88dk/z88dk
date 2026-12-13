@@ -347,6 +347,8 @@ static struct machine_state {
 static int cppm[MSTATE][MAX_CHAR_VAL];
 static int cppm_vch[MSTATE];
 
+void set_identifier_char(int c);
+
 /*
  * init_cppm() fills cppm[][] with the information stored in cppms[].
  * It must be called before beginning the lexing process.
@@ -400,6 +402,13 @@ void init_cppm(void)
 			break;
 		}
 	}
+	/*
+	 * A byte of a UTF-8 sequence (0x80 and up) belongs to an identifier, as in C23.
+	 * The table has 256 columns, so no byte reads past the end of a row. Strings,
+	 * characters and comments take every byte already, so their contents are
+	 * left as written.
+	 */
+	for (c = 0x80; c < 0x100 && c < MAX_CHAR_VAL; c ++) set_identifier_char(c);
 }
 
 /*

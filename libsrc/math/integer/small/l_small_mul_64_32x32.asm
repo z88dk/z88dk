@@ -41,6 +41,81 @@ l0_small_mul_64_32x32:
    ; de'de = 32-bit multiplicand
    ; hl'hl = 0
 
+   ; a multiplicand below 65536 is the multiplier of a 16 iteration loop
+
+   exx
+   ld a,b
+   or c
+   exx
+   jr z, mul16                 ; bc'bc < 65536
+
+   exx
+   ld a,d
+   or e
+   exx
+   jr nz, mul32
+
+   push bc                     ; de'de < 65536: swap the multiplicands
+   ld b,d
+   ld c,e
+   pop de
+   exx
+   push bc
+   ld b,d
+   ld c,e
+   pop de
+   exx
+
+mul16:
+
+   ; bc = 16-bit multiplier, de'de = 32-bit multiplicand, hl'hl = 0
+
+   ld a,16
+   or a
+   rr b
+   rr c
+
+mul16_loop:
+
+   jr nc, mul16_shift
+
+   add hl,de
+   exx
+   adc hl,de
+   exx
+
+mul16_shift:
+
+   exx
+   rr h
+   rr l
+   exx
+   rr h
+   rr l
+   rr b
+   rr c
+
+   dec a
+   jr nz, mul16_loop
+
+   ; hl'hl bc = 48-bit product
+
+   push bc
+   push hl
+   exx
+   push hl
+   exx
+   pop hl                      ; hl = bits 32-47
+   ld de,0
+   exx
+   pop de                      ; de' = bits 16-31
+   pop hl                      ; hl' = bits 0-15
+   exx
+   or a
+   ret
+
+mul32:
+
    ld a,b
    ld b,33
 

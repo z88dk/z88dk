@@ -40,12 +40,17 @@ static const unsigned char code[8] =
 static const int a1[8] = { 0, 1, 2, 1, 1, 0, 0, 0 };
 static const int a2[8] = { K, 0, 7, 2, 3, 1, 3, 0 };
 
+/* Reads of this are opaque to every compiler. Loading the registers from it (it is
+   always 0) stops a compiler making the call once and reusing the result, so every
+   compiler runs all REPS passes. */
+static volatile unsigned char rep_zero;
+
 static unsigned int vm_run(void)
 {
     unsigned int r[8];
     int pc = 0, i;
 
-    for (i = 0; i < 8; i++) r[i] = 0;
+    for (i = 0; i < 8; i++) r[i] = rep_zero;
 
     for (;;) {
         switch (code[pc]) {

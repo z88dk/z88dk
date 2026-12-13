@@ -4,6 +4,9 @@
 
 #define REPS 1000
 
+/* opaque 0: stops the call being made once */
+static volatile unsigned char rep_zero;
+
 static int pangram(const char *str)
 {
     unsigned char c;
@@ -30,7 +33,7 @@ static void test_m4pangram(void)
     assertEqual(pangram(""), 0);
 
     for (i = 0; i < REPS; i++)
-        total += pangram(yes);
+        total += pangram(yes + rep_zero);
 
     assertEqual(total, REPS);
 }

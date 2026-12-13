@@ -61,6 +61,7 @@ typedef enum {
     KW_NORETURN,         /* _Noreturn */
     KW_ALIGNOF,          /* _Alignof / alignof (C23) */
     KW_ALIGNAS,          /* _Alignas / alignas (C23) */
+    KW_THREAD_LOCAL,     /* _Thread_local / thread_local (C23) */
 
     /* A4 — sccz80 storage / placement / qualifier extensions. */
     KW_ADDRESSMOD,       /* __addressmod */
@@ -108,6 +109,8 @@ typedef enum {
    keyword. Used by lex_ident, exposed for the dump driver. */
 extern int c_c23;   /* C23 keywords and literals enabled (--no-c23 clears) */
 int tk_lookup_keyword(const char *name);
+/* Undo the _xHH mangling of non-ASCII identifier bytes (see lex_ident). */
+void tk_demangle_ident(const char *src, char *dst, size_t size);
 const char *tk_keyword_name(int kw_id);
 
 typedef enum {
@@ -199,6 +202,7 @@ typedef struct {
     char       *text;      /* TK_IDENT name / TK_STRING contents / TK_PRAGMA body /
                               TK_ASM_BLOCK body. Owned by the tokeniser. */
     int        text_len;   /* TK_STRING / TK_ASM_BLOCK length (text not NUL-terminated for those) */
+    int        str_u8;     /* TK_STRING written with the u8 prefix: its elements are char8_t (unsigned char) */
     /* Source-byte span this token consumed (buffer-mode only;
        -1 / 0 in FILE-mode). Used by the L3 shim layer to advance
        the legacy `lptr` cursor in lockstep with token consumption.

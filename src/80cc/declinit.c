@@ -7,11 +7,73 @@
 /* Set while parsing the initialiser of an automatic object, whose elements
    may be run-time expressions (C99) */
 int init_nonconst;
+int unevaluated;   /* inside sizeof/typeof: no code is wanted from the operand */
 
 /* Allocate *list on first use */
 static void ensure_list(array **list)
 {
     if (*list == NULL) *list = array_init(NULL);
+}
+
+/* What stands round a string literal in a static initialiser: casts, a `&`, and plain parentheses, as in
+   `(unsigned char *)"text"`, `(char *)u8"text"`, `((const char *)"text")` and `&"text"[1]`. The casts and the `&` are
+   skipped, the parentheses counted so they can be closed after the literal. Anything else is left exactly where it
+   was, and the counts are zero. */
+static int str_parens;
+static int str_addr;
+
+static void skip_cast_before_string(void)
+{
+    int save = lptr;
+
+    str_parens = 0;
+    str_addr = 0;
+    for ( ;; ) {
+        if ( cmatch('&') ) {
+            str_addr = 1;
+        } else if ( rcmatch('(') ) {
+            lptr++;
+            if ( tk_peek_kind_at_lptr() == TK_EOF )
+                break;
+            if ( parse_expr_type() != NULL )
+                needchar(')');          /* a cast */
+            else
+                str_parens++;           /* a parenthesis round the literal */
+        } else {
+            break;
+        }
+    }
+    if ( tk_peek_kind_at_lptr() != TK_STRING ) {    /* a u8 literal is a string token as well */
+        lptr = save;
+        str_parens = 0;
+        str_addr = 0;
+    }
+}
+
+/* After the literal: `+ n`, `- n` or, with a `&` in front, `[n]` move the address within the string, then the
+   parentheses opened before it are closed. Returns the offset to add to the literal's place in the string pool. */
+static int string_suffix(void)
+{
+    int    delta = 0;
+    double v;
+    Kind   vt;
+
+    if ( str_addr && cmatch('[') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = (int)v;
+        needchar(']');
+    } else if ( cmatch('+') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = (int)v;
+    } else if ( cmatch('-') ) {
+        if ( constexpr(&v, &vt, 1) )
+            delta = -(int)v;
+    }
+    while ( str_parens > 0 ) {
+        needchar(')');
+        str_parens--;
+    }
+    return delta;
 }
 
 /* Emit "defb" with the low n (3 or 4) bytes of val, least significant first */
@@ -40,11 +102,41 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied);
  * If `out_init` is NULL, no AST is built (matches legacy behaviour for
  * callers that don't yet need it, e.g. file-scope globals).
  */
+/* The data of a static compound literal is written after the initialiser that holds it, not in the middle of
+   it. While an initials() is running its text is kept here; the outermost one writes it when it is done. */
+static int    initials_depth;
+static char  *deferred_data;
+static size_t deferred_len;
+
+static void write_static_data(const char *text, size_t len)
+{
+    const char *saved = get_current_section();
+
+    outbytes(text, len);
+    if ( saved[0] ) {
+        outfmt("\tSECTION\t%s\n", saved);   /* the captured text ended in another section */
+    }
+}
+
+void emit_static_data(char *text, size_t len)
+{
+    if ( initials_depth == 0 ) {
+        write_static_data(text, len);
+        free(text);
+        return;
+    }
+    deferred_data = realloc(deferred_data, deferred_len + len);
+    memcpy(deferred_data + deferred_len, text, len);
+    deferred_len += len;
+    free(text);
+}
+
 int initials(const char *dropname, Type *type, Node **out_init)
 {
     int desize = 0;
     Node *node_local = NULL;
     Node **want = out_init ? &node_local : NULL;
+    initials_depth++;
     gltptr = 0;
     glblab = getlabel();
 
@@ -75,7 +167,20 @@ int initials(const char *dropname, Type *type, Node **out_init)
         }
     }
 
-    if (cmatch('{')) {
+    if ( rcmatch('{') && type->kind != KIND_STRUCT && type->kind != KIND_ARRAY
+         && !(type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT) ) {
+        /* A scalar takes one value in braces (C99), and since C23 (N2900) none: `int n = {5};`, `int n = {};`.
+           The empty list is zero of the type. */
+        needchar('{');
+        if ( rcmatch('}') ) {
+            desize = dumpzero(1, type->size > 0 ? type->size : 1);
+            if ( want ) node_local = ast_literal(type_int, 0);
+        } else {
+            desize = init(type, 1, want);
+            cmatch(',');
+        }
+        needchar('}');
+    } else if (cmatch('{')) {
         array *items = NULL;
         array **iout = want ? &items : NULL;
         if ( type->kind == KIND_STRUCT || ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)) {
@@ -97,6 +202,15 @@ int initials(const char *dropname, Type *type, Node **out_init)
     }
     gen_switch_section(currfn && currfn->flags & NONBANKED ? c_home_section : c_code_section);
     if (out_init) *out_init = node_local;
+    if ( --initials_depth == 0 && deferred_len ) {
+        char  *text = deferred_data;
+        size_t len = deferred_len;
+
+        deferred_data = NULL;
+        deferred_len = 0;
+        write_static_data(text, len);
+        free(text);
+    }
     return (desize);
 }
 
@@ -207,6 +321,27 @@ static Node *last_added(array **list, size_t before)
  */
 static int str_init2(Type *tag, array **out_list, int implied);
 
+/* Brace elision: a nested struct, union or array that has no braces of its own takes
+   its elements from the enclosing list (implied == 2). It stops when it is full, and
+   at a `}` or a designator, which belong to the enclosing list. If it already ate the
+   comma in front of those, the enclosing list must not ask for it again. */
+static int comma_eaten;
+
+/* The separator in front of the next element. Returns 0 if an elided list ends here. */
+static int elided_comma(int elide)
+{
+    if ( comma_eaten ) {
+        comma_eaten = 0;
+        return 1;
+    }
+    needchar(',');
+    if ( elide && ( rcmatch('}') || rcmatch('[') || ( rcmatch('.') && isalpha(line[lptr+1]) ) ) ) {
+        comma_eaten = 1;
+        return 0;
+    }
+    return 1;
+}
+
 int str_init(Type *tag, array **out_list)
 {
     return str_init2(tag, out_list, 0);
@@ -214,11 +349,13 @@ int str_init(Type *tag, array **out_list)
 
 static int str_init2(Type *tag, array **out_list, int implied)
 {
+    int elide = implied == 2;
     int sz = 0;
     Type   *ptr;
     int     i;
     int     last_offset = -1;
     int     num_fields = tag->isstruct ? array_len(tag->fields) : 1;
+    int     nfld_all = array_len(tag->fields);   /* a designator may name any member of a union */
     int     bitfield_value = 0;
     int     had_bitfield = 0;
     int     bitfield_first_idx = -1;
@@ -233,12 +370,13 @@ static int str_init2(Type *tag, array **out_list, int implied)
     size_t  caplen;
     char   *capbuf;
 
+    if ( elide ) implied = 0;
     for ( i = 0; tag->isstruct && i < num_fields; i++ ) {
         Type *f = array_get_byindex(tag->fields, i);
         if ( f && f->bit_size > 0 ) { has_bf = 1; break; }
     }
     if ( out_list && num_fields > 0 )
-        slot = calloc(num_fields, sizeof(Node *));
+        slot = calloc(nfld_all > num_fields ? nfld_all : num_fields, sizeof(Node *));
     cap = outcapture_start();
 
     /* After a designator the list can name an earlier field again, so it may
@@ -253,7 +391,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         if ( rcmatch('}')) {
             break;
         }
-        if ( nelem != 0 ) needchar(',');
+        if ( nelem != 0 && !elided_comma(elide) ) break;
         if ( ptr == NULL && !( rcmatch('.') && isalpha(line[lptr+1]) ) ) {
             if ( !rcmatch('}') )
                 errorfmt("Too many initialisers for structure", 1);
@@ -285,11 +423,15 @@ static int str_init2(Type *tag, array **out_list, int implied)
 
 
             // Start of an initialiser
+            int  dot_pos;
+
+            blanks();
+            dot_pos = lptr;
             needchar('.');
             symname(declname);
             designated = 1;
 
-            for ( j = 0; j < num_fields; j++ ) {
+            for ( j = 0; j < nfld_all; j++ ) {
                 ptr2 = array_get_byindex(tag->fields, j);
 
                 if ( strcmp(ptr2->name, declname) == 0 ) {
@@ -313,6 +455,28 @@ static int str_init2(Type *tag, array **out_list, int implied)
                     }
                 } else {
                     ptr2 = NULL;
+                }
+            }
+            if ( ptr2 == NULL ) {
+                /* A member of an anonymous struct or union is named as if it were
+                   a member of the enclosing one: the sub-list takes the designator */
+                for ( j = 0; j < nfld_all; j++ ) {
+                    Type *anon = array_get_byindex(tag->fields, j);
+
+                    if ( anon->name[0] == 0 && anon->kind == KIND_STRUCT && anon->tag
+                         && find_tag_field(anon->tag, declname) ) {
+                        if ( j < i && has_bf )
+                            errorfmt("Only forward referenced designated specifiers are supported for bitfields", 1);
+                        else if ( ptr && ptr->offset < anon->offset && had_bitfield == 0 ) {
+                            defstorage(); outdec(anon->offset - ptr->offset); nl();
+                            sz += anon->offset - ptr->offset;
+                        }
+                        lptr = dot_pos;
+                        i = j;
+                        ptr = ptr2 = anon;
+                        chain = 1;
+                        break;
+                    }
                 }
             }
             if ( ptr2 == NULL ) {
@@ -367,10 +531,12 @@ static int str_init2(Type *tag, array **out_list, int implied)
             array **subout = out_list ? &sub : NULL;
             if ( chain ) {
                 str_init2(ptr->tag, subout, 1);
-            } else {
+            } else if ( rcmatch('{') ) {
                 needchar('{');
                 str_init(ptr->tag, subout);
                 needchar('}');
+            } else {
+                str_init2(ptr->tag, subout, 2);
             }
             if (out_list) {
                 ensure_list(out_list);
@@ -381,10 +547,12 @@ static int str_init2(Type *tag, array **out_list, int implied)
             array **subout = out_list ? &sub : NULL;
             if ( chain ) {
                 agg_init2(ptr, 0, subout, 1);
-            } else {
+            } else if ( rcmatch('{') || ptr->len <= 0 ) {
                 needchar('{');
                 agg_init(ptr, ptr->size == -1 && i == num_fields - 1, subout);
                 needchar('}');
+            } else {
+                agg_init2(ptr, 0, subout, 2);
             }
             if (out_list) {
                 ensure_list(out_list);
@@ -424,7 +592,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
         if ( implied )
             break;
     }
-    if ( !implied )
+    if ( !implied && !elide )
         cmatch(',');   /* L3c-11: swallow now takes a KW_ id; commas use cmatch */
 
     // And output
@@ -473,7 +641,9 @@ static int str_init2(Type *tag, array **out_list, int implied)
         /* The AST list is positional by field: place each value, zero the rest.
            A bitfield gets its own constant, not one for the whole packed run. */
         array *na = array_init(NULL);
-        for ( int k = 0; k < num_fields; k++ ) {
+        /* a union lists the members up to the one named, the rest zero */
+        int    kmax = tag->isstruct ? num_fields : prev_i + 1;
+        for ( int k = 0; k < kmax; k++ ) {
             ElemRec *r = recs_find(&recs, k);
             Node    *n = r ? r->node : slot[k];
             array_add(na, n ? n : init_placeholder(array_get_byindex(tag->fields, k)));
@@ -509,6 +679,7 @@ int agg_init(Type *type, int isflexible, array **out_list)
  */
 static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
 {
+    int elide = implied == 2;
     int done = 0;
     int cur = 0;            /* index of the next element */
     int maxcur = 0;         /* one past the highest element filled */
@@ -521,8 +692,10 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
     size_t  caplen;
     char   *capbuf;
 
+    if ( elide ) implied = 0;
     while (1) {
         int    chain = 0;
+        int    elided_elem = 0;
         int    lo, hi;               /* element range this value fills */
         size_t alen_before, rec_start;
 
@@ -532,6 +705,8 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
         if ( type->len > 0 && cur >= type->len && !( designated && rcmatch('[') ) )
             break;
 
+        if ( elide && rcmatch('[') )
+            break;
         if ( type->kind == KIND_ARRAY && rcmatch('[') ) {
             double v;
             Kind   vt;
@@ -584,6 +759,8 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(NULL));
                 }
+            } else if ( !rcmatch('{') && !designated ) {
+                elided_elem = 1;
             } else if  ( done == 0 || designated ) {
                 needchar('{');
             } else if ( cmatch('{') == 0 ) {
@@ -593,6 +770,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
                 size += chain ? str_init2(type->ptr->tag, subout, 1)
+                              : elided_elem ? str_init2(type->ptr->tag, subout, 2)
                               : str_init(type->ptr->tag, subout);
                 if (out_list) {
                     ensure_list(out_list);
@@ -600,13 +778,15 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                 }
             }
             cur++;
-            if ( !chain ) needchar('}');
+            if ( !chain && !elided_elem ) needchar('}');
         } else if ( type->ptr && type->ptr->kind == KIND_ARRAY) {
             if ( type->ptr->ptr->kind != KIND_CHAR ) {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
                 if ( chain ) {
                     size += agg_init2(type->ptr, isflexible, subout, 1);
+                } else if ( !rcmatch('{') && !designated && type->ptr->len > 0 ) {
+                    size += agg_init2(type->ptr, isflexible, subout, 2);
                 } else {
                     needchar('{');
                     size += agg_init(type->ptr, isflexible, subout);
@@ -667,7 +847,16 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
         done++;
         if ( implied )
             break;
-        if (cmatch(',') == 0)
+        if ( elide ) {
+            if ( type->len > 0 && cur >= type->len )
+                break;
+            if ( rcmatch('}') )
+                break;
+            if ( !elided_comma(1) )
+                break;
+        } else if ( comma_eaten ) {
+            comma_eaten = 0;
+        } else if (cmatch(',') == 0)
             break;
         blanks();
     }
@@ -719,6 +908,24 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
  * this is used for structures and arrays of pointers to char, so that the
  * struct or array is built immediately and the char strings are dumped later
  */
+/* A compound literal in a static initialiser: `int *p = (int[]){1, 2, 3};`, `&(struct S){...}`. It becomes an
+   anonymous static object and the initialiser is its address. Returns NULL, consuming nothing, if this is not one. */
+static SYMBOL *init_compound_literal(int gotref)
+{
+    int    klptr = lptr;
+    Type  *ctype;
+
+    if ( !rcmatch('(') )
+        return NULL;
+    lptr++;
+    swallow(KW_STATIC);
+    if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL && cmatch(')') && rcmatch('{')
+         && (ctype->kind == KIND_ARRAY || gotref) )
+        return declare_compound_literal(ctype, 1);
+    lptr = klptr;
+    return NULL;
+}
+
 static int init(Type *type, int dump, Node **out_node)
 {
     double value;
@@ -754,18 +961,26 @@ static int init(Type *type, int dump, Node **out_node)
         lptr = save;
     }
 
+    skip_cast_before_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             /* Dump the literals where they are, padding out as appropriate */
             int orig_sz = sz;
+            while ( str_parens > 0 ) {      /* char a[] = ("text"); */
+                needchar(')');
+                str_parens--;
+            }
             unsigned char *str_bytes = NULL;
-            if (type->len != -1 &&  sz > type->len) {
-                /* Ooops, initialised to long a string! */
+            if (type->len != -1 && sz - 1 > type->len) {
+                /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
+            }
+            if (type->len != -1 && sz > type->len) {
+                /* sz counts the terminating NUL. As in C, the array holds the first len characters and no NUL: for an
+                   exact fit (`char a[3] = "abc";`) that is all of them, and for a longer string it is the start of it. */
                 sz = type->len;
                 gltptr = sz;
-                *(glbq + sz - 1) = '\0'; /* Terminate string */
             }
             /* Capture string-init bytes for AST before dumplits clears glbq. */
             if (out_node) {
@@ -806,6 +1021,7 @@ static int init(Type *type, int dump, Node **out_node)
             /* Store the literals in the queue! */
             storeq(sz, glbq, &ivalue);
             gltptr = 0;
+            ivalue += string_suffix();      /* "text" + 1, &"text"[1] */
             defword();
             printlabel(litlab);
             outbyte('+');
@@ -835,8 +1051,10 @@ static int init(Type *type, int dump, Node **out_node)
             errorfmt("Expecting a constant expression for static initialisation\n",1);
         }
         
+        SYMBOL *complit = init_compound_literal(0);
+
         // Kill any casts
-        if (rcmatch('(') ) {
+        if (!complit && rcmatch('(') ) {
             Type  *ctype;
             int klptr = lptr;
             lptr++;
@@ -851,13 +1069,15 @@ static int init(Type *type, int dump, Node **out_node)
             }
         }
 
-        gotref = cmatch('&');
+        gotref = complit ? 0 : cmatch('&');
+        if ( !complit )
+            complit = init_compound_literal(gotref);
 
         // Might be a cast afterwards as well
         parencount = 0;
         klptr = lptr;
 again:
-        if (rcmatch('(') ) {
+        if (!complit && rcmatch('(') ) {
             Type  *ctype;
             lptr++;
             /* Phase L3c-8i: legacy ch() returned the next char (or
@@ -873,7 +1093,7 @@ again:
         }
 
 
-        if (symname(sname) ) {
+        if (complit ? (snprintf(sname, sizeof(sname), "%s", complit->name), 1) : symname(sname) ) {
             /* `sizeof` / `__builtin_offsetof` read as plain identifiers here.
                The unparenthesised form is taken by the rmatch2() branch above;
                a parenthesised one — `(sizeof(T) + 3) & ~3` — walks the paren

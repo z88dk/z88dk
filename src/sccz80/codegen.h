@@ -28,7 +28,7 @@ extern void deflong(void);
 extern void defmesg(void);
 extern void point(void);
 extern int modstk(int newsp, Kind save,int saveaf, int usebc);
-extern void scale(Kind type, Type *tag);
+extern void scale(Kind type, Type *tag, int is_unsigned);
 
 
 extern void vlongconst(zdouble val);

@@ -1,5 +1,6 @@
  
 #include "ccdefs.h"
+#include "io.h"
 #include "define.h" 
 #include "utlist.h"
 
@@ -8,6 +9,8 @@ static void handle_kr_type_parameters(Type *func);
 static void emit_global_ast(SYMBOL *sym, Node *init);
 
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
+/* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
+static int decl_saw_register;
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
 Type   *type_char = &(Type){ KIND_CHAR, 1, 0, .len=1 };
 Type   *type_uchar = &(Type){ KIND_CHAR, 1, 1, .len=1 };
@@ -489,20 +492,150 @@ static void publish_struct_size(Type *tag)
         publish_one(sym->ctype, tag, 0);
 }
 
+/* Same-content test for a redefined tag (C23, N3037): members in the same
+   order with the same names, types, offsets and bit-fields. An anonymous
+   struct or union is compared by its members, and a named one by identity. */
+static int type_same(const Type *a, const Type *b)
+{
+    size_t i;
+
+    if (a->kind != b->kind || a->size != b->size || a->isunsigned != b->isunsigned ||
+        a->isconst != b->isconst || a->isvolatile != b->isvolatile || a->len != b->len ||
+        a->offset != b->offset || a->bit_size != b->bit_size || a->bit_offset != b->bit_offset ||
+        strcmp(a->name, b->name) != 0)
+        return 0;
+    if ((a->enum_tag == NULL) != (b->enum_tag == NULL) ||
+        (a->enum_tag && strcmp(a->enum_tag, b->enum_tag) != 0))
+        return 0;
+    if ((a->ptr == NULL) != (b->ptr == NULL) || (a->ptr && !type_same(a->ptr, b->ptr)))
+        return 0;
+    if ((a->return_type == NULL) != (b->return_type == NULL) ||
+        (a->return_type && !type_same(a->return_type, b->return_type)))
+        return 0;
+    if ((a->parameters == NULL) != (b->parameters == NULL))
+        return 0;
+    if (a->parameters) {
+        if (array_len(a->parameters) != array_len(b->parameters))
+            return 0;
+        for (i = 0; i < array_len(a->parameters); i++)
+            if (!type_same(array_get_byindex(a->parameters, i), array_get_byindex(b->parameters, i)))
+                return 0;
+    }
+    if (a->tag != b->tag) {
+        if (a->tag == NULL || b->tag == NULL || a->tag->name[0] != '0' || b->tag->name[0] != '0')
+            return 0;
+        if (a->tag->isstruct != b->tag->isstruct || !type_same(a->tag, b->tag))
+            return 0;
+    }
+    if ((a->fields == NULL) != (b->fields == NULL))
+        return 0;
+    if (a->fields) {
+        if (array_len(a->fields) != array_len(b->fields))
+            return 0;
+        for (i = 0; i < array_len(a->fields); i++)
+            if (!type_same(array_get_byindex(a->fields, i), array_get_byindex(b->fields, i)))
+                return 0;
+    }
+    return 1;
+}
+
+/* The braces of a struct or union: reads the members into str and gives it its size */
+static void parse_struct_body(Type *str, char isstruct)
+{
+    size_t  offset = 0;
+    int     size = 0;
+    Type *elem;
+    Type *base_type = NULL;        
+    needchar('{');
+    do {
+        // Read each field now */
+        blanks();
+        elem = dodeclare2(&base_type, MODE_NONE);
+        
+        if ( elem != NULL ) {
+            if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
+	           errorfmt("Field '%s' has incomplete type", 1, elem->name);
+            }
+            if ( strlen(elem->name) == 0 && elem->kind != KIND_STRUCT ) {
+                if ( !rcmatch(':')) {
+                    errorfmt("Member variables must be named",1);
+                } else {
+                    // It's a padding bitfield
+                }
+            }
+            elem->offset = offset;
+            if ( isstruct ) {
+                // Accept arr[0] as a synonym for arr[] for flexible members
+                if ( elem->size == 0 && elem->kind == KIND_ARRAY ) {
+                    elem->size = -1;
+                    elem->len = -1;
+                }
+                if ( elem->size != -1 ) {
+                    offset += elem->size;
+                    size += elem->size;
+                }
+            } else { 
+                if ( elem->size > size ) size = elem->size;
+            }
+            array_add(str->fields, elem);
+        } else {
+            break;
+        }
+        // Parse out bitfields
+        parse_bitfield(elem);
+
+        // It was a flexible member, this needs to be last in the sturct
+        if ( elem->size <= 0 ) {
+            if ( rcmatch(';') == 0 ) {
+                errorfmt("Flexible member needs to be last element of struct",1);
+            }
+            needchar(';');
+            if ( rcmatch('}') == 0 ) {
+                errorfmt("Flexible member needs to be last element of struct",1);
+            }
+            break;
+        }
+
+        if ( rcmatch('}')) 
+            break;
+        if ( cmatch(';')) {
+            base_type = NULL;
+            continue;
+        }
+        needchar(',');
+    } while ( 1 );
+    needchar('}');
+    if ( isstruct ) {
+        size = align_struct(str);
+    }
+    str->size = size;  // It's now defined
+    str->weak = 0;
+}
+
 Type *parse_struct(Type *type, char isstruct)
 {
     char    sname[NAMESIZE];
     Type   *str = NULL;
-    size_t  offset = 0;
-    int     size = 0;
     static int num_structs;
 
     if ( symname(sname) ) {
         str = find_tag(sname);
         if ( str && str->weak == 0) {
             if (rcmatch('{')) {
-                multidef(sname);
-                return NULL;
+                /* C23 (N3037): a repeat of the same definition is not an error */
+                Type *again = CALLOC(1,sizeof(*again));
+
+                again->kind = KIND_STRUCT;
+                again->weak = 1;
+                again->size = -1;
+                again->fields = array_init(free_type);
+                again->isstruct = isstruct;
+                strcpy(again->name, sname);
+                parse_struct_body(again, isstruct);
+                if (str->isstruct != isstruct || str->size != again->size || !type_same(str, again)) {
+                    errorfmt("Redefinition of %s '%s' with different content", 1, isstruct ? "struct" : "union", sname);
+                    return NULL;
+                }
             } 
             type->kind = KIND_STRUCT;
             type->size = str->size;
@@ -532,72 +665,7 @@ Type *parse_struct(Type *type, char isstruct)
         add_tag(str);        
     } 
     if ( rcmatch('{')) {
-        Type *elem;
-        Type *base_type = NULL;        
-        needchar('{');
-        do {
-            // Read each field now */
-            blanks();
-            elem = dodeclare2(&base_type, MODE_NONE);
-            
-            if ( elem != NULL ) {
-                if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
-	           errorfmt("Field '%s' has incomplete type", 1, elem->name);
-                }
-                if ( strlen(elem->name) == 0 && elem->kind != KIND_STRUCT ) {
-                    if ( !rcmatch(':')) {
-                        errorfmt("Member variables must be named",1);
-                    } else {
-                        // It's a padding bitfield
-                    }
-                }
-                elem->offset = offset;
-                if ( isstruct ) {
-                    // Accept arr[0] as a synonym for arr[] for flexible members
-                    if ( elem->size == 0 && elem->kind == KIND_ARRAY ) {
-                        elem->size = -1;
-                        elem->len = -1;
-                    }
-                    if ( elem->size != -1 ) {
-                        offset += elem->size;
-                        size += elem->size;
-                    }
-                } else { 
-                    if ( elem->size > size ) size = elem->size;
-                }
-                array_add(str->fields, elem);
-            } else {
-                break;
-            }
-            // Parse out bitfields
-            parse_bitfield(elem);
-
-            // It was a flexible member, this needs to be last in the sturct
-            if ( elem->size <= 0 ) {
-                if ( rcmatch(';') == 0 ) {
-                    errorfmt("Flexible member needs to be last element of struct",1);
-                }
-                needchar(';');
-                if ( rcmatch('}') == 0 ) {
-                    errorfmt("Flexible member needs to be last element of struct",1);
-                }
-                break;
-            }
-
-            if ( rcmatch('}')) 
-                break;
-            if ( cmatch(';')) {
-                base_type = NULL;
-                continue;
-            }
-            needchar(',');
-        } while ( 1 );
-        needchar('}');
-        if ( isstruct ) {
-            size = align_struct(str);
-        }
-        str->size = size;  // It's now defined
-        str->weak = 0;
+        parse_struct_body(str, isstruct);
         publish_struct_size(str);
         debug_write_type(str);
     }
@@ -641,6 +709,8 @@ static void parse_function_specifiers(void)
             pending_attrs.t.flags |= NORETURN;
         } else if (swallow(KW_ALIGNAS)) {
             attr_skip_parens();
+        } else if (swallow(KW_THREAD_LOCAL)) {
+            /* One thread: thread storage is plain static or automatic storage. */
         } else {
             break;
         }
@@ -657,21 +727,24 @@ static Type *parse_type(void)
     // Determine namespace
     parse_namespace(type);
 
-    swallow(KW_REGISTER);
+    if ( swallow(KW_REGISTER) ) decl_saw_register = 1;
     swallow(KW_AUTO);
     parse_function_specifiers();
 
     type->len = 1;
-    if ( swallow(KW_CONSTEXPR)) {
-        type->isconst = 1;
-        type->isconstexpr = 1;
-    } else if ( swallow(KW_CONST)) {
-        type->isconst = 1;
-    } 
-    parse_function_specifiers();
-    if (swallow(KW_VOLATILE)) {
-        type->isvolatile = 1;
-        //warningfmt("unsupported-feature","Volatile type not supported by compiler");
+    /* const and volatile in either order, and more than once (C99: `const const int`). */
+    for (;;) {
+        if ( swallow(KW_CONSTEXPR)) {
+            type->isconst = 1;
+            type->isconstexpr = 1;
+        } else if ( swallow(KW_CONST)) {
+            type->isconst = 1;
+        } else if (swallow(KW_VOLATILE)) {
+            type->isvolatile = 1;
+        } else {
+            break;
+        }
+        parse_function_specifiers();
     }
 
     if (swallow(KW_SFR)) {
@@ -703,6 +776,8 @@ static Type *parse_type(void)
         typed = 1;
     }
 
+    int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
+
     if ( swallow(KW_CHAR))  {
         type->kind = KIND_CHAR;
         type->size = 1;
@@ -717,6 +792,7 @@ static Type *parse_type(void)
             swallow(KW_INT);
             type->kind = KIND_INT;
             type->size = 2;
+            type->isshort = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
         if ( swallow(KW_DOUBLE)) {
@@ -750,9 +826,12 @@ static Type *parse_type(void)
         of = parse_expr_type();
         if ( of == NULL ) {
             LVALUE lv = {0};
+            int    is_lvalue;
 
-            heir1(&lv);
-            of = lv.ltype;
+            unevaluated++;
+            is_lvalue = heir1(&lv);
+            unevaluated--;
+            of = expression_type(&lv, is_lvalue);
             if ( of == NULL )
                 errorfmt("typeof needs a type or an expression", 1);
         }
@@ -1006,6 +1085,15 @@ static void parse_one_attribute(Type *bag, int gnu)
             return;
         }
     }
+    if (ns[0] == 0 || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0) {
+        /* GNU pure (reads memory) and const (reads none), C23 reproducible and unsequenced */
+        if (attr_name_eq(name, "pure") || attr_name_eq(name, "const")
+            || attr_name_eq(name, "reproducible") || attr_name_eq(name, "unsequenced")) {
+            bag->flags |= PUREATTR;
+            attr_skip_parens();
+            return;
+        }
+    }
     for (i = 0; attr_ignored[i]; i++) {
         if (attr_name_eq(name, attr_ignored[i])) {
             attr_skip_parens();
@@ -1091,6 +1179,27 @@ static void attr_merge_into(Type *dst, const Type *src, uint32_t clear)
 }
 
 
+/* __z88dk_fastcall(1) takes two parameters of one or two bytes, the last in
+   HL and the other in DE. With one parameter it is plain __z88dk_fastcall. */
+static int fastcall1_param_ok(const Type *t)
+{
+    return t && !kind_is_floating(t->kind) && t->kind != KIND_STRUCT
+        && t->kind != KIND_LONGLONG && t->kind != KIND_ELLIPSES
+        && (t->size == 1 || t->size == 2);
+}
+static void check_fastcall1(Type *type)
+{
+    int n = type->parameters ? (int)array_len(type->parameters) : 0;
+    if (n <= 1) { type->flags &= ~FASTCALL1; return; }
+    if (n != 2 || type->funcattrs.hasva
+        || (type->return_type && type->return_type->kind == KIND_STRUCT)
+        || !fastcall1_param_ok(array_get_byindex(type->parameters, 0))
+        || !fastcall1_param_ok(array_get_byindex(type->parameters, 1))) {
+        errorfmt("__z88dk_fastcall(1) needs exactly two char/int/pointer parameters ('%s')", 1, type->name);
+        type->flags &= ~FASTCALL1;
+    }
+}
+
 /* Apply one function modifier whose keyword `kw` has already been consumed.
    Any parenthesised arguments are still in the stream. Shared by the
    __keyword spellings and the [[z88dk::name]] / __attribute__((name)) forms.
@@ -1110,6 +1219,24 @@ static int apply_modifier(Type *type, int kw)
         }
         type->flags |= FASTCALL;
         type->flags &= ~FLOATINGDECL;
+        /* __z88dk_fastcall(1): the parameter before the last rides DE. */
+        blanks();
+        if (kw == KW_Z88DK_FASTCALL && ch() == '(') {
+            int p = lptr + 1;
+            while (line[p] == ' ' || line[p] == '\t') p++;
+            if (isdigit((unsigned char)line[p])) {
+                double val = 0;
+                Kind   valtype;
+                needchar('(');
+                if (constexpr(&val, &valtype, 0) == 0)
+                    errorfmt("Expecting a convention number (0 or 1) for __z88dk_fastcall", 1);
+                needchar(')');
+                if ((int)val == 1)
+                    type->flags |= FASTCALL1;
+                else if ((int)val != 0)
+                    errorfmt("Unsupported __z88dk_fastcall(%d) (expected 0 or 1)", 1, (int)val);
+            }
+        }
     } else if (kw == KW_Z88DK_CALLEE || kw == KW_CALLEE_LEGACY) {
         type->flags |= CALLEE;
         type->flags &= ~FLOATINGDECL;
@@ -1330,10 +1457,13 @@ Type *parse_parameter_list(Type *return_type)
     func->parameters = array_init(NULL);        
     
     do {
+        decl_saw_register = 0;
         param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
 
         if ( param == NULL ) {
             // KR Fake an argument
+            if ( !iskr && c_c23 )
+                warningfmt("kr-definition", "A function definition with an identifier list was removed in C23; give the parameters types in the list");
             iskr = 1;            
             param = CALLOC(1,sizeof(*param));
             *param = *type_int;  // Implicitly int
@@ -1343,8 +1473,11 @@ Type *parse_parameter_list(Type *return_type)
             }
         }
         
-        // A void type by itself, no parameters
+        // A void type by itself, no parameters. C2y (N3344): it takes no qualifier and no storage class.
         if ( param->kind == KIND_VOID ) {
+            if ( param->isconst || param->isvolatile || decl_saw_register ) {
+                errorfmt("The void of an empty parameter list cannot be qualified or have a storage class", 1);
+            }
             break;
         }
         /* An array parameter becomes a pointer as function argument */
@@ -1519,6 +1652,12 @@ Type *parse_expr_type(void)
 
 /** \brief Declare a local variableif we need to
  */
+/* C2y selection headers (N3356): `if (int x = f(); x > 2)` and `if (int x = f())`. In header mode the
+   declaration ends at `;` or, for the simple form, is left at the `)`. */
+int     decl_header_mode;
+int     decl_header_simple;
+SYMBOL *decl_header_sym;
+
 Node *declare_local(int local_static)
 {
     Type *type;
@@ -1530,6 +1669,15 @@ Node *declare_local(int local_static)
         type = dodeclare2(&base_type, MODE_NONE);
         if ( type == NULL ) {
             return NULL;
+        }
+        /* `struct S { ... };` declares a tag and no object */
+        if ( !decl_header_mode && type->name[0] == 0 && rcmatch(';') && array_len(arr) == 0 ) {
+            needchar(';');
+            return ast_compound(arr);
+        }
+        /* C2y (Slay Some Earthly Demons I): a function declared in a block takes no storage class but extern */
+        if ( local_static && type->kind == KIND_FUNC ) {
+            errorfmt("The function '%s' is declared static in a block; only extern is allowed there", 0, type->name);
         }
         if ( local_static ) {
             char  namebuf[NAMESIZE * 2 + 20];
@@ -1616,24 +1764,35 @@ Node *declare_local(int local_static)
                     int   vconst;
                     struct nodepair *pair;
                     zdouble val;
+                    /* A scalar takes one value in braces (C99) and, since C23 (N2900), none:
+                       `int n = {5};`, `int n = {};` (the empty list is zero of the type). */
+                    int braced = cmatch('{');
 
-                    pair = expression(&vconst, &val, &expr_type);
-                    if ( type->isbool && !expr_type->isbool )
-                        pair->node = ast_to_bool(pair->node);
-                    array_add(arr, ast_decl(sym, pair->node));
-                    if ( expr_type->kind == KIND_VOID ) {
-                        warningfmt("void","Assigning from a void expression");
+                    if ( braced && cmatch('}') ) {
+                        array_add(arr, ast_decl(sym, ast_cast(type, ast_literal(type_int, 0))));
+                    } else {
+                        pair = expression(&vconst, &val, &expr_type);
+                        if ( braced ) {
+                            cmatch(',');
+                            needchar('}');
+                        }
+                        if ( type->isbool && !expr_type->isbool )
+                            pair->node = ast_to_bool(pair->node);
+                        array_add(arr, ast_decl(sym, pair->node));
+                        if ( expr_type->kind == KIND_VOID ) {
+                            warningfmt("void","Assigning from a void expression");
+                        }
+                        check_pointer_namespace(type, expr_type);
+                        if ( ispointer(expr_type) && !ispointer(type) ) {
+                            UT_string  *str;
+                            utstring_new(str);
+                            utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
+                            type_describe(expr_type, str);
+                            utstring_printf(str, " to ");
+                            type_describe(type, str);
+                            warningfmt("incompatible-pointer-types","%s", utstring_body(str));
+                            utstring_free(str);
                     }
-                    check_pointer_namespace(type, expr_type);
-                    if ( ispointer(expr_type) && !ispointer(type) ) {
-                        UT_string  *str;
-                        utstring_new(str);
-                        utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
-                        type_describe(expr_type, str);
-                        utstring_printf(str, " to ");
-                        type_describe(type, str);
-                        warningfmt("incompatible-pointer-types","%s", utstring_body(str));
-                        utstring_free(str);
                     }
                 }
             } else {
@@ -1641,7 +1800,11 @@ Node *declare_local(int local_static)
             }
         }
     } while ( cmatch(','));
-    needchar(';');
+    if ( decl_header_mode ) {
+        decl_header_sym = sym;
+        decl_header_simple = !cmatch(';');
+    } else
+        needchar(';');
     return array_len(arr) == 1 ? array_get_byindex(arr,0) : ast_compound(arr);
 }
 
@@ -1663,9 +1826,94 @@ void hoist_set(array *a)
     hoisted_decls = a;
 }
 
+/* A hidden scalar local for a value an expression has to use twice (`a ?: b`). It
+   is declared ahead of the statement, like a compound literal. NULL outside a
+   function. */
+SYMBOL *declare_temp_local(Type *type)
+{
+    static int count;
+    char    name[NAMESIZE];
+    Type   *t;
+    SYMBOL *sym;
+    int     size;
+
+    if ( currfn == NULL )
+        return NULL;
+    snprintf(name, sizeof(name), "__tmp_%d", count++);
+    t = CALLOC(1, sizeof(*t));
+    *t = *type;
+    t->isconst = 0;
+    t->isvolatile = 0;
+    strcpy(t->name, name);
+    size = t->size < 0 ? 0 : t->size;
+    declared += size;
+    sym = addloc(name, t, ID_VARIABLE, t->kind, Zsp - declared);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    if ( hoisted_decls == NULL )
+        hoisted_decls = array_init(NULL);
+    array_add(hoisted_decls, ast_decl(sym, NULL));
+    return sym;
+}
+
 /* The next token is the `{` of a compound literal of aggregate type `type`.
    Parses the initialiser into a hidden local and returns its symbol. */
-SYMBOL *declare_compound_literal(Type *type)
+/* A compound literal with static storage: any at file scope, and `(static T){...}` in a block. It is an
+   anonymous static object whose data is written like a static's, after the initialiser that holds it. */
+static SYMBOL *declare_static_compound_literal(Type *type)
+{
+    static int count;
+    char    name[NAMESIZE];
+    char    dropname[NAMESIZE * 2 + 20];
+    Type   *t;
+    SYMBOL *sym;
+    Node   *init_node = NULL;
+    int     saved_gltptr = gltptr, saved_glblab = glblab;
+    unsigned char *saved_q = NULL;
+    const char    *saved_section = get_current_section();
+    OutCapture    *cap;
+    char          *text;
+    size_t         len;
+
+    snprintf(name, sizeof(name), "__complit_s%d", count++);
+    t = CALLOC(1, sizeof(*t));
+    *t = *type;
+    strcpy(t->name, name);
+    if ( currfn )
+        snprintf(dropname, sizeof(dropname), "st_%s_%s", currfn->name, name);
+    else
+        snprintf(dropname, sizeof(dropname), "%s", name);
+    sym = addglb(dropname, t, ID_VARIABLE, t->kind, 0, LSTATIC);   /* static to this file: not exported */
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    if ( currfn && !unevaluated )
+        c_fn_local_statics = 1;          /* its data is written with the function */
+
+    /* initials() uses the string literal queue for its own strings; keep the ones the enclosing expression has
+       queued, and the section it is writing in */
+    if ( saved_gltptr > 0 ) {
+        saved_q = malloc(saved_gltptr);
+        memcpy(saved_q, glbq, saved_gltptr);
+    }
+    set_current_section("");             /* so the captured text names its own section */
+    cap = outcapture_start();
+    initials(dropname, t, &init_node);
+    text = outcapture_finish(cap, &len);
+    gltptr = saved_gltptr;
+    glblab = saved_glblab;
+    if ( saved_q ) {
+        memcpy(glbq, saved_q, saved_gltptr);
+        free(saved_q);
+    }
+    set_current_section(saved_section);
+    if ( unevaluated )
+        free(text);                      /* only its type is wanted */
+    else
+        emit_static_data(text, len);
+    return sym;
+}
+
+SYMBOL *declare_compound_literal(Type *type, int is_static)
 {
     static int count;
     char    name[NAMESIZE];
@@ -1677,11 +1925,8 @@ SYMBOL *declare_compound_literal(Type *type)
     int     saved_gltptr = gltptr, saved_glblab = glblab;
     unsigned char *saved_q = NULL;
 
-    if ( currfn == NULL ) {
-        errorfmt("A compound literal outside a function is not supported", 1);
-        junk();
-        return NULL;
-    }
+    if ( currfn == NULL || is_static )
+        return declare_static_compound_literal(type);
     snprintf(name, sizeof(name), "__complit_%d", count++);
     t = CALLOC(1, sizeof(*t));
     *t = *type;
@@ -1714,6 +1959,13 @@ SYMBOL *declare_compound_literal(Type *type)
         free(saved_q);
     }
 
+    if ( unevaluated ) {
+        /* Only its type is wanted (sizeof, typeof): reserve no frame space and run no initialiser. */
+        declared -= size;
+        if ( t->kind == KIND_ARRAY )
+            sym->size += (alloc_size - size);
+        return sym;
+    }
     declared += (alloc_size - size);
     if ( t->kind == KIND_ARRAY ) {
         sym->offset.i -= (alloc_size - size);
@@ -1837,10 +2089,13 @@ Type *dodeclare(enum storage_type storage)
 
         // Main is __stdc
         if ( strcmp(type->name,"main") == 0 && type->kind == KIND_FUNC) {
-            type->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL);
+            type->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL|FASTCALL1);
         }
 
-        if ( type->kind == KIND_FUNC && (type->flags & (FASTCALL|SMALLC)) == FASTCALL && array_len(type->parameters) > 1) {
+        if ( type->kind == KIND_FUNC && (type->flags & FASTCALL1) )
+            check_fastcall1(type);
+
+        if ( type->kind == KIND_FUNC && (type->flags & (FASTCALL|SMALLC|FASTCALL1)) == FASTCALL && array_len(type->parameters) > 1) {
             warningfmt("incorrect-function-declspec","Cannot define function '%s' as __z88dk_fastcall __stdc when it has more than 1 argument",type->name);
             type->flags ^= FASTCALL;
         }
@@ -1852,6 +2107,16 @@ Type *dodeclare(enum storage_type storage)
 
         // A file static sized by its initialiser gets its record once sized; other globals get theirs at the end of the file
         int pending = storage == LSTATIC && debug_size_pending(type);
+
+        /* C2y (N3410): a block-scope `extern` takes the linkage of a visible earlier declaration of its
+           name, but when a local of that name hides the file's static one, nothing visible gives it
+           internal linkage: it is external, and the file also has it as static. */
+        if ( infunc && storage == EXTERNAL ) {
+            SYMBOL *prev = findglb(type->name);
+
+            if ( prev && prev->storage == LSTATIC && findloc(type->name) )
+                warningfmt("linkage-conflict", "'%s' declared extern here has external linkage, but the file declares it static", type->name);
+        }
 
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
@@ -2049,7 +2314,8 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( base_type )
             *base_type = type;
             
-        swallow(KW_CONST);
+        while ( swallow(KW_CONST) )
+            ;       /* `int const const x`: repeating a qualifier is allowed (C99) */
         attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
@@ -2279,7 +2545,7 @@ void flags_describe(Type *type, int32_t flags, UT_string *output)
         utstring_printf(output,"__stdc ");
     }
     if ( flags & FASTCALL ) {
-        utstring_printf(output,"__z88dk_fastcall ");
+        utstring_printf(output, (flags & FASTCALL1) ? "__z88dk_fastcall(1) " : "__z88dk_fastcall ");
     }
     if ( flags & CALLEE ) {
         utstring_printf(output,"__z88dk_callee ");
@@ -2578,6 +2844,55 @@ static int get_parameter_size(Type *functype, Type *type)
 
 }
 
+/* A static function with one parameter whose every reference in the file is a
+   call after its definition takes the argument in HL (DEHL for a long), as
+   __z88dk_fastcall does: nothing else can see its convention, so the push, the
+   caller's pop and the callee's stack read go (auto-fastcall). */
+static void auto_fastcall(SYMBOL *fn, Type *functype, int storage)
+{
+    const uint32_t conv = FASTCALL | CALLEE | NAKED | CRITICAL | INTERRUPT | SDCCCALL1
+                        | SDCCDECL | SHORTCALL | SHORTCALL_HL | BANKED | HL_CALL
+                        | FLOATINGDECL | LIBRARY | ASSIGNED_ADDR | SAVEFRAME;
+    if (opt_disabled("auto-fastcall")) return;
+    /* Not under -debug (as ADR 0030 keeps DSE and loop reversal out): a
+       breakpoint on a function's first line stops before the entry stores the
+       register argument, and the debug info only describes the parameter's
+       stack home, so the debugger cannot read it (debuginfo brkline). */
+    if (c_debug_adb_defc) return;
+    if (storage != LSTATIC || !use_scan_done()) return;
+    if (fn->prior_refs != 0) return;
+    if (use_total(fn->name) != use_calls(fn->name) || use_asm(fn->name)) return;
+    if ((functype->flags | fn->flags | fn->ctype->flags) & conv) return;
+    if (functype->funcattrs.hasva || functype->funcattrs.oldstyle) return;
+    int np = functype->parameters ? (int)array_len(functype->parameters) : 0;
+    if (np != 1 && np != 2) return;
+    if (fn->ctype->parameters && (int)array_len(fn->ctype->parameters) != np) return;
+    if (functype->return_type->kind == KIND_LONGLONG) return;
+    uint32_t add = FASTCALL;
+    if (np == 1) {
+        Type *arg = array_get_byindex(functype->parameters, 0);
+        if (kind_is_floating(arg->kind) || arg->kind == KIND_STRUCT
+            || arg->kind == KIND_LONGLONG || arg->kind == KIND_ELLIPSES)
+            return;
+        if (arg->size != 1 && arg->size != 2 && arg->size != 4) return;
+    } else {
+        /* Two parameters: __z88dk_fastcall(1), the first in DE. On by default
+           since ADR 0157 cleared its last loss (maskbench); the back-out keeps
+           the stack form where the registers do not pay (ADR 0155).
+           --opt-disable=auto-fastcall1 turns it off. */
+        if (opt_disabled("auto-fastcall1")) return;
+        if (!fastcall1_param_ok(array_get_byindex(functype->parameters, 0))
+            || !fastcall1_param_ok(array_get_byindex(functype->parameters, 1))
+            || functype->return_type->kind == KIND_STRUCT)
+            return;
+        add |= FASTCALL1;
+        fn->auto_fc1 = 1;
+    }
+    functype->flags |= add;
+    fn->ctype->flags |= add;
+    fn->flags |= add;
+}
+
 
 static void declfunc(Type *functype, enum storage_type storage)
 {
@@ -2615,7 +2930,8 @@ static void declfunc(Type *functype, enum storage_type storage)
         // Take the prototype flags
         currfn->flags = functype->flags = (functype->flags & ~(SMALLC)) | currfn->ctype->flags;
         /* __naked may appear only on the definition; the IR reads the prototype's ctype */
-        currfn->ctype->flags |= functype->flags & NAKED;
+        /* so may pure/const: the definition's attribute holds whichever Type the symbol keeps */
+        currfn->ctype->flags |= functype->flags & (NAKED | PUREATTR);
         if ( currfn->ctype->funcattrs.params_offset ) 
             functype->funcattrs.params_offset = currfn->ctype->funcattrs.params_offset;
         functype->funcattrs.shortcall_rst = currfn->ctype->funcattrs.shortcall_rst;
@@ -2659,6 +2975,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     currfn->prior_refs = currfn->refs;      /* uses before the definition began */
     currfn->func_defined = 1; 
+    auto_fastcall(currfn, functype, storage);
     
 
     // Reset all local variables
@@ -2806,8 +3123,19 @@ static void declfunc(Type *functype, enum storage_type storage)
             } else {
                 errorfmt("Something has gone very wrong, can't find parameter <%s>\n",1,fastarg->name);
             }
+            /* __z88dk_fastcall(1): the param before it arrives in DE and is
+               pushed at entry next to it. */
+            if ( (functype->flags & FASTCALL1) && array_len(functype->parameters) == 2 ) {
+                Type   *dearg = array_get_byindex(functype->parameters, 0);
+                SYMBOL *dptr = findloc(dearg->name);
+                if ( dptr ) {
+                    dptr->offset.i = -get_parameter_size(functype,fastarg)
+                                     - get_parameter_size(functype,dearg);
+                    where += 2;
+                }
+            }
 
-            if ( functype->flags & SMALLC ) {
+            if ( (functype->flags & SMALLC) && !(functype->flags & FASTCALL1) ) {
                 for ( i = 0; i < array_len(functype->parameters) - 1; i++ ) {
                     Type *arg = array_get_byindex(functype->parameters, i);
                     ptr = findloc(arg->name);
@@ -2824,6 +3152,17 @@ static void declfunc(Type *functype, enum storage_type storage)
     struct nodepair *pair;
     {
         pair = statement();
+        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. A trailing `return 0;` is
+           dead code when the body already returns on every path. */
+        if (pair && pair->node && strcmp(functype->name, "main") == 0
+            && functype->return_type && functype->return_type->kind == KIND_INT
+            && (functype->flags & (NAKED | NORETURN)) == 0) {
+            array *body = array_init(NULL);
+            array_add(body, pair->node);
+            array_add(body, ast_return(ast_literal_int(functype->return_type, 0), functype->return_type));
+            pair->node = ast_compound(body);
+            pair->i = STRETURN;
+        }
         /* Run the AST optimization passes (constant folding, algebraic
            simplification, dead-code elimination). Self-contained;
            ast_opt.c documents the chain. */

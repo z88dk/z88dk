@@ -329,7 +329,7 @@
  * that lexer.c defines a static array of size MSTATE * MAX_CHAR_VAL
  * values of type int (MSTATE is defined in lexer.c and is about 40).
  */
-#define MAX_CHAR_VAL	128
+#define MAX_CHAR_VAL	256
 
 /*
  * If you want some extra character to be considered as whitespace,

@@ -52,31 +52,31 @@ Those prints truncate the score. The RESULT blocks keep one decimal.
 RESULT
 ======
 
-Z88DK October 30, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / c90base
-9118 bytes less page zero
+9112 bytes less page zero
 
-cycle count  = 168749272
-time @ 4MHz  = 168749272 / 4*10^6 = 42.19 sec
+cycle count  = 166881266
+time @ 4MHz  = 166881266 / 4*10^6 = 41.72 sec
 stdcbench score = 1.9
 
 
-Z88DK October 30, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / c90lib
-22630 bytes less page zero
+22646 bytes less page zero
 
-cycle count  = 491595488
-time @ 4MHz  = 491595488 / 4*10^6 = 122.90 sec
-stdcbench score = 3.3
+cycle count  = 508652385
+time @ 4MHz  = 508652385 / 4*10^6 = 127.16 sec
+stdcbench score = 3.1
 
 
-Z88DK October 30, 2026
+Z88DK December 10, 2026
 sccz80 / classic c library / 8085 / c90base
-9431 bytes less page zero
+9401 bytes less page zero
 
-cycle count  = 130654532
-time @ 4MHz  = 130654532 / 4*10^6 = 32.66 sec
-stdcbench score = 2.4
+cycle count  = 130602658
+time @ 4MHz  = 130602658 / 4*10^6 = 32.65 sec
+stdcbench score = 2.5
 
 
 Z88DK October 30, 2026

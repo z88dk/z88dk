@@ -19,6 +19,11 @@
 
 #define BUF   480
 #define REPS  90
+
+/* Reads of this are opaque to every compiler. OR-ing it into the data the
+   repeated call reads (a no-op, it is always 0) stops a compiler making the
+   call once and reusing the result, so every compiler does all REPS passes. */
+static volatile unsigned char rep_zero;
 #define CHK   29490u        /* host-verified (gcc -DHOST_VERIFY) */
 
 static unsigned char src[BUF];
@@ -75,8 +80,10 @@ static unsigned int lex_compute(void)
         /* Bias toward printable ASCII 0x20..0x7e so all four classes appear. */
         src[i] = (unsigned char)(0x20u + (seed % 95u));
     }
-    for (r = 0; r < REPS; r++)
+    for (r = 0; r < REPS; r++) {
+        src[0] |= rep_zero;
         chk = (unsigned int)((chk + lex()) & 0xffffu);
+    }
     return chk & 0xffffu;
 }
 

@@ -24,7 +24,7 @@
  * does NOT reproduce this (the compiler inserts a label between the branch
  * and the reload for that shape, which this fold deliberately does not
  * cross — see the function comment in ir_lower.c). Proven to fire by
- * diffing `-a` output with IR_OFF=xorflip-chain: exactly one
+ * diffing `-a` output against a compiler from before the fold (xorflip-chain, now always on): exactly one
  * `ld a,(hl)` + `xor 0x80` pair disappears.
  *
  * A wrong fold here does not abort — a stale flipped value would make the

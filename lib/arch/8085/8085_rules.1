@@ -738,3 +738,54 @@
 	ld	de,sp+%1
 	ld	hl,%2	;const
 	ld	(de),hl
+
+;; A byte shift whose result is stored back to its own slot does not need the
+;; 16-bit widen. `ld de,sp+N` builds the slot address in DE (LDSI, no flags and
+;; no stack round trip), A holds the shifted byte, and the trailing `ld l,a` /
+;; `ld h,0` leaves HL as the zero-extended result the front end materialises
+;; for the next use. Memory, A, HL, DE and SP are unchanged. The mask arm keeps
+;; the flags of the original because both forms end in the same xor. In the
+;; plain arm `add a,a` replaces `add hl,hl`; both define C and H, and the carry
+;; differs, but a C shift has no carry result to observe, and sccz80
+;; materialises the value and tests it with `ld a,h` / `or l` rather than
+;; branching on the shift's carry.
+%check 0 <= %1 <= 255
+	ld	hl,%1	;const
+	add	hl,sp
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	ld	h,0
+	ld	a,l
+	xor	%2
+	ld	l,a
+	pop	de
+	ld	(de),a
+=
+	ld	de,sp+%1
+	ld	a,(de)
+	add	a,a
+	xor	%2
+	ld	(de),a
+	ld	l,a
+	ld	h,0
+
+%check 0 <= %1 <= 255
+	ld	hl,%1	;const
+	add	hl,sp
+	push	hl
+	ld	l,(hl)
+	ld	h,0
+	add	hl,hl
+	pop	de
+	ld	a,l
+	ld	(de),a
+	ld	h,0
+=
+	ld	de,sp+%1
+	ld	a,(de)
+	add	a,a
+	ld	(de),a
+	ld	l,a
+	ld	h,0

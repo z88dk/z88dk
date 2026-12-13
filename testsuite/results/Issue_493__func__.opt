@@ -27,6 +27,7 @@
 	push	hl
 	call	_func
 	pop	bc
+	ld	hl,0	;const
 	ret
 
 

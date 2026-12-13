@@ -300,6 +300,8 @@ SYMBOL* addglb(
 {
     SYMBOL* ptr;
     if ((ptr = findglb(sname))) {
+        /* an attribute on any declaration of a function holds for all of them */
+        if (type && (type->flags & PUREATTR)) ptr->pure_attr = 1;
         /*
          * djm, this is not to be abused!!!!
          *
@@ -308,6 +310,10 @@ SYMBOL* addglb(
          * 
          */
         if ((ptr->storage == EXTERNAL && storage != EXTERNAL) ) {
+            /* C2y (N3410): one identifier cannot have both external and internal linkage in a file. The
+               extern declaration may be one inside a block, with no declaration in sight when it was made. */
+            if ( storage == LSTATIC )
+                warningfmt("linkage-conflict", "Static declaration of '%s' follows a declaration with external linkage", sname);
             ptr->storage = storage;
             ptr->ctype = type;
             return (ptr);
@@ -328,6 +334,7 @@ SYMBOL* addglb(
     initialise_sym(ptr, sname, id, kind, storage);
     ptr->offset.i = value;
     ptr->ctype = type;
+    if (type && (type->flags & PUREATTR)) ptr->pure_attr = 1;
     ptr->level = ncmp;
     ptr->scope_block = current_block;
     HASH_ADD_STR(symtab, name, ptr);  

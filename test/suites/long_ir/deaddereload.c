@@ -14,7 +14,7 @@
  * `cursors[current_cursor]` twice per outer iteration, with the hardware
  * sprite calls replaced by a plain counter so it is portable and
  * self-verifying. Proven to exercise the fold (not just pass
- * coincidentally) by diffing `-a` output with IR_OFF=dead-de-reload: two
+ * coincidentally) by diffing `-a` output against a compiler from before the fold (dead-de-reload, now always on): two
  * `push hl / ld hl,sp+N / ld a,(hl+) / ld e,a / ld d,(hl) / pop hl`
  * brackets disappear, one per outer-loop indexed access.
  *

@@ -10,7 +10,7 @@ LUA_OBJS = lua_lapi.o lua_lcode.o lua_lctype.o lua_ldebug.o lua_ldo.o lua_ldump.
 	lua_liolib.o lua_lmathlib.o lua_loslib.o lua_lstrlib.o lua_ltablib.o \
 	lua_lutf8lib.o lua_loadlib.o lua_linit.o
 OBJS = ticks.o rxk_inst.o r4k_inst.o i8085_inst.o vm1_inst.o z80n_inst.o gbz80_inst.o \
-	r800_inst.o z180_inst.o zilog_inst.o ez80_inst.o kc160_inst.o cpu.o backend.o \
+	r800_inst.o z180_inst.o z180_dma.o zilog_inst.o ez80_inst.o kc160_inst.o cpu.o backend.o \
 	hook_cpm.o hook_console.o hook_io.o hook_misc.o hook.o debugger.o breakpoints.o \
 	profiler.o exp_engine.o debugger_ticks.o linenoise.o utf8.o syms.o ticks_lua.o \
 	disassembler_alg.o memory.o am9511.o acia.o hook_rc2014.o debug.o srcfile.o \

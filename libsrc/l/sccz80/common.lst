@@ -91,6 +91,7 @@ ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_cpl_mde
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_cpl_mhl
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_dec_mhl
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_80cc_load32
+${NEWLIB_ROOT}l/sccz80/9-common/i32/l_80cc_muls_32_16x16
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_80cc_store32
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_inc_mhl
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_neg_mhl

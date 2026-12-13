@@ -89,36 +89,36 @@ cycle count  = 241418675
 time @ 4MHz  = 241418675 / 4*10^6 =  1 min  0 sec
 
 
-Z88DK July 20, 2026
+Z88DK December 10, 2026
 classic/sccz80/8085/MBF32
-4811 bytes less page zero
+4914 bytes less page zero
 
-cycle count  = 194305817
-time @ 4MHz  = 194305817 / 4*10^6 = 48.58 sec
+cycle count  = 194265744
+time @ 4MHz  = 194265744 / 4*10^6 = 48.57 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 classic/sccz80/MBF32
-4796 bytes less page zero
+4892 bytes less page zero
 
-cycle count  = 165734164
-time @ 4MHz  = 165734164 / 4*10^6 = 41.43 sec
+cycle count  = 165882480
+time @ 4MHz  = 165882480 / 4*10^6 = 41.47 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 classic/sccz80/math32
-4382 bytes less page zero
+4386 bytes less page zero
 
-cycle count  = 123869965
-time @ 4MHz  = 123869965 / 4*10^6 =   31.0 sec
+cycle count  = 123858230
+time @ 4MHz  = 123858230 / 4*10^6 = 30.96 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 classic/sccz80/8085/math32
-5274 bytes less page zero
+5282 bytes less page zero
 
-cycle count  = 185509368
-time @ 4MHz  = 185509368 / 4*10^6 =   46.4 sec
+cycle count  = 185501295
+time @ 4MHz  = 185501295 / 4*10^6 = 46.38 sec
 
 
 Z88DK October 15, 2026

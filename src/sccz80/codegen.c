@@ -47,7 +47,7 @@ static void constbc(int32_t val);
 static void push_bc_words(const uint16_t *words, int count);
 static void addbchl(int val);
 static void dcallrts(char *sname,Kind to);
-static void quikmult(int type, int32_t size, char preserve);
+static void quikmult(int type, int32_t size, char preserve, int is_unsigned);
 static void threereg(void);
 static void fivereg(void);
 static void sixreg(void);
@@ -1717,8 +1717,11 @@ int modstk(int newsp, Kind save, int saveaf, int usebc)
     return newsp;
 }
 
-/* Multiply the primary register by the length of some variable */
-void scale(Kind type, Type *tag)
+/* Multiply the primary register by the length of some variable. The
+   integer operand's signedness is only needed for a struct scale, where
+   the low 16 bits of the product are the same for both signs and the
+   unsigned helper skips the sign wrapper. */
+void scale(Kind type, Type *tag, int is_unsigned)
 {
     switch (type) {
     case KIND_INT:
@@ -1750,14 +1753,53 @@ void scale(Kind type, Type *tag)
         break;
     case KIND_STRUCT:
         /* try to avoid multiplying if possible */
-        quikmult(KIND_INT, tag->size, YES);
+        quikmult(KIND_INT, tag->size, YES, is_unsigned);
         break;
     default:
         break;
     }
 }
 
-static void quikmult(int type, int32_t size, char preserve)
+/* Double-and-add for a constant that the packed table in quikmult does not
+   cover. This is a win where the multiply is a library loop; a CPU with a
+   native 16x16 multiply keeps its one instruction. The sequence is bounded
+   so a dense program is not inflated for a rare constant. The larger budget
+   is a speed-for-size trade behind OPT_CONST_MUL: Z80N is always excluded,
+   where the hardware mul is cheaper than the inline sequence. */
+static int const_multiply_shift_add(int32_t value)
+{
+    uint32_t v = (uint32_t)value & 0xffffu;
+    int budget = (c_speed_optimisation & OPT_CONST_MUL) ? 18 : 12;
+    int bits = 0;
+    int ones = 0;
+    int i;
+
+    if (IS_KC160() || IS_R800() || IS_Z80N() || (c_cpu & CPU_RABBIT))
+        return 0;
+    if (v == 0)
+        return 0;
+    for (i = 0; i < 16; i++) {
+        if (v & (1u << i)) {
+            bits = i + 1;
+            ones++;
+        }
+    }
+    /* bits + ones instructions in total, including the two that park the
+       value in BC. Twelve is the default size budget; eighteen inlines
+       every constant through 511. */
+    if (bits + ones > budget)
+        return 0;
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+    for (i = bits - 2; i >= 0; i--) {
+        ol("add\thl,hl");
+        if (v & (1u << i))
+            ol("add\thl,bc");
+    }
+    return 1;
+}
+
+static void quikmult(int type, int32_t size, char preserve, int is_unsigned)
 {
 #define mult2l() do {             \
         ol("add\thl,hl");         \
@@ -2200,6 +2242,8 @@ static void quikmult(int type, int32_t size, char preserve)
             callrts("l_neg");
             break;
         default:
+            if (const_multiply_shift_add(size))
+                break;
             if (preserve)
                 ol("push\tde");
             const2(size);
@@ -2208,7 +2252,7 @@ static void quikmult(int type, int32_t size, char preserve)
             } else if (IS_R800()) {
                 ol("defb\t$ED,$D3\t; muluw hl,de");
             } else {
-                callrts("l_mult"); /* WATCH OUT!! */
+                callrts(is_unsigned ? "l_mult_u" : "l_mult"); /* WATCH OUT!! */
             }
             if (preserve)
                 ol("pop\tde");
@@ -2700,7 +2744,8 @@ void mult_const(LVALUE *lval, int64_t value64)
         }
         return;
     } else {
-        quikmult(lval->val_type, value, NO);
+        quikmult(lval->val_type, value, NO,
+                 lval->ltype != NULL && lval->ltype->isunsigned);
     }
 }
 
@@ -3035,6 +3080,16 @@ void zmod_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* Both operands are unsigned chars and their promoted values are already
+   zero-extended in HL and DE. H and D are zero, so the byte op leaves the
+   complete 16-bit result in HL. */
+static void uchar_bitwise(const char *op)
+{
+    ol("ld\ta,l");
+    outfmt("\t%s\te\n", op);
+    ol("ld\tl,a");
+}
+
 /* Inclusive 'or' the primary and secondary */
 /*      (results in primary) */
 void zor(LVALUE* lval )
@@ -3048,6 +3103,13 @@ void zor(LVALUE* lval )
     case KIND_CPTR:
         callrts("l_long_or");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("or");
+            break;
+        }
+        callrts("l_or");
         break;
     default:
         callrts("l_or");
@@ -3205,6 +3267,13 @@ void zxor(LVALUE *lval)
         callrts("l_long_xor");
         Zsp += 4;
         break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("xor");
+            break;
+        }
+        callrts("l_xor");
+        break;
     default:
         callrts("l_xor");
     }
@@ -3318,6 +3387,13 @@ void zand(LVALUE* lval)
     case KIND_CPTR:
         callrts("l_long_and");
         Zsp += 4;
+        break;
+    case KIND_CHAR:
+        if (lval->ltype && lval->ltype->isunsigned) {
+            uchar_bitwise("and");
+            break;
+        }
+        callrts("l_and");
         break;
     default:
         callrts("l_and");
@@ -4438,7 +4514,7 @@ void zeq(LVALUE* lval)
         };
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta");
             ol("sbc\thl,de");
             ol("scf");
@@ -4620,7 +4696,7 @@ void zne(LVALUE* lval)
         }
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
-        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+        if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
             ol("and\ta"); // 7 bytes
             ol("sbc\thl,de");
             ol("scf");
@@ -5275,7 +5351,7 @@ void zge(LVALUE* lval)
     default:
         if ( lval->val_type == KIND_ACCUM16 ) zpop();
         if (ulvalue(lval)) {
-            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() ) {
+            if ( c_speed_optimisation & OPT_INT_COMPARE && !IS_808x() && !IS_GBZ80() && lval->val_type != KIND_ACCUM16 ) {
                 swap();
                 ol("and\ta");
                 ol("sbc\thl,de");
@@ -6240,13 +6316,18 @@ void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromun
 
 void zwiden_stack_to_llong(LVALUE *lval)
 {
-    // We have a value in _i64_acc already
-    pop("hl");
-    push("hl");
+    // The RHS is in __i64_acc; the LHS is on the stack with its low word on
+    // top. Push the extension words first so that the value stays little
+    // endian (low word at the lowest address), as l_i64_push expects.
+    int islong = ( lval->val_type == KIND_LONG || lval->val_type == KIND_CPTR );
+    pop("de");
+    if ( islong ) {
+        pop("bc");
+    }
     if ( lval->ltype->isunsigned ) {
         vconst(0);
     } else {
-        ol("ld\ta,h");
+        ol(islong ? "ld\ta,b" : "ld\ta,d");
         ol("rlca");
         ol("sbc\ta");
         ol("ld\tl,a");
@@ -6254,9 +6335,12 @@ void zwiden_stack_to_llong(LVALUE *lval)
     }
     push("hl");
     push("hl");
-    if ( lval->val_type != KIND_LONG ) {
-       push("hl");
+    if ( islong ) {
+        push("bc");
+    } else {
+        push("hl");
     }
+    push("de");
 }
 
 void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {

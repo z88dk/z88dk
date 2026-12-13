@@ -47,7 +47,10 @@ int primary_complit(LVALUE *lval, SYMBOL *ptr)
     lval->val_type = lval->indirect_kind = ptr->type;
     lval->flags = ptr->flags;
     lval->ptr_type = KIND_NONE;
-    lval->node = ast_local_var(ptr, ptr->name);
+    if ( ptr->storage == LSTATIC || ptr->storage == STATIK )
+        lval->node = ast_global_var(ptr, ptr->name);     /* a static compound literal */
+    else
+        lval->node = ast_local_var(ptr, ptr->name);
     if ( ispointer(lval->ltype) ) {
         lval->ptr_type = ptr->ctype->ptr->kind;
         lval->indirect_kind = lval->val_type = lval->ltype->kind;
@@ -110,6 +113,11 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if ( strcmp(sname, "_Generic") == 0 ) {
+            return generic_selection(lval);
+        } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
+            count_of(lval);
+            return (0);
         } else if ( strcmp(sname, "_Alignof") == 0 || strcmp(sname, "__alignof__") == 0 ||
                     strcmp(sname, "__alignof") == 0 || (c_c23 && strcmp(sname, "alignof") == 0) ) {
             /* Nothing is padded for alignment, so every type has alignment 1 */
@@ -129,8 +137,8 @@ int primary(LVALUE* lval)
                     (strcmp(sname, "true") == 0 || strcmp(sname, "false") == 0 ||
                      strcmp(sname, "nullptr") == 0) &&
                     !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
-            /* C23 keyword constants. true/false are int (bool is a byte
-               type here); nullptr is a null void pointer. */
+            /* C23 keyword constants. true/false are bool; nullptr is a null void
+               pointer. */
             int isnull = sname[0] == 'n';
             lval->const_val = (sname[0] == 't');
             lval->is_const = 1;
@@ -140,8 +148,11 @@ int primary(LVALUE* lval)
                 lval->ptr_type = KIND_VOID;
                 lval->val_type = KIND_INT;
             } else {
-                lval->ltype = type_int;
-                lval->val_type = KIND_INT;
+                /* C23 6.4.4.6: `true` and `false` have type bool (a byte type here) */
+                static Type bool_type = { KIND_CHAR, 1, 1, .len = 1, .isbool = 1 };
+
+                lval->ltype = &bool_type;
+                lval->val_type = KIND_CHAR;
             }
             lval->node = ast_literal(lval->ltype, lval->const_val);
             return 0;
@@ -149,8 +160,12 @@ int primary(LVALUE* lval)
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
-            size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &offs);
+            char   fname[NAMESIZE * 2];
+            size_t len;
+
+            tk_demangle_ident(currfn->name, fname, sizeof fname);
+            len = strlen(fname);
+            storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
             lval->ltype = make_pointer(type_char);
@@ -395,6 +410,10 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
     if (lval2->val_type == KIND_LONG || lval2->val_type == KIND_CPTR) {
         if (lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR) {
             if ( lval2->val_type == KIND_CPTR) {
+            } else if ( lval->ptr_type != KIND_NONE || ispointer(lval->ltype) ) {
+                /* Pointer or array plus a long index: the addition is 32-bit,
+                   but the result stays a pointer so a following * can
+                   dereference it. */
             } else if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
                 lval->ltype = type_ulong;
             } else {
@@ -402,7 +421,9 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
             }
             lval->val_type = KIND_LONG;
         } else if ( lval2->val_type == KIND_LONG) {
-            if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
+            if ( lval->ptr_type != KIND_NONE || ispointer(lval->ltype) ) {
+                /* (p + long) + long: still a pointer */
+            } else if ( lval->ltype->isunsigned || lval2->ltype->isunsigned) {
                 lval->ltype = type_ulong;
             } else {
                 lval->ltype = type_long;

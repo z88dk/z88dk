@@ -105,17 +105,17 @@ cycle count  = 3596657568
 time @ 4MHz  = 3596657568 / 4*10^6 = 14 min 59 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / math32
 3765 bytes less page zero
 
-cycle count  = 1052817722
+cycle count  = 1052390768
 time @ 4MHz  = 1052817722 / 4*10^6 =  4 min 23 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / math32
-4451 bytes less page zero
+4453 bytes less page zero
 
 cycle count  = 1952471924
 time @ 4MHz  = 1952471924 / 4*10^6 =  8 min  8 sec
@@ -139,15 +139,15 @@ cycle count  = 1968066894
 time @ 4MHz  = 1968066894 / 4*10^6 =  8 min 12 sec
 
 
-Z88DK July 19, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / MBF32
-3397 bytes less page zero
+3396 bytes less page zero
 
-cycle count  = 1805825674
+cycle count  = 1805811154
 time @ 4MHz  = 1805825674 / 4*10^6 =  7 min 31 sec
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / math16
 3087 bytes less page zero
 
@@ -157,9 +157,9 @@ time @ 4MHz  = 787101626 / 4*10^6 =  3 min 17 sec
 IEEE 16-bit half-float implementation (math16).
 
 
-Z88DK September 17, 2026
+Z88DK December 10, 2026
 sccz80 / classic / 8085 / math16
-3303 bytes less page zero
+3305 bytes less page zero
 
 cycle count  = 961145497
 time @ 4MHz  = 961145497 / 4*10^6 =  4 min  0 sec

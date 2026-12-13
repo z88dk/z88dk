@@ -88,6 +88,7 @@ struct type_s {
     char      isvolatile;
     char      isconstexpr;  // declared constexpr (C23)
     char      isbool;       // bool / _Bool: a value converts to 0 or 1
+    char      isshort;      // declared `short`: the same size as int, but a different type for _Generic
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 
@@ -178,6 +179,8 @@ enum symbol_flags {
         DEPRECATED = 0x1000000,  /* [[deprecated]]: warn at each use */
         INLINE_FN = 0x2000000,   /* `inline` / always_inline: a candidate for inlining */
         NOINLINE = 0x4000000,    /* noinline: never inlined */
+        FASTCALL1 = 0x8000000,   /* __z88dk_fastcall(1): last param in HL, the one before it in DE */
+        PUREATTR = 0x10000000,   /* pure / const / [[reproducible]] / [[unsequenced]]: no effect but its result */
 };
 
 /* __preserves_regs(...) — individual z80 registers a callee promises NOT to
@@ -201,6 +204,9 @@ enum {
 /*      Define symbol table entry format        */
 
 typedef struct symbol_s SYMBOL;
+
+/* True if a call to s has no effect but its result: ir_build.c (ADR 0145, 0173). */
+int sym_is_pure(const SYMBOL *s);
 
 
 struct symbol_s {
@@ -227,6 +233,8 @@ struct symbol_s {
         char func_defined;   /* The function has been defined */
         char inl_kept;       /* a body is kept for inlining (ADR 0144) */
         char pure_fn;        /* the body has no effect but its result (ADR 0145) */
+        char pure_attr;      /* some declaration said pure/const/reproducible/unsequenced (ADR 0173) */
+        char auto_fc1;       /* __z88dk_fastcall(1) applied automatically; may be backed out */
         int  refs;           /* uses of the name not yet inlined away */
         int  prior_refs;     /* uses already seen when the definition began */
         char constexpr_valid;/* constexpr integer object with a known value */
@@ -281,6 +289,7 @@ struct whiletab_s {
         int loop ;              /* label for top of loop */
         int exit ;              /* label at end of loop */
         SYMBOL *loop_symptr;    /* Symbol pointer at start of loop */
+        char name[NAMESIZE];    /* C2y named loop: the label in front of it, or empty */
 } ;
 
 #define NUMGOTO         100

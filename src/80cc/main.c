@@ -106,6 +106,8 @@ static void SetUndefine(option *arg, char *val);
 static void SetIncludePath(option *arg, char *val);
 static void DispInfo(option *arg, char *val);
 static void opt_disable(option *arg, char *val);
+static void opt_std(option *arg, char *val);
+static void opt_reject(option *arg, char *val);
 static void opt_code_speed_inert(option *arg, char *val);
 static void atexit_deallocate(void);
 
@@ -124,19 +126,26 @@ static option  sccz80_opts[] = {
     { 0, "mr2ka", OPT_ASSIGN|OPT_INT, "Generate output for the Rabbit 2000A", &c_cpu, NULL, CPU_R2KA },
     { 0, "mr3k", OPT_ASSIGN|OPT_INT, "Generate output for the Rabbit 3000", &c_cpu, NULL, CPU_R3K },
     { 0, "mr4k", OPT_ASSIGN|OPT_INT, "Generate output for the Rabbit 4000", &c_cpu, NULL, CPU_R4K },
-    { 0, "mr6k", OPT_ASSIGN|OPT_INT, "Generate output for the Rabbit 4000", &c_cpu, NULL, CPU_R4K|CPU_R6K },
+    { 0, "mr6k", OPT_ASSIGN|OPT_INT, "Generate output for the Rabbit 6000", &c_cpu, NULL, CPU_R4K|CPU_R6K },
     { 0, "mgbz80", OPT_ASSIGN|OPT_INT, "Generate output for the Gameboy CPU", &c_cpu, NULL, CPU_GBZ80 },
     { 0, "mkc160", OPT_ASSIGN|OPT_INT, "Generate output for the KC160", &c_cpu, NULL, CPU_KC160 },
     { 0, "mr800", OPT_ASSIGN|OPT_INT, "Generate output for the R800", &c_cpu, NULL, CPU_R800 },
     { 0, "mvm1", OPT_ASSIGN|OPT_INT, "Generate output for the KR580VM1", &c_cpu, NULL, CPU_KR580VM1 },
-    { 0, "", OPT_HEADER, "Code generation options", NULL, NULL, 0 },
+    { 0, "", OPT_HEADER, "Language options", NULL, NULL, 0 },
     { 0, "unsigned", OPT_BOOL, "Make all types unsigned", &c_default_unsigned, NULL, 0 },
+    { 0, "std", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<standard> The C standard: c89, c99, c11, c17, c23, c2y: The default is c23", NULL, opt_std, 0 },
+    { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
+    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers) or a group: gnu (GNU extensions), c23, c2y. `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
+
+
+    { 0, "", OPT_HEADER, "Code generation options", NULL, NULL, 0 },
     { 0, "disable-builtins", OPT_BOOL|OPT_DOUBLE_DASH, "Disable builtin functions",&c_disable_builtins, NULL, 0},
     { 0, "params-offset", OPT_INT, "=<num> Base offset for the function parameters (default: 2)",&c_params_offset,NULL, 0},
-    { 0, "math-z88", OPT_ASSIGN|OPT_INT, "(deprecated) Make FP constants match z88", &c_maths_mode, NULL, MATHS_Z88 },
     { 0, "banked-style=regular", OPT_ASSIGN|OPT_INT, "Use regular banked calling style", &c_banked_style, NULL, BANKED_STYLE_REGULAR },
     { 0, "banked-style=ti", OPT_ASSIGN|OPT_INT, "Use ticalc banked calling style", &c_banked_style, NULL, BANKED_STYLE_TICALC },
     
+    { 0, "", OPT_HEADER, "Floating point options", NULL, NULL, 0 },
+    { 0, "math-z88", OPT_ASSIGN|OPT_INT, "(deprecated) Make FP constants match z88", &c_maths_mode, NULL, MATHS_Z88 },
     { 0, "fp-exponent-bias", OPT_INT, "=<num> FP exponent bias (default: 128)", &c_fp_exponent_bias, NULL, 0 },
     { 0, "fp-mantissa-size", OPT_INT, "=<num> FP mantissa size (default: 5 bytes)", &c_fp_mantissa_bytes, NULL, 0 },
     { 0, "fp-mode=z80", OPT_ASSIGN|OPT_INT, "Use 48 bit doubles", &c_maths_mode, NULL, MATHS_Z80 },
@@ -147,21 +156,19 @@ static option  sccz80_opts[] = {
     { 0, "fp-mode=z88", OPT_ASSIGN|OPT_INT, "Use 40 bit z88 doubles", &c_maths_mode, NULL, MATHS_Z88 },
     { 0, "fp-mode=am9511", OPT_ASSIGN|OPT_INT, "Use 32 bit AM9511 doubles", &c_maths_mode, NULL, MATHS_AM9511 },
     
+
+    { 0, "", OPT_HEADER, "Misc options", NULL, NULL, 0 },
     { 0, "standard-escape-chars", OPT_BOOL, "Use standard mappings for \\r and \\n (inert — escapes are always standard)", &c_standard_escapecodes, NULL, 0},
     { 0, "set-r2l-by-default", OPT_BOOL, "Use r->l calling convention by default", &c_use_r2l_calling_convention, NULL, 0 },
-    { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
     { 0, "constseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the const section name", &c_rodata_section, NULL, 0 },
     { 0, "codeseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the code section name", &c_code_section, NULL, 0 },
     { 0, "bssseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the bss section name", &c_bss_section, NULL, 0 },
     { 0, "dataseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the data section name", &c_data_section, NULL, 0 },
     { 0, "initseg", OPT_STRING|OPT_DOUBLE_DASH, "=<name> Set the initialisation section name", &c_init_section, NULL, 0 },
     { 0, "gcline", OPT_BOOL, "Generate C_LINE directives", &c_cline_directive, NULL, 0 },
-    { 0, "opt-disable", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Disable named optimisations (comma-separated). `all` disables every one; pattern:<name> disables one IR pattern-matcher entry. Every name is listed and described in src/80cc/OPTIONS.md; the same registry is reachable as IR_OFF=<list> in the environment, which is how the corpus scans measure it. Useful for bisecting miscompiles.", NULL, opt_disable, 0 },
-    { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "(inert) Accepted for --math16 alias / sccz80-family CLI compatibility; no effect in the IR back end", NULL, opt_code_speed_inert, 0 },
-    { 0, "opt-code-size", OPT_BOOL|OPT_DOUBLE_DASH, "Prefer shorter library-helper calls to longer inline sequences (slower)", &c_opt_code_size, NULL, 0 },
-    { 0, "opt-jr-uncond", OPT_BOOL|OPT_DOUBLE_DASH, "Relax unconditional jp to jr on every CPU that has jr (smaller, slower on z80/z80n); implied by --opt-code-size", &c_opt_jr_uncond, NULL, 0 },
-    { 0, "ast-print", OPT_BOOL|OPT_DOUBLE_DASH, "(experimental) Build the AST per function, print it to stderr, and skip code generation", &c_ast_print, NULL, 0 },
-    { 0, "ast-print-types", OPT_BOOL|OPT_DOUBLE_DASH, "(experimental) Decorate the AST print with type/qualifier/attribute info; implies --ast-print", &c_ast_print_types, NULL, 0 },
+    { 0, "debug-defc", OPT_BOOL, "Create sdcc-compatible cdb debug info (defc __CDBINFO__)", &c_debug_adb_defc, NULL, 0 },
+    { 0, "cc", OPT_BOOL, "Intersperse the assembler output with the source C code", &c_intermix_ccode, NULL, 0 },
+
     { 0, "", OPT_HEADER, "Frame pointer / index-register reservation:", NULL, NULL, 0 },
     { 0, "fframe-pointer", OPT_ASSIGN|OPT_INT, "Use IX as a frame pointer (address locals via ix+d)", &c_framepointer_is_ix, NULL, 1},
     { 0, "fomit-frame-pointer", OPT_ASSIGN|OPT_INT, "Omit the frame pointer; address locals via sp (default)", &c_framepointer_is_ix, NULL, -1},
@@ -177,6 +184,16 @@ static option  sccz80_opts[] = {
     { 0, "no-byte-resident", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Disable byte-register residency for char accumulators", &c_byte_resident, NULL, 0},
     { 0, "word-resident", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Keep a hot loop-carried int accumulator in the DE register pair", &c_word_resident, NULL, 1},
     { 0, "no-word-resident", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Disable word-register residency for int accumulators", &c_word_resident, NULL, 0},
+
+    { 0, "", OPT_HEADER, "Optimisation options", NULL, NULL, 0 },
+    { 0, "opt-disable", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Disable named optimisations (comma-separated). `all` disables every one; pattern:<name> disables one IR pattern-matcher entry. Every name is listed and described in src/80cc/OPTIONS.md; the same registry is reachable as IR_OFF=<list> in the environment, which is how the corpus scans measure it. Useful for bisecting miscompiles.", NULL, opt_disable, 0 },
+    { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "(inert) Accepted for --math16 alias / sccz80-family CLI compatibility; no effect in the IR back end", NULL, opt_code_speed_inert, 0 },
+    { 0, "opt-code-size", OPT_BOOL|OPT_DOUBLE_DASH, "Prefer shorter library-helper calls to longer inline sequences (slower)", &c_opt_code_size, NULL, 0 },
+    { 0, "opt-jr-uncond", OPT_BOOL|OPT_DOUBLE_DASH, "Relax unconditional jp to jr on every CPU that has jr (smaller, slower on z80/z80n); implied by --opt-code-size", &c_opt_jr_uncond, NULL, 0 },
+
+
+
+
     { 0, "zcc-opt", OPT_STRING, "Location for zcc_opt.def", &c_zcc_opt, NULL, (intptr_t)(void *)"zcc_opt.def"},
 
     { 0, "", OPT_HEADER, "Error/warning handling:", NULL, NULL, 0 },
@@ -189,16 +206,18 @@ static option  sccz80_opts[] = {
 #endif
     { 0, "W", OPT_FUNCTION, "<type> Enable a class of warnings", NULL,  SetWarning, 0 },
     { 0, "", OPT_HEADER, "Debugging options", NULL, NULL, 0 },
-    { 0, "debug-defc", OPT_BOOL, "Create sdcc-compatible cdb debug info (defc __CDBINFO__)", &c_debug_adb_defc, NULL, 0 },
-    { 0, "cc", OPT_BOOL, "Intersperse the assembler output with the source C code", &c_intermix_ccode, NULL, 0 },
+
     { 0, "intlog", OPT_INT, "=<val> Enable some extra logging", &debuglevel, NULL, 0 },
     { 0, "ext", OPT_STRING, "=<ext> Set the file extension for the generated output", &c_output_extension, NULL, 0 },
+    
+    { 0, "cpp", OPT_STRING|OPT_DOUBLE_DASH, "=<path> Override the preprocessor binary (default z88dk-ucpp)", &c_cpp_exe, NULL, 0 },
     { 0, "D", OPT_FUNCTION, "Define a preprocessor directive", NULL, SetDefine, 0 },
     { 0, "U", OPT_FUNCTION, "Undefine a preprocessor directive", NULL, SetUndefine, 0 },
     { 0, "I", OPT_FUNCTION, "Add an include path (forwarded to the preprocessor)", NULL, SetIncludePath, 0 },
     { 0, "c1mode", OPT_BOOL|OPT_DOUBLE_DASH, "Input is already preprocessed; skip the internal ucpp invocation", &c_c1mode, NULL, 0 },
     { 0, "lex-only", OPT_BOOL|OPT_DOUBLE_DASH, "Dump token stream from the internal tokeniser to stdout and exit (Phase L2)", &c_lex_only, NULL, 0 },
-    { 0, "cpp", OPT_STRING|OPT_DOUBLE_DASH, "=<path> Override the preprocessor binary (default z88dk-ucpp)", &c_cpp_exe, NULL, 0 },
+    { 0, "ast-print", OPT_BOOL|OPT_DOUBLE_DASH, "(experimental) Build the AST per function, print it to stderr, and skip code generation", &c_ast_print, NULL, 0 },
+    { 0, "ast-print-types", OPT_BOOL|OPT_DOUBLE_DASH, "(experimental) Decorate the AST print with type/qualifier/attribute info; implies --ast-print", &c_ast_print_types, NULL, 0 },
     { 0, "", OPT_HEADER, "Assignments can either be = or as next argument", NULL, NULL, 0},
     { 0 }
 };
@@ -1102,6 +1121,26 @@ static void ir_opt_disable_add(const char *name, size_t len)
     HASH_ADD_KEYPTR(hh, ir_opt_disabled_names, e->name, strlen(e->name), e);
 }
 
+/* --std=: the C23 features (bool, true, false, nullptr, constexpr, static_assert, digit separators) are on from C23 on.
+   The features older standards have are always on. The warnings that name a later standard follow it too. */
+static void opt_std(option *arg, char *val)
+{
+    const char *v = val;
+
+    (void)arg;
+    if (!v) return;
+    while (*v == '=' || *v == ':') ++v;
+    if (strncmp(v, "gnu", 3) == 0) v += 3; else if (*v == 'c') v += 1;
+    if (strcmp(v, "23") == 0 || strcmp(v, "2x") == 0 || strcmp(v, "2y") == 0 || strcmp(v, "3x") == 0) {
+        c_c23 = 1;
+    } else if (strcmp(v, "89") == 0 || strcmp(v, "90") == 0 || strcmp(v, "99") == 0 || strcmp(v, "9x") == 0
+               || strcmp(v, "11") == 0 || strcmp(v, "1x") == 0 || strcmp(v, "17") == 0 || strcmp(v, "18") == 0) {
+        c_c23 = 0;
+    } else {
+        errorfmt("Unknown C standard '%s' for --std", 0, val);
+    }
+}
+
 static void opt_disable(option *arg, char *val)
 {
     (void)arg;
@@ -1148,6 +1187,52 @@ static void opt_disable(option *arg, char *val)
             ptr += matched;
         }
     }
+}
+
+/* --reject=<list>: language features that 80cc accepts by default and that a build may
+   want to turn away (GNU extensions, and C23/C2y additions to an older dialect). Kept
+   apart from --opt-disable, which is for optimisations. */
+static opt_name *ext_rejected_names;
+
+static void opt_reject(option *arg, char *val)
+{
+    (void)arg;
+    if (!val) return;
+    char *ptr = val;
+    while (*ptr) {
+        while (*ptr == ',' || *ptr == ' ') ptr++;
+        if (!*ptr) break;
+        size_t n = 0;
+        while (ptr[n] && ptr[n] != ',' && ptr[n] != ' ') n++;
+        char *nm = malloc(n + 1);
+        opt_name *e = malloc(sizeof *e), *dup;
+        if (nm && e) {
+            memcpy(nm, ptr, n);
+            nm[n] = 0;
+            HASH_FIND_STR(ext_rejected_names, nm, dup);
+            if (dup) { free(nm); free(e); }
+            else {
+                e->name = nm;
+                HASH_ADD_KEYPTR(hh, ext_rejected_names, e->name, strlen(e->name), e);
+            }
+        }
+        ptr += n;
+    }
+}
+
+/* Reports an error when `name` (or its `group`, or `all`) was rejected on the command
+   line; `what` says what was written. Returns 1 when rejected. */
+int ext_check(const char *name, const char *group, const char *what)
+{
+    opt_name *f;
+
+    if (!ext_rejected_names) return 0;
+    HASH_FIND_STR(ext_rejected_names, name, f);
+    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
+    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
+    if (!f) return 0;
+    errorfmt("%s is not accepted (--reject=%s)", 1, what, f->name);
+    return 1;
 }
 
 void SetDefine(option *arg, char* val)

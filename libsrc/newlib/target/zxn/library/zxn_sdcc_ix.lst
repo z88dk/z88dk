@@ -14,6 +14,7 @@
 @../newlib/im2/im2_sdcc.lst
 @../newlib/input/zx/input_sdcc_ix.lst
 @../inttypes/inttypes_sdcc_ix.lst
+@../stdbit/stdbit_sdcc_ix.lst
 @../l/l_z80n.lst
 @../libgen/libgen_sdcc.lst
 @../locale/locale.lst

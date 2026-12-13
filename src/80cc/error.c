@@ -33,7 +33,9 @@ static char   *c_default_categories[] = {
     "implicit-variable-definition",
     "deprecated-declarations",
     "unused-result",
-    "invalid-noreturn"
+    "invalid-noreturn",
+    "linkage-conflict",
+    "kr-definition"
 };
 static int     c_default_categories_num = sizeof(c_default_categories) / sizeof(c_default_categories[0]);
 

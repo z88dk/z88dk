@@ -5,11 +5,13 @@ on:
     paths-ignore:
       - '**.md'
       - 'doc/**'
+      - 'changelog.txt'
   pull_request:
     branches: [ master ]
     paths-ignore:
       - '**.md'
       - 'doc/**'
+      - 'changelog.txt'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -35,7 +37,7 @@ jobs:
         submodules: 'true'
     - name: Get latest nightly
       run: |
-        curl -L -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o z88dk-win32-latest.zip http://nightly.z88dk.org/z88dk-win32-latest.zip
         unzip -o -q -d win32-latest z88dk-win32-latest.zip
     - name: Find MSBuild
       uses: microsoft/setup-msbuild@v3
@@ -46,10 +48,14 @@ jobs:
         call win32\config\make_config.cmd
     - name: Build for Debug
       run: |
-        msbuild win32\z88dk.sln -t:rebuild -verbosity:diag -property:Platform=Win32 -property:Configuration=Debug
+        msbuild win32\z88dk.sln -t:rebuild -m -nologo -verbosity:minimal -property:Platform=Win32 -property:Configuration=Debug
     - name: Build for Release
+      # /GL + LTCG made this step the slowest in CI; build it unoptimised, the
+      # tests below only check behaviour.
+      env:
+        _CL_: /Od
       run: |
-        msbuild win32\z88dk.sln -t:rebuild -verbosity:diag -property:Platform=Win32 -property:Configuration=Release
+        msbuild win32\z88dk.sln -t:rebuild -m -nologo -verbosity:minimal -property:WholeProgramOptimization=false -property:Platform=Win32 -property:Configuration=Release
     - name: Copy files from nightly
       run: |
         copy /y bin\z88dk-z80asm.exe src\z80asm\

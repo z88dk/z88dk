@@ -5,7 +5,7 @@
  * sign correction — `ld a,h; jp po,L; xor 0x80; L: rla` — because the carry out
  * of `sbc` is the UNSIGNED answer and the signed one is S^V. Where both operands
  * are known non-negative the two coincide and the correction is dead
- * (--opt-disable=cmp-unsign / IR_CMPUNSIGN=0 keeps it).
+ * (the compiler always drops it now; it used to be switchable).
  *
  * The proof is the whole difficulty, and two ways of getting it wrong are
  * pinned here because both produced real wrong answers during development:

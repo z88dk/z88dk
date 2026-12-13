@@ -2536,12 +2536,20 @@ static void declfunc(Type *functype, enum storage_type storage)
     lastst = STEXP;
 
     if (statement() != STRETURN && (functype->flags & NAKED) == 0 ) {
-        if ( functype->return_type->kind != KIND_VOID && lastst != STASM) {
-            warningfmt("return-type","Control reaches end of non-void function");
-        }
-        /* do a statement, but if it's a return, skip */
-        /* cleaning up the stack */
-        gen_leave_function(KIND_NONE, NO);
+        /* C99 5.1.2.2.3: reaching the } that ends main returns 0.
+           Load it before the epilogue so cleanup keeps HL. */
+        if (strcmp(functype->name, "main") == 0
+            && functype->return_type->kind == KIND_INT) {
+            vconst(0);
+            gen_leave_function(KIND_INT, NO);
+        } else {
+            if ( functype->return_type->kind != KIND_VOID && lastst != STASM) {
+                warningfmt("return-type","Control reaches end of non-void function");
+            }
+            /* do a statement, but if it's a return, skip */
+            /* cleaning up the stack */
+            gen_leave_function(KIND_NONE, NO);
+         }
     }
     goto_cleanup();
     function_appendix(currfn);
