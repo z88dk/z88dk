@@ -648,6 +648,7 @@ rearbmargin_off.bin: $(SOURCES) rearbmargin.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: rearbmargin_off.bin
 $(call longir,pairloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,ptrwstore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 # z80: gcd_local keeps a, b and the swap temp in registers: a byte-wise compare and
 # subtract, and no stack traffic in the loop.
 pairloop_asm.asm: pairloop.c

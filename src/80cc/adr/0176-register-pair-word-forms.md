@@ -49,6 +49,15 @@ told HL is live for the whole fastcall(1) fast entry.
 benchmark in the suite changes on any CPU. The forms fire only where a home is defined by a pair
 subtract or move; a counter, an accumulator or a pointer walk is unaffected.
 
+## Follow-up: word stores through the pointer home
+
+The forms let loops that walk a pointer in the DE home (`while (p) { ...; p = tmp; }`) meet the
+region proof for the first time. The proof counted every offset-0 store through that pointer
+DE-clean, which holds for a byte (`ld (de),a`) but not a word: the value goes through DE, so the
+home was overwritten and the next read of it used the stored value as the address. CoreMark's
+`core_list_reverse` miscompiled on the z80 size and minsize and every sm83 preset. A word value
+now makes the store dirty (`de-ptr-wstore`); `ptrwstore` in long_ir covers it.
+
 ## Not done
 
 A 16-bit shift by one through A (`m4bitcount`), a DE or IY home for a stepped pointer
