@@ -204,7 +204,7 @@ extern size_t     array_len(array *arr);
 extern void       array_add(array *arr, void *elem);
 extern void      *array_get_byindex(array *arr, int index);
 extern Type      *find_tag(const char *name);
-extern Type      *find_tag_field(Type *tag, const char *fieldname);
+extern Type      *find_tag_field(Type *tag, const char *fieldname, int *bias);
 extern Type      *parse_expr_type(void);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);

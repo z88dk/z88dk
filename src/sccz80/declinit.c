@@ -456,8 +456,9 @@ again:
                         cmatch('.');
                         char subname[NAMESIZE];
                         Type *member = NULL;
-                        if (symname(subname) && (member = find_tag_field(as_struct_ptype->tag, subname))) {
-                            offset += member->offset;
+                        int bias = 0;
+                        if (symname(subname) && (member = find_tag_field(as_struct_ptype->tag, subname, &bias))) {
+                            offset += member->offset + bias;
                         } else {
                             errorfmt("Tag <%s> not found in struct", 1, subname);
                         }
