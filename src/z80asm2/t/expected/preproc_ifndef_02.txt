@@ -1,0 +1,26 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_ifndef_02.asm
+Add input file: t//input/preproc_ifndef_02.asm
+Preprocess source file: t//input/preproc_ifndef_02.asm
+t//input/preproc_ifndef_02.asm:1: defc W = 1
+t//input/preproc_ifndef_02.asm:2: DEFC X=2
+t//input/preproc_ifndef_02.asm:3: Y EQU 3
+t//input/preproc_ifndef_02.asm:4: Z = 4
+t//input/preproc_ifndef_02.asm:5: 
+t//input/preproc_ifndef_02.asm:9:  ld a, 1
+t//input/preproc_ifndef_02.asm:11: 
+t//input/preproc_ifndef_02.asm:15:  ld a, 2
+t//input/preproc_ifndef_02.asm:17: 
+t//input/preproc_ifndef_02.asm:21:  ld a, 3
+t//input/preproc_ifndef_02.asm:23: 
+t//input/preproc_ifndef_02.asm:27:  ld a, 4
+t//input/preproc_ifndef_02.asm:29: 
+t//input/preproc_ifndef_02.asm:31:  ld a, 5
+t//input/preproc_ifndef_02.asm:37: 
+t//input/preproc_ifndef_02.asm:41:  ld a, 6
+t//input/preproc_ifndef_02.asm:45: 
+t//input/preproc_ifndef_02.asm:50:  ld a, 7
+Define at t//input/preproc_ifndef_02.asm:1: W = 1
+Define at t//input/preproc_ifndef_02.asm:2: X = 2
+Define at t//input/preproc_ifndef_02.asm:3: Y = 3
+Define at t//input/preproc_ifndef_02.asm:4: Z = 4
