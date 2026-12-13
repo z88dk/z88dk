@@ -1535,8 +1535,8 @@ static bool process_endif(Preproc* pp, Token** head) {
     return true; // found ENDIF and processed it
 }
 
-static bool parse_endm(Token** tokens) {
-    Token* p = *tokens;
+static bool parse_endm(Token** cursor) {
+    Token* p = *cursor;
 
     // find #ENDM or ENDM
     if (p && p->keyword == KW_ENDM) {
@@ -1552,11 +1552,67 @@ static bool parse_endm(Token** tokens) {
 
     // check if there is extra text after ENDM
     if (!p || p->type != TK_EOL) {
-        error_at_token(*tokens, "Extra text after ENDM '%s'", p->text);
+        error_at_token(*cursor, "Extra text after ENDM '%s'", p->text);
     }
 
-    *tokens = p;
+    *cursor = p;
     return true;
+}
+
+static bool parse_local(Token** cursor, const char** names, int* count) {
+    Token* p = *cursor;
+
+    // find LOCAL
+    if (p && p->keyword == KW_LOCAL) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_LOCAL) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not LOCAL
+    }
+
+    // collect local variable names
+    *count = 0;
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*cursor, "Expected identifier after LOCAL");
+        goto fail_true;   // found LOCAL but error
+    }
+
+    while (p && p->type == TK_IDENT) {
+        // collect name
+        if (*count >= MAX_MACRO_ARGS) {
+            error_at_token(*cursor,
+                           "Too many local symbols, max %d", MAX_MACRO_ARGS);
+            goto fail_true;   // found LOCAL but error
+        }
+        names[*count] = p->value.str_value;
+        (*count)++;
+
+        p = p->next;
+        if (p && p->type == TK_COMMA) {
+            p = p->next; // skip comma
+            if (!p || p->type != TK_IDENT) {
+                error_at_token(*cursor, "Expected identifier after ',' in LOCAL");
+                goto fail_true;   // found LOCAL but error
+            }
+            continue;
+        }
+        break;
+    }
+
+    // check if there is extra text after LOCAL
+    if (!p || p->type != TK_EOL) {
+        error_at_token(*cursor, "Extra text after LOCAL '%s'", p->text);
+    }
+fail_true:
+    while (p && p->type != TK_EOL) {
+        p = p->next; // skip to end of line
+    }
+    *cursor = p;
+    return true;    // found LOCAL but error
 }
 
 static bool recognize_macro_definition(Token** cursor, const char** name) {
@@ -1867,18 +1923,25 @@ static bool expand_macro_body(const Macro* macro, MacroArg** arg_table_ptr,
     bool at_bol = true;
     for (Token* t = macro->tokens; t != NULL; t = t->next) {
         // process LOCAL directive
-        if (at_bol && t->keyword == KW_LOCAL) {
-            t = t->next;
-            while (t && t->type == TK_IDENT) {
-                // generate a unique label for the local symbol
-                static int count = 0;
-                const char* orig_name = t->value.str_value;
-                const char* new_name = spool_printf("%s_%d", t->value.str_value, ++count);
+        const char* local_names[MAX_MACRO_ARGS] = { 0 };
+        int local_count = 0;
+
+        Token* t0 = t;
+        if (at_bol && parse_local(&t, local_names, &local_count)) {
+            static int count = 0;
+
+            // generate a unique label for each local symbol
+            for (int i = 0; i < local_count; i++) {
+                const char* orig_name = local_names[i];
+                const char* new_name = spool_printf("%s_%d", local_names[i], ++count);
 
                 // create a new token for the local symbol
-                Token* new_token = token_clone(t);
+                Token* new_token = xnew(Token);
+                new_token->type = TK_IDENT;
                 new_token->text = new_name;
                 new_token->value.str_value = new_name;
+                new_token->filename = t0->filename;
+                new_token->line_num = t0->line_num;
 
                 // add to replacement table
                 MacroArg* existing = NULL;
@@ -1894,22 +1957,6 @@ static bool expand_macro_body(const Macro* macro, MacroArg** arg_table_ptr,
                 arg->name = orig_name;
                 DL_APPEND(arg->tokens, new_token);
                 HASH_ADD_STR(arg_table, name, arg);
-
-                t = t->next;
-
-                if (t && t->type == TK_COMMA) {
-                    t = t->next; // skip comma
-                    continue;
-                }
-
-                if (!t) {
-                    break;
-                }
-
-                if (t->type != TK_EOL) {
-                    error_at_token(t, "Extra text after LOCAL '%s'", t->text);
-                    goto fail;
-                }
             }
             continue;
         }
@@ -2092,6 +2139,22 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
 
         // MACRO usage
         if (process_macro_usage(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        Token* p = *line_tokens;
+        if (parse_endm(&p)) {
+            error_at_token(*line_tokens, "ENDM without matching MACRO");
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        p = *line_tokens;
+        const char* local_names[MAX_MACRO_ARGS] = { 0 };
+        int local_count = 0;
+        if (parse_local(&p, local_names, &local_count)) {
+            error_at_token(*line_tokens, "LOCAL outside of MACRO");
             tokens_free_all(line_tokens);
             continue;
         }

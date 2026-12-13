@@ -5,24 +5,24 @@ Preprocess source file: t//input/preproc_macro_11.asm
 t//input/preproc_macro_11.asm:1: error: Expected identifier after MACRO
 t//input/preproc_macro_11.asm:5: error: Redefinition of macro 'X'
 t//input/preproc_macro_11.asm:6:  ld a, 2
-t//input/preproc_macro_11.asm:7: #endm
+t//input/preproc_macro_11.asm:7: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:11: error: Redefinition of macro 'Y'
 t//input/preproc_macro_11.asm:12:  ld a, 4
-t//input/preproc_macro_11.asm:13: #endm
+t//input/preproc_macro_11.asm:13: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:14: error: Expected ')' to close macro argument list
 t//input/preproc_macro_11.asm:15:  ld a, 5
-t//input/preproc_macro_11.asm:16: #endm
+t//input/preproc_macro_11.asm:16: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:17: error: Expected identifier in macro argument list
 t//input/preproc_macro_11.asm:18:  ld a, 6
-t//input/preproc_macro_11.asm:19: #endm
+t//input/preproc_macro_11.asm:19: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:20: error: Expected ')' to close macro argument list
 t//input/preproc_macro_11.asm:21:  ld a, p1
 t//input/preproc_macro_11.asm:22:  ld b, p2
-t//input/preproc_macro_11.asm:23: #endm
+t//input/preproc_macro_11.asm:23: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:24: error: Duplicate macro argument 'p1'
 t//input/preproc_macro_11.asm:25:  ld a, p1
 t//input/preproc_macro_11.asm:26:  ld b, p1
-t//input/preproc_macro_11.asm:27: #endm
+t//input/preproc_macro_11.asm:27: error: ENDM without matching MACRO
 t//input/preproc_macro_11.asm:32: label1:
 t//input/preproc_macro_11.asm:29:  ld a, 1
 t//input/preproc_macro_11.asm:30:  ld b, 2
