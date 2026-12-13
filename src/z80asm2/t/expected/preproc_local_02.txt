@@ -8,24 +8,27 @@ t//input/preproc_local_02.asm:5: L3: jr L3
 t//input/preproc_local_02.asm:2: L1_3 : jr L1_3 
 t//input/preproc_local_02.asm:2: L2_4 : jr L2_4 
 t//input/preproc_local_02.asm:5: L3: jr L3 
-t//input/preproc_local_02.asm:10: L1_5 : jr L1_5 
-t//input/preproc_local_02.asm:10: L2_6 : jr L2_6 
-t//input/preproc_local_02.asm:13: L3: jr L3 
-t//input/preproc_local_02.asm:10: L1_7 : jr L1_7 
-t//input/preproc_local_02.asm:10: L2_8 : jr L2_8 
-t//input/preproc_local_02.asm:13: L3: jr L3 
-t//input/preproc_local_02.asm:15: repti v, 1, 2
-t//input/preproc_local_02.asm:16: error: LOCAL outside of MACRO
-t//input/preproc_local_02.asm:17: L1: jr L1
-t//input/preproc_local_02.asm:18: L2: jr L2
-t//input/preproc_local_02.asm:19: L3: jr L3 
-t//input/preproc_local_02.asm:20: error: ENDR without matching REPT
-t//input/preproc_local_02.asm:21: reptc v, $000c
-t//input/preproc_local_02.asm:22: error: LOCAL outside of MACRO
-t//input/preproc_local_02.asm:23: L1: jr L1
-t//input/preproc_local_02.asm:24: L2: jr L2
-t//input/preproc_local_02.asm:25: L3: jr L3 
-t//input/preproc_local_02.asm:26: error: ENDR without matching REPT
+t//input/preproc_local_02.asm:9: 
+t//input/preproc_local_02.asm:11: L1_5 : jr L1_5 
+t//input/preproc_local_02.asm:11: L2_6 : jr L2_6 
+t//input/preproc_local_02.asm:14: L3: jr L3 
+t//input/preproc_local_02.asm:11: L1_7 : jr L1_7 
+t//input/preproc_local_02.asm:11: L2_8 : jr L2_8 
+t//input/preproc_local_02.asm:14: L3: jr L3 
+t//input/preproc_local_02.asm:16: 
+t//input/preproc_local_02.asm:18: L1_9 : jr L1_9 +1 
+t//input/preproc_local_02.asm:18: L2_10 : jr L2_10 +1 
+t//input/preproc_local_02.asm:21: L3: jr L3+1 
+t//input/preproc_local_02.asm:18: L1_11 : jr L1_11 + 2
+t//input/preproc_local_02.asm:18: L2_12 : jr L2_12 + 2
+t//input/preproc_local_02.asm:21: L3: jr L3+ 2 
+t//input/preproc_local_02.asm:23: 
+t//input/preproc_local_02.asm:24: reptc v, xy
+t//input/preproc_local_02.asm:25: error: LOCAL outside of MACRO
+t//input/preproc_local_02.asm:26: L1: jr L1+v
+t//input/preproc_local_02.asm:27: L2: jr L2+v
+t//input/preproc_local_02.asm:28: L3: jr L3+v 
+t//input/preproc_local_02.asm:29: error: ENDR without matching REPT
 Macro at t//input/preproc_local_02.asm:1: M1:
  local L1, L2
 L1: jr L1

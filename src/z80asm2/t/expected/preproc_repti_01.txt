@@ -1,0 +1,17 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_repti_01.asm
+Add input file: t//input/preproc_repti_01.asm
+Preprocess source file: t//input/preproc_repti_01.asm
+t//input/preproc_repti_01.asm:1: error: Missing identifier after REPTI
+t//input/preproc_repti_01.asm:2: error: ENDR without matching REPT
+t//input/preproc_repti_01.asm:3: error: Missing identifier after REPTI
+t//input/preproc_repti_01.asm:4: error: ENDR without matching REPT
+t//input/preproc_repti_01.asm:5: error: Missing comma after identifier in REPTI
+t//input/preproc_repti_01.asm:6: error: ENDR without matching REPT
+t//input/preproc_repti_01.asm:9: error: Unmatched '(' in macro arguments
+t//input/preproc_repti_01.asm:10:  ld a, v
+t//input/preproc_repti_01.asm:11: error: ENDR without matching REPT
+t//input/preproc_repti_01.asm:12: error: Unmatched ')' in macro arguments
+t//input/preproc_repti_01.asm:13:  ld a, v
+t//input/preproc_repti_01.asm:14: error: ENDR without matching REPT
+t//input/preproc_repti_01.asm:15: error: Unexpected end of file while collecting REPT body

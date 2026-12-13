@@ -1,0 +1,7 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_repti_13.asm
+Add input file: t//input/preproc_repti_13.asm
+Preprocess source file: t//input/preproc_repti_13.asm
+t//input/preproc_repti_13.asm:2: l1_1 : djnz l1_1 +1 
+t//input/preproc_repti_13.asm:2: l1_2 : djnz l1_2 +2
+t//input/preproc_repti_13.asm:2: l1_3 : djnz l1_3 + 3

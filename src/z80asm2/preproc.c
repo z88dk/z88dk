@@ -434,7 +434,8 @@ static bool collect_macro_args(Preproc* pp, Token** args, int* num_args,
         else if (token->type == TK_COMMA && paren_depth == 1) {
             if (*num_args >= MAX_MACRO_ARGS) {
                 error_at_filename(filename, line_num,
-                                  "Too many macro arguments, max %d", MAX_MACRO_ARGS);
+                                  "Too many macro arguments, max %d",
+                                  MAX_MACRO_ARGS);
                 goto fail;
             }
             // end of current argument
@@ -2109,7 +2110,9 @@ static bool collect_rept_body(Preproc* pp, Token** body,
             return false;
         }
 
-        if (is_rept_directive(line_tokens, KW_REPT)) {
+        if (is_rept_directive(line_tokens, KW_REPT) ||
+                is_rept_directive(line_tokens, KW_REPTI) ||
+                is_rept_directive(line_tokens, KW_REPTC)) {
             nesting++;
         }
         else if (is_rept_directive(line_tokens, KW_ENDR)) {
@@ -2175,6 +2178,114 @@ static bool process_rept(Preproc* pp, Token** head) {
     // build the hash table for local symbols in the REPT block
     MacroArg* arg_table = NULL;
     for (int i = 0; i < repeat_count; i++) {
+        // expand the REPT block body with the current iteration index
+        Token* body_expanded = NULL;
+        if (!expand_macro_body(body, &arg_table, &body_expanded)) {
+            tokens_free_all(&body_expanded);
+            tokens_free_all(&body);
+            tokens_free_all(&expanded_tokens);
+            MacroArg* arg, * tmp;
+            HASH_ITER(hh, arg_table, arg, tmp) {
+                HASH_DEL(arg_table, arg);
+                tokens_free_all(&arg->tokens);
+                xfree(arg);
+            }
+            return true; // found REPT but error
+        }
+
+        // copy the expanded body tokens to the final expanded token list
+        for (Token* t = body_expanded; t; t = t->next) {
+            Token* new_token = token_clone(t);
+            DL_APPEND(expanded_tokens, new_token);
+        }
+        tokens_free_all(&body_expanded);
+
+        // delete the local symbols from the arg_table for the next iteration
+        MacroArg* arg, * tmp;
+        HASH_ITER(hh, arg_table, arg, tmp) {
+            HASH_DEL(arg_table, arg);
+            tokens_free_all(&arg->tokens);
+            xfree(arg);
+        }
+    }
+
+    tokens_free_all(&body);
+
+    if (!preproc_push_macro(pp, "", expanded_tokens)) {
+        // error already reported
+        tokens_free_all(&expanded_tokens);
+        return true; // found REPT but error
+    }
+
+    tokens_free_all(&expanded_tokens);
+    return true; // found REPT and processed it
+}
+
+static bool process_repti(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #REPTI or REPTI
+    if (p && p->keyword == KW_REPTI) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_REPTI) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not REPTI
+    }
+
+    // require an identifier after REPTI
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after REPTI");
+        return true;    // found REPTI but error
+    }
+    const char* var_name = p->value.str_value;
+    p = p->next;
+
+    // require a comma
+    if (!p || p->type != TK_COMMA) {
+        error_at_token(*head, "Missing comma after identifier in REPTI");
+        return true;    // found REPTI but error
+    }
+    p = p->next;
+
+    // collect a list of expressions after the comma
+    Token* args[MAX_MACRO_ARGS] = { 0 };
+    int num_args = 0;
+    if (!collect_macro_call_args(p, *head, args, &num_args)) {
+        return true;    // found REPTI but error
+    }
+
+    // collect the REPT block tokens until #ENDR or ENDR
+    Token* body = NULL;
+    if (!collect_rept_body(pp, &body, (*head)->filename, (*head)->line_num)) {
+        // error already reported
+        return true; // found REPT but error
+    }
+
+    // build the expanded token list for the REPT block
+    Token* expanded_tokens = NULL;
+
+    // build the hash table for local symbols in the REPT block
+    MacroArg* arg_table = NULL;
+    for (int i = 0; i < num_args; i++) {
+        // set the current iteration index variable in the arg_table
+        MacroArg* existing = NULL;
+        HASH_FIND_STR(arg_table, var_name, existing);
+        if (existing) {
+            tokens_free_all(&existing->tokens);
+            existing->tokens = args[i];     // take ownership of the tokens
+            args[i] = NULL; // prevent double free
+        }
+        else {
+            MacroArg* arg = xnew(MacroArg);
+            arg->name = var_name;
+            arg->tokens = args[i];
+            HASH_ADD_STR(arg_table, name, arg);
+        }
+
         // expand the REPT block body with the current iteration index
         Token* body_expanded = NULL;
         if (!expand_macro_body(body, &arg_table, &body_expanded)) {
@@ -2321,6 +2432,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_rept(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_repti(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }
