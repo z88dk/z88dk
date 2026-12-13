@@ -24,6 +24,9 @@ Principles
 - preprocess source
 - build symbols and relocatable object files
 
+The preprocessor input stack grows on demand for nested includes and macro expansions.
+The conditional stack grows on demand for nested IF blocks.
+
 ## Linker
 
 - read object files

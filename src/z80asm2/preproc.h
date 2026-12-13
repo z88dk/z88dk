@@ -8,16 +8,11 @@
 
 #include "lexer.h"
 #include "uthash.h"
+#include <stddef.h>
 #include <stdio.h>
-
-// maximum depth of nested preprocessor includes and macro expansions
-#define MAX_PREPROC_DEPTH   64
 
 // maximum number of macro arguments
 #define MAX_MACRO_ARGS      64
-
-// maximum depth of nested #if, #ifdef, #ifndef, #else, #elif, #endif
-#define MAX_IF_DEPTH        64
 
 // hash table entry for macro argument
 typedef struct MacroArg {
@@ -118,8 +113,9 @@ typedef struct IfFrame {
 // preprocessor state
 typedef struct Preproc {
     // input stack
-    InputEntry input_stack[MAX_PREPROC_DEPTH];
-    int input_depth;            // current depth of the stack
+    InputEntry* input_stack;
+    size_t stack_size;
+    size_t stack_capacity;
 
     // list of defines
     Define* defines;
@@ -128,8 +124,9 @@ typedef struct Preproc {
     Macro* macros;
 
     // nested IF stack for #if, #ifdef, #ifndef, #else, #elif, #endif
-    IfFrame if_stack[MAX_IF_DEPTH];
-    int if_depth;
+    IfFrame* if_stack;
+    size_t if_stack_size;
+    size_t if_stack_capacity;
 } Preproc;
 
 Preproc* preproc_new(void);

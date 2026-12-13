@@ -188,7 +188,6 @@ void macros_dump(Macro** head, FILE* fp) {
 //-----------------------------------------------------------------------------
 Preproc* preproc_new(void) {
     Preproc* pp = xnew(Preproc);
-    pp->input_depth = 0;
 
     // load symbols from options
     ConstSymbol* c_sym, *c_tmp;
@@ -217,22 +216,24 @@ Preproc* preproc_new(void) {
 }
 
 void preproc_free(Preproc* pp) {
-    while (pp->input_depth > 0) {
+    while (pp->stack_size > 0) {
         preproc_pop(pp);
     }
+    xfree(pp->input_stack);
+    xfree(pp->if_stack);
     defines_free_all(&pp->defines);
     macros_free_all(&pp->macros);
     xfree(pp);
 }
 
 void preproc_pop(Preproc* pp) {
-    if (pp->input_depth <= 0) {
+    if (pp->stack_size == 0) {
         error("Preprocessor input stack underflow");
         return;
     }
 
     // free tokens
-    InputEntry* entry = &pp->input_stack[--pp->input_depth];
+    InputEntry* entry = &pp->input_stack[--pp->stack_size];
     tokens_free_all(&entry->tokens);
 }
 
@@ -280,8 +281,8 @@ Macro* preproc_macro_lookup(Macro** macros, const char* name) {
 // looks for a file in the parent directories of the current input files
 // returns NULL if not found, or the full path in string pool if found
 static const char* find_in_input_stack(Preproc* pp, const char* filename) {
-    for (int i = pp->input_depth - 1; i >= 0; i--) {
-        InputEntry* entry = &pp->input_stack[i];
+    for (size_t i = pp->stack_size; i > 0; i--) {
+        InputEntry* entry = &pp->input_stack[i - 1];
         if (entry->type == INPUT_FILE) {
             const char* full_path = spool_printf("%s/%s", entry->dir, filename);
             if (file_is_regular(full_path)) {
@@ -333,13 +334,6 @@ static const char* find_source_file(Preproc* pp, const char* filename,
 
 bool preproc_push_file(Preproc* pp, const char* filename,
                        const char* parent_filename, int parent_line_num) {
-    // check limit
-    if (pp->input_depth >= MAX_PREPROC_DEPTH) {
-        error("Preprocessor input stack overflow, max depth %d",
-              MAX_PREPROC_DEPTH);
-        return false;
-    }
-
     // search file current dir, -I path and parent dirs
     const char* found_filename = find_source_file(pp, filename,
                                  parent_filename, parent_line_num);
@@ -366,7 +360,8 @@ bool preproc_push_file(Preproc* pp, const char* filename,
     }
 
     // add new entry
-    InputEntry* entry = &pp->input_stack[pp->input_depth++];
+    VECTOR_GROW(pp->input_stack, pp->stack_size, pp->stack_capacity, InputEntry);
+    InputEntry* entry = &pp->input_stack[pp->stack_size++];
     entry->type = INPUT_FILE;
     entry->tokens = tokens;
     entry->cur_token = tokens;
@@ -385,15 +380,9 @@ bool preproc_push_file(Preproc* pp, const char* filename,
 
 bool preproc_push_macro(Preproc* pp, const char* macro_name,
                         const Token* tokens) {
-    // check limit
-    if (pp->input_depth >= MAX_PREPROC_DEPTH) {
-        error("Preprocessor input stack overflow, max depth %d",
-              MAX_PREPROC_DEPTH);
-        return false;
-    }
-
     // add new entry
-    InputEntry* entry = &pp->input_stack[pp->input_depth++];
+    VECTOR_GROW(pp->input_stack, pp->stack_size, pp->stack_capacity, InputEntry);
+    InputEntry* entry = &pp->input_stack[pp->stack_size++];
     entry->type = INPUT_MACRO;
     entry->tokens = tokens_clone_all(tokens);
     entry->cur_token = entry->tokens;
@@ -414,15 +403,15 @@ bool preproc_push_macro(Preproc* pp, const char* macro_name,
 // Preproc token scanning
 //-----------------------------------------------------------------------------
 static InputEntry* cur_entry(Preproc* pp) {
-    if (pp->input_depth <= 0) {
+    if (pp->stack_size == 0) {
         return NULL;
     }
-    return &pp->input_stack[pp->input_depth - 1];
+    return &pp->input_stack[pp->stack_size - 1];
 }
 
 static InputEntry* top_file_entry(Preproc* pp) {
-    for (int i = pp->input_depth - 1; i >= 0; i--) {
-        InputEntry* entry = &pp->input_stack[i];
+    for (size_t i = pp->stack_size; i > 0; i--) {
+        InputEntry* entry = &pp->input_stack[i - 1];
         if (entry->type == INPUT_FILE) {
             return entry;
         }
@@ -445,17 +434,17 @@ static const Token* peek_token(Preproc* pp) {
 
 // Keep exhausted macro entries until their nested expansions finish.
 static const Token* peek_unpopped_token(Preproc* pp) {
-    for (int i = pp->input_depth - 1; i >= 0; i--) {
-        if (pp->input_stack[i].cur_token != NULL) {
-            return pp->input_stack[i].cur_token;
+    for (size_t i = pp->stack_size; i > 0; i--) {
+        if (pp->input_stack[i - 1].cur_token != NULL) {
+            return pp->input_stack[i - 1].cur_token;
         }
     }
     return NULL;
 }
 
 static void next_token(Preproc* pp) {
-    for (int i = pp->input_depth - 1; i >= 0; i--) {
-        InputEntry* entry = &pp->input_stack[i];
+    for (size_t i = pp->stack_size; i > 0; i--) {
+        InputEntry* entry = &pp->input_stack[i - 1];
         if (entry->cur_token != NULL) {
             entry->cur_token = entry->cur_token->next;
             return;
@@ -694,7 +683,7 @@ static bool is_ifdef(const Token* tokens) {
 }
 
 static bool macro_in_stack(Preproc* pp, const char* macro_name) {
-    for (int i = 0; i < pp->input_depth; i++) {
+    for (size_t i = 0; i < pp->stack_size; i++) {
         InputEntry* entry = &pp->input_stack[i];
         if (entry->type == INPUT_MACRO &&
                 strcmp(entry->macro_name, macro_name) == 0) {
@@ -855,8 +844,8 @@ static bool process_include(Preproc* pp, Token** head) {
     }
 
     // check for recursive includes
-    for (int i = pp->input_depth - 1; i >= 0; i--) {
-        InputEntry* entry = &pp->input_stack[i];
+    for (size_t i = pp->stack_size; i > 0; i--) {
+        InputEntry* entry = &pp->input_stack[i - 1];
         if (entry->type == INPUT_FILE &&
                 strcmp(entry->filename, filename) == 0) {
             error_at_token(*head, "Recursive include file '%s'",
@@ -1233,21 +1222,16 @@ static bool process_if(Preproc* pp, Token** head) {
     }
 
     // push new IF frame
-    if (pp->if_depth >= MAX_IF_DEPTH) {
-        error_at_token(*head, "Too many nested IF blocks, max %d",
-                       MAX_IF_DEPTH);
-        return true;    // found IF but error
-    }
-
-    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    VECTOR_GROW(pp->if_stack, pp->if_stack_size, pp->if_stack_capacity, IfFrame);
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size];
     frame->filename = (*head)->filename;
     frame->line_num = (*head)->line_num;
     frame->parent_active =
-        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+        (pp->if_stack_size == 0) || pp->if_stack[pp->if_stack_size - 1].emitting;
     frame->emitting = frame->parent_active && (value != 0);
     frame->branch_taken = frame->emitting;
     frame->seen_else = false;
-    pp->if_depth++;
+    pp->if_stack_size++;
 
     return true; // found IF and processed it
 }
@@ -1275,22 +1259,17 @@ static bool process_ifdef(Preproc* pp, Token** head) {
     }
 
     // push new IF frame
-    if (pp->if_depth >= MAX_IF_DEPTH) {
-        error_at_token(*head, "Too many nested IF blocks, max %d",
-                       MAX_IF_DEPTH);
-        return true;    // found IFDEF but error
-    }
-
-    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    VECTOR_GROW(pp->if_stack, pp->if_stack_size, pp->if_stack_capacity, IfFrame);
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size];
     frame->filename = (*head)->filename;
     frame->line_num = (*head)->line_num;
     frame->parent_active =
-        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+        (pp->if_stack_size == 0) || pp->if_stack[pp->if_stack_size - 1].emitting;
     frame->emitting = frame->parent_active &&
                       (preproc_define_lookup(&pp->defines, name) != NULL);
     frame->branch_taken = frame->emitting;
     frame->seen_else = false;
-    pp->if_depth++;
+    pp->if_stack_size++;
 
     return true; // found IFDEF and processed it
 }
@@ -1318,22 +1297,17 @@ static bool process_ifndef(Preproc* pp, Token** head) {
     }
 
     // push new IF frame
-    if (pp->if_depth >= MAX_IF_DEPTH) {
-        error_at_token(*head, "Too many nested IF blocks, max %d",
-                       MAX_IF_DEPTH);
-        return true;    // found IFNDEF but error
-    }
-
-    IfFrame* frame = &pp->if_stack[pp->if_depth];
+    VECTOR_GROW(pp->if_stack, pp->if_stack_size, pp->if_stack_capacity, IfFrame);
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size];
     frame->filename = (*head)->filename;
     frame->line_num = (*head)->line_num;
     frame->parent_active =
-        (pp->if_depth == 0) || pp->if_stack[pp->if_depth - 1].emitting;
+        (pp->if_stack_size == 0) || pp->if_stack[pp->if_stack_size - 1].emitting;
     frame->emitting = frame->parent_active &&
                       (preproc_define_lookup(&pp->defines, name) == NULL);
     frame->branch_taken = frame->emitting;
     frame->seen_else = false;
-    pp->if_depth++;
+    pp->if_stack_size++;
 
     return true; // found IFNDEF and processed it
 }
@@ -1355,12 +1329,12 @@ static bool process_elseif(Preproc* pp, Token** head) {
     }
 
     // check if we are inside an IF block
-    if (pp->if_depth <= 0) {
+    if (pp->if_stack_size == 0) {
         error_at_token(*head, "ELSEIF without matching IF");
         return true;    // found ELSEIF but error
     }
 
-    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size - 1];
     if (frame->seen_else) {
         error_at_token(*head, "ELSEIF after ELSE");
         return true;    // found ELSEIF but error
@@ -1406,12 +1380,12 @@ static bool process_elseifdef(Preproc* pp, Token** head) {
     }
 
     // check if we are inside an IF block
-    if (pp->if_depth <= 0) {
+    if (pp->if_stack_size == 0) {
         error_at_token(*head, "ELSEIFDEF without matching IF");
         return true;    // found ELSEIFDEF but error
     }
 
-    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size - 1];
     if (frame->seen_else) {
         error_at_token(*head, "ELSEIFDEF after ELSE");
         return true;    // found ELSEIFDEF but error
@@ -1451,12 +1425,12 @@ static bool process_elseifndef(Preproc* pp, Token** head) {
     }
 
     // check if we are inside an IF block
-    if (pp->if_depth <= 0) {
+    if (pp->if_stack_size == 0) {
         error_at_token(*head, "ELSEIFNDEF without matching IF");
         return true;    // found ELSEIFNDEF but error
     }
 
-    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size - 1];
     if (frame->seen_else) {
         error_at_token(*head, "ELSEIFNDEF after ELSE");
         return true;    // found ELSEIFNDEF but error
@@ -1485,12 +1459,12 @@ static bool process_else(Preproc* pp, Token** head) {
     }
 
     // check if we are inside an IF block
-    if (pp->if_depth <= 0) {
+    if (pp->if_stack_size == 0) {
         error_at_token(*head, "ELSE without matching IF");
         return true;    // found ELSE but error
     }
 
-    IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    IfFrame* frame = &pp->if_stack[pp->if_stack_size - 1];
     if (frame->seen_else) {
         error_at_token(*head, "Multiple ELSE in the same IF block");
         return true;    // found ELSE but error
@@ -1517,11 +1491,11 @@ static bool process_endif(Preproc* pp, Token** head) {
     }
 
     // check if we are inside an IF block
-    if (pp->if_depth <= 0) {
+    if (pp->if_stack_size == 0) {
         error_at_token(*head, "ENDIF without matching IF");
         return true;    // found ENDIF but error
     }
-    pp->if_depth--;
+    pp->if_stack_size--;
 
     return true; // found ENDIF and processed it
 }
@@ -1781,7 +1755,7 @@ static bool recognize_macro_call(Preproc* pp, const Token** cursor,
         return false;
     }
 
-    for (int i = 0; i < pp->input_depth; i++) {
+    for (size_t i = 0; i < pp->stack_size; i++) {
         if (pp->input_stack[i].macro == macro) {
             error_at_token(p, "Recursive macro call '%s'", macro->name);
             *result = NULL;
@@ -2023,7 +1997,7 @@ static bool process_macro_usage(Preproc* pp, Token** head) {
     macro_args_free_all(&arg_table);
 
     if (expanded && preproc_push_macro(pp, macro->name, replacement_tokens)) {
-        pp->input_stack[pp->input_depth - 1].macro = macro;
+        pp->input_stack[pp->stack_size - 1].macro = macro;
     }
 
     tokens_free_all(&replacement_tokens);
@@ -2463,10 +2437,10 @@ static bool process_exitm(Preproc* pp, Token** head) {
     }
 
     // mark the current macro as having called EXITM
-    if (pp->input_depth > 0 &&
-            pp->input_stack[pp->input_depth - 1].type == INPUT_MACRO
+    if (pp->stack_size > 0 &&
+            pp->input_stack[pp->stack_size - 1].type == INPUT_MACRO
        ) {
-        pp->input_stack[pp->input_depth - 1].exitm_called = true;
+        pp->input_stack[pp->stack_size - 1].exitm_called = true;
     }
     else {
         error_at_token(*head, "EXITM outside of macro");
@@ -2721,15 +2695,16 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         // check if we are inside a false IF block, if so skip this line
-        if (pp->if_depth > 0 && !pp->if_stack[pp->if_depth - 1].emitting) {
+        if (pp->if_stack_size > 0 &&
+                !pp->if_stack[pp->if_stack_size - 1].emitting) {
             // inside a false IF block, skip this line
             tokens_free_all(line_tokens);
             continue;
         }
 
         // check if we are in a macro after EXITM was called
-        if (pp->input_depth > 0 &&
-                pp->input_stack[pp->input_depth - 1].exitm_called) {
+        if (pp->stack_size > 0 &&
+                pp->input_stack[pp->stack_size - 1].exitm_called) {
             // inside a macro after EXITM was called, skip this line
             tokens_free_all(line_tokens);
             continue;
@@ -2854,8 +2829,8 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     }
 
     // no more input, check if there are IF-ENDIF blocks that were not closed
-    if (pp->if_depth > 0) {
-        IfFrame* frame = &pp->if_stack[pp->if_depth - 1];
+    if (pp->if_stack_size > 0) {
+        IfFrame* frame = &pp->if_stack[pp->if_stack_size - 1];
         if (frame && frame->filename) {
             error_at_filename(frame->filename, frame->line_num,
                               "Unclosed IF-ENDIF block in file");
