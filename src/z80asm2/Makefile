@@ -66,6 +66,13 @@ test: $(TARGET_EXE)
 	grep TODO *.c *.h || true
 	perl -S prove --state=slow,save -j$(TASKS) t/*.t
 
+valgrind: 
+	$(CC) $(LOCAL_CFLAGS) -O1 -g -fsanitize=address,undefined \
+		-fno-omit-frame-pointer -o $(TARGET_EXE) $(SRCS)
+	perl -S prove --state=slow,save -j$(TASKS) t/*.t
+	TARGET_EXE='valgrind --leak-check=full --track-origins=yes ./$(TARGET_EXE)' \
+		perl -S prove --state=slow,save -j$(TASKS) t/*.t
+	
 #------------------------------------------------------------------------------
 # tidy
 #------------------------------------------------------------------------------

@@ -6,7 +6,7 @@ use Modern::Perl;
 
 my $dir  = path($0)->dirname;
 my $self = path($0)->basename(".t");
-capture_ok( "z88dk-z80asm2 -h", "$dir/expected/$self.txt" );
+capture_ok( "$z80asm -h", "$dir/expected/$self.txt" );
 
 unlink_testfiles();
 done_testing();

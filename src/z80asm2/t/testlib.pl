@@ -18,9 +18,10 @@ use Text::ParseWords qw(shellwords);
 
 $ENV{PATH} = join( $Config{path_sep}, ".", "../../bin", $ENV{PATH} );
 
-use vars '$test', '$null';
-$test = "test_" . ( $0 =~ s/\W/_/gr );
-$null = ( $^O eq 'MSWin32' ) ? 'nul' : '/dev/null';
+use vars '$test', '$null', '$z80asm';
+$test   = "test_" . ( $0 =~ s/\W/_/gr );
+$null   = ( $^O eq 'MSWin32' ) ? 'nul'            : '/dev/null';
+$z80asm = $ENV{TARGET_EXE}     ? $ENV{TARGET_EXE} : "z88dk-z80asm2";
 
 unlink_testfiles();
 
