@@ -8,6 +8,20 @@ static void output_double_string_load(double value);
 static int init(Type *type, int dump);
 static int agg_init(Type *type, int isflexible);
 
+/* A designator is '.' then a member name. Blanks may sit between the dot
+   and the name, and the name may start with '_', as symname() accepts. */
+static int see_designator(void)
+{
+    int p;
+
+    if (!rcmatch('.'))
+        return 0;
+    p = lptr + 1;
+    while (line[p] == ' ' || line[p] == '\t')
+        p++;
+    return alpha(line[p]);
+}
+
 
 /*
  * initialise global object
@@ -124,7 +138,7 @@ int str_init(Type *tag)
             bitfield_value = 0;
         }
 
-        if ( rcmatch('.') && isalpha(line[lptr+1]) ) {
+        if ( see_designator() ) {
             char declname[NAMESIZE];
             int     j;
             Type   *ptr2 = NULL;
