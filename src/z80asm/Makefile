@@ -277,6 +277,7 @@ clean::
 	$(RM) -r $(TARGET_EXE) test*.dir
 	$(RM) $(TARGET_EXE) test*
 	$(RM) t/*.tmp t/dev/*.tmp
+	$(MAKE) -C t/243 clean
 
 #------------------------------------------------------------------------------
 # tidy
