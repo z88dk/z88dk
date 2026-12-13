@@ -1618,6 +1618,19 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
         commit_hl_word(out, f, op->dst);
         return 0;
     }
+    /* A counter homed in a spare index register: HL = old, then step the
+       register. An integer POSTSTEP subject is a counter, not a walking
+       pointer, so the index packs may home it; such a home has no slot. */
+    if (x >= 0 && x < f->n_vregs && f->vregs[x].width == 2 && vreg_in_idx2(f, x)) {
+        const char *r = vreg_idx_name(f, x);
+        if (r) {
+            emit_idx_word_to_reg(out, f, x, "hl");
+            emit(out, up ? "inc\t%s" : "dec\t%s", r);
+            invalidate_hl_cache();
+            commit_hl_word(out, f, op->dst);
+            return 0;
+        }
+    }
     if (fp_active(f)
         && fp_offset_fits(slot_ix_off(f, x))
         && fp_offset_fits(slot_ix_off(f, x) + 1)) {
