@@ -163,10 +163,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\src\z80asm2\const_symbols.h" />
-    <ClInclude Include="..\..\src\z80asm2\cpu.h" />
     <ClInclude Include="..\..\src\z80asm2\errors.h" />
     <ClInclude Include="..\..\src\z80asm2\expr.h" />
-    <ClInclude Include="..\..\src\z80asm2\float.h" />
     <ClInclude Include="..\..\src\z80asm2\lexer.h" />
     <ClInclude Include="..\..\src\z80asm2\options.h" />
     <ClInclude Include="..\..\src\z80asm2\preproc.h" />

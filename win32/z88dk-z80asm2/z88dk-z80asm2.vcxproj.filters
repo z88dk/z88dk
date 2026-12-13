@@ -74,12 +74,6 @@
     <ClInclude Include="..\..\src\z80asm2\const_symbols.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\src\z80asm2\cpu.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\z80asm2\float.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\src\z80asm2\preproc.h">
       <Filter>Header Files</Filter>
     </ClInclude>

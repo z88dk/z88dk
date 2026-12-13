@@ -122,18 +122,9 @@ static const char* file_last_dot(const char* filename) {
     return NULL;
 }
 
+// NOTE: need to output decimal so that REPTC is predictable
 const char* format_number(int value) {
-    char buffer[32];
-    if (abs(value) < 10) {
-        snprintf(buffer, sizeof(buffer), "%d", value);
-    }
-    else if (value < 0) {
-        snprintf(buffer, sizeof(buffer), "-$%04x", -value);
-    }
-    else {
-        snprintf(buffer, sizeof(buffer), "$%04x", value);
-    }
-    return spool_add(buffer);
+    return spool_printf("%d", value);
 }
 
 const char* format_c_string(const char* value) {

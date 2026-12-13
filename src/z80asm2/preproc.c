@@ -2329,6 +2329,136 @@ static bool process_repti(Preproc* pp, Token** head) {
     return true; // found REPT and processed it
 }
 
+static bool process_reptc(Preproc* pp, Token** head) {
+    Token* p = *head;
+
+    // find #REPTC or REPTC
+    if (p && p->keyword == KW_REPTC) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_REPTC) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not REPTC
+    }
+
+    // require an identifier after REPTC
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier after REPTC");
+        return true;    // found REPTC but error
+    }
+    const char* var_name = p->value.str_value;
+    p = p->next;
+
+    // require a comma
+    if (!p || p->type != TK_COMMA) {
+        error_at_token(*head, "Missing comma after identifier in REPTC");
+        return true;    // found REPTC but error
+    }
+    p = p->next;
+
+    // needs an argument list
+    if (!p || p->type == TK_EOL) {
+        error_at_token(*head, "Missing argument list in REPTC");
+        return true; // found REPTC but error
+    }
+
+    // collect the string composed by the tokens after the comma
+    UT_string* iter_text = NULL;
+    utstring_new(iter_text);
+    for (; p && p->type != TK_EOL; p = p->next) {
+        if (p->type == TK_STR) {
+            utstring_printf(iter_text, "%s", p->value.str_value);
+        }
+        else {
+            utstring_printf(iter_text, "%s", p->text);
+        }
+    }
+
+    // colect the REPT block tokens until #ENDR or ENDR
+    Token* body = NULL;
+    if (!collect_rept_body(pp, &body, (*head)->filename, (*head)->line_num)) {
+        // error already reported
+        return true; // found REPTC but error
+    }
+
+    // build the expanded token list for the REPT block
+    Token* expanded_tokens = NULL;
+
+    // build the hash table for local symbols in the REPT block
+    MacroArg* arg_table = NULL;
+    for (int i = 0; i < (int)utstring_len(iter_text); i++) {
+        int c = (unsigned char)utstring_body(iter_text)[i];
+
+        // set the current iteration index variable in the arg_table
+        MacroArg* existing = NULL;
+        HASH_FIND_STR(arg_table, var_name, existing);
+        if (existing) {
+            // mutate the existing token to hold the new character
+            existing->tokens->text = spool_printf("%d", c);
+            existing->tokens->value.int_value = c;
+        }
+        else {
+            Token* new_token = xnew(Token);
+            new_token->type = TK_INT;
+            new_token->text = spool_printf("%d", c);
+            new_token->value.int_value = c;
+            new_token->filename = (*head)->filename;
+            new_token->line_num = (*head)->line_num;
+
+            MacroArg* arg = xnew(MacroArg);
+            arg->name = var_name;
+            DL_APPEND(arg->tokens, new_token);
+            HASH_ADD_STR(arg_table, name, arg);
+        }
+
+        // expand the REPT block body with the current iteration index
+        Token* body_expanded = NULL;
+        if (!expand_macro_body(body, &arg_table, &body_expanded)) {
+            tokens_free_all(&body_expanded);
+            tokens_free_all(&body);
+            tokens_free_all(&expanded_tokens);
+            MacroArg* arg, * tmp;
+            HASH_ITER(hh, arg_table, arg, tmp) {
+                HASH_DEL(arg_table, arg);
+                tokens_free_all(&arg->tokens);
+                xfree(arg);
+            }
+            utstring_free(iter_text);
+            return true; // found REPT but error
+        }
+
+        // copy the expanded body tokens to the final expanded token list
+        for (Token* t = body_expanded; t; t = t->next) {
+            Token* new_token = token_clone(t);
+            DL_APPEND(expanded_tokens, new_token);
+        }
+        tokens_free_all(&body_expanded);
+
+        // delete the local symbols from the arg_table for the next iteration
+        MacroArg* arg, * tmp;
+        HASH_ITER(hh, arg_table, arg, tmp) {
+            HASH_DEL(arg_table, arg);
+            tokens_free_all(&arg->tokens);
+            xfree(arg);
+        }
+    }
+
+    utstring_free(iter_text);
+    tokens_free_all(&body);
+
+    if (!preproc_push_macro(pp, "", expanded_tokens)) {
+        // error already reported
+        tokens_free_all(&expanded_tokens);
+        return true; // found REPT but error
+    }
+
+    tokens_free_all(&expanded_tokens);
+    return true; // found REPT and processed it
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
@@ -2437,6 +2567,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_repti(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_reptc(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

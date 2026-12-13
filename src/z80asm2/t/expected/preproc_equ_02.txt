@@ -9,4 +9,4 @@ t//input/preproc_equ_02.asm:4: sym4: equ $
 t//input/preproc_equ_02.asm:5: sym5: equ external
 Define at t//input/preproc_equ_02.asm:1: sym1 = 1
 Define at t//input/preproc_equ_02.asm:2: sym2 = 6
-Define at t//input/preproc_equ_02.asm:3: sym3 = $0014
+Define at t//input/preproc_equ_02.asm:3: sym3 = 20

@@ -21,7 +21,7 @@ Macro at t//input/preproc_local_01.asm:3: M1:
 
 ENDM
 Macro at t//input/preproc_local_01.asm:7: M2:
- local $000c 
+ local 12 
 
 ENDM
 Macro at t//input/preproc_local_01.asm:11: M3:
@@ -46,7 +46,7 @@ Macro at t//input/preproc_local_01.asm:28: M7:
 
 ENDM
 Macro at t//input/preproc_local_01.asm:32: M8:
- local name,$000c
+ local name,12
 
 ENDM
 Macro at t//input/preproc_local_01.asm:36: M9:

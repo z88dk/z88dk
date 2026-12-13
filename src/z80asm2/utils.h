@@ -91,8 +91,9 @@ static inline int ascii_digit_value(int c) {
 }
 
 
-// format a number in decimal if < 10, in hex otherwise
-// insert a minus sign if negative, and return the string in the string pool
+// format a number in decimal with optional minus sign, and return the
+// string in the string pool
+// NOTE: need to output decimal so that REPTC is predictable
 const char* format_number(int value);
 
 // format a string with escapes for non-printable chars and with double quotes

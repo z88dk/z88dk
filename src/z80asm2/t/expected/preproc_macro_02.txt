@@ -6,9 +6,9 @@ t//input/preproc_macro_02.asm:1:
 t//input/preproc_macro_02.asm:9: error: Recursive macro call 'M1'
 t//input/preproc_macro_02.asm:12: halt 
 t//input/preproc_macro_02.asm:14: error: Recursive macro call 'SELF'
-t//input/preproc_macro_02.asm:18:  defb $002a
-t//input/preproc_macro_02.asm:18:  defb $002a
-t//input/preproc_macro_02.asm:18:  defb $002a
+t//input/preproc_macro_02.asm:18:  defb 42
+t//input/preproc_macro_02.asm:18:  defb 42
+t//input/preproc_macro_02.asm:18:  defb 42
 Macro at t//input/preproc_macro_02.asm:2: M1:
  M2
 
@@ -26,7 +26,7 @@ Macro at t//input/preproc_macro_02.asm:13: SELF:
 
 ENDM
 Macro at t//input/preproc_macro_02.asm:17: LEAF:
- defb $002a
+ defb 42
 
 ENDM
 Macro at t//input/preproc_macro_02.asm:20: PARENT:

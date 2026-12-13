@@ -9,4 +9,4 @@ t//input/preproc_defc_01.asm:4: defc sym4 = $
 t//input/preproc_defc_01.asm:5: defc sym5 = external
 Define at t//input/preproc_defc_01.asm:1: sym1 = 1
 Define at t//input/preproc_defc_01.asm:2: sym2 = 6
-Define at t//input/preproc_defc_01.asm:3: sym3 = $0014
+Define at t//input/preproc_defc_01.asm:3: sym3 = 20

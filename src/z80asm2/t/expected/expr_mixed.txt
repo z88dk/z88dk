@@ -1,8 +1,8 @@
 Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 @t//input/expr_mixed.lst t//input/empty.asm
-Define constant: E00 = $0018 at t//input/expr_mixed.lst:1
-Define constant: E01 = $0011 at t//input/expr_mixed.lst:2
-Define constant: E02 = $0020 at t//input/expr_mixed.lst:3
+Define constant: E00 = 24 at t//input/expr_mixed.lst:1
+Define constant: E01 = 17 at t//input/expr_mixed.lst:2
+Define constant: E02 = 32 at t//input/expr_mixed.lst:3
 Define constant: E03 = 7 at t//input/expr_mixed.lst:4
 Define constant: E04 = 2 at t//input/expr_mixed.lst:5
 Define constant: E05 = -2 at t//input/expr_mixed.lst:6
@@ -16,9 +16,9 @@ Command line arguments:
   Swap IX and IY: false
   Dump level: 1
   Defines:
-    E00 = $0018
-    E01 = $0011
-    E02 = $0020
+    E00 = 24
+    E01 = 17
+    E02 = 32
     E03 = 7
     E04 = 2
     E05 = -2

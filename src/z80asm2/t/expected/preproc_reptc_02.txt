@@ -1,0 +1,55 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_reptc_02.asm
+Add input file: t//input/preproc_reptc_02.asm
+Preprocess source file: t//input/preproc_reptc_02.asm
+t//input/preproc_reptc_02.asm:2:  defb 104 
+t//input/preproc_reptc_02.asm:2:  defb 101 
+t//input/preproc_reptc_02.asm:2:  defb 108 
+t//input/preproc_reptc_02.asm:2:  defb 108 
+t//input/preproc_reptc_02.asm:2:  defb 111 
+t//input/preproc_reptc_02.asm:2:  defb 32 
+t//input/preproc_reptc_02.asm:2:  defb 119 
+t//input/preproc_reptc_02.asm:2:  defb 111 
+t//input/preproc_reptc_02.asm:2:  defb 114 
+t//input/preproc_reptc_02.asm:2:  defb 108 
+t//input/preproc_reptc_02.asm:2:  defb 100 
+t//input/preproc_reptc_02.asm:4: 
+t//input/preproc_reptc_02.asm:6:  defb 104 
+t//input/preproc_reptc_02.asm:6:  defb 101 
+t//input/preproc_reptc_02.asm:6:  defb 108 
+t//input/preproc_reptc_02.asm:6:  defb 108 
+t//input/preproc_reptc_02.asm:6:  defb 111 
+t//input/preproc_reptc_02.asm:6:  defb 32 
+t//input/preproc_reptc_02.asm:6:  defb 119 
+t//input/preproc_reptc_02.asm:6:  defb 111 
+t//input/preproc_reptc_02.asm:6:  defb 114 
+t//input/preproc_reptc_02.asm:6:  defb 108 
+t//input/preproc_reptc_02.asm:6:  defb 100 
+t//input/preproc_reptc_02.asm:8: 
+t//input/preproc_reptc_02.asm:10:  defb 49 
+t//input/preproc_reptc_02.asm:10:  defb 50 
+t//input/preproc_reptc_02.asm:10:  defb 51 
+t//input/preproc_reptc_02.asm:10:  defb 52 
+t//input/preproc_reptc_02.asm:10:  defb 53 
+t//input/preproc_reptc_02.asm:10:  defb 54 
+t//input/preproc_reptc_02.asm:12: 
+t//input/preproc_reptc_02.asm:13: DEFC version=123
+t//input/preproc_reptc_02.asm:15:  defb 49 
+t//input/preproc_reptc_02.asm:15:  defb 50 
+t//input/preproc_reptc_02.asm:15:  defb 51 
+t//input/preproc_reptc_02.asm:17: 
+t//input/preproc_reptc_02.asm:19:  defb 49 
+t//input/preproc_reptc_02.asm:19:  defb 46 
+t//input/preproc_reptc_02.asm:19:  defb 50 
+t//input/preproc_reptc_02.asm:19:  defb 51 
+t//input/preproc_reptc_02.asm:21: 
+t//input/preproc_reptc_02.asm:24:  defb 49 ,52 
+t//input/preproc_reptc_02.asm:24:  defb 49 ,53 
+t//input/preproc_reptc_02.asm:24:  defb 49 ,54 
+t//input/preproc_reptc_02.asm:24:  defb 50 ,52 
+t//input/preproc_reptc_02.asm:24:  defb 50 ,53 
+t//input/preproc_reptc_02.asm:24:  defb 50 ,54 
+t//input/preproc_reptc_02.asm:24:  defb 51 ,52 
+t//input/preproc_reptc_02.asm:24:  defb 51 ,53 
+t//input/preproc_reptc_02.asm:24:  defb 51 ,54 
+Define at t//input/preproc_reptc_02.asm:13: version = 123

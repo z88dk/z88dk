@@ -3,9 +3,9 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Define constant: E00 = 8 at t//input/expr_power.lst:1
 Define constant: E01 = 1 at t//input/expr_power.lst:2
 Define constant: E02 = -8 at t//input/expr_power.lst:3
-Define constant: E03 = $0010 at t//input/expr_power.lst:4
-Define constant: E04 = $0200 at t//input/expr_power.lst:5
-Define constant: E05 = $0040 at t//input/expr_power.lst:6
+Define constant: E03 = 16 at t//input/expr_power.lst:4
+Define constant: E04 = 512 at t//input/expr_power.lst:5
+Define constant: E05 = 64 at t//input/expr_power.lst:6
 Add input file: t//input/empty.asm
 Command line arguments:
   Verbose: true
@@ -17,8 +17,8 @@ Command line arguments:
     E00 = 8
     E01 = 1
     E02 = -8
-    E03 = $0010
-    E04 = $0200
-    E05 = $0040
+    E03 = 16
+    E04 = 512
+    E05 = 64
 Files:
   t//input/empty.asm

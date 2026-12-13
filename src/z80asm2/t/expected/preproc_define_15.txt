@@ -8,7 +8,7 @@ Preprocess source file: t//input/preproc_define_15.asm
 t//input/preproc_define_15.asm:2: defb "hello world"
 t//input/preproc_define_15.asm:3: defb "$0010 + (3*4)"
 t//input/preproc_define_15.asm:5: defb "hello", "\"a\\\"b\""
-t//input/preproc_define_15.asm:6: DEFC VALUE=$002a
+t//input/preproc_define_15.asm:6: DEFC VALUE=42
 t//input/preproc_define_15.asm:7: defb "VALUE"
 t//input/preproc_define_15.asm:8: defb ""
 t//input/preproc_define_15.asm:9: defb "", "hello"
@@ -18,4 +18,4 @@ Define at <command line>:0: D2 = 2
 Define at <command line>:0: D3 = 3
 Define at t//input/preproc_define_15.asm:1: M1(a) =  #a
 Define at t//input/preproc_define_15.asm:4: M2(a, b) =  #a, #b
-Define at t//input/preproc_define_15.asm:6: VALUE = $002a
+Define at t//input/preproc_define_15.asm:6: VALUE = 42

@@ -63,7 +63,7 @@ ld b, p2
 
 ENDM
 Macro at t//input/preproc_macro_01.asm:45: M10:
- ld a,$000a
+ ld a,10
 
 ENDM
 Macro at t//input/preproc_macro_01.asm:48: M11:

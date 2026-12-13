@@ -11,12 +11,12 @@ t//input/preproc_define_12.asm:3: DEFC M2=1
 t//input/preproc_define_12.asm:4: defb 1 
 t//input/preproc_define_12.asm:5: DEFC M3=6
 t//input/preproc_define_12.asm:6: defb 6 
-t//input/preproc_define_12.asm:7: DEFC M4=$0012
-t//input/preproc_define_12.asm:8: defb $0012 
+t//input/preproc_define_12.asm:7: DEFC M4=18
+t//input/preproc_define_12.asm:8: defb 18 
 Define at <command line>:0: D1 = 1
 Define at <command line>:0: D2 = 2
 Define at <command line>:0: D3 = 3
 Define at t//input/preproc_define_12.asm:1: M1 = 1
 Define at t//input/preproc_define_12.asm:3: M2 = 1
 Define at t//input/preproc_define_12.asm:5: M3 = 6
-Define at t//input/preproc_define_12.asm:7: M4 = $0012
+Define at t//input/preproc_define_12.asm:7: M4 = 18
