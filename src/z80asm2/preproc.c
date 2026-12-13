@@ -2517,6 +2517,65 @@ bool process_error(Preproc* pp, Token** head) {
 
     return true;
 }
+
+static bool process_assert(Preproc* pp, Token** head) {
+    (void)pp;
+    const Token* p = *head;
+
+    // find #ASSERT or ASSERT
+    if (p && p->keyword == KW_ASSERT) {
+        p = p->next;
+    }
+    else if (p && p->type == TK_HASH &&
+             p->next && p->next->keyword == KW_ASSERT) {
+        p = p->next->next;
+    }
+    else {
+        return false;   // not ASSERT
+    }
+
+    // parse the expression after ASSERT
+    Expr* expr = expr_new();
+    if (!expr_parse_tokens(expr, &p, false)) {
+        // error already reported
+        expr_free(expr);
+        return true;    // found ASSERT but error
+    }
+
+    // evaluate the expression as a constant
+    ExprEvalContext ctx;
+    ctx.mode = EXPR_EVAL_REPT;
+    ctx.defines = pp->defines;
+    int result = 0;
+    if (!expr_eval(expr, &ctx, &result)) {
+        // error already reported
+        expr_free(expr);
+        return true;    // found ASSERT but error
+    }
+    expr_free(expr);
+
+    // collect one optional comma and string argument after ASSERT
+    const char* message = "Assertion failed";
+    if (p && p->type == TK_COMMA &&
+            p->next && p->next->type == TK_STR) {
+        message = p->next->value.str_value;
+        p = p->next->next;
+    }
+
+    // check if there is extra text after ASSERT
+    if (!p || p->type != TK_EOL) {
+        error_at_token(*head, "Extra text after ASSERT '%s'", p->text);
+        return true;    // found ASSERT but error
+    }
+
+    // check the assertion result
+    if (!result) {
+        error_at_token(*head, "%s", message);
+    }
+
+    return true;
+}
+
 bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
@@ -2640,6 +2699,11 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         if (process_error(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_assert(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

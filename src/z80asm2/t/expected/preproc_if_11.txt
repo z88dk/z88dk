@@ -6,7 +6,7 @@ t//input/preproc_if_11.asm:1: error: Missing expression after IF
 t//input/preproc_if_11.asm:2: error: ENDIF without matching IF
 t//input/preproc_if_11.asm:3: error: Unexpected token '*' in expression
 t//input/preproc_if_11.asm:4: error: ENDIF without matching IF
-t//input/preproc_if_11.asm:5: error: Assembler program counter ($) is not supported in preprocessor expressions
+t//input/preproc_if_11.asm:5: error: Assembler program counter ($) not constant
 t//input/preproc_if_11.asm:6: error: ENDIF without matching IF
 t//input/preproc_if_11.asm:7: error: ELSE without matching IF
 t//input/preproc_if_11.asm:8: error: Missing expression after ELSEIF

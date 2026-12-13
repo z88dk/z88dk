@@ -127,6 +127,7 @@ X(KW_SUB, "SUB")
 X(KW_XOR, "XOR")
 
 // preprocessor
+X(KW_ASSERT, "ASSERT")
 X(KW_C_LINE, "C_LINE")
 X(KW_DEFC, "DEFC")
 X(KW_DEFINE, "DEFINE")

@@ -760,7 +760,7 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
             case EXPR_EVAL_CONST:
                 error_at_filename(expr->filename, expr->line_num,
                                   "Assembler program counter ($) "
-                                  "is not supported in constant expressions");
+                                  "not constant");
                 xfree(stack);
                 return false;
 
@@ -771,14 +771,14 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
             case EXPR_EVAL_IF:
                 error_at_filename(expr->filename, expr->line_num,
                                   "Assembler program counter ($) "
-                                  "is not supported in preprocessor expressions");
+                                  "not constant");
                 xfree(stack);
                 return false;
 
             case EXPR_EVAL_REPT:
                 error_at_filename(expr->filename, expr->line_num,
                                   "Assembler program counter ($) "
-                                  "is not supported in REPT expressions");
+                                  "not constant");
                 xfree(stack);
                 return false;
 

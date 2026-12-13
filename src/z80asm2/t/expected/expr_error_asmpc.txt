@@ -1,7 +1,7 @@
 Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d1 @t//input/expr_error_asmpc.lst t//input/empty.asm
-t//input/expr_error_asmpc.lst:1: error: Assembler program counter ($) is not supported in constant expressions
-t//input/expr_error_asmpc.lst:2: error: Assembler program counter ($) is not supported in constant expressions
+t//input/expr_error_asmpc.lst:1: error: Assembler program counter ($) not constant
+t//input/expr_error_asmpc.lst:2: error: Assembler program counter ($) not constant
 Add input file: t//input/empty.asm
 Command line arguments:
   Verbose: true
