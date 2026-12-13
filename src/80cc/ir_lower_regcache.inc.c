@@ -3322,6 +3322,73 @@ static int pair_bitop_shape_ok(const Func *f, const Op *o)
     return o->src[1] >= 0 && pair_bitop_src_ok(f, o->src[1]);
 }
 
+/* Set while the home-region proof is run a second time without the pair forms, to
+   learn whether the home was admitted only because of them. */
+static int pair_forms_off;
+
+/* A word in a register pair whose two halves a byte-wise form reads or writes
+   directly: a BC home, the DE word home, or an idx2 half pair (z80, z80n, r800). */
+static int pair_reg_ok(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_CALL_SPLIT))
+        return 0;
+    if (g_hc.home_is_word && v == g_hc.func_whome) return 1;
+    if (!f->vreg_to_phys) return 0;
+    if (vreg_in_pr_bc(f, v)) return 1;
+    if (((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || IS_EZ80()) && vreg_in_idx2(f, v)) return 1;
+    return 0;
+}
+
+/* MOV between two register pairs while a word DE home is live: two byte moves,
+   which touch neither HL nor (unless it is the home) DE. */
+static int pair_mov_shape_ok(const Func *f, const Op *o)
+{
+    if (pair_forms_off) return 0;
+    if (opt_disabled("pair-mov")) return 0;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
+    if (o->kind != IR_MOV) return 0;
+    int d = o->dst, s = o->src[0];
+    if (d < 0 || s < 0 || d == s) return 0;
+    if (!pair_reg_ok(f, d) || !pair_reg_ok(f, s)) return 0;
+    if (vreg_in_idx2(f, d) && vreg_in_idx2(f, s)) return 0;
+    return 1;
+}
+
+/* `home = x - y` on the word DE home, x and y in register pairs: byte-wise
+   through A straight into E/D. */
+static int pair_sub_home_shape_ok(const Func *f, const Op *o)
+{
+    if (pair_forms_off) return 0;
+    if (opt_disabled("pair-sub-home")) return 0;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
+    if (o->kind != IR_SUB || o->dst != g_hc.func_whome) return 0;
+    if (o->src[0] < 0 || o->src[1] < 0) return 0;
+    return pair_reg_ok(f, o->dst) && pair_reg_ok(f, o->src[0]) && pair_reg_ok(f, o->src[1]);
+}
+
+/* A branch-fused word compare between two register-pair values (BC home, the DE
+   word home, an idx2 half pair): lowered byte-wise through A by try_cmp_ixd_fold,
+   so neither operand is staged through HL or DE. The static region proof and the
+   emitter use this one predicate so they agree. */
+static int cmp_pair_bytewise_shape_ok(const Func *f, const Op *o)
+{
+    if (pair_forms_off) return 0;
+    if (opt_disabled("cmp-pair-bytewise")) return 0;
+    switch (o->kind) {
+    case IR_CMP_LT: case IR_CMP_LE: case IR_CMP_GT: case IR_CMP_GE:
+    case IR_CMP_ULT: case IR_CMP_ULE: case IR_CMP_UGT: case IR_CMP_UGE:
+    case IR_CMP_EQ: case IR_CMP_NE: break;
+    default: return 0;
+    }
+    int s0 = o->src[0], s1 = o->src[1];
+    if (s0 < 0 || s1 < 0 || s0 == s1) return 0;
+    if (!pair_bitop_src_ok(f, s0) || !pair_bitop_src_ok(f, s1)) return 0;
+    /* a memory operand is the ixd fold's business */
+    if (op_is_ixd_slot(f, s0) || op_is_ixd_slot(f, s1)) return 0;
+    return 1;
+}
+
 /* An int compare inside the general DE-home region that try_cmp_ixd_fold will
    lower DE-clean (reads both operands in place through A, never staging one into
    DE). Requires >=1 operand mem/idx (else the fold defers to `sbc hl,de`, which
@@ -3687,6 +3754,8 @@ static int op_de_clean(const Func *f, const Op *o)
        home (it touches A/HL/BC, never DE) is equally clean here. */
     if (g_hc.home_is_word) {
         if (is_word_accumulate(f, o)) return 1;
+        if (pair_mov_shape_ok(f, o) || pair_sub_home_shape_ok(f, o)) return 1;
+        if (g_hc.branch_test_kind != 0 && cmp_pair_bytewise_shape_ok(f, o)) return 1;
         if (o->kind == IR_LD_IMM && o->dst == g_hc.func_whome) return 1;
         if (o->kind == IR_LD_SYM && o->dst == g_hc.func_whome && f->de_home_is_ptr
             && !opt_disabled("de-ptr-init"))
@@ -3919,6 +3988,10 @@ static int op_de_clean(const Func *f, const Op *o)
         int s  = o->src[0];
         int sw = (s >= 0 && s < f->n_vregs) ? f->vregs[s].width : 2;
         if (sw <= 1) return 1;        /* byte → `or a`, DE-clean on all CPUs */
+        /* The word DE home's own zero test reads d and e through A. */
+        if (sw == 2 && g_hc.home_is_word && s == g_hc.func_whome
+            && !opt_disabled("home-test-zero"))
+            return 1;
         /* The tested word already rides HL (a POSTSTEP result): `ld a,h; or l`
            reads nothing from a slot, so DE survives in sp mode too. */
         if (sw == 2 && g_hc.de_home >= 0 && f->vreg_to_phys
@@ -4132,6 +4205,12 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
             && (cmp_bytewise_shape_ok(f, o) || cmp_bytewise_mem_shape_ok(f, o)))
             return 1;
     }
+    if (j + 1 < bb->n_ops && cmp_pair_bytewise_shape_ok(f, o)) {
+        const Op *nxt = &bb->ops[j + 1];
+        if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)
+            && nxt->src[0] == o->dst)
+            return 1;
+    }
     if (ptr_home_cmp_ok(f, o) && j + 1 < bb->n_ops) {
         const Op *nxt = &bb->ops[j + 1];
         if ((nxt->kind == IR_BR_ZERO || nxt->kind == IR_BR_COND)
@@ -4165,6 +4244,8 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
         if ((prv->kind == IR_CMP_ULT || prv->kind == IR_CMP_UGE)
             && prv->dst == o->src[0]
             && (cmp_bytewise_shape_ok(f, prv) || cmp_bytewise_mem_shape_ok(f, prv)))
+            return 1;
+        if (prv->dst == o->src[0] && cmp_pair_bytewise_shape_ok(f, prv))
             return 1;
         if (prv->dst == o->src[0] && ptr_home_cmp_ok(f, prv))
             return 1;

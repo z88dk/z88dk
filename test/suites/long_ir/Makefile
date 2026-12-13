@@ -647,6 +647,18 @@ rearbmargin_off.bin: $(SOURCES) rearbmargin.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=rearb-margin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: rearbmargin_off.bin
+$(call longir,pairloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+# z80: gcd_local keeps a, b and the swap temp in registers: a byte-wise compare and
+# subtract, and no stack traffic in the loop.
+pairloop_asm.asm: pairloop.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+pairloop_asm.ok: pairloop_asm.asm
+	@awk '/^\._gcd_local$$/{p=1;next} /^\._/{p=0} p' $< > $@.body; \
+	grep -qE '^[[:space:]]+sbc[[:space:]]+a,b' $@.body || { echo "gcd_local: no byte-wise subtract"; exit 1; }; \
+	! grep -qE '^[[:space:]]+(push|pop)[[:space:]]+(de|hl)|sbc[[:space:]]+hl' $@.body || { echo "gcd_local: stack or HL traffic in the loop"; exit 1; }; \
+	awk '/^\._sum_to$$/{p=1;next} /^\._/{p=0} p' $< | grep -qE '^[[:space:]]+add[[:space:]]+iy,' || { echo "sum_to: accumulator left IY"; exit 1; }; \
+	rm -f $@.body; touch $@
+all: pairloop_asm.ok
 $(call longir,rtpushpop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 # z80: sieve_count keeps i_sq in IY (add iy,de), not in a stack slot.
 rtpushpop_asm.asm: rtpushpop.c
