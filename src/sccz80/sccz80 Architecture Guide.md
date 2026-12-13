@@ -113,8 +113,10 @@ Flow for one translation unit:
    recursive functions — `heir1`, `heir1a`, `heir2`…`heir9`, `heira`, `heirb` —
    plus the integer promotion and conditional-join helpers
    (`arith_integer`, `integer_reg_width`, `widen_primary_to`, `retag_conditional`,
-   `join_conditional`). Every binary operator ends up either folded at compile time
-   (`const.c`) or emitted as a `binop` function pointer stored in the lvalue.
+   `join_conditional`). `heir1a` accepts an omitted middle operand (`?:`). That
+   operand is the condition value, evaluated once. Every binary operator ends up
+   either folded at compile time (`const.c`) or emitted as a `binop` function
+   pointer stored in the lvalue.
 8. **`primary.c`** produces the leaves: identifiers, literals, and the operands a
    call needs.
 
