@@ -588,6 +588,17 @@ Type *expression_type(LVALUE *lv, int is_lvalue)
     return t;
 }
 
+/* The tag of an incomplete struct/union type, through any array layers,
+   or NULL when the type is complete (or not a struct/union). */
+static Type *sizeof_incomplete_tag(Type *type)
+{
+    while ( type && type->kind == KIND_ARRAY )
+        type = type->ptr;
+    if ( type && type->kind == KIND_STRUCT && type->tag && type->tag->weak )
+        return type->tag;
+    return NULL;
+}
+
 void size_of(LVALUE* lval)
 {
     Type *type;
@@ -602,6 +613,9 @@ void size_of(LVALUE* lval)
     lval->ptr_type = KIND_NONE;
 
     if ( (type = parse_expr_type()) != NULL && (!brackets || rcmatch(')')) ) {
+        Type *tag = sizeof_incomplete_tag(type);
+        if ( tag )
+            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
         lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
         int total = 0;
@@ -634,6 +648,10 @@ void size_of(LVALUE* lval)
 
         if ( of == NULL ) {
             errorfmt("sizeof needs a type or an expression", 1);
+            lval->const_val = 2;
+        } else if ( sizeof_incomplete_tag(of) ) {
+            Type *tag = sizeof_incomplete_tag(of);
+            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
             lval->const_val = 2;
         } else {
             lval->const_val = of->kind == KIND_FUNC ? 2 : of->size;
