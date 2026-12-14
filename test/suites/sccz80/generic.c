@@ -6,6 +6,7 @@ struct S { int a; };
 union U { int a; char c; };
 enum E { E0, E1 };
 enum F { F0 };
+typedef enum E TE;
 
 static int calls;
 static int f_int(int v)           { calls++; return v + 1; }
@@ -48,6 +49,7 @@ static void test_generic(void)
     signed char *psc = &sc;
     enum E ev = E0;
     enum F fv = F0;
+    const enum E cev = E0;
     int n = 0;
 
     /* each type picks its own association */
@@ -75,6 +77,19 @@ static void test_generic(void)
     Assert(_Generic(ev, enum E: 1, default: 0) == 1, "enum variable matches its tag");
     Assert(_Generic(ev, enum F: 1, int: 2, default: 0) == 2, "enum matches int, not another enum");
     Assert(_Generic(fv, enum E: 1, default: 0) == 0, "different enum tags stay distinct");
+    Assert(_Generic(enum E, int: 1, default: 0) == 1, "enum type name matches int");
+    Assert(_Generic(enum E, enum E: 1, default: 0) == 1, "enum type name matches its tag");
+    Assert(_Generic(enum E, enum F: 1, default: 0) == 0, "enum type name does not match another tag");
+    Assert(_Generic(enum E, const int: 1, default: 0) == 0, "enum type name is not const int");
+    Assert(_Generic(enum E *, int *: 1, default: 0) == 1, "pointer to an enum type name matches pointer to int");
+    Assert(_Generic(const enum E, int: 1, default: 0) == 0, "const enum type name is not int");
+    Assert(_Generic(const enum E, const int: 1, default: 0) == 1, "const enum type name matches const int");
+    Assert(_Generic(const enum E, enum E: 1, default: 0) == 0, "const enum type name is not the plain enum");
+    Assert(_Generic(const enum E, const enum E: 1, default: 0) == 1, "const enum type name matches itself");
+    Assert(_Generic(const enum E *, const int *: 1, default: 0) == 1, "pointer to const enum matches pointer to const int");
+    Assert(_Generic(const TE, int: 1, default: 0) == 0, "const typedef enum is not int");
+    Assert(_Generic(const TE, const int: 1, default: 0) == 1, "const typedef enum matches const int");
+    Assert(_Generic(cev, const enum E: 1, default: 0) == 0, "const enum variable is not a const enum type name");
     Assert(_Generic(nullptr, void *: 1, default: 0) == 1, "nullptr is void *");
 
     /* Nested short, character signedness, and array length. */

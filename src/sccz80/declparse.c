@@ -495,13 +495,14 @@ static Type *parse_enum(Type *type)
         debug_write_enum(ptr);
         return ptr;
     } 
-    /* Qualifiers already read belong to this declaration, not the tag. */
+    /* The tag's isconst is synthetic. This declaration keeps only the
+       qualifier written on it, so plain enum E is not const. */
     {
         char wasconst = type->isconst;
         char wasvolatile = type->isvolatile;
 
         *type = *ptr;
-        type->isconst |= wasconst;
+        type->isconst = wasconst;
         type->isvolatile |= wasvolatile;
     }
     return type;
@@ -1005,13 +1006,14 @@ static Type *parse_type(DeclSpecs *ds)
                 FREENULL(type);
                 return NULL;
             }
-            /* A definition returns the shared tag. Qualifiers stay on this declaration. */
+            /* A definition returns the shared tag. Its isconst is synthetic.
+               This declaration keeps only the qualifier written on it. */
             if ( en != type ) {
                 char wasconst = type->isconst;
                 char wasvolatile = type->isvolatile;
 
                 *type = *en;
-                type->isconst |= wasconst;
+                type->isconst = wasconst;
                 type->isvolatile |= wasvolatile;
             }
             return end_specs(type, ds);

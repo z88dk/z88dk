@@ -834,7 +834,9 @@ static int discard_expr(LVALUE *lval)
    stays compatible with any length (C11 6.2.7).
    An enum is its implementation integer type. enum_tag is compared only
    when both sides carry one, so the enum matches int and two different
-   enums stay distinct. An old-style parameter list stays unspecified. */
+   enums stay distinct. isconst is the qualifier written on the declaration,
+   so enum E and const enum E stay distinct. An old-style parameter list
+   stays unspecified. */
 static int generic_same_type(Type *a, Type *b)
 {
     int i;
@@ -851,11 +853,10 @@ static int generic_same_type(Type *a, Type *b)
         return 0;
     if (a->isvolatile != b->isvolatile)
         return 0;
-    /* make_enum marks the tag const. A type name enum E keeps that flag.
-       An expression has already dropped top-level const, so two enums
-       compare equal without it. A const int still carries its own flag. */
-    if ((a->kind != KIND_INT || a->enum_tag == NULL || b->enum_tag == NULL)
-        && a->isconst != b->isconst)
+    /* The declaration carries the qualifier the user wrote. The tag's
+       synthetic isconst is not copied onto it, so this compare is normal.
+       enum E matches int. const enum E matches const int, not enum E. */
+    if (a->isconst != b->isconst)
         return 0;
     if (a->isfar != b->isfar)
         return 0;
