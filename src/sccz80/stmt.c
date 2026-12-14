@@ -65,23 +65,37 @@ int statement(void)
     return st;
 }
 
+/* A label at the end of a block, or immediately before else, is an
+   empty statement. Leave the } or the else for the caller. */
+static int label_ends_here(void)
+{
+    blanks();
+    if (ch() == '}' || (ch() == 0 && eof))
+        return 1;
+    return astreq(line + lptr, "else") != 0;
+}
+
 static int statement_impl(void)
 {
     int st;
+    int labeled;
 
-    blanks();
-    if (lineno != lastline) {
-        lastline = lineno;
-        if (c_cline_directive || c_intermix_ccode) 
-            gen_emit_line(lineno);
-    }
-    if (ch() == 0 && eof) {
-        return (lastst = STEXP);
-    } else {
+    labeled = 0;
+    for (;;) {
+        blanks();
+        if (lineno != lastline) {
+            lastline = lineno;
+            if (c_cline_directive || c_intermix_ccode)
+                gen_emit_line(lineno);
+        }
+        if (ch() == 0 && eof)
+            return (lastst = STEXP);
+        if (labeled && label_ends_here())
+            return (lastst = STEXP);
 
         if ( declare_local(0, 1) ) {
             return lastst;
-        }        
+        }
         /* not a definition */
         if (declared >= 0) {
             Zsp = modstk(Zsp - declared, KIND_NONE, NO, YES);
@@ -197,15 +211,18 @@ static int statement_impl(void)
             }
         }
         if (st == -1) {
-            /* if nothing else, assume it's an expression */
-            if (dolabel() == 0) {
-                doexpr();
-                ns();
+            /* A label prefixes the statement that follows it.
+               identifier : statement is one statement. */
+            if (dolabel() != 0) {
+                labeled = 1;
+                continue;
             }
+            doexpr();
+            ns();
             st = STEXP;
         }
+        return (lastst = st);
     }
-    return (lastst = st);
 }
 
 /*

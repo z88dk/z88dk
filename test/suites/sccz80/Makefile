@@ -52,11 +52,12 @@ endif
 # critical_leave_asm.c and critical_leave_isr.c are asm locks.
 # critical_into.c is expected to fail.
 # labeldup.c defines one label twice. It is checked separately, not run.
+# labelstmt.c is the labelled-statement fix. 80cc still takes the label as the whole statement.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 CFILES := $(filter-out calllimit.c declbad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c labelstmt.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out critical_leave.c,$(CFILES))
