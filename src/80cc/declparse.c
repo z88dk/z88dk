@@ -11,6 +11,10 @@ static void emit_global_ast(SYMBOL *sym, Node *init);
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 /* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
 static int decl_saw_register;
+/* Set while parsing a type name (parse_expr_type): an unspecified array
+   bound (`[*]`, C2y) is legal there at every dimension, so the
+   "must specify a dimension" guard in parse_decl_array is bypassed. */
+static int decl_in_type_name;
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
 Type   *type_char = &(Type){ KIND_CHAR, 1, 0, .len=1 };
 Type   *type_uchar = &(Type){ KIND_CHAR, 1, 1, .len=1 };
@@ -1541,13 +1545,20 @@ Type *parse_decl_array(Type *base_type)
     if ( rcmatch(']')) {
         len = -1;
         needchar(']');
+    } else if ( rcmatch('*')) {
+        /* C2y: `[*]` unspecified bound in a type name (and, loosely, a
+           parameter). Same len = -1 representation as `[]`; the guard
+           below still rejects a definition with no dimension anywhere. */
+        len = -1;
+        needchar('*');
+        needchar(']');
     } else {
         len = needsub(); // Swallows the ]
-    } 
+    }
 
-   
+
     t = parse_decl_tail(base_type);
-    if ( t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
+    if ( !decl_in_type_name && t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
         UT_string *str;
                 
         utstring_new(str);
@@ -1641,7 +1652,11 @@ Type *parse_decl(char name[], Type *base_type)
  */
 Type *parse_expr_type(void)
 {
-    Type *type = dodeclare2(NULL, MODE_CAST);
+    int save_in_type_name = decl_in_type_name;
+    Type *type;
+    decl_in_type_name = 1;
+    type = dodeclare2(NULL, MODE_CAST);
+    decl_in_type_name = save_in_type_name;
 
     if ( type && strlen(type->name)) {
         warningfmt("invalid-cast-syntax","We're not expecting name '%s' with cast expression",type->name);

@@ -384,17 +384,25 @@ void types_compatible_p(LVALUE *lval)
 }
 
 /* Two types are the same for _Generic: the same kind, qualifiers and bool-ness, and
-   type_matches (which only compares in one direction) both ways round. */
+   type_matches (which only compares in one direction) both ways round. Arrays are
+   stricter (C2y): a specified bound must match at every dimension, while an
+   unspecified bound (len of -1, from `[]` or `[*]`) matches any bound, so that
+   e.g. int[3][*] and int[*][2] are different associations. */
 static int generic_same_type(Type *a, Type *b)
 {
-    return a->kind == b->kind
+    if (!(a->kind == b->kind
         && a->isconst == b->isconst
         && a->isvolatile == b->isvolatile
         && a->isbool == b->isbool
         && a->isshort == b->isshort
-        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)
-        && type_matches(a, b)
-        && type_matches(b, a);
+        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)))
+        return 0;
+    if ( a->kind == KIND_ARRAY ) {
+        if ( a->len != -1 && b->len != -1 && a->len != b->len )
+            return 0;
+        return generic_same_type(a->ptr, b->ptr);
+    }
+    return type_matches(a, b) && type_matches(b, a);
 }
 
 /* C11 _Generic(controlling, type: expression, ..., default: expression). The controlling
