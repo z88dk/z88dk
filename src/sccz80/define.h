@@ -109,6 +109,7 @@ struct type_s {
     char      isconst;
     char      isfar;  // Valid for pointers/array
     char      isvolatile;
+    char      isshort;    /* declared short: same width as int, distinct for _Generic */
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 

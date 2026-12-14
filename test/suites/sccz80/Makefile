@@ -40,8 +40,20 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
+# generic.c is C11 _Generic plus the C2y type-name operand.
+# A comparison is int in sccz80. 80cc selects the default for
+# _Generic(c == c, int: 1, default: 0), so this file stays on sccz80.
+ifneq ($(COMPILER),sccz80)
+CFILES := $(filter-out generic.c,$(CFILES))
+endif
+# typeof.c is the typeof specifier. sdcc in this tree does not take it.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out typeof.c,$(CFILES))
+endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # declbad.c is expected to fail. It is checked separately, not run.
+# generic_bad.c is expected to fail. It is checked separately, not run.
+# typeof_bad.c is expected to fail. It is checked separately, not run.
 # inline_obj.c diagnoses inline on a non-function. It is not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
 # callargs.c fills sccz80's argument table. 80cc does not compile it.
@@ -55,11 +67,13 @@ endif
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
+# typeof_ident.c locks typeof as an identifier and sizeof(typeof).
+# 80cc is a separate front end, so the file stays on sccz80.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c typeof_ident.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -75,7 +89,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -121,6 +135,26 @@ test_namedbad: namedbad.c
 	grep -F "Label 'done' does not name an enclosing statement" namedbad.output
 	grep -F "Out of context" namedbad.output && exit 1 || true
 	rm -f namedbad.o namedbad.output
+
+# _Generic rejects a miss with no default, a second default, a missing colon,
+# and an association that is not a type.
+.PHONY: test_generic_bad
+test_generic_bad: generic_bad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o generic_bad.o > generic_bad.output 2>&1
+	grep -F "No _Generic association matches the controlling type" generic_bad.output
+	grep -F "_Generic has more than one default association" generic_bad.output
+	grep -F "Missing token, expecting : got 4" generic_bad.output
+	grep -F "_Generic expects a type name or default" generic_bad.output
+	rm -f generic_bad.o generic_bad.output
+
+# typeof rejects a missing parenthesis, an empty operand, and a comma.
+.PHONY: test_typeof_bad
+test_typeof_bad: typeof_bad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o typeof_bad.o > typeof_bad.output 2>&1
+	grep -F "Missing token, expecting ( got x" typeof_bad.output
+	grep -F "typeof needs a type or an expression" typeof_bad.output
+	grep -F "Missing token, expecting ) got ," typeof_bad.output
+	rm -f typeof_bad.o typeof_bad.output
 
 # inline names a function specifier. An object is diagnosed. A function is not.
 .PHONY: test_inline_obj

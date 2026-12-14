@@ -54,6 +54,10 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
+        } else if (strcmp(sname, "_Generic") == 0 && rcmatch('(')) {
+            /* '(' keeps the selection operator. A variable of this name
+               stays an ordinary primary. */
+            return generic_selection(lval);
         } else if ( strcmp(sname, "__builtin_offsetof") == 0 ) {
             offset_of(lval);
             return(0);

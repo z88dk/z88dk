@@ -40,9 +40,9 @@ typedef unsigned char wchar_t;
 #endif
 
 /* 80cc also defines __SCCZ80. It typedefs nullptr_t from typeof below.
-   sccz80 has no typeof, so nullptr_t is void *. */
+   sccz80 spells the same type typeof(nullptr). */
 #if defined(__SCCZ80) && !defined(__80CC)
-typedef void *nullptr_t;
+typedef typeof(nullptr) nullptr_t;
 #endif
 
 #if defined(__80CC) || (defined(__SDCC) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)

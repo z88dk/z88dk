@@ -82,13 +82,15 @@ static int take_qual_or_storage(Type *type, DeclSpecs *ds)
 {
     /* const in any position sets isconst. Trailing const
        (`static int const`) is kept, so the object is rodata_compiler
-       rather than data_compiler. */
-    if (swallow("const")) {
+       rather than data_compiler. amatch records the word: a call
+       argument is parsed again from those recorded tokens, and swallow
+       would drop the qualifier. */
+    if (amatch("const")) {
         if (type)
             type->isconst = 1;
         return 1;
     }
-    if (swallow("volatile")) {
+    if (amatch("volatile")) {
         if (type)
             type->isvolatile = 1;
         return 1;
@@ -493,13 +495,14 @@ static Type *parse_enum(Type *type)
         debug_write_enum(ptr);
         return ptr;
     } 
-    /* Qualifiers already read belong to this declaration, not the tag. */
+    /* The tag's isconst is synthetic. This declaration keeps only the
+       qualifier written on it, so plain enum E is not const. */
     {
         char wasconst = type->isconst;
         char wasvolatile = type->isvolatile;
 
         *type = *ptr;
-        type->isconst |= wasconst;
+        type->isconst = wasconst;
         type->isvolatile |= wasvolatile;
     }
     return type;
@@ -837,9 +840,89 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
         type->kind = KIND_INT;
         type->size = 2;
     }
+    /* short stays KIND_INT. _Generic still tells it from int. */
+    if (nshort && nlong == 0)
+        type->isshort = 1;
     if (nchar || nshort || nint || nlong)
         return 2;
     return 1;
+}
+
+/* typeof(type-name) or typeof(expression). The expression is not evaluated.
+   A copy is returned so a later qualifier does not change the operand.
+   A bad operand is diagnosed and left so the declarator can still be read. */
+static Type *parse_typeof_operand(void)
+{
+    Type *of;
+    char *before, *start;
+    LVALUE ev = {0};
+    int savesp = Zsp;
+    char got;
+
+    blanks();
+    if (!cmatch('(')) {
+        got = line[lptr];
+        errorfmt("Missing token, expecting ( got %c", 0,
+                 (got >= 32 && got < 127) ? got : '?');
+        return type_int;
+    }
+    /* An empty operand is not a type and not an expression. Do not ask
+       heir1: ')' is an invalid expression and it would swallow the ')'. */
+    if (rcmatch(')')) {
+        errorfmt("typeof needs a type or an expression", 0);
+        needchar(')');
+        return type_int;
+    }
+    if ((of = parse_expr_type()) == NULL) {
+        setstage(&before, &start);
+        heir1(&ev);
+        clearstage(before, 0);
+        Zsp = savesp;
+        of = ev.ltype;
+        if (of == NULL) {
+            errorfmt("typeof needs a type or an expression", 0);
+            of = type_int;
+        } else if (of->kind == KIND_CARRY
+            || ev.binop == zeq || ev.binop == zne || ev.binop == zlt
+            || ev.binop == zgt || ev.binop == zle || ev.binop == zge)
+            of = type_int;
+    }
+    blanks();
+    if (cmatch(')'))
+        return of;
+    got = line[lptr];
+    errorfmt("Missing token, expecting ) got %c", 0,
+             (got >= 32 && got < 127) ? got : '?');
+    /* Drop the rest of the operand. Stop before ';' so the declaration ends. */
+    while (ch() != 0 && ch() != ')' && ch() != ';')
+        gch();
+    cmatch(')');
+    return of;
+}
+
+/* typeof is a type specifier when '(' follows on this line. The word is
+   otherwise a C99 identifier: a variable, a typedef, or a sizeof operand.
+   End of line stays an identifier. blanks() would read the next line, and
+   that read is not reversible. */
+static int take_typeof_spec(void)
+{
+    int k;
+    int p;
+    char *word;
+
+    blanks();
+    if ((k = astreq(line + lptr, "typeof")))
+        word = "typeof";
+    else if ((k = astreq(line + lptr, "__typeof__")))
+        word = "__typeof__";
+    else
+        return 0;
+    p = lptr + k;
+    while (line[p] == ' ' || line[p] == '\t')
+        p++;
+    if (line[p] != '(')
+        return 0;
+    return amatch(word);
 }
 
 /* Read declaration-specifiers once. Storage, qualifiers, and the integer
@@ -923,13 +1006,14 @@ static Type *parse_type(DeclSpecs *ds)
                 FREENULL(type);
                 return NULL;
             }
-            /* A definition returns the shared tag. Qualifiers stay on this declaration. */
+            /* A definition returns the shared tag. Its isconst is synthetic.
+               This declaration keeps only the qualifier written on it. */
             if ( en != type ) {
                 char wasconst = type->isconst;
                 char wasvolatile = type->isvolatile;
 
                 *type = *en;
-                type->isconst |= wasconst;
+                type->isconst = wasconst;
                 type->isvolatile |= wasvolatile;
             }
             return end_specs(type, ds);
@@ -937,6 +1021,20 @@ static Type *parse_type(DeclSpecs *ds)
             return end_specs(parse_struct(type, 1), ds);
         } else if ( amatch_type(type, ds, "union")) {
             return end_specs(parse_struct(type, 0), ds);
+        } else if ( typed == 0 && take_typeof_spec() ) {
+            /* A sign or a length word was not already read. unsigned typeof
+               stays a syntax error, not a quiet typeof. */
+            char wasconst = type->isconst;
+            char wasvolatile = type->isvolatile;
+            char wasfar = type->isfar;
+            Type *of = parse_typeof_operand();
+
+            *type = *of;
+            type->name[0] = 0;
+            type->isconst |= wasconst;
+            type->isvolatile |= wasvolatile;
+            type->isfar |= wasfar;
+            return end_specs(type, ds);
         } else if ( chase_typedef(type) < 0 && typed == 0 ) {
             FREENULL(type);
             return NULL;
@@ -1282,7 +1380,8 @@ Type *parse_decl(char name[], Type *base_type)
         base_type->isconst = 1;
     } 
     if ( ispointer(base_type) ) {
-        swallow("volatile");
+        /* Same as prefix volatile: the argument replay must keep the word. */
+        amatch("volatile");
     }
 
     if ( rcmatch('*')) {

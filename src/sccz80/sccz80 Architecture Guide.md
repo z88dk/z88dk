@@ -651,3 +651,20 @@ These choices are the compiler. A later change keeps them.
    The compiler does not grow a peephole pass.
 10. Call conventions stay the library conventions. A change here changes
     sccz80, 80cc, zsdcc, and the libraries together.
+11. `_Generic` is a primary expression when `(` follows. The controlling
+    operand is not evaluated. An expression loses its top-level qualifiers.
+    An array or a function becomes a pointer. A type name is used as written.
+    The match walks a pointer, an array, a function return, and each
+    parameter. `short` stays `KIND_INT`. `isshort`, character signedness,
+    qualifiers, `far`, and a struct or union tag are compared at every level.
+    An array length counts when both lengths are known. An enum matches its
+    integer type. A declaration carries only the qualifiers written on it.
+    A type name `enum E` matches `int` and does not match `const int`.
+    `const enum E` matches `const int` and stays distinct from `enum E`.
+    Two enums match when both tags are present and equal.
+    Only the selected association is evaluated.
+12. `typeof` and `__typeof__` are type specifiers when `(` follows. The word
+    is otherwise an ordinary identifier. The operand is a type name or an
+    expression. The expression is not evaluated. Qualifiers on the operand
+    stay, and a qualifier written before `typeof` stays too. A prefix `far`
+    stays the same way. `sizeof` accepts the specifier.
