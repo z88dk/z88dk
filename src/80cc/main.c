@@ -106,6 +106,7 @@ static void SetUndefine(option *arg, char *val);
 static void SetIncludePath(option *arg, char *val);
 static void DispInfo(option *arg, char *val);
 static void opt_disable(option *arg, char *val);
+static void opt_reserve_ix(option *arg, char *val);
 static void opt_std(option *arg, char *val);
 static void opt_reject(option *arg, char *val);
 static void opt_code_speed_inert(option *arg, char *val);
@@ -170,10 +171,10 @@ static option  sccz80_opts[] = {
     { 0, "cc", OPT_BOOL, "Intersperse the assembler output with the source C code", &c_intermix_ccode, NULL, 0 },
 
     { 0, "", OPT_HEADER, "Frame pointer / index-register reservation:", NULL, NULL, 0 },
-    { 0, "fframe-pointer", OPT_ASSIGN|OPT_INT, "Use IX as a frame pointer (address locals via ix+d)", &c_framepointer_is_ix, NULL, 1},
-    { 0, "fomit-frame-pointer", OPT_ASSIGN|OPT_INT, "Omit the frame pointer; address locals via sp (default)", &c_framepointer_is_ix, NULL, -1},
+    { 0, "fframe-pointer", OPT_ASSIGN|OPT_INT, "Use IX as a frame pointer (address locals via ix+d); default where IX exists (a function is re-rendered against sp when that is smaller or faster)", &c_framepointer_is_ix, NULL, 1},
+    { 0, "fomit-frame-pointer", OPT_ASSIGN|OPT_INT, "Omit the frame pointer; address locals via sp", &c_framepointer_is_ix, NULL, -1},
     { 0, "reserve-regs-iy", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Reserve IY: never use it for residency (leaves at most one index register)", &c_reserve_iy, NULL, 1},
-    { 0, "reserve-regs-ix", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Reserve IX (sp-mode): do not use it as the spare index register", &c_reserve_ix, NULL, 1},
+    { 0, "reserve-regs-ix", OPT_FUNCTION|OPT_BOOL|OPT_DOUBLE_DASH, "Reserve IX: never use it (selects sp-mode; a later -fframe-pointer overrides)", NULL, opt_reserve_ix, 0},
     { 0, "reg-index-invariant", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Hold a loop-invariant in the spare index register (IX in sp-mode, IY in fp-mode)", &c_idx2_invariant, NULL, 1},
     { 0, "no-reg-index-invariant", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "Disable the spare-index-register loop-invariant resident", &c_idx2_invariant, NULL, 0},
     { 0, "reg-iy-half", OPT_ASSIGN|OPT_INT|OPT_DOUBLE_DASH, "(experimental) Hold a second loop-carried word in IY via index-half ops (ld iyl,c / sub iyl); sp-mode, z80/z80n only — undocumented opcodes, IY is callee-saved", &c_idx3_residency, NULL, 1},
@@ -283,7 +284,7 @@ int main(int argc, char** argv)
     c_verbose = 0;
     c_notaltreg = NO;
     debuglevel = NO;
-    c_framepointer_is_ix = -1;
+    c_framepointer_is_ix = 1;   /* IX frame by default; no-IX CPUs force sp below */
     c_use_r2l_calling_convention = NO;
 
     /* The tokeniser singleton is shared across the whole process —
@@ -1139,6 +1140,15 @@ static void opt_std(option *arg, char *val)
     } else {
         errorfmt("Unknown C standard '%s' for --std", 0, val);
     }
+}
+
+static void opt_reserve_ix(option *arg, char *val)
+{
+    (void)arg; (void)val;
+    c_reserve_ix = 1;
+    /* A reserved IX cannot be the frame pointer either. Later options still
+       win, so an explicit -fframe-pointer after this selects fp mode. */
+    c_framepointer_is_ix = -1;
 }
 
 static void opt_disable(option *arg, char *val)

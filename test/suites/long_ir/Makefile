@@ -7,6 +7,10 @@ COMPILER ?= 80cc
 
 include ../make.config
 
+# Each token pins its own frame mode (std = sp, _fp = fp); an inherited FPFLAG
+# from make.config must not override the other mode's rows.
+FPFLAG =
+
 # $(SOURCES) is the framework (test.c) from make.config. Each suite .c
 # has its own main(), so build one binary per suite rather than globbing
 # every *.c into a single binary (two mains would collide; long_ir.c is
@@ -39,8 +43,10 @@ spflipticks_r800_fp.bin: CFLAGS += -lm
 # fnptr-dispatch thunks (l_jpix/l_jpiy), linked explicitly until they live in
 # the lib — needed by fastcall AND __sdcccall(1) function-pointer calls.
 # Per-CPU rules: `$(call longir,TEST,TOKENS[,CFLAGS[,PREREQS]])` builds PREREQS (default TEST.c)
-# into one binary per token and adds each to `all`. Tokens: std (z80), a CPU (8080 gbz80 r2ka ...),
-# and <cpu>_fp or fp for the -fframe-pointer build, which only exists where there is an IX/IY frame.
+# into one binary per token and adds each to `all`. Tokens: std (z80 sp-mode, pinned with
+# -fomit-frame-pointer because 80cc now defaults to the IX frame), a CPU (8080 gbz80 r2ka ...),
+# and <cpu>_fp or fp for the -fframe-pointer build (the default on CPUs with IX), which only
+# exists where there is an IX/IY frame.
 # CFLAGS are extra compiler flags for those binaries. A token names a recipe LR_<token>.
 # Rules that run their own checks (fuzzp, widestep_calls ...) stay written out below.
 
@@ -50,7 +56,7 @@ spflipticks_r800_fp.bin: CFLAGS += -lm
 ASM_LF = && tr -d '\r' < $@ > $@.lf && mv -f $@.lf $@
 
 define LR_std
-$(call compile,$(LRX))
+$(call compile,-Cc-fomit-frame-pointer $(LRX))
 $(runtest)
 endef
 define LR_std_fp
@@ -175,6 +181,24 @@ $(call longir,cntloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,cntloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,seqloops,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,seqloops,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,shiftloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,shiftloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,maskstore,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,maskstore,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,narrowop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,narrowop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,spillparity,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,spillparity,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,shl8mask,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,shl8mask,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,kernighan,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,kernighan,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,ivsrinit,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,ivsrinit,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,arrdecay,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,arrdecay,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,bytehomeoff,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,bytehomeoff,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,bytecrc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,bytecrc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,ptrloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
@@ -250,7 +274,9 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin deptr_lea_gbvm_asm.ok narrowop_r2ka_asm.ok shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
+$(call longir,deptr_lea,std fp,-lm)
+$(call longir,deptr_lea,8080 gbz80 vm1 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
 $(call longir,stkbase,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,globaladd,std fp,-lm)
@@ -261,6 +287,15 @@ $(call longir,condvalue,std fp,-lm)
 $(call longir,condvalue,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,idx2param,std fp,-lm)
 $(call longir,idx2param,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+$(call longir,idx2fnptr,std fp,-lm)
+$(call longir,idx2fnptr,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+# sp-mode z80: a plain fnptr call does not use IX, so the struct pointer can home there.
+idx2fnptr_asm.asm: idx2fnptr.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2fnptr_asm.ok: idx2fnptr_asm.asm
+	@awk '/^\._step_indirect$$/{p=1;next} /^\._/{p=0} p' $< | grep -q '(ix+' || { echo "step_indirect does not home its struct pointer in IX"; exit 1; }
+	@touch $@
+all: idx2fnptr_asm.ok
 $(call longir,densify,std fp,-lm)
 $(call longir,densify,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,foldshift,std fp,-lm)
@@ -566,7 +601,7 @@ all: fastcall1_asm.ok
 $(call longir,popteardown,std 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 # i6's 6-byte frame is reclaimed with three `pop af`, not the add-hl-sp restore.
 popteardown_asm.asm: popteardown.c
-	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 popteardown_asm.ok: popteardown_asm.asm
 	@awk '/^\._i6$$/{p=1;next} /^\._/{p=0} p&&/pop[[:space:]]+af$$/{n++} p&&/ld[[:space:]]+sp,hl$$/{s++} p&&/ret$$/{exit} END{exit !(n==3)}' $< || { echo "i6 is not torn down with three pops"; exit 1; }
 	@touch $@
@@ -612,7 +647,7 @@ $(call longir,slot0cond,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm
 # z80 sp: the buffer pointer, read every trip, owns offset 0 (pop hl; push hl)
 # rather than the class classify() returns, tested straight after the call.
 slot0cond_asm.asm: slot0cond.c
-	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 slot0cond_asm.ok: slot0cond_asm.asm
 	@awk '/^\._lex$$/{p=1;next} /^\._/{p=0} p' $< | tr -s '\t\n ' ' ' | grep -q 'pop hl push hl ld a,(hl) push bc ld l,a ld h,0 call _classify' || { echo "lex() pointer lost offset 0"; exit 1; }
 	@touch $@
@@ -1204,7 +1239,7 @@ derefcmp_bcstep_8080.bin: $(SOURCES) derefcmp.c
 # and ex-de-hl home-def.
 # Loop register allocator Phase A: two walking pointers homed BC+DE across a
 # loop (strcmp/strcpy), the `stpp` post-step-store fusion and gp (de) deref.
-# Both sp (default) and fp builds exercise it; the assert is width-independent.
+# Both sp and fp builds exercise it; the assert is width-independent.
 # Reduction write-back DE-home (in-place `a[i]=f(sum)`; fp-only feature):
 # plain / masked / OR / XOR / struct-field write-backs
 # that keep the running sum in DE across the store. fp build exercises the
@@ -1931,8 +1966,72 @@ printfmixed_asm.bin: printfmixed.c
 
 stkbase_asm.bin: stkbase.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o stkbase.asm
-	@test `grep -c 'ld[[:space:]]*(hl),c' stkbase.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the byte store is not ld (hl),c $(RESET)" ; exit 1; }
+	@test `grep -cE 'ld[[:space:]]*(\(hl\),c|\(de\),a)' stkbase.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the byte store is not ld (hl),c or ld (de),a $(RESET)" ; exit 1; }
 	@rm -f stkbase.asm
+
+deptr_lea_asm.bin: deptr_lea.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o deptr_lea.asm
+	@test `grep -c 'ld[[:space:]]*(de),a' deptr_lea.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the frame array walker is not held in DE $(RESET)" ; exit 1; }
+	@rm -f deptr_lea.asm
+
+# No index register on gbz80/vm1: the outer loop's byte counter must not take
+# E and block the nested walker's DE home.
+deptr_lea_gbvm_asm.ok: deptr_lea.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o deptr_lea_gbz80_asm.asm && tr -d '\r' < deptr_lea_gbz80_asm.asm > deptr_lea_gbz80_asm.lf && mv -f deptr_lea_gbz80_asm.lf deptr_lea_gbz80_asm.asm
+	@awk '/^\._fill_nested$$/{p=1;next} /^\._/{p=0} p' deptr_lea_gbz80_asm.asm | grep -qE '^[[:space:]]+ld[[:space:]]+\(de\),a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: gbz80 nested walker is not held in DE $(RESET)" ; exit 1; }
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=vm1 -I$(FRAMEWORK_DIR) -S $< -o deptr_lea_vm1_asm.asm && tr -d '\r' < deptr_lea_vm1_asm.asm > deptr_lea_vm1_asm.lf && mv -f deptr_lea_vm1_asm.lf deptr_lea_vm1_asm.asm
+	@awk '/^\._fill_nested$$/{p=1;next} /^\._/{p=0} p' deptr_lea_vm1_asm.asm | grep -qE '^[[:space:]]+ld[[:space:]]+\(de\),a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: vm1 nested walker is not held in DE $(RESET)" ; exit 1; }
+	@rm -f deptr_lea_gbz80_asm.asm deptr_lea_vm1_asm.asm
+	@touch $@
+
+narrowop_r2ka_asm.ok: narrowop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=rabbit -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o narrowop_r2ka_asm.asm && tr -d '\r' < narrowop_r2ka_asm.asm > narrowop_r2ka_asm.lf && mv -f narrowop_r2ka_asm.lf narrowop_r2ka_asm.asm
+	@B=`awk '/^\._narrow_mix$$/ {p=1; print; next} p && /^; --- Start/ {exit} p' narrowop_r2ka_asm.asm`; \
+	  test -n "$$B" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: narrow_mix was not emitted $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+e,a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: narrowed mask is not widened into DE $(RESET)" ; exit 1; }; \
+	  N=`echo "$$B" | grep -cE '^[[:space:]]+ld[[:space:]]+\(sp\+0\),hl'`; \
+	  test "$$N" = "2" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: unexpected sp+0 stores in narrow_mix ($$N, expected 2) $(RESET)" ; exit 1; }
+	@rm -f narrowop_r2ka_asm.asm
+	@touch $@
+
+shiftloop_asm.bin: shiftloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o shiftloop.asm
+	@B=`awk '/^L_.*_rb:/ {p=1} p && /^\._/ {p=0} p' shiftloop.asm | tr -d '\r'`; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+a,e' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value is not read from the DE home $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+srl[[:space:]]+d' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value does not shift in place in DE $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE '^[[:space:]]+pop[[:space:]]+hl' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the loop-carried value is still parked $(RESET)" ; exit 1; }
+	@rm -f shiftloop.asm
+
+shiftloop_sp_asm.bin: shiftloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o shiftloop_sp.asm
+	@B=`awk '/^L_.*_rb:/ {p=1} p && /^\._/ {p=0} p' shiftloop_sp.asm | tr -d '\r'`; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+a,e' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value is not read from the DE home $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+srl[[:space:]]+d' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value does not shift in place in DE $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE '^[[:space:]]+pop[[:space:]]+hl' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the loop-carried value is still parked $(RESET)" ; exit 1; }
+	@rm -f shiftloop_sp.asm
+
+kernighan_asm.bin: kernighan.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o kernighan.asm
+	@B=`awk '/^L_.*_rb:/ {p=1} p && /^\._/ {p=0} p' kernighan.asm | tr -d '\r'`; \
+	  echo "$$B" | grep -qE '^[[:space:]]+and[[:space:]]+l' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear is not fused into DE/HL $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+e,a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear result is not written to E $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE '\(ix' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear value is still in a slot $(RESET)" ; exit 1; }
+	@rm -f kernighan.asm
+
+kernighan_sp_asm.bin: kernighan.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o kernighan_sp.asm
+	@B=`awk '/^L_.*_rb:/ {p=1} p && /^\._/ {p=0} p' kernighan_sp.asm | tr -d '\r'`; \
+	  echo "$$B" | grep -qE '^[[:space:]]+and[[:space:]]+l' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear is not fused into DE/HL $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+e,a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear result is not written to E $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE 'pop[[:space:]]+hl' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the loop-carried value is still parked $(RESET)" ; exit 1; }
+	@rm -f kernighan_sp.asm
+
+ivsrinit_asm.bin: ivsrinit.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o ivsrinit.asm
+	@B=`awk '/^\._idx_nested$$/ {p=1; print; next} p && /^; Function/ {exit} p' ivsrinit.asm | tr -d '\r'`; \
+	  test -n "$$B" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: idx_nested was not emitted $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE 'call[[:space:]]+l_mult' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the inner index multiply still calls the 16-bit multiply $(RESET)" ; exit 1; }
+	@rm -f ivsrinit.asm
 
 $(call longir,minclamp,std fp,-lm)
 $(call longir,minclamp,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
@@ -2381,7 +2480,7 @@ critisr_frame_vm1.ok: critisr_frame_vm1.asm
 # 8080, gbz80, VM1 and Rabbit do not.
 # Each row writes its own listing. A shared name races under make -j.
 define critoff_listing
-	zcc +test -vn -compiler=80cc $(1) -S critoff.c -o $@.lst
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer $(1) -S critoff.c -o $@.lst
 	@grep -q "parameter 'int n' at sp+$(2) size(2)" $@.lst
 	@rm -f $@.lst
 endef

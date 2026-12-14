@@ -94,9 +94,9 @@ int debuglevel;
 
 
 
-/*
- *        Framepointer stuff - tis broken!
- */
+/* Frame pointer mode: 1 = IX frame (default where IX exists; a function is
+   re-rendered against sp when that is smaller or faster), -1 = sp only
+   (-fomit-frame-pointer, --reserve-regs-ix, or a CPU without IX). */
 int c_framepointer_is_ix;
 int c_opt_jr_uncond;     /* --opt-jr-uncond: relax unconditional jp to jr on every CPU with jr */
 int c_fn_local_statics;  /* the function being parsed declared a local static */
@@ -105,8 +105,9 @@ int c_opt_code_size;     /* --opt-code-size: prefer shorter helper calls to inli
 /* Platform-reserved index registers: when set, the compiler must not use that
    index register for ANY residency (idx2/idx3/exx-adjacent/LRA-IY homes).
    --reserve-regs-iy leaves at most one index register (IX); --reserve-regs-ix
-   (sp-mode) removes IX as the spare index register so, with the default
-   idx3/LRA off, no index register is used at all. */
+   also selects sp-mode (unless a later -fframe-pointer overrides) and removes
+   IX as the spare index register so, with the default idx3/LRA off, no index
+   register is used at all. */
 int c_reserve_iy = 0;
 int c_reserve_ix = 0;
 

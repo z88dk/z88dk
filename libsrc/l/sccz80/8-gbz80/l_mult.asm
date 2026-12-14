@@ -1,4 +1,3 @@
-
 SECTION code_clib
 SECTION code_l_sccz80
 
@@ -13,6 +12,9 @@ PUBLIC  l_mult_0
 .l_mult
 ; Multiply two 16 bit numbers hl=hl*de (unsigned)
 .l_mult_u
+        inc     h
+        dec     h
+        jr      z,eight_bit
         ld      a,h
         ld      c,l
         ld      b,16
@@ -27,3 +29,21 @@ PUBLIC  l_mult_0
 .l_mult2
         djnz    l_mult1
         ret
+
+; H == 0: the multiplier fits in L. Shift it right one bit at a time so the
+; loop stops once the remaining multiplier is zero (leading zeros cost nothing),
+; while the multiplicand DE doubles each trip.
+eight_bit:
+        ld      c,l
+        ld      hl,0
+loop8:
+        srl     c               ; C bit 0 -> carry
+        jr      NC,noadd
+        add     hl,de
+noadd:
+        ld      a,c
+        or      a
+        ret     z
+        sla     e
+        rl      d
+        jr      loop8

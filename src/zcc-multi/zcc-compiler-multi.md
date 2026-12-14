@@ -117,7 +117,7 @@ The mix is not whole-program LTO.
 | Intra-TU | Same-variant callee `base_*`. Ticks per site. Size unique | Nested C in one file is part of the body cost. |
 | Metric goal | Be right about 90% of the time on TIMER-ish picks | Not a profiler. Do not specialise on TIMER or hotspots. |
 | Tie-break | Equal ticks then size. Equal size then variant priority | Stable output. |
-| Variant priority | sccz80, then 80cc-sp, then 80cc-fp | sccz80 is the default compiler. 80cc-sp is the 80cc default. |
+| Variant priority | sccz80, then 80cc-sp, then 80cc-fp | sccz80 is the default compiler. 80cc defaults to the IX frame (with its per-function sp re-render); multi still runs both variants explicitly. |
 | sccz80 frame | Stack default only. Do not pass `-frameix` | sccz80 frame-pointer codegen is marked broken in `src/sccz80/codegen.c`. The three-way mix is sccz80 + 80cc-sp + 80cc-fp. |
 | Who gets 80cc-fp | Only if 80cc says the CPU has IX | Copy 80cc index-register tests. sccz80 has no frame-pointer path. Do not keep a private CPU list. |
 | CPU flags | Reuse `cpu_map[]` / `select_cpu()` | Do not invent a second CPU table. sccz80 and 80cc take `CPU_MAP_TOOL_SCCZ80`. z80asm takes `CPU_MAP_TOOL_Z80ASM` including extra flags such as `-IXIY`. |
@@ -325,9 +325,10 @@ zcc copies those pins in `multi_cpu_has_ix()`: 8080, 8085, vm1, and gbz80 have n
 
 If 80cc later treats another CPU as having no IX, multi MUST follow.
 
-A default of `-fomit-frame-pointer` on a CPU that still has IX is not a ban.
-
-On such a CPU multi MUST still run `80cc-fp`. The metric may then drop a larger body.
+The compiler default does not decide the variants: 80cc defaults to the IX
+frame where IX exists, and multi still passes the frame flag explicitly to each
+variant. On a CPU with IX multi MUST run `80cc-fp`; the metric may then drop a
+larger body.
 
 sccz80 stays on its default stack frame on every CPU.
 
@@ -470,9 +471,9 @@ sccz80 command extra flags come from `sccz80arg` except frame-pointer flags.
 
 80cc-fp MUST pass `-fframe-pointer`.
 
-80cc already defaults to omit.
-
-The explicit flag records the intent.
+80cc defaults to the IX frame where IX exists (and re-renders individual
+functions against sp when cheaper); the explicit flag records the intent and
+pins the variant.
 
 Do not copy the existing typo `BuildOptions(&linkargs, "-D__80")` from the 80cc branch.
 

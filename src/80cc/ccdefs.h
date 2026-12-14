@@ -189,6 +189,8 @@ extern void       needchar(char c);
 extern void       needlval(void);
 extern void       warningfmt(const char *category,const char *fmt, ...);
 extern void       warningfmt_at(const char *category, const char *file, int line, const char *fmt, ...);
+extern void       warning_mute_push(void);
+extern void       warning_mute_pop(void);
 extern void       debug(int num,char *str,...);
 extern void       errorfmt(const char *fmt, int fatal, ...);
 extern void       errorfmt_at(const char *file, int line, int fatal, const char *fmt, ...);

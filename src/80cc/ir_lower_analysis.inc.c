@@ -237,6 +237,7 @@ static void load_binop_operands(FILE *out, const Func *f, const Op *op)
     }
     if (hl_has(op->src[0])) {
         /* HL still holds src[0] from the previous op. Preserve it. */
+        ss_note_cache_read(f, op->src[0]);
         load_to_de_preserve_hl(out, f, op->src[1]);
         cache_de(op->src[1]);
         return;
@@ -245,6 +246,7 @@ static void load_binop_operands(FILE *out, const Func *f, const Op *op)
         /* HL holds src[1] (the would-be DE-operand). If it is the
            pending spill, flush it — store_hl writes the slot AND leaves
            it in DE, the swap's intent. */
+        ss_note_cache_read(f, op->src[1]);
         if (L.lazy_spill_on && L.pending_spill_v == op->src[1]) {
             pending_spill_flush();   /* DE := src1, slot written, HL junk */
             cache_de(op->src[1]);
@@ -260,6 +262,7 @@ static void load_binop_operands(FILE *out, const Func *f, const Op *op)
     }
     if (de_has(op->src[1])) {
         /* DE-cache hit: just load src[0] into HL. */
+        ss_note_cache_read(f, op->src[1]);
         load_to_hl(out, f, op->src[0]);
         return;
     }
@@ -279,6 +282,7 @@ static void load_binop_operands(FILE *out, const Func *f, const Op *op)
         /* DE has src[0], want it in HL: ex de,hl moves it, then load src[1]
            into DE. load_to_de uses HL as scratch, so use the HL-preserving
            push/pop variant. */
+        ss_note_cache_read(f, op->src[0]);
         emit_ex_de_hl(out);
         swap_hl_de_caches();
         load_to_de_preserve_hl(out, f, op->src[1]);

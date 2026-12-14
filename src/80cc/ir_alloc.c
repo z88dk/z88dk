@@ -641,12 +641,19 @@ void ir_alloc_de_veto(int on) { de_class_veto = on; }
    again for this function, so the re-allocation can give it BC as before. */
 static const Func *de_pveto_f;
 static int de_pveto[16], de_npveto;
+static const Func *de_aveto_f;   /* a reduction accumulator the lowerer proved unrealizable */
+static int de_aveto[16], de_naveto;
 static const Func *de_lveto_f;   /* every local pointer is barred from DE for this function */
 void ir_alloc_de_localptr_veto_all(const Func *f) { de_lveto_f = f; }
 /* The DE vetoes are keyed on the Func's address. A Func is freed after its function is lowered,
    and the next one can be allocated at the same address, so a veto left behind would match it.
    Call at each function boundary. */
-void ir_alloc_de_veto_state_reset(void) { de_pveto_f = NULL; de_npveto = 0; de_lveto_f = NULL; }
+void ir_alloc_de_veto_state_reset(void)
+{
+    de_pveto_f = NULL; de_npveto = 0;
+    de_aveto_f = NULL; de_naveto = 0;
+    de_lveto_f = NULL;
+}
 static int de_localptr_vetoed(const Func *f) { return de_lveto_f == f; }
 void ir_alloc_de_param_veto(const Func *f, int v)
 {
@@ -660,6 +667,28 @@ static int de_param_vetoed(const Func *f, int v)
     if (de_pveto_f != f) return 0;
     for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return 1;
     return 0;
+}
+/* A reduction-accumulator DE home the lowerer proved unrealizable. The
+   re-allocation may still offer DE to a GENERAL candidate, so this veto is
+   scoped to the accumulator picker alone. */
+void ir_alloc_de_acc_veto(const Func *f, int v)
+{
+    if (de_aveto_f != f) { de_aveto_f = f; de_naveto = 0; }
+    for (int i = 0; i < de_naveto; i++) if (de_aveto[i] == v) return;
+    if (de_naveto < (int)(sizeof de_aveto / sizeof de_aveto[0]))
+        de_aveto[de_naveto++] = v;
+}
+static int de_acc_vetoed(const Func *f, int v)
+{
+    if (de_aveto_f != f) return 0;
+    for (int i = 0; i < de_naveto; i++) if (de_aveto[i] == v) return 1;
+    return 0;
+}
+/* The transactional retry was discarded: forget the veto so a later
+   re-allocation of this function can offer the accumulator DE again. */
+void ir_alloc_de_acc_veto_clear(const Func *f)
+{
+    if (de_aveto_f == f) { de_aveto_f = NULL; de_naveto = 0; }
 }
 
 void ir_alloc_veto_add(int v)
@@ -838,6 +867,12 @@ static int func_is_call_free(const Func *f)
     return 1;
 }
 
+/* True iff this function itself writes the spare index register (idx2) or a
+   far helper that does: a far access/far fnptr, or a fastcall/__sdcccall(1)
+   indirect call whose dispatch loads the fnptr into idx2. A plain smallc
+   indirect call dispatches through HL (`call l_jphl`) and leaves idx2
+   alone, so it does not block an idx2 home across the call (the callee is
+   callee-saved-clean by ABI, as for a direct call). */
 static int func_idx2_self_use(const Func *f)
 {
     for (int i = 0; i < f->n_bbs; i++)
@@ -845,8 +880,14 @@ static int func_idx2_self_use(const Func *f)
             const Op *o = &f->bbs[i].ops[j];
             if (o->kind == IR_LD_FAR || o->kind == IR_ST_FAR
                 || o->kind == IR_LD_FARSYM) return 1;
-            if (o->kind == IR_CALL && o->call
-                && (o->call->fnptr_vreg >= 0 || o->call->far_fnptr)) return 1;
+            if (o->kind == IR_CALL && o->call) {
+                const CallInfo *ci = o->call;
+                if (ci->far_fnptr) return 1;
+                if (ci->fnptr_vreg >= 0
+                    && ((ci->abi == IR_ABI_FASTCALL || (ci->flags & SDCCCALL1))
+                        || opt_disabled("idx2-fnptr")))
+                    return 1;
+            }
         }
     return 0;
 }
@@ -1302,6 +1343,7 @@ static int de_acc_realizable(const Func *f, int v,
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
         return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
+    if (de_acc_vetoed(f, v)) return 0;               /* proved unrealizable */
     if (wd_base[v]) return 0;
     if (!wd_acc[v]) return 0;                        /* IS a reduction accumulator */
     if (use_count[v] < 4) return 0;
@@ -1325,7 +1367,9 @@ static int de_general_realizable(const Func *f, int v,
     if (is_param && (opt_disabled("de-param") || de_param_vetoed(f, v))) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (wd_base[v]) return 0;                         /* not a deref base */
-    if (wd_acc[v]) return 0;                          /* accumulators → (1) */
+    /* Accumulators → (1). A parameter accumulator has no acc home (the acc
+       picker rejects parameters), so it is offered here as a general cast. */
+    if (wd_acc[v] && !(is_param && !opt_disabled("de-param-acc"))) return 0;
     if (!wd_ldef[v]) return 0;                        /* must be loop-carried */
     if (use_count[v] < 4) return 0;
     if (write_count[v] + is_param < 2) return 0;
@@ -1341,6 +1385,42 @@ static int de_general_realizable(const Func *f, int v,
    write_count misses post_step base redefs, so don't gate on it). Local-init
    pointers are excluded (own slot unwritten → rehome reads garbage; served by
    the induction BC picker). */
+/* True if the block holding op `init` dominates every other block that references v: with that
+   block removed from the CFG, none of them is reachable from the entry. A walker initialised in
+   the body of an outer loop is then initialised before every use inside it. */
+static int def_block_dominates_refs(const Func *f, int v, const Op *init)
+{
+    int n = f->n_bbs, db = -1;
+    for (int b = 0; b < n && db < 0; b++)
+        if (init >= f->bbs[b].ops && init < f->bbs[b].ops + f->bbs[b].n_ops) db = b;
+    if (db < 0) return 0;
+    char *seen = calloc((size_t)n, 1);
+    int *stk = malloc((size_t)n * sizeof(int));
+    if (!seen || !stk) { free(seen); free(stk); return 0; }
+    int sp = 0, ok = 1;
+    if (db != 0) { seen[0] = 1; stk[sp++] = 0; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        int ns = ir_bb_n_succ(&f->bbs[x]);
+        for (int k = 0; k < ns; k++) {
+            int t = ir_bb_succ_at(&f->bbs[x], k);
+            if (t < 0 || t >= n || t == db || seen[t]) continue;
+            seen[t] = 1; stk[sp++] = t;
+        }
+    }
+    for (int b = 0; b < n && ok; b++) {
+        if (b == db || !seen[b]) continue;
+        for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+            int d[8], u[16];
+            int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8), nu = ir_op_uses(&f->bbs[b].ops[j], u, 16);
+            for (int k = 0; k < nd; k++) if (d[k] == v) ok = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) ok = 0;
+        }
+    }
+    free(seen); free(stk);
+    return ok;
+}
+
 static int de_ptr_realizable(const Func *f, int v, const int *use_count,
                              const int *wd_base, const int *wd_ldef)
 {
@@ -1354,17 +1434,30 @@ static int de_ptr_realizable(const Func *f, int v, const int *use_count,
         if (opt_disabled("de-localptr") || de_param_vetoed(f, v)
             || de_localptr_vetoed(f)) return 0;
         DefUseIdx du = vreg_def_first(f, v);
-        if (du.first_def >= f->bbs[0].n_ops) return 0;   /* init def in entry bb0 */
+        /* The init def: in the entry bb0, or (de-ptr-anyinit) in a later block such as the
+           preheader of a nested loop, where an outer-loop body re-initialises the walker. */
+        const Op *init = NULL;
+        if (du.first_def < f->bbs[0].n_ops) init = &f->bbs[0].ops[du.first_def];
+        else if (!opt_disabled("de-ptr-anyinit") && du.first_def != INT_MAX) {
+            int g = 0;
+            for (int i = 0; i < f->n_bbs && !init; g += f->bbs[i].n_ops, i++)
+                if (du.first_def < g + f->bbs[i].n_ops) init = &f->bbs[i].ops[du.first_def - g];
+        }
+        if (!init) return 0;
         if (du.first_def >= du.first_read) return 0;     /* def-first */
         /* The lowerer writes DE directly (and marks it resident) only for
            these init shapes; any other leaves the slot as the sole copy. */
-        const Op *init = &f->bbs[0].ops[du.first_def];
         int ok = init->kind == IR_LD_SYM || init->kind == IR_LD_IMM
+              || (init->kind == IR_LEA && !opt_disabled("de-ptr-lea"))
               || init->kind == IR_MOV
               || ((init->kind == IR_ADD || init->kind == IR_SUB)
                   && init->src[0] >= 0 && init->src[1] < 0
                   && init->imm >= 0 && init->imm <= 4);
         if (!ok) return 0;
+        /* Past bb0 the init block must dominate every other reference to the pointer:
+           an outer loop re-initialises the walker on each trip. */
+        if (du.first_def >= f->bbs[0].n_ops
+            && !def_block_dominates_refs(f, v, init)) return 0;
     }
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (!wd_base[v]) return 0;                        /* MUST be a deref base */
@@ -1657,6 +1750,7 @@ static int byte_home_realizable(const Func *f, int v,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 1) return 0;
+    if (vr->flags & IR_VREG_CD_COUNTER) return 0;  /* narrowed counter stays a byte slot */
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (use_count[v] < 8) return 0;
@@ -1861,7 +1955,8 @@ static int idx2_home_available(const Func *f)
           ez80 does not: in sp mode it walks `ld hl,N; add hl,sp`, so it takes
           the home (`--opt-disable=idx2-call-ez80` excludes it again).
        IX is callee-saved (Part A saves it via frame_has_saved_ix; the library is
-       IX-safe); reject when the function uses IX itself (fnptr dispatch/far). */
+       IX-safe); reject when the function itself uses IX (fastcall/sc1 fnptr
+       dispatch or far helpers). */
     if (c_framepointer_is_ix != -1) {
         /* fp mode (idx2 = IY) with calls: the home is only for a deref-base
            parameter that earns its keep, which idx2_home_realizable decides.
@@ -3085,21 +3180,39 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                         > de_upper_bound_score(f, pool[gbest].vreg))
                 gbest = i;
         }
-        /* A byte home in E/D forbids a word DE-home (shared low half). */
-        int e_taken = 0;
+        /* A byte home in E/D shares the pair with a word DE-home. Evict it to
+           its slot when a walking-pointer DE home has the larger benefit:
+           without an index register a loop counter's byte home otherwise takes
+           E and blocks the pointer from DE. */
+        int e_tenant = -1;
         for (int j = 0; j < f->n_vregs; j++)
             if (f->vreg_to_phys[j] == IR_PR_E || f->vreg_to_phys[j] == IR_PR_D) {
-                e_taken = 1; break;
+                e_tenant = j; break;
             }
-        if (gbest >= 0 && !e_taken) {
+        int evict_e = 0;
+        if (gbest >= 0 && e_tenant >= 0 && (pool[gbest].flags & CF_DE_PTR)
+            && !opt_disabled("de-evict-byte")) {
+            long byte_ben = -1;
+            for (int i = 0; i < n; i++)
+                if (pool[i].vreg == e_tenant && (pool[i].allowed & RC_BYTE)
+                    && pool[i].benefit > byte_ben)
+                    byte_ben = pool[i].benefit;
+            if (byte_ben >= 0 && pool[gbest].benefit > byte_ben)
+                evict_e = 1;
+        }
+        if (gbest >= 0 && (e_tenant < 0 || evict_e)) {
             int v = pool[gbest].vreg;
-    
+
             free(word_home_prepick);
             free(late_pair_home); late_pair_home = NULL;
             word_home_prepick = malloc((size_t)f->n_vregs * sizeof(int));
             if (word_home_prepick)
                 memcpy(word_home_prepick, f->vreg_to_phys,
                        (size_t)f->n_vregs * sizeof(int));
+            if (evict_e)
+                for (int j = 0; j < f->n_vregs; j++)
+                    if (f->vreg_to_phys[j] == IR_PR_E || f->vreg_to_phys[j] == IR_PR_D)
+                        f->vreg_to_phys[j] = IR_PR_SPILL;
             for (int j = 0; j < f->n_vregs; j++)
                 if (j != v && f->vreg_to_phys[j] == IR_PR_DE)
                     f->vreg_to_phys[j] = IR_PR_SPILL;
@@ -5658,6 +5771,12 @@ static void bytepack_pack(Func *f)
 void ir_alloc(Func *f)
 {
     if (!f) return;
+    /* Re-entrant calls (the CD-counter narrowing retry) must not inherit a
+       previous pass's DE-home pick or its pre-pick snapshot. */
+    ir_alloc_word_home_done();
+    f->word_home_vreg = -1;
+    f->de_home_general = 0;
+    f->de_home_is_ptr = 0;
     free(f->vreg_to_phys);
     f->vreg_to_phys = NULL;
     free(f->home_lo); f->home_lo = NULL;
@@ -5891,7 +6010,19 @@ void ir_alloc(Func *f)
             if (!producer_ok) continue;
             if (op->dst < 0) continue;
             int v = op->dst;
-            if (f->vregs[v].width != 2) continue;
+            /* A narrowed `v & mask` byte (or its folded MOV) feeding the next
+               word ADD/SUB joins the same DE temp pool: register-pool-backed,
+               it stays in A with no slot store, and the consumer widens it
+               from A into DE or HL. */
+            int byte_prod = f->vregs[v].width == 1
+                && ((op->kind == IR_AND && op->src[1] == -1)
+                    || (op->kind == IR_MOV && op->src[0] >= 0
+                        && op->src[0] < f->n_vregs
+                        && f->vregs[op->src[0]].width == 2))
+                && (nxt->kind == IR_ADD || nxt->kind == IR_SUB
+                    || nxt->kind == IR_RSUB)
+                && nxt->dst >= 0 && f->vregs[nxt->dst].width == 2;
+            if (f->vregs[v].width != 2 && !byte_prod) continue;
             if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;
             const VReg *vr = &f->vregs[v];
             if ((vr->flags & IR_VREG_PARAM)
@@ -7474,7 +7605,6 @@ void ir_alloc(Func *f)
             && f->vreg_to_phys[v] != IR_PR_SPILL && f->vreg_to_phys[v] != IR_PR_BC) {
             for (int w = 0; w < f->n_vregs; w++)
                 if ((f->vregs[w].flags & IR_VREG_CD_COUNTER) && f->vregs[w].width == 2) {
-                    f->vregs[w].flags &= (uint16_t)~IR_VREG_CD_COUNTER;
                     f->vregs[w].width = 1;
                     f->vregs[w].kind  = KIND_CHAR;
                 }
@@ -7502,7 +7632,6 @@ void ir_alloc(Func *f)
         if (cd >= 0 && other_frame) {
             for (int v = 0; v < f->n_vregs; v++)
                 if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && f->vregs[v].width == 2) {
-                    f->vregs[v].flags &= (uint16_t)~IR_VREG_CD_COUNTER;
                     f->vregs[v].width = 1;
                     f->vregs[v].kind  = KIND_CHAR;
                 }

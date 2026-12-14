@@ -1762,6 +1762,51 @@ static void ivsr_def_sites(Func *f, int v, int lo, int hi,
     }
 }
 
+/* Did v need the multi-def relaxation to count as a basic IV? True when it has
+   more than one def outside [lo,hi], or its only outside def is not the
+   pre-header's. Such a counter is reused across loops (a declaration
+   initialiser under a for-init, or the same variable re-initialised by a later
+   loop), which is exactly the shape whose stepped pointer spills. */
+static int ivsr_multi_def_counter(Func *f, int v, int lo, int hi, int ph)
+{
+    int n_in, ib, ii, n_out, ob, oi;
+    ivsr_def_sites(f, v, lo, hi, &n_in, &ib, &ii, &n_out, &ob, &oi);
+    return n_out > 1 || ob != ph;
+}
+
+/* Is the ADD's base the address of a frame object (an IR_LEA of the slot)?
+   That is the case where rebuilding `base + index` per access is dear, so a
+   stepped pointer pays even when it has to spill (localbench's fill loop). */
+static int ivsr_base_is_frame_addr(Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs) return 0;
+    const Op *d = ir_sole_def(f, v);
+    return d && d->kind == IR_LEA;
+}
+
+/* Would LFTR eliminate this counter once the pointer exists? Only a strict
+   `iv < bound` exit test qualifies (it becomes the unsigned pointer compare).
+   A `<=` test keeps the index live alongside the pointer, which then costs
+   more than the address rebuild it replaced. Mirrors ivsr_try_lftr's test
+   lookup; used only to vet counters admitted by ivsr-anyinit. */
+static int ivsr_lftr_test_ok(Func *f, int lo, int hi, int iv)
+{
+    if (opt_disabled("lftr") || lo < 0 || lo >= f->n_bbs) return 0;
+    BB *hb = &f->bbs[lo];
+    int cond = -1;
+    for (int j = 0; j < hb->n_ops; j++) {
+        OpKind k = hb->ops[j].kind;
+        if (k == IR_BR_ZERO || k == IR_BR_COND) cond = hb->ops[j].src[0];
+    }
+    if (cond < 0) return 0;
+    int ni, ib, ii, no, ob, oi;
+    ivsr_def_sites(f, cond, lo, hi, &ni, &ib, &ii, &no, &ob, &oi);
+    if (ni != 1 || no != 0) return 0;
+    const Op *cmp = &f->bbs[ib].ops[ii];
+    return (cmp->kind == IR_CMP_LT || cmp->kind == IR_CMP_ULT)
+        && cmp->src[0] == iv;
+}
+
 /* True if v is used in any BB outside the loop body [lo,hi]. */
 static int ivsr_used_outside(Func *f, int v, int lo, int hi)
 {
@@ -1821,7 +1866,7 @@ static int ivsr_base_is_const_sym(Func *f, int base, int lo, int hi)
             for (int k = 0; k < nd; k++)
                 if (defs[k] == base)
                     return o->kind == IR_LD_SYM
-                        || (o->kind == IR_LEA && !opt_disabled("ivsr-suppress-lea")
+                        || (o->kind == IR_LEA && opt_disabled("ivsr-lea")
                             && !(IS_EZ80() && c_framepointer_is_ix == -1));
         }
     }
@@ -1829,9 +1874,11 @@ static int ivsr_base_is_const_sym(Func *f, int base, int lo, int hi)
 }
 
 /* Recognise a basic IV `v`: exactly one in-loop self-step def
-   (v = v ± c via INC/DEC/ADD-imm/SUB-imm) and exactly one out-of-loop
-   def that is an LD_IMM init in the pre-header `ph`. Returns 1 and fills
-   *K (init) / *D (signed step). Address-taken / volatile vregs bail. */
+   (v = v ± c via INC/DEC/ADD-imm/SUB-imm), and an LD_IMM init in the
+   pre-header `ph`. With ivsr-anyinit, other out-of-loop defs are allowed when
+   none of them is on a cycle with the header (a declaration initialiser is
+   not; a nested loop's counter update is). Returns 1 and fills *K (init) /
+   *D (signed step). Address-taken / volatile vregs bail. */
 static int ivsr_basic_iv(Func *f, int v, int lo, int hi, int ph,
                          int64_t *K, int64_t *D)
 {
@@ -1841,9 +1888,57 @@ static int ivsr_basic_iv(Func *f, int v, int lo, int hi, int ph,
     int n_in, in_bb, in_idx, n_out, out_bb, out_idx;
     ivsr_def_sites(f, v, lo, hi, &n_in, &in_bb, &in_idx,
                    &n_out, &out_bb, &out_idx);
-    if (n_in != 1 || n_out != 1) return 0;
-    if (out_bb != ph) return 0;
-    Op *initop = &f->bbs[out_bb].ops[out_idx];
+    if (n_in != 1) return 0;
+    Op *initop = NULL;
+    if (opt_disabled("ivsr-anyinit")) {
+        if (n_out != 1 || out_bb != ph) return 0;
+        initop = &f->bbs[out_bb].ops[out_idx];
+    } else {
+        /* The start value is the LAST def in the single preheader block: it is
+           the only entry into the loop, so that def is what the counter starts
+           with. Other defs (the declaration initialiser the for-init
+           overwrites) must not disqualify the counter, but only the ones that
+           run before the entry may be ignored — the dominance check below
+           admits those and rejects a def that executes per iteration. The loop
+           detector drops an entry predecessor numbered above the header that
+           is not a back edge, so check that here: every other predecessor is a
+           back edge. */
+        if (ph < 0 || ph >= f->n_bbs) return 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            const BB *bb = &f->bbs[b];
+            int ns = ir_bb_n_succ(bb);
+            for (int s = 0; s < ns; s++) {
+                if (ir_bb_succ_at(bb, s) != lo || b == ph) continue;
+                if (b < lo || !licm_reaches(f, lo, b)) return 0;
+            }
+        }
+        /* A def outside the contiguous [lo,hi] span is harmless when it cannot
+           run between two entries to the loop: a block on a cycle with the
+           header (mutually reachable with it) can, so an update there is the
+           real step and disqualifies the counter. Every other outside def runs
+           before the pre-header — whose last def is the start value — or after
+           the loop exit. A non-contiguous natural loop leaves body blocks
+           outside [lo,hi] (rle's outer `while` around an inner run counter),
+           and that inner `i++` is exactly this case. */
+        for (int b = 0; b < f->n_bbs; b++) {
+            if (b >= lo && b <= hi) continue;
+            const BB *bb = &f->bbs[b];
+            int has_def = 0;
+            for (int j = 0; j < bb->n_ops && !has_def; j++) {
+                int d[8], nd = ir_op_defs(&bb->ops[j], d, (int)(sizeof d / sizeof d[0]));
+                for (int t = 0; t < nd; t++)
+                    if (d[t] == v) { has_def = 1; break; }
+            }
+            if (!has_def || b == ph) continue;
+            if (licm_reaches(f, lo, b) && licm_reaches(f, b, lo)) return 0;
+        }
+        for (int j = 0; j < f->bbs[ph].n_ops; j++) {
+            int d[8], nd = ir_op_defs(&f->bbs[ph].ops[j], d, (int)(sizeof d / sizeof d[0]));
+            for (int t = 0; t < nd; t++)
+                if (d[t] == v) initop = &f->bbs[ph].ops[j];
+        }
+        if (!initop) return 0;
+    }
     int64_t init_imm = initop->imm;
     if (initop->kind == IR_CONV_TRUNC && initop->src[0] >= 0 && !opt_disabled("ivsr-zx")) {
         /* a byte counter's literal start arrives as a truncation of a wider literal (constant
@@ -2314,39 +2409,54 @@ static int ivsr_process_loop(Func *f, int h, int latch, int ph)
                    to rescale. ez80's native `ld hl,(ix+d)` is 5 cycles, not
                    cheap (`--opt-disable=ivsr-suppress-ez80` leaves it out).
                    kc160/rabbit keep IVSR on. */
+                /* A counter admitted only by ivsr-anyinit steps a pointer only
+                   where that pays: over a frame array (rebuilding the address
+                   is dear — `push ix; pop hl` in sp mode), and with a strict
+                   `iv < bound` exit test so LFTR can drop the index. Else the
+                   pointer is a second loop-carried value: it spills to a slot
+                   or a stack park and costs bytes AND ticks (stdcbench
+                   imul_mv's parameter bases, ptrbench's fill loops, m4doors'
+                   `<=` test). */
+                if (!opt_disabled("ivsr-anyinit")
+                    && ivsr_multi_def_counter(f, iv, lo, hi, ph)
+                    && (!ivsr_base_is_frame_addr(f, base)
+                        || !ivsr_lftr_test_ok(f, lo, hi, iv)))
+                    continue;
                 if (((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
                         || IS_GBZ80() || IS_808x() || IS_KR580VM1()
                         || (IS_EZ80() && !opt_disabled("ivsr-suppress-ez80")))
-                    && (scale & (scale - 1)) == 0    /* power-of-2 scale only */
-                    && ivsr_base_is_const_sym(f, base, lo, hi)) {
-                    /* Power-of-2 scale: recomputing `base + iv*2^k` from the
-                       resident index is cheap (`add hl,hl`), so a walking pointer
-                       is a redundant 2nd loop-carried value — suppress it.
-                       A NON-power-of-2 scale (struct-array stride, e.g. i*6) has
-                       an expensive multi-op recompute THROUGH DE, which also
-                       blocks a DE-resident accumulator; there the walking pointer
-                       is the win, so this gate is skipped. */
-                    int addr_uses = ivsr_uses_in_op(&f->bbs[b].ops[j], iv);
-                    if (sb >= 0)
-                        addr_uses += ivsr_uses_in_op(&f->bbs[sb].ops[si], iv);
-                    if (zb >= 0)
-                        addr_uses += ivsr_uses_in_op(&f->bbs[zb].ops[zi], iv);
-                    int remaining = ivsr_uses_in_loop(f, iv, lo, hi) - addr_uses;
-                    if (remaining > 2) {           /* iv survives → pointer redundant */
-                        /* A byte-bounded counter is narrowed later and lives
-                           in a slot, so its recompute is not cheap. */
-                        int64_t maxv;
-                        int byte_iv = K >= 0 && K <= 255
-                                   && niv_up_bound_ok(f, h, iv, &maxv, NULL) && maxv <= 255;
-                        /* ez80 steps a slot pointer natively (`ld hl,(ix+d)`),
-                           so against a slot counter that must also be scaled
-                           the pointer wins there. At scale 1 the rebuild is a
-                           bare add and the counter still wins. */
-                        if (!(byte_iv && scale > 1 && IS_EZ80()
-                              && !opt_disabled("ivsr-ez80-byte"))) {
-                            if (!byte_iv)
-                                f->vregs[iv].flags |= IR_VREG_IV_RECOMPUTE;
-                            continue;
+                    && (scale & (scale - 1)) == 0) {   /* power-of-2 scale only */
+                    if (ivsr_base_is_const_sym(f, base, lo, hi)) {
+                        /* Power-of-2 scale: recomputing `base + iv*2^k` from
+                           the resident index is cheap (`add hl,hl`), so a
+                           walking pointer is a redundant 2nd loop-carried
+                           value — suppress it. A NON-power-of-2 scale
+                           (struct-array stride, e.g. i*6) has an expensive
+                           multi-op recompute THROUGH DE, which also blocks a
+                           DE-resident accumulator; there the walking pointer is
+                           the win, so this gate is skipped. */
+                        int addr_uses = ivsr_uses_in_op(&f->bbs[b].ops[j], iv);
+                        if (sb >= 0)
+                            addr_uses += ivsr_uses_in_op(&f->bbs[sb].ops[si], iv);
+                        if (zb >= 0)
+                            addr_uses += ivsr_uses_in_op(&f->bbs[zb].ops[zi], iv);
+                        int remaining = ivsr_uses_in_loop(f, iv, lo, hi) - addr_uses;
+                        if (remaining > 2) {       /* iv survives → pointer redundant */
+                            /* A byte-bounded counter is narrowed later and
+                               lives in a slot, so its recompute is not cheap. */
+                            int64_t maxv;
+                            int byte_iv = K >= 0 && K <= 255
+                                       && niv_up_bound_ok(f, h, iv, &maxv, NULL) && maxv <= 255;
+                            /* ez80 steps a slot pointer natively (`ld hl,(ix+d)`),
+                               so against a slot counter that must also be scaled
+                               the pointer wins there. At scale 1 the rebuild is a
+                               bare add and the counter still wins. */
+                            if (!(byte_iv && scale > 1 && IS_EZ80()
+                                  && !opt_disabled("ivsr-ez80-byte"))) {
+                                if (!byte_iv)
+                                    f->vregs[iv].flags |= IR_VREG_IV_RECOMPUTE;
+                                continue;
+                            }
                         }
                     }
                 }
@@ -6835,6 +6945,28 @@ out:
     return changed;
 }
 
+/* Word-value reads of v: each one re-widens a byte value into a pair. A
+   multi-use value with a word home is widened once (an index feeding two
+   address adds sits in BC and costs `add hl,bc` per use); narrowed, every
+   read pays the widening again (widthbench +1.75 %). A shift's src[1] is a
+   count, not a word value, so it does not count; a widening MOV does. */
+static int vreg_word_value_uses(const Func *f, int v)
+{
+    int n = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *op = &f->bbs[b].ops[j];
+            if (op->dst < 0 || f->vregs[op->dst].width != 2) continue;
+            if (op->kind == IR_ADD || op->kind == IR_SUB)
+                n += (op->src[0] == v || op->src[1] == v);
+            else if (op->kind == IR_SHL || op->kind == IR_SHR)
+                n += (op->src[0] == v);
+            else if (op->kind == IR_MOV)
+                n += (op->src[0] == v);   /* widening copy for another use */
+        }
+    return n;
+}
+
 /* Is every def of v an OR of two values that each fit a byte? The result
    then fits a byte too, so v may be byte-wide whatever reads it; a wide reader
    zero-extends. */
@@ -6851,6 +6983,19 @@ static int bitop_of_bytes(const Func *f, int v)
             if (op->kind == IR_AND && !opt_disabled("and-byte-shr")
                 && op->src[0] >= 0 && op->src[1] >= 0
                 && (v_fits_byte(f, op->src[0]) || v_fits_byte(f, op->src[1]))) {
+                seen = 1;
+                continue;
+            }
+            /* AND with an immediate mask inside one byte: the same argument --
+               the result's high byte is zero whatever the other operand is.
+               The canonical `v & 1` bit extract becomes a byte, so its store
+               goes through A instead of staging the word through DE.
+               Not when two or more word-value reads would each re-widen it
+               (widthbench's `k & 63` feeds two address adds and a widening
+               MOV); one word home widened once is cheaper. */
+            if (op->kind == IR_AND && !opt_disabled("and-byte-imm")
+                && op->src[0] >= 0 && op->src[1] == -1
+                && (op->imm & ~0xFFLL) == 0 && vreg_word_value_uses(f, v) <= 1) {
                 seen = 1;
                 continue;
             }

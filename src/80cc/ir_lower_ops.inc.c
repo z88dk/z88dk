@@ -257,6 +257,16 @@ static int gen_lea(FILE *out, Func *f, const Op *op)
         return -1;
     }
     emit_slot_addr_ofs(out, f, op->src[0], 0, (int)op->imm);
+    /* DE-resident pointer home: the frame address goes into DE, its slot stale. */
+    if (vreg_in_pr_de(f, op->dst) && g_hc.home_is_word && op->dst == g_hc.func_whome
+        && f->de_home_is_ptr && !opt_disabled("de-ptr-lea")) {
+        emit(out, "ex\tde,hl");
+        invalidate_hl_cache();
+        cache_de(op->dst);
+        byte_home_note(op->dst);
+        L.cur_de_byte_home_dirty = 1;
+        return 0;
+    }
     commit_hl_word(out, f, op->dst);
     return 0;
 }
@@ -415,15 +425,36 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
         return 0;
     }
     if (dst_w == 4) {
-        /* Long slot-to-slot copy. Slot sharing makes it a no-op. */
-        if (fp_active(f) && op->src[0] != op->dst && !dehl_has(op->src[0]) && !hl_has(op->src[0])
+        /* Long slot-to-slot copy. Slot sharing makes it a no-op when the
+           source's slot is coherent. A DEHL-cached source may leave its slot
+           stale (dead-store skip); then materialise the shared slot from the
+           register copy without touching HL — the lazy-spill passes must keep
+           the same HL cache belief across this op. */
+        if (fp_active(f) && op->src[0] != op->dst
             && !vreg_is_remat(f, op->src[0])
             && ir_home_assigned(f, op->src[0]) == IR_PR_SPILL
             && ir_home_assigned(f, op->dst) == IR_PR_SPILL
             && f->vregs[op->src[0]].width == 4
             && slot_off(f, op->src[0]) >= 0
-            && slot_off(f, op->src[0]) == slot_off(f, op->dst))
-            return 0;
+            && slot_off(f, op->src[0]) == slot_off(f, op->dst)) {
+            if (!hl_has(op->src[0])
+                && (!dehl_has(op->src[0]) || !L.rs.dehl_stale))
+                return 0;
+            int ix_off = slot_ix_off(f, op->dst);
+            if (!hl_has(op->src[0]) && dehl_has(op->src[0])
+                && !L.cur_frameless
+                && fp_offset_fits(ix_off) && fp_offset_fits(ix_off + 3)) {
+                ss_note_cache_read(f, op->src[0]);
+                ss_note_store(f, op->dst);
+                /* DEHL invariant: C/B = low half, E/D = high half. */
+                emit(out, "ld\t(%s%+d),c", frame_reg(), ix_off);
+                emit(out, "ld\t(%s%+d),b", frame_reg(), ix_off + 1);
+                emit(out, "ld\t(%s%+d),e", frame_reg(), ix_off + 2);
+                emit(out, "ld\t(%s%+d),d", frame_reg(), ix_off + 3);
+                L.rs.dehl_stale = 0;   /* shared slot is coherent again */
+                return 0;
+            }
+        }
         load_to_dehl(out, f, op->src[0]);
         store_dehl_finalize(out, f, op->dst);
         return 0;
@@ -559,7 +590,7 @@ static int try_tos_rmw_reg(FILE *out, Func *f, const Op *op, int is_sub)
     /* The word DE home rides DE with no cache belief; load_to_de would read its
        stale slot and overwrite DE. try_de_home_operand_add handles it. */
     if (g_hc.home_is_word && s == g_hc.func_whome && byte_home_holds(s)) return 0;
-    if (f->vregs[v].width != 2 || f->vregs[s].width != 2) return 0;
+    if (f->vregs[v].width != 2 || f->vregs[s].width > 2) return 0;
     if (L.la.cur_dst_dead) return 0;
     if (vreg_in_register_pool(f, v)) return 0;       /* dst must be a real slot */
     if (hl_has(v)) return 0;                         /* dst in HL, not TOS */
@@ -1608,6 +1639,19 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
         commit_hl_word(out, f, op->dst);
         return 0;
     }
+    /* A counter homed in a spare index register: HL = old, then step the
+       register. An integer POSTSTEP subject is a counter, not a walking
+       pointer, so the index packs may home it; such a home has no slot. */
+    if (x >= 0 && x < f->n_vregs && f->vregs[x].width == 2 && vreg_in_idx2(f, x)) {
+        const char *r = vreg_idx_name(f, x);
+        if (r) {
+            emit_idx_word_to_reg(out, f, x, "hl");
+            emit(out, up ? "inc\t%s" : "dec\t%s", r);
+            invalidate_hl_cache();
+            commit_hl_word(out, f, op->dst);
+            return 0;
+        }
+    }
     if (fp_active(f)
         && fp_offset_fits(slot_ix_off(f, x))
         && fp_offset_fits(slot_ix_off(f, x) + 1)) {
@@ -1630,6 +1674,7 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
            downstream reload they'd otherwise eat. */
         int de_live = (L.rs.de >= 0 || L.rs.dehl >= 0);
         int save_de = L.rs.de, save_dehl = L.rs.dehl;
+        int save_dehl_stale = L.rs.dehl_stale;
         if (de_live)
             emit(out, "push\tde");
         ss_note_reload(f, x);
@@ -1653,6 +1698,7 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
         if (de_live) {
             L.rs.de   = save_de;
             L.rs.dehl = save_dehl;
+            L.rs.dehl_stale = save_dehl_stale;
         }
         commit_hl_word(out, f, op->dst);
         return 0;
@@ -2399,6 +2445,7 @@ static int gen_pop_dehl_long(FILE *out, Func *f, const Op *op)
         emit(out, "ld\tbc,hl");
         invalidate_hl_cache();
         cache_dehl(op->src[0]);
+        L.rs.dehl_stale = 1;   /* popped from the stack, not stored to its slot */
     } else {
         invalidate_hl_bc();
     }
@@ -2924,6 +2971,12 @@ static int trunc_fuses_to_store(const Func *f, const Op *tr, const Op *st)
         return 0;
     if (vreg_use_count_fn(f, tr->dst) != 1) return 0;
     if (f->vregs[tr->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
+    /* The walking pointer homed in DE: `ld a,c; ld (de),a`. */
+    if (g_hc.home_is_word && g_hc.de_home >= 0 && f->de_home_is_ptr
+        && st->mem.base == g_hc.func_whome && vreg_in_pr_de(f, st->mem.base)
+        && !st->mem.chain && !opt_disabled("de-ptr-trunc-store")) {
+        return bc_has(tr->src[0]) && !hl_has(st->mem.base);
+    }
     /* Only where the store takes the generic byte path: every earlier form
        (chain, symbol base, DE home, frame slot, index register, BC/DE pointer)
        loads the byte through A itself. */
@@ -3893,6 +3946,7 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
                     emit(out, "ld\tbc,hl");
                     invalidate_hl_cache();
                     cache_dehl(op->dst);
+                    L.rs.dehl_stale = 0;   /* push hl/de wrote the slot */
                     return 0;
                 }
                 invalidate_hl_bc();
@@ -4052,6 +4106,9 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
            where rabbit/kc160 read the word with one `ld hl,(sp+N)`. */
         if (count >= 8 && !hl_has(op->src[0])
             && !bc_has(op->src[0]) && !de_has(op->src[0])
+            && !a_has(op->src[0])
+            && byte_home_phys(f, op->src[0]) == IR_PR_NONE
+            && idxhalf_phys(f, op->src[0]) == IR_PR_NONE
             && ((f->vreg_spill_slot && f->vreg_spill_slot[op->src[0]] >= 0)
                 || (f->vregs[op->src[0]].flags & IR_VREG_PARAM_IN_PLACE))) {
             if (fp_active(f)) {
@@ -5806,8 +5863,11 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             emit(out, "ld\t(_%s+%d),de", sym, off + 2);
             return 0;
         }
-        if (src_w == 1) {
-            /* Byte store to a global. `ld a,r; ld (sym),a`. */
+        if (src_w == 1 && kind_scalar_width(op->mem.elem) <= 1) {
+            /* Byte store to a global. `ld a,r; ld (sym),a`. A width-1 vreg
+               narrowed from a word def (`g = v & 255`) can still be stored to
+               a WORD global; that must take the word path below, which
+               zero-extends the byte (a store is a wide reader). */
             load_byte_to_a(out, f, op->src[0]);
             if (L.hla_on && L.hla_sym == op->mem.sym && L.hla_off == op->mem.offset
                 && !op->mem.volatile_ && !opt_disabled("rmw-hl")) {
@@ -5956,13 +6016,24 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
         }
         /* Indirect store: load value (DE), load address (HL), store. */
         int src_w = f->vregs[op->src[0]].width;
-        if (src_w == 1 && cur_bb && cur_op_idx > 0
+        /* A width-1 vreg narrowed from a word def (`t[i] = (v & 255)`, the
+           value still width 1 after ir_opt_narrow_byte) can be stored to a
+           WORD element. Every wide reader zero-extends the byte, and a store
+           is one: only a byte-sized destination may take a byte store. */
+        int dst_byte = kind_scalar_width(op->mem.elem) <= 1;
+        if (src_w == 1 && dst_byte && cur_bb && cur_op_idx > 0
             && trunc_fuses_to_store(f, &cur_bb->ops[cur_op_idx - 1], op)) {
+            if (vreg_in_pr_de(f, op->mem.base) && !hl_has(op->mem.base)) {
+                emit(out, "ld\ta,c");               /* the DE pointer home: HL and DE stay */
+                invalidate_a_cache();
+                emit(out, "ld\t(de),a");
+                return 0;
+            }
             load_to_hl(out, f, op->mem.base);
             emit(out, "ld\t(hl),c");
             return 0;
         }
-        if (src_w == 1) {
+        if (src_w == 1 && dst_byte) {
             /* Byte store through a BC/DE-resident pointer, no offset: the z80
                stores A directly via (bc)/(de), so a walking char* dst homed in
                BC/DE need not be copied into HL. Value goes through A (no E-stash
@@ -6274,6 +6345,7 @@ static void publish_bytewise_long_dst(int dst, int dst_dead)
         hl_about_to_change(-1);
         L.rs.de = -1;
         L.rs.dehl = dst;
+        L.rs.dehl_stale = 1;   /* bytes went to BC/ED, not the slot */
     } else {
         invalidate_hl_bc();
     }
@@ -7396,6 +7468,7 @@ static int gen_add(FILE *out, Func *f, const Op *op)
     if (op->src[1] >= 0 && hl_has(op->src[0]) && L.pending_spill_v < 0
         && !g_hc.home_is_word && !IS_GBZ80() && !IS_RABBIT() && !IS_KC160()
         && !de_has(op->src[1]) && !bc_has(op->src[1])
+        && !a_has(op->src[1])
         && !(vreg_in_pr_bc(f, op->src[1]) && fp_active(f))) {
         ss_note_cache_read(f, op->src[0]);
         emit_ex_de_hl(out);            /* DE = src0 (running value) */
@@ -7424,6 +7497,13 @@ static int gen_add(FILE *out, Func *f, const Op *op)
        slot (the IVSR walking-pointer bound `base(BC) + idx(HL)` shape). BC holds
        the value on entry AND after (add hl,bc doesn't write BC), so its cache
        stays valid. */
+    /* A word DE-home region admits this ADD on the strength of that path
+       (op_de_clean's BC-operand rule); a lazy spill would skip it and fall
+       through to the DE-staging generic path, so resolve the spill first and
+       keep the proof and the emitter agreeing. */
+    if (g_hc.home_is_word && !opt_disabled("declean-bcadd")
+        && L.lazy_spill_on && L.pending_spill_v >= 0)
+        pending_spill_resolve();
     if (op->src[1] >= 0 && L.pending_spill_v < 0
         && (bc_has(op->src[0]) || bc_has(op->src[1]))) {
         /* Only ONE operand need be resident: load the other into HL (load_to_hl
@@ -7490,6 +7570,8 @@ static int func_has_bc_home(const Func *f)
 
 static int gen_sub(FILE *out, Func *f, const Op *op)
 {
+    /* SUB half of a fused `home = home & (home - 1)`: the AND emits it. */
+    if (op_is_fused_dec_and_sub(f, op)) return 0;
     if (try_pair_sub_home(out, f, op)) return 0;
     if (gen_word_mem_rhs(out, f, op)) return 0;
     if (try_de_home_def(out, f, op))
@@ -8148,6 +8230,31 @@ static int try_byte_shift_test_fuse(FILE *out, const Func *f, const Op *op)
     return 1;
 }
 
+/* Fused Kernighan bit-clear `home = home & (home - 1)` (fused_dec_and_sub):
+   HL = value - 1 from the DE home, then the byte-wise AND into E/D. HL and A
+   are clobbered; DE ends as the updated home. The SUB half emitted nothing. */
+static int try_de_home_dec_and(FILE *out, Func *f, const Op *op)
+{
+    if (!fused_dec_and_sub(f, op)) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    emit(out, "ld\th,d");
+    emit(out, "ld\tl,e");
+    emit(out, "dec\thl");
+    emit(out, "ld\ta,e");
+    emit(out, "and\tl");
+    emit(out, "ld\te,a");
+    emit(out, "ld\ta,d");
+    emit(out, "and\th");
+    emit(out, "ld\td,a");
+    invalidate_a_cache();
+    invalidate_hl_cache();
+    if (bc_has(op->dst)) invalidate_bc_cache();
+    cache_de(op->dst);
+    byte_home_note(op->dst);
+    L.cur_de_byte_home_dirty = 1;
+    return 1;
+}
+
 /* Bitwise ops — z80 only operates on A, so do it byte-by-byte. */
 static int gen_bitop(FILE *out, Func *f, const Op *op)
 {
@@ -8160,6 +8267,8 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
        from the home (E/D) and stores it DE-cleanly. The mask result (single-use,
        HL-homed) is never materialised. */
     if (op_is_fused_mask(f, op))
+        return 0;
+    if (try_de_home_dec_and(out, f, op))
         return 0;
 
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {

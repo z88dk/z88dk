@@ -1956,7 +1956,8 @@ static Node *try_strength_reduce(Node *node)
       non-pointer non-literal.
    3. OP_ADD: non-pointer LHS + non-char pointer RHS, both non-literal
       ("converting integer type to pointer without cast"). The
-      conventional `ptr + int` indexing pattern is silent.
+      conventional `ptr + int` indexing pattern is silent, and
+      `int + array` is plain pointer arithmetic too (arrays decay).
    4. OP_SUB: pointer minus pointer with non-matching element types
       (neither char-pointer).
    5. OP_CAST: KIND_CPTR narrowed to KIND_INT / KIND_PTR. */
@@ -2042,7 +2043,8 @@ static void ast_typecheck_check_node(Node *node)
                silent. */
             int lptr = tc_kind_is_pointer(l->type->kind);
             int rptr = tc_kind_is_pointer(r->type->kind);
-            if (!lptr && rptr && tc_pointee_kind(r->type) != KIND_CHAR) {
+            if (!lptr && rptr && r->type->kind != KIND_ARRAY
+                && tc_pointee_kind(r->type) != KIND_CHAR) {
                 UT_string *str;
                 utstring_new(str);
                 utstring_printf(str,

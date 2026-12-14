@@ -68,6 +68,10 @@ re-emitted on a cache miss instead of reloaded from its slot (`--opt-disable=rem
   fired in pass 1, and read a slot whose store was dropped: `[shl-copy-de]`
   tested the DEHL cache (#3245). The `[ss-evidence]` check does not catch it,
   because it skips a use pass 1 recorded as cache-served.
+- **A dropped store can leave pass 2's cache belief more optimistic than pass
+  1's.** Rungs must not test cache presence alone when the two passes can
+  disagree: track whether the cached value's slot is coherent, and preserve HL
+  when materialising a stale shared slot (ADR 0183).
 - This mechanism is what lets ADR 0003's residency *policy* actually pay off
   across control flow: residency picks the home, this render carries it and
   elides the spills.

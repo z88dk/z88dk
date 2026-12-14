@@ -1774,6 +1774,16 @@ static void load_byte_to_a(FILE *out, const Func *f, int vreg_id)
         cache_a(vreg_id);
         return;
     }
+    /* The width-2 DE home resident in DE: its low byte is E. The residency
+       tracker is separate from the generic DE cache, so `de_has` may not name
+       the home; reading its slot instead is stale once the in-loop def updates
+       DE in place (`v >>= 1`). */
+    if (g_hc.home_is_word && vreg_id == g_hc.func_whome && byte_home_holds(vreg_id)
+        && !opt_disabled("declean-home-byte")) {
+        emit(out, "ld\ta,e");
+        cache_a(vreg_id);
+        return;
+    }
     /* Byte values held in HL/DE keep the meaningful byte in the low
        register (L / E). Honour those caches so a producer that left the
        byte in HL (no spill) is still readable. */
@@ -2326,7 +2336,10 @@ static void publish_dehl_from_hl(FILE *out, int vreg_id, int no_bc)
         emit(out, "ld\tbc,hl");
     hl_about_to_change(vreg_id);
     if (no_bc) L.rs.dehl = -1;
-    else       cache_dehl(vreg_id);
+    else {
+        cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;       /* a slot/global load leaves the slot coherent */
+    }
 }
 
 /* --opt-code-size reads and writes a four-byte frame slot through l_80cc_load32
@@ -2502,6 +2515,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            trusts HL holding the wrong vreg). */
         hl_about_to_change(vreg_id);
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;
         return;
     }
     /* 8085 sp-relative long load: LDSI + LHLX per half, the extended-op
@@ -2521,6 +2535,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
             emit(out, "ld\thl,bc");  /* HL = low half */
         hl_about_to_change(no_hl ? -1 : vreg_id);
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;
         return;
     }
     if (size_slot_long_ok()) {
@@ -2547,6 +2562,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        (long_v)` returning 0 on the short-circuit edge (sp-mode). */
     hl_about_to_change(no_hl ? -1 : vreg_id);
     cache_dehl(vreg_id);
+    L.rs.dehl_stale = 0;
 }
 
 static void load_to_dehl(FILE *out, const Func *f, int vreg_id)
@@ -2733,6 +2749,7 @@ static void store_dehl_cached(FILE *out, const Func *f, int vreg_id)
         hl_about_to_change(vreg_id);
         L.rs.de = -1;
         L.rs.dehl = vreg_id;
+        L.rs.dehl_stale = 0;       /* store_dehl wrote the slot */
     } else if (bc_dead) {
         /* store_dehl skipped the `ld bc,hl`, so BC != low — don't claim a
            DEHL cache a later hit would recover via `ld hl,bc`. Reads reload
@@ -2741,6 +2758,7 @@ static void store_dehl_cached(FILE *out, const Func *f, int vreg_id)
         L.rs.dehl = -1;
     } else {
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;       /* store_dehl wrote the slot */
     }
 }
 
@@ -2763,6 +2781,7 @@ static void cache_dehl_no_spill(FILE *out, int vreg_id)
         L.la.cur_dehl_dst_no_bc_stash = 0;
         invalidate_hl_cache();          /* HL is junk; clears rs.de/rs.dehl too */
         L.rs.dehl = vreg_id;
+        L.rs.dehl_stale = 1;       /* no slot store: slot may be stale */
         return;
     }
     /* The `ld bc,hl` stash is wasted when the next consumer is the
@@ -2777,6 +2796,7 @@ static void cache_dehl_no_spill(FILE *out, int vreg_id)
     hl_about_to_change(vreg_id);
     L.rs.de = -1;
     L.rs.dehl = vreg_id;
+    L.rs.dehl_stale = 1;       /* no slot store: slot may be stale */
 }
 
 /* Forward decl: defined with the other vreg_is_pr_* helpers below. */
@@ -2966,11 +2986,13 @@ static int de_has(int v)
 
 /* Any DE change invalidates the long-DEHL cache (DE holds the high
    half — clobbering it breaks the cache). */
-static void cache_de(int v) { L.rs.de = v; L.rs.dehl = -1; g_de_epoch++; belief_line[1] = verify_nlines; }
-static void invalidate_de_cache(void) { L.rs.de = -1; L.rs.dehl = -1; }
+static void cache_de(int v) { L.rs.de = v; L.rs.dehl = -1; L.rs.dehl_stale = 0; g_de_epoch++; belief_line[1] = verify_nlines; }
+static void invalidate_de_cache(void) { L.rs.de = -1; L.rs.dehl = -1; L.rs.dehl_stale = 0; }
 
 static int dehl_has(int v) { return v >= 0 && L.rs.dehl == v; }
-static void cache_dehl(int v) { L.rs.dehl = v; }
+/* Publishing DEHL normally assumes its slot may be stale: only a path that
+   actually loaded or stored the slot clears dehl_stale. */
+static void cache_dehl(int v) { L.rs.dehl = v; L.rs.dehl_stale = 1; }
 
 /* BC cache. Function-lifetime: ir_alloc marks at most one PARAM as PR_BC,
    only in a narrow envelope (no CALL/HCALL, no width-4 vregs), where BC is
@@ -2979,8 +3001,8 @@ static void cache_dehl(int v) { L.rs.dehl = v; }
 static int bc_has(int v) { return v >= 0 && L.rs.bc == v; }
 /* BC is the long cache's low half (DE high, BC low): a new BC tenant or a
    clobbered BC ends that claim too. */
-static void cache_bc(int v) { L.rs.bc = v; L.rs.dehl = -1; belief_line[2] = verify_nlines; }
-static void invalidate_bc_cache(void) { L.rs.bc = -1; L.rs.dehl = -1; }
+static void cache_bc(int v) { L.rs.bc = v; L.rs.dehl = -1; L.rs.dehl_stale = 0; belief_line[2] = verify_nlines; }
+static void invalidate_bc_cache(void) { L.rs.bc = -1; L.rs.dehl = -1; L.rs.dehl_stale = 0; }
 
 /* Byte (A) value cache. Tracks which width-1 vreg A holds. Set when a
    byte spill is dead-skipped (value stays in A); consumed by the 1→2
@@ -3495,21 +3517,31 @@ static int de_home_indexed_add_ok(const Func *f, const Op *o)
 static int de_home_clean_bitop_ok(const Func *f, const Op *o)
 {
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
-    if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     if (o->kind != IR_AND && o->kind != IR_OR && o->kind != IR_XOR) return 0;
     if (o->src[1] >= 0) return 0;                      /* const RHS only */
     if (o->dst < 0 || o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
     if (o->dst == g_hc.func_whome) return 0;          /* home-def not this path */
-    if (vreg_is_pr_de(f, o->dst)) return 0;            /* dst must land in a slot */
-    if (!vreg_is_spilled(f, o->dst)) return 0;
+    if (vreg_is_pr_de(f, o->dst)) return 0;            /* dst must not be DE */
     if (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
-    if (!fp_offset_fits(slot_ix_off(f, o->dst))
-        || !fp_offset_fits(slot_ix_off(f, o->dst) + 1)) return 0;
     int s0 = o->src[0];
     if (s0 < 0 || s0 >= f->n_vregs) return 0;
     /* src0 read by load_to_hl DE-cleanly: the home (ld l,e;ld h,d), a BC tenant
        (ld hl,bc), or a slot reload — all leave DE intact. */
+    /* A register-home dst is committed without touching DE: `ld bc,hl` (BC),
+       `push hl; pop <idx>` (index), or HL itself. */
+    /* A call-split BC value is slot-backed: its commit also writes the slot,
+       which stages through DE, so it is not DE-clean. */
+    if (((ir_home_assigned(f, o->dst) == IR_PR_BC
+          && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+         || vreg_in_idx2(f, o->dst)) && !opt_disabled("declean-bitop-reg"))
+        return 1;
+    /* A spilled dst needs fp, where the store is `ld (ix+d),hl`; sp's store_hl
+       stages through DE. */
+    if (!fp_active(f)) return 0;
+    if (!vreg_is_spilled(f, o->dst)) return 0;
+    if (!fp_offset_fits(slot_ix_off(f, o->dst))
+        || !fp_offset_fits(slot_ix_off(f, o->dst) + 1)) return 0;
     return 1;
 }
 
@@ -3606,6 +3638,55 @@ static int op_is_fused_mask(const Func *f, const Op *o)
             if (&bb->ops[j] != o) continue;
             if (j + 1 >= bb->n_ops) return 0;
             return fused_mask_store_mask(f, &bb->ops[j + 1]) == o;
+        }
+    }
+    return 0;
+}
+
+/* Fused Kernighan bit-clear `home = home & (home - 1)`: the SUB `t = home - 1`
+   (single-use) immediately followed by the AND `home = home & t`. Returns the
+   SUB half for the AND op, NULL otherwise. The SUB emits nothing; the AND
+   emits the byte-wise DE/HL/A sequence (try_de_home_dec_and). */
+static const Op *fused_dec_and_sub(const Func *f, const Op *and_op)
+{
+    if (opt_disabled("fused-dec-and")) return NULL;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return NULL;
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return NULL;
+    if (and_op->kind != IR_AND || and_op->dst != g_hc.func_whome) return NULL;
+    if (and_op->dst < 0 || and_op->dst >= f->n_vregs
+        || f->vregs[and_op->dst].width != 2) return NULL;
+    int a0 = and_op->src[0], a1 = and_op->src[1];
+    if (a0 < 0 || a1 < 0) return NULL;
+    int t = (a0 == g_hc.func_whome) ? a1
+          : (a1 == g_hc.func_whome) ? a0 : -1;
+    if (t < 0 || t == g_hc.func_whome || t >= f->n_vregs
+        || f->vregs[t].width != 2) return NULL;
+    for (int i = 0; i < f->n_bbs; i++) {
+        const BB *bb = &f->bbs[i];
+        for (int j = 0; j < bb->n_ops; j++) {
+            if (&bb->ops[j] != and_op) continue;
+            if (j == 0) return NULL;
+            const Op *s = &bb->ops[j - 1];
+            if (s->kind != IR_SUB || s->dst != t) return NULL;
+            if (s->src[0] != g_hc.func_whome || s->src[1] >= 0 || s->imm != 1)
+                return NULL;
+            if (find_unique_use(f, t) != and_op) return NULL;
+            return s;
+        }
+    }
+    return NULL;
+}
+
+static int op_is_fused_dec_and_sub(const Func *f, const Op *sub_op)
+{
+    if (sub_op->kind != IR_SUB || !g_hc.home_is_word || g_hc.func_whome < 0)
+        return 0;
+    for (int i = 0; i < f->n_bbs; i++) {
+        const BB *bb = &f->bbs[i];
+        for (int j = 0; j < bb->n_ops; j++) {
+            if (&bb->ops[j] != sub_op) continue;
+            if (j + 1 >= bb->n_ops) return 0;
+            return fused_dec_and_sub(f, &bb->ops[j + 1]) == sub_op;
         }
     }
     return 0;
@@ -3754,11 +3835,16 @@ static int op_de_clean(const Func *f, const Op *o)
        home (it touches A/HL/BC, never DE) is equally clean here. */
     if (g_hc.home_is_word) {
         if (is_word_accumulate(f, o)) return 1;
+        if (op_is_fused_dec_and_sub(f, o)) return 1;
+        if (fused_dec_and_sub(f, o) != NULL) return 1;
         if (pair_mov_shape_ok(f, o) || pair_sub_home_shape_ok(f, o)) return 1;
         if (g_hc.branch_test_kind != 0 && cmp_pair_bytewise_shape_ok(f, o)) return 1;
         if (o->kind == IR_LD_IMM && o->dst == g_hc.func_whome) return 1;
         if (o->kind == IR_LD_SYM && o->dst == g_hc.func_whome && f->de_home_is_ptr
             && !opt_disabled("de-ptr-init"))
+            return 1;
+        if (o->kind == IR_LEA && o->dst == g_hc.func_whome && f->de_home_is_ptr
+            && !opt_disabled("de-ptr-lea"))
             return 1;
         /* A constant into a BC-homed word (`ld bc,K`) never touches DE. */
         if (o->kind == IR_LD_IMM && dw == 2 && o->dst != g_hc.func_whome
@@ -3809,10 +3895,27 @@ static int op_de_clean(const Func *f, const Op *o)
         if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
             && o->dst != g_hc.func_whome
             && (fp_active(f)
+                || (g_hc.de_home >= 0 && f->de_home_is_ptr && o->src[0] == o->dst
+                    && vreg_in_pr_bc(f, o->dst) && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT)
+                    && !opt_disabled("de-ptr-bcstep"))
                 || (g_hc.de_home < 0 && f->vreg_to_phys
                     && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_808x())
                     && (vreg_in_pr_bc(f, o->dst)
                         || vreg_in_idx2(f, o->dst)))))
+            return 1;
+        /* Counter step of a register-homed value (BC or a spare index)
+           inside a general word DE-home region: `inc bc` / `inc ix` touches
+           only that pair, so DE keeps its home (same as the word-acc case). */
+        if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
+            && o->dst != g_hc.func_whome && g_hc.de_home >= 0
+            && g_hc.home_is_word && !f->de_home_is_ptr
+            && o->src[0] == o->dst && f->vreg_to_phys
+            && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
+                || IS_EZ80() || IS_808x())
+            && !opt_disabled("declean-inc-bc")
+            && ((vreg_in_pr_bc(f, o->dst)
+                 && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+                || vreg_in_idx2(f, o->dst)))
             return 1;
         /* In-place transform of the accumulator (`v = s & K`; `a[i] = v`): the
            const-mask ALU and the write-back store are both DE-clean (see the
@@ -3878,7 +3981,13 @@ static int op_de_clean(const Func *f, const Op *o)
                     && o->mem.base == g_hc.func_whome
                     && o->mem.offset == 0
                     && !(o->kind == IR_ST_MEM && o->src[0] >= 0
-                         && o->src[0] < f->n_vregs && f->vregs[o->src[0]].width > 1
+                         && o->src[0] < f->n_vregs
+                         /* A word store even from a narrowed byte value: the
+                            destination element is what decides the byte-store
+                            path in gen_st_mem, and a word store stages through
+                            DE. */
+                         && (f->vregs[o->src[0]].width > 1
+                             || kind_scalar_width(o->mem.elem) > 1)
                          && !opt_disabled("de-ptr-wstore")))
                     return 1;
                 /* Fused byte copy-loop (COPY_STEP_BRZ): the DE home is one of
@@ -3952,11 +4061,38 @@ static int op_de_clean(const Func *f, const Op *o)
                 && (fp_active(f) || !vreg_is_spilled(f, o->dst)
                     || (f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL))))
                 return 1;
+            /* The home shifted by a constant: load_to_hl reads DE (`ld hl,de`),
+               the logical shift runs in HL/A (or the z80n barrel shifts DE in
+               place), and commit_hl_result's `ex de,hl` re-establishes the
+               home. Excluded where the shift helper takes its value in DE
+               (808x l_asr_u, vm1), and for the arithmetic variant, whose
+               8080/gbz80 paths have their own DE-staged helpers. */
+            if (o->kind == IR_SHR && dw == 2 && o->src[1] < 0
+                && o->dst == g_hc.func_whome && o->src[0] == g_hc.func_whome
+                && !(o->imm & IR_SHR_ARITH)
+                && !IS_808x() && !IS_KR580VM1()
+                && !opt_disabled("declean-shift-home"))
+                return 1;
             /* `dst = other + home` (dst != home): try_de_home_operand_add loads
                other→HL and `add hl,de` — the home in DE survives. */
             if (o->kind == IR_ADD && dw == 2 && o->dst != g_hc.func_whome
                 && o->src[0] >= 0 && o->src[1] >= 0
                 && (o->src[0] == g_hc.func_whome || o->src[1] == g_hc.func_whome))
+                return 1;
+            /* A word ADD with an operand in the BC home: the [add-bc] path
+               loads the other operand into HL (`load_to_hl` never writes DE),
+               `add hl,bc`, then commits — DE holds its home throughout. This is
+               the path that exists precisely so a DE accumulator survives the
+               add (see gen_add). */
+            /* A call-split BC value is only BC-resident inside its span and
+               reloads from its slot on a cold belief, which is not the
+               [add-bc] path; require a whole-function BC home. */
+            if (o->kind == IR_ADD && dw == 2 && !opt_disabled("declean-bcadd")
+                && o->src[1] >= 0     /* two-register add; an immediate uses DE */
+                && ((o->src[0] >= 0 && vreg_in_pr_bc(f, o->src[0])
+                     && !(f->vregs[o->src[0]].flags & IR_VREG_CALL_SPLIT))
+                    || (vreg_in_pr_bc(f, o->src[1])
+                        && !(f->vregs[o->src[1]].flags & IR_VREG_CALL_SPLIT))))
                 return 1;
             /* Indexed word deref address `base + (idx<<k)` via ld hl,base;add hl,bc. */
             if (de_home_indexed_add_ok(f, o))
@@ -4024,6 +4160,10 @@ static int op_de_clean(const Func *f, const Op *o)
            narrowed `crc ^= *data` idiom lowers to one of these. */
         int sw = (o->src[0] >= 0 && o->src[0] < f->n_vregs)
                ? f->vregs[o->src[0]].width : 2;
+        if (dw == 1 && sw == 2 && g_hc.de_home >= 0 && f->de_home_is_ptr
+            && o->src[0] >= 0 && vreg_in_pr_bc(f, o->src[0])
+            && !opt_disabled("de-ptr-trunc-store"))
+            return 1;     /* A and HL only, or fused into `ld a,c; ld (de),a` */
         return dw == 1 && sw == 1;
     }
     case IR_LD_MEM:
@@ -4045,6 +4185,12 @@ static int op_de_clean(const Func *f, const Op *o)
                        || (!fp_active(f) && tos_pushpop_ok(f) && slot_off(f, o->mem.base) == 0));
             if (!tos) return 0;
         }
+        /* A displacement outside the inc/dec range is added through DE
+           (`ld de,K; add hl,de`, or the 8085 LDHI form), clobbering a D/E
+           byte home; home_clobber must flush it before this op. */
+        if (o->mem.kind == IR_MEM_VREG
+            && (o->mem.offset > 3 || o->mem.offset < -3))
+            return 0;
         return 1;                     /* byte deref → A */
     case IR_CMP_ULT: case IR_CMP_UGE:
         /* byte-wise loop test: A-only, DE-clean — BC-vs-slot or slot-vs-slot */
@@ -4325,7 +4471,7 @@ static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
 static int home_span_valid(const Func *f, int home, int lo, int hi)
 {
     const BB *hdr = &f->bbs[lo];
-    if (!hdr->live_in || !ir_bitset_get((const BitSet *)hdr->live_in, home))
+    if (!hdr->live_in || !ir_bitset_get((const BitSet *)hdr->live_in, home)) 
         return 0;
     /* The region must define `home` in-loop: that def re-establishes DE/E =
        home each iteration. A span that merely carries the home through without
@@ -4347,7 +4493,7 @@ static int home_span_valid(const Func *f, int home, int lo, int hi)
     for (int b = lo; b <= hi; b++) {
         const BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++)
-            if (!op_de_clean_static(f, bb, j))
+            if (!op_de_clean_static(f, bb, j)) 
                 return 0;
     }
     return 1;

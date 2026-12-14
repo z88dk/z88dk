@@ -102,7 +102,12 @@ def measure(bench, cpu_flag, mach, compiler, fp, extra=""):
     src = next((c for c in cands if os.path.basename(c) == bench + ".c"), None) or cands[0]
     tag = "_inline" if "inlineints" in extra else ""
     out = os.path.join(TMP, f"{bench}_{compiler}_{'fp' if fp else 'sp'}{tag}.bin")
-    fpflag = os.environ.get("MX_FPFLAG", "-Cc-fframe-pointer") if fp else ""
+    if compiler != "80cc":
+        fpflag = ""
+    elif fp:
+        fpflag = os.environ.get("MX_FPFLAG", "-Cc-fframe-pointer")
+    else:
+        fpflag = "-Cc-fomit-frame-pointer"
     # the llvmz80 clang calls through function pointers via __call_iy, which the
     # classic library does not provide yet: a harness-only `jp (iy)` shim
     extra_shim = f"{SUITES}/llvmz80_call_iy.asm" if compiler == "llvmz80" else ""

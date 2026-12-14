@@ -74,6 +74,8 @@ struct RegState {
     int dehl;   /* long vreg split across DE(high)/BC(low) — the layout
                    load_to_dehl/store_dehl leave; on a hit load_to_dehl_adj
                    recovers HL with just `ld l,c; ld h,b`, not a full slot load */
+    int dehl_stale; /* rs.dehl's vreg slot was NOT written (dead-store/no-spill
+                   publish) — the slot cannot be treated as holding the value */
     int bc;     /* BC value cache */
     int a;      /* byte vreg in A */
     int fa;     /* vreg resident in the float accumulator (FA, math48 alt regs) */
@@ -7342,6 +7344,10 @@ static InstrEffects instr_effects(const char *line)
     }
     else if (!strcmp(m,"djnz"))                          w |= IR_R_BC|IR_R_F;
     else if (!strcmp(m,"mlt"))                           w |= lra_reg_of(o0);
+    /* eZ80 `lea rr,ii` / `lea rr,(ii+d)`: a register copy — it writes the
+       destination pair only (an unknown line would drop the DE value belief
+       that a word DE home relies on). */
+    else if (!strcmp(m,"lea"))                           w |= lra_reg_of(o0);
     /* kc160 `mul de,hl`: DEHL = DE*HL, so HL (low half) is written as well. */
     else if (!strcmp(m,"mul")||!strcmp(m,"muls"))        w |= lra_reg_of(o0)|lra_reg_of(o1)|IR_R_F;
     /* r800 `muluw hl,de`: DEHL = HL*DE - writes HL (low) and DE (high),
@@ -9889,6 +9895,23 @@ static int home_region_covers_loops(const Func *f, int v, int lo, int hi)
     return 1;
 }
 static int whome_rejected;   /* [de-rearb] this lowering rejected a DE pick */
+/* The retry below exists for the shift-and-test shape: a loop-carried word a
+   constant shift redefines in place (`v >>= 1`). A general home kept for any
+   other shape exposes unrelated latent faults (a Rabbit/kc160 counter home
+   rehomed from its stale slot at the loop top), so the retry is discarded for
+   those and the proven fallback stands. */
+static int word_home_is_shift_loop(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if ((o->kind == IR_SHR || o->kind == IR_SHL) && o->dst == v
+                && o->src[0] == v && o->src[1] < 0)
+                return 1;
+        }
+    return 0;
+}
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
 {
     if (!ir_alloc_word_home_picked()) return;
@@ -9940,6 +9963,7 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
         if (wlo < 0) {
             int hv = f->word_home_vreg;
             int was_ptr = f->de_home_is_ptr;
+            int was_acc = !f->de_home_general && !was_ptr;
             ir_alloc_word_home_reject(f);
             /* A rejected parameter home: re-allocate without offering it DE, so
                it keeps the home it had before the pick. */
@@ -9958,6 +9982,49 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
                 ir_assign_slots(f);
                 L.cur_frameless = frameless_ok(f);
                 return;
+            }
+            /* A rejected reduction accumulator: re-allocate without offering
+               it DE, so a GENERAL candidate for the same pair (a loop value
+               that is only shifted and tested) gets its chance. The retry is
+               transactional: a re-allocation that lands no word home is a
+               different (and sometimes worse) plan than the proven fallback,
+               so restore the fallback in that case. */
+            if (hv >= 0 && was_acc && !(f->vregs[hv].flags & IR_VREG_PARAM)
+                && pdepth < 4 && !opt_disabled("de-acc-retry")) {
+                int nv = f->n_vregs;
+                int *sn_phys = f->home_lo && f->home_hi
+                             ? malloc((size_t)nv * sizeof(int)) : NULL;
+                int *sn_lo = malloc((size_t)nv * sizeof(int));
+                int *sn_hi = malloc((size_t)nv * sizeof(int));
+                if (sn_phys && sn_lo && sn_hi) {
+                    memcpy(sn_phys, f->vreg_to_phys, (size_t)nv * sizeof(int));
+                    memcpy(sn_lo, f->home_lo, (size_t)nv * sizeof(int));
+                    memcpy(sn_hi, f->home_hi, (size_t)nv * sizeof(int));
+                    ir_alloc_word_home_done();
+                    ir_alloc_de_acc_veto(f, hv);
+                    pdepth++;
+                    ir_alloc(f);
+                    confirm_word_home_pick(f, bb_alias);
+                    pdepth--;
+                    if (f->word_home_vreg < 0
+                        || !word_home_is_shift_loop(f, f->word_home_vreg)) {
+                        memcpy(f->vreg_to_phys, sn_phys, (size_t)nv * sizeof(int));
+                        memcpy(f->home_lo, sn_lo, (size_t)nv * sizeof(int));
+                        memcpy(f->home_hi, sn_hi, (size_t)nv * sizeof(int));
+                        f->de_home_general = 0;
+                        f->de_home_is_ptr = 0;
+                        ir_alloc_de_acc_veto_clear(f);
+                        /* Hand the discarded pick to [de-rearb] exactly as the
+                           ordinary reject path does: its vetoed re-render is
+                           what recovers a better fallback plan. */
+                        whome_rejected = 1;
+                    }
+                    free(sn_phys); free(sn_lo); free(sn_hi);
+                    ir_assign_slots(f);
+                    L.cur_frameless = frameless_ok(f);
+                    return;
+                }
+                free(sn_phys); free(sn_lo); free(sn_hi);
             }
             whome_rejected = 1;
             /* The restore can put a tenant back in a pair a later home now
@@ -11852,7 +11919,9 @@ static long rearb_render(Func *g, int veto, FILE **fp, int *rc)
     if (!*fp) { *rc = -1; return 0; }
     sff_off = 1;
     if (veto) ir_alloc_de_veto(1);
+    warning_mute_push();
     *rc = ir_lower_func_body(*fp, g);
+    warning_mute_pop();
     if (veto) ir_alloc_de_veto(0);
     sff_off = 0;
     return render_size(*fp) + rearb_bias;
@@ -11943,7 +12012,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             int sv_cse = ir_cse_alias_fired, sv_s0 = ir_slot0_fired;
             long sv_bias = rearb_bias;
             ir_bb_order_veto = 1;
+            warning_mute_push();
             int rcb = ir_lower_func_body(bb2, cb);
+            warning_mute_pop();
             long tn = slot0_ticks(buf, f);
             long to = rcb == 0 ? slot0_ticks(bb2, cb) : 0;
             int keep_old = rcb == 0 && tn > 0 && to > 0 && tn * 100 > to * 95;
@@ -11988,7 +12059,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
             long sv_bias = rearb_bias;
             ir_slot0_veto = 1;
+            warning_mute_push();
             int rcs = ir_lower_func_body(bs, cs);
+            warning_mute_pop();
             long sv = render_size(bs) + rearb_bias;
             /* Without --opt-code-size a few bytes do not outweigh the speed the
                seeded layout buys, so the unseeded render must save more than a
@@ -12053,7 +12126,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             FILE *b3 = NULL; int rc3 = -1;
             if (c3 && (b3 = tmpfile())) {
                 ir_alloc_de_veto(1);
+                warning_mute_push();
                 rc3 = ir_lower_func_body(b3, c3);
+                warning_mute_pop();
                 ir_alloc_de_veto(0);
             }
             if (rc3 == 0) { src = b3; fin = c3; }
@@ -12124,7 +12199,9 @@ int ir_lower_func(FILE *out, Func *f)
     if (rc == 0 && ir_cse_alias_fired) {
         int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
         FILE *bp = tmpfile();
+        warning_mute_push();
         int rcp = bp ? lower_pipeline(bp, pb, 1, &sb) : -1;
+        warning_mute_pop();
         if (rcp == 0 && sb >= 0 && sb <= sa + 2 + sa / 100) {
             chosen = bp;
             f->frame_size = pb->frame_size;
@@ -12193,7 +12270,9 @@ int ir_lower_func_flip(FILE *out, Func *f)
         int rci = -1;
         if (ixbuf) {
             apf_veto = 1;
+            warning_mute_push();
             rci = ir_lower_func(ixbuf, apc);
+            warning_mute_pop();
             apf_veto = 0;
         }
         int take = 0;
@@ -12244,7 +12323,9 @@ int ir_lower_func_flip(FILE *out, Func *f)
         spc->exx_reg  = ir_exx_reg();
         spc->flipped_from_fp = 1;          /* save IX/IY used by the SP version */
         FILE *spbuf = tmpfile();
+        warning_mute_push();
         int rc2 = spbuf ? ir_lower_func(spbuf, spc) : -1;
+        warning_mute_pop();
         c_framepointer_is_ix = save;
         ir_free_cloned_func(spc);
         /* If the SP output uses IX/IY without saving them, the flip is unsafe.
@@ -14302,7 +14383,9 @@ int ir_lower_func_fc1(FILE *out, Func *f)
     }
     st->flags &= ~(FASTCALL | FASTCALL1);
     int rcb = ir_lower_func_flip(b, st);
+    warning_mute_push();
     int rca = ir_lower_func_flip(a, f);
+    warning_mute_pop();
     int keep_stack = 0;
     if (rca == 0 && rcb == 0) {
         int k = ticks_kind(), fb = 0;

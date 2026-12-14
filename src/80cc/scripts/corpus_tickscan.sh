@@ -25,7 +25,7 @@ for b in $BENCHES; do
       r800) clib="-mr800"; mflag="-mr800";;
     esac
     for m in sp fp; do
-      fpf=""; [ "$m" = fp ] && fpf="-fframe-pointer"
+      fpf="-fomit-frame-pointer"; [ "$m" = fp ] && fpf="-fframe-pointer"
       bin=/tmp/tk_$$.bin
       ( cd "$b" && env $GATE zcc +test -vn -compiler=80cc $clib $fpf \
           -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../../framework \

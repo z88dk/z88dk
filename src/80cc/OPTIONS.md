@@ -74,6 +74,7 @@ exists (ADR 0010).
 | `iv-narrow` | no narrowing of an induction variable |
 | `ivsr` | no induction-variable strength reduction (ADR 0008) |
 | `ivsr-mul` | a loop counter times a loop-invariant value (`k * N`, counter stepping by one) calls the 16-bit multiply every trip instead of keeping a running sum `s += N` (software-multiply CPUs) |
+| `ivsr-anyinit` | a counter whose start value has more than one def outside the loop (the declaration initialiser and the for-init) is still a basic IV: the preheader's last def is the start value, provided no other outside def is on a cycle with the header — an initialiser is not, a nested loop's counter update is (it can sit outside the header..latch span when the loop body is not contiguous). Such a counter only steps a pointer over a **frame** array, where rebuilding the address is dear, and only with a strict `iv < bound` exit test that LFTR can replace; over a constant address or a pointer parameter, or with a `<=` test, the index is recomputed instead (the extra pointer spills and costs bytes and ticks) |
 | `ivsr-zx` | a `uint8_t` counter that counts up from a literal to a constant bound no longer steps a pointer through its zero-extended index; the exit test keeps the byte compare either way |
 | `ivsr-suppress-ez80` | ez80 is left out of the IVSR redundant-pointer suppression (the walking pointer is kept) |
 | `ivsr-ez80-byte` | on ez80 a byte-bounded counter with a scaled (non-byte) index still suppresses the walking pointer it makes redundant |
@@ -161,6 +162,7 @@ exists (ADR 0010).
 | `idx2-reuse` | the idx2 slot is a single whole-function owner instead of reusing it across non-overlapping live ranges |
 | `idx2-call-ez80` | on ez80 in sp mode a value is not given an index home across calls |
 | `idx2-fp-calls` | in fp mode a function with calls gets no index home for a dereference-base parameter |
+| `idx2-fnptr` | a plain smallc-ABI function-pointer call blocks the index-register home (the pre-relaxation rule); fastcall/sc1 dispatch and far calls always block it |
 | `idx-long` | a function holding a 32-bit value, or a BC-staged offset add, gets no index-register home at all |
 | `yield-total` | a compared counter yields BC to a deref base for the index register even when the two homes are worth less together |
 | `ez80-hl-ihl` | on ez80 a word read through HL is the byte pair through A, not `ld hl,(hl)` |
@@ -190,6 +192,7 @@ exists (ADR 0010).
 | `shl8-byte-src` | a word `<< 8` or more of a value not yet in a register pair reads only its low byte (`ld h,a; ld l,0`), not the whole word and a dead `ld h,0`; not on Rabbit or kc160, which load the word natively |
 | `asr-nonneg` | a signed `>>` of a value that fits a byte is treated as the logical shift, so the byte routes can narrow it (`0x80 >> n`) |
 | `and-byte-shr` | a word AND with a byte-fitting operand narrows its other operand when a right shift produced it, and the AND itself narrows to a byte |
+| `and-byte-imm` | a word AND with an immediate mask inside one byte (`v & 1`) narrows to a byte when at most one word-value read (ADD/SUB operand, SHL/SHR value, widening MOV) would have to re-widen it; a spilled temp is stored as a byte instead of staging the word through DE, while an index read several times keeps its word home (widthbench) |
 | `home-swap` | two placed homes are never exchanged even when the swap wins |
 | `stack-spill-multi` | a word read more than once, or nested inside another parked word, stays in a frame slot instead of being parked on the data stack and read back with pop/push |
 | `stack-spill-reuse` | a parked word that has later readers is not read back from the stack while a register still holds it |
@@ -417,6 +420,15 @@ exists (ADR 0010).
 | `poststep-count` | an integer count stepped by `n--` in a loop test is treated as a deref base, so it never gets a DE home |
 | `de-param` | a parameter is never offered a general DE home |
 | `de-param-retry` | a parameter whose DE home the lowerer rejected is not re-allocated without DE, and keeps the fall-back render |
+| `de-acc-retry` | a reduction accumulator whose DE home the lowerer rejected is not re-allocated without DE, so a general candidate (a loop value that is only shifted and tested) cannot take the pair |
+| `declean-bitop-reg` | a const AND/OR/XOR whose dst rides BC or an index register counts as DE-clean, since the commit (`ld bc,hl` / push-pop) never touches DE |
+| `declean-shift-home` | the DE home shifted by a constant counts as DE-clean: the shift runs in HL/A (or the z80n barrel in DE) and the commit re-establishes the home; exported for the 808x/vm1 helpers that take the value in DE |
+| `declean-bcadd` | a word ADD with an operand in the BC home counts as DE-clean: the `add hl,bc` path loads the other operand into HL and never touches DE |
+| `declean-home-byte` | a byte read of the word DE home reads E directly instead of the (possibly stale) slot |
+| `de-param-acc` | a parameter that is also a reduction accumulator (`value &= value - 1`) is offered the general DE home (the accumulator picker rejects parameters) |
+| `fused-dec-and` | a single-use `t = home - 1` followed by `home = home & t` is emitted as one byte-wise DE/HL/A sequence (the SUB half emits nothing) |
+| `declean-inc-bc` | a BC- or index-homed counter stepped in place (`inc bc` / `inc ix`) counts as DE-clean inside a general word DE-home region |
+| `de-shift-inplace` | a small logical constant shift of the word DE home (`home >>= k`) shifts in place (`srl d; rr e` per bit) instead of round-tripping through HL |
 | `de-poststep` | a word DE home is stepped by `n--` through its slot, not in place (`ld hl,de / dec de`) |
 | `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
 | `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
@@ -426,6 +438,12 @@ exists (ADR 0010).
 | `byte-home-calls-z80` | on the Z80 family the byte home beside a call is allowed only when no single-block word temporary competes for the BC that `ir_bc_pack` would use |
 | `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
 | `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
+| `de-ptr-lea` | a pointer initialised by a frame `LEA` may take the DE pointer home; `gen_lea` writes the address into DE and marks the slot stale |
+| `de-evict-byte` | a walking-pointer DE-home candidate does not evict a byte home in E/D when its benefit is larger; on CPUs with no index register a byte loop counter otherwise blocks the DE pointer home |
+| `de-ptr-anyinit` | the pointer's init may sit outside bb0 when its block dominates every other reference (an outer loop re-initialises the walker each trip); off means entry-block inits only |
+| `de-ptr-trunc-store` | a word-to-byte truncation whose only reader is the store through the DE pointer is fused to `ld a,c / ld (de),a` and counts as DE-clean |
+| `de-ptr-bcstep` | `inc`/`dec` of a BC-homed word is DE-clean under the pointer home, so the counter step does not end the pointer's region |
+| `ivsr-lea` | IVSR steps a pointer whose base is a frame `LEA`; off restores the old `ivsr-suppress-lea` suppression, which rebuilt the address from `sp` every trip |
 | `de-ptr-wstore` | a store through the pointer DE home counts as DE-clean only for a byte value (`ld (de),a`); a word value goes through DE, so the home is flushed and dropped first (CoreMark's `core_list_reverse` stored the previous node through the wrong address) |
 | `de-ptr-cmp` | `ld a,e; sub l; ld a,d; sbc a,h` against a word bound keeps DE intact, so the loop test does not end the region |
 | `cmp-imm-bound` | the pointer-home loop test against a constant or symbol bound subtracts it as an immediate (`sub lo; sbc hi`), not through HL |

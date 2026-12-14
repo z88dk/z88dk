@@ -13,6 +13,13 @@
 static int     c_warning_all = 0;
 static int     c_warning_categories_num = 0;
 static char  **c_warning_categories = NULL;
+/* Lowering renders speculative clones (sp flip, alias/DE re-arbitration,
+   fastcall back-out); diagnostics from those trial renders would repeat the
+   primary render's warning. Mute them while a trial renders. */
+static int     c_warning_mute_depth = 0;
+
+void warning_mute_push(void) { c_warning_mute_depth++; }
+void warning_mute_pop(void) { if (c_warning_mute_depth > 0) c_warning_mute_depth--; }
 
 static char   *c_default_categories[] = { 
     "incompatible-function-types",
@@ -147,6 +154,7 @@ static int warning_category_enabled(const char *category)
 
 void warningfmt(const char *category, const char *fmt, ...)
 {
+    if ( c_warning_mute_depth ) return;
     if ( warning_category_enabled(category) ) {
         va_list ap;
         va_start(ap, fmt);
@@ -161,6 +169,7 @@ void warningfmt(const char *category, const char *fmt, ...)
    lineno when `file` is NULL or `line` is non-positive. */
 void warningfmt_at(const char *category, const char *file, int line, const char *fmt, ...)
 {
+    if ( c_warning_mute_depth ) return;
     if ( warning_category_enabled(category) ) {
         if (!file) file = Filename;
         if (line <= 0) line = lineno;

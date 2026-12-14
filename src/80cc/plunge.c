@@ -406,6 +406,15 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
             lval2->node = ast_binop(OP_MULT, lval2->node,
                 ast_literal(type_int, (zdouble)lval->ltype->ptr->size));
         }
+        /* Symmetric `int + ptr`: the index is on the left and needs the same
+           pointee-size scale (`i + p`, `i + array`). The constant-left case
+           above already does this. */
+        if (lval2->ptr_type != KIND_NONE && lval->ptr_type == KIND_NONE
+            && lval2->ltype && lval2->ltype->ptr
+            && lval2->ltype->ptr->size > 1) {
+            lval->node = ast_binop(OP_MULT, lval->node,
+                ast_literal(type_int, (zdouble)lval2->ltype->ptr->size));
+        }
         lval->node = ast_binop(ast_type, lval->node, lval2->node);
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
