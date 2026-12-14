@@ -115,6 +115,19 @@ int primary(LVALUE* lval)
             return (0);
         } else if ( strcmp(sname, "_Generic") == 0 ) {
             return generic_selection(lval);
+        } else if ( (strcmp(sname, "_Static_assert") == 0 || (c_c23 && strcmp(sname, "static_assert") == 0))
+                    && !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
+            /* C2y (N3715): static_assert is also an expression, of type
+               void, so it can sit in a comma expression or be a _Generic
+               controlling operand. The assertion itself is checked by
+               dostaticassert() exactly as in declaration position. */
+            dostaticassert();
+            lval->ltype = type_void;
+            lval->val_type = KIND_VOID;
+            lval->ptr_type = KIND_NONE;
+            lval->indirect_kind = KIND_NONE;
+            lval->node = ast_literal(type_void, 0);
+            return 0;
         } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
             count_of(lval);
             return (0);
