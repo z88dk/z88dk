@@ -742,7 +742,7 @@ static int sizeof_type_word(const char *sname)
         "const", "volatile", "register", "auto", "signed", "unsigned",
         "char", "int", "short", "long", "float", "double", "void",
         "enum", "struct", "union", "far", "near", "__sfr", "__banked",
-        "_Float16", "_Accum",
+        "_Float16", "_Accum", "typeof", "__typeof__",
         NULL
     };
     const char **w;
@@ -825,19 +825,69 @@ static int discard_expr(LVALUE *lval)
     return k;
 }
 
-/* Same kind, same top-level qualifiers, and type_matches both ways.
-   type_matches is one-way about const and treats an array as a pointer. */
+/* Compatible types for _Generic, at every level.
+   A pointer, an array, a function return, and each parameter are walked.
+   short, character signedness, qualifiers, far, and a struct or union tag
+   are compared here. type_matches ignores array length and isshort, and it
+   treats an array as a pointer, so it is not the predicate.
+   An array length counts when both are known. -1 is an unknown length and
+   stays compatible with any length (C11 6.2.7).
+   An enum is its implementation integer type. enum_tag is compared only
+   when both sides carry one, so the enum matches int and two different
+   enums stay distinct. An old-style parameter list stays unspecified. */
 static int generic_same_type(Type *a, Type *b)
 {
+    int i;
+
     if (a == NULL || b == NULL)
         return 0;
-    return a->kind == b->kind
-        && a->isconst == b->isconst
-        && a->isvolatile == b->isvolatile
-        && a->isshort == b->isshort
-        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)
-        && type_matches(a, b)
-        && type_matches(b, a);
+    if (a->kind != b->kind)
+        return 0;
+    if (a->isunsigned != b->isunsigned)
+        return 0;
+    if (a->isshort != b->isshort)
+        return 0;
+    if (a->kind == KIND_CHAR && a->explicitly_signed != b->explicitly_signed)
+        return 0;
+    if (a->isvolatile != b->isvolatile)
+        return 0;
+    /* make_enum marks the tag const. A type name enum E keeps that flag.
+       An expression has already dropped top-level const, so two enums
+       compare equal without it. A const int still carries its own flag. */
+    if ((a->kind != KIND_INT || a->enum_tag == NULL || b->enum_tag == NULL)
+        && a->isconst != b->isconst)
+        return 0;
+    if (a->isfar != b->isfar)
+        return 0;
+    if (a->kind == KIND_STRUCT && a->isstruct != b->isstruct)
+        return 0;
+    if ((a->tag != NULL || b->tag != NULL) && a->tag != b->tag)
+        return 0;
+    if (a->kind == KIND_INT && a->enum_tag != NULL && b->enum_tag != NULL
+        && strcmp(a->enum_tag, b->enum_tag) != 0)
+        return 0;
+    if (a->kind == KIND_ARRAY && a->len != -1 && b->len != -1 && a->len != b->len)
+        return 0;
+    if ((a->ptr != NULL || b->ptr != NULL) && generic_same_type(a->ptr, b->ptr) == 0)
+        return 0;
+    if ((a->return_type != NULL || b->return_type != NULL)
+        && generic_same_type(a->return_type, b->return_type) == 0)
+        return 0;
+    if (a->funcattrs.oldstyle == 0 && b->funcattrs.oldstyle == 0
+        && (a->parameters != NULL || b->parameters != NULL)) {
+        if (a->parameters == NULL || b->parameters == NULL)
+            return 0;
+        if (array_len(a->parameters) != array_len(b->parameters))
+            return 0;
+        for (i = 0; i < (int)array_len(a->parameters); i++) {
+            Type *pa = array_get_byindex(a->parameters, i);
+            Type *pb = array_get_byindex(b->parameters, i);
+
+            if (generic_same_type(pa, pb) == 0)
+                return 0;
+        }
+    }
+    return 1;
 }
 
 /* Lvalue conversion for an expression operand. A type name is not converted. */

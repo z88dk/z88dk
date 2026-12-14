@@ -41,7 +41,9 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
 # generic.c is C11 _Generic plus the C2y type-name operand.
-ifeq ($(filter $(COMPILER),sccz80 80cc),)
+# A comparison is int in sccz80. 80cc selects the default for
+# _Generic(c == c, int: 1, default: 0), so this file stays on sccz80.
+ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out generic.c,$(CFILES))
 endif
 # typeof.c is the typeof specifier. sdcc in this tree does not take it.
@@ -65,11 +67,13 @@ endif
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
+# typeof_ident.c locks typeof as an identifier and sizeof(typeof).
+# 80cc is a separate front end, so the file stays on sccz80.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 CFILES := $(filter-out calllimit.c declbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c typeof_ident.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

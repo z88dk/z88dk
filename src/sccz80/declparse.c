@@ -899,6 +899,31 @@ static Type *parse_typeof_operand(void)
     return of;
 }
 
+/* typeof is a type specifier when '(' follows on this line. The word is
+   otherwise a C99 identifier: a variable, a typedef, or a sizeof operand.
+   End of line stays an identifier. blanks() would read the next line, and
+   that read is not reversible. */
+static int take_typeof_spec(void)
+{
+    int k;
+    int p;
+    char *word;
+
+    blanks();
+    if ((k = astreq(line + lptr, "typeof")))
+        word = "typeof";
+    else if ((k = astreq(line + lptr, "__typeof__")))
+        word = "__typeof__";
+    else
+        return 0;
+    p = lptr + k;
+    while (line[p] == ' ' || line[p] == '\t')
+        p++;
+    if (line[p] != '(')
+        return 0;
+    return amatch(word);
+}
+
 /* Read declaration-specifiers once. Storage, qualifiers, and the integer
    type-specifiers may sit in any C90 order. */
 static Type *parse_type(DeclSpecs *ds)
@@ -994,7 +1019,7 @@ static Type *parse_type(DeclSpecs *ds)
             return end_specs(parse_struct(type, 1), ds);
         } else if ( amatch_type(type, ds, "union")) {
             return end_specs(parse_struct(type, 0), ds);
-        } else if ( typed == 0 && (amatch("typeof") || amatch("__typeof__")) ) {
+        } else if ( typed == 0 && take_typeof_spec() ) {
             /* A sign or a length word was not already read. unsigned typeof
                stays a syntax error, not a quiet typeof. */
             char wasconst = type->isconst;

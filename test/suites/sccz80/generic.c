@@ -5,6 +5,7 @@
 struct S { int a; };
 union U { int a; char c; };
 enum E { E0, E1 };
+enum F { F0 };
 
 static int calls;
 static int f_int(int v)           { calls++; return v + 1; }
@@ -41,6 +42,12 @@ static void test_generic(void)
     const char *cp = "hi";
     int *ip = &g;
     void *vp = &g;
+    short *ps = &sh;
+    unsigned short *pus = &us;
+    char *pc = &c;
+    signed char *psc = &sc;
+    enum E ev = E0;
+    enum F fv = F0;
     int n = 0;
 
     /* each type picks its own association */
@@ -64,7 +71,26 @@ static void test_generic(void)
     Assert(_Generic(fn, int (*)(void): 1, default: 0) == 1, "function decays to a pointer");
     Assert(_Generic(&arr[1], int *: 1, default: 0) == 1, "address of element");
     Assert(_Generic(E1, int: 1, default: 0) == 1 || _Generic(E1, enum E: 1, default: 0) == 1, "enum constant");
+    Assert(_Generic(ev, int: 1, default: 0) == 1, "enum variable matches int");
+    Assert(_Generic(ev, enum E: 1, default: 0) == 1, "enum variable matches its tag");
+    Assert(_Generic(ev, enum F: 1, int: 2, default: 0) == 2, "enum matches int, not another enum");
+    Assert(_Generic(fv, enum E: 1, default: 0) == 0, "different enum tags stay distinct");
     Assert(_Generic(nullptr, void *: 1, default: 0) == 1, "nullptr is void *");
+
+    /* Nested short, character signedness, and array length. */
+    Assert(_Generic(ps, short *: 1, int *: 2, default: 0) == 1, "pointer to short");
+    Assert(_Generic(ps, int *: 1, default: 0) == 0, "pointer to short is not pointer to int");
+    Assert(_Generic(pus, unsigned short *: 1, default: 0) == 1, "pointer to unsigned short");
+    Assert(_Generic(pus, unsigned int *: 1, default: 0) == 0, "pointer to unsigned short is not pointer to unsigned int");
+    Assert(_Generic(pc, signed char *: 1, default: 0) == 0, "pointer to char is not pointer to signed char");
+    Assert(_Generic(psc, signed char *: 1, char *: 2, default: 0) == 1, "pointer to signed char");
+    Assert(_Generic(psc, char *: 1, default: 0) == 0, "pointer to signed char is not pointer to char");
+    Assert(_Generic(int[4], int[4]: 1, int[5]: 2, default: 0) == 1, "array length matches");
+    Assert(_Generic(int[4], int[5]: 1, default: 0) == 0, "array length differs");
+    Assert(_Generic((int (*)[4])0, int (*)[4]: 1, int (*)[5]: 2, default: 0) == 1, "pointer to array length matches");
+    Assert(_Generic((int (*)[4])0, int (*)[5]: 1, default: 0) == 0, "pointer to array length differs");
+    Assert(_Generic(typeof(int[5]), int[5]: 1, int[4]: 2, default: 0) == 1, "typeof keeps the array length");
+    Assert(_Generic(int[], int[4]: 1, default: 0) == 1, "an unknown array length stays compatible");
 
     /* not evaluated */
     Assert(_Generic(n++, int: 5, default: 0) == 5 && n == 0, "controlling expression is not evaluated");
