@@ -82,6 +82,12 @@ Node *dolabel(void)
         if (more_on_this_line() && cmatch(':')) {
 
             if ((ptr = findgoto(sname)) && ptr->ident == ID_GOTOLABEL) {
+                /* KIND_PTR is the mark stored once the label is defined.
+                   A goto that has not reached it is still KIND_NONE. */
+                if (ptr->type == KIND_PTR) {
+                    errorfmt("Label '%s' is already defined", 1, sname);
+                    return NULL;
+                }
                 /* Label already goto'd, find some others with same stack. */
                 debug(DBG_GOTO, "Starting chase %s\n", sname);
                 ChaseGoto(ptr);

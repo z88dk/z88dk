@@ -85,6 +85,17 @@ static void check_nodiscard(Node *node)
         warningfmt("unused-result", "Ignoring the result of '%s', declared nodiscard", name);
 }
 
+/* A label at the end of a block, or immediately before else, is an
+   empty statement. Leave the } or the else for the caller. */
+static int label_ends_here(void)
+{
+    TokenKind k = tk_peek_kind_at_lptr();
+
+    if (k == TK_RBRACE || k == TK_EOF)
+        return 1;
+    return tk_peek_kw_at_lptr() == KW_ELSE;
+}
+
 struct nodepair *statement(void)
 {
     array *outer = hoist_take();
@@ -294,17 +305,34 @@ static struct nodepair *statement_inner(void)
             }
         }
         if (st == -1) {
-            /* if nothing else, assume it's an expression */
+            /* identifier : statement is one statement. The label is
+               not the whole body of if, while, do, or for. */
             pair->node = dolabel();
 
-            if ( pair->node == NULL ) {
+            if (pair->node != NULL) {
+                if (label_ends_here()) {
+                    /* Nothing follows the label in this statement. */
+                    pending_loop_name[0] = 0;
+                    st = STEXP;
+                } else {
+                    struct nodepair *rest = statement();
+                    array *stmts = array_init(NULL);
+
+                    array_add(stmts, pair->node);
+                    if (rest->node)
+                        array_add(stmts, rest->node);
+                    pair->node = ast_compound(stmts);
+                    st = rest->i;
+                    free(rest);
+                }
+            } else {
                 int lit_before = litptr;
                 pair->node = doexpr()->node;
                 check_nodiscard(pair->node);
                 ns();
                 txt_note(pair, lit_before);
+                st = STEXP;
             }
-            st = STEXP;
         }
     }
     lastst = st;

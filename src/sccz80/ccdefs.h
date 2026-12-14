@@ -244,7 +244,8 @@ extern int        heira(LVALUE *lval);
 
 /* goto.c */
 extern GOTO_TAB *gotoq; /* Pointer for gotoq */
-extern int      dolabel(void);
+extern SYMBOL  *dolabel(void);
+extern SYMBOL  *findgoto(char *sname);
 extern void     dogoto(void);
 extern void     goto_cleanup(void);
 
@@ -369,7 +370,10 @@ extern SYMBOL  *addglb(char *sname, Type *type, enum ident_type id, Kind kind, i
 extern SYMBOL  *addloc(char *sname, Type *type, enum ident_type id, Kind kind, int where);
 
 /* while.c */
+extern void     add_loop_name(SYMBOL *sym);
+extern void     clear_loop_names(void);
 extern void     addwhile(WHILE_TAB *ptr);
 extern void     delwhile(void);
 extern WHILE_TAB *readwhile(WHILE_TAB *ptr);
+extern WHILE_TAB *find_loop_name(SYMBOL *sym);
 #endif
