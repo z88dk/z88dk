@@ -6,7 +6,7 @@
 	INCLUDE "z80_crt0.hdr"
 
 
-	SECTION	rodata_compiler
+	SECTION	data_compiler
 ._g_noteEditMode
 	defw	0
 	SECTION	code_compiler
