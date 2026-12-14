@@ -14,7 +14,7 @@ for b in $BENCHES; do
     for cm in $CPUS; do
       cpu="${cm%%:*}"; clib="${cm#*:}"
       for m in sp fp; do
-        fpf=""; [ "$m" = fp ] && fpf="-fframe-pointer"
+        fpf="-fomit-frame-pointer"; [ "$m" = fp ] && fpf="-fframe-pointer"
         env $GATE zcc +test -vn -compiler=80cc $clib $fpf -DNO_LOG_RUNNING -DNO_LOG_PASSED -I../framework -c "$src" -o /tmp/ss_$$.o >/dev/null 2>&1
         v=$(sec /tmp/ss_$$.o); [ -z "$v" ] && v=X
         echo "$src $cpu $m $v" >> "$OUT"

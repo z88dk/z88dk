@@ -5,7 +5,7 @@
  * ±constant mem.offset, killing the redundant address chains. This test pins
  * the CORRECTNESS of that fold across widths and offset signs; the perf win is
  * on matrixbench / sortbench. All values 16-bit-masked → width-independent,
- * host-verified. Both sp (default) and fp builds exercise the same pass. */
+ * host-verified. Both sp and fp builds exercise the same pass. */
 #include "test.h"
 
 #define N 34

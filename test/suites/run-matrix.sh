@@ -1,11 +1,11 @@
 #!/bin/bash
 # run-matrix.sh — behavioural correctness matrix for the 80cc backend.
 #
-# Runs each suite in BOTH frame modes — sp (default) and fp (IX frame pointer,
-# via the make.config FP=1 hook) — building and running every CPU target the
-# suite's Makefile defines (each target compiles AND runs under z88dk-ticks with
-# the right -m, and make exits non-zero on any failed assertion). This gives the
-# fp residency paths the same behavioural coverage as sp — the safety net the
+# Runs each suite in BOTH frame modes — sp (SP=1 -> -Cc-fomit-frame-pointer)
+# and fp (the default, pinned via FP=1) — building and running every CPU target
+# the suite's Makefile defines (each target compiles AND runs under z88dk-ticks
+# with the right -m, and make exits non-zero on any failed assertion). This
+# gives both residency paths the same behavioural coverage — the safety net the
 # register allocator work needs, and the coverage gap that let fp/CPU-specific
 # residency bugs slip past a z80-only differential.
 #
@@ -36,7 +36,7 @@ fails=()
 for s in "${suites[@]}"; do
     [ -d "$s" ] || { echo "skip $s (no dir)"; continue; }
     for m in $MODES; do
-        fp=""; [ "$m" = fp ] && fp="FP=1"
+        fp=""; [ "$m" = fp ] && fp="FP=1"; [ "$m" = sp ] && fp="SP=1"
         ( cd "$s" && make -s clean >/dev/null 2>&1; \
           make $fp COMPILER="$COMPILER" ) >"/tmp/mtx_${s}_${m}.log" 2>&1
         if [ $? -eq 0 ]; then

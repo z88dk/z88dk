@@ -8,7 +8,7 @@ for src in */*.c ../../examples/console/enigma.c; do
   [ -e "$src" ] || continue
   case "$src" in framework/*) continue;; esac
   for m in sp fp; do
-    fpf=""; [ "$m" = fp ] && fpf="-fframe-pointer"
+    fpf="-fomit-frame-pointer"; [ "$m" = fp ] && fpf="-fframe-pointer"
     n=$(echo "$src" | tr '/.' '__')_$m
     zcc +test -vn -compiler=80cc $fpf -DNO_LOG_RUNNING -DNO_LOG_PASSED \
         -I../framework -a "$src" -o "$O/$n.asm" >/dev/null 2>&1

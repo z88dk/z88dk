@@ -48,7 +48,7 @@ fi
 
 # config label : extra zcc flags
 configs="sccz80:-compiler=sccz80 sdcc:-compiler=sdcc \
-80cc-fp:-compiler=80cc_-Cc-fframe-pointer 80cc-sp:-compiler=80cc"
+80cc-fp:-compiler=80cc_-Cc-fframe-pointer 80cc-sp:-compiler=80cc_-Cc-fomit-frame-pointer"
 
 CFLAGS="-I../../framework -DNO_LOG_RUNNING -DNO_LOG_PASSED"
 tmp=$(mktemp -d)

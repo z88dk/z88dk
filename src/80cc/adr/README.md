@@ -22,7 +22,7 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0009](0009-wide-value-accumulator.md) | Wide (6/8-byte) value handling via a memory accumulator (`__i64_acc` / FA) |
 | [0010](0010-ast-vs-ir-optimisation-layering.md) | AST-level and IR-level optimisation: a deliberate two-level split |
 | [0011](0011-index-register-allocation.md) | Index-register (IX/IY) allocation by frame mode, and reservation |
-| [0012](0012-frame-pointer-default-by-cpu.md) | Per-CPU default for the frame pointer (fp on z80/z80n/z180/ez80) |
+| [0012](0012-frame-pointer-default-by-cpu.md) | Default frame pointer: IX frame wherever IX exists, with the per-function sp re-render dropping it when cheaper; no-IX CPUs force sp |
 | [0017](0017-ranged-residency-ssot.md) | Ranged residency: a home-per-interval table as the single source of truth (amends 0003) |
 | [0013](0013-peephole-text-layer.md) | The peephole / assembly-text layer: copt (80cc_rules.1 only) + the post-render text filter (dead-label elision, defc relocation, operand-rewrite jump threading) |
 | [0014](0014-volatile-behaviour.md) | Volatile behaviour: VREG_VOLATILE locals, `mem.volatile_` derefs, the `;volatile` copt stamp |

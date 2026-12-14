@@ -24,8 +24,8 @@ Roles are assigned by frame mode:
 
 |                             | IX                         | IY                        |
 |-----------------------------|----------------------------|---------------------------|
-| **sp-mode** (default)       | idx2 — loop-invariant base | LRA reduction accumulator |
-| **fp-mode** (`-fframe-pointer`) | frame pointer          | LRA reduction accumulator |
+| **sp-mode** (`-fomit-frame-pointer` / no IX) | idx2 — loop-invariant base | LRA reduction accumulator |
+| **fp-mode** (default where IX exists) | frame pointer | LRA reduction accumulator |
 
 Consequences of the layout:
 
@@ -44,8 +44,9 @@ Consequences of the layout:
 
 - `--reserve-regs-iy` → IY is never used for residency (LRA, idx3, the fp-mode
   idx2, and byte-half homes of IYL/IYH).
-- `--reserve-regs-ix` (sp-mode) → IX is not used as the idx2 spare. (In fp-mode
-  IX is unconditionally the frame pointer, so this flag only affects sp-mode.)
+- `--reserve-regs-ix` → selects sp-mode (unless a later `-fframe-pointer`
+  overrides) and IX is not used as the idx2 spare. In fp-mode IX is
+  unconditionally the frame pointer, so the reservation only affects sp-mode.
 
 With the default residency set (idx3 and, historically, LRA gated), **sp-mode
 plus `--reserve-regs-ix` uses no index register at all** — the escape hatch for a

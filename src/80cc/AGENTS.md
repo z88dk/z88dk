@@ -66,9 +66,9 @@ frontend (ir_build.c) → IR
 - **Real-file behavioural gate** — char-processing real files exercise shapes the
   corpus + long_ir + emu.c don't (byte-fastcall-arg promotion, call-result index-home
   commit across a BB).
-  - `enigma` (cheap, run every rebuild) — run BOTH sp and default-fp
-    (`-fframe-pointer`): `zcc +test examples/console/enigma.c -DARGC -compiler=80cc
-    [-fframe-pointer] -o a.bin && z88dk-ticks a.bin -- hello` → must print `RXSEC`
+  - `enigma` (cheap, run every rebuild) — run BOTH default-fp and sp
+    (`-fomit-frame-pointer`): `zcc +test examples/console/enigma.c -DARGC -compiler=80cc
+    [-fomit-frame-pointer] -o a.bin && z88dk-ticks a.bin -- hello` → must print `RXSEC`
     in both (miscompile = empty output / ~11k ticks, or a wrong 5-letter string like
     `lXb^c`; correct ~166k ticks). Three longstanding bugs lived here, all
     allocation-sensitive (any added printf masks them): byte-fastcall-arg widen
