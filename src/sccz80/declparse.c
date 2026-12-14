@@ -33,7 +33,35 @@ typedef struct {
     int allow_at;
     int banked;            /* leading __banked: FARACC on the declarator */
     int consumed;          /* a bad statement was diagnosed and skipped */
+    int saw_inline;        /* function specifier; not a storage class */
 } DeclSpecs;
+
+static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
+{
+    ds->storage = -1;
+    ds->ataddress = -1;
+    ds->permit_storage = permit_storage;
+    ds->allow_at = allow_at;
+    ds->banked = 0;
+    ds->consumed = 0;
+    ds->saw_inline = 0;
+}
+
+/* A later declarator in the same declaration keeps the specifier. */
+static void carry_inline(DeclSpecs *ds, int saw_inline)
+{
+    init_specs(ds, 0, 0);
+    ds->saw_inline = saw_inline;
+}
+
+static void reject_inline_on_object(Type *type, DeclSpecs *ds)
+{
+    if (type == NULL || ds == NULL || ds->saw_inline == 0)
+        return;
+    if (type->kind == KIND_FUNC)
+        return;
+    errorfmt("inline is only permitted on a function", 0);
+}
 
 static void set_storage(DeclSpecs *ds, enum storage_type storage)
 {
@@ -63,6 +91,14 @@ static int take_qual_or_storage(Type *type, DeclSpecs *ds)
     if (swallow("volatile")) {
         if (type)
             type->isvolatile = 1;
+        return 1;
+    }
+    /* C99 function specifier. It may repeat and it is not a storage class.
+       Nothing is substituted. A non-static inline is still published, which
+       is an external definition even when C99 would keep only an inline
+       definition. */
+    if (swallow("inline")) {
+        ds->saw_inline = 1;
         return 1;
     }
     if (amatch("extern")) {
@@ -203,7 +239,7 @@ void array_del_byindex(array *arr, int index)
 
 
 
-static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress);
+static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline);
 Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds);
 
 
@@ -556,12 +592,20 @@ Type *parse_struct(Type *type, char isstruct)
     } 
     if ( rcmatch('{')) {
         Type *elem;
-        Type *base_type = NULL;        
+        Type *base_type = NULL;
+        int   saw_inline = 0;
         needchar('{');
         do {
+            DeclSpecs field;
+            int       cont;
+
             // Read each field now */
             blanks();
-            elem = dodeclare2(&base_type, MODE_NONE, NULL);
+            cont = base_type != NULL;
+            carry_inline(&field, cont ? saw_inline : 0);
+            elem = dodeclare2(&base_type, MODE_NONE, &field);
+            if (cont == 0)
+                saw_inline = field.saw_inline;
             
             if ( elem != NULL ) {
                 if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
@@ -611,6 +655,7 @@ Type *parse_struct(Type *type, char isstruct)
                 break;
             if ( cmatch(';')) {
                 base_type = NULL;
+                saw_inline = 0;
                 continue;
             }
             needchar(',');
@@ -1288,18 +1333,17 @@ int declare_local(int local_static, int permit_storage)
     DeclSpecs ds;
     int first = 1;
 
-    ds.storage = -1;
-    ds.ataddress = -1;
-    ds.permit_storage = permit_storage;
-    ds.allow_at = 0;
-    ds.banked = 0;
-    ds.consumed = 0;
+    init_specs(&ds, permit_storage, 0);
 
     do {
         if ( first )
             type = dodeclare2(&base_type, MODE_NONE, &ds);
-        else
-            type = dodeclare2(&base_type, MODE_NONE, NULL);
+        else {
+            DeclSpecs cont;
+
+            carry_inline(&cont, ds.saw_inline);
+            type = dodeclare2(&base_type, MODE_NONE, &cont);
+        }
         if ( type == NULL ) {
             /* T = 1; was diagnosed. The ';' is already consumed. */
             if ( ds.consumed )
@@ -1309,7 +1353,7 @@ int declare_local(int local_static, int permit_storage)
         if ( first ) {
             first = 0;
             if ( ds.storage == (int)EXTERNAL ) {
-                declare_global_declarators(EXTERNAL, MODE_EXTERN, type, base_type, -1);
+                declare_global_declarators(EXTERNAL, MODE_EXTERN, type, base_type, -1, ds.saw_inline);
                 return 1;
             }
             if ( ds.storage == (int)TYPDEF ) {
@@ -1327,7 +1371,12 @@ int declare_local(int local_static, int permit_storage)
                         junk();
                         return 1;
                     }
-                    type = dodeclare2(&base_type, MODE_TYPEDEF, NULL);
+                    {
+                        DeclSpecs cont;
+
+                        carry_inline(&cont, ds.saw_inline);
+                        type = dodeclare2(&base_type, MODE_TYPEDEF, &cont);
+                    }
                     if (type == NULL)
                         return 1;
                 }
@@ -1490,7 +1539,7 @@ int declare_local(int local_static, int permit_storage)
 }
 
 /* Install the declarators already parsed, then any further names after a comma. */
-static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress)
+static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline)
 {
     SYMBOL *sym;
 
@@ -1581,7 +1630,12 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             if ( pending ) {
                 debug_write_symbol(sym);
             }
-            type = dodeclare2(&base_type, mode, NULL);
+            {
+                DeclSpecs cont;
+
+                carry_inline(&cont, saw_inline);
+                type = dodeclare2(&base_type, mode, &cont);
+            }
             continue;
         } 
 
@@ -1608,10 +1662,20 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             return type;
         }
         needchar(',');
-        type = dodeclare2(&base_type, mode, NULL);
+        {
+            DeclSpecs cont;
+
+            carry_inline(&cont, saw_inline);
+            type = dodeclare2(&base_type, mode, &cont);
+        }
     }
     return NULL;
 }
+
+/* parse() calls declare_func_kr() when dodeclare() returns NULL. A leading
+   static has already been consumed. Keep that LSTATIC for the one K&R
+   definition. The next dodeclare() clears it, so it cannot stick. */
+static int kr_pending_storage = -1;
 
 Type *dodeclare(enum storage_type storage)
 {
@@ -1620,24 +1684,23 @@ Type *dodeclare(enum storage_type storage)
     Type *type;
     decl_mode mode = MODE_NONE;
 
-    ds.storage = -1;
-    ds.ataddress = -1;
-    ds.permit_storage = 1;
-    ds.allow_at = 1;
-    ds.banked = 0;
-    ds.consumed = 0;
+    init_specs(&ds, 1, 1);
+    kr_pending_storage = -1;
 
     gen_emit_line(lineno);
     type = dodeclare2(&base_type, MODE_NONE, &ds);
-    if ( type == NULL )
+    if ( type == NULL ) {
+        if ( ds.consumed == 0 && ds.storage == (int)LSTATIC )
+            kr_pending_storage = (int)LSTATIC;
         return ds.consumed ? type_void : NULL;
+    }
     if ( ds.storage >= 0 )
         storage = (enum storage_type)ds.storage;
     if ( storage == TYPDEF )
         mode = MODE_TYPEDEF;
     else if ( storage == EXTERNAL )
         mode = MODE_EXTERN;
-    return declare_global_declarators(storage, mode, type, base_type, ds.ataddress);
+    return declare_global_declarators(storage, mode, type, base_type, ds.ataddress, ds.saw_inline);
 }
 
 Type *make_type(Kind kind, Type *tag)
@@ -1775,12 +1838,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         DeclSpecs nested;
 
         if ( ds == NULL ) {
-            nested.storage = -1;
-            nested.ataddress = -1;
-            nested.permit_storage = 0;
-            nested.allow_at = 0;
-            nested.banked = 0;
-            nested.consumed = 0;
+            init_specs(&nested, 0, 0);
             ds = &nested;
         }
         if ( (type = parse_type(ds)) == NULL ) {
@@ -1836,10 +1894,12 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
 
         if ( symname(type->name) == 0 ) 
             illname(type->name);
+        reject_inline_on_object(type, ds);
         return type;
     }
 
-    if ( type->kind == KIND_STRUCT && rcmatch(';')) {        
+    if ( type->kind == KIND_STRUCT && rcmatch(';')) {
+        reject_inline_on_object(type, ds);
         return type;
     }
 
@@ -1851,6 +1911,8 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
     if ( type != NULL ) {
         strcpy(type->name, namebuf);
     }
+
+    reject_inline_on_object(type, ds);
 
     if ( type->kind == KIND_FUNC ) {
         type->flags |= flags;
@@ -1927,7 +1989,12 @@ void declare_func_kr(void)
 {
     char   sname[NAMESIZE];
     Type  *func;
-  
+    enum storage_type storage = STATIK;
+
+    if ( kr_pending_storage == (int)LSTATIC )
+        storage = LSTATIC;
+    kr_pending_storage = -1;
+
     if ( symname(sname) == 0 ) {
         junk();
         return;
@@ -1947,12 +2014,7 @@ void declare_func_kr(void)
         DeclSpecs specs;
         Type *param;
 
-        specs.storage = -1;
-        specs.ataddress = -1;
-        specs.permit_storage = 0;
-        specs.allow_at = 0;
-        specs.banked = 0;
-        specs.consumed = 0;
+        init_specs(&specs, 0, 0);
         param = parse_type(&specs);
 
         if ( param != NULL ) {
@@ -1986,17 +2048,25 @@ void declare_func_kr(void)
     }
     handle_kr_type_parameters(func);
     // And start the function
-    declfunc(func, STATIK);
+    declfunc(func, storage);
 }
 
 static void handle_kr_type_parameters(Type *func)
 {
     Type  *param;
     Type  *base_type = NULL;
+    int    saw_inline = 0;
 
     while ( !rcmatch('{')) {
-        int    i;
-        param = dodeclare2(&base_type, MODE_NONE, NULL);
+        int       i;
+        int       cont;
+        DeclSpecs field;
+
+        cont = base_type != NULL;
+        carry_inline(&field, cont ? saw_inline : 0);
+        param = dodeclare2(&base_type, MODE_NONE, &field);
+        if (cont == 0)
+            saw_inline = field.saw_inline;
         if ( param == NULL ) {
             break;
         }
@@ -2028,6 +2098,7 @@ static void handle_kr_type_parameters(Type *func)
         } else {
             needchar(';');
             base_type = NULL;
+            saw_inline = 0;
         }
     }
 }
