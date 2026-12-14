@@ -17,6 +17,23 @@ start:
 	HALT
 ENDIF
 
+	IFNDEF __X80_DEF%".*__i"1
+=
+	IF 0	;%1
+
+	IFNDEF __X80_DEF%1
+=
+	GLOBAL %1
+	IF 1	;%1
+
+	IFUSED __x80_xlat
+=
+	IF 0	;__x80_xlat
+
+	IFUSED %".*__i"1
+=
+	IF 0	;%1
+
 	IFUSED %1
 =
 	IF 1	;%1
@@ -73,6 +90,40 @@ ENDIF
 =
 	GLOBAL %1
 	JP %1	;done
+
+	CALL %1,%"(_[A-Za-z0-9_]*)"2
+=
+	GLOBAL %2
+	CALL	%1,%2	;done
+
+	JP %1,%"(_[A-Za-z0-9_]*)"2
+=
+	GLOBAL %2
+	JP	%1,%2	;done
+
+	LD %1,(%"(_[A-Za-z0-9_]*)"2%3)
+=
+	GLOBAL %2
+	LD	%1,(%2%3)	;done
+
+	LD (%"(_[A-Za-z0-9_]*)"2%3),%1
+=
+	GLOBAL %2
+	LD	(%2%3),%1	;done
+
+	LD %1,%"(_[A-Za-z0-9_]*)"2%3
+=
+	GLOBAL %2
+	LD	%1,%2%3	;done
+
+	LD %1,.%2
+=
+	LD	%1,%2	;done
+
+	DEFW %"(_[A-Za-z0-9_]*)"2%1
+=
+	GLOBAL %2
+	DEFW	%2%1	;done
 
 	DEFINE __X80_DEF%2
 =

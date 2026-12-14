@@ -4529,7 +4529,7 @@ static void configure_compiler(void)
                 fprintf(stderr, "Selected CPU is not supported by x80cc\n");
                 exit(1);
             }
-            snprintf(buf, sizeof(buf), "--target=bin -S -fno-builtin -fpermissive %s", cpuarg);
+            snprintf(buf, sizeof(buf), "--target=bin -S --library -fno-builtin -fpermissive %s", cpuarg);
             add_option_to_compiler(buf);
         }
 //        snprintf(buf, sizeof(buf), "%s -zcc-opt=\"%s\"", select_cpu(CPU_MAP_TOOL_SCCZ80), zcc_opt_def);
