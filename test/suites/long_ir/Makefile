@@ -279,6 +279,15 @@ $(call longir,condvalue,std fp,-lm)
 $(call longir,condvalue,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,idx2param,std fp,-lm)
 $(call longir,idx2param,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+$(call longir,idx2fnptr,std fp,-lm)
+$(call longir,idx2fnptr,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+# sp-mode z80: a plain fnptr call does not use IX, so the struct pointer can home there.
+idx2fnptr_asm.asm: idx2fnptr.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2fnptr_asm.ok: idx2fnptr_asm.asm
+	@awk '/^\._step_indirect$$/{p=1;next} /^\._/{p=0} p' $< | grep -q '(ix+' || { echo "step_indirect does not home its struct pointer in IX"; exit 1; }
+	@touch $@
+all: idx2fnptr_asm.ok
 $(call longir,densify,std fp,-lm)
 $(call longir,densify,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,foldshift,std fp,-lm)

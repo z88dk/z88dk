@@ -867,6 +867,12 @@ static int func_is_call_free(const Func *f)
     return 1;
 }
 
+/* True iff this function itself writes the spare index register (idx2) or a
+   far helper that does: a far access/far fnptr, or a fastcall/__sdcccall(1)
+   indirect call whose dispatch loads the fnptr into idx2. A plain smallc
+   indirect call dispatches through HL (`call l_jphl`) and leaves idx2
+   alone, so it does not block an idx2 home across the call (the callee is
+   callee-saved-clean by ABI, as for a direct call). */
 static int func_idx2_self_use(const Func *f)
 {
     for (int i = 0; i < f->n_bbs; i++)
@@ -874,8 +880,14 @@ static int func_idx2_self_use(const Func *f)
             const Op *o = &f->bbs[i].ops[j];
             if (o->kind == IR_LD_FAR || o->kind == IR_ST_FAR
                 || o->kind == IR_LD_FARSYM) return 1;
-            if (o->kind == IR_CALL && o->call
-                && (o->call->fnptr_vreg >= 0 || o->call->far_fnptr)) return 1;
+            if (o->kind == IR_CALL && o->call) {
+                const CallInfo *ci = o->call;
+                if (ci->far_fnptr) return 1;
+                if (ci->fnptr_vreg >= 0
+                    && ((ci->abi == IR_ABI_FASTCALL || (ci->flags & SDCCCALL1))
+                        || opt_disabled("idx2-fnptr")))
+                    return 1;
+            }
         }
     return 0;
 }
@@ -1942,7 +1954,8 @@ static int idx2_home_available(const Func *f)
           ez80 does not: in sp mode it walks `ld hl,N; add hl,sp`, so it takes
           the home (`--opt-disable=idx2-call-ez80` excludes it again).
        IX is callee-saved (Part A saves it via frame_has_saved_ix; the library is
-       IX-safe); reject when the function uses IX itself (fnptr dispatch/far). */
+       IX-safe); reject when the function itself uses IX (fastcall/sc1 fnptr
+       dispatch or far helpers). */
     if (c_framepointer_is_ix != -1) {
         /* fp mode (idx2 = IY) with calls: the home is only for a deref-base
            parameter that earns its keep, which idx2_home_realizable decides.
