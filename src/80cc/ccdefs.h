@@ -109,6 +109,7 @@ extern void       size_of(LVALUE *lval);
 extern Type       *expression_type(LVALUE *lv, int is_lvalue);
 extern void       count_of(LVALUE *lval);
 extern int        generic_selection(LVALUE *lval);
+extern void       generic_selection_span(int *after_end);
 extern int        ext_check(const char *name, const char *group, const char *what);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);

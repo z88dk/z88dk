@@ -477,6 +477,84 @@ int generic_selection(LVALUE *lval)
     return 0;
 }
 
+/* C2y generic replacement (N3605): a _Generic in initialiser position selects
+   its association as if that expression had been written there. The caller has
+   consumed the `_Generic` name. Selection runs exactly as in generic_selection
+   above (controlling operand typed, not evaluated; associations parsed and
+   dropped), but instead of keeping the chosen expression's LVALUE the token
+   stream is rewound to the chosen association's expression, so the caller's
+   normal initialiser paths (string sizing, constant folding, the run-time
+   element check) re-parse it in place. Association expressions are therefore
+   parsed twice; the only duplicate side effect is a pooled string literal.
+   *after_end receives the stream position just past the _Generic's closing
+   parenthesis, so the caller can restore it once the chosen expression has
+   been re-parsed (the chosen parse stops at the association terminator, with
+   the rest of the _Generic still ahead of it in the stream). */
+void generic_selection_span(int *after_end)
+{
+    Type   *ctype, *ccopy;
+    int     chosen_start = -1, default_start = -1;
+    int     have_chosen = 0, have_default = 0;
+
+    needchar('(');
+    if ( (ctype = parse_expr_type()) == NULL ) {
+        LVALUE operand = {0};
+
+        heir1(&operand);
+        ctype = operand.ltype;
+        if ( ctype == NULL ) {
+            errorfmt("_Generic needs a controlling expression", 1);
+            ctype = type_int;
+        }
+        ccopy = CALLOC(1, sizeof(*ccopy));
+        if ( ctype->kind == KIND_ARRAY )
+            *ccopy = *make_pointer(ctype->ptr);
+        else if ( ctype->kind == KIND_FUNC )
+            *ccopy = *make_pointer(ctype);
+        else
+            *ccopy = *ctype;
+        ccopy->isconst = 0;
+        ccopy->isvolatile = 0;
+        ctype = ccopy;
+    }
+    needchar(',');
+    for ( ;; ) {
+        Type  *assoc = NULL;
+        int    is_default = 0;
+        LVALUE e = {0};
+        int    expr_start;
+
+        if ( swallow(KW_DEFAULT) ) {
+            is_default = 1;
+        } else if ( (assoc = parse_expr_type()) == NULL ) {
+            errorfmt("_Generic expects a type name or default", 1);
+            break;
+        }
+        needchar(':');
+        expr_start = lptr;
+        heir1(&e);
+        if ( is_default ) {
+            if ( have_default )
+                errorfmt("_Generic has more than one default association", 1);
+            default_start = expr_start;
+            have_default = 1;
+        } else if ( !have_chosen && generic_same_type(ctype, assoc) ) {
+            chosen_start = expr_start;
+            have_chosen = 1;
+        }
+        if ( !cmatch(',') )
+            break;
+    }
+    needchar(')');
+    *after_end = lptr;
+    if ( have_chosen )
+        lptr = chosen_start;
+    else if ( have_default )
+        lptr = default_start;
+    else
+        errorfmt("No _Generic association matches the controlling type", 1);
+}
+
 /* Perform a sizeof (works on variables as well */
 /* The type of a parsed expression, for sizeof and typeof. A cast on an lvalue is deferred in cast_type. An
    arithmetic operator on char operands keeps char as its type here, but in C the operands are promoted first, so the
