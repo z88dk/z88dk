@@ -71,6 +71,25 @@ int primary(LVALUE* lval)
             immedlit(litlab,lval->const_val);
             nl();
             return 0;
+        } else if (strcmp(sname, "nullptr") == 0 &&
+                   !findloc(sname) && !findstc(sname) && !findglb(sname)) {
+            /* C23 nullptr (N3042). Same model as 80cc: a null void pointer,
+               not a distinct type. A declared object of this name keeps it.
+               val_type stays an int so a constant 0 is loaded with vconst. */
+            lval->const_val = 0;
+            lval->is_const = 1;
+            lval->int_const_valid = 1;
+            lval->int_const_val = 0;
+            lval->ltype = make_pointer(type_void);
+            /* Leave ptr_type unset. A constant with no ptr_type is the null
+               pointer constant, so `fp == nullptr` does not warn the way a
+               pointer-to-void compared with a function pointer would.
+               ltype stays void * so the value assigns to any pointer. */
+            lval->ptr_type = KIND_NONE;
+            lval->val_type = KIND_INT;
+            lval->flags = FLAGS_NONE;
+            vconst(0);
+            return 0;
         } else if ((ptr = findloc(sname))) {
             if (ptr->storage == TYPDEF) {
                 errorfmt("Typedef '%s' is not a variable", 0, sname);
