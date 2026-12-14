@@ -592,6 +592,7 @@ void size_of(LVALUE* lval)
 {
     Type *type;
     int   brackets = 0;
+    int   save_lptr = lptr;
 
     if ( rcmatch('(')) {
         brackets = 1;
@@ -600,7 +601,7 @@ void size_of(LVALUE* lval)
     lval->ltype = type_int;
     lval->ptr_type = KIND_NONE;
 
-    if ( (type = parse_expr_type()) != NULL ) {
+    if ( (type = parse_expr_type()) != NULL && (!brackets || rcmatch(')')) ) {
         lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
         int total = 0;
@@ -617,8 +618,17 @@ void size_of(LVALUE* lval)
         /* An expression: parsed for its type and not evaluated, as typeof does. */
         LVALUE lv = {0};
 
+        if ( brackets ) {
+            /* Not a type name after all: the '(' begins a parenthesised
+               unary expression, e.g. the cast in
+               sizeof((struct done *)0)->a. Rewind and parse it as one,
+               so postfix operators after the closing paren apply to the
+               whole operand instead of to the sizeof result. */
+            lptr = save_lptr;
+            brackets = 0;
+        }
         unevaluated++;
-        int is_lvalue = brackets ? heir1(&lv) : heira(&lv);
+        int is_lvalue = heira(&lv);
         unevaluated--;
         Type *of = expression_type(&lv, is_lvalue);
 
