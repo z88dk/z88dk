@@ -70,6 +70,12 @@ rejected, the general phase never ran for that allocation — DE was already own
   store, which zero-extends. `and-byte-shr` could already reach this path, so the
   miscompile is pre-existing — `and-byte-imm` only made it common (localbench
   failed its host-verified checksum until this was fixed).
+- The same narrowing exposed a stale-slot read in the SHL/SHR >= 8 direct
+  slot-read fast paths: when the narrowed byte stayed in A with its store
+  skipped as dst-dead, `((uint8_t)y & 0x18) << 8` read the uninitialised frame
+  slot (`ld h,(ix-1)`). Both fast paths now require the source to be absent from
+  the A cache, byte home and index-half home, so the A-cache reader path serves
+  it. Regression: `long_ir/shl8mask.c`.
 
 - `de-param-acc` + `fused-dec-and` + `declean-inc-bc`: `popcount_kernighan`'s
   `value &= value - 1` makes the value both a parameter and a reduction

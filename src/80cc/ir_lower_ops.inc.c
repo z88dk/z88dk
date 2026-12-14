@@ -4081,6 +4081,9 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
            where rabbit/kc160 read the word with one `ld hl,(sp+N)`. */
         if (count >= 8 && !hl_has(op->src[0])
             && !bc_has(op->src[0]) && !de_has(op->src[0])
+            && !a_has(op->src[0])
+            && byte_home_phys(f, op->src[0]) == IR_PR_NONE
+            && idxhalf_phys(f, op->src[0]) == IR_PR_NONE
             && ((f->vreg_spill_slot && f->vreg_spill_slot[op->src[0]] >= 0)
                 || (f->vregs[op->src[0]].flags & IR_VREG_PARAM_IN_PLACE))) {
             if (fp_active(f)) {
