@@ -1024,12 +1024,14 @@ static Type *parse_type(DeclSpecs *ds)
                stays a syntax error, not a quiet typeof. */
             char wasconst = type->isconst;
             char wasvolatile = type->isvolatile;
+            char wasfar = type->isfar;
             Type *of = parse_typeof_operand();
 
             *type = *of;
             type->name[0] = 0;
             type->isconst |= wasconst;
             type->isvolatile |= wasvolatile;
+            type->isfar |= wasfar;
             return end_specs(type, ds);
         } else if ( chase_typedef(type) < 0 && typed == 0 ) {
             FREENULL(type);

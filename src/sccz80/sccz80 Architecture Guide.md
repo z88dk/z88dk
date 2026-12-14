@@ -664,5 +664,5 @@ These choices are the compiler. A later change keeps them.
 12. `typeof` and `__typeof__` are type specifiers when `(` follows. The word
     is otherwise an ordinary identifier. The operand is a type name or an
     expression. The expression is not evaluated. Qualifiers on the operand
-    stay, and a qualifier written before `typeof` stays too. `sizeof` accepts
-    the specifier.
+    stay, and a qualifier written before `typeof` stays too. A prefix `far`
+    stays the same way. `sizeof` accepts the specifier.
