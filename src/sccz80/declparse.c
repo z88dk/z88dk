@@ -82,13 +82,15 @@ static int take_qual_or_storage(Type *type, DeclSpecs *ds)
 {
     /* const in any position sets isconst. Trailing const
        (`static int const`) is kept, so the object is rodata_compiler
-       rather than data_compiler. */
-    if (swallow("const")) {
+       rather than data_compiler. amatch records the word: a call
+       argument is parsed again from those recorded tokens, and swallow
+       would drop the qualifier. */
+    if (amatch("const")) {
         if (type)
             type->isconst = 1;
         return 1;
     }
-    if (swallow("volatile")) {
+    if (amatch("volatile")) {
         if (type)
             type->isvolatile = 1;
         return 1;
@@ -837,6 +839,9 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
         type->kind = KIND_INT;
         type->size = 2;
     }
+    /* short stays KIND_INT. _Generic still tells it from int. */
+    if (nshort && nlong == 0)
+        type->isshort = 1;
     if (nchar || nshort || nint || nlong)
         return 2;
     return 1;
@@ -1282,7 +1287,8 @@ Type *parse_decl(char name[], Type *base_type)
         base_type->isconst = 1;
     } 
     if ( ispointer(base_type) ) {
-        swallow("volatile");
+        /* Same as prefix volatile: the argument replay must keep the word. */
+        amatch("volatile");
     }
 
     if ( rcmatch('*')) {

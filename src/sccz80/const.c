@@ -811,6 +811,145 @@ static int sizeof_is_expression(int brackets)
     return 1;
 }
 
+/* Parse an assignment-expression and drop its code. The type stays in lval. */
+static int discard_expr(LVALUE *lval)
+{
+    char *before, *start;
+    int savesp = Zsp;
+    int k;
+
+    setstage(&before, &start);
+    k = heir1(lval);
+    clearstage(before, 0);
+    Zsp = savesp;
+    return k;
+}
+
+/* Same kind, same top-level qualifiers, and type_matches both ways.
+   type_matches is one-way about const and treats an array as a pointer. */
+static int generic_same_type(Type *a, Type *b)
+{
+    if (a == NULL || b == NULL)
+        return 0;
+    return a->kind == b->kind
+        && a->isconst == b->isconst
+        && a->isvolatile == b->isvolatile
+        && a->isshort == b->isshort
+        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)
+        && type_matches(a, b)
+        && type_matches(b, a);
+}
+
+/* Lvalue conversion for an expression operand. A type name is not converted. */
+static Type *generic_converted(LVALUE *ev)
+{
+    Type *ctype = ev->ltype;
+    Type *ccopy;
+
+    if (ctype == NULL)
+        return NULL;
+    /* A comparison's codegen tag is the flag or the byte test. The result is int. */
+    if (ctype->kind == KIND_CARRY
+        || ev->binop == zeq || ev->binop == zne || ev->binop == zlt
+        || ev->binop == zgt || ev->binop == zle || ev->binop == zge)
+        ctype = type_int;
+    if (ctype->kind == KIND_ARRAY)
+        ccopy = make_pointer(ctype->ptr);
+    else if (ctype->kind == KIND_FUNC)
+        ccopy = make_pointer(ctype);
+    else {
+        ccopy = CALLOC(1, sizeof(*ccopy));
+        *ccopy = *ctype;
+    }
+    ccopy->isconst = 0;
+    ccopy->isvolatile = 0;
+    return ccopy;
+}
+
+/* C11 _Generic(controlling, type: expression, ..., default: expression).
+   The controlling operand is not evaluated. An expression loses top-level
+   qualifiers, and an array or a function becomes a pointer. A type name is
+   kept as written. Only the selected expression is left in the stage.
+   Returns the selected expression's lvalue flag. */
+int generic_selection(LVALUE *lval)
+{
+    Type *ctype;
+    LVALUE chosen = {0}, dflt = {0}, operand = {0};
+    int have_chosen = 0, have_default = 0;
+    int k_chosen = 0, k_default = 0;
+    char *def_before = NULL, *def_start = NULL;
+    int def_sp = 0, def_staged = 0;
+
+    needchar('(');
+    if ((ctype = parse_expr_type()) == NULL) {
+        discard_expr(&operand);
+        ctype = generic_converted(&operand);
+        if (ctype == NULL) {
+            errorfmt("_Generic needs a controlling expression", 0);
+            ctype = type_int;
+        }
+    }
+    needchar(',');
+    for (;;) {
+        Type *assoc = NULL;
+        int is_default = 0;
+        LVALUE e = {0};
+
+        if (amatch("default")) {
+            is_default = 1;
+            if (have_default)
+                errorfmt("_Generic has more than one default association", 0);
+        } else if ((assoc = parse_expr_type()) == NULL) {
+            errorfmt("_Generic expects a type name or default", 0);
+            break;
+        }
+        needchar(':');
+        if (is_default && !have_default && !have_chosen) {
+            /* A later typed match replaces this. Keep the code staged. */
+            def_sp = Zsp;
+            setstage(&def_before, &def_start);
+            k_default = heir1(&dflt);
+            def_staged = 1;
+            have_default = 1;
+        } else if (!is_default && !have_chosen && generic_same_type(ctype, assoc)) {
+            if (def_staged) {
+                clearstage(def_before, 0);
+                Zsp = def_sp;
+                def_staged = 0;
+            }
+            k_chosen = heir1(&chosen);
+            have_chosen = 1;
+        } else {
+            if (is_default)
+                have_default = 1;
+            discard_expr(&e);
+        }
+        if (!cmatch(','))
+            break;
+    }
+    needchar(')');
+    if (have_chosen) {
+        *lval = chosen;
+        return k_chosen;
+    }
+    if (def_staged) {
+        /* Direct mode started this stage. Flush it. Inside a caller stage, leave it. */
+        if (def_before == NULL)
+            clearstage(def_before, def_start);
+        *lval = dflt;
+        return k_default;
+    }
+    errorfmt("No _Generic association matches the controlling type", 0);
+    memset(lval, 0, sizeof(*lval));
+    lval->ltype = type_int;
+    lval->val_type = KIND_INT;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 1;
+    lval->const_val = 0;
+    vconst(0);
+    return 0;
+}
+
 /* Parse a sizeof operand as an expression. Keep the type, drop the code. */
 static void size_of_expression(LVALUE *lval)
 {

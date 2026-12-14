@@ -651,3 +651,8 @@ These choices are the compiler. A later change keeps them.
    The compiler does not grow a peephole pass.
 10. Call conventions stay the library conventions. A change here changes
     sccz80, 80cc, zsdcc, and the libraries together.
+11. `_Generic` is a primary expression. The controlling operand is not
+    evaluated. An expression loses its top-level qualifiers. An array or a
+    function becomes a pointer. A type name is used as written. `short`
+    stays `KIND_INT`. The `isshort` flag tells it from `int`. Only the
+    selected association is evaluated.
