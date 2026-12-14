@@ -74,6 +74,8 @@ struct RegState {
     int dehl;   /* long vreg split across DE(high)/BC(low) — the layout
                    load_to_dehl/store_dehl leave; on a hit load_to_dehl_adj
                    recovers HL with just `ld l,c; ld h,b`, not a full slot load */
+    int dehl_stale; /* rs.dehl's vreg slot was NOT written (dead-store/no-spill
+                   publish) — the slot cannot be treated as holding the value */
     int bc;     /* BC value cache */
     int a;      /* byte vreg in A */
     int fa;     /* vreg resident in the float accumulator (FA, math48 alt regs) */

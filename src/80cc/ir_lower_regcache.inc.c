@@ -2336,7 +2336,10 @@ static void publish_dehl_from_hl(FILE *out, int vreg_id, int no_bc)
         emit(out, "ld\tbc,hl");
     hl_about_to_change(vreg_id);
     if (no_bc) L.rs.dehl = -1;
-    else       cache_dehl(vreg_id);
+    else {
+        cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;       /* a slot/global load leaves the slot coherent */
+    }
 }
 
 /* --opt-code-size reads and writes a four-byte frame slot through l_80cc_load32
@@ -2512,6 +2515,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            trusts HL holding the wrong vreg). */
         hl_about_to_change(vreg_id);
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;
         return;
     }
     /* 8085 sp-relative long load: LDSI + LHLX per half, the extended-op
@@ -2531,6 +2535,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
             emit(out, "ld\thl,bc");  /* HL = low half */
         hl_about_to_change(no_hl ? -1 : vreg_id);
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;
         return;
     }
     if (size_slot_long_ok()) {
@@ -2557,6 +2562,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
        (long_v)` returning 0 on the short-circuit edge (sp-mode). */
     hl_about_to_change(no_hl ? -1 : vreg_id);
     cache_dehl(vreg_id);
+    L.rs.dehl_stale = 0;
 }
 
 static void load_to_dehl(FILE *out, const Func *f, int vreg_id)
@@ -2743,6 +2749,7 @@ static void store_dehl_cached(FILE *out, const Func *f, int vreg_id)
         hl_about_to_change(vreg_id);
         L.rs.de = -1;
         L.rs.dehl = vreg_id;
+        L.rs.dehl_stale = 0;       /* store_dehl wrote the slot */
     } else if (bc_dead) {
         /* store_dehl skipped the `ld bc,hl`, so BC != low — don't claim a
            DEHL cache a later hit would recover via `ld hl,bc`. Reads reload
@@ -2751,6 +2758,7 @@ static void store_dehl_cached(FILE *out, const Func *f, int vreg_id)
         L.rs.dehl = -1;
     } else {
         cache_dehl(vreg_id);
+        L.rs.dehl_stale = 0;       /* store_dehl wrote the slot */
     }
 }
 
@@ -2773,6 +2781,7 @@ static void cache_dehl_no_spill(FILE *out, int vreg_id)
         L.la.cur_dehl_dst_no_bc_stash = 0;
         invalidate_hl_cache();          /* HL is junk; clears rs.de/rs.dehl too */
         L.rs.dehl = vreg_id;
+        L.rs.dehl_stale = 1;       /* no slot store: slot may be stale */
         return;
     }
     /* The `ld bc,hl` stash is wasted when the next consumer is the
@@ -2787,6 +2796,7 @@ static void cache_dehl_no_spill(FILE *out, int vreg_id)
     hl_about_to_change(vreg_id);
     L.rs.de = -1;
     L.rs.dehl = vreg_id;
+    L.rs.dehl_stale = 1;       /* no slot store: slot may be stale */
 }
 
 /* Forward decl: defined with the other vreg_is_pr_* helpers below. */
@@ -2976,11 +2986,13 @@ static int de_has(int v)
 
 /* Any DE change invalidates the long-DEHL cache (DE holds the high
    half — clobbering it breaks the cache). */
-static void cache_de(int v) { L.rs.de = v; L.rs.dehl = -1; g_de_epoch++; belief_line[1] = verify_nlines; }
-static void invalidate_de_cache(void) { L.rs.de = -1; L.rs.dehl = -1; }
+static void cache_de(int v) { L.rs.de = v; L.rs.dehl = -1; L.rs.dehl_stale = 0; g_de_epoch++; belief_line[1] = verify_nlines; }
+static void invalidate_de_cache(void) { L.rs.de = -1; L.rs.dehl = -1; L.rs.dehl_stale = 0; }
 
 static int dehl_has(int v) { return v >= 0 && L.rs.dehl == v; }
-static void cache_dehl(int v) { L.rs.dehl = v; }
+/* Publishing DEHL normally assumes its slot may be stale: only a path that
+   actually loaded or stored the slot clears dehl_stale. */
+static void cache_dehl(int v) { L.rs.dehl = v; L.rs.dehl_stale = 1; }
 
 /* BC cache. Function-lifetime: ir_alloc marks at most one PARAM as PR_BC,
    only in a narrow envelope (no CALL/HCALL, no width-4 vregs), where BC is
@@ -2989,8 +3001,8 @@ static void cache_dehl(int v) { L.rs.dehl = v; }
 static int bc_has(int v) { return v >= 0 && L.rs.bc == v; }
 /* BC is the long cache's low half (DE high, BC low): a new BC tenant or a
    clobbered BC ends that claim too. */
-static void cache_bc(int v) { L.rs.bc = v; L.rs.dehl = -1; belief_line[2] = verify_nlines; }
-static void invalidate_bc_cache(void) { L.rs.bc = -1; L.rs.dehl = -1; }
+static void cache_bc(int v) { L.rs.bc = v; L.rs.dehl = -1; L.rs.dehl_stale = 0; belief_line[2] = verify_nlines; }
+static void invalidate_bc_cache(void) { L.rs.bc = -1; L.rs.dehl = -1; L.rs.dehl_stale = 0; }
 
 /* Byte (A) value cache. Tracks which width-1 vreg A holds. Set when a
    byte spill is dead-skipped (value stays in A); consumed by the 1→2

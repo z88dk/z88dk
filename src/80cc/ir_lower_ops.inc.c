@@ -425,15 +425,36 @@ static int gen_mov(FILE *out, Func *f, const Op *op)
         return 0;
     }
     if (dst_w == 4) {
-        /* Long slot-to-slot copy. Slot sharing makes it a no-op. */
-        if (fp_active(f) && op->src[0] != op->dst && !dehl_has(op->src[0]) && !hl_has(op->src[0])
+        /* Long slot-to-slot copy. Slot sharing makes it a no-op when the
+           source's slot is coherent. A DEHL-cached source may leave its slot
+           stale (dead-store skip); then materialise the shared slot from the
+           register copy without touching HL — the lazy-spill passes must keep
+           the same HL cache belief across this op. */
+        if (fp_active(f) && op->src[0] != op->dst
             && !vreg_is_remat(f, op->src[0])
             && ir_home_assigned(f, op->src[0]) == IR_PR_SPILL
             && ir_home_assigned(f, op->dst) == IR_PR_SPILL
             && f->vregs[op->src[0]].width == 4
             && slot_off(f, op->src[0]) >= 0
-            && slot_off(f, op->src[0]) == slot_off(f, op->dst))
-            return 0;
+            && slot_off(f, op->src[0]) == slot_off(f, op->dst)) {
+            if (!hl_has(op->src[0])
+                && (!dehl_has(op->src[0]) || !L.rs.dehl_stale))
+                return 0;
+            int ix_off = slot_ix_off(f, op->dst);
+            if (!hl_has(op->src[0]) && dehl_has(op->src[0])
+                && !L.cur_frameless
+                && fp_offset_fits(ix_off) && fp_offset_fits(ix_off + 3)) {
+                ss_note_cache_read(f, op->src[0]);
+                ss_note_store(f, op->dst);
+                /* DEHL invariant: C/B = low half, E/D = high half. */
+                emit(out, "ld\t(%s%+d),c", frame_reg(), ix_off);
+                emit(out, "ld\t(%s%+d),b", frame_reg(), ix_off + 1);
+                emit(out, "ld\t(%s%+d),e", frame_reg(), ix_off + 2);
+                emit(out, "ld\t(%s%+d),d", frame_reg(), ix_off + 3);
+                L.rs.dehl_stale = 0;   /* shared slot is coherent again */
+                return 0;
+            }
+        }
         load_to_dehl(out, f, op->src[0]);
         store_dehl_finalize(out, f, op->dst);
         return 0;
@@ -1653,6 +1674,7 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
            downstream reload they'd otherwise eat. */
         int de_live = (L.rs.de >= 0 || L.rs.dehl >= 0);
         int save_de = L.rs.de, save_dehl = L.rs.dehl;
+        int save_dehl_stale = L.rs.dehl_stale;
         if (de_live)
             emit(out, "push\tde");
         ss_note_reload(f, x);
@@ -1676,6 +1698,7 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
         if (de_live) {
             L.rs.de   = save_de;
             L.rs.dehl = save_dehl;
+            L.rs.dehl_stale = save_dehl_stale;
         }
         commit_hl_word(out, f, op->dst);
         return 0;
@@ -2422,6 +2445,7 @@ static int gen_pop_dehl_long(FILE *out, Func *f, const Op *op)
         emit(out, "ld\tbc,hl");
         invalidate_hl_cache();
         cache_dehl(op->src[0]);
+        L.rs.dehl_stale = 1;   /* popped from the stack, not stored to its slot */
     } else {
         invalidate_hl_bc();
     }
@@ -3922,6 +3946,7 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
                     emit(out, "ld\tbc,hl");
                     invalidate_hl_cache();
                     cache_dehl(op->dst);
+                    L.rs.dehl_stale = 0;   /* push hl/de wrote the slot */
                     return 0;
                 }
                 invalidate_hl_bc();
@@ -6320,6 +6345,7 @@ static void publish_bytewise_long_dst(int dst, int dst_dead)
         hl_about_to_change(-1);
         L.rs.de = -1;
         L.rs.dehl = dst;
+        L.rs.dehl_stale = 1;   /* bytes went to BC/ED, not the slot */
     } else {
         invalidate_hl_bc();
     }
