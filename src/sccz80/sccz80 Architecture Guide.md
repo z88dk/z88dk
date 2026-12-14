@@ -656,3 +656,6 @@ These choices are the compiler. A later change keeps them.
     function becomes a pointer. A type name is used as written. `short`
     stays `KIND_INT`. The `isshort` flag tells it from `int`. Only the
     selected association is evaluated.
+12. `typeof` and `__typeof__` are type specifiers. The operand is a type
+    name or an expression. The expression is not evaluated. Qualifiers on
+    the operand stay, and a qualifier written before `typeof` stays too.

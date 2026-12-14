@@ -1,5 +1,5 @@
 /* C11 _Generic: selection by the controlling operand's type.
-   The operand is not evaluated. typeof is a separate hook. */
+   The operand is not evaluated. */
 #include "test.h"
 
 struct S { int a; };
@@ -17,6 +17,8 @@ static int f_ptr(const char *p)   { calls++; return p[0]; }
     int: 6, unsigned int: 7, long: 8, unsigned long: 9, \
     char *: 10, const char *: 11, int *: 12, void *: 13, \
     struct S: 14, struct S *: 15, default: 0)
+
+#define SAME(x, y) _Generic((x), typeof(y): 1, default: 0)
 
 static int g;
 static const int cg = 5;
@@ -92,9 +94,11 @@ static void test_generic(void)
     _Generic(g, int: g) = 42;
     Assert(g == 42, "selected expression is an lvalue");
 
-    /* a type name is the controlling operand, qualifiers kept (C2y) */
+    /* typeof as an association, and a type name as the controlling operand (C2y) */
+    Assert(SAME(1, 2) == 1 && SAME(1, 2L) == 0 && SAME(c, uc) == 0, "typeof association");
     Assert(_Generic(int, int: 1, default: 0) == 1 && _Generic(long, int: 1, default: 0) == 0, "type name operand");
     Assert(_Generic(const int, const int: 1, default: 0) == 1 && _Generic(const int, int: 1, default: 0) == 0, "qualifiers kept for a type name");
+    Assert(_Generic(nullptr, typeof(nullptr): 1, default: 0) == 1, "nullptr");
 
     /* void */
     Assert(_Generic((void)0, void: 1, default: 0) == 1, "void expression");

@@ -847,6 +847,58 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
     return 1;
 }
 
+/* typeof(type-name) or typeof(expression). The expression is not evaluated.
+   A copy is returned so a later qualifier does not change the operand.
+   A bad operand is diagnosed and left so the declarator can still be read. */
+static Type *parse_typeof_operand(void)
+{
+    Type *of;
+    char *before, *start;
+    LVALUE ev = {0};
+    int savesp = Zsp;
+    char got;
+
+    blanks();
+    if (!cmatch('(')) {
+        got = line[lptr];
+        errorfmt("Missing token, expecting ( got %c", 0,
+                 (got >= 32 && got < 127) ? got : '?');
+        return type_int;
+    }
+    /* An empty operand is not a type and not an expression. Do not ask
+       heir1: ')' is an invalid expression and it would swallow the ')'. */
+    if (rcmatch(')')) {
+        errorfmt("typeof needs a type or an expression", 0);
+        needchar(')');
+        return type_int;
+    }
+    if ((of = parse_expr_type()) == NULL) {
+        setstage(&before, &start);
+        heir1(&ev);
+        clearstage(before, 0);
+        Zsp = savesp;
+        of = ev.ltype;
+        if (of == NULL) {
+            errorfmt("typeof needs a type or an expression", 0);
+            of = type_int;
+        } else if (of->kind == KIND_CARRY
+            || ev.binop == zeq || ev.binop == zne || ev.binop == zlt
+            || ev.binop == zgt || ev.binop == zle || ev.binop == zge)
+            of = type_int;
+    }
+    blanks();
+    if (cmatch(')'))
+        return of;
+    got = line[lptr];
+    errorfmt("Missing token, expecting ) got %c", 0,
+             (got >= 32 && got < 127) ? got : '?');
+    /* Drop the rest of the operand. Stop before ';' so the declaration ends. */
+    while (ch() != 0 && ch() != ')' && ch() != ';')
+        gch();
+    cmatch(')');
+    return of;
+}
+
 /* Read declaration-specifiers once. Storage, qualifiers, and the integer
    type-specifiers may sit in any C90 order. */
 static Type *parse_type(DeclSpecs *ds)
@@ -942,6 +994,18 @@ static Type *parse_type(DeclSpecs *ds)
             return end_specs(parse_struct(type, 1), ds);
         } else if ( amatch_type(type, ds, "union")) {
             return end_specs(parse_struct(type, 0), ds);
+        } else if ( typed == 0 && (amatch("typeof") || amatch("__typeof__")) ) {
+            /* A sign or a length word was not already read. unsigned typeof
+               stays a syntax error, not a quiet typeof. */
+            char wasconst = type->isconst;
+            char wasvolatile = type->isvolatile;
+            Type *of = parse_typeof_operand();
+
+            *type = *of;
+            type->name[0] = 0;
+            type->isconst |= wasconst;
+            type->isvolatile |= wasvolatile;
+            return end_specs(type, ds);
         } else if ( chase_typedef(type) < 0 && typed == 0 ) {
             FREENULL(type);
             return NULL;

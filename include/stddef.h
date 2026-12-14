@@ -31,12 +31,11 @@ typedef int wchar_t;
 #define offsetof(t,m) __builtin_offsetof(t,m)
 #endif
 
-/* C23 nullptr_t is the type of nullptr. 80cc and sdcc (-std=c23) spell it
-   with typeof: under 80cc that is void *. sccz80 has nullptr and no typeof,
-   so the same type is written void *. sccz80 has no unreachable(). */
+/* C23 nullptr_t is the type of nullptr. typeof(nullptr) is void *.
+   sccz80 has no unreachable(). */
 /* 80cc also defines __SCCZ80, and it already typedefs nullptr_t below. */
 #if defined(__SCCZ80) && !defined(__80CC)
-typedef void *nullptr_t;
+typedef typeof(nullptr) nullptr_t;
 #endif
 
 #if defined(__80CC) || (defined(__SDCC) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)

@@ -1,6 +1,4 @@
-/* C23 nullptr (N3042). Same model as 80cc: a null void pointer.
-   sccz80 has no _Generic and no typeof, so this association is a separate gap:
-   _Generic(nullptr, typeof(nullptr): 1, default: 0) */
+/* C23 nullptr (N3042). Same model as 80cc: a null void pointer. */
 #include "test.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -77,6 +75,7 @@ void test_nullptr(void)
     assertEqual(if_null(p), 1);
     local = 0;
     assertEqual(local == nullptr, 1);
+    assertEqual(_Generic(nullptr, typeof(nullptr): 1, default: 0), 1);
 }
 
 int main(int argc, char *argv[])
