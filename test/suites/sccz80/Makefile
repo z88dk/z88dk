@@ -77,6 +77,9 @@ endif
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
+ifeq ($(COMPILER),80cc)
+all: test_labeldup
+endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
 endif
@@ -101,8 +104,9 @@ test_declbad: declbad.c
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
 test_labeldup: labeldup.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o labeldup.o > labeldup.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o labeldup.o > labeldup.output 2>&1
 	grep -F "Label 'twice' is already defined" labeldup.output
+	grep -F "ir_validate" labeldup.output && exit 1 || true
 	rm -f labeldup.o labeldup.output
 
 # A name on if, a declaration, or a brace is not the loop. continue cannot name a switch.
