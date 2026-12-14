@@ -956,6 +956,10 @@ void size_of(LVALUE* lval)
             } else {
                 lval->const_val = 2;
             }
+        } else if (strcmp(sname, "nullptr") == 0) {
+            /* A bare sizeof(nullptr). The name is not an object, and this
+               path does not parse an expression. nullptr is a void pointer. */
+            lval->const_val = make_pointer(type_void)->size;
         } else {
             errorfmt("Unknown symbol: %s", 1, sname);
         }

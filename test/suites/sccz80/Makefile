@@ -36,6 +36,10 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 sdcc 80cc),)
 CFILES := $(filter-out stdbit.c,$(CFILES))
 endif
+# nullptr.c is the C23 constant. sdcc's nullptr_t rejects == 0, ! and &&.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out nullptr.c,$(CFILES))
+endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # declbad.c is expected to fail. It is checked separately, not run.
 # declskip_*.c each fail with one diagnostic. They are not run.

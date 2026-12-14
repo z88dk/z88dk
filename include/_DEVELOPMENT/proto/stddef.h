@@ -5,6 +5,8 @@ include(__link__.m4)
 
 #include <sys/compiler.h>
 
+/* NULL stays ((void *)0) for sccz80, 80cc and zsdcc. A nullptr expansion
+   would be a keyword on one compiler and an identifier on another. */
 #ifndef NULL
 #define NULL          ((void *)0)
 #endif
@@ -33,6 +35,17 @@ typedef unsigned char wchar_t;
 
 #define offsetof(t,m) __builtin_offsetof(t,m)
 
+#endif
+
+/* 80cc also defines __SCCZ80. It typedefs nullptr_t from typeof below.
+   sccz80 has no typeof, so nullptr_t is void *. */
+#if defined(__SCCZ80) && !defined(__80CC)
+typedef void *nullptr_t;
+#endif
+
+#if defined(__80CC) || (defined(__SDCC) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define unreachable() __builtin_unreachable()
+typedef typeof(nullptr) nullptr_t;
 #endif
 
 #endif

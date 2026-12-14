@@ -902,6 +902,14 @@ again:
                 }
                 while ( parencount--) 
                     needchar(')');
+            } else if (strcmp(sname, "nullptr") == 0) {
+                /* Not a declared object: the C23 null pointer constant.
+                   Rewind so constexpr parses it, casts included. */
+                lptr = klptr;
+                if (constexpr_exact(&value, &int_value, &int_value_valid,
+                                    &valtype, 1, NULL))
+                    goto constdecl;
+                errorfmt("Expecting a constant expression for static initialisation\n", 1);
             } else {
                 errorfmt("Unknown symbol: %s", 1, sname);
                 junk();
