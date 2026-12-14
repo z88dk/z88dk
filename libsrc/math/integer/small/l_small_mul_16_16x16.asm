@@ -1,4 +1,3 @@
-
 ; 2000 djm
 ; 2014 aralbrec - special case for 8-bit multiplicands
 
@@ -22,7 +21,7 @@ l_small_mul_16_16x16:
    inc h
    dec h
    jr z, eight_bit_1
-   
+
    inc d
    dec d
    jr z, eight_bit_0
@@ -31,7 +30,21 @@ l_small_mul_16_16x16:
    ld a,h
    ld b,16
 
-   jr rejoin
+   ld hl,0
+
+loop_16:
+
+   add hl,hl
+   rl c
+   rla
+   jr nc, loop_16_1
+   add hl,de
+
+loop_16_1:
+
+   djnz loop_16
+   or a
+   ret
 
 eight_bit_0:
 
@@ -54,27 +67,38 @@ l_small_mul_16_16x8:
    ld a,l
    ld b,8
 
-rejoin:
+   ; Skip leading zero bits of the 8-bit multiplier: while the partial
+   ; product is zero a clear bit shifts nothing, so start at the top set
+   ; bit. Each skipped bit costs add a,a / jr / djnz instead of a full
+   ; shift-add iteration.
+
+skip:
+
+   add a,a
+   jr c, first_bit
+   djnz skip
 
    ld hl,0
+   ret
 
-loop_0:
+first_bit:
 
-   ; ac = 16-bit multiplicand
-   ; de = 16-bit multiplicand
-   ;  b = iterations
+   ld hl,de
+   dec b
+   jr z, done
+
+loop_8:
 
    add hl,hl
-   
-   rl c
-   rla
-
-   jr nc, loop_1
+   add a,a
+   jr nc, loop_8_1
    add hl,de
 
-loop_1:
+loop_8_1:
 
-   djnz loop_0
-   
+   djnz loop_8
+
+done:
+
    or a
    ret
