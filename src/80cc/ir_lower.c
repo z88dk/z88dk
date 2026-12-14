@@ -11917,7 +11917,9 @@ static long rearb_render(Func *g, int veto, FILE **fp, int *rc)
     if (!*fp) { *rc = -1; return 0; }
     sff_off = 1;
     if (veto) ir_alloc_de_veto(1);
+    warning_mute_push();
     *rc = ir_lower_func_body(*fp, g);
+    warning_mute_pop();
     if (veto) ir_alloc_de_veto(0);
     sff_off = 0;
     return render_size(*fp) + rearb_bias;
@@ -12008,7 +12010,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             int sv_cse = ir_cse_alias_fired, sv_s0 = ir_slot0_fired;
             long sv_bias = rearb_bias;
             ir_bb_order_veto = 1;
+            warning_mute_push();
             int rcb = ir_lower_func_body(bb2, cb);
+            warning_mute_pop();
             long tn = slot0_ticks(buf, f);
             long to = rcb == 0 ? slot0_ticks(bb2, cb) : 0;
             int keep_old = rcb == 0 && tn > 0 && to > 0 && tn * 100 > to * 95;
@@ -12053,7 +12057,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
             long sv_bias = rearb_bias;
             ir_slot0_veto = 1;
+            warning_mute_push();
             int rcs = ir_lower_func_body(bs, cs);
+            warning_mute_pop();
             long sv = render_size(bs) + rearb_bias;
             /* Without --opt-code-size a few bytes do not outweigh the speed the
                seeded layout buys, so the unseeded render must save more than a
@@ -12118,7 +12124,9 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
             FILE *b3 = NULL; int rc3 = -1;
             if (c3 && (b3 = tmpfile())) {
                 ir_alloc_de_veto(1);
+                warning_mute_push();
                 rc3 = ir_lower_func_body(b3, c3);
+                warning_mute_pop();
                 ir_alloc_de_veto(0);
             }
             if (rc3 == 0) { src = b3; fin = c3; }
@@ -12189,7 +12197,9 @@ int ir_lower_func(FILE *out, Func *f)
     if (rc == 0 && ir_cse_alias_fired) {
         int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
         FILE *bp = tmpfile();
+        warning_mute_push();
         int rcp = bp ? lower_pipeline(bp, pb, 1, &sb) : -1;
+        warning_mute_pop();
         if (rcp == 0 && sb >= 0 && sb <= sa + 2 + sa / 100) {
             chosen = bp;
             f->frame_size = pb->frame_size;
@@ -12258,7 +12268,9 @@ int ir_lower_func_flip(FILE *out, Func *f)
         int rci = -1;
         if (ixbuf) {
             apf_veto = 1;
+            warning_mute_push();
             rci = ir_lower_func(ixbuf, apc);
+            warning_mute_pop();
             apf_veto = 0;
         }
         int take = 0;
@@ -12309,7 +12321,9 @@ int ir_lower_func_flip(FILE *out, Func *f)
         spc->exx_reg  = ir_exx_reg();
         spc->flipped_from_fp = 1;          /* save IX/IY used by the SP version */
         FILE *spbuf = tmpfile();
+        warning_mute_push();
         int rc2 = spbuf ? ir_lower_func(spbuf, spc) : -1;
+        warning_mute_pop();
         c_framepointer_is_ix = save;
         ir_free_cloned_func(spc);
         /* If the SP output uses IX/IY without saving them, the flip is unsafe.
@@ -14367,7 +14381,9 @@ int ir_lower_func_fc1(FILE *out, Func *f)
     }
     st->flags &= ~(FASTCALL | FASTCALL1);
     int rcb = ir_lower_func_flip(b, st);
+    warning_mute_push();
     int rca = ir_lower_func_flip(a, f);
+    warning_mute_pop();
     int keep_stack = 0;
     if (rca == 0 && rcb == 0) {
         int k = ticks_kind(), fb = 0;
