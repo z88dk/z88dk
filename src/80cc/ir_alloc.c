@@ -1750,6 +1750,7 @@ static int byte_home_realizable(const Func *f, int v,
 {
     const VReg *vr = &f->vregs[v];
     if (vr->width != 1) return 0;
+    if (vr->flags & IR_VREG_CD_COUNTER) return 0;  /* narrowed counter stays a byte slot */
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (use_count[v] < 8) return 0;
@@ -3179,21 +3180,39 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                         > de_upper_bound_score(f, pool[gbest].vreg))
                 gbest = i;
         }
-        /* A byte home in E/D forbids a word DE-home (shared low half). */
-        int e_taken = 0;
+        /* A byte home in E/D shares the pair with a word DE-home. Evict it to
+           its slot when a walking-pointer DE home has the larger benefit:
+           without an index register a loop counter's byte home otherwise takes
+           E and blocks the pointer from DE. */
+        int e_tenant = -1;
         for (int j = 0; j < f->n_vregs; j++)
             if (f->vreg_to_phys[j] == IR_PR_E || f->vreg_to_phys[j] == IR_PR_D) {
-                e_taken = 1; break;
+                e_tenant = j; break;
             }
-        if (gbest >= 0 && !e_taken) {
+        int evict_e = 0;
+        if (gbest >= 0 && e_tenant >= 0 && (pool[gbest].flags & CF_DE_PTR)
+            && !opt_disabled("de-evict-byte")) {
+            long byte_ben = -1;
+            for (int i = 0; i < n; i++)
+                if (pool[i].vreg == e_tenant && (pool[i].allowed & RC_BYTE)
+                    && pool[i].benefit > byte_ben)
+                    byte_ben = pool[i].benefit;
+            if (byte_ben >= 0 && pool[gbest].benefit > byte_ben)
+                evict_e = 1;
+        }
+        if (gbest >= 0 && (e_tenant < 0 || evict_e)) {
             int v = pool[gbest].vreg;
-    
+
             free(word_home_prepick);
             free(late_pair_home); late_pair_home = NULL;
             word_home_prepick = malloc((size_t)f->n_vregs * sizeof(int));
             if (word_home_prepick)
                 memcpy(word_home_prepick, f->vreg_to_phys,
                        (size_t)f->n_vregs * sizeof(int));
+            if (evict_e)
+                for (int j = 0; j < f->n_vregs; j++)
+                    if (f->vreg_to_phys[j] == IR_PR_E || f->vreg_to_phys[j] == IR_PR_D)
+                        f->vreg_to_phys[j] = IR_PR_SPILL;
             for (int j = 0; j < f->n_vregs; j++)
                 if (j != v && f->vreg_to_phys[j] == IR_PR_DE)
                     f->vreg_to_phys[j] = IR_PR_SPILL;
@@ -5752,6 +5771,12 @@ static void bytepack_pack(Func *f)
 void ir_alloc(Func *f)
 {
     if (!f) return;
+    /* Re-entrant calls (the CD-counter narrowing retry) must not inherit a
+       previous pass's DE-home pick or its pre-pick snapshot. */
+    ir_alloc_word_home_done();
+    f->word_home_vreg = -1;
+    f->de_home_general = 0;
+    f->de_home_is_ptr = 0;
     free(f->vreg_to_phys);
     f->vreg_to_phys = NULL;
     free(f->home_lo); f->home_lo = NULL;
@@ -7568,7 +7593,6 @@ void ir_alloc(Func *f)
             && f->vreg_to_phys[v] != IR_PR_SPILL && f->vreg_to_phys[v] != IR_PR_BC) {
             for (int w = 0; w < f->n_vregs; w++)
                 if ((f->vregs[w].flags & IR_VREG_CD_COUNTER) && f->vregs[w].width == 2) {
-                    f->vregs[w].flags &= (uint16_t)~IR_VREG_CD_COUNTER;
                     f->vregs[w].width = 1;
                     f->vregs[w].kind  = KIND_CHAR;
                 }
@@ -7596,7 +7620,6 @@ void ir_alloc(Func *f)
         if (cd >= 0 && other_frame) {
             for (int v = 0; v < f->n_vregs; v++)
                 if ((f->vregs[v].flags & IR_VREG_CD_COUNTER) && f->vregs[v].width == 2) {
-                    f->vregs[v].flags &= (uint16_t)~IR_VREG_CD_COUNTER;
                     f->vregs[v].width = 1;
                     f->vregs[v].kind  = KIND_CHAR;
                 }

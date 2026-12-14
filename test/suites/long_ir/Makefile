@@ -268,9 +268,9 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin deptr_lea_asm.bin shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin deptr_lea_gbvm_asm.ok shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
 $(call longir,deptr_lea,std fp,-lm)
-$(call longir,deptr_lea,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+$(call longir,deptr_lea,8080 gbz80 vm1 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
 $(call longir,stkbase,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,globaladd,std fp,-lm)
@@ -1967,6 +1967,16 @@ deptr_lea_asm.bin: deptr_lea.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o deptr_lea.asm
 	@test `grep -c 'ld[[:space:]]*(de),a' deptr_lea.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the frame array walker is not held in DE $(RESET)" ; exit 1; }
 	@rm -f deptr_lea.asm
+
+# No index register on gbz80/vm1: the outer loop's byte counter must not take
+# E and block the nested walker's DE home.
+deptr_lea_gbvm_asm.ok: deptr_lea.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o deptr_lea_gbz80_asm.asm && tr -d '\r' < deptr_lea_gbz80_asm.asm > deptr_lea_gbz80_asm.lf && mv -f deptr_lea_gbz80_asm.lf deptr_lea_gbz80_asm.asm
+	@awk '/^\._fill_nested$$/{p=1;next} /^\._/{p=0} p' deptr_lea_gbz80_asm.asm | grep -qE '^[[:space:]]+ld[[:space:]]+\(de\),a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: gbz80 nested walker is not held in DE $(RESET)" ; exit 1; }
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=vm1 -I$(FRAMEWORK_DIR) -S $< -o deptr_lea_vm1_asm.asm && tr -d '\r' < deptr_lea_vm1_asm.asm > deptr_lea_vm1_asm.lf && mv -f deptr_lea_vm1_asm.lf deptr_lea_vm1_asm.asm
+	@awk '/^\._fill_nested$$/{p=1;next} /^\._/{p=0} p' deptr_lea_vm1_asm.asm | grep -qE '^[[:space:]]+ld[[:space:]]+\(de\),a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: vm1 nested walker is not held in DE $(RESET)" ; exit 1; }
+	@rm -f deptr_lea_gbz80_asm.asm deptr_lea_vm1_asm.asm
+	@touch $@
 
 shiftloop_asm.bin: shiftloop.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o shiftloop.asm

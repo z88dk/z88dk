@@ -439,6 +439,7 @@ exists (ADR 0010).
 | `de-localptr` | a local walking pointer (a strength-reduced array index or `p = buf`) may take the DE pointer home, not only a parameter |
 | `de-ptr-init` | the pointer's `LD_SYM` initialiser writes DE directly and marks the home resident, so the loop entry does not reload it from an unwritten slot |
 | `de-ptr-lea` | a pointer initialised by a frame `LEA` may take the DE pointer home; `gen_lea` writes the address into DE and marks the slot stale |
+| `de-evict-byte` | a walking-pointer DE-home candidate does not evict a byte home in E/D when its benefit is larger; on CPUs with no index register a byte loop counter otherwise blocks the DE pointer home |
 | `de-ptr-anyinit` | the pointer's init may sit outside bb0 when its block dominates every other reference (an outer loop re-initialises the walker each trip); off means entry-block inits only |
 | `de-ptr-trunc-store` | a word-to-byte truncation whose only reader is the store through the DE pointer is fused to `ld a,c / ld (de),a` and counts as DE-clean |
 | `de-ptr-bcstep` | `inc`/`dec` of a BC-homed word is DE-clean under the pointer home, so the counter step does not end the pointer's region |
