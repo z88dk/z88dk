@@ -6010,7 +6010,19 @@ void ir_alloc(Func *f)
             if (!producer_ok) continue;
             if (op->dst < 0) continue;
             int v = op->dst;
-            if (f->vregs[v].width != 2) continue;
+            /* A narrowed `v & mask` byte (or its folded MOV) feeding the next
+               word ADD/SUB joins the same DE temp pool: register-pool-backed,
+               it stays in A with no slot store, and the consumer widens it
+               from A into DE or HL. */
+            int byte_prod = f->vregs[v].width == 1
+                && ((op->kind == IR_AND && op->src[1] == -1)
+                    || (op->kind == IR_MOV && op->src[0] >= 0
+                        && op->src[0] < f->n_vregs
+                        && f->vregs[op->src[0]].width == 2))
+                && (nxt->kind == IR_ADD || nxt->kind == IR_SUB
+                    || nxt->kind == IR_RSUB)
+                && nxt->dst >= 0 && f->vregs[nxt->dst].width == 2;
+            if (f->vregs[v].width != 2 && !byte_prod) continue;
             if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;
             const VReg *vr = &f->vregs[v];
             if ((vr->flags & IR_VREG_PARAM)

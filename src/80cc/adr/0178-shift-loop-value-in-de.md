@@ -112,7 +112,7 @@ word-wide. With `de-param-acc`, `fused-dec-and`, `declean-inc-bc` and
 `de-shift-inplace` disabled the compiler is codegen-identical to the previous
 commit on every cell. (The narrowing's own opt-out is `and-byte-imm`; the store
 fix is unconditional, but it only changes stores that were previously
-miscompiled.)
+miscompiled. Narrowed temps keep the DE temp pool — ADR 0182.)
 
 The general home exposed a pre-existing eZ80 lowering bug: `instr_effects` did
 not know the eZ80 `lea`, so the invalidate-by-default rule dropped the DE value

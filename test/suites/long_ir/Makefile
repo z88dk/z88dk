@@ -185,6 +185,8 @@ $(call longir,shiftloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,shiftloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,maskstore,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,maskstore,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,narrowop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,narrowop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,kernighan,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,kernighan,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,ivsrinit,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
@@ -268,7 +270,7 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin deptr_lea_asm.bin deptr_lea_gbvm_asm.ok shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin deptr_lea_gbvm_asm.ok narrowop_r2ka_asm.ok shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
 $(call longir,deptr_lea,std fp,-lm)
 $(call longir,deptr_lea,8080 gbz80 vm1 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
@@ -1976,6 +1978,16 @@ deptr_lea_gbvm_asm.ok: deptr_lea.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=vm1 -I$(FRAMEWORK_DIR) -S $< -o deptr_lea_vm1_asm.asm && tr -d '\r' < deptr_lea_vm1_asm.asm > deptr_lea_vm1_asm.lf && mv -f deptr_lea_vm1_asm.lf deptr_lea_vm1_asm.asm
 	@awk '/^\._fill_nested$$/{p=1;next} /^\._/{p=0} p' deptr_lea_vm1_asm.asm | grep -qE '^[[:space:]]+ld[[:space:]]+\(de\),a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: vm1 nested walker is not held in DE $(RESET)" ; exit 1; }
 	@rm -f deptr_lea_gbz80_asm.asm deptr_lea_vm1_asm.asm
+	@touch $@
+
+narrowop_r2ka_asm.ok: narrowop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -clib=rabbit -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o narrowop_r2ka_asm.asm && tr -d '\r' < narrowop_r2ka_asm.asm > narrowop_r2ka_asm.lf && mv -f narrowop_r2ka_asm.lf narrowop_r2ka_asm.asm
+	@B=`awk '/^\._narrow_mix$$/ {p=1; print; next} p && /^; --- Start/ {exit} p' narrowop_r2ka_asm.asm`; \
+	  test -n "$$B" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: narrow_mix was not emitted $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+e,a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: narrowed mask is not widened into DE $(RESET)" ; exit 1; }; \
+	  N=`echo "$$B" | grep -cE '^[[:space:]]+ld[[:space:]]+\(sp\+0\),hl'`; \
+	  test "$$N" = "2" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: unexpected sp+0 stores in narrow_mix ($$N, expected 2) $(RESET)" ; exit 1; }
+	@rm -f narrowop_r2ka_asm.asm
 	@touch $@
 
 shiftloop_asm.bin: shiftloop.c

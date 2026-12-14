@@ -569,7 +569,7 @@ static int try_tos_rmw_reg(FILE *out, Func *f, const Op *op, int is_sub)
     /* The word DE home rides DE with no cache belief; load_to_de would read its
        stale slot and overwrite DE. try_de_home_operand_add handles it. */
     if (g_hc.home_is_word && s == g_hc.func_whome && byte_home_holds(s)) return 0;
-    if (f->vregs[v].width != 2 || f->vregs[s].width != 2) return 0;
+    if (f->vregs[v].width != 2 || f->vregs[s].width > 2) return 0;
     if (L.la.cur_dst_dead) return 0;
     if (vreg_in_register_pool(f, v)) return 0;       /* dst must be a real slot */
     if (hl_has(v)) return 0;                         /* dst in HL, not TOS */
@@ -7439,6 +7439,7 @@ static int gen_add(FILE *out, Func *f, const Op *op)
     if (op->src[1] >= 0 && hl_has(op->src[0]) && L.pending_spill_v < 0
         && !g_hc.home_is_word && !IS_GBZ80() && !IS_RABBIT() && !IS_KC160()
         && !de_has(op->src[1]) && !bc_has(op->src[1])
+        && !a_has(op->src[1])
         && !(vreg_in_pr_bc(f, op->src[1]) && fp_active(f))) {
         ss_note_cache_read(f, op->src[0]);
         emit_ex_de_hl(out);            /* DE = src0 (running value) */
