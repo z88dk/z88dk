@@ -46,6 +46,11 @@ int dolabel(void)
     blanks();
     savelptr = lptr;
     if (symname(sname)) {
+        /* The colon is its own token. Spaces and tabs on this line are
+           whitespace. blanks() would pull the next line in, and a failed
+           match cannot put that line back. */
+        while (ch() == ' ' || ch() == 9)
+            gch();
         if (gch() == ':') {
             if ((ptr = findgoto(sname)) && ptr->ident == ID_GOTOLABEL) {
                 /* Label already goto'd. Match the stack, the critical
