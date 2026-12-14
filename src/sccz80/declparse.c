@@ -1645,6 +1645,11 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
     return NULL;
 }
 
+/* parse() calls declare_func_kr() when dodeclare() returns NULL. A leading
+   static has already been consumed. Keep that LSTATIC for the one K&R
+   definition. The next dodeclare() clears it, so it cannot stick. */
+static int kr_pending_storage = -1;
+
 Type *dodeclare(enum storage_type storage)
 {
     DeclSpecs ds;
@@ -1653,11 +1658,15 @@ Type *dodeclare(enum storage_type storage)
     decl_mode mode = MODE_NONE;
 
     init_specs(&ds, 1, 1);
+    kr_pending_storage = -1;
 
     gen_emit_line(lineno);
     type = dodeclare2(&base_type, MODE_NONE, &ds);
-    if ( type == NULL )
+    if ( type == NULL ) {
+        if ( ds.consumed == 0 && ds.storage == (int)LSTATIC )
+            kr_pending_storage = (int)LSTATIC;
         return ds.consumed ? type_void : NULL;
+    }
     if ( ds.storage >= 0 )
         storage = (enum storage_type)ds.storage;
     if ( storage == TYPDEF )
@@ -1953,7 +1962,12 @@ void declare_func_kr(void)
 {
     char   sname[NAMESIZE];
     Type  *func;
-  
+    enum storage_type storage = STATIK;
+
+    if ( kr_pending_storage == (int)LSTATIC )
+        storage = LSTATIC;
+    kr_pending_storage = -1;
+
     if ( symname(sname) == 0 ) {
         junk();
         return;
@@ -2007,7 +2021,7 @@ void declare_func_kr(void)
     }
     handle_kr_type_parameters(func);
     // And start the function
-    declfunc(func, STATIK);
+    declfunc(func, storage);
 }
 
 static void handle_kr_type_parameters(Type *func)
