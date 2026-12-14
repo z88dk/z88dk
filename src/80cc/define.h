@@ -54,7 +54,8 @@ typedef enum {
     MODE_NONE,
     MODE_TYPEDEF,
     MODE_EXTERN,
-    MODE_CAST
+    MODE_CAST,
+    MODE_TENTATIVE
 } decl_mode;
 
 

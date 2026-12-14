@@ -419,6 +419,7 @@ int main(int argc, char** argv)
     /* litq starts from 1, so literp has to be -1 */
     dumplits(0, YES, litptr - 1, litlab, litq + 1);
     write_constant_queue();
+    check_tentative_definitions();
     dumpvars();
     dumpfns();
     write_fp_format();

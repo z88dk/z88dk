@@ -2074,6 +2074,7 @@ Type *dodeclare(enum storage_type storage)
 
     if ( storage == TYPDEF ) mode = MODE_TYPEDEF;
     else if ( storage == EXTERNAL ) mode = MODE_EXTERN;
+    else if ( storage == STATIK || storage == LSTATIC ) mode = MODE_TENTATIVE;
 
 
     if ( swallow(KW_AT)) {
@@ -2238,6 +2239,36 @@ Type *dodeclare(enum storage_type storage)
     return NULL;
 }
 
+/* The tag of an incomplete struct/union element type, through any array
+   layers, or NULL when the element type is complete (or not a struct). */
+static Type *incomplete_elem_tag(Type *type)
+{
+    while ( type && type->kind == KIND_ARRAY )
+        type = type->ptr;
+    if ( type && type->kind == KIND_STRUCT && type->tag && type->tag->weak )
+        return type->tag;
+    return NULL;
+}
+
+/* C2y (N3347): a file-scope tentative definition may name an incomplete
+   type, but the type must be complete by the end of the translation unit.
+   Called from main() after parsing, before dumpvars() sizes the statics. */
+void check_tentative_definitions(void)
+{
+    SYMBOL *sym;
+
+    for ( sym = symtab; sym != NULL; sym = sym->hh.next ) {
+        Type *tag;
+        if ( sym->storage != STATIK && sym->storage != LSTATIC )
+            continue;
+        if ( sym->ctype == NULL )
+            continue;
+        tag = incomplete_elem_tag(sym->ctype);
+        if ( tag )
+            errorfmt("tentative definition of '%s' has type '%s %s' that is never completed", 0, sym->name, tag->isstruct ? "struct" : "union", tag->name);
+    }
+}
+
 Type *make_type(Kind kind, Type *tag)
 {
     Type *type = CALLOC(1,sizeof(*type));
@@ -2383,7 +2414,11 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         type->flags |= FARACC;
     }
 
-    // Validate that structs are not weak if we have an instance
+    /* Validate that structs are not weak if we have an instance. A
+       file-scope tentative definition (MODE_TENTATIVE, C2y N3347) may name
+       an incomplete type: publish_struct_size() fills its size in when the
+       tag is completed later, and check_tentative_definitions() diagnoses
+       a tag that is still incomplete at end of file. */
     if ( type->kind == KIND_STRUCT ) {
         if ( type->tag->weak && mode == MODE_NONE ) {
             errorfmt("Cannot not declare an instance of incompletely defined struct '%s'",1,type->tag->name);
