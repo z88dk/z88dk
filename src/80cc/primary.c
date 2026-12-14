@@ -631,6 +631,16 @@ void store(LVALUE* lval)
 
 void rvalue(LVALUE* lval)
 {
+    /* C2y (N3481, Slay Some Earthly Demons XVI): the value of an lvalue of
+       incomplete type other than an array is never needed, though its
+       address can be (`&*p` on an incomplete struct pointer is fine, and
+       casts to void are checked in heira). Reaching rvalue() means the
+       value is needed here, so an incomplete struct/union lvalue is an
+       error. Unevaluated operands (sizeof/typeof) never need the value. */
+    if ( !unevaluated && lval->ltype && lval->ltype->kind == KIND_STRUCT
+         && lval->ltype->tag && lval->ltype->tag->weak ) {
+        errorfmt("lvalue of incomplete type '%s %s'", 1, lval->ltype->tag->isstruct ? "struct" : "union", lval->ltype->tag->name);
+    }
     /* AST construction: wrap the lvalue's address in an OP_DEREF and
        stamp it with the storage type so the IR knows the load
        width — for member access the operand simplifies to
