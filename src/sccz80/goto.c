@@ -53,6 +53,12 @@ int dolabel(void)
             gch();
         if (gch() == ':') {
             if ((ptr = findgoto(sname)) && ptr->ident == ID_GOTOLABEL) {
+                /* KIND_PTR is the mark dolabel stores once the label is
+                   defined. A goto that has not reached it is still KIND_NONE. */
+                if (ptr->type == KIND_PTR) {
+                    errorfmt("Label '%s' is already defined", 1, sname);
+                    return 1;
+                }
                 /* Label already goto'd. Match the stack, the critical
                    depth and the critical mark before sharing the label. */
                 ptr->crit_marks = gen_critical_marks();
