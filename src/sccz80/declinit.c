@@ -48,7 +48,16 @@ int initials(const char *dropname, Type *type)
     nl();
 
     if (cmatch('{')) {
-        if ( type->kind == KIND_STRUCT || ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)) {
+        /* C23 (N2900): `{}` is zero of the type. A scalar has no members,
+           so the empty pair is the whole initialiser (`int n = {}`).
+           A pointer to a struct keeps the old brace form: point() then
+           the struct image, including when that image is empty. A scalar
+           brace list that is not empty stays on the aggregate path. */
+        if (type->kind != KIND_STRUCT && type->kind != KIND_ARRAY
+            && !(type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)
+            && rcmatch('}')) {
+            desize = dumpzero(1, type->size > 0 ? type->size : 1);
+        } else if ( type->kind == KIND_STRUCT || ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)) {
             if ( type->kind == KIND_PTR ) {
                 point();
             }

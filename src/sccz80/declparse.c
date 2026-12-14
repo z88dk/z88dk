@@ -1410,48 +1410,75 @@ int declare_local(int local_static, int permit_storage)
                     int   vconst;
                     zdouble val;
 
+                    int empty_init = 0;
+
                     Zsp = modstk(Zsp - (declared - type->size), KIND_NONE, NO, YES);
                     declared = 0;
-                    setstage(&before, &start);
-                    expr = expression(&vconst, &val, &expr_type);
+                    /* C23 (N2900): `int n = {}` is zero of the type. Only the
+                       empty pair is taken here. Anything else, including one
+                       value in braces, is still an expression. A `{` that is
+                       not closed on this line is put back when the line has
+                       not moved, so the expression parser still sees it. */
+                    if (rcmatch('{')) {
+                        int save = lptr;
+                        int save_line = lineno;
 
-                    if ( expr_type->kind == KIND_VOID ) {
-                        warningfmt("void","Assigning from a void expression");
+                        cmatch('{');
+                        if (cmatch('}'))
+                            empty_init = 1;
+                        else if (lineno == save_line)
+                            lptr = save;
                     }
+                    if (empty_init) {
+                        LVALUE lval = {0};
 
-                    check_pointer_namespace(type, expr_type);
-                    if ( vconst && expr != type->kind ) {
-                        // It's a constant that doesn't match the right type
-                        LVALUE  lval={0};
-                        clearstage(before, 0);
                         lval.ltype = type;
                         lval.val_type = type->kind;
-                        lval.const_val = val;
+                        lval.const_val = 0;
                         load_constant(&lval);
+                        gen_store_to_tos(type->kind);
                     } else {
-                        if ( ispointer(expr_type) && !ispointer(type) ) {
-                            UT_string  *str;
-                            utstring_new(str);
-                            utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
-                            type_describe(expr_type, str);
-                            utstring_printf(str, " to ");
-                            type_describe(type, str);
-                            warningfmt("incompatible-pointer-types","%s", utstring_body(str));
-                            utstring_free(str);
-                        }
-                        /* Convert before the flush so the initializer is still the tail. */
-                        if (before == NULL)
-                            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
-                        clearstage(before, start);
-                        if (before != NULL) {
-                            int saved = narrow_byte_unop;
+                        setstage(&before, &start);
+                        expr = expression(&vconst, &val, &expr_type);
 
-                            narrow_byte_unop = 0;
-                            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
-                            narrow_byte_unop = saved;
+                        if ( expr_type->kind == KIND_VOID ) {
+                            warningfmt("void","Assigning from a void expression");
                         }
+
+                        check_pointer_namespace(type, expr_type);
+                        if ( vconst && expr != type->kind ) {
+                            // It's a constant that doesn't match the right type
+                            LVALUE  lval={0};
+                            clearstage(before, 0);
+                            lval.ltype = type;
+                            lval.val_type = type->kind;
+                            lval.const_val = val;
+                            load_constant(&lval);
+                        } else {
+                            if ( ispointer(expr_type) && !ispointer(type) ) {
+                                UT_string  *str;
+                                utstring_new(str);
+                                utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
+                                type_describe(expr_type, str);
+                                utstring_printf(str, " to ");
+                                type_describe(type, str);
+                                warningfmt("incompatible-pointer-types","%s", utstring_body(str));
+                                utstring_free(str);
+                            }
+                            /* Convert before the flush so the initializer is still the tail. */
+                            if (before == NULL)
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                            clearstage(before, start);
+                            if (before != NULL) {
+                                int saved = narrow_byte_unop;
+
+                                narrow_byte_unop = 0;
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                                narrow_byte_unop = saved;
+                            }
+                        }
+                        gen_store_to_tos(type->kind);
                     }
-                    gen_store_to_tos(type->kind);
                 }
             }
             // Written here: an initialised array has its final offset and size only now
