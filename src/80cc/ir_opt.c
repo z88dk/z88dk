@@ -6835,6 +6835,28 @@ out:
     return changed;
 }
 
+/* Word-value reads of v: each one re-widens a byte value into a pair. A
+   multi-use value with a word home is widened once (an index feeding two
+   address adds sits in BC and costs `add hl,bc` per use); narrowed, every
+   read pays the widening again (widthbench +1.75 %). A shift's src[1] is a
+   count, not a word value, so it does not count; a widening MOV does. */
+static int vreg_word_value_uses(const Func *f, int v)
+{
+    int n = 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *op = &f->bbs[b].ops[j];
+            if (op->dst < 0 || f->vregs[op->dst].width != 2) continue;
+            if (op->kind == IR_ADD || op->kind == IR_SUB)
+                n += (op->src[0] == v || op->src[1] == v);
+            else if (op->kind == IR_SHL || op->kind == IR_SHR)
+                n += (op->src[0] == v);
+            else if (op->kind == IR_MOV)
+                n += (op->src[0] == v);   /* widening copy for another use */
+        }
+    return n;
+}
+
 /* Is every def of v an OR of two values that each fit a byte? The result
    then fits a byte too, so v may be byte-wide whatever reads it; a wide reader
    zero-extends. */
@@ -6851,6 +6873,19 @@ static int bitop_of_bytes(const Func *f, int v)
             if (op->kind == IR_AND && !opt_disabled("and-byte-shr")
                 && op->src[0] >= 0 && op->src[1] >= 0
                 && (v_fits_byte(f, op->src[0]) || v_fits_byte(f, op->src[1]))) {
+                seen = 1;
+                continue;
+            }
+            /* AND with an immediate mask inside one byte: the same argument --
+               the result's high byte is zero whatever the other operand is.
+               The canonical `v & 1` bit extract becomes a byte, so its store
+               goes through A instead of staging the word through DE.
+               Not when two or more word-value reads would each re-widen it
+               (widthbench's `k & 63` feeds two address adds and a widening
+               MOV); one word home widened once is cheaper. */
+            if (op->kind == IR_AND && !opt_disabled("and-byte-imm")
+                && op->src[0] >= 0 && op->src[1] == -1
+                && (op->imm & ~0xFFLL) == 0 && vreg_word_value_uses(f, v) <= 1) {
                 seen = 1;
                 continue;
             }

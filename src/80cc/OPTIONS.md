@@ -190,6 +190,7 @@ exists (ADR 0010).
 | `shl8-byte-src` | a word `<< 8` or more of a value not yet in a register pair reads only its low byte (`ld h,a; ld l,0`), not the whole word and a dead `ld h,0`; not on Rabbit or kc160, which load the word natively |
 | `asr-nonneg` | a signed `>>` of a value that fits a byte is treated as the logical shift, so the byte routes can narrow it (`0x80 >> n`) |
 | `and-byte-shr` | a word AND with a byte-fitting operand narrows its other operand when a right shift produced it, and the AND itself narrows to a byte |
+| `and-byte-imm` | a word AND with an immediate mask inside one byte (`v & 1`) narrows to a byte when at most one word-value read (ADD/SUB operand, SHL/SHR value, widening MOV) would have to re-widen it; a spilled temp is stored as a byte instead of staging the word through DE, while an index read several times keeps its word home (widthbench) |
 | `home-swap` | two placed homes are never exchanged even when the swap wins |
 | `stack-spill-multi` | a word read more than once, or nested inside another parked word, stays in a frame slot instead of being parked on the data stack and read back with pop/push |
 | `stack-spill-reuse` | a parked word that has later readers is not read back from the stack while a register still holds it |

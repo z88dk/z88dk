@@ -5835,8 +5835,11 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             emit(out, "ld\t(_%s+%d),de", sym, off + 2);
             return 0;
         }
-        if (src_w == 1) {
-            /* Byte store to a global. `ld a,r; ld (sym),a`. */
+        if (src_w == 1 && kind_scalar_width(op->mem.elem) <= 1) {
+            /* Byte store to a global. `ld a,r; ld (sym),a`. A width-1 vreg
+               narrowed from a word def (`g = v & 255`) can still be stored to
+               a WORD global; that must take the word path below, which
+               zero-extends the byte (a store is a wide reader). */
             load_byte_to_a(out, f, op->src[0]);
             if (L.hla_on && L.hla_sym == op->mem.sym && L.hla_off == op->mem.offset
                 && !op->mem.volatile_ && !opt_disabled("rmw-hl")) {
@@ -5985,7 +5988,12 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
         }
         /* Indirect store: load value (DE), load address (HL), store. */
         int src_w = f->vregs[op->src[0]].width;
-        if (src_w == 1 && cur_bb && cur_op_idx > 0
+        /* A width-1 vreg narrowed from a word def (`t[i] = (v & 255)`, the
+           value still width 1 after ir_opt_narrow_byte) can be stored to a
+           WORD element. Every wide reader zero-extends the byte, and a store
+           is one: only a byte-sized destination may take a byte store. */
+        int dst_byte = kind_scalar_width(op->mem.elem) <= 1;
+        if (src_w == 1 && dst_byte && cur_bb && cur_op_idx > 0
             && trunc_fuses_to_store(f, &cur_bb->ops[cur_op_idx - 1], op)) {
             if (vreg_in_pr_de(f, op->mem.base) && !hl_has(op->mem.base)) {
                 emit(out, "ld\ta,c");               /* the DE pointer home: HL and DE stay */
@@ -5997,7 +6005,7 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             emit(out, "ld\t(hl),c");
             return 0;
         }
-        if (src_w == 1) {
+        if (src_w == 1 && dst_byte) {
             /* Byte store through a BC/DE-resident pointer, no offset: the z80
                stores A directly via (bc)/(de), so a walking char* dst homed in
                BC/DE need not be copied into HL. Value goes through A (no E-stash
