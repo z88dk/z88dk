@@ -1355,7 +1355,9 @@ static int de_general_realizable(const Func *f, int v,
     if (is_param && (opt_disabled("de-param") || de_param_vetoed(f, v))) return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
     if (wd_base[v]) return 0;                         /* not a deref base */
-    if (wd_acc[v]) return 0;                          /* accumulators → (1) */
+    /* Accumulators → (1). A parameter accumulator has no acc home (the acc
+       picker rejects parameters), so it is offered here as a general cast. */
+    if (wd_acc[v] && !(is_param && !opt_disabled("de-param-acc"))) return 0;
     if (!wd_ldef[v]) return 0;                        /* must be loop-carried */
     if (use_count[v] < 4) return 0;
     if (write_count[v] + is_param < 2) return 0;

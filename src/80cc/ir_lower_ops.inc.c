@@ -7540,6 +7540,8 @@ static int func_has_bc_home(const Func *f)
 
 static int gen_sub(FILE *out, Func *f, const Op *op)
 {
+    /* SUB half of a fused `home = home & (home - 1)`: the AND emits it. */
+    if (op_is_fused_dec_and_sub(f, op)) return 0;
     if (try_pair_sub_home(out, f, op)) return 0;
     if (gen_word_mem_rhs(out, f, op)) return 0;
     if (try_de_home_def(out, f, op))
@@ -8198,6 +8200,31 @@ static int try_byte_shift_test_fuse(FILE *out, const Func *f, const Op *op)
     return 1;
 }
 
+/* Fused Kernighan bit-clear `home = home & (home - 1)` (fused_dec_and_sub):
+   HL = value - 1 from the DE home, then the byte-wise AND into E/D. HL and A
+   are clobbered; DE ends as the updated home. The SUB half emitted nothing. */
+static int try_de_home_dec_and(FILE *out, Func *f, const Op *op)
+{
+    if (!fused_dec_and_sub(f, op)) return 0;
+    if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+    emit(out, "ld\th,d");
+    emit(out, "ld\tl,e");
+    emit(out, "dec\thl");
+    emit(out, "ld\ta,e");
+    emit(out, "and\tl");
+    emit(out, "ld\te,a");
+    emit(out, "ld\ta,d");
+    emit(out, "and\th");
+    emit(out, "ld\td,a");
+    invalidate_a_cache();
+    invalidate_hl_cache();
+    if (bc_has(op->dst)) invalidate_bc_cache();
+    cache_de(op->dst);
+    byte_home_note(op->dst);
+    L.cur_de_byte_home_dirty = 1;
+    return 1;
+}
+
 /* Bitwise ops — z80 only operates on A, so do it byte-by-byte. */
 static int gen_bitop(FILE *out, Func *f, const Op *op)
 {
@@ -8210,6 +8237,8 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
        from the home (E/D) and stores it DE-cleanly. The mask result (single-use,
        HL-homed) is never materialised. */
     if (op_is_fused_mask(f, op))
+        return 0;
+    if (try_de_home_dec_and(out, f, op))
         return 0;
 
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {

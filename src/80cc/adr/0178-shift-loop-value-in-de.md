@@ -3,10 +3,14 @@
 Status: **Accepted**. On by default. Opt out with `--opt-disable=de-acc-retry`,
 `--opt-disable=declean-bitop-reg`, `--opt-disable=declean-shift-home`,
 `--opt-disable=declean-bcadd`, `--opt-disable=declean-home-byte`,
-`--opt-disable=and-byte-imm`. Regression test:
+`--opt-disable=and-byte-imm`, `--opt-disable=de-param-acc`,
+`--opt-disable=fused-dec-and`, `--opt-disable=declean-inc-bc`,
+`--opt-disable=de-shift-inplace`. Regression tests:
 `test/suites/long_ir/shiftloop.c` (behaviour on 15 builds; fp and sp asm checks that the
-loop reads the value from E, shifts DE, and never parks it with push/pop) and
-`test/suites/long_ir/maskstore.c` (a narrowed byte stored to a word).
+loop reads the value from E, shifts DE in place, and never parks it with push/pop) and
+`test/suites/long_ir/maskstore.c` (a narrowed byte stored to a word) and
+`test/suites/long_ir/kernighan.c` (the bit-clear loop on 15 builds; fp and sp asm checks
+that the bit-clear is fused into DE/HL and the value stays out of its slot).
 
 ## Context
 
@@ -67,16 +71,29 @@ rejected, the general phase never ran for that allocation — DE was already own
   miscompile is pre-existing — `and-byte-imm` only made it common (localbench
   failed its host-verified checksum until this was fixed).
 
+- `de-param-acc` + `fused-dec-and` + `declean-inc-bc`: `popcount_kernighan`'s
+  `value &= value - 1` makes the value both a parameter and a reduction
+  accumulator — the accumulator picker rejects parameters and the general picker
+  rejected accumulators, so the value stayed in its slot. A parameter
+  accumulator is now offered the general DE home (`de-param-acc`), and the
+  adjacent `t = home - 1; home = home & t` pair is fused into one byte-wise
+  sequence (`ld h,d; ld l,e; dec hl; ld a,e; and l; ld e,a; ld a,d; and h;
+  ld d,a`; the SUB half emits nothing) so the temp never spills. The counter is
+  BC-homed and `inc bc` counts as DE-clean inside the general word home.
+- `de-shift-inplace`: a logical constant right shift of the home by 1..4
+  (`value >>= 1`) shifts DE in place (`srl d; rr e` per bit, 16 T for `>>1`)
+  instead of the HL round trip `ld hl,de; srl h; rr l; ex de,hl` (28 T).
+
 ## Consequences
 
 z80, 80cc, `test/suites/m4bitcount`:
 
 | | before | after |
 |---|---|---|
-| sp ticks | 1,796,016 | 1,586,769 (-11.6 %) |
-| sp bytes | 3,537 | 3,545 (+8) |
-| fp ticks | 1,609,830 | 1,586,745 (-1.4 %) |
-| fp bytes | 3,534 | 3,525 (-9) |
+| sp ticks | 1,796,016 | 1,378,187 (-23.3 %) |
+| sp bytes | 3,537 | 3,552 (+15) |
+| fp ticks | 1,609,830 | 1,378,163 (-14.4 %) |
+| fp bytes | 3,534 | 3,532 (-2) |
 
 The sp form needed `and-byte-imm`: with the word `v & 1` temp spilled, its store
 staged through DE and the region still failed; narrowed, the store goes through A
@@ -85,23 +102,27 @@ pointer). Step 1+2 alone gave fp 1,795,992 -> 1,609,830; step 3 narrows both and
 brings sp level with fp.
 
 Corpus A/B (41 suites × sp/fp, 80cc z80, branch head -> this branch): 17 cells
-change, net -6,574,711 ticks. The non-m4bitcount movers: localbench -1.3 %/-1.9 %
-(frame aggregates), cmpbench -1.7 %/-2.8 %, bitfieldbench -0.6 %, divbench_sp
--0.34 %, rle -0.05 %, against small regressions predbench +0.4 %, callbench_sp/fp
-+0.25 %, matrixbench_sp +0.37 % (fp -0.09 %). Widthbench is unchanged (byte- and
-tick-identical): its `k & 63` index is read as a word value several times, and the
-gate above leaves it word-wide. `--opt-disable=and-byte-imm` turns the narrowing
-off; the store fix is unconditional, but it only changes stores that were
-previously miscompiled (a byte store to a word destination). A clean `long_ir` run
-passes, including the new `shiftloop` and `maskstore` tests.
+change, net -6,991,875 ticks. m4bitcount is -23.3 %/-14.4 %; the other movers are
+localbench -1.3 %/-1.9 % (frame aggregates), cmpbench -1.7 %/-2.8 %,
+bitfieldbench -0.6 %, divbench_sp -0.34 %, rle -0.05 %, against small
+regressions predbench +0.4 %, callbench_sp/fp +0.25 %, matrixbench_sp +0.37 %
+(fp -0.09 %). Widthbench is unchanged (byte- and tick-identical): its `k & 63`
+index is read as a word value several times, and the gate above leaves it
+word-wide. With `de-param-acc`, `fused-dec-and`, `declean-inc-bc` and
+`de-shift-inplace` disabled the compiler is codegen-identical to the previous
+commit on every cell. (The narrowing's own opt-out is `and-byte-imm`; the store
+fix is unconditional, but it only changes stores that were previously
+miscompiled.)
+
+The general home exposed a pre-existing eZ80 lowering bug: `instr_effects` did
+not know the eZ80 `lea`, so the invalidate-by-default rule dropped the DE value
+belief after any index-register read and a later read of the home reloaded its
+stale slot (ivnarrow_exits, ez80_z80: the exit `gi = i` read garbage). `lea`
+now records that it writes only the destination pair. A clean `long_ir` run
+passes, including the new `shiftloop`, `maskstore` and `kernighan` tests.
 
 ## Not done
 
-- `popcount_kernighan`'s shape: the value is both a parameter and an accumulator;
-  the accumulator picker rejects parameters and the general picker rejects
-  accumulators.
-- The shift itself is `ld hl,de / srl h / rr l / ex de,hl`; an in-place
-  `srl d; rr e` home-def would save another 8 T per iteration.
 - A general DE home on an incrementing counter renders a loop-top rehome from the
   stale slot on Rabbit/kc160 (`ld hl,(sp+0); ex de,hl` resets the counter every
   trip). The retry never selects one now, but the underlying home fault is

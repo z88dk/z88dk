@@ -2153,6 +2153,26 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             return 0;
         }
         if (try_const_barrel(out, f, op, 1)) return 0;
+        /* The word DE home shifted right in place: `srl d; rr e` per bit keeps
+           DE = the home and needs no HL round trip. Logical only (arithmetic
+           would need `sra d`), small counts only — from 5 up the byte-move /
+           A-chain forms below are cheaper. */
+        if (count >= 1 && count <= 4 && !(op->imm & IR_SHR_ARITH)
+            && g_hc.home_is_word && g_hc.func_whome >= 0
+            && op->dst == g_hc.func_whome && op->src[0] == g_hc.func_whome
+            && !opt_disabled("de-shift-inplace")
+            && (cb_shift_cpu() || IS_Z80N())) {
+            for (int k = 0; k < count; k++) {
+                emit(out, "srl\td");
+                emit(out, "rr\te");
+            }
+            if (hl_has(op->dst)) invalidate_hl_cache();
+            if (bc_has(op->dst)) invalidate_bc_cache();
+            cache_de(op->dst);
+            byte_home_note(op->dst);
+            L.cur_de_byte_home_dirty = 1;
+            return 0;
+        }
         /* SHR >= 8 keeps only the source's high byte (into L): read that
            byte alone. Slot reads only, as for SHL; [frame-byte-trunc] also
            excludes an in-place param (no spill slot) and a BC/DE-cached

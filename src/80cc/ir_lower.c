@@ -7342,6 +7342,10 @@ static InstrEffects instr_effects(const char *line)
     }
     else if (!strcmp(m,"djnz"))                          w |= IR_R_BC|IR_R_F;
     else if (!strcmp(m,"mlt"))                           w |= lra_reg_of(o0);
+    /* eZ80 `lea rr,ii` / `lea rr,(ii+d)`: a register copy — it writes the
+       destination pair only (an unknown line would drop the DE value belief
+       that a word DE home relies on). */
+    else if (!strcmp(m,"lea"))                           w |= lra_reg_of(o0);
     /* kc160 `mul de,hl`: DEHL = DE*HL, so HL (low half) is written as well. */
     else if (!strcmp(m,"mul")||!strcmp(m,"muls"))        w |= lra_reg_of(o0)|lra_reg_of(o1)|IR_R_F;
     /* r800 `muluw hl,de`: DEHL = HL*DE - writes HL (low) and DE (high),

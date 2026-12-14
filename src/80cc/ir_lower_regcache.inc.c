@@ -3631,6 +3631,55 @@ static int op_is_fused_mask(const Func *f, const Op *o)
     return 0;
 }
 
+/* Fused Kernighan bit-clear `home = home & (home - 1)`: the SUB `t = home - 1`
+   (single-use) immediately followed by the AND `home = home & t`. Returns the
+   SUB half for the AND op, NULL otherwise. The SUB emits nothing; the AND
+   emits the byte-wise DE/HL/A sequence (try_de_home_dec_and). */
+static const Op *fused_dec_and_sub(const Func *f, const Op *and_op)
+{
+    if (opt_disabled("fused-dec-and")) return NULL;
+    if (!g_hc.home_is_word || g_hc.func_whome < 0) return NULL;
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return NULL;
+    if (and_op->kind != IR_AND || and_op->dst != g_hc.func_whome) return NULL;
+    if (and_op->dst < 0 || and_op->dst >= f->n_vregs
+        || f->vregs[and_op->dst].width != 2) return NULL;
+    int a0 = and_op->src[0], a1 = and_op->src[1];
+    if (a0 < 0 || a1 < 0) return NULL;
+    int t = (a0 == g_hc.func_whome) ? a1
+          : (a1 == g_hc.func_whome) ? a0 : -1;
+    if (t < 0 || t == g_hc.func_whome || t >= f->n_vregs
+        || f->vregs[t].width != 2) return NULL;
+    for (int i = 0; i < f->n_bbs; i++) {
+        const BB *bb = &f->bbs[i];
+        for (int j = 0; j < bb->n_ops; j++) {
+            if (&bb->ops[j] != and_op) continue;
+            if (j == 0) return NULL;
+            const Op *s = &bb->ops[j - 1];
+            if (s->kind != IR_SUB || s->dst != t) return NULL;
+            if (s->src[0] != g_hc.func_whome || s->src[1] >= 0 || s->imm != 1)
+                return NULL;
+            if (find_unique_use(f, t) != and_op) return NULL;
+            return s;
+        }
+    }
+    return NULL;
+}
+
+static int op_is_fused_dec_and_sub(const Func *f, const Op *sub_op)
+{
+    if (sub_op->kind != IR_SUB || !g_hc.home_is_word || g_hc.func_whome < 0)
+        return 0;
+    for (int i = 0; i < f->n_bbs; i++) {
+        const BB *bb = &f->bbs[i];
+        for (int j = 0; j < bb->n_ops; j++) {
+            if (&bb->ops[j] != sub_op) continue;
+            if (j + 1 >= bb->n_ops) return 0;
+            return fused_dec_and_sub(f, &bb->ops[j + 1]) == sub_op;
+        }
+    }
+    return 0;
+}
+
 /* sp-mode word deref that is DE-clean for a reduction ACCUMULATOR home: the
    field value is loaded into HL and consumed immediately by the accumulate
    (`add hl,de`), never spilled — so no `ex de,hl` clobbers the home. In fp the
@@ -3774,6 +3823,8 @@ static int op_de_clean(const Func *f, const Op *o)
        home (it touches A/HL/BC, never DE) is equally clean here. */
     if (g_hc.home_is_word) {
         if (is_word_accumulate(f, o)) return 1;
+        if (op_is_fused_dec_and_sub(f, o)) return 1;
+        if (fused_dec_and_sub(f, o) != NULL) return 1;
         if (pair_mov_shape_ok(f, o) || pair_sub_home_shape_ok(f, o)) return 1;
         if (g_hc.branch_test_kind != 0 && cmp_pair_bytewise_shape_ok(f, o)) return 1;
         if (o->kind == IR_LD_IMM && o->dst == g_hc.func_whome) return 1;
@@ -3839,6 +3890,20 @@ static int op_de_clean(const Func *f, const Op *o)
                     && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180 || IS_EZ80() || IS_808x())
                     && (vreg_in_pr_bc(f, o->dst)
                         || vreg_in_idx2(f, o->dst)))))
+            return 1;
+        /* Counter step of a register-homed value (BC or a spare index)
+           inside a general word DE-home region: `inc bc` / `inc ix` touches
+           only that pair, so DE keeps its home (same as the word-acc case). */
+        if ((o->kind == IR_INC || o->kind == IR_DEC) && dw == 2
+            && o->dst != g_hc.func_whome && g_hc.de_home >= 0
+            && g_hc.home_is_word && !f->de_home_is_ptr
+            && o->src[0] == o->dst && f->vreg_to_phys
+            && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
+                || IS_EZ80() || IS_808x())
+            && !opt_disabled("declean-inc-bc")
+            && ((vreg_in_pr_bc(f, o->dst)
+                 && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+                || vreg_in_idx2(f, o->dst)))
             return 1;
         /* In-place transform of the accumulator (`v = s & K`; `a[i] = v`): the
            const-mask ALU and the write-back store are both DE-clean (see the

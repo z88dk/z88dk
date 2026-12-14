@@ -423,6 +423,10 @@ exists (ADR 0010).
 | `declean-shift-home` | the DE home shifted by a constant counts as DE-clean: the shift runs in HL/A (or the z80n barrel in DE) and the commit re-establishes the home; exported for the 808x/vm1 helpers that take the value in DE |
 | `declean-bcadd` | a word ADD with an operand in the BC home counts as DE-clean: the `add hl,bc` path loads the other operand into HL and never touches DE |
 | `declean-home-byte` | a byte read of the word DE home reads E directly instead of the (possibly stale) slot |
+| `de-param-acc` | a parameter that is also a reduction accumulator (`value &= value - 1`) is offered the general DE home (the accumulator picker rejects parameters) |
+| `fused-dec-and` | a single-use `t = home - 1` followed by `home = home & t` is emitted as one byte-wise DE/HL/A sequence (the SUB half emits nothing) |
+| `declean-inc-bc` | a BC- or index-homed counter stepped in place (`inc bc` / `inc ix`) counts as DE-clean inside a general word DE-home region |
+| `de-shift-inplace` | a small logical constant shift of the word DE home (`home >>= k`) shifts in place (`srl d; rr e` per bit) instead of round-tripping through HL |
 | `de-poststep` | a word DE home is stepped by `n--` through its slot, not in place (`ld hl,de / dec de`) |
 | `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
 | `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
