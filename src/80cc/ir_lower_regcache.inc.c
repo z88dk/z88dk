@@ -4076,9 +4076,10 @@ static int op_de_clean(const Func *f, const Op *o)
                reloads from its slot on a cold belief, which is not the
                [add-bc] path; require a whole-function BC home. */
             if (o->kind == IR_ADD && dw == 2 && !opt_disabled("declean-bcadd")
+                && o->src[1] >= 0     /* two-register add; an immediate uses DE */
                 && ((o->src[0] >= 0 && vreg_in_pr_bc(f, o->src[0])
                      && !(f->vregs[o->src[0]].flags & IR_VREG_CALL_SPLIT))
-                    || (o->src[1] >= 0 && vreg_in_pr_bc(f, o->src[1])
+                    || (vreg_in_pr_bc(f, o->src[1])
                         && !(f->vregs[o->src[1]].flags & IR_VREG_CALL_SPLIT))))
                 return 1;
             /* Indexed word deref address `base + (idx<<k)` via ld hl,base;add hl,bc. */
@@ -4172,6 +4173,12 @@ static int op_de_clean(const Func *f, const Op *o)
                        || (!fp_active(f) && tos_pushpop_ok(f) && slot_off(f, o->mem.base) == 0));
             if (!tos) return 0;
         }
+        /* A displacement outside the inc/dec range is added through DE
+           (`ld de,K; add hl,de`, or the 8085 LDHI form), clobbering a D/E
+           byte home; home_clobber must flush it before this op. */
+        if (o->mem.kind == IR_MEM_VREG
+            && (o->mem.offset > 3 || o->mem.offset < -3))
+            return 0;
         return 1;                     /* byte deref → A */
     case IR_CMP_ULT: case IR_CMP_UGE:
         /* byte-wise loop test: A-only, DE-clean — BC-vs-slot or slot-vs-slot */
