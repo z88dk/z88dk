@@ -22,7 +22,6 @@
 static int AddGoto(SYMBOL*);
 static void ChaseGoto(SYMBOL* ptr);
 static GOTO_TAB* SearchGoto(SYMBOL* ptr);
-static SYMBOL* findgoto(char*);
 static SYMBOL* addgotosym(char*);
 
 /*
@@ -38,7 +37,7 @@ static int gotocnt = 0;
  *      We chase up the goto stack adjust queue after leaving function
  */
 
-int dolabel(void)
+SYMBOL *dolabel(void)
 {
     int savelptr;
     char sname[NAMESIZE];
@@ -57,7 +56,7 @@ int dolabel(void)
                    defined. A goto that has not reached it is still KIND_NONE. */
                 if (ptr->type == KIND_PTR) {
                     errorfmt("Label '%s' is already defined", 1, sname);
-                    return 1;
+                    return NULL;
                 }
                 /* Label already goto'd. Match the stack, the critical
                    depth and the critical mark before sharing the label. */
@@ -74,12 +73,13 @@ int dolabel(void)
             }
             debug(DBG_GOTO, "Adding label not called %s\n", sname);
             ptr->offset.i = Zsp; /* Save stack for label */
+            ptr->name_link = NULL;
             postlabel(ptr->size = getlabel());
-            return (1);
+            return ptr;
         }
     }
     lptr = savelptr;
-    return (0);
+    return NULL;
 }
 
 /* A save CPU shares a label when the innermost marks are equal.
@@ -151,7 +151,7 @@ SYMBOL* addgotosym(char* sname)
     return (addglb(sname2, type_void, ID_GOTOLABEL, 0, 0, 0));
 }
 
-SYMBOL* findgoto(char* sname)
+SYMBOL *findgoto(char *sname)
 {
     char sname2[NAMESIZE * 3];
     snprintf(sname2,sizeof(sname2),"00goto_%s_%s",currfn->name,sname);

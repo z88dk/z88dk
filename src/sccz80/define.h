@@ -230,6 +230,7 @@ struct symbol_s {
         int scope_block;     /* Scope block throughout file? */
         int crit_marks;      /* Critical depth at a goto label */
         int crit_sp;         /* SP of the innermost __critical there */
+        SYMBOL *name_link;   /* Next label naming the same loop or switch */
         UT_hash_handle  hh;
 
 };
@@ -278,6 +279,7 @@ struct whiletab_s {
         int loop ;              /* label for top of loop */
         int exit ;              /* label at end of loop */
         int crit ;              /* critical depth at entry */
+        SYMBOL *names ;         /* labels on this loop or switch */
 } ;
 
 #define NUMGOTO         100

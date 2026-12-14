@@ -53,11 +53,13 @@ endif
 # critical_into.c is expected to fail.
 # labeldup.c defines one label twice. It is checked separately, not run.
 # labelstmt.c is the labelled-statement fix. 80cc still takes the label as the whole statement.
+# namedbad.c is named break and continue diagnostics. It is checked separately, not run.
+# namedloop.c is N3355. 80cc stops at the name after break and continue.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c labelstmt.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c labelstmt.c namedloop.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out critical_leave.c,$(CFILES))
@@ -73,7 +75,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -102,6 +104,19 @@ test_labeldup: labeldup.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o labeldup.o > labeldup.output 2>&1
 	grep -F "Label 'twice' is already defined" labeldup.output
 	rm -f labeldup.o labeldup.output
+
+# A name on if, a declaration, or a brace is not the loop. continue cannot name a switch.
+.PHONY: test_namedbad
+test_namedbad: namedbad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o namedbad.o > namedbad.output 2>&1
+	grep -F "Label 'on_if' does not name an enclosing statement" namedbad.output
+	grep -F "Label 'on_decl' does not name an enclosing statement" namedbad.output
+	grep -F "Label 'on_brace' does not name an enclosing statement" namedbad.output
+	grep -F "Cannot continue switch 'sel'" namedbad.output
+	grep -F "Label 'missing' does not name an enclosing statement" namedbad.output
+	grep -F "Label 'done' does not name an enclosing statement" namedbad.output
+	grep -F "Out of context" namedbad.output && exit 1 || true
+	rm -f namedbad.o namedbad.output
 
 # inline names a function specifier. An object is diagnosed. A function is not.
 .PHONY: test_inline_obj

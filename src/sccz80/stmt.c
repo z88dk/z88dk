@@ -31,7 +31,7 @@ static void     dostaticassert(void);
  */
 
 extern void dogoto(void);
-extern int dolabel(void);
+extern SYMBOL *dolabel(void);
 static void docritical(void);
 static int stkstor[MAX_LEVELS]; /* ZSp for each compound level */
 static int lastline = 0;
@@ -79,7 +79,12 @@ static int statement_impl(void)
 {
     int st;
     int labeled;
+    SYMBOL *lab;
 
+    /* Labels stay pending until while, do, for, or switch takes them.
+       A nested or following statement drops them first, so a label on
+       if, a brace, or a declaration does not name the loop inside. */
+    clear_loop_names();
     labeled = 0;
     for (;;) {
         blanks();
@@ -213,7 +218,9 @@ static int statement_impl(void)
         if (st == -1) {
             /* A label prefixes the statement that follows it.
                identifier : statement is one statement. */
-            if (dolabel() != 0) {
+            lab = dolabel();
+            if (lab != NULL) {
+                add_loop_name(lab);
                 labeled = 1;
                 continue;
             }
@@ -786,10 +793,17 @@ void doreturn(char type)
 void dobreak(void)
 {
     WHILE_TAB* ptr;
+    char sname[NAMESIZE];
 
-    /* see if any "whiles" are open */
-    if ((ptr = readwhile(wqptr)) == 0)
-        return; /* no */
+    if (symname(sname)) {
+        ptr = find_loop_name(findgoto(sname));
+        if (ptr == NULL) {
+            errorfmt("Label '%s' does not name an enclosing statement", 0, sname);
+            return;
+        }
+    } else if ((ptr = readwhile(wqptr)) == 0) {
+        return;
+    }
     gen_critical_jump(ptr->crit, ptr->sp, gen_critical_mark_at(ptr->crit));
     gen_jp_label(ptr->exit,1); /* jump to exit label */
 }
@@ -800,15 +814,29 @@ void dobreak(void)
 void docont(void)
 {
     WHILE_TAB* ptr;
+    char sname[NAMESIZE];
 
-    /* see if any "whiles" are open */
-    ptr = wqptr;
-    while (1) {
-        if ((ptr = readwhile(ptr)) == 0)
+    if (symname(sname)) {
+        ptr = find_loop_name(findgoto(sname));
+        if (ptr == NULL) {
+            errorfmt("Label '%s' does not name an enclosing statement", 0, sname);
             return;
-        /* try again if loop is zero (that's a switch statement) */
-        if (ptr->loop)
-            break;
+        }
+        /* A switch sits on this queue with no continue label.
+           Naming it is an error. Do not skip out to another loop. */
+        if (ptr->loop == 0) {
+            errorfmt("Cannot continue switch '%s'", 0, sname);
+            return;
+        }
+    } else {
+        ptr = wqptr;
+        while (1) {
+            if ((ptr = readwhile(ptr)) == 0)
+                return;
+            /* try again if loop is zero (that's a switch statement) */
+            if (ptr->loop)
+                break;
+        }
     }
     gen_critical_jump(ptr->crit, ptr->sp, gen_critical_mark_at(ptr->crit));
     gen_jp_label(ptr->loop,1); /* jump to loop label */
