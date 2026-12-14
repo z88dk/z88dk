@@ -13,6 +13,7 @@
     SECTION code_l_sccz80
     SECTION code_l_clang
     SECTION code_l_xcc
+    SECTION code_l_x80cc
 IF !__crt_org_far
     SECTION code_l_sccz80_far
     SECTION code_far
