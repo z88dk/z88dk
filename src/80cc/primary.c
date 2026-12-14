@@ -492,14 +492,23 @@ void result(LVALUE* lval, LVALUE* lval2)
             lval->ltype = type_long;
         } else {
             lval->val_type = KIND_INT;
-            lval->ltype = type_int;            
+            lval->ltype = type_int;
         }
         lval->indirect_kind = KIND_NONE;
-    } else if (lval2->ptr_type) { /* ptr +- int => ptr */
-        lval->symbol = lval2->symbol;
-        lval->ltype = lval2->ltype;
-        lval->indirect_kind = lval2->indirect_kind;
-        lval->ptr_type = lval2->ptr_type;
+    } else {
+        if (lval2->ptr_type) { /* int +- ptr => ptr */
+            lval->symbol = lval2->symbol;
+            lval->ltype = lval2->ltype;
+            lval->indirect_kind = lval2->indirect_kind;
+            lval->ptr_type = lval2->ptr_type;
+        }
+        /* An array operand carries its array type (`a + i`), but the sum is a
+           pointer to the element, not the array: decay it here so `(a + i)->m`
+           is a pointer member access and `sizeof(a + i)` is the pointer size. */
+        if (lval->ptr_type && lval->ltype && lval->ltype->kind == KIND_ARRAY) {
+            lval->ltype = make_pointer(lval->ltype->ptr);
+            lval->val_type = lval->ltype->kind;
+        }
     }
 }
 
