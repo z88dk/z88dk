@@ -9889,6 +9889,23 @@ static int home_region_covers_loops(const Func *f, int v, int lo, int hi)
     return 1;
 }
 static int whome_rejected;   /* [de-rearb] this lowering rejected a DE pick */
+/* The retry below exists for the shift-and-test shape: a loop-carried word a
+   constant shift redefines in place (`v >>= 1`). A general home kept for any
+   other shape exposes unrelated latent faults (a Rabbit/kc160 counter home
+   rehomed from its stale slot at the loop top), so the retry is discarded for
+   those and the proven fallback stands. */
+static int word_home_is_shift_loop(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if ((o->kind == IR_SHR || o->kind == IR_SHL) && o->dst == v
+                && o->src[0] == v && o->src[1] < 0)
+                return 1;
+        }
+    return 0;
+}
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
 {
     if (!ir_alloc_word_home_picked()) return;
@@ -9940,6 +9957,7 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
         if (wlo < 0) {
             int hv = f->word_home_vreg;
             int was_ptr = f->de_home_is_ptr;
+            int was_acc = !f->de_home_general && !was_ptr;
             ir_alloc_word_home_reject(f);
             /* A rejected parameter home: re-allocate without offering it DE, so
                it keeps the home it had before the pick. */
@@ -9958,6 +9976,49 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
                 ir_assign_slots(f);
                 L.cur_frameless = frameless_ok(f);
                 return;
+            }
+            /* A rejected reduction accumulator: re-allocate without offering
+               it DE, so a GENERAL candidate for the same pair (a loop value
+               that is only shifted and tested) gets its chance. The retry is
+               transactional: a re-allocation that lands no word home is a
+               different (and sometimes worse) plan than the proven fallback,
+               so restore the fallback in that case. */
+            if (hv >= 0 && was_acc && !(f->vregs[hv].flags & IR_VREG_PARAM)
+                && pdepth < 4 && !opt_disabled("de-acc-retry")) {
+                int nv = f->n_vregs;
+                int *sn_phys = f->home_lo && f->home_hi
+                             ? malloc((size_t)nv * sizeof(int)) : NULL;
+                int *sn_lo = malloc((size_t)nv * sizeof(int));
+                int *sn_hi = malloc((size_t)nv * sizeof(int));
+                if (sn_phys && sn_lo && sn_hi) {
+                    memcpy(sn_phys, f->vreg_to_phys, (size_t)nv * sizeof(int));
+                    memcpy(sn_lo, f->home_lo, (size_t)nv * sizeof(int));
+                    memcpy(sn_hi, f->home_hi, (size_t)nv * sizeof(int));
+                    ir_alloc_word_home_done();
+                    ir_alloc_de_acc_veto(f, hv);
+                    pdepth++;
+                    ir_alloc(f);
+                    confirm_word_home_pick(f, bb_alias);
+                    pdepth--;
+                    if (f->word_home_vreg < 0
+                        || !word_home_is_shift_loop(f, f->word_home_vreg)) {
+                        memcpy(f->vreg_to_phys, sn_phys, (size_t)nv * sizeof(int));
+                        memcpy(f->home_lo, sn_lo, (size_t)nv * sizeof(int));
+                        memcpy(f->home_hi, sn_hi, (size_t)nv * sizeof(int));
+                        f->de_home_general = 0;
+                        f->de_home_is_ptr = 0;
+                        ir_alloc_de_acc_veto_clear(f);
+                        /* Hand the discarded pick to [de-rearb] exactly as the
+                           ordinary reject path does: its vetoed re-render is
+                           what recovers a better fallback plan. */
+                        whome_rejected = 1;
+                    }
+                    free(sn_phys); free(sn_lo); free(sn_hi);
+                    ir_assign_slots(f);
+                    L.cur_frameless = frameless_ok(f);
+                    return;
+                }
+                free(sn_phys); free(sn_lo); free(sn_hi);
             }
             whome_rejected = 1;
             /* The restore can put a tenant back in a pair a later home now

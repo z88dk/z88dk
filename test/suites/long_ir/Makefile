@@ -175,6 +175,8 @@ $(call longir,cntloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,cntloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,seqloops,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,seqloops,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,shiftloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,shiftloop,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,bytecrc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,bytecrc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,ptrloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
@@ -250,7 +252,7 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin deptr_lea_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin shiftloop_asm.bin
 $(call longir,deptr_lea,std fp,-lm)
 $(call longir,deptr_lea,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
@@ -1940,6 +1942,14 @@ deptr_lea_asm.bin: deptr_lea.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -I$(FRAMEWORK_DIR) -S $< -o deptr_lea.asm
 	@test `grep -c 'ld[[:space:]]*(de),a' deptr_lea.asm` -ge 1 || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the frame array walker is not held in DE $(RESET)" ; exit 1; }
 	@rm -f deptr_lea.asm
+
+shiftloop_asm.bin: shiftloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o shiftloop.asm
+	@B=`awk '/^\._popcount$$/ {p=1; next} p && /^\._/ {p=0} p' shiftloop.asm | tr -d '\r'`; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+a,e' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value is not read from the DE home $(RESET)" ; exit 1; }; \
+	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+hl,de' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the shifted value does not ride DE $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE '^[[:space:]]+pop[[:space:]]+hl' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the loop-carried value is still parked $(RESET)" ; exit 1; }
+	@rm -f shiftloop.asm
 
 $(call longir,minclamp,std fp,-lm)
 $(call longir,minclamp,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)

@@ -7459,6 +7459,13 @@ static int gen_add(FILE *out, Func *f, const Op *op)
        slot (the IVSR walking-pointer bound `base(BC) + idx(HL)` shape). BC holds
        the value on entry AND after (add hl,bc doesn't write BC), so its cache
        stays valid. */
+    /* A word DE-home region admits this ADD on the strength of that path
+       (op_de_clean's BC-operand rule); a lazy spill would skip it and fall
+       through to the DE-staging generic path, so resolve the spill first and
+       keep the proof and the emitter agreeing. */
+    if (g_hc.home_is_word && !opt_disabled("declean-bcadd")
+        && L.lazy_spill_on && L.pending_spill_v >= 0)
+        pending_spill_resolve();
     if (op->src[1] >= 0 && L.pending_spill_v < 0
         && (bc_has(op->src[0]) || bc_has(op->src[1]))) {
         /* Only ONE operand need be resident: load the other into HL (load_to_hl

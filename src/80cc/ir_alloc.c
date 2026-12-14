@@ -641,12 +641,19 @@ void ir_alloc_de_veto(int on) { de_class_veto = on; }
    again for this function, so the re-allocation can give it BC as before. */
 static const Func *de_pveto_f;
 static int de_pveto[16], de_npveto;
+static const Func *de_aveto_f;   /* a reduction accumulator the lowerer proved unrealizable */
+static int de_aveto[16], de_naveto;
 static const Func *de_lveto_f;   /* every local pointer is barred from DE for this function */
 void ir_alloc_de_localptr_veto_all(const Func *f) { de_lveto_f = f; }
 /* The DE vetoes are keyed on the Func's address. A Func is freed after its function is lowered,
    and the next one can be allocated at the same address, so a veto left behind would match it.
    Call at each function boundary. */
-void ir_alloc_de_veto_state_reset(void) { de_pveto_f = NULL; de_npveto = 0; de_lveto_f = NULL; }
+void ir_alloc_de_veto_state_reset(void)
+{
+    de_pveto_f = NULL; de_npveto = 0;
+    de_aveto_f = NULL; de_naveto = 0;
+    de_lveto_f = NULL;
+}
 static int de_localptr_vetoed(const Func *f) { return de_lveto_f == f; }
 void ir_alloc_de_param_veto(const Func *f, int v)
 {
@@ -660,6 +667,28 @@ static int de_param_vetoed(const Func *f, int v)
     if (de_pveto_f != f) return 0;
     for (int i = 0; i < de_npveto; i++) if (de_pveto[i] == v) return 1;
     return 0;
+}
+/* A reduction-accumulator DE home the lowerer proved unrealizable. The
+   re-allocation may still offer DE to a GENERAL candidate, so this veto is
+   scoped to the accumulator picker alone. */
+void ir_alloc_de_acc_veto(const Func *f, int v)
+{
+    if (de_aveto_f != f) { de_aveto_f = f; de_naveto = 0; }
+    for (int i = 0; i < de_naveto; i++) if (de_aveto[i] == v) return;
+    if (de_naveto < (int)(sizeof de_aveto / sizeof de_aveto[0]))
+        de_aveto[de_naveto++] = v;
+}
+static int de_acc_vetoed(const Func *f, int v)
+{
+    if (de_aveto_f != f) return 0;
+    for (int i = 0; i < de_naveto; i++) if (de_aveto[i] == v) return 1;
+    return 0;
+}
+/* The transactional retry was discarded: forget the veto so a later
+   re-allocation of this function can offer the accumulator DE again. */
+void ir_alloc_de_acc_veto_clear(const Func *f)
+{
+    if (de_aveto_f == f) { de_aveto_f = NULL; de_naveto = 0; }
 }
 
 void ir_alloc_veto_add(int v)
@@ -1302,6 +1331,7 @@ static int de_acc_realizable(const Func *f, int v,
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM))
         return 0;
     if (f->vreg_to_phys[v] != IR_PR_SPILL) return 0;
+    if (de_acc_vetoed(f, v)) return 0;               /* proved unrealizable */
     if (wd_base[v]) return 0;
     if (!wd_acc[v]) return 0;                        /* IS a reduction accumulator */
     if (use_count[v] < 4) return 0;

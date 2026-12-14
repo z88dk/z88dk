@@ -1774,6 +1774,16 @@ static void load_byte_to_a(FILE *out, const Func *f, int vreg_id)
         cache_a(vreg_id);
         return;
     }
+    /* The width-2 DE home resident in DE: its low byte is E. The residency
+       tracker is separate from the generic DE cache, so `de_has` may not name
+       the home; reading its slot instead is stale once the in-loop def updates
+       DE in place (`v >>= 1`). */
+    if (g_hc.home_is_word && vreg_id == g_hc.func_whome && byte_home_holds(vreg_id)
+        && !opt_disabled("declean-home-byte")) {
+        emit(out, "ld\ta,e");
+        cache_a(vreg_id);
+        return;
+    }
     /* Byte values held in HL/DE keep the meaningful byte in the low
        register (L / E). Honour those caches so a producer that left the
        byte in HL (no spill) is still readable. */
@@ -3495,21 +3505,31 @@ static int de_home_indexed_add_ok(const Func *f, const Op *o)
 static int de_home_clean_bitop_ok(const Func *f, const Op *o)
 {
     if (!g_hc.home_is_word || g_hc.func_whome < 0) return 0;
-    if (!fp_active(f)) return 0;
     if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180)) return 0;
     if (o->kind != IR_AND && o->kind != IR_OR && o->kind != IR_XOR) return 0;
     if (o->src[1] >= 0) return 0;                      /* const RHS only */
     if (o->dst < 0 || o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
     if (o->dst == g_hc.func_whome) return 0;          /* home-def not this path */
-    if (vreg_is_pr_de(f, o->dst)) return 0;            /* dst must land in a slot */
-    if (!vreg_is_spilled(f, o->dst)) return 0;
+    if (vreg_is_pr_de(f, o->dst)) return 0;            /* dst must not be DE */
     if (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
-    if (!fp_offset_fits(slot_ix_off(f, o->dst))
-        || !fp_offset_fits(slot_ix_off(f, o->dst) + 1)) return 0;
     int s0 = o->src[0];
     if (s0 < 0 || s0 >= f->n_vregs) return 0;
     /* src0 read by load_to_hl DE-cleanly: the home (ld l,e;ld h,d), a BC tenant
        (ld hl,bc), or a slot reload — all leave DE intact. */
+    /* A register-home dst is committed without touching DE: `ld bc,hl` (BC),
+       `push hl; pop <idx>` (index), or HL itself. */
+    /* A call-split BC value is slot-backed: its commit also writes the slot,
+       which stages through DE, so it is not DE-clean. */
+    if (((ir_home_assigned(f, o->dst) == IR_PR_BC
+          && !(f->vregs[o->dst].flags & IR_VREG_CALL_SPLIT))
+         || vreg_in_idx2(f, o->dst)) && !opt_disabled("declean-bitop-reg"))
+        return 1;
+    /* A spilled dst needs fp, where the store is `ld (ix+d),hl`; sp's store_hl
+       stages through DE. */
+    if (!fp_active(f)) return 0;
+    if (!vreg_is_spilled(f, o->dst)) return 0;
+    if (!fp_offset_fits(slot_ix_off(f, o->dst))
+        || !fp_offset_fits(slot_ix_off(f, o->dst) + 1)) return 0;
     return 1;
 }
 
@@ -3958,11 +3978,37 @@ static int op_de_clean(const Func *f, const Op *o)
                 && (fp_active(f) || !vreg_is_spilled(f, o->dst)
                     || (f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL))))
                 return 1;
+            /* The home shifted by a constant: load_to_hl reads DE (`ld hl,de`),
+               the logical shift runs in HL/A (or the z80n barrel shifts DE in
+               place), and commit_hl_result's `ex de,hl` re-establishes the
+               home. Excluded where the shift helper takes its value in DE
+               (808x l_asr_u, vm1), and for the arithmetic variant, whose
+               8080/gbz80 paths have their own DE-staged helpers. */
+            if (o->kind == IR_SHR && dw == 2 && o->src[1] < 0
+                && o->dst == g_hc.func_whome && o->src[0] == g_hc.func_whome
+                && !(o->imm & IR_SHR_ARITH)
+                && !IS_808x() && !IS_KR580VM1()
+                && !opt_disabled("declean-shift-home"))
+                return 1;
             /* `dst = other + home` (dst != home): try_de_home_operand_add loads
                other→HL and `add hl,de` — the home in DE survives. */
             if (o->kind == IR_ADD && dw == 2 && o->dst != g_hc.func_whome
                 && o->src[0] >= 0 && o->src[1] >= 0
                 && (o->src[0] == g_hc.func_whome || o->src[1] == g_hc.func_whome))
+                return 1;
+            /* A word ADD with an operand in the BC home: the [add-bc] path
+               loads the other operand into HL (`load_to_hl` never writes DE),
+               `add hl,bc`, then commits — DE holds its home throughout. This is
+               the path that exists precisely so a DE accumulator survives the
+               add (see gen_add). */
+            /* A call-split BC value is only BC-resident inside its span and
+               reloads from its slot on a cold belief, which is not the
+               [add-bc] path; require a whole-function BC home. */
+            if (o->kind == IR_ADD && dw == 2 && !opt_disabled("declean-bcadd")
+                && ((o->src[0] >= 0 && vreg_in_pr_bc(f, o->src[0])
+                     && !(f->vregs[o->src[0]].flags & IR_VREG_CALL_SPLIT))
+                    || (o->src[1] >= 0 && vreg_in_pr_bc(f, o->src[1])
+                        && !(f->vregs[o->src[1]].flags & IR_VREG_CALL_SPLIT))))
                 return 1;
             /* Indexed word deref address `base + (idx<<k)` via ld hl,base;add hl,bc. */
             if (de_home_indexed_add_ok(f, o))

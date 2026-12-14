@@ -417,6 +417,11 @@ exists (ADR 0010).
 | `poststep-count` | an integer count stepped by `n--` in a loop test is treated as a deref base, so it never gets a DE home |
 | `de-param` | a parameter is never offered a general DE home |
 | `de-param-retry` | a parameter whose DE home the lowerer rejected is not re-allocated without DE, and keeps the fall-back render |
+| `de-acc-retry` | a reduction accumulator whose DE home the lowerer rejected is not re-allocated without DE, so a general candidate (a loop value that is only shifted and tested) cannot take the pair |
+| `declean-bitop-reg` | a const AND/OR/XOR whose dst rides BC or an index register counts as DE-clean, since the commit (`ld bc,hl` / push-pop) never touches DE |
+| `declean-shift-home` | the DE home shifted by a constant counts as DE-clean: the shift runs in HL/A (or the z80n barrel in DE) and the commit re-establishes the home; exported for the 808x/vm1 helpers that take the value in DE |
+| `declean-bcadd` | a word ADD with an operand in the BC home counts as DE-clean: the `add hl,bc` path loads the other operand into HL and never touches DE |
+| `declean-home-byte` | a byte read of the word DE home reads E directly instead of the (possibly stale) slot |
 | `de-poststep` | a word DE home is stepped by `n--` through its slot, not in place (`ld hl,de / dec de`) |
 | `de-bcstore` | a byte store of a spilled value through a BC pointer is not DE-clean, so it drops a DE home |
 | `flush-keep-hl` | flushing a DE home in sp mode overwrites a value riding HL instead of saving it |
