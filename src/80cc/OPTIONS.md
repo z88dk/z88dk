@@ -74,6 +74,7 @@ exists (ADR 0010).
 | `iv-narrow` | no narrowing of an induction variable |
 | `ivsr` | no induction-variable strength reduction (ADR 0008) |
 | `ivsr-mul` | a loop counter times a loop-invariant value (`k * N`, counter stepping by one) calls the 16-bit multiply every trip instead of keeping a running sum `s += N` (software-multiply CPUs) |
+| `ivsr-anyinit` | a counter whose start value has more than one def outside the loop (the declaration initialiser and the for-init) is still a basic IV: the preheader's last def is the start value, provided no other outside def is on a cycle with the header — an initialiser is not, a nested loop's counter update is (it can sit outside the header..latch span when the loop body is not contiguous). Such a counter only steps a pointer over a **frame** array, where rebuilding the address is dear, and only with a strict `iv < bound` exit test that LFTR can replace; over a constant address or a pointer parameter, or with a `<=` test, the index is recomputed instead (the extra pointer spills and costs bytes and ticks) |
 | `ivsr-zx` | a `uint8_t` counter that counts up from a literal to a constant bound no longer steps a pointer through its zero-extended index; the exit test keeps the byte compare either way |
 | `ivsr-suppress-ez80` | ez80 is left out of the IVSR redundant-pointer suppression (the walking pointer is kept) |
 | `ivsr-ez80-byte` | on ez80 a byte-bounded counter with a scaled (non-byte) index still suppresses the walking pointer it makes redundant |

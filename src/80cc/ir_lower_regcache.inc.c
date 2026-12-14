@@ -3969,7 +3969,13 @@ static int op_de_clean(const Func *f, const Op *o)
                     && o->mem.base == g_hc.func_whome
                     && o->mem.offset == 0
                     && !(o->kind == IR_ST_MEM && o->src[0] >= 0
-                         && o->src[0] < f->n_vregs && f->vregs[o->src[0]].width > 1
+                         && o->src[0] < f->n_vregs
+                         /* A word store even from a narrowed byte value: the
+                            destination element is what decides the byte-store
+                            path in gen_st_mem, and a word store stages through
+                            DE. */
+                         && (f->vregs[o->src[0]].width > 1
+                             || kind_scalar_width(o->mem.elem) > 1)
                          && !opt_disabled("de-ptr-wstore")))
                     return 1;
                 /* Fused byte copy-loop (COPY_STEP_BRZ): the DE home is one of

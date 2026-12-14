@@ -181,6 +181,8 @@ $(call longir,maskstore,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,maskstore,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,kernighan,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,kernighan,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
+$(call longir,ivsrinit,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,ivsrinit,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp,-lm)
 $(call longir,bytecrc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
 $(call longir,bytecrc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,ptrloop,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
@@ -256,7 +258,7 @@ $(call longir,argpop,std fp,-lm)
 $(call longir,argpop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,constcall,std fp,-lm)
 $(call longir,constcall,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
-all:	stkbase_asm.bin deptr_lea_asm.bin shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin
+all:	stkbase_asm.bin deptr_lea_asm.bin shiftloop_asm.bin shiftloop_sp_asm.bin kernighan_asm.bin kernighan_sp_asm.bin ivsrinit_asm.bin
 $(call longir,deptr_lea,std fp,-lm)
 $(call longir,deptr_lea,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,stkbase,std fp,-lm)
@@ -1978,6 +1980,13 @@ kernighan_sp_asm.bin: kernighan.c
 	  echo "$$B" | grep -qE '^[[:space:]]+ld[[:space:]]+e,a' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the bit-clear result is not written to E $(RESET)" ; exit 1; }; \
 	  ! echo "$$B" | grep -qE 'pop[[:space:]]+hl' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the loop-carried value is still parked $(RESET)" ; exit 1; }
 	@rm -f kernighan_sp.asm
+
+ivsrinit_asm.bin: ivsrinit.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o ivsrinit.asm
+	@B=`awk '/^\._idx_nested$$/ {p=1; print; next} p && /^; Function/ {exit} p' ivsrinit.asm | tr -d '\r'`; \
+	  test -n "$$B" || { echo "$(RED)" `date +%H:%M:%S` " Test failure: idx_nested was not emitted $(RESET)" ; exit 1; }; \
+	  ! echo "$$B" | grep -qE 'call[[:space:]]+l_mult' || { echo "$(RED)" `date +%H:%M:%S` " Test failure: the inner index multiply still calls the 16-bit multiply $(RESET)" ; exit 1; }
+	@rm -f ivsrinit.asm
 
 $(call longir,minclamp,std fp,-lm)
 $(call longir,minclamp,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
