@@ -23,6 +23,8 @@ static int        heir8(LVALUE *lval);
 static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
+static Type      *qualify_member(Type *type);
+static int        member_parent_const(LVALUE *lval, Type *view);
 
 
 Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
@@ -819,6 +821,45 @@ static int heira_impl(LVALUE *lval)
     return k;
 }
 
+/* C 6.5.2.3: a member of a const aggregate has that member's
+   const-qualified type. The qualifier sits on an array's element.
+   The shared field type is left unchanged. */
+static Type *qualify_member(Type *type)
+{
+    Type *copy;
+
+    if (type == NULL)
+        return NULL;
+    if (type->kind == KIND_ARRAY) {
+        copy = CALLOC(1, sizeof(*copy));
+        *copy = *type;
+        copy->ptr = qualify_member(type->ptr);
+        return copy;
+    }
+    if (type->isconst)
+        return type;
+    copy = CALLOC(1, sizeof(*copy));
+    *copy = *type;
+    copy->isconst = 1;
+    return copy;
+}
+
+/* A pointer's own const does not const-qualify the pointee:
+   `struct S * const p` may still assign through p->x. */
+static int member_parent_const(LVALUE *lval, Type *view)
+{
+    if (view == NULL)
+        return 0;
+    if (ispointer(view))
+        return view->ptr && view->ptr->isconst;
+    if (view->isconst)
+        return 1;
+    if (lval->cast_type == NULL && view->kind == KIND_STRUCT
+        && lval->symbol && lval->symbol->isconst)
+        return 1;
+    return 0;
+}
+
 int heirb(LVALUE* lval)
 {
     char *before, *start;
@@ -983,6 +1024,7 @@ int heirb(LVALUE* lval)
                 Type *member_type;
                 int   name_result;
                 int   bias = 0;
+                int   parent_const;
     
                 if (lval->is_const)
                    vconst(lval->const_val);
@@ -990,6 +1032,8 @@ int heirb(LVALUE* lval)
                 if ( lval->cast_type ) {
                     str = lval->cast_type;
                 }
+                /* Before member lookup drops the aggregate type. */
+                parent_const = member_parent_const(lval, str);
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {
@@ -1051,7 +1095,7 @@ int heirb(LVALUE* lval)
                 zadd_const(lval, member_type->offset + bias);
 	            lval->offset = member_type->offset + bias;
                 lval->symbol = NULL;
-                lval->ltype = member_type;
+                lval->ltype = parent_const ? qualify_member(member_type) : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
                 lval->stage_add = NULL;

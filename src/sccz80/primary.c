@@ -13,6 +13,7 @@
 static zdouble   CalcStand(Kind left_kind, zdouble left, void (*oper)(LVALUE *), zdouble right);
 static void     nstep(LVALUE *lval, int n, void (*unstep)(LVALUE *lval));
 static void     store(LVALUE *lval);
+static void     diagnose_const_modify(LVALUE *lval);
 
 int primary(LVALUE* lval)
 {
@@ -763,9 +764,13 @@ void nstep(
         zadd_const(lval, -n);
 }
 
-/* symbol->isconst is never written. The qualifier is on the type.
+/* The qualifier lives on the type. copy_const mirrors it onto the symbol.
    Initialisers do not call store, so a store here is an assignment.
-   deref() clears the symbol, so *p and a[i] are seen on ltype only. */
+   deref() clears the symbol, so *p and a[i] are seen on ltype only.
+   A member of a const aggregate is invisible to this check: member
+   lookup replaces the aggregate type. qualify_member copies that const
+   onto the member type first. Without the copy, constmem.c reports 1
+   of 10 stores, the whole aggregate only. */
 static void diagnose_const_modify(LVALUE *lval)
 {
     if ( (lval->ltype == NULL || lval->ltype->isconst == 0) &&
@@ -780,7 +785,7 @@ static void diagnose_const_modify(LVALUE *lval)
 void store(LVALUE* lval)
 {
     diagnose_const_modify(lval);
-    if ( lval->symbol ) 
+    if ( lval->symbol )
         lval->symbol->isassigned = YES;
     if (lval->symbol && (lval->symbol->type == KIND_PORT8 || lval->symbol->type == KIND_PORT16) ) {
         gen_intrinsic_out(lval->symbol);

@@ -9,6 +9,7 @@
 #include "ccdefs.h"
 
 static void initialise_sym(SYMBOL *ptr, char *sname, enum ident_type id, Kind kind, enum storage_type storage);
+static void copy_const(SYMBOL *ptr);
 
 
 
@@ -65,10 +66,12 @@ SYMBOL* addglb(
         if ((ptr->storage == EXTERNAL && storage != EXTERNAL) ) {
             ptr->storage = storage;
             ptr->ctype = type;
+            copy_const(ptr);
             return (ptr);
         }
         if ((ptr->storage == EXTERNAL && storage == EXTERNAL) ) {
-            ptr->ctype = type;            
+            ptr->ctype = type;
+            copy_const(ptr);
             return (ptr);
         }
 
@@ -83,6 +86,7 @@ SYMBOL* addglb(
     initialise_sym(ptr, sname, id, kind, storage);
     ptr->offset.i = value;
     ptr->ctype = type;
+    copy_const(ptr);
     ptr->level = ncmp;
     ptr->scope_block = current_block;
     HASH_ADD_STR(symtab, name, ptr);  
@@ -113,6 +117,7 @@ SYMBOL* addloc(
 	memset(cptr, 0, sizeof(*cptr));
     initialise_sym(cptr, sname, id, kind, STKLOC);
     cptr->ctype = type;
+    copy_const(cptr);
     cptr->level = ncmp;
     cptr->scope_block = current_block;
     cptr->offset.i = offset;
@@ -141,4 +146,10 @@ static void initialise_sym(
     ptr->storage = storage;
     ptr->flags = FLAGS_NONE;
     snprintf(ptr->declared_location, sizeof(ptr->declared_location),"%s:%d", Filename, lineno);
+}
+
+/* SYMBOL.isconst is what store() checks. The qualifier lives on the type. */
+static void copy_const(SYMBOL *ptr)
+{
+    ptr->isconst = (ptr->ctype && ptr->ctype->isconst) ? 1 : 0;
 }
