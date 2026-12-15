@@ -227,7 +227,7 @@ typedef struct {
         int cur_remat_def_dead;  /* remat NO_SLOT def with no same-BB reader → skip it */
         int cur_br_value_dead;   /* BR_ZERO/COND: tested value dead after → test in place */
         int cur_branch_test_label, cur_skip_next_op;
-        int shl_skip_n, cur_skip_shl_add_hl, cur_skip_shl_byte;
+        int shl_skip_n, cur_skip_shl_add_hl, cur_skip_shl_byte, cur_skip_shl_bc;
         /* [IR_SHRNARROW] Bytes of a width-4 shift result that actually
            survive: set only when the shift's SOLE use is a CONV_TRUNC to that
            width, so the high bytes may be left wrong. 0 = all four. */
@@ -10298,6 +10298,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            (MOV-narrow makes the temp byte) + copy_prop, before alloc. */
         int coal    = ir_opt_coalesce_copies(f);
         if (coal) dce += ir_opt_dce(f);
+        (void)ir_opt_shl_inplace(f);
         ir_opt_param_copy(f);
         /* Long push/pop insertion runs last — it expects the IR in its
            final shape. Default ON in fp mode (small size win), OFF in sp
@@ -13996,6 +13997,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             for (int s = 0; s < L.la.shl_skip_n; s++) {
                 if (shl_skip[s].bb_id == bb->id
                     && shl_skip[s].op_idx == j) {
+                    if (shl_skip[s].is_bc) {
+                        /* Word BC home: `sla c; rl b` in the test BB already
+                           shifted it in place, so the SHL emits nothing. */
+                        L.la.cur_skip_shl_bc = 1;
+                        break;
+                    }
                     if (shl_skip[s].is_byte) {
                         /* Byte fuse: `sla <home>` in the test BB already did
                            the shift; gen_shl's byte path emits nothing (in-

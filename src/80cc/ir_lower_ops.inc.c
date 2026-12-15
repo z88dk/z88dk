@@ -3764,6 +3764,10 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
     sap_pair = NULL;
     int skip_byte = L.la.cur_skip_shl_byte;
     L.la.cur_skip_shl_byte = 0;
+    if (L.la.cur_skip_shl_bc) {
+        L.la.cur_skip_shl_bc = 0;
+        return 0;                   /* the fused `sla c; rl b` did this shift */
+    }
     if (op->dst >= 0 && f->vregs[op->dst].width == 4 && long_zx_of(f, op->dst)
         && fold_producer_skip(f, op))
         return 0;
@@ -8224,6 +8228,7 @@ static int try_byte_shift_test_fuse(FILE *out, const Func *f, const Op *op)
         shl_skip[L.la.shl_skip_n].op_idx = 0;
         shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
         shl_skip[L.la.shl_skip_n].is_byte = 1;
+        shl_skip[L.la.shl_skip_n].is_bc = 0;
         L.la.shl_skip_n++;
     }
     L.la.cur_skip_next_op = 1;   /* the BR_ZERO is now the emitted jp */
@@ -8738,6 +8743,33 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 && bb_poly->ops[0].src[0] == op->src[0]
                 && bb_poly->ops[0].src[1] == -1
                 && bb_poly->ops[0].imm == 1);
+            /* A BC home shifts in place: `sla c; rl b` is 16 T against the
+               27 T of `ld hl,bc; add hl,hl; ld bc,hl`, and the arms then work
+               on BC directly. Both arms must lead with an in-place shift. */
+            if (ok && CPU_HAS_CB_SHIFTS() && bc_word_home_ok(f, op->src[0])
+                && bb_skip->ops[0].dst == op->src[0]
+                && bb_poly->ops[0].dst == op->src[0]) {
+                emit(out, "sla\tc");
+                emit(out, "rl\tb");
+                const char *ccb =
+                    (g_hc.branch_test_kind == IR_BR_ZERO) ? "nc" : "c";
+                emit(out, "jp\t%s,L_f%d_bb_%d",
+                     ccb, L.func_emit_idx, skip_id);
+                hl_about_to_change(-1);     /* HL may still hold the old value */
+                invalidate_a_cache();
+                cache_bc(op->src[0]);
+                for (int k = 0; k < 2; k++) {
+                    const BB *b = k ? bb_poly : bb_skip;
+                    shl_skip[L.la.shl_skip_n].bb_id = b->id;
+                    shl_skip[L.la.shl_skip_n].op_idx = 0;
+                    shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                    shl_skip[L.la.shl_skip_n].is_byte = 0;
+                    shl_skip[L.la.shl_skip_n].is_bc = 1;
+                    L.la.shl_skip_n++;
+                }
+                L.la.cur_skip_next_op = 1;
+                return 0;
+            }
             if (ok) {
                 if (!hl_has(op->src[0]))
                     load_to_hl(out, f, op->src[0]);
@@ -8757,10 +8789,14 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 shl_skip[L.la.shl_skip_n].bb_id = bb_skip->id;
                 shl_skip[L.la.shl_skip_n].op_idx = 0;
                 shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                shl_skip[L.la.shl_skip_n].is_byte = 0;
+                shl_skip[L.la.shl_skip_n].is_bc = 0;
                 L.la.shl_skip_n++;
                 shl_skip[L.la.shl_skip_n].bb_id = bb_poly->id;
                 shl_skip[L.la.shl_skip_n].op_idx = 0;
                 shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                shl_skip[L.la.shl_skip_n].is_byte = 0;
+                shl_skip[L.la.shl_skip_n].is_bc = 0;
                 L.la.shl_skip_n++;
                 hl_about_to_change(op->src[0]);
                 L.la.cur_skip_next_op = 1;
@@ -8821,6 +8857,29 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 commit_hl_word(out, f, op->dst);
             }
             invalidate_a_cache();
+            return 0;
+        }
+        /* A BC home updated in place with a constant (`crc ^= P`): the two
+           bytes go through A straight into C and B. No HL round trip, and
+           nothing else is touched, so a shift fused ahead of this keeps BC
+           the live copy. */
+        if (op->dst == op->src[0] && bc_word_home_ok(f, op->dst)
+            ) {
+            if (lo_zero) emit(out, "ld\tc,0");
+            else if (!lo_skip) {
+                emit(out, "ld\ta,c");
+                emit(out, "%s\t%u", mnem, (unsigned)lo);
+                emit(out, "ld\tc,a");
+            }
+            if (hi_zero) emit(out, "ld\tb,0");
+            else if (!hi_skip) {
+                emit(out, "ld\ta,b");
+                emit(out, "%s\t%u", mnem, (unsigned)hi);
+                emit(out, "ld\tb,a");
+            }
+            invalidate_a_cache();
+            hl_about_to_change(-1);
+            cache_bc(op->dst);
             return 0;
         }
         if (!hl_has(op->src[0]))

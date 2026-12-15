@@ -7548,6 +7548,61 @@ int ir_opt_coalesce_copies(Func *f)
     return total;
 }
 
+/* ---- A shift whose result only feeds an update of its source (ir_opt_shl_inplace)
+   `t = s << k; ...; s = t OP imm` (the poly arm of `crc = (crc << 1) ^ P`) is
+   `s <<= k; s OP= imm` once t has no other use and nothing in between reads or
+   writes s or t: s is dead after the shift because the update overwrites it.
+   Both arms of the CRC step then lead with an in-place `s <<= 1`, which is what
+   the shift-and-test fusion looks for, and the update can run in the home. */
+int ir_opt_shl_inplace(Func *f)
+{
+    if (!f || opt_disabled("shl-inplace")) return 0;
+    int nv = f->n_vregs, n = 0;
+    if (nv <= 0) return 0;
+    int *use_n = calloc((size_t)nv, sizeof(int));
+    int *def_n = calloc((size_t)nv, sizeof(int));
+    if (!use_n || !def_n) { free(use_n); free(def_n); return 0; }
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++)
+                if (u[k] >= 0 && u[k] < nv) use_n[u[k]]++;
+            if (o->dst >= 0 && o->dst < nv) def_n[o->dst]++;
+        }
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *sh = &bb->ops[j];
+            if (sh->kind != IR_SHL || sh->src[1] != -1) continue;
+            int t = sh->dst, s = sh->src[0];
+            if (t < 0 || t >= nv || s < 0 || s >= nv || t == s) continue;
+            if (f->vregs[t].width != 2 || f->vregs[s].width != 2) continue;
+            if (use_n[t] != 1 || def_n[t] != 1) continue;
+            const unsigned bad = IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM;
+            if ((f->vregs[t].flags | f->vregs[s].flags) & bad) continue;
+            int m = -1;
+            for (int k = j + 1; k < bb->n_ops && m < 0; k++) {
+                const Op *o = &bb->ops[k];
+                int u[16], nu = ir_op_uses(o, u, 16), touches = 0;
+                for (int q = 0; q < nu; q++)
+                    if (u[q] == s || u[q] == t) touches = 1;
+                if (touches && o->src[0] == t && o->src[1] == -1 && o->dst == s
+                    && (o->kind == IR_XOR || o->kind == IR_OR || o->kind == IR_AND
+                        || o->kind == IR_ADD || o->kind == IR_SUB)) { m = k; break; }
+                if (touches || o->dst == s || o->dst == t) break;
+            }
+            if (m < 0) continue;
+            sh->dst = s;
+            bb->ops[m].src[0] = s;
+            use_n[t] = 0; def_n[t] = 0;
+            n++;
+        }
+    }
+    free(use_n); free(def_n);
+    return n;
+}
+
 /* ---- Local constant folding + algebraic identity (ir_opt_const_fold) ----
    Per-BB. Tracks each vreg's known constant (from LD_IMM, propagated through
    const-valued MOV) and simplifies arithmetic/logic ops with an identity
