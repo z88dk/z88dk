@@ -2880,3 +2880,16 @@ determ_fp.ok: ptrloop.c
 # `(*X)++` kept an Op* across emits that can move the op array (z80-bench puff segfaulted on Linux).
 # The stale read only crashes where freed memory is unmapped, so this pins the codegen, not the crash.
 $(call longir,stepderef,std fp 8080 gbz80,-lm)
+$(call longir,dehlloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+dehlloop_asm.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm.ok: dehlloop_asm.asm
+	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in crc32_loop"; exit 1; }
+	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]pop[[:space:]]+(hl|de)' && { echo "crc32_loop still pops the long inside"; exit 1; } || true
+	@awk '/^\._msb_first/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in msb_first"; exit 1; }
+	@touch $@
+all: dehlloop_asm.ok
+dehlloop_off.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=dehl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_off.bin

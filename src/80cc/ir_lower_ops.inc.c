@@ -3847,11 +3847,83 @@ static int shl_word_copy_de_ok(const Func *f, const Op *op)
     return 1;
 }
 
+/* ---- ops on the value held in DE:HL across a loop (see struct DhState) ---- */
+static void dh_clobbered(void)
+{
+    invalidate_hl_cache();
+    invalidate_de_cache();
+    invalidate_bc_cache();
+    invalidate_a_cache();
+}
+
+/* `v <<= k` on the region value: add hl,hl / rl e / rl d per bit. */
+static int dh_tmp = -1;     /* a shifted temp the next bit-op reads as the home */
+
+static int dh_shl(FILE *out, const Op *op)
+{
+    if (!dh.active || dh.home < 0 || op->src[0] != dh.home || op->src[1] != -1)
+        return 0;
+    if (op->dst != dh.home && !(op->dst >= 0 && dh_tmp < 0)) return 0;
+    dh_tmp = op->dst == dh.home ? -1 : op->dst;
+    int count = (int)op->imm & 0x1f;
+    for (int k = 0; k < count; k++) {
+        emit(out, "add\thl,hl");
+        emit(out, "rl\te");
+        emit(out, "rl\td");
+    }
+    dh_clobbered();
+    return 1;
+}
+
+/* `v OP= K` in place on the region value, byte-wise through A (bytes l,h,e,d), and
+   the single-byte mask test `v & K` that feeds a branch. */
+static int dh_bitop(FILE *out, const Op *op)
+{
+    static const char *regs[4] = { "l", "h", "e", "d" };
+    if (!dh.active || dh.home < 0) return 0;
+    if ((op->src[0] != dh.home && op->src[0] != dh_tmp) || op->src[1] != -1 || op->imm_sym) return 0;
+    if (op->src[0] == dh_tmp && dh_tmp >= 0) dh_tmp = -1;
+    uint32_t kk = (uint32_t)op->imm;
+    uint8_t b[4] = { (uint8_t)kk, (uint8_t)(kk >> 8), (uint8_t)(kk >> 16), (uint8_t)(kk >> 24) };
+    if (op->dst == dh.home && (op->kind == IR_AND || op->kind == IR_OR || op->kind == IR_XOR)) {
+        const char *mn = op->kind == IR_AND ? "and" : op->kind == IR_OR ? "or" : "xor";
+        uint8_t identity = op->kind == IR_AND ? 0xff : 0x00;
+        for (int i = 0; i < 4; i++) {
+            if (op->kind == IR_AND && b[i] == 0) { emit(out, "ld\t%s,0", regs[i]); continue; }
+            if (b[i] == identity) continue;
+            emit(out, "ld\ta,%s", regs[i]);
+            emit(out, "%s\t%u", mn, (unsigned)b[i]);
+            emit(out, "ld\t%s,a", regs[i]);
+        }
+        dh_clobbered();
+        return 1;
+    }
+    if (op->kind == IR_AND && g_hc.branch_test_kind != 0) {
+        int nz = -1, nzc = 0;
+        for (int i = 0; i < 4; i++) if (b[i]) { nz = i; nzc++; }
+        if (nzc != 1) return 0;                       /* dh_select only admits one byte */
+        int bidx = single_bit_index((unsigned)b[nz]);
+        if (bidx >= 0) {
+            emit(out, "bit\t%d,%s", bidx, regs[nz]);
+        } else {
+            emit(out, "ld\ta,%s", regs[nz]);
+            emit(out, "and\t%u", (unsigned)b[nz]);
+            invalidate_a_cache();
+        }
+        emit(out, "jp\t%s,L_f%d_bb_%d", g_hc.branch_test_kind == IR_BR_ZERO ? "z" : "nz",
+             L.func_emit_idx, L.la.cur_branch_test_label);
+        L.la.cur_skip_next_op = 1;
+        return 1;
+    }
+    return 0;
+}
+
 static int gen_shl(FILE *out, Func *f, const Op *op)
 {
     sap_pair = NULL;
     int skip_byte = L.la.cur_skip_shl_byte;
     L.la.cur_skip_shl_byte = 0;
+    if (dh_shl(out, op)) return 0;
     if (L.la.cur_skip_shl_bc) {
         L.la.cur_skip_shl_bc = 0;
         return 0;                   /* the fused `sla c; rl b` did this shift */
@@ -8399,6 +8471,7 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         return 0;
     if (try_de_home_dec_and(out, f, op))
         return 0;
+    if (dh_bitop(out, op)) return 0;
     /* The XOR/OR of a deferred high-byte merge (see hibyte_hl_ok): the byte is in A,
        the zero-extend and the shift emitted nothing. */
     if (L.la.cur_hibyte_shl && (op->kind == IR_XOR || op->kind == IR_OR)
