@@ -74,13 +74,16 @@ endif
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
+# ncinitglob.c is a global non-pointer leaf, a GNU range, and the
+# zero-then-store order. 80cc rejects the global leaf and does not
+# zero the aggregate before the stores.
 # bracesptr.c is a braced pointer to a struct. 80cc crashes on it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c bracesptr.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

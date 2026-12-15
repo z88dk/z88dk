@@ -9,6 +9,13 @@ static int init(Type *type, int dump);
 static int agg_init(Type *type, int isflexible);
 static int agg_init2(Type *type, int isflexible, int implied);
 static int str_init2(Type *tag, int implied);
+static void emit_zero_bytes(int n);
+
+/* Defined with the run-time leaf buffer. initials() reads them. */
+static int nc_auto;
+static int nc_runtime;
+static int nc_opaque;
+static int nc_saw_bf;
 
 /* A designator is '.' then a member name. Blanks may sit between the dot
    and the name, and the name may start with '_', as symname() accepts. */
@@ -51,9 +58,14 @@ int initials(const char *dropname, Type *type)
         /* C90: a scalar initialiser is one expression, optionally in braces
            (`int n = { 3 }`, `struct S *p = { &s }`). C23 (N2900): `{}` is
            zero of the type. A pointer is a scalar, including a pointer to
-           a struct: the brace is not a struct image. */
+           a struct: the brace is not a struct image.
+           A known-size automatic holds the image until the walk finishes:
+           a run-time leaf replaces it with zeros. */
         int scalar_brace = type->kind != KIND_STRUCT && type->kind != KIND_ARRAY;
+        t_buffer *img = NULL;
 
+        if (nc_auto && !scalar_brace)
+            img = startbuffer(1);
         if (scalar_brace && rcmatch('}')) {
             desize = dumpzero(1, type->size > 0 ? type->size : 1);
         } else if (scalar_brace) {
@@ -69,6 +81,18 @@ int initials(const char *dropname, Type *type)
             desize = agg_init(type, 0);
         }
         needchar('}');
+        if (img) {
+            if (currentbuffer == img)
+                suspendbuffer();
+            if (nc_runtime && (nc_opaque || nc_saw_bf))
+                errorfmt("Non-constant initialiser is not supported for this aggregate", 1);
+            if (nc_runtime) {
+                discardbuffer(img);
+                emit_zero_bytes(desize > 0 ? desize : type->size);
+            } else {
+                clearbuffer(img);
+            }
+        }
     } else {
         // Initialise a single one
         desize = init(type, 1);
@@ -210,6 +234,377 @@ static void replay_capture(t_buffer *buf)
     }
 }
 
+/* Known-size automatic aggregate. Constant leaves stay in the data image.
+   A run-time scalar leaf zeros that image and stores every leaf, in list
+   order, after copy_to_stack. The store text is generated at the
+   post-allocation Zsp and replayed; it is not run again.
+   nc_auto, nc_runtime, nc_opaque and nc_saw_bf are declared above so
+   initials() can see them. */
+static SYMBOL *nc_sym;
+static int nc_base;
+static t_buffer *nc_stores;
+static t_buffer *nc_hold;
+
+enum { NC_NUM, NC_STR, NC_ADDR };
+
+typedef struct {
+    int how;
+    int offset;
+    int dup_step;
+    int dup_count;
+    Type *type;
+    zdouble value;
+    uint64_t int_value;
+    int int_valid;
+    int litlab;
+    int litoff;
+    SYMBOL *sym;
+    int addroff;
+} NcLeaf;
+
+static NcLeaf *nc_pend;
+static int nc_pend_n;
+static int nc_pend_cap;
+
+static int nc_scalar(Type *type)
+{
+    return type && type->kind != KIND_ARRAY && type->kind != KIND_STRUCT
+        && type->kind != KIND_FUNC && type->kind != KIND_NONE;
+}
+
+static void nc_enter(void)
+{
+    nc_hold = currentbuffer;
+    currentbuffer = nc_stores;
+}
+
+static void nc_leave(void)
+{
+    currentbuffer = nc_hold;
+}
+
+static void nc_push_addr(int offset)
+{
+    getloc(nc_sym, offset);
+    zpush();
+}
+
+static void nc_put(Type *type)
+{
+    LVALUE dest = {0};
+
+    dest.ltype = type;
+    dest.symbol = nc_sym;
+    if (type->isfar && type->kind != KIND_CPTR) {
+        const2(0);
+        dest.indirect_kind = KIND_CPTR;
+        dest.val_type = KIND_CPTR;
+    } else {
+        dest.indirect_kind = type->kind;
+        dest.val_type = type->kind;
+    }
+    putstk(&dest);
+}
+
+static void nc_emit_num(Type *type, int offset, zdouble value, uint64_t iv, int valid)
+{
+    LVALUE lval = {0};
+
+    nc_enter();
+    nc_push_addr(offset);
+    lval.ltype = type;
+    lval.val_type = type->kind;
+    lval.const_val = value;
+    lval.int_const_valid = valid;
+    lval.int_const_val = iv;
+    load_constant(&lval);
+    nc_put(type);
+    nc_leave();
+}
+
+static void nc_emit_str(Type *type, int offset, int lab, int off)
+{
+    nc_enter();
+    nc_push_addr(offset);
+    immedlit(lab, off);
+    nl();
+    nc_put(type);
+    nc_leave();
+}
+
+static void nc_emit_addr(Type *type, int offset, SYMBOL *sym, int addroff)
+{
+    nc_enter();
+    nc_push_addr(offset);
+    immed();
+    outname(sym->name, dopref(sym));
+    outfmt(" + %d\n", addroff);
+    nc_put(type);
+    nc_leave();
+}
+
+/* Copy n bytes from one stack slot of this object to another. Both
+   offsets are from the post-allocation SP. The ranges do not overlap. */
+static void nc_copy_bytes(int src, int dst, int n)
+{
+    if (n <= 0 || src == dst)
+        return;
+    nc_enter();
+    outfmt("\tld\thl,%d\n", src);
+    ol("add\thl,sp");
+    ol("ld\td,h");
+    ol("ld\te,l");
+    outfmt("\tld\thl,%d\n", dst);
+    ol("add\thl,sp");
+    ol("ex\tde,hl");
+    outfmt("\tld\tbc,%d\n", n);
+    ol("ldir");
+    nc_leave();
+}
+
+static void nc_queue(NcLeaf leaf)
+{
+    int d;
+
+    if (!nc_auto || !nc_scalar(leaf.type))
+        return;
+    if (leaf.dup_count < 1)
+        leaf.dup_count = 1;
+    if (nc_runtime) {
+        for (d = 0; d < leaf.dup_count; d++) {
+            int off = leaf.offset + d * leaf.dup_step;
+
+            if (leaf.how == NC_STR)
+                nc_emit_str(leaf.type, off, leaf.litlab, leaf.litoff);
+            else if (leaf.how == NC_ADDR)
+                nc_emit_addr(leaf.type, off, leaf.sym, leaf.addroff);
+            else
+                nc_emit_num(leaf.type, off, leaf.value, leaf.int_value, leaf.int_valid);
+        }
+        return;
+    }
+    if (nc_pend_n == nc_pend_cap) {
+        nc_pend_cap = nc_pend_cap ? nc_pend_cap * 2 : 8;
+        nc_pend = REALLOC(nc_pend, (size_t)nc_pend_cap * sizeof(NcLeaf));
+    }
+    nc_pend[nc_pend_n++] = leaf;
+}
+
+static void nc_flush(void)
+{
+    NcLeaf *saved;
+    int n, i;
+
+    if (!nc_runtime || nc_pend_n == 0)
+        return;
+    saved = nc_pend;
+    n = nc_pend_n;
+    nc_pend = NULL;
+    nc_pend_n = 0;
+    nc_pend_cap = 0;
+    for (i = 0; i < n; i++)
+        nc_queue(saved[i]);
+    free(saved);
+}
+
+static void nc_pend_repeat(int mark, int step, int count)
+{
+    int i;
+
+    if (mark < 0)
+        mark = 0;
+    for (i = mark; i < nc_pend_n; i++) {
+        nc_pend[i].dup_step = step;
+        nc_pend[i].dup_count = count;
+    }
+}
+
+static void nc_note_num(Type *type, zdouble value, uint64_t iv, int valid)
+{
+    NcLeaf leaf = {0};
+
+    leaf.how = NC_NUM;
+    leaf.offset = nc_base;
+    leaf.type = type;
+    leaf.value = value;
+    leaf.int_value = iv;
+    leaf.int_valid = valid;
+    nc_queue(leaf);
+}
+
+static void nc_note_str(Type *type, int lab, int off)
+{
+    NcLeaf leaf = {0};
+
+    leaf.how = NC_STR;
+    leaf.offset = nc_base;
+    leaf.type = type;
+    leaf.litlab = lab;
+    leaf.litoff = off;
+    nc_queue(leaf);
+}
+
+static void nc_note_addr(Type *type, SYMBOL *sym, int addroff)
+{
+    NcLeaf leaf = {0};
+
+    leaf.how = NC_ADDR;
+    leaf.offset = nc_base;
+    leaf.type = type;
+    leaf.sym = sym;
+    leaf.addroff = addroff;
+    nc_queue(leaf);
+}
+
+/* A scalar leaf the image encoder cannot take: a local, a global that
+   is not an address constant, or an expression that is not a constant
+   (a leading literal or operator, sizeof, parentheses, "s" + n).
+   Rewind and parse one expression. A comma still separates leaves;
+   expression() stops at it. */
+static int nc_try_runtime(Type *type, int leaf_at, int dump)
+{
+    Kind expr;
+    Type *expr_type = NULL;
+    char *before, *start;
+    int vconst;
+    zdouble val;
+
+    if (!nc_auto || !nc_scalar(type) || nc_sym == NULL)
+        return 0;
+    if (nc_saw_bf)
+        errorfmt("Non-constant initialiser in a bitfield structure is not supported", 1);
+    if (nc_opaque)
+        errorfmt("Non-constant initialiser mixed with a string aggregate is not supported", 1);
+
+    lptr = leaf_at;
+    nc_runtime = 1;
+    nc_flush();
+
+    nc_enter();
+    nc_push_addr(nc_base);
+    setstage(&before, &start);
+    expr = expression(&vconst, &val, &expr_type);
+    if (expr_type == NULL)
+        expr_type = type;
+    if (expr_type->kind == KIND_VOID)
+        warningfmt("void","Assigning from a void expression");
+    check_pointer_namespace(type, expr_type);
+    if (vconst && expr != type->kind) {
+        LVALUE lval = {0};
+
+        clearstage(before, 0);
+        lval.ltype = type;
+        lval.val_type = type->kind;
+        lval.const_val = val;
+        load_constant(&lval);
+    } else {
+        if (ispointer(expr_type) && !ispointer(type)) {
+            UT_string *str;
+
+            utstring_new(str);
+            utstring_printf(str,"Incompatible pointer type to non-pointer. From ");
+            type_describe(expr_type, str);
+            utstring_printf(str, " to ");
+            type_describe(type, str);
+            warningfmt("incompatible-pointer-types","%s", utstring_body(str));
+            utstring_free(str);
+        }
+        if (before == NULL)
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+        clearstage(before, start);
+        if (before != NULL) {
+            int saved = narrow_byte_unop;
+
+            narrow_byte_unop = 0;
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+            narrow_byte_unop = saved;
+        }
+    }
+    nc_put(type);
+    nc_leave();
+    if (dump)
+        emit_zero_bytes(type->size > 0 ? type->size : 1);
+    return 1;
+}
+
+/* A string literal was accepted as a whole pointer leaf. An operator
+   after it (`"ab" + 1`) is the rest of the expression. */
+static int nc_leaf_continues(void)
+{
+    int p;
+
+    p = lptr;
+    while (line[p] == ' ' || line[p] == '\t')
+        p++;
+    switch (line[p]) {
+    case '+': case '-': case '*': case '/': case '%':
+    case '&': case '|': case '^': case '<': case '>':
+    case '=': case '?': case '[': case '!': case '~':
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int nc_auto_fixed(Type *type)
+{
+    Type *last;
+    int n;
+
+    if (type == NULL || type->size <= 0)
+        return 0;
+    if (type->kind == KIND_ARRAY)
+        return type->len > 0;
+    if (type->kind != KIND_STRUCT || type->tag == NULL)
+        return 0;
+    n = array_len(type->tag->fields);
+    if (n <= 0)
+        return 1;
+    last = array_get_byindex(type->tag->fields, n - 1);
+    if (last && last->kind == KIND_ARRAY && (last->size < 0 || last->len < 0))
+        return 0;
+    return 1;
+}
+
+void nc_auto_begin(SYMBOL *sym)
+{
+    nc_auto = 1;
+    nc_sym = sym;
+    nc_base = 0;
+    nc_runtime = 0;
+    nc_opaque = 0;
+    nc_saw_bf = 0;
+    nc_pend_n = 0;
+    if (nc_stores)
+        discardbuffer(nc_stores);
+    nc_stores = startbuffer(1);
+    suspendbuffer();
+}
+
+void nc_auto_end(void)
+{
+    if (!nc_auto)
+        return;
+    if (nc_runtime && (nc_opaque || nc_saw_bf))
+        errorfmt("Non-constant initialiser is not supported for this aggregate", 1);
+    if (nc_stores) {
+        if (nc_runtime)
+            clearbuffer(nc_stores);
+        else
+            discardbuffer(nc_stores);
+        nc_stores = NULL;
+    }
+    FREENULL(nc_pend);
+    nc_pend_n = 0;
+    nc_pend_cap = 0;
+    nc_auto = 0;
+    nc_sym = NULL;
+    nc_runtime = 0;
+    nc_base = 0;
+    nc_opaque = 0;
+    nc_saw_bf = 0;
+}
+
 /* `...` is three member-access dots to the expression parser. A `]` stops a
    constant-expression and is not consumed, so park a range behind one and
    put the dots back afterwards. Returns the index of the parked `...`, or -1. */
@@ -282,6 +677,7 @@ static int str_init2(Type *tag, int implied)
 
         if (f && f->bit_size > 0) {
             has_bf = 1;
+            nc_saw_bf = 1;
             break;
         }
     }
@@ -426,34 +822,42 @@ static int str_init2(Type *tag, int implied)
         last_offset = ptr->offset;
         sz += ptr->size == -1 ? 0 : ptr->size;
         rec_start = bufferlen(cap);
-        if (ptr->kind == KIND_STRUCT) {
-            if (chain) {
-                str_init2(ptr->tag, 1);
-            } else {
-                needchar('{');
-                str_init(ptr->tag);
-                needchar('}');
-            }
-        } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR) {
-            if (chain) {
-                agg_init2(ptr, 0, 1);
-            } else {
-                needchar('{');
-                agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
-                needchar('}');
-            }
-        } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind == KIND_CHAR) {
-            if (chain) {
-                agg_init2(ptr, 0, 1);
-            } else if (rcmatch('{')) {
-                needchar('{');
-                agg_init(ptr, 0);
-                needchar('}');
+        {
+            int saved_base = nc_base;
+
+            if (nc_auto)
+                nc_base += ptr->offset;
+            if (ptr->kind == KIND_STRUCT) {
+                if (chain) {
+                    str_init2(ptr->tag, 1);
+                } else {
+                    needchar('{');
+                    str_init(ptr->tag);
+                    needchar('}');
+                }
+            } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR) {
+                if (chain) {
+                    agg_init2(ptr, 0, 1);
+                } else {
+                    needchar('{');
+                    agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
+                    needchar('}');
+                }
+            } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind == KIND_CHAR) {
+                if (chain) {
+                    agg_init2(ptr, 0, 1);
+                } else if (rcmatch('{')) {
+                    needchar('{');
+                    agg_init(ptr, 0);
+                    needchar('}');
+                } else {
+                    init(ptr, 1);
+                }
             } else {
                 init(ptr, 1);
             }
-        } else {
-            init(ptr, 1);
+            if (nc_auto)
+                nc_base = saved_base;
         }
         spans_add(&recs, i, rec_start, bufferlen(cap), chain);
         nelem++;
@@ -550,6 +954,8 @@ static int agg_init2(Type *type, int isflexible, int implied)
         int chain = 0;
         int lo, hi;
         int rec_start;
+        int saved_base = nc_base;
+        int pend_mark = nc_pend_n;
 
         if (rcmatch('}'))
             break;
@@ -594,6 +1000,10 @@ static int agg_init2(Type *type, int isflexible, int implied)
                 needchar('=');
         }
 
+        saved_base = nc_base;
+        pend_mark = nc_pend_n;
+        if (nc_auto && esz > 0)
+            nc_base += lo * esz;
         rec_start = bufferlen(cap);
         if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_STRUCT) {
             if (chain) {
@@ -601,11 +1011,16 @@ static int agg_init2(Type *type, int isflexible, int implied)
             } else {
                 if (rcmatch('0') && !designated) {
                     needchar('0');
-                    if (rcmatch('}'))
+                    if (rcmatch('}')) {
+                        if (nc_auto)
+                            nc_base = saved_base;
                         break;
+                    }
                 } else if (done == 0 || designated) {
                     needchar('{');
                 } else if (cmatch('{') == 0) {
+                    if (nc_auto)
+                        nc_base = saved_base;
                     break;
                 }
                 size += str_init(type->ptr->tag);
@@ -646,6 +1061,18 @@ static int agg_init2(Type *type, int isflexible, int implied)
             if (needbrace)
                 needchar('}');
             cur++;
+        }
+        if (nc_auto)
+            nc_base = saved_base;
+        if (nc_auto && hi > lo && esz > 0) {
+            if (nc_runtime) {
+                int k;
+
+                for (k = lo + 1; k <= hi; k++)
+                    nc_copy_bytes(saved_base + lo * esz, saved_base + k * esz, esz);
+            } else {
+                nc_pend_repeat(pend_mark, esz, hi - lo + 1);
+            }
         }
         if (hi > lo)
             cur = hi + 1;
@@ -750,11 +1177,17 @@ static int init(Type *type, int dump)
     Kind   valtype;
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
+    int lit_mark = gltptr;
+    int leaf_start = lptr;
 
     skip_pointer_cast_to_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
+            /* Inline string bytes are not a scalar leaf. A run-time sibling
+               cannot rebuild them from the side buffer. */
+            if (nc_auto)
+                nc_opaque = 1;
             /* Dump the literals where they are, padding out as appropriate */
             if (type->len != -1 && sz - 1 > type->len) {
                 /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
@@ -784,6 +1217,16 @@ static int init(Type *type, int dump)
             utstring_free(str);            
         } else {
             int32_t ivalue = value;
+
+            /* "ab" is an address constant. "ab" + 1 is an expression. */
+            if (nc_leaf_continues()) {
+                int queued = gltptr;
+
+                gltptr = lit_mark;
+                if (nc_try_runtime(type, leaf_start, dump))
+                    return type->size;
+                gltptr = queued;
+            }
             /* Store the literals in the queue! */
             storeq(sz, glbq, &ivalue);
             gltptr = 0;
@@ -792,6 +1235,7 @@ static int init(Type *type, int dump)
             outbyte('+');
             outdec(ivalue);
             nl();
+            nc_note_str(type, litlab, ivalue);
             return 2;
         }
     } else {
@@ -799,15 +1243,26 @@ static int init(Type *type, int dump)
         char sname[NAMESIZE];
         SYMBOL *ptr;
         int   gotref;
+        int   leaf_at;
 
         if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof")) {
+            int retry = nc_auto && nc_scalar(type);
+
             if ( constexpr_exact(&value, &int_value, &int_value_valid,
-                                 &valtype, 1, NULL) ) {
+                                 &valtype, retry ? 0 : 1, NULL) ) {
                 goto constdecl;
             }
+            if (retry) {
+                gltptr = lit_mark;
+                if (nc_try_runtime(type, leaf_start, dump))
+                    return type->size;
+            }
             errorfmt("Expecting a constant expression for static initialisation\n",1);
-        } 
-        
+        }
+
+        /* First token of the leaf, casts included, on this line. */
+        leaf_at = lptr;
+
         // Kill any casts
         if (rcmatch('(') ) {
             Type  *ctype;
@@ -894,11 +1349,14 @@ again:
                     if ( type->isfar ) {
                         defbyte(); outdec(0); nl();
                     }
+                    nc_note_addr(type, ptr, offset);
                 } else if (ptr->type == KIND_ENUM) {
                     lptr = klptr;
                     constexpr(&value, &valtype, 1);
                     goto constdecl;
                 } else {
+                    if (nc_try_runtime(type, leaf_at, dump))
+                        return type->size;
                     errorfmt("Dodgy declaration (not pointer)", 0);
                     junk();
                 }
@@ -913,6 +1371,8 @@ again:
                     goto constdecl;
                 errorfmt("Expecting a constant expression for static initialisation\n", 1);
             } else {
+                if (nc_try_runtime(type, leaf_at, dump))
+                    return type->size;
                 errorfmt("Unknown symbol: %s", 1, sname);
                 junk();
             }
@@ -921,7 +1381,7 @@ again:
             return 0;
         } else if ( lptr= klptr,
                     constexpr_exact(&value, &int_value, &int_value_valid,
-                                    &valtype, 1, NULL)) {
+                                    &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL)) {
 constdecl:
             check_assign_range(type, value);
             if (dump) {
@@ -1008,8 +1468,14 @@ constdecl:
                     outdec(value);
                 }
                 nl();
+                nc_note_num(type, value, int_value, int_value_valid);
             }
         } else {
+            if (nc_auto && nc_scalar(type)) {
+                gltptr = lit_mark;
+                if (nc_try_runtime(type, leaf_start, dump))
+                    return type->size;
+            }
             lptr = klptr;
             return 0; // Nothing parsed
         }

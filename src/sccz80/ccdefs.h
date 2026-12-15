@@ -164,6 +164,10 @@ extern void dummy(LVALUE *);
 
 
 extern void copy_to_stack(char *label, int stack_offset,  int size);
+/* Known-size automatic aggregate. Scalar leaves may be run-time expressions. */
+extern int nc_auto_fixed(Type *type);
+extern void nc_auto_begin(SYMBOL *sym);
+extern void nc_auto_end(void);
 extern void copy_to_extern(const char *src, const char *dest, int size);
 extern void gen_builtin_strcpy(void); 
 extern void gen_builtin_strchr(int32_t c); 
