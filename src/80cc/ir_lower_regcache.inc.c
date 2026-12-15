@@ -994,6 +994,18 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
         ss_note_cache_read(f, vreg_id);
         return;
     }
+    /* Word DE-home resident: DE already holds it. A region asserts residency
+       through byte_home_holds without setting the DE value belief (see
+       cmp_byte_src), and inside the region the slot is stale, so falling
+       through would reload an old value over the live home. load_to_hl takes
+       the same shortcut. */
+    if (g_hc.home_is_word && vreg_id == g_hc.func_whome && vreg_id >= 0
+        && byte_home_holds(vreg_id) && f->vregs[vreg_id].width == 2
+        && !opt_disabled("de-home-read")) {
+        ss_note_cache_read(f, vreg_id);
+        cache_de(vreg_id);
+        return;
+    }
     /* idx2 resident: `push <idx>;pop de` recovers it (HL untouched) —
        cheaper than the per-iteration slot reload. */
     if (vreg_in_exx(f, vreg_id) && f->vregs[vreg_id].width == 2) {
