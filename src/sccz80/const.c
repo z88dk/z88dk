@@ -229,11 +229,14 @@ int number(LVALUE *lval)
         }
     }
     if (ch() == '0' && toupper(nch()) == 'X') {
+        /* 0xg and a bare 0x are not hex constants. Leave the prefix
+           where it is. Eating it made junk() skip only the tail, and
+           the parser then reported the leading 0 a second time. */
+        if (!hex(line[lptr + 2]))
+            return (0);
         base = 16;
         gch();
         gch();
-        if (hex(ch()) == 0)
-            return (0);
         while (hex(ch())) {
             c = inbyte();
             if (c <= '9')

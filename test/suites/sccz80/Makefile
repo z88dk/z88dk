@@ -72,6 +72,7 @@ endif
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
+# hexbad.c is a 0x prefix with no hex digit. It is checked separately, not run.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
 # ncinitglob.c is a global non-pointer leaf, a GNU range, and the
@@ -81,7 +82,7 @@ endif
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c,$(CFILES))
 endif
@@ -99,7 +100,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
+all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -131,6 +132,7 @@ test_declbad: declbad.c
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
 
+<<<<<<< HEAD
 # Assignment to a const object, a const pointer, or a const pointee.
 .PHONY: test_constmod
 test_constmod: constmod.c
@@ -167,6 +169,21 @@ test_ptrvolatile: ptrvolatile.c
 	grep -F "int * const b" ptrvolatile.opt
 	grep -F "int const * " ptrvolatile.opt && exit 1 || true
 	rm -f ptrvolatile.opt
+=======
+# A 0x prefix with no hex digit stays in the input. The error is on the 0,
+# and the following semicolon is not discarded.
+.PHONY: test_hexbad
+test_hexbad: hexbad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o hexbad.o > hexbad.output 2>&1
+	grep -F ":1:9: error: Invalid expression" hexbad.output
+	grep -F ":1:12: error: Expecting constant expression" hexbad.output
+	grep -F ":2:9: error: Invalid expression" hexbad.output
+	grep -F ":2:11: error: Expecting constant expression" hexbad.output
+	grep -F ":1:11: error: Invalid expression" hexbad.output && exit 1 || true
+	grep -F ":2:11: error: Invalid expression" hexbad.output && exit 1 || true
+	grep -F "Unexpected end of file" hexbad.output && exit 1 || true
+	rm -f hexbad.o hexbad.output
+>>>>>>> 47aa74a1ae (sccz80: leave a failed 0x prefix unconsumed)
 
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
