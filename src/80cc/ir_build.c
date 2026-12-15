@@ -3542,6 +3542,11 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
                zero-extended to the result width — else the binop mixes widths and
                the wide high bytes read stale storage. Signedness from the RHS
                type (a `(short)` cast makes it signed → CONV_SX). */
+            if (b->f->vregs[rhs_v].width == 8
+                && is_acc_int_kind(node_value_kind(n->right))) {
+                rhs_v = emit_acc_int_to_int(b, rhs_v, gv_w <= 2 ? 2 : 4);
+                if (rhs_v < 0) return -1;
+            }
             if ((int)b->f->vregs[rhs_v].width != gv_w) {
                 int t = new_temp(b, gv_w);
                 b->f->vregs[t].width = (int16_t)gv_w;
@@ -6984,6 +6989,14 @@ static int build_assign(Builder *b, Node *n)
             return build_fail("OP_ASSIGN global elem width %d",
                               elem_w);
         int rhs_w = b->f->vregs[rhs_v].width;
+        if (rhs_w == 8 && elem_w != 8
+            && is_acc_int_kind(node_value_kind(n->right))) {
+            /* long long RHS into a narrower global: truncate through the
+               i64->int helper, as the cast and local-assign paths do. */
+            rhs_v = emit_acc_int_to_int(b, rhs_v, elem_w <= 2 ? 2 : 4);
+            if (rhs_v < 0) return -1;
+            rhs_w = b->f->vregs[rhs_v].width;
+        }
         if (rhs_w != elem_w) {
             int tmp = new_temp(b, elem_w);
             b->f->vregs[tmp].width = (int16_t)elem_w;
