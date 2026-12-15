@@ -107,6 +107,10 @@ Flow for one translation unit:
 5. **`declparse.c`** reads one declaration. Storage class, qualifiers, and
    type specifiers may stand in any C90 order. The rules are under
    Declaration specifiers below. `declinit.c` writes initialisers as data.
+   A known-size automatic aggregate keeps that image when every leaf is
+   constant. Otherwise the image is zero and each scalar leaf is stored,
+   in list order, after the copy. Unsized aggregates, bitfields and
+   compound literals stay constant or rejected.
 6. **`stmt.c`** dispatches statements. Each statement form immediately calls into
    codegen for its control flow, using labels allocated from a global counter.
 7. **`expr.c`** holds the expression grammar as a precedence chain of mutually
