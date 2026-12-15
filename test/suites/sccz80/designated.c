@@ -1,7 +1,8 @@
 /* Designated initialisers: struct fields in any order, array indices, GNU
    ranges, chains like .a.b / [1].x / .v[2], positional continuation after a
    designator, overrides, unsized arrays. Constant images are emitted in
-   offset order. A non-constant element is still rejected. */
+   offset order. File scope and static still require constants. An
+   automatic scalar leaf may be a run-time expression. */
 #include "test.h"
 
 struct S  { int a, b, c; };

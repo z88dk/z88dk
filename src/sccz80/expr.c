@@ -40,6 +40,7 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (ival_valid)
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
+    note_hex_constant(&lval);
     return lval.ltype ? lval.ltype->kind : KIND_NONE;
 }
 
@@ -137,7 +138,8 @@ int heir1(LVALUE* lval)
         if ( lval2.is_const) {
             check_assign_range(lval->ltype, lval2.const_val);
         }
-        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval->ltype->isunsigned, 0); /* 27.6.01 lval2.is_const); */
+        /* Widen with the source signedness. The destination flag zero-extends a negative source. */
+        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0);
         smartstore(lval);
         return 0;
     } else if (match("|=")) {
@@ -736,6 +738,7 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         com(lval);
         lval->const_val = (int64_t)~(uint64_t)lval->const_val;
+        lval->hex_valid = 0;
         if (lval->int_const_valid)
             lval->int_const_val = ~lval->int_const_val;
         NormaliseIntegerConstant(lval);
@@ -747,6 +750,7 @@ static int heira_impl(LVALUE *lval)
         lneg(lval);
         lval->binop = lneg;
         lval->const_val = !lval->const_val;
+        lval->hex_valid = 0;
         if (lval->int_const_valid)
             lval->int_const_val = lval->int_const_val ? 0 : 1;
         NormaliseIntegerConstant(lval);
@@ -760,6 +764,8 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         neg(lval);
         lval->const_val = -lval->const_val;
+        if (lval->hex_valid)
+            lval->hex_sign ^= 1;
         if (lval->int_const_valid)
             lval->int_const_val = (uint64_t)(0 - lval->int_const_val);
         NormaliseIntegerConstant(lval);

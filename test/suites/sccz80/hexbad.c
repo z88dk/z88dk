@@ -1,0 +1,2 @@
+int v = 0xg;
+int w = 0x;

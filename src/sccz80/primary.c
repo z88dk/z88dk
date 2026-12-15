@@ -761,12 +761,23 @@ void nstep(
         zadd_const(lval, -n);
 }
 
+/* symbol->isconst is never written. The qualifier is on the type.
+   Initialisers do not call store, so a store here is an assignment.
+   deref() clears the symbol, so *p and a[i] are seen on ltype only. */
+static void diagnose_const_modify(LVALUE *lval)
+{
+    if ( (lval->ltype == NULL || lval->ltype->isconst == 0) &&
+         (lval->symbol == NULL || lval->symbol->isconst == 0) )
+        return;
+    if ( lval->symbol && lval->symbol->name[0] )
+        errorfmt("Attempt to modify const lvalue \'%s\'", 0, lval->symbol->name);
+    else
+        errorfmt("Attempt to modify const lvalue", 0);
+}
+
 void store(LVALUE* lval)
 {
-    if ( lval->symbol && lval->symbol->isconst ) {
-        if ( lval->symbol->isassigned )
-            errorfmt("Attempt to modify const lvalue \'%s\'",0,lval->symbol->name);
-    }
+    diagnose_const_modify(lval);
     if ( lval->symbol ) 
         lval->symbol->isassigned = YES;
     if (lval->symbol && (lval->symbol->type == KIND_PORT8 || lval->symbol->type == KIND_PORT16) ) {
@@ -813,19 +824,13 @@ void smartstore(LVALUE* lval)
     } else {
         switch ((lval->symbol->offset.i) - Zsp) {
         case 0:
-            if ( lval->symbol->isconst && lval->symbol->isassigned ) {
-                errorfmt("Attempt to modify const lvalue \'%s\'",0,lval->symbol->name);
-            } else {
-                lval->symbol->isassigned = YES;
-            }
+            diagnose_const_modify(lval);
+            lval->symbol->isassigned = YES;
             puttos();
             break;
         case 2:
-            if ( lval->symbol->isconst && lval->symbol->isassigned ) {
-                errorfmt("Attempt to modify const lvalue \'%s\'",0,lval->symbol->name);
-            } else {
-                lval->symbol->isassigned = YES;
-            }
+            diagnose_const_modify(lval);
+            lval->symbol->isassigned = YES;
             put2tos();
             break;
         default:
@@ -1060,6 +1065,8 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
 
     dest_lval->ltype = lval->cast_type;
     dest_lval->val_type = dest_lval->ltype->kind;
+    if (!kind_is_floating(dest_lval->val_type))
+        dest_lval->hex_valid = 0;
     if (dest_lval->int_const_valid && kind_is_integer(dest_lval->val_type))
         NormaliseIntegerConstant(dest_lval);
     lval->cast_type = NULL;

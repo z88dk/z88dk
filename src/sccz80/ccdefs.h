@@ -165,6 +165,10 @@ extern void dummy(LVALUE *);
 
 
 extern void copy_to_stack(char *label, int stack_offset,  int size);
+/* Known-size automatic aggregate. Scalar leaves may be run-time expressions. */
+extern int nc_auto_fixed(Type *type);
+extern void nc_auto_begin(SYMBOL *sym);
+extern void nc_auto_end(void);
 extern void copy_to_extern(const char *src, const char *dest, int size);
 extern void gen_builtin_strcpy(void); 
 extern void gen_builtin_strchr(int32_t c); 
@@ -195,6 +199,10 @@ extern void       write_constant_queue(void);
 extern void       indicate_constant_written(int litlab);
 
 extern void       dofloat(enum maths_mode mode, double raw, unsigned char fa[]);
+extern void       note_hex_constant(const LVALUE *lval);
+extern int        take_hex_constant(int *sign, int *exp, uint64_t *sig);
+extern void       apply_hex_constant(LVALUE *lval);
+extern void       hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp, unsigned char fa[]);
 #include "data.h"
 
 /* declinit.c */

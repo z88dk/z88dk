@@ -1220,6 +1220,68 @@ static void remember_parameter(Type *param)
     if (sym)
         sym->isassigned = 1;
 }
+/* Non-zero while the declarator is a parameter. Nested arrays, and the
+   brackets after (*a), see zero. A parameter list inside those brackets
+   raises it again. */
+static int param_array_depth;
+
+static int take_bracket_qual(int *isconst, int *isvolatile, int *saw_static, int *saw_qual)
+{
+    if (amatch("static")) {
+        if (*saw_static)
+            errorfmt("Repeated static in an array bound", 0);
+        *saw_static = 1;
+        *saw_qual = 1;
+        return 1;
+    }
+    if (amatch("const")) {
+        *isconst = 1;
+        *saw_qual = 1;
+        return 1;
+    }
+    if (amatch("volatile")) {
+        *isvolatile = 1;
+        *saw_qual = 1;
+        return 1;
+    }
+    /* No alias analysis. Same as restrict after *. */
+    if (swallow("restrict")) {
+        *saw_qual = 1;
+        return 1;
+    }
+    return 0;
+}
+
+/* [*] is the whole bound. A star that is not followed by ] is an expression. */
+static int array_star_bound(void)
+{
+    int i;
+
+    blanks();
+    if (ch() != '*')
+        return 0;
+    i = lptr + 1;
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    return line[i] == ']' || line[i] == 0;
+}
+
+/* An array parameter adjusts to a pointer. Bracket const and volatile
+   move onto that pointer. A static bound is dropped with the array:
+   sccz80 does not warn and does not change code for it. */
+static Type *decay_array_parameter(Type *param)
+{
+    Type *ptr;
+
+    if (param == NULL || param->kind != KIND_ARRAY)
+        return param;
+    ptr = make_pointer(param->ptr);
+    ptr->namespace = param->namespace;
+    ptr->isconst = param->isconst;
+    ptr->isvolatile = param->isvolatile;
+    strcpy(ptr->name, param->name);
+    return ptr;
+}
 
 Type *parse_parameter_list(Type *return_type)
 {
@@ -1253,7 +1315,9 @@ Type *parse_parameter_list(Type *return_type)
     func->parameters = array_init(NULL);        
     
     do {
+        param_array_depth++;
         param = dodeclare2(NULL, MODE_NONE, NULL); // STORAGE_AUTO);
+        param_array_depth--;
 
         if ( param == NULL ) {
             // KR Fake an argument
@@ -1271,12 +1335,7 @@ Type *parse_parameter_list(Type *return_type)
             break;
         }
         /* An array parameter becomes a pointer as function argument */
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = decay_array_parameter(param);
         if ( param->kind == KIND_ELLIPSES) {
             if ( array_len(func->parameters)  ) {
                 array_add(func->parameters, param);    
@@ -1327,18 +1386,38 @@ Type *parse_decl_array(Type *base_type)
 {
     Type *t;
     int32_t   len;
+    int       isconst = 0, isvolatile = 0, saw_static = 0, saw_qual = 0;
+    int       outermost;
+    int       saved;
 
     needchar('[');
-    
-    if ( rcmatch(']')) {
+    /* C99: static and the cvr-qualifiers, in either order.
+       Only the outermost array of a parameter may carry them. */
+    while (take_bracket_qual(&isconst, &isvolatile, &saw_static, &saw_qual))
+        ;
+    outermost = param_array_depth > 0;
+    if (saw_qual && !outermost)
+        errorfmt("static or a type qualifier in [] is only permitted on the outermost array of a parameter", 0);
+
+    if (array_star_bound()) {
+        errorfmt("'*' in an array bound is not supported", 0);
+        needchar('*');
+        needchar(']');
+        len = -1;
+    } else if (rcmatch(']')) {
+        if (saw_static)
+            errorfmt("static in an array bound requires a constant size", 0);
         len = -1;
         needchar(']');
     } else {
         len = needsub(); // Swallows the ]
-    } 
+    }
 
-   
+    /* A further [] is the element, not the outermost array. */
+    saved = param_array_depth;
+    param_array_depth = 0;
     t = parse_decl_tail(base_type);
+    param_array_depth = saved;
     if ( t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
         UT_string *str;
                 
@@ -1348,7 +1427,12 @@ Type *parse_decl_array(Type *base_type)
         errorfmt("%s", 1, utstring_body(str));
         utstring_free(str);
     }
-    return make_array(t,len);
+    t = make_array(t,len);
+    if (outermost) {
+        t->isconst = isconst;
+        t->isvolatile = isvolatile;
+    }
+    return t;
 }
 
 Type *parse_decl_func(Type *base_type)
@@ -1382,8 +1466,61 @@ Type *parse_decl_tail(Type *base_type)
     return base_type;
 }
 
+static int word_is_type_name(char *s)
+{
+    static const char *words[] = {
+        "int", "char", "short", "long", "signed", "unsigned", "void",
+        "float", "double", "struct", "union", "enum", "const", "volatile",
+        "restrict", "inline", "extern", "static", "typedef", "register",
+        "auto", "_Float16", "_Accum", "__far", "__banked", "__sfr",
+        "__at", NULL
+    };
+    SYMBOL *sym;
+    int i;
+
+    for (i = 0; words[i] != NULL; i++) {
+        if (strcmp(s, words[i]) == 0)
+            return 1;
+    }
+    sym = findloc(s);
+    if (sym == NULL)
+        sym = findglb(s);
+    return sym != NULL && sym->storage == TYPDEF;
+}
+
+/* (name) is the declarator. (int) stays an abstract function declarator. */
+static int paren_names_declarator(void)
+{
+    int i, k;
+    char word[NAMESIZE];
+
+    blanks();
+    if (ch() != '(')
+        return 0;
+    i = lptr + 1;
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    if (!alpha(line[i]))
+        return 0;
+    k = 0;
+    while (an(line[i]) && k < NAMESIZE - 1)
+        word[k++] = line[i++];
+    word[k] = 0;
+    if (an(line[i]))
+        return 0;
+    return !word_is_type_name(word);
+}
+
 Type *parse_decl(char name[], Type *base_type)
 {
+    if (paren_names_declarator()) {
+        needchar('(');
+        if (symname(name) == 0)
+            illname(name);
+        needchar(')');
+        return parse_decl_tail(base_type);
+    }
+
     if ( rcmatch('(') ) {
         needchar('(');
         if ( rcmatch('*') == 0 ) { // Function parameters
@@ -1393,22 +1530,37 @@ Type *parse_decl(char name[], Type *base_type)
                 return function_type;
         } else {
             /* It's a function pointer TODO: name etc */
-            Type *stub = CALLOC(1,sizeof(*stub)); 
-            Type *t = parse_decl(name, stub); 
+            Type *stub = CALLOC(1,sizeof(*stub));
+            Type *t = parse_decl(name, stub);
+            Type *tail;
+            int   saved_param_array;
+
             needchar(')');
-            Type *tail = parse_decl_tail(base_type);
+            /* Brackets here qualify the pointee: (*a)[3] is a pointer
+               to an array. A parameter list in the tail raises the depth. */
+            saved_param_array = param_array_depth;
+            param_array_depth = 0;
+            tail = parse_decl_tail(base_type);
+            param_array_depth = saved_param_array;
             *stub = *tail;
             FREENULL(tail);
             return t;
         }
     }
 
-    if ( ispointer(base_type) && match("const")) {
-        base_type->isconst = 1;
-    } 
     if ( ispointer(base_type) ) {
-        /* Same as prefix volatile: the argument replay must keep the word. */
-        amatch("volatile");
+        /* Qualifiers after * belong to the pointer, in either order.
+           amatch keeps the word: a call argument is parsed again. */
+        for (;;) {
+            if (amatch("const"))
+                base_type->isconst = 1;
+            else if (amatch("volatile"))
+                base_type->isvolatile = 1;
+            else if (swallow("restrict"))
+                ;
+            else
+                break;
+        }
     }
 
     if ( rcmatch('*')) {
@@ -1571,20 +1723,41 @@ int declare_local(int local_static, int permit_storage)
                         zpop();
                     }
                 } else if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
-                    // Call static initialiser and copy onto stack
+                    /* Known size: the data image is emitted first, then
+                       modstk, then the copy. ld sp,hl stays next to
+                       copy_to_stack so the peephole can drop the reload of
+                       SP. Run-time stores are buffered while Zsp already
+                       names the allocated object, and replayed after the
+                       copy. An unsized or flexible tail is sized by the
+                       walk and stays on the old path. */
                     char newname[NAMESIZE * 2 + 20];
+                    int fixed = nc_auto_fixed(type);
+                    int alloc_size;
 
                     snprintf(newname, sizeof(newname),"auto_%s_%s",currfn->name, sym->name);
-                    int alloc_size = initials(newname, type);
-                    
-                    declared += (alloc_size - size);
-                    if ( type->kind == KIND_ARRAY ) {
-                        sym->offset.i -= (alloc_size -size);
-                        sym->size += (alloc_size - size);
+                    if (fixed) {
+                        int newsp = Zsp - declared;
+                        int oldsp = Zsp;
+
+                        Zsp = newsp;
+                        declared = 0;
+                        nc_auto_begin(sym);
+                        alloc_size = initials(newname, type);
+                        Zsp = oldsp;
+                        Zsp = modstk(newsp, KIND_NONE, NO, YES);
+                    } else {
+                        alloc_size = initials(newname, type);
+                        declared += (alloc_size - size);
+                        if ( type->kind == KIND_ARRAY ) {
+                            sym->offset.i -= (alloc_size -size);
+                            sym->size += (alloc_size - size);
+                        }
+                        Zsp = modstk(Zsp - declared, KIND_NONE, NO, YES);
+                        declared = 0;
                     }
-                    Zsp = modstk(Zsp - declared, KIND_NONE, NO, YES);
-                    declared = 0;
                     copy_to_stack(newname, 0, alloc_size);
+                    if (fixed)
+                        nc_auto_end();
                 } else {
                     Kind expr;
                     Type *expr_type;
@@ -1593,23 +1766,18 @@ int declare_local(int local_static, int permit_storage)
                     zdouble val;
 
                     int empty_init = 0;
+                    int braced = 0;
 
                     Zsp = modstk(Zsp - (declared - type->size), KIND_NONE, NO, YES);
                     declared = 0;
-                    /* C23 (N2900): `int n = {}` is zero of the type. Only the
-                       empty pair is taken here. Anything else, including one
-                       value in braces, is still an expression. A `{` that is
-                       not closed on this line is put back when the line has
-                       not moved, so the expression parser still sees it. */
+                    /* C90: one expression, optionally in braces (`int n = { 3 }`,
+                       `int v = { id(3) }`). C23 (N2900): `int n = {}` is zero. */
                     if (rcmatch('{')) {
-                        int save = lptr;
-                        int save_line = lineno;
-
                         cmatch('{');
                         if (cmatch('}'))
                             empty_init = 1;
-                        else if (lineno == save_line)
-                            lptr = save;
+                        else
+                            braced = 1;
                     }
                     if (empty_init) {
                         LVALUE lval = {0};
@@ -1635,6 +1803,7 @@ int declare_local(int local_static, int permit_storage)
                             lval.ltype = type;
                             lval.val_type = type->kind;
                             lval.const_val = val;
+                            apply_hex_constant(&lval);
                             load_constant(&lval);
                         } else {
                             if ( ispointer(expr_type) && !ispointer(type) ) {
@@ -1660,6 +1829,10 @@ int declare_local(int local_static, int permit_storage)
                             }
                         }
                         gen_store_to_tos(type->kind);
+                        if (braced) {
+                            cmatch(',');
+                            needchar('}');
+                        }
                     }
                 }
             }
@@ -2151,7 +2324,9 @@ void declare_func_kr(void)
         param = parse_type(&specs);
 
         if ( param != NULL ) {
+            param_array_depth++;
             param = dodeclare2(&param, MODE_NONE, &specs);
+            param_array_depth--;
         } else {
             param = make_type(KIND_INT, NULL);
             if ( symname(param->name) == 0 ) {
@@ -2160,12 +2335,7 @@ void declare_func_kr(void)
             }
         }
 
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = decay_array_parameter(param);
 
         if ( check_existing_parameter(func, param) == 0 ) 
             array_add(func->parameters, param);
@@ -2197,18 +2367,15 @@ static void handle_kr_type_parameters(Type *func)
 
         cont = base_type != NULL;
         carry_inline(&field, cont ? saw_inline : 0);
+        param_array_depth++;
         param = dodeclare2(&base_type, MODE_NONE, &field);
+        param_array_depth--;
         if (cont == 0)
             saw_inline = field.saw_inline;
         if ( param == NULL ) {
             break;
         }
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = decay_array_parameter(param);
         if ( param->kind == KIND_STRUCT ) {
             Type *ptr = make_pointer(param);            
             warningfmt("conversion","Cannot pass a struct by value, converting to pointer to struct");
@@ -2310,12 +2477,16 @@ void type_describe(Type *type, UT_string *output)
         utstring_printf(output,"%s ", type->namespace);
     }
 
-    if ( type->isconst ) {
-        utstring_printf(output,"const ");
-    }
+    /* A pointer's own qualifiers follow the star: int * const.
+       On every other kind they stay in front of the type word. */
+    if ( type->kind != KIND_PTR && type->kind != KIND_CPTR ) {
+        if ( type->isconst ) {
+            utstring_printf(output,"const ");
+        }
 
-    if ( type->isvolatile ) {
-        utstring_printf(output,"volatile ");
+        if ( type->isvolatile ) {
+            utstring_printf(output,"volatile ");
+        }
     }
 
     if ( type->flags & FARACC ) {
@@ -2365,9 +2536,17 @@ void type_describe(Type *type, UT_string *output)
         break;
     case KIND_PTR:
         utstring_printf(output,"*");
+        if ( type->isconst )
+            utstring_printf(output," const");
+        if ( type->isvolatile )
+            utstring_printf(output," volatile");
         break;
     case KIND_CPTR:
-        utstring_printf(output,"*__far ");
+        utstring_printf(output,"*__far");
+        if ( type->isconst )
+            utstring_printf(output," const");
+        if ( type->isvolatile )
+            utstring_printf(output," volatile");
         break;
     case KIND_STRUCT:
         utstring_printf(output,"%s %s ",type->tag->isstruct ? "struct" : "union", type->tag->name);
@@ -2451,6 +2630,27 @@ int type_matches_pointer(Type *t1, Type *t2)
     return 0;
 }
 
+/* Top-level const and volatile on a parameter are not part of the
+   function type. int b[const 2] matches int *b. Pointee qualifiers stay. */
+static int match_param(Type *a, Type *b)
+{
+    char ac, bc, av, bv;
+    int ok;
+
+    ac = a->isconst;
+    bc = b->isconst;
+    av = a->isvolatile;
+    bv = b->isvolatile;
+    a->isconst = b->isconst = 0;
+    a->isvolatile = b->isvolatile = 0;
+    ok = type_matches(a, b);
+    a->isconst = ac;
+    b->isconst = bc;
+    a->isvolatile = av;
+    b->isvolatile = bv;
+    return ok;
+}
+
 /**
  * Performs a rough match of types (ignoring array lengths)
  * 
@@ -2511,7 +2711,7 @@ int type_matches(Type *t1, Type *t2)
             for ( i = 0; i < array_len(t1->parameters); i++ ) {
                 Type *t1f = array_get_byindex(t1->parameters, i);
                 Type *t2f = array_get_byindex(t2->parameters, i);
-                if ( type_matches(t1f,t2f) == 0 )
+                if ( match_param(t1f,t2f) == 0 )
                     return 0;
             }
         } else if ( t1->parameters || t2->parameters ) {
