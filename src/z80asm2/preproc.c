@@ -273,6 +273,10 @@ bool preproc_macro_add(Macro** macros, Macro* macro) {
 }
 
 Macro* preproc_macro_lookup(Macro** macros, const char* name) {
+    if (!macros || !name) {
+        return NULL;
+    }
+
     Macro* macro = NULL;
     HASH_FIND_STR(*macros, name, macro);
     return macro;
@@ -838,7 +842,7 @@ static bool process_include(Preproc* pp, Token** head) {
     const char* filename = filename_tok->value.str_value;
     p = p->next;
 
-    if (!match_eol(p, KW_IF)) {
+    if (!match_eol(p, KW_INCLUDE)) {
         // error already reported
         return true;    // found INCLUDE but error
     }
@@ -860,6 +864,106 @@ static bool process_include(Preproc* pp, Token** head) {
         // error already reported
         return true;    // found INCLUDE but error
     }
+
+    return true;
+}
+
+static bool process_binary(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // find #BINARY or BINARY or #INCBIN or INCBIN
+    if (!match_keyword(&p, KW_BINARY) &&
+            !match_keyword(&p, KW_INCBIN)) {
+        return false;   // not BINARY or INCBIN
+    }
+
+    // check arguments
+    if (!p || p->type != TK_STR) {
+        error_at_token(*head, "Expected filename after BINARY");
+        return true;    // found BINARY or INCBIN but error
+    }
+    const Token* filename_tok = p;
+    const char* filename = filename_tok->value.str_value;
+    p = p->next;
+
+    if (!match_eol(p, KW_BINARY)) {
+        // error already reported
+        return true;    // found BINARY or INCBIN but error
+    }
+
+    // search file current dir, -I path and parent dirs
+    const char* found_filename = find_source_file(pp, filename,
+                                 (*head)->filename, (*head)->line_num);
+    if (!found_filename) {
+        // error already reported
+        return true;    // found BINARY or INCBIN but error
+    }
+
+    // open file
+    FILE* fp = fopen(found_filename, "rb");
+    if (fp == NULL) {
+        error_at_token(*head, "Cannot open binary file '%s'", found_filename);
+        return true;    // found BINARY or INCBIN but error
+    }
+
+    // check for zero length file
+    fseek(fp, 0, SEEK_END);
+    size_t file_size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (file_size == 0) {
+        fclose(fp);
+        error_at_token(*head, "Binary file '%s' is empty", found_filename);
+        return true;    // found BINARY or INCBIN but error
+    }
+
+    // build DEFB tokens for the binary file
+    Token* defb_tokens = NULL;
+    Token* defb_token = xnew(Token);
+    defb_token->type = TK_IDENT;
+    defb_token->keyword = KW_DEFB;
+    defb_token->text = spool_add("DEFB");
+    defb_token->value.str_value = defb_token->text;
+    defb_token->filename = (*head)->filename;
+    defb_token->line_num = (*head)->line_num;
+    DL_APPEND(defb_tokens, defb_token);
+
+    for (size_t i = 0; i < file_size; i++) {
+        if (i > 0) {
+            Token* comma_token = xnew(Token);
+            comma_token->type = TK_COMMA;
+            comma_token->text = spool_add(",");
+            comma_token->filename = (*head)->filename;
+            comma_token->line_num = (*head)->line_num;
+            DL_APPEND(defb_tokens, comma_token);
+        }
+
+        int byte = fgetc(fp);
+        if (byte == EOF) {
+            fclose(fp);
+            error_at_token(*head, "Error reading binary file '%s'", found_filename);
+            tokens_free_all(&defb_tokens);
+            return true;    // found BINARY or INCBIN but error
+        }
+
+        Token* byte_token = xnew(Token);
+        byte_token->type = TK_INT;
+        byte_token->text = format_number(byte);
+        byte_token->value.int_value = byte;
+        byte_token->filename = (*head)->filename;
+        byte_token->line_num = (*head)->line_num;
+        DL_APPEND(defb_tokens, byte_token);
+    }
+
+    Token* eol_token = xnew(Token);
+    eol_token->type = TK_EOL;
+    eol_token->text = spool_add("\n");
+    eol_token->filename = (*head)->filename;
+    eol_token->line_num = (*head)->line_num;
+    DL_APPEND(defb_tokens, eol_token);
+
+    fclose(fp);
+    preproc_push_macro(pp, "BINARY", defb_tokens);
+    tokens_free_all(&defb_tokens);
 
     return true;
 }
@@ -1746,7 +1850,7 @@ static bool recognize_macro_call(Preproc* pp, const Token** cursor,
                                  Macro** result) {
     const Token* p = *cursor;
 
-    if (!p || p->type != TK_IDENT) {
+    if (!p || p->type != TK_IDENT || p->value.str_value == NULL) {
         return false;
     }
 
@@ -2744,6 +2848,11 @@ static bool preproc_next_line_impl(Preproc* pp, Token** line_tokens,
         // process all other directives after DEFINE
 
         if (process_include(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_binary(pp, line_tokens)) {
             tokens_free_all(line_tokens);
             continue;
         }

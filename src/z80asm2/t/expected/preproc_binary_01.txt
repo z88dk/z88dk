@@ -1,0 +1,8 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_binary_01.asm
+Add input file: t//input/preproc_binary_01.asm
+Preprocess source file: t//input/preproc_binary_01.asm
+t//input/preproc_binary_01.asm:1: error: Expected filename after BINARY
+t//input/preproc_binary_01.asm:2: error: Cannot open source file 'file-does-not-exist.bin'
+t//input/preproc_binary_01.asm:3: error: Expected end of line after BINARY, got 'x'
+t//input/preproc_binary_01.asm:4: error: Binary file 't/input/empty.bin' is empty

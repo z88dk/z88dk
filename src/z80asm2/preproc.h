@@ -149,6 +149,7 @@ Macro* preproc_macro_lookup(Macro** macros, const char* name);
 // Caller must free the returned token list.
 bool preproc_next_line(Preproc* preproc,
                        Token** line_tokens);
+
 // Do not treat block entries as EQU directives.
 bool preproc_next_block_line(Preproc* preproc,
                              Token** line_tokens);

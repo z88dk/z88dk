@@ -2,4 +2,4 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d4 t//input/preproc_include_12.asm
 Add input file: t//input/preproc_include_12.asm
 Preprocess source file: t//input/preproc_include_12.asm
-t//input/preproc_include_12.asm:1: error: Expected end of line after IF, got 'extra'
+t//input/preproc_include_12.asm:1: error: Expected end of line after INCLUDE, got 'extra'
