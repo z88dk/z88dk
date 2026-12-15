@@ -55,6 +55,7 @@ endif
 # constmod.c assigns to const objects. It is checked separately, not run.
 # cvrbad.c is rejected parameter-array syntax. It is checked separately, not run.
 # cvrkr.c is K&R bracket qualifiers. 80cc does not compile it.
+# parendecl.c is parentheses around a name. 80cc still treats that as a function.
 # ptrvolatile.c locks the comment for volatile after *. It has no main.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
@@ -77,7 +78,7 @@ endif
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c namedloop.c typeof_ident.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

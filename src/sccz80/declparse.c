@@ -1440,8 +1440,61 @@ Type *parse_decl_tail(Type *base_type)
     return base_type;
 }
 
+static int word_is_type_name(char *s)
+{
+    static const char *words[] = {
+        "int", "char", "short", "long", "signed", "unsigned", "void",
+        "float", "double", "struct", "union", "enum", "const", "volatile",
+        "restrict", "inline", "extern", "static", "typedef", "register",
+        "auto", "_Float16", "_Accum", "__far", "__banked", "__sfr",
+        "__at", NULL
+    };
+    SYMBOL *sym;
+    int i;
+
+    for (i = 0; words[i] != NULL; i++) {
+        if (strcmp(s, words[i]) == 0)
+            return 1;
+    }
+    sym = findloc(s);
+    if (sym == NULL)
+        sym = findglb(s);
+    return sym != NULL && sym->storage == TYPDEF;
+}
+
+/* (name) is the declarator. (int) stays an abstract function declarator. */
+static int paren_names_declarator(void)
+{
+    int i, k;
+    char word[NAMESIZE];
+
+    blanks();
+    if (ch() != '(')
+        return 0;
+    i = lptr + 1;
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    if (!alpha(line[i]))
+        return 0;
+    k = 0;
+    while (an(line[i]) && k < NAMESIZE - 1)
+        word[k++] = line[i++];
+    word[k] = 0;
+    if (an(line[i]))
+        return 0;
+    return !word_is_type_name(word);
+}
+
 Type *parse_decl(char name[], Type *base_type)
 {
+    if (paren_names_declarator()) {
+        needchar('(');
+        if (symname(name) == 0)
+            illname(name);
+        needchar(')');
+        return parse_decl_tail(base_type);
+    }
+
     if ( rcmatch('(') ) {
         needchar('(');
         if ( rcmatch('*') == 0 ) { // Function parameters
