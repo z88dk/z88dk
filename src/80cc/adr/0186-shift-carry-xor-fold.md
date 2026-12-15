@@ -40,3 +40,22 @@ the op works in place.
   the `K & -bit` spelling.
 - Gates: `shl-cxor` (both passes), `shl-cxor-expr`, `shl-cxor-merge`, `shl-cxor-tos`.
   Test: long_ir `shlcxor` (13 variants, an asm check, a gate-off run).
+
+## Two enabling changes
+
+- **A 0/1 value times a constant** (`bool-mul`, ir_build.c): where the AST helper
+  `expr_nonneg_max` proves an operand is 0 or 1, `v * C` is `(-v) & C`, two ops, instead of
+  the shift-and-add chain for C. That is `(x & 1) * K`, `(a < b) * K`, `((x>>7)&1) * 0x1b`.
+- **Inline cost of the optimised body** (`inline-opt-cost`, ir_build.c): the inliner's cost
+  limit (ADR 0144) is measured on the raw build, which counts byte-to-int conversions, a
+  literal that ends up unused and an expanded chain that later passes remove. When the raw
+  cost is within four times the limit, the body is costed again on a scratch clone after the
+  size-reducing passes (and the expression fold); it is inlined when that cost is within the
+  limit and at most half the raw cost. A body only a little over the limit is left alone:
+  that is where the limit was tuned, and inlining it grows the code.
+
+aes256 inlines `xtime` at every site: z80 62.0M to 54.3M ticks (-12.5%) and 3427 to 3155
+bytes; sm83 -12%. All 17 z80-bench benchmarks other than aes256 are byte-identical on
+z80 and sm83. Over the tree, seven further sources change, with instruction counts from
+-51 to +17.
+

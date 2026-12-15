@@ -10242,6 +10242,10 @@ static int cxe_eval(const Func *f, const BB *bb, int at, int v, int x, int right
         if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;
         *out = a & m;
         return 1;
+    case IR_NEG:
+        if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;
+        *out = (0u - a) & m;
+        return 1;
     case IR_SHL: case IR_SHR:
         if (o->src[1] != -1 || o->imm_sym || (o->imm & ~(int64_t)0x1f)) return 0;
         if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;

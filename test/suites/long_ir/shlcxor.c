@@ -131,6 +131,33 @@ NI static unsigned char xt8badref(unsigned char x)
     return (unsigned char)v;
 }
 
+/* ---- a 0/1 value times a constant, and a small static helper that uses it ---- */
+static unsigned char xtime_s(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 0x1b));
+}
+/* four calls of the helper per column, as in AES MixColumns, so it is inlined at each */
+NI static void mixcol(unsigned char *s)
+{
+    unsigned char t = s[0], all = s[0] ^ s[1] ^ s[2] ^ s[3], tm;
+    tm = xtime_s(s[0] ^ s[1]); s[0] ^= tm ^ all;
+    tm = xtime_s(s[1] ^ s[2]); s[1] ^= tm ^ all;
+    tm = xtime_s(s[2] ^ s[3]); s[2] ^= tm ^ all;
+    tm = xtime_s(s[3] ^ t);    s[3] ^= tm ^ all;
+}
+NI static void mixcol_ref(unsigned char *s)
+{
+    unsigned char t = s[0], all = s[0] ^ s[1] ^ s[2] ^ s[3], tm;
+    tm = l8ref(s[0] ^ s[1], 0x1b); s[0] ^= tm ^ all;
+    tm = l8ref(s[1] ^ s[2], 0x1b); s[1] ^= tm ^ all;
+    tm = l8ref(s[2] ^ s[3], 0x1b); s[2] ^= tm ^ all;
+    tm = l8ref(s[3] ^ t, 0x1b);    s[3] ^= tm ^ all;
+}
+NI static unsigned int bm16(unsigned int x)     { return (x & 1) * 0x0135; }
+NI static unsigned int bm16b(unsigned int x)    { return ((x >> 15) & 1) * 1000; }
+NI static unsigned long bm32(unsigned long x)   { return (x & 1UL) * 0x12345678UL; }
+NI static unsigned int bmcmp(unsigned int a, unsigned int b) { return (a < b) * 0x0abc; }
+
 /* ---- in a loop, as a CRC ---- */
 NI static unsigned char crc8(const unsigned char *p, unsigned int n)
 {
@@ -199,6 +226,26 @@ static void test_expr(void)
     }
 }
 
+static void test_boolmul(void)
+{
+    unsigned char a[4], b[4];
+    unsigned long j;
+    unsigned int i, k;
+    for (i = 0; i < 400; i++) {
+        for (k = 0; k < 4; k++) a[k] = b[k] = (unsigned char)(i * 37u + k * 91u + 5u);
+        mixcol(a);
+        mixcol_ref(b);
+        Assert(a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3], "mix column through an inlined xtime");
+    }
+    for (j = 0; j < 65536UL; j += 331) {
+        unsigned int x = (unsigned int)j;
+        Assert(bm16(x) == ((x & 1) ? 0x0135 : 0), "bit times a word constant");
+        Assert(bm16b(x) == ((x & 0x8000) ? 1000 : 0), "top bit times a word constant");
+        Assert(bmcmp(x, 30000) == ((x < 30000) ? 0x0abc : 0), "comparison times a constant");
+    }
+    Assert(bm32(1UL) == 0x12345678UL && bm32(2UL) == 0 && bm32(0xFFFFFFFFUL) == 0x12345678UL, "bit times a long constant");
+}
+
 static void test_16(void)
 {
     unsigned long i;
@@ -245,6 +292,7 @@ int main(int argc, char *argv[])
     suite_setup("shift then xor on the bit shifted out");
     suite_add_test(test_8);
     suite_add_test(test_expr);
+    suite_add_test(test_boolmul);
     suite_add_test(test_16);
     suite_add_test(test_32);
     suite_add_test(test_loops);

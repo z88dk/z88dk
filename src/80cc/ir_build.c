@@ -15,6 +15,7 @@
 #include "ir_analysis.h"
 #include "ir_build.h"
 #include "ir_lower.h"
+#include "ir_opt.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -4159,6 +4160,27 @@ static void pure_register(const Func *f, SYMBOL *fn)
     fn->pure_fn = 1;
 }
 
+/* The cost of a body once the passes that shrink it have run: the byte-to-int
+   conversions of a narrow parameter, a literal that ended up unused, a constant
+   multiply that folded. Measured on a clone, so the function itself is untouched.
+   The plain estimate is made on the raw build and over-counts these. */
+static int inline_cost_optimised(const Func *f, int w4_cost)
+{
+    Func *cl = ir_clone_func((Func *)f);
+    if (!cl) return 1 << 20;
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_narrow_byte(cl);
+    (void)ir_opt_byte_cleanup(cl);
+    (void)ir_opt_copy_prop(cl);
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_const_fold(cl);
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_shl_cxor_expr(cl);     /* `(x<<1) ^ bit*K` is one op by the time it is lowered */
+    int c = ir_inline_cost(cl, w4_cost);
+    ir_func_free(cl);
+    return c;
+}
+
 static void inline_register(Func *f, SYMBOL *fn)
 {
     Type *ft = fn->ctype;
@@ -4226,8 +4248,17 @@ static void inline_register(Func *f, SYMBOL *fn)
                       && use_total(fn->name) == use_calls(fn->name)
                       && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
         if (!ir_inline_ok(f, 60)) return;
-        if (ir_inline_cost(f, 8) > max_ops
-            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+        int too_big = ir_inline_cost(f, 8) > max_ops
+                      && !(dropped && ir_inline_cost(f, 3) <= max_ops);
+        /* The raw count is high for a body that optimises down to little. Look at
+           the optimised body when the raw one is not hopeless. */
+        if (too_big && !opt_disabled("inline-opt-cost") && ir_inline_cost(f, 8) <= 4 * max_ops) {
+            /* Only where the raw count is far off: a body that is a little over the
+               limit is where the limit was tuned, and inlining it grows the code. */
+            int raw = ir_inline_cost(f, 8), opt = inline_cost_optimised(f, 8);
+            if (opt <= max_ops && 2 * opt <= raw) too_big = 0;
+        }
+        if (too_big) {
             /* Too big to inline everywhere, but a call that passes a constant to a
                parameter feeding the 16x16->32 multiply turns it into shifts. */
             if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
@@ -8024,6 +8055,23 @@ static int build_muldiv_integer(Builder *b, Node *n)
                    : NULL;
         if (litn) {
             int vv = (litn == n->right) ? l : r;  /* non-constant operand */
+            const Node *other = (litn == n->right) ? n->left : n->right;
+            /* A value that is 0 or 1 times C is `(-v) & C`: two ops, where the
+               shift-and-add chain for C is as many as C has runs of bits. */
+            if (other && !opt_disabled("bool-mul") && expr_nonneg_max((Node *)other) == 1) {
+                int64_t C = node_int_value(litn);
+                if (C > 1 || C < 0) {
+                    int kw = (width == 4) ? KIND_LONG : KIND_INT;
+                    int ng = new_temp_kind(b, kw);
+                    Op *no = ir_op_emit(cur_bb(b), IR_NEG);
+                    no->dst = ng; no->src[0] = vv; no->src[1] = -1;
+                    int rr = new_temp_kind(b, kw);
+                    Op *ao = ir_op_emit(cur_bb(b), IR_AND);
+                    ao->dst = rr; ao->src[0] = ng; ao->src[1] = -1;
+                    ao->imm = C;
+                    return rr;
+                }
+            }
             int srd = emit_const_mult_sr(b, vv, node_int_value(litn), width);
             if (srd >= 0) return srd;
         }
