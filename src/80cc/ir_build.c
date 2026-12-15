@@ -4027,7 +4027,8 @@ static int pure_loops_exit(const Func *f)
    arithmetic, so the store is `ST_MEM [p]` with p a vreg. It is the function's
    own memory when p is only ever made from LEAs by MOV/ADD/SUB/INC/DEC, and no
    such pointer is passed, stored, returned or otherwise let out: nothing outside
-   can then see the write. A vreg with no def (a parameter) is never one. */
+   can then see the write. A parameter is never one, even when the body gives
+   it a def (`out++`): its value on entry came from the caller. */
 static int pure_ptr_use(const Op *o, const char *L, int nv, int v)
 {
     (void)o; (void)nv;
@@ -4044,7 +4045,9 @@ static int pure_local_stores(const Func *f, char **out)
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            if (o->dst >= 0 && o->dst < nv) L[o->dst] = 1;
+            if (o->dst >= 0 && o->dst < nv
+                && !(f->vregs[o->dst].flags & IR_VREG_PARAM))
+                L[o->dst] = 1;
         }
     while (changed) {
         changed = 0;
