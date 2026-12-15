@@ -97,10 +97,37 @@ static void test_generic(void)
     (void)u;
 }
 
+/* C2y generic replacement (N3605): a _Generic in initialiser position is
+   replaced by its selected association. */
+static const char grepl_word[] = _Generic(0, default: "word");
+enum { grepl_two = (int)(_Generic(0, int: (2.5))) };
+
+static void test_generic_replacement(void)
+{
+    Assert(sizeof grepl_word == 5 && grepl_word[3] == 'd', "generic replacement supplies the initialiser");
+    Assert(grepl_two == 2, "generic replacement in a constant expression");
+
+    int v = _Generic(1, int: _Generic(2L, long: 7, default: 8), default: 9);
+    Assert(v == 7, "nested generic replacement");
+}
+
+/* C2y generic star arrays (N3348): specified bounds must match at every
+   dimension; [*] is a wildcard. */
+static void test_generic_star_arrays(void)
+{
+    Assert(_Generic(int[3][2], int[*][*]: 1, default: 0) == 1, "[*][*] matches any bounds");
+    Assert(_Generic(int[3][2], int[3][*]: 1, default: 0) == 1, "specified outer bound matches");
+    Assert(_Generic(int[3][2], int[*][2]: 1, default: 0) == 1, "specified inner bound matches");
+    Assert(_Generic(int[3][2], int[2][*]: 1, default: 0) == 0, "wrong outer bound does not match");
+    Assert(_Generic(int[3][2], int[*][3]: 1, default: 0) == 0, "wrong inner bound does not match");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
     suite_setup("_Generic");
     suite_add_test(test_generic);
+    suite_add_test(test_generic_replacement);
+    suite_add_test(test_generic_star_arrays);
     return suite_run();
 }

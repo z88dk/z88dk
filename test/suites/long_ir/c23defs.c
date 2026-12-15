@@ -44,11 +44,20 @@ static void test_memset_explicit(void)
     assertEqual(buf[0] | buf[3] | buf[5], 0);
 }
 
+static void test_static_assert_expr(void)
+{
+    /* static_assert as an expression of type void (C2y N3715) */
+    static_assert(1);
+    _Static_assert(1, "ok");
+    assertEqual(sizeof(static_assert(1)), 1);
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
     suite_setup("C23 stddef");
     suite_add_test(test_defs);
     suite_add_test(test_memset_explicit);
+    suite_add_test(test_static_assert_expr);
     return suite_run();
 }

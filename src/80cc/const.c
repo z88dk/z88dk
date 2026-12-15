@@ -1029,12 +1029,38 @@ static void decompose_float(double raw, struct fp_decomposed *fs)
             bit -= 8;
         if (i == mant_bytes * 2) {
             if (bit > 7) {
+                /* Round up: the dropped fraction is at least half an ulp
+                   (the guard nibble is >= 8). Add one ulp to the stored
+                   nibbles, least significant first. A positive value's top
+                   stored nibble tops out at 7 (its true digit minus 8); a
+                   carry into it crossing 7 is a binade crossing — the
+                   mantissa wraps to zero and the exponent steps up instead
+                   of landing on the invalid digit 8. A negative value's
+                   top nibble may be 8..15; only a carry past every nibble
+                   renormalises. (sccz80's exact hex packer does the same:
+                   a carry out of an all-ones fraction increments the
+                   exponent.) */
+                int k;
                 int carry = 1;
-                for (i = MAX_MANTISSA_SIZE - mant_bytes; i < MAX_MANTISSA_SIZE; i++) {
-                    int res = fs->mantissa[i] + carry;
 
-                    fs->mantissa[i] = res % 256;
-                    carry = res / 256;
+                for (k = mant_bytes * 2 - 1; k >= 0 && carry; k--) {
+                    int byteidx = (MAX_MANTISSA_SIZE - 1) - k / 2;
+                    int high = (k % 2 == 0);
+                    int nib = high ? fs->mantissa[byteidx] >> 4 : fs->mantissa[byteidx] & 0x0f;
+                    int limit = (k == 0 && raw > 0) ? 7 : 15;
+
+                    if (nib == limit) {
+                        nib = 0;
+                        if (k == 0)
+                            fs->exponent++;
+                    } else {
+                        nib++;
+                        carry = 0;
+                    }
+                    if (high)
+                        fs->mantissa[byteidx] = (unsigned char)((nib << 4) | (fs->mantissa[byteidx] & 0x0f));
+                    else
+                        fs->mantissa[byteidx] = (unsigned char)((fs->mantissa[byteidx] & 0xf0) | nib);
                 }
             }
             break;

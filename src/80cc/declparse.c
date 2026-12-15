@@ -1442,11 +1442,20 @@ Type *parse_parameter_list(Type *return_type)
 
     if ( rcmatch(')') ) {
         cmatch(')');
+        ext_check("empty-parameter-list", "removed-in-c23", "an empty parameter list");
+        if ( c_c23 )
+            warningfmt("empty-parameter-list", "an empty parameter list () is an unprototyped declaration; it was removed in C23, where () means (void)");
         func = CALLOC(1,sizeof(*func));
         func->kind = KIND_FUNC;
         func->size = 0;
         func->len = 1;
-        func->funcattrs.oldstyle = 1;  // i.e. arbitrary number of parameters
+        /* () stays an old-style declaration with an unspecified parameter
+           list (arbitrary number of parameters): real-world headers still
+           forward-declare with () and define with named parameters later,
+           and declfunc adopts the definition's parameters. It is diagnosed
+           by the warning above and can be rejected with
+           --reject=empty-parameter-list. */
+        func->funcattrs.oldstyle = 1;
         func->return_type = return_type;
         func->parameters = array_init(free_type);
         parse_trailing_modifiers(func);
@@ -1466,8 +1475,11 @@ Type *parse_parameter_list(Type *return_type)
 
         if ( param == NULL ) {
             // KR Fake an argument
-            if ( !iskr && c_c23 )
-                warningfmt("kr-definition", "A function definition with an identifier list was removed in C23; give the parameters types in the list");
+            if ( !iskr ) {
+                ext_check("kr-definition", "removed-in-c23", "a K&R-style function definition");
+                if ( c_c23 )
+                    warningfmt("kr-definition", "A K&R-style function definition with an identifier list is obsolescent and was removed in C23; give the parameters types in the list");
+            }
             iskr = 1;            
             param = CALLOC(1,sizeof(*param));
             *param = *type_int;  // Implicitly int

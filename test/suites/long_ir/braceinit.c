@@ -14,6 +14,20 @@ struct point { int x, y; };
 struct point g_pt = {};
 int g_arr[3] = {};
 
+/* A pointer to a struct is a scalar: `{ &s }` is one expression, at file
+   scope and for a function static (sccz80 bracesptr.c). Routing it to the
+   struct-image path crashed on the pointee type's null fields. */
+struct S { int x; };
+struct S gs = { 3 };
+struct S *gsp = { &gs };
+static struct S fs = { 4 };
+static struct S *fsp = { &fs };
+
+/* Hex float just below a binade edge: must round up to the power of two,
+   not truncate to the neighbour below. */
+static double hedge = 0x1.ffffffffff8p0;
+static double hnegedge = -0x1.ffffffffff8p0;
+
 static int stat_val(void) { static int s = {7}; return ++s; }
 static int stat_empty(void) { static int s = {}; return ++s; }
 
@@ -27,7 +41,11 @@ static int locals(int n)
     struct point q = {};
     int u[2] = {};
     int trailing = { 3, };
-    return a + b + (int)c + (p == 0) + t + q.y + u[1] + trailing;
+    struct S sa = { 6 };
+    struct S *lp = { &sa };
+    static struct S *sp = { &gs };
+    return a + b + (int)c + (p == 0) + t + q.y + u[1] + trailing
+        + (lp->x == 6) + (sp->x == 3);
 }
 
 static void test_braceinit(void)
@@ -44,7 +62,11 @@ static void test_braceinit(void)
     assertEqual(stat_val(), 9);
     assertEqual(stat_empty(), 1);
     assertEqual(stat_empty(), 2);
-    assertEqual(locals(4), 5 + 0 + 0 + 1 + 0 + 0 + 0 + 3);
+    assertEqual(locals(4), 5 + 0 + 0 + 1 + 0 + 0 + 0 + 3 + 1 + 1);
+    assertEqual(gsp->x, 3);
+    assertEqual(fsp->x, 4);
+    assertEqual(hedge == 2.0, 1);
+    assertEqual(hnegedge == -2.0, 1);
 }
 
 int main(int argc, char *argv[])

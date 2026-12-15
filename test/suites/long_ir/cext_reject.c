@@ -18,6 +18,11 @@ int g(void) { return 1; }
 int f(void) { if (int x = g(); x > 0) return x; return 0; }
 #elif defined(T_UTF8_IDENTIFIERS)
 int f(void) { int café = 1; return café; }
+#elif defined(T_KR_DEFINITION)
+int f(a) int a; { return a; }
+#elif defined(T_EMPTY_PARAMETER_LIST)
+int g();
+int f(void) { return g(); }
 #else
 #error "no feature selected"
 #endif
