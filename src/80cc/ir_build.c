@@ -3763,6 +3763,15 @@ static int build_compound_muldiv(Builder *b, Node *n)
    The hint lets the result write straight into the target slot, no copy. */
 static inline int get_dest_vreg(Builder *b, int hint, int width)
 {
+    /* A hint narrower than the result is not its home: the callers stamp the
+       dest with the op's width, which would relabel a 16-bit local written by
+       a 32-bit expression (`x = (unsigned)(x << 1) ^ 0xA5C3UL`) as 4 bytes.
+       The assignment truncates a wider result itself. A hint WIDER than the
+       result is left as it was: that direction is handled by the widening
+       after the expression and is worth the saved copy. */
+    if (hint >= 0 && b->f->vregs[hint].width > 0
+        && b->f->vregs[hint].width < width && !opt_disabled("hint-width"))
+        return new_temp(b, width);
     return hint >= 0 ? hint : new_temp(b, width);
 }
 
