@@ -150,7 +150,9 @@ int fnumber(LVALUE *lval)
         int isunsigned = 0;
         int islong = 0;
 
-        if ( line[lptr] == 'f' ) {
+        /* number() folds suffix case. A dotted constant stops in this
+           loop, so 1.5F and 1.0L have to be accepted here. */
+        if ( line[lptr] == 'f' || line[lptr] == 'F' ) {
             lptr++;
             if ( line[lptr] == '1' && line[lptr+1] == '6') {
                 lptr+=2;
@@ -164,7 +166,7 @@ int fnumber(LVALUE *lval)
             isunsigned = 1;
         }
 
-        if ( line[lptr] == 'l') {
+        if ( line[lptr] == 'l' || line[lptr] == 'L') {
             lptr++;
             islong = 1;
         } else if ( line[lptr] == 'h' ) {
