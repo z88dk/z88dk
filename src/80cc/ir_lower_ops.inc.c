@@ -690,6 +690,10 @@ static int try_inplace_home_unop(FILE *out, const Func *f, const Op *op,
     PhysReg pr = byte_home_phys(f, op->dst);
     if (pr == IR_PR_NONE) return 0;
     emit(out, "%s\t%s", mnem, byte_home_reg(pr));
+    /* inc/dec of a register set Z from the stepped byte: a zero test of it
+       right after (a counted loop's exit) needs no `ld a,r; or a`. */
+    if (!opt_disabled("home-step-z") && (!strcmp(mnem, "inc") || !strcmp(mnem, "dec")))
+        L.rs.z_from_v = op->dst + 1;
     byte_home_bc_written(pr);
     if (byte_home_slotbacked(pr)) L.cur_de_byte_home_dirty = 1;
     invalidate_a_cache();   /* result is in the home reg, not A */

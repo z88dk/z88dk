@@ -881,6 +881,17 @@ countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: countdown_off.bin
+$(call longir,ecounter,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+ecounter_asm.asm: ecounter.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+ecounter_asm.ok: ecounter_asm.asm
+	@awk '/^\._crc16_e/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]dec[[:space:]]+e$$' || { echo "no dec e in crc16_e"; exit 1; }
+	@touch $@
+all: ecounter_asm.ok
+ecounter_off.bin: $(SOURCES) ecounter.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cd-counter-ehome -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: ecounter_off.bin
 $(call longir,postppstore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,hibyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,bcshift,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)

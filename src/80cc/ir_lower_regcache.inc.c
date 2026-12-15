@@ -3829,8 +3829,70 @@ static int ptr_home_cmp_ok(const Func *f, const Op *o)
     return ir_home_assigned(f, s1) == IR_PR_SPILL || vreg_in_pr_bc(f, s1);
 }
 
+/* The BC in-place forms (see bc_word_home_ok): a word held in BC is shifted by
+   `sla c; rl b`, tested through the carry and updated byte-wise through A, so
+   none of it touches DE. Structural, so the static region proof and the
+   per-op check agree without a lowering point. */
+static int bc_word_home_ok(const Func *f, int v);
+static const BB *bb_of_id(const Func *f, int id)
+{
+    for (int b = 0; b < f->n_bbs; b++) if (f->bbs[b].id == id) return &f->bbs[b];
+    return NULL;
+}
+/* ops[j] is the AND of a fused shift-and-test (gen_bitop): `v & 0x8000`, its
+   branch, and an in-place `v <<= 1` leading both arms. */
+static int bc_fused_test_op(const Func *f, const BB *bb, int j)
+{
+    const Op *o = &bb->ops[j];
+    if (opt_disabled("bc-inplace") || !CPU_HAS_CB_SHIFTS()) return 0;
+    if (o->kind != IR_AND || o->src[1] != -1 || (uint16_t)o->imm != 0x8000) return 0;
+    if (o->src[0] < 0 || !bc_word_home_ok(f, o->src[0])) return 0;
+    if (j + 1 >= bb->n_ops) return 0;
+    const Op *br = &bb->ops[j + 1];
+    if ((br->kind != IR_BR_ZERO && br->kind != IR_BR_COND) || br->src[0] != o->dst) return 0;
+    if (bb->succ[0] < 0 || bb->succ[1] < 0) return 0;
+    const BB *a = bb_of_id(f, bb->succ[0]), *b = bb_of_id(f, bb->succ[1]);
+    if (!a || !b || a->n_ops == 0 || b->n_ops == 0) return 0;
+    const Op *sa = &a->ops[0], *sb = &b->ops[0];
+    return sa->kind == IR_SHL && sa->src[0] == o->src[0] && sa->dst == o->src[0]
+        && sa->src[1] == -1 && sa->imm == 1
+        && sb->kind == IR_SHL && sb->src[0] == o->src[0] && sb->dst == o->src[0]
+        && sb->src[1] == -1 && sb->imm == 1;
+}
+/* An op that lowers to a BC in-place form and leaves DE alone. */
+static int bc_inplace_clean(const Func *f, const Op *o)
+{
+    if (opt_disabled("bc-inplace")) return 0;
+    if (o->kind != IR_AND && o->kind != IR_OR && o->kind != IR_XOR && o->kind != IR_SHL)
+        return 0;
+    if (o->dst < 0 || o->dst >= f->n_vregs || f->vregs[o->dst].width != 2) return 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        const BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            if (&bb->ops[j] != o) continue;
+            if (o->kind == IR_SHL) {
+                /* the in-place shift that opens an arm of a fused test */
+                if (j != 0 || o->src[1] != -1 || o->imm != 1 || o->dst != o->src[0]) return 0;
+                for (int p = 0; p < f->n_bbs; p++)
+                    for (int q = 0; q < f->bbs[p].n_ops; q++)
+                        if (f->bbs[p].ops[q].kind == IR_AND
+                            && bc_fused_test_op(f, &f->bbs[p], q)
+                            && (f->bbs[p].succ[0] == bb->id || f->bbs[p].succ[1] == bb->id))
+                            return 1;
+                return 0;
+            }
+            if (o->kind == IR_AND && bc_fused_test_op(f, bb, j)) return 1;
+            /* a constant bit-op on the BC home itself: byte-wise through A */
+            return o->src[1] == -1 && o->dst == o->src[0] && !o->imm_sym
+                && bc_word_home_ok(f, o->dst);
+        }
+    }
+    return 0;
+}
+
 static int op_de_clean(const Func *f, const Op *o)
 {
+    if (bc_inplace_clean(f, o)) return 1;
     int dw = (o->dst >= 0 && o->dst < f->n_vregs)
            ? f->vregs[o->dst].width : 0;
     /* Word DE-home: the accumulate and the home's own `ld de,K` init both
@@ -4330,6 +4392,7 @@ static int mov_slot_to_park_ok(const Func *f, const Op *o)
 static int op_de_clean_static_inner(const Func *f, const BB *bb, int j)
 {
     const Op *o = &bb->ops[j];
+    if (bc_inplace_clean(f, o)) return 1;
     if (mov_slot_to_park_ok(f, o)) return 1;
     if (cmp_ne0_bc_shape_ok(f, o) && j + 1 < bb->n_ops) {
         const Op *nxt = &bb->ops[j + 1];

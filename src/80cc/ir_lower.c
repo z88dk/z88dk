@@ -9912,7 +9912,30 @@ static int word_home_is_shift_loop(const Func *f, int v)
         }
     return 0;
 }
+static void confirm_word_home_pick_core(Func *f, const int *bb_alias);
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
+{
+    confirm_word_home_pick_core(f, bb_alias);
+    /* The DE pick is now settled, so DE is known to be free or not: a narrowed
+       countdown counter can take E where it is. */
+    int ce = ir_alloc_counter_e_home(f);
+    if (ce >= 0) {
+        /* E is only worth having where the whole counter loop keeps DE clean, so
+           the home stays in E across it. Without that region every step is a
+           slot round trip plus the E write, worse than the plain slot step. */
+        int rlo = -1, rhi = -1;
+        compute_home_region(f, ce, bb_alias, &rlo, &rhi);
+        if (rlo < 0) {
+            f->vreg_to_phys[ce] = IR_PR_SPILL;
+            if (f->home_lo) f->home_lo[ce] = 0;
+            if (f->home_hi) f->home_hi[ce] = INT_MAX;
+        } else {
+            ir_assign_slots(f);
+            L.cur_frameless = frameless_ok(f);
+        }
+    }
+}
+static void confirm_word_home_pick_core(Func *f, const int *bb_alias)
 {
     if (!ir_alloc_word_home_picked()) return;
     if (f->word_home_vreg >= 0) {

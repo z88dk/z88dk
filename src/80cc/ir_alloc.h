@@ -41,6 +41,10 @@ int ir_hl_arg_const(const Func *f, const Op *use, int v);
    so a re-run of ir_alloc offers its register to the next candidate instead of
    leaving it unused. Reset per function. */
 void ir_alloc_veto_reset(void);
+/* A narrowed countdown counter that won no register takes E where DE is free
+   (call after the word-home pick is confirmed or rejected). Returns the vreg
+   it gave E, or -1. */
+int  ir_alloc_counter_e_home(Func *f);
 void ir_alloc_de_veto(int on);
 void ir_alloc_veto_add(int vreg);
 void ir_alloc_de_param_veto(const Func *f, int vreg);
