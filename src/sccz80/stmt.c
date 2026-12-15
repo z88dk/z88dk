@@ -111,6 +111,10 @@ static int statement_impl(void)
         case '{':
             ++scope_block;
             inbyte();
+            /* C99 6.4.2.2: the name array is declared as if it followed
+               this brace. Nested braces already have ncmp >= 1. */
+            if (ncmp == 0 && currfn != NULL)
+                implicit_func();
             compound();
             st = lastst;
             break;

@@ -13,6 +13,7 @@
 static zdouble   CalcStand(Kind left_kind, zdouble left, void (*oper)(LVALUE *), zdouble right);
 static void     nstep(LVALUE *lval, int n, void (*unstep)(LVALUE *lval));
 static void     store(LVALUE *lval);
+static void     diagnose_const_modify(LVALUE *lval);
 
 int primary(LVALUE* lval)
 {
@@ -61,20 +62,6 @@ int primary(LVALUE* lval)
         } else if ( strcmp(sname, "__builtin_offsetof") == 0 ) {
             offset_of(lval);
             return(0);
-        } else if ( strcmp(sname, "__func__") == 0 ) {
-            int32_t litlab;
-            // Stuff currfn->name into input stream, call const
-            size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &litlab);
-            lval->const_val = litlab;
-            lval->is_const = 0; /* string address not constant */
-            lval->ltype = make_pointer(type_char);
-            lval->ptr_type = KIND_CHAR; /* djm 9/3/99 */
-            lval->val_type = KIND_INT;
-            lval->flags = FLAGS_NONE;
-            immedlit(litlab,lval->const_val);
-            nl();
-            return 0;
         } else if (strcmp(sname, "nullptr") == 0 &&
                    !findloc(sname) && !findstc(sname) && !findglb(sname)) {
             /* C23 nullptr (N3042). Same model as 80cc: a null void pointer,
@@ -156,6 +143,7 @@ int primary(LVALUE* lval)
                     return (1);
                 }
                 /* Handle arrays... */
+                emit_implicit_func(ptr);
                 gen_address(ptr);
                 /* djm sommat here about pointer types? */
                 lval->indirect_kind = lval->ptr_type = ptr->type;
@@ -761,9 +749,13 @@ void nstep(
         zadd_const(lval, -n);
 }
 
-/* symbol->isconst is never written. The qualifier is on the type.
+/* The qualifier lives on the type. copy_const mirrors it onto the symbol.
    Initialisers do not call store, so a store here is an assignment.
-   deref() clears the symbol, so *p and a[i] are seen on ltype only. */
+   deref() clears the symbol, so *p and a[i] are seen on ltype only.
+   A member of a const aggregate is invisible to this check: member
+   lookup replaces the aggregate type. qualify_member copies that const
+   onto the member type first. Without the copy, constmem.c reports 1
+   of 10 stores, the whole aggregate only. */
 static void diagnose_const_modify(LVALUE *lval)
 {
     if ( (lval->ltype == NULL || lval->ltype->isconst == 0) &&
@@ -778,7 +770,7 @@ static void diagnose_const_modify(LVALUE *lval)
 void store(LVALUE* lval)
 {
     diagnose_const_modify(lval);
-    if ( lval->symbol ) 
+    if ( lval->symbol )
         lval->symbol->isassigned = YES;
     if (lval->symbol && (lval->symbol->type == KIND_PORT8 || lval->symbol->type == KIND_PORT16) ) {
         gen_intrinsic_out(lval->symbol);

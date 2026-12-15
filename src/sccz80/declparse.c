@@ -1675,6 +1675,10 @@ int declare_local(int local_static, int permit_storage)
             int pending = debug_size_pending(type);
 
             sym = addglb(namebuf, type, ID_VARIABLE, type->kind, 0, LSTATIC);
+            /* Local statics are function-scoped. An inner block's static
+               __func__ is the same object as the implicit array. */
+            if (sym->implicit_func)
+                multidef(type->name);
             if ( cmatch('=')) {
                 sym->isassigned = 1;
                 sym->initialised = 1;
@@ -2744,6 +2748,38 @@ static int get_parameter_size(Type *functype, Type *type)
 }
 
 
+/* C99 __func__: static const char __func__[] = "<function-name>".
+   The bytes are written on the first use of the address. sizeof only
+   needs the type size, so an unused name adds no rodata.
+   An initialiser (static const char *p = __func__) does not see it.
+   init() looks up the raw global name, as it does for any local static. */
+void implicit_func(void)
+{
+    char namebuf[NAMESIZE * 2 + 10];
+    Type *elem;
+    Type *arr;
+    SYMBOL *sym;
+    size_t len;
+
+    if (currfn == NULL || currfn->name[0] == 0)
+        return;
+    len = strlen(currfn->name);
+    snprintf(namebuf, sizeof(namebuf), "st_%s_%s", currfn->name, "__func__");
+    if (findglb(namebuf) != NULL)
+        return;
+    elem = CALLOC(1, sizeof(*elem));
+    elem->kind = KIND_CHAR;
+    elem->size = 1;
+    elem->len = 1;
+    elem->isconst = 1;
+    arr = make_array(elem, (int32_t)len + 1);
+    sym = addglb(namebuf, arr, ID_VARIABLE, KIND_ARRAY, 0, LSTATIC);
+    sym->isassigned = 1;
+    sym->initialised = 1;
+    sym->implicit_func = 1;
+    sym->scope_block = scope_block;
+}
+
 static void declfunc(Type *functype, enum storage_type storage)
 {
     int where;
@@ -2755,6 +2791,7 @@ static void declfunc(Type *functype, enum storage_type storage)
         if ( currfn->func_defined ) {
             errorfmt("Function '%s' was already defined at %s", 1, functype->name, currfn->declared_location);
             junk();
+            currfn = NULL;
             return;
         }
         if ( storage == LSTATIC && currfn->storage != LSTATIC) {
@@ -3000,6 +3037,7 @@ static void declfunc(Type *functype, enum storage_type storage)
 #endif
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
+    currfn = NULL;
     current_block = 0;
 }
 

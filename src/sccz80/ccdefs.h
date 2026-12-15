@@ -208,6 +208,7 @@ extern void       hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp
 /* declinit.c */
 extern int        initials(const char *dropname, Type *type);
 extern int        str_init(Type *tag);
+extern void       emit_implicit_func(SYMBOL *sym);
 
 extern void       array_free(array *arr);
 extern size_t     array_len(array *arr);
@@ -223,6 +224,7 @@ extern Type     *asm_function(const char *name);
 extern Type      *make_pointer(Type *base_type);
 extern Type      *dodeclare(enum storage_type storage);
 extern int        declare_local(int local_static, int permit_storage);
+extern void       implicit_func(void);
 extern void       declare_func_kr(void);
 extern int        ispointer(Type *type);
 extern void       type_describe(Type *type, UT_string *output);

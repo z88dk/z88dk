@@ -81,7 +81,7 @@ END
 
     ( my $test_expanded = $test ) =~
         s/([^a-z0-9])/ sprintf("_%02x", ord($1)) /ige;
-    my @map = grep { !/zcc|crt0/ && /$test_expanded|_main|_one/ }
+    my @map = grep { !/zcc|crt0|__func__|_5ffunc_5f/ && /$test_expanded|_main|_one/ }
         path("${test}.map")->lines;
     spew( "${test}1.map", @map );
 

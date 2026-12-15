@@ -101,6 +101,41 @@ int initials(const char *dropname, Type *type)
     return (desize);
 }
 
+/* Write the function-name bytes. Output goes straight to the file: a
+   staged expression can be thrown away, and the label must stay. */
+void emit_implicit_func(SYMBOL *sym)
+{
+    char *saved_stage;
+    t_buffer *saved_buf;
+    const char *text;
+
+    if (sym == NULL || sym->implicit_func != 1 || currfn == NULL)
+        return;
+    sym->implicit_func = 2;
+    text = currfn->name;
+    saved_stage = stagenext;
+    saved_buf = currentbuffer;
+    stagenext = NULL;
+    currentbuffer = NULL;
+
+    gen_switch_section(get_section_name(sym->ctype ? sym->ctype->namespace : NULL, c_rodata_section));
+    prefix();
+    outname(sym->name, YES);
+    col();
+    nl();
+    defmesg();
+    outstr(text);
+    outbyte('"');
+    nl();
+    defbyte();
+    outdec(0);
+    nl();
+    gen_switch_section(currfn->flags & NONBANKED ? c_home_section : c_code_section);
+
+    stagenext = saved_stage;
+    currentbuffer = saved_buf;
+}
+
 static int add_bitfield(Type *bitfield, int *value)
 {
     Kind valtype;

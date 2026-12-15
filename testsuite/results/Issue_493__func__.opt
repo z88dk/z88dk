@@ -14,7 +14,12 @@
 	push	hl
 	push	bc
 	push	hl
-	ld	hl,i_0+0
+	SECTION	rodata_compiler
+._st_func___func__
+	defm	"func"
+	defb	0
+	SECTION	code_compiler
+	ld	hl,_st_func___func__
 	push	hl
 	pop	bc
 	pop	bc
@@ -23,7 +28,12 @@
 
 
 ._main
-	ld	hl,i_5+5
+	SECTION	rodata_compiler
+._st_main___func__
+	defm	"main"
+	defb	0
+	SECTION	code_compiler
+	ld	hl,_st_main___func__
 	push	hl
 	call	_func
 	pop	bc
@@ -33,14 +43,6 @@
 
 	SECTION	bss_compiler
 	SECTION	code_compiler
-
-	SECTION	rodata_compiler
-.i_1
-	defm	"func"
-	defb	0
-
-	defm	"main"
-	defb	0
 
 
 
