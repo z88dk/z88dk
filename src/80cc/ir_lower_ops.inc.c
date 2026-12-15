@@ -2811,6 +2811,57 @@ static int byte_to_reg_direct(FILE *out, const Func *f, int v, const char *r)
     return byte_to_reg_direct_ex(out, f, v, r, !strcmp(r, "e") ? 2 : 1);
 }
 
+/* `x ^= (unsigned)b << 8` (or `|=`) updated in place, x not in BC: the shifted
+   value only has a high half, so the update is one byte op on the high byte of
+   x. With the byte b already in A and x in HL, in a frame slot or at the top of
+   the stack, load x into HL, `xor h; ld h,a` and commit: the `ld h,a; ld l,0;
+   ex de,hl` build of the shifted byte and the six-instruction two-byte xor go.
+   The window (zero-extend, shift, xor) is decided at the zero-extend, which and
+   the shift then emit nothing; the XOR does the work, so the commit sees its
+   own op's liveness. Both checks below are made at the zero-extend and hold at
+   the XOR, since nothing is emitted in between. */
+static int hibyte_hl_ok(Func *f, int byte_v, const Op *xr)
+{
+    int dst = xr->dst;
+    if (opt_disabled("hl-hibyte") || opt_disabled("bc-hibyte")) return 0;
+    PhysReg h = ir_home_assigned(f, dst);
+    if (h != IR_PR_SPILL && h != IR_PR_STACK && h != IR_PR_HL) return 0;
+    if (f->vregs[dst].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (g_hc.home_is_word && dst == g_hc.func_whome) return 0;
+    if (!a_has(byte_v)) return 0;               /* the byte was just loaded: it is in A */
+    /* Loading x into HL must leave A alone, because A holds the byte and it has
+       no slot to come back from. A value already in HL/BC/DE, or parked on the
+       stack, is read without A; a frame word is only on a CPU with an IX frame
+       (the sp frames and gbz80 read it through `ld a,(hl+)`, which takes A),
+       except the word at the top of the stack, read by `pop hl; push hl`. */
+    return hl_has(dst) || bc_has(dst) || de_has(dst)
+        || (vreg_is_pr_stack(f, dst) && stack_parked(dst))
+        || (fp_active(f) && !IS_GBZ80() && h == IR_PR_SPILL && slot_off(f, dst) >= 0
+            && !(f->vregs[dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                                        | IR_VREG_PARAM_IN_PLACE)))
+        || (!fp_active(f) && h == IR_PR_SPILL && tos_pushpop_load_ok(f)
+            && slot_off(f, dst) + L.cur_sp_adjust == 0
+            && !(f->vregs[dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                                        | IR_VREG_PARAM_IN_PLACE)));
+}
+
+/* The XOR/OR of a window decided by hibyte_hl_ok. */
+static void hibyte_hl_emit(FILE *out, Func *f, int byte_v, const Op *xr)
+{
+    int dst = xr->dst;
+    load_to_hl(out, f, dst);
+    if (!a_has(byte_v)) {                       /* a path took A after all: the byte is gone */
+        ir_lower_loc();
+        fprintf(stderr, "ir_lower: internal error: the high-byte merge lost its byte in A\n");
+        exit(1);
+    }
+    emit(out, "%s\th", xr->kind == IR_XOR ? "xor" : "or");
+    emit(out, "ld\th,a");
+    invalidate_a_cache();
+    hl_about_to_change(-1);
+    commit_hl_result(out, f, dst);
+}
+
 static int gen_conv_zx(FILE *out, Func *f, const Op *op)
 {
     int src_w = f->vregs[op->src[0]].width;
@@ -2831,15 +2882,21 @@ static int gen_conv_zx(FILE *out, Func *f, const Op *op)
             && f->vregs[xr->dst].width == 2
             && find_unique_use(f, op->dst) == sh
             && find_unique_use(f, sh->dst) == xr
-            && bc_word_home_ok(f, xr->dst)) {
-            load_byte_to_a(out, f, op->src[0]);
-            emit(out, "%s\tb", xr->kind == IR_XOR ? "xor" : "or");
-            emit(out, "ld\tb,a");
-            invalidate_a_cache();
-            if (hl_has(xr->dst)) invalidate_hl_cache();
-            if (de_has(xr->dst)) invalidate_de_cache();
-            cache_bc(xr->dst);
-            L.la.cur_skip_next_op = 2;
+            && (bc_word_home_ok(f, xr->dst) || hibyte_hl_ok(f, op->src[0], xr))) {
+            if (bc_word_home_ok(f, xr->dst)) {
+                load_byte_to_a(out, f, op->src[0]);
+                emit(out, "%s\tb", xr->kind == IR_XOR ? "xor" : "or");
+                emit(out, "ld\tb,a");
+                invalidate_a_cache();
+                if (hl_has(xr->dst)) invalidate_hl_cache();
+                if (de_has(xr->dst)) invalidate_de_cache();
+                cache_bc(xr->dst);
+                L.la.cur_skip_next_op = 2;
+                return 0;
+            }
+            /* HL form: emit nothing here or at the shift; the XOR merges */
+            L.la.cur_hibyte_byte = op->src[0] + 1;
+            L.la.cur_hibyte_shl = sh->dst + 1;
             return 0;
         }
     }
@@ -3798,6 +3855,9 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
     if (L.la.cur_skip_shl_bc) {
         L.la.cur_skip_shl_bc = 0;
         return 0;                   /* the fused `sla c; rl b` did this shift */
+    }
+    if (L.la.cur_hibyte_shl && op->dst + 1 == L.la.cur_hibyte_shl) {
+        return 0;                   /* the shift of a high-byte merge: the XOR does it */
     }
     /* `x ^= (unsigned)b << 8` (or `|=`) into a word held in BC: the shifted
        byte only has a high half, so the update is one byte op on B. The shift
@@ -8339,6 +8399,15 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         return 0;
     if (try_de_home_dec_and(out, f, op))
         return 0;
+    /* The XOR/OR of a deferred high-byte merge (see hibyte_hl_ok): the byte is in A,
+       the zero-extend and the shift emitted nothing. */
+    if (L.la.cur_hibyte_shl && (op->kind == IR_XOR || op->kind == IR_OR)
+        && op->src[1] >= 0 && op->src[1] + 1 == L.la.cur_hibyte_shl) {
+        int byte_v = L.la.cur_hibyte_byte - 1;
+        L.la.cur_hibyte_byte = L.la.cur_hibyte_shl = 0;
+        hibyte_hl_emit(out, f, byte_v, op);
+        return 0;
+    }
 
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
         /* Byte bitwise in A — no widening, no high-byte work.

@@ -228,6 +228,7 @@ typedef struct {
         int cur_br_value_dead;   /* BR_ZERO/COND: tested value dead after → test in place */
         int cur_branch_test_label, cur_skip_next_op;
         int shl_skip_n, cur_skip_shl_add_hl, cur_skip_shl_byte, cur_skip_shl_bc;
+        int cur_hibyte_byte, cur_hibyte_shl;   /* vreg+1 of a deferred high-byte merge, 0 = none */
         /* [IR_SHRNARROW] Bytes of a width-4 shift result that actually
            survive: set only when the shift's SOLE use is a CONV_TRUNC to that
            width, so the high bytes may be left wrong. 0 = all four. */
@@ -12777,7 +12778,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
     L.la.cur_dehl_bc_is_low = 0;
     cur_emitted_file = NULL;
     cur_emitted_line = 0;
-    L.la.shl_skip_n = 0;
+    L.la.shl_skip_n = 0; L.la.cur_hibyte_byte = L.la.cur_hibyte_shl = 0;
     cur_bb = NULL;
     cur_bank_fn = NULL;   /* __addressmod: bank unknown at function entry */
     L.ss_cur_g = -1;   /* no current op during prologue */
