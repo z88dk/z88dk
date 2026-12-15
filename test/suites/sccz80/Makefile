@@ -51,6 +51,7 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out typeof.c,$(CFILES))
 endif
 # calllimit.c is expected to fail. It is checked separately, not run.
+# parambad.c is the parameter-scope diagnostics. It is checked separately, not run.
 # declbad.c is expected to fail. It is checked separately, not run.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
@@ -69,11 +70,12 @@ endif
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
+# paramsize.c is the parameter-scope bound. 80cc is a separate front end.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c parambad.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c typeof_ident.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c typeof_ident.c paramsize.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -89,7 +91,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_parambad
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -114,6 +116,16 @@ test_declbad: declbad.c
 	grep -F "Typedef 'Tval' is not a variable" declbad.output
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
+
+# n is visible, so a non-constant bound is not "Unknown symbol".
+# The name is not visible inside its own bound.
+.PHONY: test_parambad
+test_parambad: parambad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o parambad.o > parambad.output 2>&1
+	grep -F "Expecting constant expression" parambad.output
+	grep -F "Unknown symbol: buf" parambad.output
+	grep -F "Unknown symbol: n" parambad.output && exit 1 || true
+	rm -f parambad.o parambad.output
 
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup

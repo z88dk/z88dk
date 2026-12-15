@@ -1202,13 +1202,34 @@ static int check_existing_parameter(Type *func, Type *param)
     return 0;
 }
 
+/* Each parameter list is its own level, so an inner name can shadow an
+   outer parameter. The entries are dropped at the end of the declarator. */
+static int param_scope_depth;
+
+static void remember_parameter(Type *param)
+{
+    SYMBOL *sym;
+    int saved;
+
+    if (param->name[0] == '\0' || param->kind == KIND_ELLIPSES)
+        return;
+    saved = ncmp;
+    ncmp = saved + param_scope_depth;
+    sym = addloc(param->name, param, ID_VARIABLE, param->kind, 0);
+    ncmp = saved;
+    if (sym)
+        sym->isassigned = 1;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
     Type *param;
     int   iskr = 0;
+    SYMBOL *scope_mark = locptr;
 
     needchar('(');
+    param_scope_depth++;
 
     if ( rcmatch(')') ) {
         cmatch(')');
@@ -1220,6 +1241,7 @@ Type *parse_parameter_list(Type *return_type)
         func->return_type = return_type;
         func->parameters = array_init(free_type);
         parse_trailing_modifiers(func);
+        param_scope_depth--;
         return func;
     }
 
@@ -1274,8 +1296,11 @@ Type *parse_parameter_list(Type *return_type)
             snprintf(param->name, sizeof(param->name),"0__parameter_%d",(int)array_len(func->parameters));
             param->name[0] = 0;
         }
-        if ( check_existing_parameter(func, param) == 0 )            
+        if ( check_existing_parameter(func, param) == 0 ) {
             array_add(func->parameters, param);
+            /* Later parameters see this name. Popped with scope_mark. */
+            remember_parameter(param);
+        }
 
         if ( !rcmatch(','))  {
             if ( iskr && !rcmatch(')'))  {
@@ -1293,6 +1318,8 @@ Type *parse_parameter_list(Type *return_type)
         handle_kr_type_parameters(func);
     }
 
+    locptr = scope_mark;
+    param_scope_depth--;
     return func;
 }
 
