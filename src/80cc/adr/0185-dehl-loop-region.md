@@ -19,7 +19,7 @@ between.
 A loop qualifies when
 - it has one entry, through the header, and each entry edge is an unconditional
   last-op `BR`; every exit edge is an unconditional last-op `BR`;
-- every op in it is one of: `SHL` by 1..4 on the home (or into a temp whose only
+- every op in it is one of: `SHL` or logical `SHR` by 1..4 on the home (or into a temp whose only
   reader is the next in-place bit-op on the home), `AND`/`OR`/`XOR` by an immediate
   in place, a single-byte `AND` mask whose only reader is the branch after it,
   `INC`/`DEC` of a byte counter, branches within the loop, `NOP`/`BR`;
@@ -42,6 +42,7 @@ straight into the branch. After each, the register beliefs are dropped.
 - Gate: `--opt-disable=dehl-region`. Test: long_ir `dehlloop` (13 variants, an
   asm check and a gate-off run); its call-in-body, mid-loop-exit and two-longs shapes
   must NOT take the region and still compute the right value.
+- Reflected CRCs (`x >> 1`, bit-0 test) are covered by the logical `SHR` form.
 - Not done: a value used by a call or other op in the loop, a loop with a
   conditional exit, a counter in a slot reached through HL, and the entry/exit
   overhead of the surrounding function.

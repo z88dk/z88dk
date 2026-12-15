@@ -3867,9 +3867,16 @@ static int dh_shl(FILE *out, const Op *op)
     dh_tmp = op->dst == dh.home ? -1 : op->dst;
     int count = (int)op->imm & 0x1f;
     for (int k = 0; k < count; k++) {
-        emit(out, "add\thl,hl");
-        emit(out, "rl\te");
-        emit(out, "rl\td");
+        if (op->kind == IR_SHR) {
+            emit(out, "srl\td");
+            emit(out, "rr\te");
+            emit(out, "rr\th");
+            emit(out, "rr\tl");
+        } else {
+            emit(out, "add\thl,hl");
+            emit(out, "rl\te");
+            emit(out, "rl\td");
+        }
     }
     dh_clobbered();
     return 1;

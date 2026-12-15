@@ -2887,6 +2887,7 @@ dehlloop_asm.ok: dehlloop_asm.asm
 	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in crc32_loop"; exit 1; }
 	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]pop[[:space:]]+(hl|de)' && { echo "crc32_loop still pops the long inside"; exit 1; } || true
 	@awk '/^\._msb_first/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in msb_first"; exit 1; }
+	@awk '/^\._refl_arms/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rr[[:space:]]+e$$' || { echo "no rr e in refl_arms"; exit 1; }
 	@touch $@
 all: dehlloop_asm.ok
 dehlloop_off.bin: $(SOURCES) dehlloop.c

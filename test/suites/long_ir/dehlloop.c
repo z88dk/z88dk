@@ -62,6 +62,66 @@ NI static unsigned long msb_first_ref(unsigned long x, unsigned char c)
     return JOIN(hi, lo);
 }
 
+/* right shifts: the reflected CRC-32, in both of its usual spellings, and a shift by 3 */
+#define SHR1(hi, lo) do { (lo) = (unsigned int)(((lo) >> 1) | ((hi) << 15)); (hi) = (unsigned int)((hi) >> 1); } while (0)
+
+NI static unsigned long refl_arms(unsigned long x, unsigned char c)
+{
+    unsigned char i;
+    x ^= c;
+    for (i = 0; i < 8; i++) {
+        if (x & 1)
+            x = (x >> 1) ^ 0xEDB88320UL;
+        else
+            x >>= 1;
+    }
+    return x;
+}
+
+NI static unsigned long refl_mask(unsigned long x, unsigned char c)
+{
+    unsigned char i;
+    x ^= c;
+    for (i = 0; i < 8; i++)
+        x = (x >> 1) ^ (0xEDB88320UL & (0UL - (x & 1)));
+    return x;
+}
+
+NI static unsigned long refl_ref(unsigned long x, unsigned char c)
+{
+    unsigned int hi, lo;
+    int i;
+    hi = (unsigned int)(x >> 16); lo = (unsigned int)x ^ c;
+    for (i = 0; i < 8; i++) {
+        if (lo & 1) { SHR1(hi, lo); hi ^= 0xEDB8; lo ^= 0x8320; }
+        else SHR1(hi, lo);
+    }
+    return JOIN(hi, lo);
+}
+
+NI static unsigned long shr3(unsigned long x)
+{
+    unsigned char i;
+    for (i = 0; i < 5; i++) {
+        x >>= 3;
+        if (x & 0x00000100UL)
+            x |= 0x80000000UL;
+    }
+    return x;
+}
+
+NI static unsigned long shr3_ref(unsigned long x)
+{
+    unsigned int hi, lo;
+    int i;
+    hi = (unsigned int)(x >> 16); lo = (unsigned int)x;
+    for (i = 0; i < 5; i++) {
+        SHR1(hi, lo); SHR1(hi, lo); SHR1(hi, lo);
+        if (lo & 0x0100) hi |= 0x8000;
+    }
+    return JOIN(hi, lo);
+}
+
 /* the mask test on a byte with several bits, and an OR step */
 NI static unsigned long multibit(unsigned long x)
 {
@@ -215,6 +275,25 @@ static void test_msb_first(void)
     }
 }
 
+static void test_right(void)
+{
+    unsigned long a = 0xFFFFFFFFUL, b = 0xFFFFFFFFUL, r = 0xFFFFFFFFUL, x = 0x9E3779B9UL;
+    unsigned int c;
+    for (c = 0; c < 40; c++) {
+        unsigned char k = (unsigned char)(c * 13u + 7u);
+        a = refl_arms(a, k);
+        b = refl_mask(b, k);
+        r = refl_ref(r, k);
+        Assert(a == r, "reflected crc32, test and two arms");
+        Assert(b == r, "reflected crc32, mask form");
+    }
+    Assert(refl_arms(0xFFFFFFFFUL, 0x31) == refl_ref(0xFFFFFFFFUL, 0x31), "single step");
+    for (c = 0; c < 30; c++) {
+        Assert(shr3(x) == shr3_ref(x), "shift right by three");
+        x = x * 1664525UL + 1013904223UL;
+    }
+}
+
 static void test_multibit(void)
 {
     unsigned long x = 0x12345678UL;
@@ -255,6 +334,7 @@ int main(int argc, char *argv[])
     suite_setup("a long held in DE:HL across a loop");
     suite_add_test(test_crc32);
     suite_add_test(test_msb_first);
+    suite_add_test(test_right);
     suite_add_test(test_multibit);
     suite_add_test(test_counted);
     suite_add_test(test_not_region);

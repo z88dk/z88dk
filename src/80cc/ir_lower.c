@@ -9979,9 +9979,10 @@ static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
             && find_unique_use(f, o->src[0]) == o;
     case IR_DEC: case IR_INC:
         return o->dst == o->src[0] && dh_counter_ok(f, o->dst);
-    case IR_SHL:
+    case IR_SHL: case IR_SHR:
         if (o->src[0] != h || o->src[1] != -1 || o->imm_sym
-            || (o->imm & 0x1f) < 1 || (o->imm & 0x1f) > 4)
+            || (o->imm & 0x1f) < 1 || (o->imm & 0x1f) > 4
+            || (o->kind == IR_SHR && (o->imm & ~(int64_t)0x1f)))
             return 0;
         if (o->dst == h) return 1;
         /* into a temp whose only reader is the next in-place bit-op on the home */
@@ -9991,12 +9992,12 @@ static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
     case IR_OR: case IR_XOR:
         return o->dst == h && o->src[1] == -1 && !o->imm_sym
             && (o->src[0] == h
-                || (j > 0 && bb->ops[j - 1].kind == IR_SHL && bb->ops[j - 1].dst == o->src[0]
+                || (j > 0 && (bb->ops[j - 1].kind == IR_SHL || bb->ops[j - 1].kind == IR_SHR) && bb->ops[j - 1].dst == o->src[0]
                     && dh_tmp_consumer(o, h, o->src[0])));
     case IR_AND: {
         if (o->src[1] != -1 || o->imm_sym) return 0;
         if (o->dst == h && o->src[0] != h)
-            return j > 0 && bb->ops[j - 1].kind == IR_SHL && bb->ops[j - 1].dst == o->src[0]
+            return j > 0 && (bb->ops[j - 1].kind == IR_SHL || bb->ops[j - 1].kind == IR_SHR) && bb->ops[j - 1].dst == o->src[0]
                 && dh_tmp_consumer(o, h, o->src[0]);
         if (o->src[0] != h) return 0;
         if (o->dst == h) return 1;
@@ -10106,7 +10107,7 @@ static void dh_select(Func *f, const int *bb_alias)
                                 int w = q < nu ? u[q] : dd[q - nu];
                                 if (w < 0 || w == v) continue;
                                 PhysReg pw = ir_home_assigned(f, w);
-                                int mask_test = o->kind == IR_AND || o->kind == IR_SHL || o->kind == IR_XOR || o->kind == IR_OR
+                                int mask_test = o->kind == IR_AND || o->kind == IR_SHL || o->kind == IR_SHR || o->kind == IR_XOR || o->kind == IR_OR
                                     || o->kind == IR_BR_ZERO || o->kind == IR_BR_COND;
                                 if (pw == IR_PR_HL || pw == IR_PR_DE || pw == IR_PR_E || pw == IR_PR_D
                                     || pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C || pw == IR_PR_DEHL) {
