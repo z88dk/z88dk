@@ -56,16 +56,16 @@ endif
 # declbad.c is expected to fail. It is checked separately, not run.
 # constmod.c assigns to const objects. It is checked separately, not run.
 # cvrbad.c is rejected parameter-array syntax. It is checked separately, not run.
-# cvrkr.c is K&R bracket qualifiers. 80cc does not compile it.
+# cvrkr.c is K&R bracket qualifiers. sccz80 and 80cc both run it.
 # parendecl.c is parentheses around a name. 80cc still treats that as a function.
 # ptrvolatile.c locks the comment for volatile after *. It has no main.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
 # inline_obj.c diagnoses inline on a non-function. It is not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
-# callargs.c fills sccz80's argument table. 80cc does not compile it.
+# callargs.c fills the argument table. sccz80 and 80cc both run it.
 # declspec.c is issue #2335. 80cc still rejects qualifier-before-storage.
-# static_kr.c is implicit-int K&R. 80cc does not compile it.
+# static_kr.c is implicit-int K&R. sccz80 and 80cc both run it.
 # selfstruct.c stays in CFILES, so the default z80 target runs it too.
 # critical_isr.c is an asm lock. It has no main.
 # critical_leave_asm.c and critical_leave_isr.c are asm locks.
@@ -87,7 +87,7 @@ endif
 # ncinitglob.c is a global non-pointer leaf, a GNU range, and the
 # zero-then-store order. 80cc rejects the global leaf and does not
 # zero the aggregate before the stores.
-# bracesptr.c is a braced pointer to a struct. 80cc crashes on it.
+# bracesptr.c is a braced pointer to a struct. sccz80 and 80cc both run it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). 80cc still types the name as char *.
 # funcname.c is the C99 __func__ array. 80cc still types the name as char *.
@@ -95,7 +95,7 @@ endif
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c paramsize.c funcsize.c funcname.c,$(CFILES))
+CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c paramsize.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

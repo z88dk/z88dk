@@ -1,6 +1,5 @@
 /* C90: a braced pointer to a struct is one expression. File scope and
-   static take it. 80cc still crashes on this form, so the suite builds
-   this file for sccz80 only. */
+   static take it. */
 #include "test.h"
 
 struct S { int x; };
