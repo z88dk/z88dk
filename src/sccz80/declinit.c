@@ -1351,9 +1351,16 @@ again:
                     }
                     nc_note_addr(type, ptr, offset);
                 } else if (ptr->type == KIND_ENUM) {
+                    /* E3 is a constant. E3 + v, and (E3) + v, are not.
+                       Demand 0: a constant leaf still goes to the image,
+                       and a run-time tail is parsed again from the leaf. */
                     lptr = klptr;
-                    constexpr(&value, &valtype, 1);
-                    goto constdecl;
+                    if (constexpr(&value, &valtype, 0))
+                        goto constdecl;
+                    gltptr = lit_mark;
+                    if (nc_try_runtime(type, leaf_start, dump))
+                        return type->size;
+                    errorfmt("Expecting constant expression", 1);
                 } else {
                     if (nc_try_runtime(type, leaf_at, dump))
                         return type->size;

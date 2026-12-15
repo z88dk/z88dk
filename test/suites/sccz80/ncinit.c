@@ -118,6 +118,32 @@ static void test_ops(void)
     assertEqual(v, 4);
 }
 
+/* An enumerator is a constant leaf. A leaf that starts with one and
+   then uses a run-time value is still one expression, in either order.
+   (E3) + v is the same leaf with the enumerator in parentheses. */
+enum { E3 = 3 };
+
+static void test_enum_leaf(void)
+{
+    int v = id(4);
+    int lead[2] = { E3 + v, 2 };
+    int trail[2] = { v + E3, 2 };
+    int unary[2] = { -E3 + v, 2 };
+    int paren[2] = { (E3) + v, 2 };
+    int con[2] = { E3, E3 + 1 };
+
+    assertEqual(lead[0], 7);
+    assertEqual(lead[1], 2);
+    assertEqual(trail[0], 7);
+    assertEqual(trail[1], 2);
+    assertEqual(unary[0], 1);
+    assertEqual(unary[1], 2);
+    assertEqual(paren[0], 7);
+    assertEqual(paren[1], 2);
+    assertEqual(con[0], 3);
+    assertEqual(con[1], 4);
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -125,5 +151,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_probe);
     suite_add_test(test_shapes);
     suite_add_test(test_ops);
+    suite_add_test(test_enum_leaf);
     return suite_run();
 }
