@@ -2370,12 +2370,16 @@ void type_describe(Type *type, UT_string *output)
         utstring_printf(output,"%s ", type->namespace);
     }
 
-    if ( type->isconst ) {
-        utstring_printf(output,"const ");
-    }
+    /* A pointer's own qualifiers follow the star: int * const.
+       On every other kind they stay in front of the type word. */
+    if ( type->kind != KIND_PTR && type->kind != KIND_CPTR ) {
+        if ( type->isconst ) {
+            utstring_printf(output,"const ");
+        }
 
-    if ( type->isvolatile ) {
-        utstring_printf(output,"volatile ");
+        if ( type->isvolatile ) {
+            utstring_printf(output,"volatile ");
+        }
     }
 
     if ( type->flags & FARACC ) {
@@ -2425,9 +2429,17 @@ void type_describe(Type *type, UT_string *output)
         break;
     case KIND_PTR:
         utstring_printf(output,"*");
+        if ( type->isconst )
+            utstring_printf(output," const");
+        if ( type->isvolatile )
+            utstring_printf(output," volatile");
         break;
     case KIND_CPTR:
-        utstring_printf(output,"*__far ");
+        utstring_printf(output,"*__far");
+        if ( type->isconst )
+            utstring_printf(output," const");
+        if ( type->isvolatile )
+            utstring_printf(output," volatile");
         break;
     case KIND_STRUCT:
         utstring_printf(output,"%s %s ",type->tag->isstruct ? "struct" : "union", type->tag->name);

@@ -146,10 +146,14 @@ test_cvrbad: cvrbad.c
 .PHONY: test_ptrvolatile
 test_ptrvolatile: ptrvolatile.c
 	zcc +test -vn -a -compiler=sccz80 ptrvolatile.c -o ptrvolatile.opt
-	grep -F "int volatile * p" ptrvolatile.opt
-	grep -F "int const volatile * q" ptrvolatile.opt
-	grep -F "int const volatile * r" ptrvolatile.opt
+	grep -F "int * volatile p" ptrvolatile.opt
+	grep -F "int * const volatile q" ptrvolatile.opt
+	grep -F "int * const volatile r" ptrvolatile.opt
 	grep -F "volatile int * s" ptrvolatile.opt
+	grep -F "int * const c" ptrvolatile.opt
+	grep -F "const int * d" ptrvolatile.opt
+	grep -F "int * const b" ptrvolatile.opt
+	grep -F "int const * " ptrvolatile.opt && exit 1 || true
 	rm -f ptrvolatile.opt
 
 # A second definition of the same label is a fatal error.

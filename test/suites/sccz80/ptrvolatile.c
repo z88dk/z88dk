@@ -17,3 +17,18 @@ void prefix(volatile int *s)
 {
     *s = 1;
 }
+
+void cptr(int *const c)
+{
+    (void)c;
+}
+
+void cpointee(const int *d)
+{
+    (void)d;
+}
+
+void bracket(int b[const 2])
+{
+    (void)b;
+}
