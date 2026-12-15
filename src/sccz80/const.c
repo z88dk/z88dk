@@ -34,6 +34,7 @@ static elem_t    *bigconst_queue = NULL;
 
 
 static int  hex(char c);
+static int  hex_float_span(char *s, char **end);
 static int  pstr(LVALUE *lval);
 static int  tstr(int32_t *val);
 static int  fnumber(LVALUE *val);
@@ -96,16 +97,173 @@ int constant(LVALUE* lval)
     return (0);
 }
 
+/* C99 hexadecimal floating constant: 0x1.8p3, 0x1p3, 0x.8p4.
+   The p exponent is required, and so is one hex digit.
+   Without that exponent, number() keeps 0x10 as an integer.
+   strtod fills const_val. The target bytes come from the hex
+   digits, because a host double cannot carry an MBF64 significand
+   and decompose_float drops a carry at a binade boundary. */
+static int hex_float_span(char *s, char **end)
+{
+    char *t;
+    int digits;
+
+    if (s[0] != '0' || (s[1] != 'x' && s[1] != 'X'))
+        return 0;
+    t = s + 2;
+    digits = 0;
+    while (hex(*t)) {
+        digits++;
+        t++;
+    }
+    if (*t == '.') {
+        t++;
+        while (hex(*t)) {
+            digits++;
+            t++;
+        }
+    }
+    if (digits == 0)
+        return 0;
+    if (*t != 'p' && *t != 'P')
+        return 0;
+    t++;
+    if (*t == '+' || *t == '-')
+        t++;
+    if (!numeric(*t))
+        return 0;
+    while (numeric(*t))
+        t++;
+    *end = t;
+    return 1;
+}
+
+/* One hex digit into an integer significand. Bits that fall off
+   the top of the 64-bit window are kept only as a sticky flag.
+   Rounding looks at the guard bit, so the sticky flag is unused. */
+static void hex_push(uint64_t *sig, int *nbits, int dig)
+{
+    if (*nbits <= 60) {
+        *sig = (*sig << 4) | (unsigned)dig;
+        *nbits += 4;
+        return;
+    }
+    if (*nbits < 64) {
+        int room = 64 - *nbits;
+
+        *sig = (*sig << room) | ((unsigned)dig >> (4 - room));
+        *nbits = 64;
+        return;
+    }
+}
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* s points at the 0x. sign is the leading + or - count, not a
+   unary operator applied later. The stored exponent is the power
+   of a significand in [0.5, 1): 1.0 has exponent 1. */
+static void parse_hex_exact(char *s, int sign, LVALUE *lval)
+{
+    uint64_t sig = 0;
+    long long bexp = 0;
+    long long k_lsb;
+    long long E;
+    int nbits = 0;
+    int point = 0;
+    int frac = 0;
+    int sig_digits = 0;
+    int seen = 0;
+    int exp_sign = 1;
+    int m = 0;
+    int dig;
+
+    s += 2;
+    while (*s == '.' || hex_digit(*s) >= 0) {
+        if (*s == '.') {
+            point = 1;
+            s++;
+            continue;
+        }
+        dig = hex_digit(*s);
+        s++;
+        if (!seen) {
+            if (dig == 0) {
+                if (point)
+                    frac++;
+                continue;
+            }
+            seen = 1;
+        }
+        hex_push(&sig, &nbits, dig);
+        sig_digits++;
+        if (point)
+            frac++;
+    }
+    if (*s == 'p' || *s == 'P')
+        s++;
+    if (*s == '+')
+        s++;
+    else if (*s == '-') {
+        exp_sign = -1;
+        s++;
+    }
+    while (*s >= '0' && *s <= '9') {
+        int d = *s - '0';
+
+        if (bexp > (1000000000LL - d) / 10)
+            bexp = 1000000000LL;
+        else
+            bexp = bexp * 10 + d;
+        s++;
+    }
+    if (exp_sign < 0)
+        bexp = -bexp;
+
+    lval->hex_valid = 1;
+    lval->hex_sign = (unsigned char)(sign ? 1 : 0);
+    lval->hex_sig = 0;
+    lval->hex_exp = 0;
+    if (!seen || sig == 0)
+        return;
+
+    k_lsb = bexp - 4LL * frac + (4LL * sig_digits - nbits);
+    while (m < 63 && (sig >> (m + 1)) != 0)
+        m++;
+    E = k_lsb + m + 1;
+    if (m < 63)
+        sig <<= (63 - m);
+    if (E > 1000000)
+        E = 1000000;
+    else if (E < -1000000)
+        E = -1000000;
+    lval->hex_sig = sig;
+    lval->hex_exp = (int)E;
+}
+
 int fnumber(LVALUE *lval)
 {
     int i,k; /* flag and mask */
+    int minuses;
+    int hexlit;
     char* start; /* copy of pointer to starting point */
     char* s; /* points into source code */
     char* end;
+    char* span;
     double dval;
 
     start = s = line + lptr; /* save starting point */
     k = 1;
+    minuses = 0;
+    hexlit = 0;
     while (k) {
         k = 0;
         if (*s == '+') {
@@ -114,6 +272,7 @@ int fnumber(LVALUE *lval)
         }
         if (*s == '-') {
             ++s;
+            minuses++;
             k = 1;
         }
     }
@@ -121,25 +280,31 @@ int fnumber(LVALUE *lval)
     while (*s == ' ') /* Ignore white space after sign */
         s++;
 
-    while (numeric(*s))
-        ++s;
+    if (hex_float_span(s, &span)) {
+        dval = strtod(start, &end);
+        if (end < span)
+            return 0;
+        hexlit = 1;
+    } else {
+        while (numeric(*s))
+            ++s;
 
-    /* An exponent may be written with a capital E, as in 1E5. */
-    if (*s != '.' && *s != 'e' && *s != 'E' && *s != 'f') {
+        /* An exponent may be written with a capital E, as in 1E5. */
+        if (*s != '.' && *s != 'e' && *s != 'E' && *s != 'f') {
+            s++;
+            return 0;
+        }
         s++;
-        return 0;
+        if ( *s == '+' || *s == '-')
+            ++s;
+        while (numeric(*s))
+            ++s;
+
+        lptr = (s--) - line; /* save ending point */
+        dval = strtod(start, &end);
+        if (end == start)
+            return 0;
     }
-    s++;
-    if ( *s == '+' || *s == '-')
-        ++s;
-    while (numeric(*s))
-        ++s;
-
-    lptr = (s--) - line; /* save ending point */
-    dval = strtod(start, &end);
-    if (end == start)
-        return 0;
-
 
     lptr = end - line;
 
@@ -150,7 +315,9 @@ int fnumber(LVALUE *lval)
         int isunsigned = 0;
         int islong = 0;
 
-        if ( line[lptr] == 'f' ) {
+        /* number() folds suffix case. A dotted constant stops in this
+           loop, so 1.5F and 1.0L have to be accepted here. */
+        if ( line[lptr] == 'f' || line[lptr] == 'F' ) {
             lptr++;
             if ( line[lptr] == '1' && line[lptr+1] == '6') {
                 lptr+=2;
@@ -164,7 +331,7 @@ int fnumber(LVALUE *lval)
             isunsigned = 1;
         }
 
-        if ( line[lptr] == 'l') {
+        if ( line[lptr] == 'l' || line[lptr] == 'L') {
             lptr++;
             islong = 1;
         } else if ( line[lptr] == 'h' ) {
@@ -188,6 +355,8 @@ int fnumber(LVALUE *lval)
         fprintf(buffer_fps[i], "%.*s", (int)(line+lptr-start), start);
 
     lval->const_val = dval;
+    if (hexlit)
+        parse_hex_exact(s, minuses & 1, lval);
 
     return (1); /* report success */
 }
@@ -227,11 +396,14 @@ int number(LVALUE *lval)
         }
     }
     if (ch() == '0' && toupper(nch()) == 'X') {
+        /* 0xg and a bare 0x are not hex constants. Leave the prefix
+           where it is. Eating it made junk() skip only the tail, and
+           the parser then reported the leading 0 a second time. */
+        if (!hex(line[lptr + 2]))
+            return (0);
         base = 16;
         gch();
         gch();
-        if (hex(ch()) == 0)
-            return (0);
         while (hex(ch())) {
             c = inbyte();
             if (c <= '9')
@@ -1183,6 +1355,208 @@ static Type *get_member(Type *tag)
 
 
 
+/* Fraction bits start at bit 62. A set guard bit rounds away from
+   zero. A carry out of an all-ones fraction increments the exponent
+   instead of landing on the sign bit. */
+static uint64_t hex_round_frac(uint64_t sig, int *exp, int frac_bits)
+{
+    int guard_at;
+    uint64_t frac;
+    uint64_t limit;
+
+    if (sig == 0 || frac_bits <= 0)
+        return 0;
+    guard_at = 62 - frac_bits;
+    frac = sig >> (guard_at + 1);
+    if (frac_bits < 63)
+        frac &= ((uint64_t)1 << frac_bits) - 1;
+    if (guard_at >= 0 && ((sig >> guard_at) & 1)) {
+        frac++;
+        limit = (uint64_t)1 << frac_bits;
+        if (frac == limit) {
+            frac = 0;
+            *exp += 1;
+        }
+    }
+    return frac;
+}
+
+static void hex_store_bytes(unsigned char fa[], int offs, int nbytes, uint64_t frac, int sign)
+{
+    int i;
+
+    for (i = 0; i < nbytes; i++)
+        fa[offs + i] = (unsigned char)((frac >> (8 * i)) & 0xff);
+    fa[offs + nbytes - 1] &= 0x7f;
+    if (sign)
+        fa[offs + nbytes - 1] |= 0x80;
+}
+
+static void hex_pack_genmath(unsigned char fa[], int offs, int nbytes, int bias, int sign, uint64_t sig, int exp, int keep_sign)
+{
+    long long biased;
+    uint64_t frac;
+    int local = exp;
+
+    if (sig == 0) {
+        if (keep_sign && sign)
+            fa[offs + nbytes - 1] = 0x80;
+        return;
+    }
+    frac = hex_round_frac(sig, &local, nbytes * 8 - 1);
+    biased = (long long)bias + local;
+    if (biased <= 0) {
+        if (keep_sign && sign)
+            fa[offs + nbytes - 1] = 0x80;
+        return;
+    }
+    if (biased > 255)
+        biased = 255;
+    hex_store_bytes(fa, offs, nbytes, frac, sign);
+    fa[offs + nbytes] = (unsigned char)biased;
+}
+
+static void hex_pack32(unsigned char fa[], uint32_t word)
+{
+    fa[0] = (unsigned char)(word & 0xff);
+    fa[1] = (unsigned char)((word >> 8) & 0xff);
+    fa[2] = (unsigned char)((word >> 16) & 0xff);
+    fa[3] = (unsigned char)((word >> 24) & 0xff);
+}
+
+void hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp, unsigned char fa[])
+{
+    int local = exp;
+    uint64_t frac;
+    long long biased;
+    uint32_t word;
+
+    memset(fa, 0, MAX_MANTISSA_SIZE + 1);
+    switch (mode) {
+    case MATHS_IEEE:
+        if (sig == 0) {
+            hex_pack32(fa, sign ? 0x80000000u : 0);
+            return;
+        }
+        frac = hex_round_frac(sig, &local, 23);
+        biased = 126LL + local;
+        if (biased <= 0)
+            word = sign ? 0x80000000u : 0;
+        else if (biased >= 255)
+            word = sign ? 0xff800000u : 0x7f800000u;
+        else
+            word = (sign ? 0x80000000u : 0) | ((uint32_t)biased << 23) | (uint32_t)(frac & 0x7fffff);
+        hex_pack32(fa, word);
+        break;
+    case MATHS_IEEE16:
+        if (sig == 0) {
+            fa[1] = sign ? 0x80 : 0;
+            return;
+        }
+        frac = hex_round_frac(sig, &local, 10);
+        biased = 14LL + local;
+        if (biased <= 0) {
+            fa[1] = sign ? 0x80 : 0;
+        } else if (biased >= 31) {
+            fa[1] = sign ? 0xfc : 0x7c;
+        } else {
+            word = (sign ? 0x8000u : 0) | ((uint32_t)biased << 10) | (uint32_t)(frac & 0x3ff);
+            fa[0] = (unsigned char)(word & 0xff);
+            fa[1] = (unsigned char)((word >> 8) & 0xff);
+        }
+        break;
+    case MATHS_MBFS:
+        if (sig == 0) {
+            hex_pack32(fa, sign ? 0x00800000u : 0);
+            return;
+        }
+        frac = hex_round_frac(sig, &local, 23);
+        biased = 128LL + local;
+        if (biased <= 0)
+            word = sign ? 0x00800000u : 0;
+        else {
+            if (biased > 255)
+                biased = 255;
+            word = ((uint32_t)biased << 24) | (sign ? 0x00800000u : 0) | (uint32_t)(frac & 0x7fffff);
+        }
+        hex_pack32(fa, word);
+        break;
+    case MATHS_MBF40:
+        hex_pack_genmath(fa, 0, 4, 128, sign, sig, exp, 1);
+        break;
+    case MATHS_MBF64:
+        hex_pack_genmath(fa, 0, 7, 128, sign, sig, exp, 1);
+        break;
+    case MATHS_AM9511:
+        if (sig == 0)
+            return;
+        frac = hex_round_frac(sig, &local, 23);
+        if (local < -64)
+            return;
+        if (local > 63)
+            local = 63;
+        word = 0x800000u | (uint32_t)(frac & 0x7fffff);
+        word |= ((uint32_t)local & 0x7fu) << 24;
+        if (sign)
+            word |= 0x80000000u;
+        hex_pack32(fa, word);
+        break;
+    case MATHS_Z88:
+        hex_pack_genmath(fa, c_fp_fudge_offset, c_fp_mantissa_bytes, c_fp_exponent_bias, sign, sig, exp, 0);
+        break;
+    default:
+        hex_pack_genmath(fa, c_fp_fudge_offset, c_fp_mantissa_bytes, c_fp_exponent_bias, sign, sig, exp, 0);
+        break;
+    }
+}
+
+static struct {
+    int valid;
+    int sign;
+    int exp;
+    uint64_t sig;
+} hex_note;
+
+void note_hex_constant(const LVALUE *lval)
+{
+    if (lval && lval->is_const && lval->hex_valid && kind_is_floating(lval->val_type)) {
+        hex_note.valid = 1;
+        hex_note.sign = lval->hex_sign;
+        hex_note.exp = lval->hex_exp;
+        hex_note.sig = lval->hex_sig;
+    } else {
+        hex_note.valid = 0;
+    }
+}
+
+int take_hex_constant(int *sign, int *exp, uint64_t *sig)
+{
+    int ok = hex_note.valid;
+
+    if (ok) {
+        *sign = hex_note.sign;
+        *exp = hex_note.exp;
+        *sig = hex_note.sig;
+    }
+    hex_note.valid = 0;
+    return ok;
+}
+
+void apply_hex_constant(LVALUE *lval)
+{
+    int sign = 0;
+    int exp = 0;
+    uint64_t sig = 0;
+    int ok = take_hex_constant(&sign, &exp, &sig);
+
+    if (lval && ok && kind_is_floating(lval->val_type)) {
+        lval->hex_valid = 1;
+        lval->hex_sign = (unsigned char)sign;
+        lval->hex_exp = exp;
+        lval->hex_sig = sig;
+    }
+}
+
 void dofloat(enum maths_mode mode,double raw, unsigned char fa[])
 {
     switch ( mode ) {
@@ -1684,9 +2058,16 @@ void load_double_into_fa(LVALUE *lval)
         callrts("__atof2");
         WriteDefined("math_atof", 1);
     } else {
-        dofloat(c_maths_mode,lval->const_val, fa);
+        if (lval->hex_valid) {
+            enum maths_mode mode = lval->val_type == KIND_FLOAT16 ? MATHS_IEEE16 : c_maths_mode;
+
+            hex_pack(mode, lval->hex_sign, lval->hex_sig, lval->hex_exp, fa);
+        } else {
+            dofloat(c_maths_mode,lval->const_val, fa);
+            if ( lval->val_type == KIND_FLOAT16 )
+                dofloat_ieee16(lval->const_val, fa);
+        }
         if ( lval->val_type == KIND_FLOAT16 ) {
-            dofloat_ieee16(lval->const_val, fa);
             vconst(fa[1] << 8 | fa[0]);
         } else if ( c_fp_size == 4 ) {
             vconst(fa[1] << 8 | fa[0]);

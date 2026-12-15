@@ -1065,6 +1065,8 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
 
     dest_lval->ltype = lval->cast_type;
     dest_lval->val_type = dest_lval->ltype->kind;
+    if (!kind_is_floating(dest_lval->val_type))
+        dest_lval->hex_valid = 0;
     if (dest_lval->int_const_valid && kind_is_integer(dest_lval->val_type))
         NormaliseIntegerConstant(dest_lval);
     lval->cast_type = NULL;

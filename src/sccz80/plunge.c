@@ -60,6 +60,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                    discarded by plnge1(). */
                 lval->is_const = 1;
                 lval->const_val = const_result;
+                lval->hex_valid = 0;
                 lval->int_const_valid = 1;
                 lval->int_const_val = (uint64_t)const_result;
             }
@@ -82,7 +83,11 @@ void load_constant(LVALUE *lval)
         else
             vlongconst(lval->const_val);
     } else if (kind_is_floating(lval->val_type) ){
-        gen_load_constant_as_float(lval->const_val, lval->val_type, 0);
+        /* An integer-valued shortcut would drop bits past the host double. */
+        if (lval->hex_valid)
+            load_double_into_fa(lval);
+        else
+            gen_load_constant_as_float(lval->const_val, lval->val_type, 0);
     } else if (kind_is_fixed(lval->val_type) ) {
         load_fixed(lval);
     } else {
@@ -531,6 +536,7 @@ static void scale_ptr_diff(LVALUE *lval, int scale)
         if (lval->int_const_valid)
             lval->int_const_val = (uint64_t)((int64_t)lval->int_const_val / scale);
         lval->const_val /= scale;
+        lval->hex_valid = 0;
         return;
     }
     saved = lval->ltype;
@@ -547,6 +553,7 @@ static void set_exact_integer_result(LVALUE *left, uint64_t value)
 {
     unsigned bits;
 
+    left->hex_valid = 0;
     left->int_const_val = value;
     left->int_const_valid = 1;
     if (left->ltype && kind_is_integer(left->ltype->kind)) {
@@ -760,6 +767,10 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             lval->const_val = lval2->const_val; 
             lval->int_const_val = lval2->int_const_val;
             lval->int_const_valid = lval2->int_const_valid;
+            lval->hex_valid = lval2->hex_valid;
+            lval->hex_sign = lval2->hex_sign;
+            lval->hex_exp = lval2->hex_exp;
+            lval->hex_sig = lval2->hex_sig;
 
             /* djm, load double reg for long operators */
             if (  kind_is_decimal(lval2->val_type) || kind_is_decimal(lval->val_type) ) {
@@ -779,6 +790,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                      doper = mult;
                      dconstoper = mult_dconst;
                      lval2->const_val = 1. / lval2->const_val;
+                     lval2->hex_valid = 0;
                  }
                  if ( dconstoper != NULL ) {
                      if ( dconstoper(lval, lval2->const_val, 1)) {
@@ -832,6 +844,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 clearstage(before, 0);
                 Zsp = savesp;
                 lval->const_val = 0;
+                lval->hex_valid = 0;
                 load_constant(lval);
                 warningfmt("division-by-zero","Division by zero, result set to be zero");
                 return;
@@ -867,6 +880,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         if ( lval->is_const && lval2->is_const ) {
             int is16bit;
             uint64_t exact_value;
+            lval->hex_valid = 0;
             restore_integer_fold_types(lval, lval2, &fold_types);
             is16bit = lval->val_type == KIND_INT || lval->val_type == KIND_CHAR || lval2->val_type == KIND_INT || lval2->val_type == KIND_CHAR;
             if (lval->int_const_valid && lval2->int_const_valid
@@ -1157,6 +1171,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 lval->const_val += lval2->const_val;
             else
                 lval->const_val -= lval2->const_val;
+            lval->hex_valid = 0;
             lval->val_type = KIND_DOUBLE;
             lval->ltype = type_double;
             clearstage(before, 0);
@@ -1174,6 +1189,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             /* are adding lval to pointer, adjust size */
             cscale(lval2->ltype, &ival);
             lval->const_val = ival;
+            lval->hex_valid = 0;
         }
 
 
@@ -1424,6 +1440,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
     if (lval->is_const && lval2->is_const) {
         // Both operators are constant fold them
+        lval->hex_valid = 0;
         restore_integer_fold_types(lval, lval2, &fold_types);
         if (lval->int_const_valid && lval2->int_const_valid
             && !kind_is_decimal(lval->val_type)

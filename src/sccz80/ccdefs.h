@@ -198,6 +198,10 @@ extern void       write_constant_queue(void);
 extern void       indicate_constant_written(int litlab);
 
 extern void       dofloat(enum maths_mode mode, double raw, unsigned char fa[]);
+extern void       note_hex_constant(const LVALUE *lval);
+extern int        take_hex_constant(int *sign, int *exp, uint64_t *sig);
+extern void       apply_hex_constant(LVALUE *lval);
+extern void       hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp, unsigned char fa[]);
 #include "data.h"
 
 /* declinit.c */

@@ -299,6 +299,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
                      start = NULL;
                      lval.val_type = prototype->kind;
                      lval.const_val = val;
+                     apply_hex_constant(&lval);
                      load_constant(&lval);
                      expr = prototype->kind;
                 } else {
