@@ -74,6 +74,9 @@ endif
 # constmod.c stores through const. It is checked separately, not run.
 # constmem.c stores through a const aggregate member. It is checked separately, not run.
 # constmem2.c is a const member, and reseating a pointer member.
+# funcblock.c is an inner static named __func__. Local statics are function-scoped.
+# funcafter.c is file-scope sizeof(__func__) after a function.
+# funcinit.c is an initialiser use of __func__. Initialisers do not see local statics.
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
@@ -87,11 +90,12 @@ endif
 # bracesptr.c is a braced pointer to a struct. 80cc crashes on it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). 80cc still types the name as char *.
+# funcname.c is the C99 __func__ array. 80cc still types the name as char *.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c paramsize.c funcsize.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c paramsize.c funcsize.c funcname.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -107,7 +111,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local test_parambad test_arrcast
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local test_parambad test_arrcast
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -168,6 +172,27 @@ test_constmem2: constmem2.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o constmem2.o > constmem2.output 2>&1
 	test `grep -c -F "Attempt to modify const lvalue" constmem2.output` -eq 2
 	rm -f constmem2.o constmem2.output
+
+# An inner-block static named __func__ is the implicit array.
+.PHONY: test_funcblock
+test_funcblock: funcblock.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o funcblock.o > funcblock.output 2>&1
+	grep -F "Symbol __func__ is already defined" funcblock.output
+	rm -f funcblock.o funcblock.output
+
+# File-scope sizeof(__func__) does not use the previous function.
+.PHONY: test_funcafter
+test_funcafter: funcafter.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o funcafter.o > funcafter.output 2>&1
+	grep -F "Unknown symbol: __func__" funcafter.output
+	rm -f funcafter.o funcafter.output
+
+# An initialiser does not see __func__. Same lookup as any local static.
+.PHONY: test_funcinit
+test_funcinit: funcinit.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o funcinit.o > funcinit.output 2>&1
+	grep -F "Unknown symbol: __func__" funcinit.output
+	rm -f funcinit.o funcinit.output
 
 # static and cvr-qualifiers belong on the outermost parameter array only.
 .PHONY: test_cvrbad

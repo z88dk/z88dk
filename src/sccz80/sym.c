@@ -21,7 +21,12 @@ static void copy_const(SYMBOL *ptr);
 SYMBOL *findstc(char* sname)
 {
     char sname2[3 * NAMESIZE]; /* Should be enuff! */
-    snprintf(sname2,sizeof(sname2),"st_%s_%s",currfn ? currfn->name : "", sname);
+
+    /* currfn stays set only while its body is compiled. A file-scope
+       lookup must not see that function's local statics. */
+    if (currfn == NULL)
+        return NULL;
+    snprintf(sname2,sizeof(sname2),"st_%s_%s", currfn->name, sname);
     return (findglb(sname2));
 }
 
