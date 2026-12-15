@@ -1318,6 +1318,10 @@ void size_of(LVALUE* lval)
             } else {
                 lval->const_val = 2;
             }
+        } else if (strcmp(sname, "__func__") == 0 && currfn != NULL && infunc) {
+            /* The predefined identifier is not a symbol. Its size is the
+               function name plus the terminating NUL. */
+            lval->const_val = (int)strlen(currfn->name) + 1;
         } else if (strcmp(sname, "nullptr") == 0) {
             /* A bare sizeof(nullptr). The name is not an object, and this
                path does not parse an expression. nullptr is a void pointer. */
