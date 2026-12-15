@@ -903,6 +903,11 @@ int heirb(LVALUE* lval)
                     junk();
                     return 0;
                 }
+                if ( str->weak ) {
+                    errorfmt("Member reference to '%s' of incomplete type '%s %s'", 1, sname, str->isstruct ? "struct" : "union", str->name);
+                    junk();
+                    return 0;
+                }
                 if (name_result == 0 || (member_type = find_tag_field(str, sname)) == NULL) {
                     errorfmt("Unknown member: '%s' of struct '%s'", 1, sname, str->name);
                     junk();

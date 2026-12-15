@@ -115,6 +115,19 @@ int primary(LVALUE* lval)
             return (0);
         } else if ( strcmp(sname, "_Generic") == 0 ) {
             return generic_selection(lval);
+        } else if ( (strcmp(sname, "_Static_assert") == 0 || (c_c23 && strcmp(sname, "static_assert") == 0))
+                    && !findloc(sname) && !findstc(sname) && !findglb(sname) ) {
+            /* C2y (N3715): static_assert is also an expression, of type
+               void, so it can sit in a comma expression or be a _Generic
+               controlling operand. The assertion itself is checked by
+               dostaticassert() exactly as in declaration position. */
+            dostaticassert();
+            lval->ltype = type_void;
+            lval->val_type = KIND_VOID;
+            lval->ptr_type = KIND_NONE;
+            lval->indirect_kind = KIND_NONE;
+            lval->node = ast_literal(type_void, 0);
+            return 0;
         } else if ( strcmp(sname, "_Countof") == 0 || strcmp(sname, "__countof__") == 0 ) {
             count_of(lval);
             return (0);
@@ -618,6 +631,16 @@ void store(LVALUE* lval)
 
 void rvalue(LVALUE* lval)
 {
+    /* C2y (N3481, Slay Some Earthly Demons XVI): the value of an lvalue of
+       incomplete type other than an array is never needed, though its
+       address can be (`&*p` on an incomplete struct pointer is fine, and
+       casts to void are checked in heira). Reaching rvalue() means the
+       value is needed here, so an incomplete struct/union lvalue is an
+       error. Unevaluated operands (sizeof/typeof) never need the value. */
+    if ( !unevaluated && lval->ltype && lval->ltype->kind == KIND_STRUCT
+         && lval->ltype->tag && lval->ltype->tag->weak ) {
+        errorfmt("lvalue of incomplete type '%s %s'", 1, lval->ltype->tag->isstruct ? "struct" : "union", lval->ltype->tag->name);
+    }
     /* AST construction: wrap the lvalue's address in an OP_DEREF and
        stamp it with the storage type so the IR knows the load
        width — for member access the operand simplifies to

@@ -384,17 +384,25 @@ void types_compatible_p(LVALUE *lval)
 }
 
 /* Two types are the same for _Generic: the same kind, qualifiers and bool-ness, and
-   type_matches (which only compares in one direction) both ways round. */
+   type_matches (which only compares in one direction) both ways round. Arrays are
+   stricter (C2y): a specified bound must match at every dimension, while an
+   unspecified bound (len of -1, from `[]` or `[*]`) matches any bound, so that
+   e.g. int[3][*] and int[*][2] are different associations. */
 static int generic_same_type(Type *a, Type *b)
 {
-    return a->kind == b->kind
+    if (!(a->kind == b->kind
         && a->isconst == b->isconst
         && a->isvolatile == b->isvolatile
         && a->isbool == b->isbool
         && a->isshort == b->isshort
-        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)
-        && type_matches(a, b)
-        && type_matches(b, a);
+        && (a->kind != KIND_CHAR || a->explicitly_signed == b->explicitly_signed)))
+        return 0;
+    if ( a->kind == KIND_ARRAY ) {
+        if ( a->len != -1 && b->len != -1 && a->len != b->len )
+            return 0;
+        return generic_same_type(a->ptr, b->ptr);
+    }
+    return type_matches(a, b) && type_matches(b, a);
 }
 
 /* C11 _Generic(controlling, type: expression, ..., default: expression). The controlling
@@ -477,6 +485,84 @@ int generic_selection(LVALUE *lval)
     return 0;
 }
 
+/* C2y generic replacement (N3605): a _Generic in initialiser position selects
+   its association as if that expression had been written there. The caller has
+   consumed the `_Generic` name. Selection runs exactly as in generic_selection
+   above (controlling operand typed, not evaluated; associations parsed and
+   dropped), but instead of keeping the chosen expression's LVALUE the token
+   stream is rewound to the chosen association's expression, so the caller's
+   normal initialiser paths (string sizing, constant folding, the run-time
+   element check) re-parse it in place. Association expressions are therefore
+   parsed twice; the only duplicate side effect is a pooled string literal.
+   *after_end receives the stream position just past the _Generic's closing
+   parenthesis, so the caller can restore it once the chosen expression has
+   been re-parsed (the chosen parse stops at the association terminator, with
+   the rest of the _Generic still ahead of it in the stream). */
+void generic_selection_span(int *after_end)
+{
+    Type   *ctype, *ccopy;
+    int     chosen_start = -1, default_start = -1;
+    int     have_chosen = 0, have_default = 0;
+
+    needchar('(');
+    if ( (ctype = parse_expr_type()) == NULL ) {
+        LVALUE operand = {0};
+
+        heir1(&operand);
+        ctype = operand.ltype;
+        if ( ctype == NULL ) {
+            errorfmt("_Generic needs a controlling expression", 1);
+            ctype = type_int;
+        }
+        ccopy = CALLOC(1, sizeof(*ccopy));
+        if ( ctype->kind == KIND_ARRAY )
+            *ccopy = *make_pointer(ctype->ptr);
+        else if ( ctype->kind == KIND_FUNC )
+            *ccopy = *make_pointer(ctype);
+        else
+            *ccopy = *ctype;
+        ccopy->isconst = 0;
+        ccopy->isvolatile = 0;
+        ctype = ccopy;
+    }
+    needchar(',');
+    for ( ;; ) {
+        Type  *assoc = NULL;
+        int    is_default = 0;
+        LVALUE e = {0};
+        int    expr_start;
+
+        if ( swallow(KW_DEFAULT) ) {
+            is_default = 1;
+        } else if ( (assoc = parse_expr_type()) == NULL ) {
+            errorfmt("_Generic expects a type name or default", 1);
+            break;
+        }
+        needchar(':');
+        expr_start = lptr;
+        heir1(&e);
+        if ( is_default ) {
+            if ( have_default )
+                errorfmt("_Generic has more than one default association", 1);
+            default_start = expr_start;
+            have_default = 1;
+        } else if ( !have_chosen && generic_same_type(ctype, assoc) ) {
+            chosen_start = expr_start;
+            have_chosen = 1;
+        }
+        if ( !cmatch(',') )
+            break;
+    }
+    needchar(')');
+    *after_end = lptr;
+    if ( have_chosen )
+        lptr = chosen_start;
+    else if ( have_default )
+        lptr = default_start;
+    else
+        errorfmt("No _Generic association matches the controlling type", 1);
+}
+
 /* Perform a sizeof (works on variables as well */
 /* The type of a parsed expression, for sizeof and typeof. A cast on an lvalue is deferred in cast_type. An
    arithmetic operator on char operands keeps char as its type here, but in C the operands are promoted first, so the
@@ -502,10 +588,22 @@ Type *expression_type(LVALUE *lv, int is_lvalue)
     return t;
 }
 
+/* The tag of an incomplete struct/union type, through any array layers,
+   or NULL when the type is complete (or not a struct/union). */
+static Type *sizeof_incomplete_tag(Type *type)
+{
+    while ( type && type->kind == KIND_ARRAY )
+        type = type->ptr;
+    if ( type && type->kind == KIND_STRUCT && type->tag && type->tag->weak )
+        return type->tag;
+    return NULL;
+}
+
 void size_of(LVALUE* lval)
 {
     Type *type;
     int   brackets = 0;
+    int   save_lptr = lptr;
 
     if ( rcmatch('(')) {
         brackets = 1;
@@ -514,7 +612,10 @@ void size_of(LVALUE* lval)
     lval->ltype = type_int;
     lval->ptr_type = KIND_NONE;
 
-    if ( (type = parse_expr_type()) != NULL ) {
+    if ( (type = parse_expr_type()) != NULL && (!brackets || rcmatch(')')) ) {
+        Type *tag = sizeof_incomplete_tag(type);
+        if ( tag )
+            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
         lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
         int total = 0;
@@ -531,13 +632,26 @@ void size_of(LVALUE* lval)
         /* An expression: parsed for its type and not evaluated, as typeof does. */
         LVALUE lv = {0};
 
+        if ( brackets ) {
+            /* Not a type name after all: the '(' begins a parenthesised
+               unary expression, e.g. the cast in
+               sizeof((struct done *)0)->a. Rewind and parse it as one,
+               so postfix operators after the closing paren apply to the
+               whole operand instead of to the sizeof result. */
+            lptr = save_lptr;
+            brackets = 0;
+        }
         unevaluated++;
-        int is_lvalue = brackets ? heir1(&lv) : heira(&lv);
+        int is_lvalue = heira(&lv);
         unevaluated--;
         Type *of = expression_type(&lv, is_lvalue);
 
         if ( of == NULL ) {
             errorfmt("sizeof needs a type or an expression", 1);
+            lval->const_val = 2;
+        } else if ( sizeof_incomplete_tag(of) ) {
+            Type *tag = sizeof_incomplete_tag(of);
+            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
             lval->const_val = 2;
         } else {
             lval->const_val = of->kind == KIND_FUNC ? 2 : of->size;

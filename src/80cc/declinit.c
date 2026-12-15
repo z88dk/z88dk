@@ -950,7 +950,45 @@ static SYMBOL *init_compound_literal(int gotref)
     return NULL;
 }
 
+/* C2y generic replacement (N3605): a _Generic in initialiser position selects
+   its association as if that expression had been written here. Each selection
+   rewinds the token stream to the chosen association's expression for
+   init_inner to re-parse (string sizing, constant folding and the run-time
+   element check all then see the chosen expression in place); nested
+   _Generics are spliced in turn. When init_inner stops — at the association
+   terminator, with the rest of the _Generic still ahead in the stream — the
+   stream is restored to just past the outermost closing parenthesis.
+   Peeked with symname (not rmatch2, which has no identifier-boundary check)
+   and rewound when not _Generic. A _Generic as a sub-expression (say
+   `_Generic(...) + 1`) is not spliced: operators after the closing
+   parenthesis belong to an outer expression init() does not parse. */
+static int init_inner(Type *type, int dump, Node **out_node);
+
 static int init(Type *type, int dump, Node **out_node)
+{
+    int after[16];
+    int nsp = 0;
+    int sz;
+
+    for ( ;; ) {
+        int  save = lptr;
+        char gname[NAMESIZE];
+
+        if ( !symname(gname) || strcmp(gname, "_Generic") ) {
+            lptr = save;
+            break;
+        }
+        if ( nsp >= 16 )
+            errorfmt("_Generic nested too deeply in initialiser", 1);
+        generic_selection_span(&after[nsp++]);
+    }
+    sz = init_inner(type, dump, out_node);
+    if ( nsp )
+        lptr = after[0];
+    return sz;
+}
+
+static int init_inner(Type *type, int dump, Node **out_node)
 {
     double value;
     zdouble zvalue = 0; /* full-precision mirror of `value` for the constdecl

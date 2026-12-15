@@ -11,6 +11,10 @@ static void emit_global_ast(SYMBOL *sym, Node *init);
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 /* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
 static int decl_saw_register;
+/* Set while parsing a type name (parse_expr_type): an unspecified array
+   bound (`[*]`, C2y) is legal there at every dimension, so the
+   "must specify a dimension" guard in parse_decl_array is bypassed. */
+static int decl_in_type_name;
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
 Type   *type_char = &(Type){ KIND_CHAR, 1, 0, .len=1 };
 Type   *type_uchar = &(Type){ KIND_CHAR, 1, 1, .len=1 };
@@ -1541,13 +1545,20 @@ Type *parse_decl_array(Type *base_type)
     if ( rcmatch(']')) {
         len = -1;
         needchar(']');
+    } else if ( rcmatch('*')) {
+        /* C2y: `[*]` unspecified bound in a type name (and, loosely, a
+           parameter). Same len = -1 representation as `[]`; the guard
+           below still rejects a definition with no dimension anywhere. */
+        len = -1;
+        needchar('*');
+        needchar(']');
     } else {
         len = needsub(); // Swallows the ]
-    } 
+    }
 
-   
+
     t = parse_decl_tail(base_type);
-    if ( t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
+    if ( !decl_in_type_name && t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
         UT_string *str;
                 
         utstring_new(str);
@@ -1641,7 +1652,11 @@ Type *parse_decl(char name[], Type *base_type)
  */
 Type *parse_expr_type(void)
 {
-    Type *type = dodeclare2(NULL, MODE_CAST);
+    int save_in_type_name = decl_in_type_name;
+    Type *type;
+    decl_in_type_name = 1;
+    type = dodeclare2(NULL, MODE_CAST);
+    decl_in_type_name = save_in_type_name;
 
     if ( type && strlen(type->name)) {
         warningfmt("invalid-cast-syntax","We're not expecting name '%s' with cast expression",type->name);
@@ -2059,6 +2074,7 @@ Type *dodeclare(enum storage_type storage)
 
     if ( storage == TYPDEF ) mode = MODE_TYPEDEF;
     else if ( storage == EXTERNAL ) mode = MODE_EXTERN;
+    else if ( storage == STATIK || storage == LSTATIC ) mode = MODE_TENTATIVE;
 
 
     if ( swallow(KW_AT)) {
@@ -2223,6 +2239,36 @@ Type *dodeclare(enum storage_type storage)
     return NULL;
 }
 
+/* The tag of an incomplete struct/union element type, through any array
+   layers, or NULL when the element type is complete (or not a struct). */
+static Type *incomplete_elem_tag(Type *type)
+{
+    while ( type && type->kind == KIND_ARRAY )
+        type = type->ptr;
+    if ( type && type->kind == KIND_STRUCT && type->tag && type->tag->weak )
+        return type->tag;
+    return NULL;
+}
+
+/* C2y (N3347): a file-scope tentative definition may name an incomplete
+   type, but the type must be complete by the end of the translation unit.
+   Called from main() after parsing, before dumpvars() sizes the statics. */
+void check_tentative_definitions(void)
+{
+    SYMBOL *sym;
+
+    for ( sym = symtab; sym != NULL; sym = sym->hh.next ) {
+        Type *tag;
+        if ( sym->storage != STATIK && sym->storage != LSTATIC )
+            continue;
+        if ( sym->ctype == NULL )
+            continue;
+        tag = incomplete_elem_tag(sym->ctype);
+        if ( tag )
+            errorfmt("tentative definition of '%s' has type '%s %s' that is never completed", 0, sym->name, tag->isstruct ? "struct" : "union", tag->name);
+    }
+}
+
 Type *make_type(Kind kind, Type *tag)
 {
     Type *type = CALLOC(1,sizeof(*type));
@@ -2368,7 +2414,11 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         type->flags |= FARACC;
     }
 
-    // Validate that structs are not weak if we have an instance
+    /* Validate that structs are not weak if we have an instance. A
+       file-scope tentative definition (MODE_TENTATIVE, C2y N3347) may name
+       an incomplete type: publish_struct_size() fills its size in when the
+       tag is completed later, and check_tentative_definitions() diagnoses
+       a tag that is still incomplete at end of file. */
     if ( type->kind == KIND_STRUCT ) {
         if ( type->tag->weak && mode == MODE_NONE ) {
             errorfmt("Cannot not declare an instance of incompletely defined struct '%s'",1,type->tag->name);
