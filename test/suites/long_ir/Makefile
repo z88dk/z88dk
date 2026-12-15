@@ -2651,7 +2651,7 @@ utf8id_ascii.ok: utf8id.c
 # without it, or with an unrelated name, the feature compiles.
 all: cext_reject.ok
 cext_reject.ok: cext_reject.c
-	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y selection-declarations:c2y named-loops:c2y utf8-identifiers:c23; do \
+	@for t in case-ranges:gnu elvis:gnu hex-float:c99 octal-prefix:c2y delimited-escapes:c2y countof:c2y selection-declarations:c2y named-loops:c2y utf8-identifiers:c23 kr-definition:removed-in-c23 empty-parameter-list:removed-in-c23; do \
 	  name=$${t%%:*}; group=$${t##*:}; def=T_$$(echo $$name | tr 'a-z-' 'A-Z_'); \
 	  zcc +test -vn -compiler=80cc -D$$def -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name does not compile by default"; exit 1; }; \
 	  zcc +test -vn -compiler=80cc -D$$def -Cc--reject=unrelated -c $< -o cext_reject.o >/dev/null 2>&1 || { echo "$$name rejected by an unrelated name"; exit 1; }; \
@@ -2662,6 +2662,18 @@ cext_reject.ok: cext_reject.c
 	  done; \
 	done
 	@rm -f cext_reject.o
+	@touch $@
+# Incomplete-type diagnostics: the default file must build, and each
+# -DCASE=n must be turned away with the named diagnostic.
+all: parserdiag.ok
+parserdiag.ok: parserdiag.c
+	@zcc +test -vn -compiler=80cc -c $< -o parserdiag.o >/dev/null 2>&1 || { echo "parserdiag default does not compile"; exit 1; }
+	@for t in "1:of incomplete type" "2:never completed" "3:lvalue of incomplete type" "4:sizeof of incomplete type" "5:sizeof of incomplete type"; do \
+	  n=$${t%%:*}; msg=$${t##*:}; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c $< -o parserdiag.o 2>&1) && { echo "parserdiag CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "$$msg" || { echo "parserdiag CASE $$n missing diagnostic '$$msg': $$out"; exit 1; }; \
+	done
+	@rm -f parserdiag.o
 	@touch $@
 
 $(call longir,ifdecl,std fp 8080 gbz80 ez80 r4k,-lm)
