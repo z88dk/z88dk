@@ -40,6 +40,7 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (ival_valid)
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
+    note_hex_constant(&lval);
     return lval.ltype ? lval.ltype->kind : KIND_NONE;
 }
 
@@ -735,6 +736,7 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         com(lval);
         lval->const_val = (int64_t)~(uint64_t)lval->const_val;
+        lval->hex_valid = 0;
         if (lval->int_const_valid)
             lval->int_const_val = ~lval->int_const_val;
         NormaliseIntegerConstant(lval);
@@ -746,6 +748,7 @@ static int heira_impl(LVALUE *lval)
         lneg(lval);
         lval->binop = lneg;
         lval->const_val = !lval->const_val;
+        lval->hex_valid = 0;
         if (lval->int_const_valid)
             lval->int_const_val = lval->int_const_val ? 0 : 1;
         NormaliseIntegerConstant(lval);
@@ -759,6 +762,8 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         neg(lval);
         lval->const_val = -lval->const_val;
+        if (lval->hex_valid)
+            lval->hex_sign ^= 1;
         if (lval->int_const_valid)
             lval->int_const_val = (uint64_t)(0 - lval->int_const_val);
         NormaliseIntegerConstant(lval);

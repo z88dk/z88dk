@@ -755,6 +755,7 @@ void doreturn(char type)
                 clearstage(before, NULL);
                 lval.val_type = currfn->ctype->return_type->kind;
                 lval.const_val = val;
+                apply_hex_constant(&lval);
                 load_constant(&lval);
                 gen_leave_function(currfn->ctype->return_type->kind, type);
                 return;

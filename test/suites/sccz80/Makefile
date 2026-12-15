@@ -82,7 +82,7 @@ endif
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c,$(CFILES))
 endif
@@ -100,7 +100,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
+all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -184,6 +184,29 @@ test_hexbad: hexbad.c
 	grep -F "Unexpected end of file" hexbad.output && exit 1 || true
 	rm -f hexbad.o hexbad.output
 >>>>>>> 47aa74a1ae (sccz80: leave a failed 0x prefix unconsumed)
+
+# Binade boundaries must round into the next exponent. A carry that stays
+# in the mantissa turns 0x1.ffffffffff8p0 into the bytes of -1.
+.PHONY: test_hexedge
+test_hexedge: hexedge.c
+	zcc +test -vn -S -compiler=sccz80 hexedge.c -o hexedge_z80.asm
+	zcc +test -vn -S -compiler=sccz80 -Cc-fp-mode=ieee hexedge.c -o hexedge_ieee.asm
+	zcc +test -vn -S -compiler=sccz80 -Cc-fp-mode=mbf32 hexedge.c -o hexedge_mbf32.asm
+	zcc +test -vn -S -compiler=sccz80 -Cc-fp-mode=mbf64 hexedge.c -o hexedge_mbf64.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,0,130')" hexedge_z80.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,128,130')" hexedge_z80.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,64,132')" hexedge_z80.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,128,129')" hexedge_z80.asm && exit 1 || true
+	grep -F "$$(printf 'defb\t0,0,0,64')" hexedge_ieee.asm
+	grep -F "$$(printf 'defb\t0,0,0,59')" hexedge_ieee.asm
+	grep -F "$$(printf 'defb\t0,0,64,65')" hexedge_ieee.asm
+	grep -F "$$(printf 'defb\t0,0,0,130')" hexedge_mbf32.asm
+	grep -F "$$(printf 'defb\t0,0,0,120')" hexedge_mbf32.asm
+	grep -F "$$(printf 'defb\t0,0,64,132')" hexedge_mbf32.asm
+	grep -F "$$(printf 'defb\t4,0,0,0,0,0,0,129')" hexedge_mbf64.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,0,0,64,132')" hexedge_mbf64.asm
+	grep -F "$$(printf 'defb\t0,0,0,0,0,0,0,129')" hexedge_mbf64.asm && exit 1 || true
+	rm -f hexedge_z80.asm hexedge_ieee.asm hexedge_mbf32.asm hexedge_mbf64.asm
 
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup

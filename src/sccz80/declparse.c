@@ -1770,6 +1770,7 @@ int declare_local(int local_static, int permit_storage)
                             lval.ltype = type;
                             lval.val_type = type->kind;
                             lval.const_val = val;
+                            apply_hex_constant(&lval);
                             load_constant(&lval);
                         } else {
                             if ( ispointer(expr_type) && !ispointer(type) ) {
