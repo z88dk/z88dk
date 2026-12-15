@@ -2812,6 +2812,33 @@ static int gen_conv_zx(FILE *out, Func *f, const Op *op)
     int src_w = f->vregs[op->src[0]].width;
     int dst_w = f->vregs[op->dst].width;
     if (dst_w == 4 && long_zx_of(f, op->dst) && fold_producer_skip(f, op)) return 0;
+    /* `x ^= (unsigned)b << 8` (or `|=`) into a word held in BC: zero-extend,
+       shift and update are one byte op on B. The two ops behind this one are
+       consumed here (see gen_shl for the same fusion starting at the shift). */
+    if (src_w == 1 && dst_w == 2 && cur_bb && cur_op_idx + 2 < cur_bb->n_ops
+        && !opt_disabled("bc-hibyte")) {
+        const Op *sh = &cur_bb->ops[cur_op_idx + 1];
+        const Op *xr = &cur_bb->ops[cur_op_idx + 2];
+        if (sh->kind == IR_SHL && sh->src[0] == op->dst && sh->src[1] == -1
+            && (sh->imm & 0x1f) == 8 && sh->dst >= 0 && f->vregs[sh->dst].width == 2
+            && (xr->kind == IR_XOR || xr->kind == IR_OR)
+            && xr->src[1] == sh->dst && xr->src[0] == xr->dst
+            && xr->src[0] != sh->dst && xr->src[0] != op->dst
+            && f->vregs[xr->dst].width == 2
+            && find_unique_use(f, op->dst) == sh
+            && find_unique_use(f, sh->dst) == xr
+            && bc_word_home_ok(f, xr->dst)) {
+            load_byte_to_a(out, f, op->src[0]);
+            emit(out, "%s\tb", xr->kind == IR_XOR ? "xor" : "or");
+            emit(out, "ld\tb,a");
+            invalidate_a_cache();
+            if (hl_has(xr->dst)) invalidate_hl_cache();
+            if (de_has(xr->dst)) invalidate_de_cache();
+            cache_bc(xr->dst);
+            L.la.cur_skip_next_op = 2;
+            return 0;
+        }
+    }
     if (dst_w == 1) {
         /* Zero-extend whose result is only consumed at byte width
            (ir_opt_narrow_byte narrowed the dst): the low byte of the
@@ -3767,6 +3794,30 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
     if (L.la.cur_skip_shl_bc) {
         L.la.cur_skip_shl_bc = 0;
         return 0;                   /* the fused `sla c; rl b` did this shift */
+    }
+    /* `x ^= (unsigned)b << 8` (or `|=`) into a word held in BC: the shifted
+       byte only has a high half, so the update is one byte op on B. The shift
+       emits nothing and the update, the very next op, is consumed here; HL and
+       DE are not touched, which keeps a loop around it clear of both. */
+    if (op->dst >= 0 && f->vregs[op->dst].width == 2 && op->src[1] == -1
+        && (op->imm & 0x1f) == 8 && cur_bb && cur_op_idx + 1 < cur_bb->n_ops
+        && !opt_disabled("bc-hibyte")) {
+        const Op *nx = &cur_bb->ops[cur_op_idx + 1];
+        if ((nx->kind == IR_XOR || nx->kind == IR_OR)
+            && nx->src[1] == op->dst && nx->src[0] == nx->dst
+            && nx->src[0] != op->dst && f->vregs[nx->dst].width == 2
+            && find_unique_use(f, op->dst) == nx
+            && bc_word_home_ok(f, nx->dst)) {
+            load_byte_to_a(out, f, op->src[0]);              /* A = low byte of the source */
+            emit(out, "%s\tb", nx->kind == IR_XOR ? "xor" : "or");
+            emit(out, "ld\tb,a");
+            invalidate_a_cache();
+            if (hl_has(nx->dst)) invalidate_hl_cache();
+            if (de_has(nx->dst)) invalidate_de_cache();
+            cache_bc(nx->dst);
+            L.la.cur_skip_next_op = 1;
+            return 0;
+        }
     }
     if (op->dst >= 0 && f->vregs[op->dst].width == 4 && long_zx_of(f, op->dst)
         && fold_producer_skip(f, op))
