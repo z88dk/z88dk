@@ -1893,6 +1893,8 @@ static void byte_home_bc_written(PhysReg bh);
    frame slot is a plain (ix+d) the store is `ld (ix+d),reg` and A is never
    touched; every other path loads A first and goes through store_a_byte. */
 static const char *g_store_src;
+/* load_to_dehl on a stack-top long: pop it and leave the slot empty (see gen_shl_cxor). */
+static int g_dehl_tos_nopush, g_dehl_tos_popped;
 static void store_a_byte(FILE *out, const Func *f, int vreg_id);
 static void store_byte_from_reg(FILE *out, const Func *f, int vreg_id,
                                 const char *reg)
@@ -2507,6 +2509,13 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
     if (off == 0 && !fp_active(f) && tos_pushpop_noex_ok(f)) {
         emit_pop_hl(out);           /* HL = low half (bytes 0-1) */
         emit(out, "pop\tde");           /* DE = high half (bytes 2-3) */
+        if (g_dehl_tos_nopush) {
+            /* The caller rewrites this slot in place and pushes the result back itself. */
+            g_dehl_tos_nopush = 0;
+            g_dehl_tos_popped = 1;
+            invalidate_hl_cache();
+            return;
+        }
         emit(out, "push\tde");
         emit(out, "push\thl");
         publish_dehl_from_hl(out, vreg_id, no_bc);
@@ -4231,6 +4240,8 @@ static int op_de_clean(const Func *f, const Op *o)
         return dw == 1;               /* byte result computed in A */
     case IR_SHL: case IR_SHR:
         return dw == 1 && o->src[1] < 0;  /* const-count byte shift only */
+    case IR_SHL_CXOR:
+        return dw == 1;                   /* byte in A, or `sla r` on a resident home */
     case IR_CONV_TRUNC: {
         /* width1<-width1 truncation is load_byte_to_a + store_a_byte — an
            A-only byte copy (slot address via HL), never touching DE/E. The

@@ -192,6 +192,8 @@ int ir_opt_loop_trips(Func *f);
  * arm's constant moves ahead of the test and the branch skips to the join.
  * `--opt-disable=const-diamond` opts out. Returns diamonds rewritten. */
 int ir_opt_const_diamond(Func *f);
+int ir_opt_shl_cxor(Func *f);
+int ir_opt_shl_cxor_expr(Func *f);
 /* 1 when src0 - src1 of this signed 16-bit compare provably cannot overflow, so the
  * sign of the difference is the answer. `--opt-disable=cmp-noovf` opts out. */
 int ir_cmp_diff_fits(const Func *f, const Op *op);

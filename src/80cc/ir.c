@@ -65,6 +65,7 @@ static const OpInfo op_table[] = {
     /* rotates */
     [IR_ROTL]               = { "ROTL",                 1, 0 },
     [IR_ROTR]               = { "ROTR",                 1, 0 },
+    [IR_SHL_CXOR]           = { "SHL_CXOR",             1, 0 },
 
     /* shift-into-carry */
     [IR_SHL_INTO_CARRY]     = { "SHL_INTO_CARRY",       1, 0 },
@@ -958,7 +959,7 @@ int ir_inline_cost(const Func *c, int w4_cost)
             case IR_BR: case IR_BR_COND: case IR_BR_ZERO:
                 cost += 1;
                 break;
-            case IR_SHL: case IR_SHR: case IR_ROTL: case IR_ROTR:
+            case IR_SHL: case IR_SHR: case IR_ROTL: case IR_ROTR: case IR_SHL_CXOR:
                 cost += w >= 4 ? 6 : 2;
                 break;
             case IR_CALL:

@@ -2894,3 +2894,14 @@ dehlloop_off.bin: $(SOURCES) dehlloop.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=dehl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: dehlloop_off.bin
+$(call longir,shlcxor,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+shlcxor_asm.asm: shlcxor.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shlcxor_asm.ok: shlcxor_asm.asm
+	@for f in l8 r8 l16 r16 l32 r32 xt8; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'jr[[:space:]]+nc,' || { echo "no carry branch in $$f"; exit 1; }; done
+	@touch $@
+all: shlcxor_asm.ok
+shlcxor_off.bin: $(SOURCES) shlcxor.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shl-cxor -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: shlcxor_off.bin

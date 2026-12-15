@@ -8442,6 +8442,7 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     }
     case IR_POSTSTEP:          return gen_poststep(out, f, op);
     case IR_ROTL:              return gen_rotl(out, f, op);
+    case IR_SHL_CXOR:          return gen_shl_cxor(out, f, op);
     case IR_BSWAP:             return gen_bswap(out, f, op);
     case IR_EXTRACT_BYTE:      return gen_extract_byte(out, f, op);
     case IR_BR:                return gen_br(out, f, op);
@@ -9929,7 +9930,7 @@ static int word_home_is_shift_loop(const Func *f, int v)
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            if ((o->kind == IR_SHR || o->kind == IR_SHL) && o->dst == v
+            if ((o->kind == IR_SHR || o->kind == IR_SHL || o->kind == IR_SHL_CXOR) && o->dst == v
                 && o->src[0] == v && o->src[1] < 0)
                 return 1;
         }
@@ -9979,6 +9980,8 @@ static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
             && find_unique_use(f, o->src[0]) == o;
     case IR_DEC: case IR_INC:
         return o->dst == o->src[0] && dh_counter_ok(f, o->dst);
+    case IR_SHL_CXOR:
+        return o->dst == h && o->src[0] == h;
     case IR_SHL: case IR_SHR:
         if (o->src[0] != h || o->src[1] != -1 || o->imm_sym
             || (o->imm & 0x1f) < 1 || (o->imm & 0x1f) > 4
@@ -10604,6 +10607,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
     if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
+    (void)ir_opt_shl_cxor_expr(f);
+    if (ir_opt_shl_cxor(f)) (void)ir_opt_prune_unreachable(f);
 
     /* [nop-drop] Remove the IR_NOPs the passes leave behind. They emit nothing,
        but every "the next op reads it" test (op_dst_spill_is_dead, def_dst_dead,

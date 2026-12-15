@@ -3847,6 +3847,20 @@ static int shl_word_copy_de_ok(const Func *f, const Op *op)
     return 1;
 }
 
+/* dst = (src << 1) ^ (bit shifted out ? K : 0): shift first, then skip the xor on no carry.
+   A byte lives in A, a word in HL, a long in DE:HL; the xor goes through A one byte at a time
+   (a zero byte of K costs nothing). */
+static void cxor_bytes(FILE *out, uint32_t k, const char **regs, int n)
+{
+    for (int i = 0; i < n; i++) {
+        uint8_t b = (uint8_t)(k >> (8 * i));
+        if (!b) continue;
+        emit(out, "ld\ta,%s", regs[i]);
+        emit(out, "xor\t%u", (unsigned)b);
+        emit(out, "ld\t%s,a", regs[i]);
+    }
+}
+
 /* ---- ops on the value held in DE:HL across a loop (see struct DhState) ---- */
 static void dh_clobbered(void)
 {
@@ -3922,6 +3936,160 @@ static int dh_bitop(FILE *out, const Op *op)
         L.la.cur_skip_next_op = 1;
         return 1;
     }
+    return 0;
+}
+
+/* In the DE:HL region: `v = (v << 1) ^ (carry ? K : 0)` in place. */
+/* One shift of the value in A (byte), HL (word) or DE:HL (long), leaving the bit it moves out in
+   carry. Left: add a,a / add hl,hl / rl e; rl d. Right (logical): srl / rr. The CPUs with no CB
+   prefix go through A (`or a` first, so the rotate-right is a logical shift). */
+static void cx_shift1(FILE *out, int w, int right)
+{
+    int cb = CPU_HAS_CB_SHIFTS();
+    if (w == 1) {
+        if (!right) { emit(out, "add\ta,a"); return; }
+        if (cb) emit(out, "srl\ta");
+        else { emit(out, "or\ta"); emit(out, "rra"); }
+        return;
+    }
+    if (!right) {
+        emit(out, "add\thl,hl");
+        if (w == 2) return;
+        if (cb) { emit(out, "rl\te"); emit(out, "rl\td"); }
+        else { emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+               emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a"); }
+        return;
+    }
+    if (w == 4) {
+        if (cb) { emit(out, "srl\td"); emit(out, "rr\te"); }
+        else { emit(out, "ld\ta,d"); emit(out, "or\ta"); emit(out, "rra"); emit(out, "ld\td,a");
+               emit(out, "ld\ta,e"); emit(out, "rra"); emit(out, "ld\te,a"); }
+        if (cb) { emit(out, "rr\th"); emit(out, "rr\tl"); }
+        else { emit(out, "ld\ta,h"); emit(out, "rra"); emit(out, "ld\th,a");
+               emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a"); }
+        return;
+    }
+    if (cb) { emit(out, "srl\th"); emit(out, "rr\tl"); }
+    else { emit(out, "ld\ta,h"); emit(out, "or\ta"); emit(out, "rra"); emit(out, "ld\th,a");
+           emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a"); }
+}
+
+/* In the DE:HL region: `v = (v shifted) ^ (carry ? K : 0)` in place. */
+static int dh_shl_cxor(FILE *out, const Op *op, int n)
+{
+    static const char *regs[4] = { "l", "h", "e", "d" };
+    if (!dh.active || dh.home < 0 || op->src[0] != dh.home || op->dst != dh.home) return 0;
+    uint32_t k = (uint32_t)op->imm;
+    cx_shift1(out, 4, (op->imm & IR_CX_RIGHT) != 0);
+    if (k) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, regs, 4);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    dh_clobbered();
+    return 1;
+}
+
+/* dst is redefined: whatever register pair was believed to hold its old value no longer does. */
+static void cx_kill_dst(const Op *op)
+{
+    if (op->dst < 0) return;
+    if (hl_has(op->dst)) invalidate_hl_cache();
+    if (de_has(op->dst)) invalidate_de_cache();
+    if (bc_has(op->dst)) invalidate_bc_cache();
+}
+
+static int gen_shl_cxor(FILE *out, Func *f, const Op *op)
+{
+    static const char *wregs[4] = { "l", "h", "e", "d" };
+    int w = f->vregs[op->dst].width;
+    int right = (op->imm & IR_CX_RIGHT) != 0;
+    uint32_t k = (uint32_t)op->imm;
+    int n = L.cmp_label_counter++;
+    if (dh_shl_cxor(out, op, n)) return 0;
+    if (w == 1) {
+        /* The value is resident in a byte home: shift it there, then xor through A. */
+        if (op->dst == op->src[0] && g_hc.branch_test_kind == 0
+            && byte_home_holds(op->dst) && byte_home_phys(f, op->dst) != IR_PR_NONE) {
+            PhysReg pr = byte_home_phys(f, op->dst);
+            const char *r = byte_home_reg(pr);
+            if (CPU_HAS_CB_SHIFTS()) {
+                emit(out, "%s\t%s", right ? "srl" : "sla", r);
+                if (k & 0xff) {
+                    emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+                    emit(out, "ld\ta,%s", r);
+                    emit(out, "xor\t%u", (unsigned)(k & 0xff));
+                    emit(out, "ld\t%s,a", r);
+                    fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+                }
+            } else {
+                emit(out, "ld\ta,%s", r);
+                cx_shift1(out, 1, right);
+                if (k & 0xff) {
+                    emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+                    emit(out, "xor\t%u", (unsigned)(k & 0xff));
+                    fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+                }
+                emit(out, "ld\t%s,a", r);
+            }
+            byte_home_bc_written(pr);
+            if (byte_home_slotbacked(pr)) L.cur_de_byte_home_dirty = 1;
+            invalidate_a_cache();
+            cx_kill_dst(op);
+            return 0;
+        }
+        load_byte_to_a(out, f, op->src[0]);
+        cx_shift1(out, 1, right);
+        if (k & 0xff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            emit(out, "xor\t%u", (unsigned)(k & 0xff));
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        cx_kill_dst(op);
+        return finalize_byte_result(out, f, op, 0);
+    }
+    if (w == 2) {
+        load_to_hl(out, f, op->src[0]);
+        cx_shift1(out, 2, right);
+        if (k & 0xffff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            cxor_bytes(out, k, wregs, 2);
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        invalidate_a_cache();
+        cx_kill_dst(op);
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
+    /* A long that sits at the top of the stack and is rewritten in place: pop it, and push the
+       result back, instead of a peek (pop, pop, push, push) followed by a discard-and-store. */
+    int tos = 0;
+    if (op->dst == op->src[0] && !opt_disabled("shl-cxor-tos")) {
+        g_dehl_tos_nopush = 1;
+        g_dehl_tos_popped = 0;
+    }
+    load_to_dehl(out, f, op->src[0]);
+    g_dehl_tos_nopush = 0;
+    tos = g_dehl_tos_popped;
+    g_dehl_tos_popped = 0;
+    cx_shift1(out, 4, right);
+    if (k) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, wregs, 4);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    invalidate_a_cache();
+    if (tos) {
+        emit(out, "push\tde");
+        emit(out, "push\thl");
+        emit(out, "ld\tbc,hl");        /* BC = low half (the DEHL contract) */
+        ss_note_store(f, op->dst);
+        invalidate_hl_cache();
+        cache_dehl(op->dst);
+        L.rs.dehl_stale = 0;            /* the slot was written */
+        return 0;
+    }
+    store_dehl_finalize(out, f, op->dst);
     return 0;
 }
 

@@ -10046,3 +10046,285 @@ int ir_opt_enter_loop(Func *f)
     }
     return total;
 }
+
+/* [shl-cxor] The if/else step of a CRC or a GF(2^n) doubling:
+       if (x & TOP) d = (x << 1) ^ K; else d = x << 1;
+   becomes one IR_SHL_CXOR in the testing block. The shift's carry is the tested
+   bit, so the lowerer shifts first and branches on the carry; the arms vanish.
+   Needs both arms to be that exact shape, each reached only from the test, a
+   temp read only by the xor, and the test result read only by the branch.
+   Runs late: no earlier pass sees the op. */
+int ir_opt_shl_cxor(Func *f)
+{
+    if (!f || f->n_bbs < 4 || opt_disabled("shl-cxor")) return 0;
+    int n = f->n_bbs, changed = 0;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) return 0;
+    int *npred = calloc((size_t)n, sizeof *npred);
+    if (!npred) { free(usecnt); return 0; }
+    for (int b = 0; b < n; b++) {
+        const BB *bb = &f->bbs[b];
+        int ns = ir_bb_n_succ(bb);
+        for (int s = 0; s < ns; s++) {
+            int t = ir_bb_succ_at(bb, s);
+            if (t >= 0 && t < n) npred[t]++;
+        }
+    }
+    for (int a = 0; a < n; a++) {
+      int again;
+      do {
+        again = 0;
+        BB *A = &f->bbs[a];
+        if (A->n_ops < 3) break;
+        Op *br = &A->ops[A->n_ops - 1];
+        Op *cb = &A->ops[A->n_ops - 2];
+        Op *an = &A->ops[A->n_ops - 3];
+        if (br->kind != IR_BR) break;
+        if (cb->kind != IR_BR_ZERO && cb->kind != IR_BR_COND) continue;
+        if (an->kind != IR_AND || an->src[1] != -1 || an->imm_sym) continue;
+        int t = an->dst, x = an->src[0];
+        if (t < 0 || x < 0 || t >= f->n_vregs || x >= f->n_vregs) continue;
+        if (cb->src[0] != t || usecnt[t] != 1) continue;
+        int w = f->vregs[x].width;
+        if (w != 1 && w != 2 && w != 4) continue;
+        if (f->vregs[t].width > w) continue;
+        uint32_t top = 1u << (8 * w - 1);
+        if ((an->imm >> 32) != 0) continue;
+        /* the tested bit is the one the shift moves out: the top bit for a left
+           shift, bit 0 for a right shift */
+        int right = (uint32_t)an->imm == 1u && w >= 1;
+        if (!right && (uint32_t)an->imm != top) continue;
+        OpKind sk = right ? IR_SHR : IR_SHL;
+        int TB, EB;
+        if (cb->kind == IR_BR_ZERO) { EB = cb->label; TB = br->label; }
+        else                        { TB = cb->label; EB = br->label; }
+        if (TB < 0 || EB < 0 || TB >= n || EB >= n || TB == EB || TB == a || EB == a) continue;
+        BB *BT = &f->bbs[TB], *BE = &f->bbs[EB];
+        /* the arms, ignoring the NOPs earlier passes leave behind */
+        Op *tl[4], *el[3];
+        int ntl = 0, nel = 0, over = 0;
+        for (int q = 0; q < BT->n_ops; q++) {
+            if (BT->ops[q].kind == IR_NOP) continue;
+            if (ntl < 4) tl[ntl++] = &BT->ops[q]; else over = 1;
+        }
+        for (int q = 0; q < BE->n_ops; q++) {
+            if (BE->ops[q].kind == IR_NOP) continue;
+            if (nel < 3) el[nel++] = &BE->ops[q]; else over = 1;
+        }
+        if (over || ntl != 3 || nel != 2) continue;
+        if (npred[TB] != 1 || npred[EB] != 1) continue;
+        Op *ts = tl[0], *tx = tl[1], *tb = tl[2];
+        Op *es = el[0], *eb = el[1];
+        if (ts->kind != sk || ts->src[0] != x || ts->src[1] != -1 || ts->imm != 1) continue;
+        if (es->kind != sk || es->src[0] != x || es->src[1] != -1 || es->imm != 1) continue;
+        if (tx->kind != IR_XOR || tx->src[0] != ts->dst || tx->src[1] != -1 || tx->imm_sym) continue;
+        if (tb->kind != IR_BR || eb->kind != IR_BR || tb->label != eb->label) continue;
+        int J = tb->label, d = tx->dst, a_tmp = ts->dst;
+        if (J < 0 || J >= n || J == a || J == TB || J == EB) continue;
+        if (d < 0 || d != es->dst || d >= f->n_vregs || a_tmp < 0 || usecnt[a_tmp] != 1) continue;
+        if (f->vregs[d].width != w || f->vregs[a_tmp].width != w || f->vregs[es->dst].width != w) continue;
+        if ((f->vregs[x].flags | f->vregs[d].flags) & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) continue;
+        uint32_t mask = w == 4 ? 0xffffffffu : (1u << (8 * w)) - 1u;
+        uint32_t k = (uint32_t)tx->imm & mask;
+        /* build the op from the plain shift, then close the block with a jump */
+        Op nop = *es;
+        nop.kind = IR_SHL_CXOR;
+        nop.imm = (int64_t)k | (right ? IR_CX_RIGHT : 0);
+        A->ops[A->n_ops - 3] = nop;
+        Op jmp = *br;
+        jmp.kind = IR_BR;
+        jmp.label = J;
+        A->ops[A->n_ops - 2] = jmp;
+        A->n_ops -= 1;
+        A->succ[0] = J;
+        A->succ[1] = -1;
+        BT->n_ops = 0;
+        BE->n_ops = 0;
+        npred[TB] = npred[EB] = 0;
+        npred[J] -= 1;                  /* two arm edges became one */
+        changed++;
+        /* The join block now has one predecessor: fold it into this one, so a
+           dirty byte home or a back edge in it is seen in the same block as the
+           op (the lowerer flushes a home at a block's end only for a merge or a
+           back edge, and the join was the merge). */
+        if (npred[J] == 1 && !opt_disabled("shl-cxor-merge")) {
+            BB *BJ = &f->bbs[J];
+            int cap = A->n_ops - 1 + BJ->n_ops;
+            if (cap > A->cap_ops) {
+                int nc = A->cap_ops ? A->cap_ops : 8;
+                while (nc < cap) nc *= 2;
+                Op *nops = realloc(A->ops, (size_t)nc * sizeof(Op));
+                if (nops) { A->ops = nops; A->cap_ops = nc; }
+            }
+            if (cap <= A->cap_ops && BJ->n_ops > 0) {
+                memcpy(&A->ops[A->n_ops - 1], BJ->ops, (size_t)BJ->n_ops * sizeof(Op));
+                A->n_ops = cap;
+                A->succ[0] = BJ->succ[0];
+                A->succ[1] = BJ->succ[1];
+                BJ->n_ops = 0;
+                npred[J] = 0;
+                again = 1;              /* the merged tail may be the next step: look again */
+            }
+        }
+      } while (again);
+    }
+    free(npred);
+    free(usecnt);
+    return changed;
+}
+
+/* [shl-cxor-expr] The expression spelling of the same step:
+       (x << 1) ^ (((x >> 7) & 1) * K)         (GF(2^8) doubling, AES xtime)
+   The multiply has already been expanded into shifts and adds of the 0/1 bit, so the
+   product is found by running that little chain with the bit at 0 and at 1: it must
+   give 0 and then K. The shift of x and the bit are read straight from x, with nothing
+   redefining x between them and the xor. The leftover chain is dead; DCE removes it. */
+#define CXE_DEPTH 48
+
+/* Position of the op in `bb` before `before` that defines v, or -1. */
+static int cxe_def(const BB *bb, int before, int v)
+{
+    for (int j = before - 1; j >= 0; j--) {
+        const Op *o = &bb->ops[j];
+        int ds[8], nd = ir_op_defs(o, ds, 8);
+        for (int k = 0; k < nd; k++) if (ds[k] == v) return j;
+    }
+    return -1;
+}
+
+/* Is v the bit `(x >> top) & 1` (left) or `x & 1` (right)? Sets *first to its first op. */
+static int cxe_is_bit(const Func *f, const BB *bb, int at, int v, int x, int right, int *first)
+{
+    int j = cxe_def(bb, at, v);
+    if (j < 0) return 0;
+    const Op *a = &bb->ops[j];
+    if (a->kind != IR_AND || a->src[1] != -1 || a->imm != 1 || a->imm_sym) return 0;
+    if (right) {
+        if (a->src[0] != x) return 0;
+        *first = j;
+        return 1;
+    }
+    int jt = cxe_def(bb, j, a->src[0]);
+    if (jt < 0) return 0;
+    const Op *sh = &bb->ops[jt];
+    if (sh->kind != IR_SHR || sh->src[0] != x || sh->src[1] != -1 || sh->imm_sym) return 0;
+    if (sh->imm & IR_SHR_ARITH) return 0;
+    if ((int)(sh->imm & 0x1f) != 8 * f->vregs[x].width - 1) return 0;
+    *first = jt;
+    return 1;
+}
+
+/* Value of v at op index `at`, with the bit leaf worth `bitval`. Returns 0 on any shape it
+   does not know. */
+static int cxe_eval(const Func *f, const BB *bb, int at, int v, int x, int right,
+                    int bitval, uint32_t *out, int *leaf, int *first, int depth)
+{
+    if (depth > CXE_DEPTH || v < 0 || v >= f->n_vregs) return 0;
+    int fb = -1;
+    if (cxe_is_bit(f, bb, at, v, x, right, &fb)) {
+        *out = (uint32_t)bitval;
+        *leaf = 1;
+        if (*first < 0 || fb < *first) *first = fb;
+        return 1;
+    }
+    int j = cxe_def(bb, at, v);
+    if (j < 0) return 0;
+    const Op *o = &bb->ops[j];
+    int w = f->vregs[v].width;
+    uint32_t m = w >= 4 ? 0xffffffffu : (1u << (8 * w)) - 1u;
+    uint32_t a = 0, b = 0;
+    switch (o->kind) {
+    case IR_LD_IMM:
+        if (o->imm_sym) return 0;
+        *out = (uint32_t)o->imm & m;
+        return 1;
+    case IR_MOV: case IR_CONV_ZX: case IR_CONV_TRUNC:
+        if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;
+        *out = a & m;
+        return 1;
+    case IR_SHL: case IR_SHR:
+        if (o->src[1] != -1 || o->imm_sym || (o->imm & ~(int64_t)0x1f)) return 0;
+        if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;
+        {
+            int c = (int)(o->imm & 0x1f);
+            if (c >= 32) *out = 0;
+            else *out = (o->kind == IR_SHL ? (a << c) : (a >> c)) & m;
+        }
+        return 1;
+    case IR_ADD: case IR_SUB: case IR_OR: case IR_XOR: case IR_AND:
+        if (!cxe_eval(f, bb, j, o->src[0], x, right, bitval, &a, leaf, first, depth + 1)) return 0;
+        if (o->src[1] >= 0) {
+            if (!cxe_eval(f, bb, j, o->src[1], x, right, bitval, &b, leaf, first, depth + 1)) return 0;
+        } else {
+            if (o->imm_sym) return 0;
+            b = (uint32_t)o->imm;
+        }
+        switch (o->kind) {
+        case IR_ADD: *out = (a + b) & m; break;
+        case IR_SUB: *out = (a - b) & m; break;
+        case IR_OR:  *out = (a | b) & m; break;
+        case IR_XOR: *out = (a ^ b) & m; break;
+        default:     *out = (a & b) & m; break;
+        }
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int ir_opt_shl_cxor_expr(Func *f)
+{
+    if (!f || opt_disabled("shl-cxor-expr") || opt_disabled("shl-cxor")) return 0;
+    int changed = 0;
+    int *usecnt = NULL;
+    if (!count_uses_defs(f, &usecnt, NULL)) return 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        for (int j = 0; j < bb->n_ops; j++) {
+            Op *xo = &bb->ops[j];
+            if (xo->kind != IR_XOR || xo->src[0] < 0 || xo->src[1] < 0) continue;
+            int d = xo->dst;
+            if (d < 0 || d >= f->n_vregs) continue;
+            int w = f->vregs[d].width;
+            if (w != 1 && w != 2 && w != 4) continue;
+            for (int swap = 0; swap < 2; swap++) {
+                int p = xo->src[swap], q = xo->src[1 - swap];
+                if (p < 0 || q < 0 || p >= f->n_vregs || q >= f->n_vregs) continue;
+                if (usecnt[p] != 1 || f->vregs[p].width != w) continue;
+                int jp = cxe_def(bb, j, p);
+                if (jp < 0) continue;
+                const Op *so = &bb->ops[jp];
+                if ((so->kind != IR_SHL && so->kind != IR_SHR) || so->src[1] != -1
+                    || so->imm != 1 || so->src[0] < 0)
+                    continue;
+                int x = so->src[0], right = so->kind == IR_SHR;
+                if (x >= f->n_vregs || f->vregs[x].width != w) continue;
+                if (f->vregs[x].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) continue;
+                uint32_t v0 = 0, v1 = 0;
+                int leaf = 0, first = jp;
+                if (!cxe_eval(f, bb, j, q, x, right, 0, &v0, &leaf, &first, 0)) continue;
+                if (!cxe_eval(f, bb, j, q, x, right, 1, &v1, &leaf, &first, 0)) continue;
+                if (!leaf || v0 != 0 || v1 == 0) continue;
+                /* x keeps its value from the first op that reads it to the xor */
+                int lo = first < jp ? first : jp, redef = 0;
+                for (int k = lo; k < j && !redef; k++) {
+                    int ds[8], nd = ir_op_defs(&bb->ops[k], ds, 8);
+                    for (int t = 0; t < nd; t++) if (ds[t] == x) redef = 1;
+                }
+                if (redef) continue;
+                Op nop = *xo;
+                nop.kind = IR_SHL_CXOR;
+                nop.src[0] = x;
+                nop.src[1] = -1;
+                nop.imm = (int64_t)v1 | (right ? IR_CX_RIGHT : 0);
+                nop.imm_sym = NULL;
+                bb->ops[j] = nop;
+                changed++;
+                break;
+            }
+        }
+    }
+    free(usecnt);
+    if (changed) (void)ir_opt_dce(f);
+    return changed;
+}
