@@ -42,4 +42,12 @@ extern unsigned char   _MAX_OPEN[];
 
 #endif
 
+#ifdef __SCCZ80
+
+#define LLONG_MIN     (-9223372036854775807LL - 1)
+#define LLONG_MAX      9223372036854775807LL
+#define ULLONG_MAX     18446744073709551615ULL
+
+#endif
+
 #endif

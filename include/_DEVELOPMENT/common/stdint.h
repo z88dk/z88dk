@@ -126,6 +126,14 @@ typedef unsigned long          uintmax_t;
 
 #endif
 
+#ifdef __SCCZ80
+
+#define INT64_MIN             (-9223372036854775807LL - 1)
+#define INT64_MAX              9223372036854775807LL
+#define UINT64_MAX             18446744073709551615ULL
+
+#endif
+
 #define INT_LEAST8_MIN        -128
 #define INT_LEAST16_MIN       -32768
 #define INT_LEAST32_MIN       -2147483648L
@@ -154,6 +162,14 @@ typedef unsigned long          uintmax_t;
 
 #endif
 
+#ifdef __SCCZ80
+
+#define INT_LEAST64_MIN       (-9223372036854775807LL - 1)
+#define INT_LEAST64_MAX        9223372036854775807LL
+#define UINT_LEAST64_MAX       18446744073709551615ULL
+
+#endif
+
 #define INT_FAST8_MIN         -32768
 #define INT_FAST16_MIN        -32768
 #define INT_FAST32_MIN        -2147483648L
@@ -177,6 +193,14 @@ typedef unsigned long          uintmax_t;
 #ifdef __SDCC
 
 #define INT_FAST64_MIN        -9223372036854775808LL
+#define INT_FAST64_MAX         9223372036854775807LL
+#define UINT_FAST64_MAX        18446744073709551615ULL
+
+#endif
+
+#ifdef __SCCZ80
+
+#define INT_FAST64_MIN        (-9223372036854775807LL - 1)
 #define INT_FAST64_MAX         9223372036854775807LL
 #define UINT_FAST64_MAX        18446744073709551615ULL
 
@@ -240,6 +264,13 @@ typedef unsigned long          uintmax_t;
 #endif
 
 #ifdef __SDCC
+
+#define INT64_C(value)         (value##LL)
+#define UINT64_C(value)        (value##ULL)
+
+#endif
+
+#ifdef __SCCZ80
 
 #define INT64_C(value)         (value##LL)
 #define UINT64_C(value)        (value##ULL)

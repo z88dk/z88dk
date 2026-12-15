@@ -137,7 +137,8 @@ int heir1(LVALUE* lval)
         if ( lval2.is_const) {
             check_assign_range(lval->ltype, lval2.const_val);
         }
-        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval->ltype->isunsigned, 0); /* 27.6.01 lval2.is_const); */
+        /* Widen with the source signedness. The destination flag zero-extends a negative source. */
+        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0);
         smartstore(lval);
         return 0;
     } else if (match("|=")) {
