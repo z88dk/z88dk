@@ -72,33 +72,37 @@ divide_zero:
 
 ; HL = dividend half in / quot half out, DE = rem, BC = divisor, A destroyed.
 d16_pass:
+
+   ; rem lives in HL, the dividend in DE, and the quotient bits enter DE
+   ; from the carry flag one iteration late, inverted (borrow set = quotient
+   ; bit 0); the last bit and the inversion follow the loop.
+
+   ex de,hl
    ld a,16
 d16_loop:
-   add hl,hl                   ; Q <<= 1, CF = dividend bit
-IF __CPU_RABBIT__
-   rl de
-ELSE
    rl e
    rl d
-ENDIF
+   adc hl,hl                   ; carry set: rem overflowed 16 bits
    jr c, d16_force
-   ex de,hl
-   sbc hl,bc                   ; C is 0 (no rem overflow)
-   jr c, d16_restore
-   ex de,hl
-   inc hl
+   sbc hl,bc                   ; carry is 0 here
+   jr nc, d16_next
+   add hl,bc                   ; restore, carry set
 d16_next:
    dec a
    jr nz, d16_loop
+   rl e
+   rl d
+   ex de,hl                    ; HL = inverted quotient, DE = rem
+   ld a,l
+   cpl
+   ld l,a
+   ld a,h
+   cpl
+   ld h,a
    ret
-d16_restore:
-   add hl,bc
-   ex de,hl
-   jr d16_next
+
 d16_force:
-   ex de,hl
    or a
-   sbc hl,bc                   ; wrap of R17-D, no borrow-in
-   ex de,hl
-   inc hl
+   sbc hl,bc                   ; wrap of R17-D, quotient bit 1
+   or a
    jr d16_next

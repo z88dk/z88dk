@@ -32,7 +32,7 @@ l0_divu_32_32x8:
 
 ELIF __CLIB_OPT_IMATH <= 50
 
-   EXTERN l_small_divu_32_32x32, l0_small_divu_32_32x32
+   EXTERN l_small_divu_32_32x16, l0_small_divu_32_32x16
 
 l_divu_32_32x8:
 
@@ -40,16 +40,9 @@ l_divu_32_32x8:
 
 l0_divu_32_32x8:
 
-   ld a,c
-
-   exx
-
-   ld l,a
-   ld de,0
-   ld h,d
-
-   call nc, l0_small_divu_32_32x32
-   call c, l_small_divu_32_32x32
+   ld b,0
+   call nc, l0_small_divu_32_32x16
+   call c, l_small_divu_32_32x16
 
    exx
    ld a,l
