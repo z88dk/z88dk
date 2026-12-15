@@ -104,21 +104,13 @@ bool read_source_file(SourceLine** head, const char* filename) {
 //-----------------------------------------------------------------------------
 // Dump
 //-----------------------------------------------------------------------------
-void source_line_dump(const SourceLine* line, FILE* fp) {
-    if (!line || !fp) {
-        return;
-    }
-
-    fprintf(fp, "%s:%d: %s\n", line->filename, line->line_num, line->text);
+void source_line_dump(const SourceLine* line) {
+    printf("%s:%d: %s\n", line->filename, line->line_num, line->text);
 }
 
-void source_lines_dump(const SourceLine* head, FILE* fp) {
-    if (!fp) {
-        return;
-    }
-
+void source_lines_dump(const SourceLine* head) {
     const SourceLine* line;
     DL_FOREACH(head, line) {
-        source_line_dump(line, fp);
+        source_line_dump(line);
     }
 }

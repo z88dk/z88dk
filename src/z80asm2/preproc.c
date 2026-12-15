@@ -102,22 +102,22 @@ void defines_free_all(Define** head) {
     }
 }
 
-void defines_dump(Define** head, FILE* fp) {
+void defines_dump(Define** head) {
     Define* define, * tmp;
     HASH_ITER(hh, *head, define, tmp) {
-        fprintf(fp, "Define at %s:%d: %s",
-                define->filename, define->line_num, define->name);
+        printf("Define at %s:%d: %s",
+               define->filename, define->line_num, define->name);
         if (define->num_args > 0) {
-            fprintf(fp, "(");
+            printf("(");
             for (int i = 0; i < define->num_args; i++) {
-                fprintf(fp, "%s", define->args[i]);
+                printf("%s", define->args[i]);
                 if (i < define->num_args - 1) {
-                    fprintf(fp, ", ");
+                    printf(", ");
                 }
             }
-            fprintf(fp, ")");
+            printf(")");
         }
-        fprintf(fp, " = %s\n", tokens_to_string(define->tokens));
+        printf(" = %s\n", tokens_to_string(define->tokens));
     }
 }
 
@@ -164,22 +164,22 @@ void macros_free_all(Macro** head) {
     }
 }
 
-void macros_dump(Macro** head, FILE* fp) {
+void macros_dump(Macro** head) {
     Macro* macro, * tmp;
     HASH_ITER(hh, *head, macro, tmp) {
-        fprintf(fp, "Macro at %s:%d: %s",
-                macro->filename, macro->line_num, macro->name);
+        printf("Macro at %s:%d: %s",
+               macro->filename, macro->line_num, macro->name);
         if (macro->num_args > 0) {
-            fprintf(fp, "(");
+            printf("(");
             for (int i = 0; i < macro->num_args; i++) {
-                fprintf(fp, "%s", macro->args[i]);
+                printf("%s", macro->args[i]);
                 if (i < macro->num_args - 1) {
-                    fprintf(fp, ", ");
+                    printf(", ");
                 }
             }
-            fprintf(fp, ")");
+            printf(")");
         }
-        fprintf(fp, ":\n%s\nENDM\n", tokens_to_string(macro->tokens));
+        printf(":\n%s\nENDM\n", tokens_to_string(macro->tokens));
     }
 }
 
@@ -2651,7 +2651,8 @@ static void rewrite_locations(Preproc* pp, Token* line_tokens) {
     }
 }
 
-bool preproc_next_line(Preproc* pp, Token** line_tokens) {
+static bool preproc_next_line_impl(Preproc* pp, Token** line_tokens,
+                                   bool process_equ_directive) {
     while (true) {
         if (!collect_line(pp, line_tokens)) {
             break;
@@ -2711,7 +2712,7 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
         }
 
         // process EQU/DEFC before DEFINE
-        if (process_equ(pp, line_tokens)) {
+        if (process_equ_directive && process_equ(pp, line_tokens)) {
             // EQU is interpreted to generate a variable and
             // returned to the assember for further processing
             return true;
@@ -2840,10 +2841,18 @@ bool preproc_next_line(Preproc* pp, Token** line_tokens) {
     return false;
 }
 
+bool preproc_next_line(Preproc* pp, Token** line_tokens) {
+    return preproc_next_line_impl(pp, line_tokens, true);
+}
+
+bool preproc_next_block_line(Preproc* pp, Token** line_tokens) {
+    return preproc_next_line_impl(pp, line_tokens, false);
+}
+
 //-----------------------------------------------------------------------------
 // Preproc dump
 //-----------------------------------------------------------------------------
-void preproc_dump(const char* filename, FILE* fp) {
+void preproc_dump(const char* filename) {
     // open and start preprocessing of the source file
     Preproc* pp = preproc_new();
     if (!preproc_push_file(pp, filename, "<command-line>", 0)) {
@@ -2856,15 +2865,15 @@ void preproc_dump(const char* filename, FILE* fp) {
     Token* line_tokens = NULL;
     while (preproc_next_line(pp, &line_tokens)) {
         xassert(line_tokens != NULL);
-        fprintf(fp, "%s:%d: %s",
-                line_tokens->filename, line_tokens->line_num,
-                tokens_to_string(line_tokens));
+        printf("%s:%d: %s",
+               line_tokens->filename, line_tokens->line_num,
+               tokens_to_string(line_tokens));
         tokens_free_all(&line_tokens);
     }
 
     // dump symbols and macros
-    defines_dump(&pp->defines, fp);
-    macros_dump(&pp->macros, fp);
+    defines_dump(&pp->defines);
+    macros_dump(&pp->macros);
 
     preproc_free(pp);
 }

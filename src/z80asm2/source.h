@@ -29,5 +29,5 @@ void source_lines_free_all(SourceLine** head);
 // return false on error
 bool read_source_file(SourceLine** head, const char* filename);
 
-void source_line_dump(const SourceLine* line, FILE* fp);
-void source_lines_dump(const SourceLine* head, FILE* fp);
+void source_line_dump(const SourceLine* line);
+void source_lines_dump(const SourceLine* head);

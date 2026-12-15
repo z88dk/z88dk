@@ -138,46 +138,38 @@ void tokens_remove_last_eol(Token** head) {
 //-----------------------------------------------------------------------------
 // tokens dump
 //-----------------------------------------------------------------------------
-void token_dump(const Token* token, FILE* fp) {
-    if (!token || !fp) {
-        return;
-    }
-
-    fprintf(fp, "%s:%d:%d: %s",
-            token->filename, token->line_num, token->column,
-            token_type_to_string(token->type));
+void token_dump(const Token* token) {
+    printf("%s:%d:%d: %s",
+           token->filename, token->line_num, token->column,
+           token_type_to_string(token->type));
 
     if (token->type == TK_IDENT) {
-        fprintf(fp, "(kw=%s,str=\"%s\")", keyword_to_string(token->keyword),
-                token->value.str_value ? token->value.str_value : "");
+        printf("(kw=%s,str=\"%s\")", keyword_to_string(token->keyword),
+               token->value.str_value ? token->value.str_value : "");
     }
     else if (token->type == TK_INT) {
-        fprintf(fp, "=%d", token->value.int_value);
+        printf("=%d", token->value.int_value);
     }
     else if (token->type == TK_FLOAT) {
-        fprintf(fp, "=%g", token->value.float_value);
+        printf("=%g", token->value.float_value);
     }
     else if (token->type == TK_STR) {
-        fprintf(fp, "=%s", format_c_string(token->value.str_value ?
-                                           token->value.str_value : ""));
+        printf("=%s", format_c_string(token->value.str_value ?
+                                      token->value.str_value : ""));
     }
 
     if (token->text && token->length > 0) {
-        fprintf(fp, " text=%s (col=%d, len=%d)", token->text, token->column,
-                token->length);
+        printf(" text=%s (col=%d, len=%d)", token->text, token->column,
+               token->length);
     }
 
-    fprintf(fp, "\n");
+    printf("\n");
 }
 
-void tokens_dump(const Token* head, FILE* fp) {
-    if (!fp) {
-        return;
-    }
-
+void tokens_dump(const Token* head) {
     const Token* token;
     DL_FOREACH(head, token) {
-        token_dump(token, fp);
+        token_dump(token);
     }
 }
 
@@ -273,6 +265,7 @@ const char* tokens_to_string(const Token* head) {
             case TK_HASH:
             case TK_DOUBLE_HASH:
             case TK_DOLLAR:
+            case TK_BACKSLASH:
             default:
                 if (ascii_isalnum(last_char) || last_char == '_') {
                     if (p->text && p->text[0] != '\0' &&
@@ -1162,6 +1155,12 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
             if (*p == '$') {
                 p++;
                 emit_token(tokens, TK_DOLLAR, line, p0, start, p);
+                continue;
+            }
+
+            if (*p == '\\') {
+                p++;
+                emit_token(tokens, TK_BACKSLASH, line, p0, start, p);
                 continue;
             }
 

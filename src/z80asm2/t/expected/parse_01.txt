@@ -1,0 +1,99 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_01.asm
+Add input file: t//input/parse_01.asm
+Parse source file: t//input/parse_01.asm
+t//input/parse_01.asm:2: error: Don't know how to parse '.'
+t//input/parse_01.asm:3: error: Don't know how to parse 'label4'
+t//input/parse_01.asm:6: error: Expected expression after EQU
+t//input/parse_01.asm:7: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:8: error: Expected expression after EQU
+t//input/parse_01.asm:9: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:12: error: Expected identifier after MODULE
+t//input/parse_01.asm:13: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:16: error: Expected identifier after SECTION
+t//input/parse_01.asm:17: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:19: error: Expected expression after ORG
+t//input/parse_01.asm:20: error: Unexpected end of expression
+t//input/parse_01.asm:22: error: Expected expression after ',' in ALIGN
+t//input/parse_01.asm:23: error: Unexpected token ',' after statement
+t//input/parse_01.asm:25: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:26: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:29: error: Expected 'ADL=0' or 'ADL=1' after .ASSUME
+t//input/parse_01.asm:30: error: Expected 'ADL=0' or 'ADL=1' after .ASSUME
+t//input/parse_01.asm:31: error: Expected 'ADL=0' or 'ADL=1' after .ASSUME
+t//input/parse_01.asm:32: error: Expected 'ADL=0' or 'ADL=1' after .ASSUME
+t//input/parse_01.asm:35: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:36: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:37: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:39: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:40: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:41: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:43: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:45: error: Expected identifier list after EXTERN
+t//input/parse_01.asm:46: error: Expected identifier list after EXTERN
+t//input/parse_01.asm:47: error: Expected identifier list after EXTERN
+t//input/parse_01.asm:49: error: Expected identifier list after PUBLIC
+t//input/parse_01.asm:50: error: Expected identifier list after PUBLIC
+t//input/parse_01.asm:51: error: Expected identifier list after PUBLIC
+t//input/parse_01.asm:53: error: Expected identifier list after GLOBAL
+t//input/parse_01.asm:56: error: Expected identifier after DEFC
+t//input/parse_01.asm:57: error: Expected '=' after identifier in DEFC
+t//input/parse_01.asm:58: error: Unexpected token '2' after statement
+t//input/parse_01.asm:60: error: Expected identifier after DEFC
+t//input/parse_01.asm:61: error: Expected '=' after identifier in DEFC
+t//input/parse_01.asm:62: error: Unexpected token '2' after statement
+t//input/parse_01.asm:64: error: Expected ',' or '}' in DEFGROUP
+t//input/parse_01.asm:65: error: Expected an expression in DEFGROUP
+t//input/parse_01.asm:67: error: Expected an expression after DEFVARS
+t//input/parse_01.asm:68: error: Don't know how to parse 'v1'
+t//input/parse_01.asm:69: error: Don't know how to parse '}'
+t//input/parse_01.asm:71: error: Expected a count in DEFVARS
+t//input/parse_01.asm:74: error: Expected DS.B, DS.W, DS.P or DS.Q in DEFVARS
+t//input/parse_01.asm:78: error: Expected an expression after DEFS
+t//input/parse_01.asm:79: error: Expected an expression or string after ',' in DEFS
+t//input/parse_01.asm:80: error: Unexpected token ',' after statement
+t//input/parse_01.asm:81: error: Unexpected token ',' after statement
+t//input/parse_01.asm:83: error: Unexpected token '0x34' after statement
+t//input/parse_01.asm:84: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:86: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:87: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:90: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:91: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:92: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:93: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:94: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:96: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:97: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:98: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:100: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:101: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:102: error: Unexpected token 'x' after statement
+t//input/parse_01.asm:104: error: Expected an expression or string in DEFB
+t//input/parse_01.asm:105: error: Expected an expression or string in DEFB
+t//input/parse_01.asm:107: error: Expected an expression in DEFW
+t//input/parse_01.asm:108: error: Expected an expression in DEFW
+t//input/parse_01.asm:109: error: Expected an expression in DEFW
+t//input/parse_01.asm:111: error: Expected an expression in DEFW_BE
+t//input/parse_01.asm:112: error: Expected an expression in DEFW_BE
+t//input/parse_01.asm:113: error: Expected an expression in DEFW_BE
+t//input/parse_01.asm:114: error: Expected an expression in DEFW_BE
+t//input/parse_01.asm:115: error: Expected an expression in DEFW_BE
+t//input/parse_01.asm:117: error: Expected an expression in DEFP
+t//input/parse_01.asm:118: error: Expected an expression in DEFP
+t//input/parse_01.asm:119: error: Expected an expression in DEFP
+t//input/parse_01.asm:121: error: Expected an expression in DEFQ
+t//input/parse_01.asm:122: error: Expected an expression in DEFQ
+t//input/parse_01.asm:123: error: Expected an expression in DEFQ
+t//input/parse_01.asm:126: error: Unsupported CPU z80x; use one of 8080, 8080_strict, 8085, 8085_strict, ez80, ez80_strict, ez80_z80, ez80_z80_strict, gbz80, gbz80_strict, kc160, kc160_strict, kc160_z80, kc160_z80_strict, r2ka, r2ka_strict, r3k, r3k_strict, r4k, r4k_strict, r5k, r5k_strict, r6k, r6k_strict, r800, r800_strict, ti83, ti83_strict, ti83plus, ti83plus_strict, vm1, vm1_strict, z180, z180_strict, z80, z80_strict, z80n, z80n_strict
+t//input/parse_01.asm:127: error: Unsupported float type math49; use one of am9511, genmath, ieee16, ieee32, ieee64, math48, mbf40, mbf64, mbfs, z80, z88, zx, zx81
+t//input/parse_01.asm:128: error: Division by zero in floating-point expression
+t//input/parse_01.asm:129: error: Floating-point evaluation error: Result too large
+t//input/parse_01.asm:130: error: Floating-point evaluation error: Domain error
+t//input/parse_01.asm:133: error: Unexpected token ',' after statement
+t//input/parse_01.asm:134: error: Unexpected token ',' after statement
+t//input/parse_01.asm:135: error: Unexpected token ',' after statement
+t//input/parse_01.asm:136: error: Unexpected token ',' after statement
+t//input/parse_01.asm:139: error: Expected ',' in CU.WAIT
+t//input/parse_01.asm:140: error: Unexpected token ',' after statement
+t//input/parse_01.asm:141: error: Unexpected token '1' after statement
+t//input/parse_01.asm:142: error: Unexpected token '2' after statement

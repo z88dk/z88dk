@@ -54,6 +54,7 @@ X(TK_QUESTION, "?")
 X(TK_HASH, "#")
 X(TK_DOUBLE_HASH, "##")
 X(TK_DOLLAR, "$")
+X(TK_BACKSLASH, "\\")
 
 // Operands
 X(TK_ASMPC, "ASMPC")

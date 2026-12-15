@@ -32,4 +32,4 @@ typedef struct Options {
 extern Options g_options;
 
 bool parse_args(int argc, char* argv[]);
-void dump_args(FILE* fp);
+void dump_args(void);

@@ -22,6 +22,7 @@ INSTALL 	?= install
 OPT 		= -O3
 LOCAL_CFLAGS= -std=gnu11 -MMD -Wall -Wextra -Werror -I.. $(OPT)
 LDFLAGS		=
+LDLIBS		= -lm
 STYLE_WIDTH = 80
 ASTYLE		= astyle --style=attach --pad-oper --align-pointer=type \
 		  	  --break-closing-braces --add-braces --attach-return-type \
@@ -44,7 +45,10 @@ DEPS		= $(patsubst %.c,build/%.d,$(SRCS))
 all: $(TARGET_EXE)
 
 $(TARGET_EXE): $(OBJS)
-	$(CC) $(LDFLAGS) -o $@ $^
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+build/float_eval$(EXESUFFIX): t/float_eval.c $(filter-out build/main.o,$(OBJS))
+	$(CC) $(LOCAL_CFLAGS) $(LDFLAGS) -I. -o $@ $^ $(LDLIBS)
 
 build/%.o: %.c | build
 	$(CC) $(LOCAL_CFLAGS) -c $< -o $@
@@ -68,7 +72,7 @@ test: $(TARGET_EXE)
 
 valgrind: 
 	$(CC) $(LOCAL_CFLAGS) -O1 -g -fsanitize=address,undefined \
-		-fno-omit-frame-pointer -o $(TARGET_EXE) $(SRCS)
+		-fno-omit-frame-pointer -o $(TARGET_EXE) $(SRCS) $(LDLIBS)
 	perl -S prove --state=slow,save -j$(TASKS) t/*.t
 	TARGET_EXE='valgrind --leak-check=full --track-origins=yes ./$(TARGET_EXE)' \
 		perl -S prove --state=slow,save -j$(TASKS) t/*.t

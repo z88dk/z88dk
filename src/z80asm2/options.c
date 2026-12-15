@@ -317,36 +317,36 @@ bool parse_args(int argc, char* argv[]) {
 //-----------------------------------------------------------------------------
 // Dumping
 //-----------------------------------------------------------------------------
-void dump_args(FILE* fp) {
-    fprintf(fp, "Command line arguments:\n");
-    fprintf(fp, "  Verbose: %s\n", g_options.verbose ? "true" : "false");
-    fprintf(fp, "  Upper case identifiers: %s\n",
-            g_options.ucase_ident ? "true" : "false");
-    fprintf(fp, "  Raw strings: %s\n", g_options.raw_strings ? "true" : "false");
-    fprintf(fp, "  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
-    fprintf(fp, "  Dump level: %d\n", g_options.dump_level);
+void dump_args(void) {
+    printf("Command line arguments:\n");
+    printf("  Verbose: %s\n", g_options.verbose ? "true" : "false");
+    printf("  Upper case identifiers: %s\n",
+           g_options.ucase_ident ? "true" : "false");
+    printf("  Raw strings: %s\n", g_options.raw_strings ? "true" : "false");
+    printf("  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
+    printf("  Dump level: %d\n", g_options.dump_level);
 
     if (g_options.defines != NULL) {
         ConstSymbol* sym, * tmp;
-        fprintf(fp, "  Defines:\n");
+        printf("  Defines:\n");
         HASH_ITER(hh, g_options.defines, sym, tmp) {
-            fprintf(fp, "    %s = %s\n", sym->name, format_number(sym->value));
+            printf("    %s = %s\n", sym->name, format_number(sym->value));
         }
     }
 
     if (g_options.includes != NULL) {
         FileEntry* entry = NULL;
-        fprintf(fp, "  Include directories:\n");
+        printf("  Include directories:\n");
         DL_FOREACH(g_options.includes, entry) {
-            fprintf(fp, "    %s\n", entry->filename);
+            printf("    %s\n", entry->filename);
         }
     }
 
     if (g_options.files != NULL) {
         FileEntry* entry = NULL;
-        fprintf(fp, "Files:\n");
+        printf("Files:\n");
         DL_FOREACH(g_options.files, entry) {
-            fprintf(fp, "  %s\n", entry->filename);
+            printf("  %s\n", entry->filename);
         }
     }
 }

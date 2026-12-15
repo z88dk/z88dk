@@ -52,7 +52,7 @@ Define* define_new(DefineType type, const char* name,
 bool define_add_arg(Define* define, const char* arg_name);
 void define_free(Define* define);
 void defines_free_all(Define** head);
-void defines_dump(Define** head, FILE* fp);
+void defines_dump(Define** head);
 
 // macros
 typedef struct Macro {
@@ -70,7 +70,7 @@ Macro* macro_new(const char* name, const char* filename, int line_num);
 bool macro_add_arg(Macro* macro, const char* arg_name);
 void macro_free(Macro* macro);
 void macros_free_all(Macro** head);
-void macros_dump(Macro** head, FILE* fp);
+void macros_dump(Macro** head);
 
 // type of input
 typedef enum {
@@ -149,6 +149,9 @@ Macro* preproc_macro_lookup(Macro** macros, const char* name);
 // Caller must free the returned token list.
 bool preproc_next_line(Preproc* preproc,
                        Token** line_tokens);
+// Do not treat block entries as EQU directives.
+bool preproc_next_block_line(Preproc* preproc,
+                             Token** line_tokens);
 
 // preprocess a file and dump the result to the given file handle
-void preproc_dump(const char* filename, FILE* fp);
+void preproc_dump(const char* filename);

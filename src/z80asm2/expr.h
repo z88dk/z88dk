@@ -41,10 +41,12 @@ typedef struct Expr {
     const char* filename; // source filename for error reporting, in string pool
     int line_num;       // source line number for error reporting
     bool silent;
+    struct Expr* next, * prev;  // linked list
 } Expr;
 
 Expr* expr_new(void);
 void expr_free(Expr* expr);
+void expr_free_all(Expr** head);
 
 bool expr_parse_tokens(Expr* expr, const Token** cur_token, bool silent);
 bool expr_parse_text(Expr* expr, const char* text,

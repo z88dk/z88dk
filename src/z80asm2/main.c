@@ -7,6 +7,7 @@
 #include "errors.h"
 #include "lexer.h"
 #include "options.h"
+#include "parser.h"
 #include "preproc.h"
 #include "source.h"
 #include "utlist.h"
@@ -29,7 +30,7 @@ int main(int argc, char* argv[]) {
 
     // dump command line arguments
     if (g_options.dump_level == 1) {
-        dump_args(stdout);
+        dump_args();
         return EXIT_SUCCESS;
     }
 
@@ -43,7 +44,7 @@ int main(int argc, char* argv[]) {
             }
 
             printf("Read source file: %s\n", entry->filename);
-            source_lines_dump(lines, stdout);
+            source_lines_dump(lines);
             source_lines_free_all(&lines);
         }
         return EXIT_SUCCESS;
@@ -64,7 +65,7 @@ int main(int argc, char* argv[]) {
             }
 
             printf("Scan source file: %s\n", entry->filename);
-            tokens_dump(tokens, stdout);
+            tokens_dump(tokens);
             tokens_free_all(&tokens);
             source_lines_free_all(&lines);
         }
@@ -76,7 +77,23 @@ int main(int argc, char* argv[]) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
             printf("Preprocess source file: %s\n", entry->filename);
-            preproc_dump(entry->filename, stdout);
+            preproc_dump(entry->filename);
+        }
+        return EXIT_SUCCESS;
+    }
+
+    // parse the source files
+    if (g_options.dump_level == 5) {
+        FileEntry* entry = NULL;
+        DL_FOREACH(g_options.files, entry) {
+            printf("Parse source file: %s\n", entry->filename);
+            Module* mod = NULL;
+            if (!parse_source_file(entry->filename, &mod)) {
+                module_free(mod);
+                return EXIT_FAILURE;
+            }
+            module_dump(mod);
+            module_free(mod);
         }
         return EXIT_SUCCESS;
     }

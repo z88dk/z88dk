@@ -1,10 +1,13 @@
 TODO
 ====
 
+- BINARY in the preprocessor
+
 # Features implemented that do not exist in z80asm1
 
 - '_' as digit separator in numbers
 - EXITM aborts REPT, REPTI and REPTC blocks
+- SETCPU to select CPU from the source file
 
 # Features posponed to after production
 

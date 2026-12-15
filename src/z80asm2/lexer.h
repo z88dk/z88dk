@@ -52,8 +52,8 @@ Token* tokens_clone_all(const Token* head);
 void tokens_free_all(Token** head);
 void tokens_remove_last_eol(Token** head);
 
-void token_dump(const Token* token, FILE* fp);
-void tokens_dump(const Token* head, FILE* fp);
+void token_dump(const Token* token);
+void tokens_dump(const Token* head);
 const char* tokens_to_string(const Token* head);
 
 bool scan_source(Token** tokens, const SourceLine* lines);

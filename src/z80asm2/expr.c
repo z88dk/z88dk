@@ -43,6 +43,14 @@ void expr_free(Expr* expr) {
     xfree(expr);
 }
 
+void expr_free_all(Expr** head) {
+    Expr* expr, * tmp;
+    DL_FOREACH_SAFE(*head, expr, tmp) {
+        DL_DELETE(*head, expr);
+        expr_free(expr);
+    }
+}
+
 //-----------------------------------------------------------------------------
 // Recursive descent parsing functions
 //-----------------------------------------------------------------------------
@@ -133,6 +141,7 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
     case TK_QUESTION:
     case TK_HASH:
     case TK_DOUBLE_HASH:
+    case TK_BACKSLASH:
     default:
         if (!expr->silent) {
             error_at_filename(token->filename, token->line_num,
@@ -244,6 +253,7 @@ static bool expr_parse_unary(Expr* expr, const Token** cur_token) {
     case TK_DOUBLE_HASH:
     case TK_DOLLAR:
     case TK_ASMPC:
+    case TK_BACKSLASH:
     default:
         return expr_parse_primary(expr, cur_token);
     }
