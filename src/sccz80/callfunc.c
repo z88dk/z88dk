@@ -93,6 +93,15 @@ static FILE* w32_tmpfile()
  *      zero, will call the contents of HL
  */
 
+/* An argument is parsed twice. A nested call replays while the outer
+   copy is still active, so this stays non-zero until the last parse. */
+static int call_arg_copy_depth;
+
+int in_discarded_call_argument(void)
+{
+    return call_arg_copy_depth != 0;
+}
+
 void callfunction(SYMBOL *ptr, Type *fnptr_type)
 {
     int isscanf = 0;
@@ -164,7 +173,9 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
         push_buffer_fp(tmpfiles[argnumber]);
 
         setstage(&before, &start);
+        call_arg_copy_depth++;
         expr = expression(&vconst, &val, &type);
+        call_arg_copy_depth--;
         if ( argnumber < 5 ) {
             isconstarg[argnumber] = vconst;
             constargval[argnumber] = val;

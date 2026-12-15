@@ -1449,6 +1449,13 @@ Type *parse_expr_type(void)
     return type;
 }
 
+void diagnose_incomplete_array_cast(Type *type)
+{
+    /* '{' starts a compound literal, not a cast operand. */
+    if (type && type->kind == KIND_ARRAY && type->len == -1 && !rcmatch('{'))
+        errorfmt("Cast to incomplete array type", 0);
+}
+
 /** \brief Declare a local variableif we need to
  */
 int declare_local(int local_static, int permit_storage)

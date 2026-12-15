@@ -695,6 +695,8 @@ static int heira_impl(LVALUE *lval)
                  fprintf(buffer_fps[j],"%.*s",lptr-klptr,line+klptr);
             }
             buffer_fps_num = save_fps_num;
+            if (!in_discarded_call_argument())
+                diagnose_incomplete_array_cast(ctype);
             k = heira(lval);
             /* A value that still needs a load keeps one cast. Apply that
                cast, then apply this cast. The result is in the primary. */

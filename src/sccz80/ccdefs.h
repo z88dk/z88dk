@@ -54,6 +54,7 @@ typedef long double zdouble;
  */
 
 extern void     callfunction(SYMBOL *ptr, Type *func_ptr_call_type);
+extern int      in_discarded_call_argument(void);
 
 
 /* cdbfile.c */
@@ -207,6 +208,7 @@ extern void      *array_get_byindex(array *arr, int index);
 extern Type      *find_tag(const char *name);
 extern Type      *find_tag_field(Type *tag, const char *fieldname, int *bias);
 extern Type      *parse_expr_type(void);
+extern void       diagnose_incomplete_array_cast(Type *type);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
 extern Type     *asm_function(const char *name);
