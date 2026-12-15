@@ -52,6 +52,7 @@ CFILES := $(filter-out typeof.c,$(CFILES))
 endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # declbad.c is expected to fail. It is checked separately, not run.
+# constmod.c assigns to const objects. It is checked separately, not run.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
 # inline_obj.c diagnoses inline on a non-function. It is not run.
@@ -71,7 +72,7 @@ endif
 # 80cc is a separate front end, so the file stays on sccz80.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c namedloop.c typeof_ident.c,$(CFILES))
 endif
@@ -89,7 +90,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_constmod test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -114,6 +115,17 @@ test_declbad: declbad.c
 	grep -F "Typedef 'Tval' is not a variable" declbad.output
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
+
+# Assignment to a const object, a const pointer, or a const pointee.
+.PHONY: test_constmod
+test_constmod: constmod.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o constmod.o > constmod.output 2>&1
+	grep -F "Attempt to modify const lvalue 'x'" constmod.output
+	grep -F "Attempt to modify const lvalue 'w'" constmod.output
+	grep -F "Attempt to modify const lvalue 'p'" constmod.output
+	grep -F "Attempt to modify const lvalue 'g'" constmod.output
+	test `grep -c -F "Attempt to modify const lvalue" constmod.output` -eq 7
+	rm -f constmod.o constmod.output
 
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
