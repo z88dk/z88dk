@@ -8804,6 +8804,14 @@ int ir_opt_insert_long_pushes(Func *f, int allow_regular)
 
             const Op *use_op = &bb->ops[k];
             if (!long_consumer_kind_d(use_op->kind)) continue;
+            /* `if (x & MASK)` on a long: the lowerer fuses the test with the
+               branch and reads the byte from the value's frame slot, which a
+               push never writes. Leave that shape unpushed. */
+            if (use_op->kind == IR_AND && use_op->src[1] == -1 && k + 1 < bb->n_ops
+                && (bb->ops[k + 1].kind == IR_BR_ZERO || bb->ops[k + 1].kind == IR_BR_COND)
+                && bb->ops[k + 1].src[0] == use_op->dst
+                && !opt_disabled("long-push-mask-test"))
+                continue;
 
             int safe = 1;
             int has_call = 0;
