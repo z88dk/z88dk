@@ -2676,6 +2676,13 @@ parserdiag.ok: parserdiag.c
 	@rm -f parserdiag.o
 	@touch $@
 
+all: desigubits.ok
+desigubits.ok: desigubits.c
+	@out=$$(zcc +test -vn -compiler=80cc -c $< -o desigubits.o 2>&1) && { echo "desigubits compiles but must not"; exit 1; }; \
+	echo "$$out" | grep -q "Overlapping bitfield designators are not supported" || { echo "desigubits missing diagnostic: $$out"; exit 1; }
+	@rm -f desigubits.o
+	@touch $@
+
 $(call longir,ifdecl,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,braceinit,std fp 8080 gbz80 ez80 r4k,-lm)
 $(call longir,namedloop,std fp 8080 gbz80 ez80 r4k,-lm)
