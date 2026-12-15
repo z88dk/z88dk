@@ -51,6 +51,8 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out typeof.c,$(CFILES))
 endif
 # calllimit.c is expected to fail. It is checked separately, not run.
+# parambad.c is the parameter-scope diagnostics. It is checked separately, not run.
+# arrcast*.c are the incomplete-array cast diagnostics. They are not run.
 # declbad.c is expected to fail. It is checked separately, not run.
 # constmod.c assigns to const objects. It is checked separately, not run.
 # cvrbad.c is rejected parameter-array syntax. It is checked separately, not run.
@@ -75,6 +77,7 @@ endif
 # hexbad.c is a 0x prefix with no hex digit. It is checked separately, not run.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
+# paramsize.c is the parameter-scope bound. 80cc is a separate front end.
 # ncinitglob.c is a global non-pointer leaf, a GNU range, and the
 # zero-then-store order. 80cc rejects the global leaf and does not
 # zero the aggregate before the stores.
@@ -82,9 +85,9 @@ endif
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c bracesptr.c paramsize.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -100,7 +103,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
+all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local test_parambad test_arrcast
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -132,7 +135,6 @@ test_declbad: declbad.c
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
 
-<<<<<<< HEAD
 # Assignment to a const object, a const pointer, or a const pointee.
 .PHONY: test_constmod
 test_constmod: constmod.c
@@ -169,7 +171,6 @@ test_ptrvolatile: ptrvolatile.c
 	grep -F "int * const b" ptrvolatile.opt
 	grep -F "int const * " ptrvolatile.opt && exit 1 || true
 	rm -f ptrvolatile.opt
-=======
 # A 0x prefix with no hex digit stays in the input. The error is on the 0,
 # and the following semicolon is not discarded.
 .PHONY: test_hexbad
@@ -183,7 +184,6 @@ test_hexbad: hexbad.c
 	grep -F ":2:11: error: Invalid expression" hexbad.output && exit 1 || true
 	grep -F "Unexpected end of file" hexbad.output && exit 1 || true
 	rm -f hexbad.o hexbad.output
->>>>>>> 47aa74a1ae (sccz80: leave a failed 0x prefix unconsumed)
 
 # Binade boundaries must round into the next exponent. A carry that stays
 # in the mantissa turns 0x1.ffffffffff8p0 into the bytes of -1.
@@ -208,6 +208,34 @@ test_hexedge: hexedge.c
 	grep -F "$$(printf 'defb\t0,0,0,0,0,0,0,129')" hexedge_mbf64.asm && exit 1 || true
 	rm -f hexedge_z80.asm hexedge_ieee.asm hexedge_mbf32.asm hexedge_mbf64.asm
 
+# A second definition of the same label is a fatal error.
+
+	grep -F "Found K&R declaration" declbad.output && exit 1 || true
+	rm -f declbad.o declbad.output
+
+# n is visible, so a non-constant bound is not "Unknown symbol".
+# The name is not visible inside its own bound.
+.PHONY: test_parambad
+test_parambad: parambad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o parambad.o > parambad.output 2>&1
+	grep -F "Expecting constant expression" parambad.output
+	grep -F "Unknown symbol: buf" parambad.output
+	grep -F "Unknown symbol: n" parambad.output && exit 1 || true
+	rm -f parambad.o parambad.output
+
+# Four incomplete-array casts. A complete array and a compound literal stay out.
+.PHONY: test_arrcast
+test_arrcast: arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c
+	-zcc +test -vn -c -compiler=sccz80 arrcast.c -o arrcast.o > arrcast.output 2>&1
+	test `grep -c -F "Cast to incomplete array type" arrcast.output` -eq 9
+	-zcc +test -vn -c -compiler=sccz80 arrcast_lit.c -o arrcast_lit.o > arrcast_lit.output 2>&1
+	grep -F "Invalid expression" arrcast_lit.output
+	grep -F "Cast to incomplete array type" arrcast_lit.output && exit 1 || true
+	-zcc +test -vn -c -compiler=sccz80 arrcast_call.c -o arrcast_call.o > arrcast_call.output 2>&1
+	test `grep -c -F "Cast to incomplete array type" arrcast_call.output` -eq 4
+	-zcc +test -vn -c -compiler=sccz80 arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
+	test `grep -c -F "Cast to incomplete array type" arrcast_auto.output` -eq 3
+	rm -f arrcast.o arrcast_lit.o arrcast_call.o arrcast_auto.o arrcast.output arrcast_lit.output arrcast_call.output arrcast_auto.output
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
 test_labeldup: labeldup.c

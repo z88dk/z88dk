@@ -1154,8 +1154,10 @@ static void skip_pointer_cast_to_string(void)
             return;
         }
         needchar(')');
-        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"'))
+        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"')) {
+            diagnose_incomplete_array_cast(ctype);
             continue;
+        }
         lptr = save;
         return;
     }
@@ -1177,6 +1179,7 @@ static int init(Type *type, int dump)
     Kind   valtype;
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
+    Type *trailing_cast = NULL;
     int lit_mark = gltptr;
     int leaf_start = lptr;
 
@@ -1270,6 +1273,7 @@ static int init(Type *type, int dump)
             lptr++;
             if ( ch() && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
+                diagnose_incomplete_array_cast(ctype);
             } else {
                 lptr = klptr;
             }
@@ -1286,6 +1290,8 @@ again:
             lptr++;
             if ( ch() && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
+                /* constexpr rewinds over this cast and parses it again. */
+                trailing_cast = ctype;
             } else {
                 parencount++;
                 goto again;
@@ -1299,6 +1305,7 @@ again:
 
                 /* Actually found sommat..very good! */
                 if ( ispointer(type)|| type->kind == KIND_ARRAY ) {
+                    diagnose_incomplete_array_cast(trailing_cast);
                     int offset = 0;
                     Type *as_struct_ptype = ptype;
                     /* this is &xx.yy.zz kind of deal */
@@ -1362,6 +1369,7 @@ again:
                         return type->size;
                     errorfmt("Expecting constant expression", 1);
                 } else {
+                    diagnose_incomplete_array_cast(trailing_cast);
                     if (nc_try_runtime(type, leaf_at, dump))
                         return type->size;
                     errorfmt("Dodgy declaration (not pointer)", 0);
@@ -1378,6 +1386,7 @@ again:
                     goto constdecl;
                 errorfmt("Expecting a constant expression for static initialisation\n", 1);
             } else {
+                diagnose_incomplete_array_cast(trailing_cast);
                 if (nc_try_runtime(type, leaf_at, dump))
                     return type->size;
                 errorfmt("Unknown symbol: %s", 1, sname);
