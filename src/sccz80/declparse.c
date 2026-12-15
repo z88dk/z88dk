@@ -1469,12 +1469,19 @@ Type *parse_decl(char name[], Type *base_type)
         }
     }
 
-    if ( ispointer(base_type) && match("const")) {
-        base_type->isconst = 1;
-    } 
     if ( ispointer(base_type) ) {
-        /* Same as prefix volatile: the argument replay must keep the word. */
-        amatch("volatile");
+        /* Qualifiers after * belong to the pointer, in either order.
+           amatch keeps the word: a call argument is parsed again. */
+        for (;;) {
+            if (amatch("const"))
+                base_type->isconst = 1;
+            else if (amatch("volatile"))
+                base_type->isvolatile = 1;
+            else if (swallow("restrict"))
+                ;
+            else
+                break;
+        }
     }
 
     if ( rcmatch('*')) {

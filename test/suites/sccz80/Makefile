@@ -55,6 +55,7 @@ endif
 # constmod.c assigns to const objects. It is checked separately, not run.
 # cvrbad.c is rejected parameter-array syntax. It is checked separately, not run.
 # cvrkr.c is K&R bracket qualifiers. 80cc does not compile it.
+# ptrvolatile.c locks the comment for volatile after *. It has no main.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
 # inline_obj.c diagnoses inline on a non-function. It is not run.
@@ -74,7 +75,7 @@ endif
 # 80cc is a separate front end, so the file stays on sccz80.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c namedloop.c typeof_ident.c,$(CFILES))
 endif
@@ -92,7 +93,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_cvrbad test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -140,6 +141,16 @@ test_cvrbad: cvrbad.c
 	test `grep -c -F "Attempt to modify const lvalue 'b'" cvrbad.output` -eq 2
 	grep -F "Attempt to modify const lvalue 'a'" cvrbad.output
 	rm -f cvrbad.o cvrbad.output
+
+# volatile after * is kept. const and volatile may stand in either order.
+.PHONY: test_ptrvolatile
+test_ptrvolatile: ptrvolatile.c
+	zcc +test -vn -a -compiler=sccz80 ptrvolatile.c -o ptrvolatile.opt
+	grep -F "int volatile * p" ptrvolatile.opt
+	grep -F "int const volatile * q" ptrvolatile.opt
+	grep -F "int const volatile * r" ptrvolatile.opt
+	grep -F "volatile int * s" ptrvolatile.opt
+	rm -f ptrvolatile.opt
 
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
