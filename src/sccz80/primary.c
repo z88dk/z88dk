@@ -62,17 +62,19 @@ int primary(LVALUE* lval)
             offset_of(lval);
             return(0);
         } else if ( strcmp(sname, "__func__") == 0 ) {
-            int32_t litlab;
-            // Stuff currfn->name into input stream, call const
+            int32_t offs;
+            /* The pool label is the global litlab. A local of that name
+               made the byte offset the label, so the use was i_<offset>
+               (undefined i_0, or a real code label when the offset collided). */
             size_t len = strlen(currfn->name);
-            storeq(len + 1, (unsigned char *)currfn->name, &litlab);
-            lval->const_val = litlab;
+            storeq(len + 1, (unsigned char *)currfn->name, &offs);
+            lval->const_val = offs;
             lval->is_const = 0; /* string address not constant */
             lval->ltype = make_pointer(type_char);
             lval->ptr_type = KIND_CHAR; /* djm 9/3/99 */
             lval->val_type = KIND_INT;
             lval->flags = FLAGS_NONE;
-            immedlit(litlab,lval->const_val);
+            immedlit(litlab, offs);
             nl();
             return 0;
         } else if (strcmp(sname, "nullptr") == 0 &&
