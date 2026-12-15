@@ -74,11 +74,13 @@ endif
 # namedloop.c is N3355. 80cc stops at the name after break and continue.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
+# bracesptr.c is a braced pointer to a struct. 80cc crashes on it.
+# bracesptr_local.c pins the function-static diagnostic. It is not run.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c,$(CFILES))
+CFILES := $(filter-out callargs.c declspec.c critical.c static_kr.c cvrkr.c parendecl.c namedloop.c typeof_ident.c bracesptr.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -94,7 +96,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen
+all: test_calllimit test_declbad test_constmod test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -102,6 +104,12 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
 endif
+
+.PHONY: test_bracesptr_local
+test_bracesptr_local: bracesptr_local.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o bracesptr_local.o > bracesptr_local.output 2>&1
+	grep -F "Unknown symbol: s" bracesptr_local.output
+	rm -f bracesptr_local.o bracesptr_local.output
 
 .PHONY: test_calllimit
 test_calllimit: calllimit.c

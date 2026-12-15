@@ -1712,23 +1712,18 @@ int declare_local(int local_static, int permit_storage)
                     zdouble val;
 
                     int empty_init = 0;
+                    int braced = 0;
 
                     Zsp = modstk(Zsp - (declared - type->size), KIND_NONE, NO, YES);
                     declared = 0;
-                    /* C23 (N2900): `int n = {}` is zero of the type. Only the
-                       empty pair is taken here. Anything else, including one
-                       value in braces, is still an expression. A `{` that is
-                       not closed on this line is put back when the line has
-                       not moved, so the expression parser still sees it. */
+                    /* C90: one expression, optionally in braces (`int n = { 3 }`,
+                       `int v = { id(3) }`). C23 (N2900): `int n = {}` is zero. */
                     if (rcmatch('{')) {
-                        int save = lptr;
-                        int save_line = lineno;
-
                         cmatch('{');
                         if (cmatch('}'))
                             empty_init = 1;
-                        else if (lineno == save_line)
-                            lptr = save;
+                        else
+                            braced = 1;
                     }
                     if (empty_init) {
                         LVALUE lval = {0};
@@ -1779,6 +1774,10 @@ int declare_local(int local_static, int permit_storage)
                             }
                         }
                         gen_store_to_tos(type->kind);
+                        if (braced) {
+                            cmatch(',');
+                            needchar('}');
+                        }
                     }
                 }
             }
