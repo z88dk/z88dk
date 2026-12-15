@@ -1480,6 +1480,7 @@ static void store_hl_impl(FILE *out, const Func *f, int vreg_id)
    written but read" to the dead-store read/write split, hiding every dead
    call-result store. */
 static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id);
+static int g_keep_hl_no_ssd;
 static int store_hl_keep_hl(FILE *out, const Func *f, int vreg_id)
 {
     int save = slot_write_ctx; slot_write_ctx = 1;
@@ -1499,6 +1500,8 @@ static int tos_store_vreg_live_after(const Func *f, int vreg)
     if (!live) return 1;
     return ir_bitset_get(live, vreg);
 }
+/* Set by a caller that must always write the slot: its reads are not all seen
+   by the lazy-spill analysis (the loop-carried pointer of a byte `*p++`). */
 static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
 {
     /* [dead-store word] Slot written but never read (read/write split,
@@ -1550,7 +1553,7 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
        last path leaves it in DE (return 0). Code after this was compiled
        against that register in the render that proved the store dead. */
     int ssd = 0;
-    if (vreg_id >= 0 && !opt_disabled("ss-keep-hl")) {
+    if (vreg_id >= 0 && !opt_disabled("ss-keep-hl") && !g_keep_hl_no_ssd) {
         ss_note_store(f, vreg_id);
         ssd = ss_store_dead_here();
     }

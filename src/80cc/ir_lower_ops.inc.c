@@ -5135,7 +5135,16 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                 invalidate_hl_cache();
                 cache_bc(base);
             } else {
-                store_hl(out, f, base);                /* p slot = p±1 */
+                /* The stepped pointer is dead in HL and DE afterwards (both
+                   beliefs are dropped), so use the store that does not swap
+                   the value into DE: store_hl's trailing `ex de,hl` has no
+                   partner here to cancel it. */
+                if (!opt_disabled("postpp-keep-hl")) {
+                    g_keep_hl_no_ssd = 1;       /* the pointer is loop-carried: always store it */
+                    (void)store_hl_keep_hl(out, f, base);
+                    g_keep_hl_no_ssd = 0;
+                } else
+                    store_hl(out, f, base);            /* p slot = p±1 */
                 invalidate_hl_cache();
                 invalidate_de_cache();
                 /* store_hl never touches BC — do NOT drop a live PR_BC
