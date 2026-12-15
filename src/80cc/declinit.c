@@ -167,10 +167,12 @@ int initials(const char *dropname, Type *type, Node **out_init)
         }
     }
 
-    if ( rcmatch('{') && type->kind != KIND_STRUCT && type->kind != KIND_ARRAY
-         && !(type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT) ) {
+    if ( rcmatch('{') && type->kind != KIND_STRUCT && type->kind != KIND_ARRAY ) {
         /* A scalar takes one value in braces (C99), and since C23 (N2900) none: `int n = {5};`, `int n = {};`.
-           The empty list is zero of the type. */
+           The empty list is zero of the type. A pointer is a scalar, including
+           a pointer to a struct: the brace is one expression, not a struct
+           image. (Lifted from sccz80's braced-scalar fix; routing a
+           ptr-to-struct here crashed on the pointee type's null fields.) */
         needchar('{');
         if ( rcmatch('}') ) {
             desize = dumpzero(1, type->size > 0 ? type->size : 1);
@@ -183,11 +185,8 @@ int initials(const char *dropname, Type *type, Node **out_init)
     } else if (cmatch('{')) {
         array *items = NULL;
         array **iout = want ? &items : NULL;
-        if ( type->kind == KIND_STRUCT || ( type->kind == KIND_PTR && type->ptr->kind == KIND_STRUCT)) {
-            if ( type->kind == KIND_PTR ) {
-                point();
-            }
-            desize = str_init(type->kind == KIND_STRUCT ? type->tag : type->ptr, iout);
+        if ( type->kind == KIND_STRUCT ) {
+            desize = str_init(type->tag, iout);
         } else {
             // Aggregate initialiser
             desize = agg_init(type, 0, iout);
@@ -232,6 +231,20 @@ static int add_bitfield(Type *bitfield, int *value, Node **node)
         errorfmt("Expected a constant value for bitfield assignment", 1);
     }
     return 1;
+}
+
+/* Bits already stored in the open unit. A later designator that writes any
+   of those bits would OR into the unit; reject that instead of merging.
+   Positional fields and forward fields with disjoint bit ranges do not hit.
+   (Lifted from sccz80, which diagnosed overlapping union bitfield
+   designators instead of crashing on the null field past the end.) */
+static void claim_bitfield(Type *bitfield, int *used)
+{
+    int mask = ((1 << bitfield->bit_size) - 1) << bitfield->bit_offset;
+
+    if (*used & mask)
+        errorfmt("Overlapping bitfield designators are not supported", 1);
+    *used |= mask;
 }
 
 
@@ -372,6 +385,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
     int     nfld_all = array_len(tag->fields);   /* a designator may name any member of a union */
     int     bitfield_value = 0;
     int     had_bitfield = 0;
+    int     bit_used = 0;
     int     bitfield_first_idx = -1;
     int     has_bf = 0;
     int     nelem = 0;          /* elements parsed so far */
@@ -418,16 +432,18 @@ static int str_init2(Type *tag, array **out_list, int implied)
             had_bitfield = ptr->bit_offset + ptr->bit_size;
             Node *bfnode = NULL;
             if ( add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL) ) {
+                claim_bitfield(ptr, &bit_used);
                 if ( slot ) slot[i] = bfnode;
                 nelem++;
                 continue;
             }
-        } else if ( had_bitfield ) {
+        } else if ( ptr && had_bitfield ) {
             sz = ptr->offset;
             // We've finished a byte/word of bitfield, we should dump it
             dump_bitfield_run(last_offset, had_bitfield, bitfield_value, ptr->offset);
             had_bitfield = 0;
             bitfield_value = 0;
+            bit_used = 0;
         }
 
         if ( see_designator() ) {
@@ -504,6 +520,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
                     sz = ptr->offset;
                     had_bitfield = 0;
                     bitfield_value = 0;
+                    bit_used = 0;
                 }
             }
         }
@@ -521,6 +538,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
                 dump_bitfield_run(last_offset, had_bitfield, bitfield_value, ptr->offset);
                 had_bitfield = 0;
                 bitfield_value = 0;
+                bit_used = 0;
             }
             sz = ptr->offset;
             last_offset = ptr->offset;
@@ -528,7 +546,8 @@ static int str_init2(Type *tag, array **out_list, int implied)
             had_bitfield = ptr->bit_offset + ptr->bit_size;
             {
                 Node *bfnode = NULL;
-                add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL);
+                if ( add_bitfield(ptr, &bitfield_value, out_list ? &bfnode : NULL) )
+                    claim_bitfield(ptr, &bit_used);
                 if ( slot ) slot[i] = bfnode;
             }
             nelem++;
