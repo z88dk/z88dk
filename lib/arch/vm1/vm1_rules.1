@@ -45,3 +45,12 @@
 	ld	(de),a
 	ld	l,a
 	ld	h,0
+
+;; l_sub is `ex de,hl` / `sub hl,de` / `ret`. HL becomes DE minus HL and
+;; carry is the borrow. The open form leaves DE holding the old HL, which
+;; is what the helper returns. Do not use this for l_lt: VM1 `cp hl,de`
+;; does not report overflow.
+	call	l_sub
+=
+	ex	de,hl
+	sub	hl,de
