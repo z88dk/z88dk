@@ -829,3 +829,24 @@
 	sra	hl
 	sra	hl
 	sra	hl
+
+;; Unsigned `>> 2` is two masked `>> 1` sequences. Each `and 127` only has
+;; to clear the sign bit that one `sra hl` filled. After two arithmetic
+;; shifts the same bits are the top two, so one `and 63` at the end matches.
+;; A per-bit `and 127` is the wrong mask for a wider shift. Unsigned N >= 3
+;; stays `call l_asr_u_hl_by_e`: three `sra hl` plus `and 31` is already
+;; larger than that call.
+	sra	hl
+	ld	a,127
+	and	h
+	ld	h,a
+	sra	hl
+	ld	a,127
+	and	h
+	ld	h,a
+=
+	sra	hl
+	sra	hl
+	ld	a,63
+	and	h
+	ld	h,a
