@@ -15,6 +15,7 @@
 #include "ir_analysis.h"
 #include "ir_build.h"
 #include "ir_lower.h"
+#include "ir_opt.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -3542,6 +3543,11 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
                zero-extended to the result width — else the binop mixes widths and
                the wide high bytes read stale storage. Signedness from the RHS
                type (a `(short)` cast makes it signed → CONV_SX). */
+            if (b->f->vregs[rhs_v].width == 8
+                && is_acc_int_kind(node_value_kind(n->right))) {
+                rhs_v = emit_acc_int_to_int(b, rhs_v, gv_w <= 2 ? 2 : 4);
+                if (rhs_v < 0) return -1;
+            }
             if ((int)b->f->vregs[rhs_v].width != gv_w) {
                 int t = new_temp(b, gv_w);
                 b->f->vregs[t].width = (int16_t)gv_w;
@@ -3758,6 +3764,15 @@ static int build_compound_muldiv(Builder *b, Node *n)
    The hint lets the result write straight into the target slot, no copy. */
 static inline int get_dest_vreg(Builder *b, int hint, int width)
 {
+    /* A hint narrower than the result is not its home: the callers stamp the
+       dest with the op's width, which would relabel a 16-bit local written by
+       a 32-bit expression (`x = (unsigned)(x << 1) ^ 0xA5C3UL`) as 4 bytes.
+       The assignment truncates a wider result itself. A hint WIDER than the
+       result is left as it was: that direction is handled by the widening
+       after the expression and is worth the saved copy. */
+    if (hint >= 0 && b->f->vregs[hint].width > 0
+        && b->f->vregs[hint].width < width && !opt_disabled("hint-width"))
+        return new_temp(b, width);
     return hint >= 0 ? hint : new_temp(b, width);
 }
 
@@ -4027,7 +4042,8 @@ static int pure_loops_exit(const Func *f)
    arithmetic, so the store is `ST_MEM [p]` with p a vreg. It is the function's
    own memory when p is only ever made from LEAs by MOV/ADD/SUB/INC/DEC, and no
    such pointer is passed, stored, returned or otherwise let out: nothing outside
-   can then see the write. A vreg with no def (a parameter) is never one. */
+   can then see the write. A parameter is never one, even when the body gives
+   it a def (`out++`): its value on entry came from the caller. */
 static int pure_ptr_use(const Op *o, const char *L, int nv, int v)
 {
     (void)o; (void)nv;
@@ -4044,7 +4060,9 @@ static int pure_local_stores(const Func *f, char **out)
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            if (o->dst >= 0 && o->dst < nv) L[o->dst] = 1;
+            if (o->dst >= 0 && o->dst < nv
+                && !(f->vregs[o->dst].flags & IR_VREG_PARAM))
+                L[o->dst] = 1;
         }
     while (changed) {
         changed = 0;
@@ -4142,6 +4160,27 @@ static void pure_register(const Func *f, SYMBOL *fn)
     fn->pure_fn = 1;
 }
 
+/* The cost of a body once the passes that shrink it have run: the byte-to-int
+   conversions of a narrow parameter, a literal that ended up unused, a constant
+   multiply that folded. Measured on a clone, so the function itself is untouched.
+   The plain estimate is made on the raw build and over-counts these. */
+static int inline_cost_optimised(const Func *f, int w4_cost)
+{
+    Func *cl = ir_clone_func((Func *)f);
+    if (!cl) return 1 << 20;
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_narrow_byte(cl);
+    (void)ir_opt_byte_cleanup(cl);
+    (void)ir_opt_copy_prop(cl);
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_const_fold(cl);
+    (void)ir_opt_dce(cl);
+    (void)ir_opt_shl_cxor_expr(cl);     /* `(x<<1) ^ bit*K` is one op by the time it is lowered */
+    int c = ir_inline_cost(cl, w4_cost);
+    ir_func_free(cl);
+    return c;
+}
+
 static void inline_register(Func *f, SYMBOL *fn)
 {
     Type *ft = fn->ctype;
@@ -4209,8 +4248,17 @@ static void inline_register(Func *f, SYMBOL *fn)
                       && use_total(fn->name) == use_calls(fn->name)
                       && ncalls >= 1 && ncalls <= INLINE_STATIC_MAX_CALLS;
         if (!ir_inline_ok(f, 60)) return;
-        if (ir_inline_cost(f, 8) > max_ops
-            && !(dropped && ir_inline_cost(f, 3) <= max_ops)) {
+        int too_big = ir_inline_cost(f, 8) > max_ops
+                      && !(dropped && ir_inline_cost(f, 3) <= max_ops);
+        /* The raw count is high for a body that optimises down to little. Look at
+           the optimised body when the raw one is not hopeless. */
+        if (too_big && !opt_disabled("inline-opt-cost") && ir_inline_cost(f, 8) <= 4 * max_ops) {
+            /* Only where the raw count is far off: a body that is a little over the
+               limit is where the limit was tuned, and inlining it grows the code. */
+            int raw = ir_inline_cost(f, 8), opt = inline_cost_optimised(f, 8);
+            if (opt <= max_ops && 2 * opt <= raw) too_big = 0;
+        }
+        if (too_big) {
             /* Too big to inline everywhere, but a call that passes a constant to a
                parameter feeding the 16x16->32 multiply turns it into shifts. */
             if (!dropped || opt_disabled("inline-const-mul") || !ft->parameters) return;
@@ -6981,6 +7029,14 @@ static int build_assign(Builder *b, Node *n)
             return build_fail("OP_ASSIGN global elem width %d",
                               elem_w);
         int rhs_w = b->f->vregs[rhs_v].width;
+        if (rhs_w == 8 && elem_w != 8
+            && is_acc_int_kind(node_value_kind(n->right))) {
+            /* long long RHS into a narrower global: truncate through the
+               i64->int helper, as the cast and local-assign paths do. */
+            rhs_v = emit_acc_int_to_int(b, rhs_v, elem_w <= 2 ? 2 : 4);
+            if (rhs_v < 0) return -1;
+            rhs_w = b->f->vregs[rhs_v].width;
+        }
         if (rhs_w != elem_w) {
             int tmp = new_temp(b, elem_w);
             b->f->vregs[tmp].width = (int16_t)elem_w;
@@ -7987,20 +8043,38 @@ static int build_muldiv_integer(Builder *b, Node *n)
     }
     /* Constant-multiply strength reduction: x*C → shifts + add/sub for
        cheap C, replacing the l_mult/l_long_mult helper. Skipped on
-       targets with a hardware multiply (Rabbit `mul`), which keep the
-       helper. Integer width 2/4 only; one literal operand. Floating and
+       targets with a hardware multiply (Rabbit `mul`), which keep it; the
+       0/1 case below is two ops there too. Integer width 2/4 only; one literal operand. Floating and
        fixed-point values must stay on their typed helper paths. */
     if (n->ast_type == OP_MULT
         && !is_flt && !is_fix16 && !is_fix32
-        && !IS_RABBIT()
         && (width == 2 || width == 4)) {
         Node *litn = (n->right && n->right->ast_type == AST_LITERAL) ? n->right
                    : (n->left  && n->left->ast_type  == AST_LITERAL) ? n->left
                    : NULL;
         if (litn) {
             int vv = (litn == n->right) ? l : r;  /* non-constant operand */
-            int srd = emit_const_mult_sr(b, vv, node_int_value(litn), width);
-            if (srd >= 0) return srd;
+            const Node *other = (litn == n->right) ? n->left : n->right;
+            /* A value that is 0 or 1 times C is `(-v) & C`: two ops, where the
+               shift-and-add chain for C is as many as C has runs of bits. */
+            if (other && !opt_disabled("bool-mul") && expr_nonneg_max((Node *)other) == 1) {
+                int64_t C = node_int_value(litn);
+                if (C > 1 || C < 0) {
+                    int kw = (width == 4) ? KIND_LONG : KIND_INT;
+                    int ng = new_temp_kind(b, kw);
+                    Op *no = ir_op_emit(cur_bb(b), IR_NEG);
+                    no->dst = ng; no->src[0] = vv; no->src[1] = -1;
+                    int rr = new_temp_kind(b, kw);
+                    Op *ao = ir_op_emit(cur_bb(b), IR_AND);
+                    ao->dst = rr; ao->src[0] = ng; ao->src[1] = -1;
+                    ao->imm = C;
+                    return rr;
+                }
+            }
+            if (!IS_RABBIT()) {
+                int srd = emit_const_mult_sr(b, vv, node_int_value(litn), width);
+                if (srd >= 0) return srd;
+            }
         }
     }
     /* Unsigned only if the usual arithmetic conversions say so. */

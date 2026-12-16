@@ -811,7 +811,7 @@ static int bc_safe_producer(int k)
     case IR_LD_MEM: case IR_LEA: case IR_MOV:
     case IR_ADD: case IR_SUB: case IR_RSUB:
     case IR_AND: case IR_OR: case IR_XOR:
-    case IR_SHL: case IR_SHR:
+    case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
     case IR_INC: case IR_DEC:
     case IR_NEG: case IR_NOT:
     case IR_CONV_ZX: case IR_CONV_SX:
@@ -5237,6 +5237,68 @@ static int idxhalf_counter_shape(const Func *f, int v)
     return init == 1 && step == 1;
 }
 
+/* A reversed-loop counter that won no register and was narrowed to a byte takes
+   E, the slot-backed byte home, where nothing else uses DE: `dec e; jp nz` is
+   about 14 T against the 33 T of `dec (ix+d); jp nz`, and the byte-home region
+   logic in the lowerer keeps it correct around any op that clobbers DE (it
+   spills E to the slot first). The counter must be written only by one
+   immediate load and one step of itself, its init must dominate every read, and
+   the function must be call-free. One counter per function; a counter the
+   lowerer could not realise (vetoed) is left in its slot. Called once the DE
+   word-home pick is settled, when DE is known to be free or not. Returns the
+   vreg given E, or -1; the caller checks that a residency region forms and
+   undoes the pick if not. */
+static int ce_skip = -1;
+void ir_alloc_counter_e_skip(int v) { ce_skip = v; }
+
+int ir_alloc_counter_e_home(Func *f)
+{
+    if (opt_disabled("cd-counter-ehome")) return -1;
+    if (!f || f->n_vregs <= 0 || !f->vreg_to_phys) return -1;
+    if (!func_is_call_free(f)) return -1;
+    int pick = -1;
+    for (int v = 0; v < f->n_vregs; v++) {
+        const VReg *vr = &f->vregs[v];
+        if (v == ce_skip) continue;
+        if (!(vr->flags & IR_VREG_CD_COUNTER) || vr->width != 1) continue;
+        if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;
+        if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM
+                         | IR_VREG_PARAM_IN_PLACE)) continue;
+        if (alloc_vetoed(v)) continue;
+        int init = 0, step = 0, bad = 0;
+        for (int b = 0; b < f->n_bbs && !bad; b++)
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                if (o->dst != v) continue;
+                if (o->kind == IR_LD_IMM) init++;
+                else if ((o->kind == IR_INC || o->kind == IR_DEC) && o->src[0] == v) step++;
+                else { bad = 1; break; }
+            }
+        if (bad || init != 1 || step != 1) continue;
+        DefUseIdx du = vreg_def_first(f, v);
+        if (du.first_def < 0 || du.first_def >= du.first_read) continue;
+        if (!byte_def_dominates_reads(f, v, du.first_def)) continue;
+        /* DE, D and E must be free over the counter's live range: a tenant of
+           them that is dead before the counter starts (an outer-loop temp) or
+           begins after it ends does not conflict. */
+        int clash = 0;
+        for (int w = 0; w < f->n_vregs && !clash; w++) {
+            PhysReg p = f->vreg_to_phys[w];
+            if (w == v || !(p == IR_PR_DE || p == IR_PR_E || p == IR_PR_D || p == IR_PR_DEHL))
+                continue;
+            if (ir_live_ranges_overlap(f, v, w)) clash = 1;
+        }
+        if (clash) continue;
+        if (pick >= 0) return -1;                      /* one counter only */
+        pick = v;
+    }
+    if (pick < 0) return -1;
+    f->vreg_to_phys[pick] = IR_PR_E;
+    if (f->home_lo) f->home_lo[pick] = 0;
+    if (f->home_hi) f->home_hi[pick] = INT_MAX;
+    return pick;
+}
+
 static void assign_idxhalf_homes(Func *f)
 {
     if (c_framepointer_is_ix != -1) return;         /* SP MODE ONLY (see above) */
@@ -5860,7 +5922,7 @@ void ir_alloc(Func *f)
             case IR_MOV: case IR_POSTSTEP:
             case IR_ADD: case IR_SUB: case IR_RSUB:
             case IR_AND: case IR_OR: case IR_XOR:
-            case IR_SHL: case IR_SHR:
+            case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
             case IR_INC: case IR_DEC:
             case IR_NEG: case IR_NOT:
             case IR_CMP_EQ:  case IR_CMP_NE:
@@ -5987,7 +6049,7 @@ void ir_alloc(Func *f)
                    (for ADD/SUB) when dst is PR_DE. */
                 producer_ok = 1;
                 break;
-            case IR_SHL: case IR_SHR:
+            case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
                 /* Int shifts: emit into HL as usual (the bit shifts
                    need add hl,hl / srl h / rr l etc.), then wrap with
                    ex de,hl on PR_DE dst. The count >= 16 zero-result

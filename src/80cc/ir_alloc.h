@@ -41,6 +41,10 @@ int ir_hl_arg_const(const Func *f, const Op *use, int v);
    so a re-run of ir_alloc offers its register to the next candidate instead of
    leaving it unused. Reset per function. */
 void ir_alloc_veto_reset(void);
+/* A narrowed countdown counter that won no register takes E where DE is free
+   (call after the word-home pick is confirmed or rejected). Returns the vreg
+   it gave E, or -1. */
+int  ir_alloc_counter_e_home(Func *f);
 void ir_alloc_de_veto(int on);
 void ir_alloc_veto_add(int vreg);
 void ir_alloc_de_param_veto(const Func *f, int vreg);
@@ -61,6 +65,7 @@ int ir_home_requires_slot(const Func *f, int v);
 int ir_bcbyte_homes_enabled(void);
 int ir_bcbyte_homes_enabled_f(const Func *f);
 int ir_cd_b_shape(const Func *f, int v);
+void ir_alloc_counter_e_skip(int v);   /* this vreg is not offered E (-1 = none) */
 int ir_bc_split_c_free(const Func *f);
 
 /* Where is v homed at flat op index g? Pass g < 0 for no ambient point. This

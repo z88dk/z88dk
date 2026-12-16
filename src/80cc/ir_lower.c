@@ -227,7 +227,8 @@ typedef struct {
         int cur_remat_def_dead;  /* remat NO_SLOT def with no same-BB reader → skip it */
         int cur_br_value_dead;   /* BR_ZERO/COND: tested value dead after → test in place */
         int cur_branch_test_label, cur_skip_next_op;
-        int shl_skip_n, cur_skip_shl_add_hl, cur_skip_shl_byte;
+        int shl_skip_n, cur_skip_shl_add_hl, cur_skip_shl_byte, cur_skip_shl_bc;
+        int cur_hibyte_byte, cur_hibyte_shl;   /* vreg+1 of a deferred high-byte merge, 0 = none */
         /* [IR_SHRNARROW] Bytes of a width-4 shift result that actually
            survive: set only when the shift's SOLE use is a CONV_TRUNC to that
            width, so the high bytes may be left wrong. 0 = all four. */
@@ -6734,6 +6735,9 @@ static long render_ticks(FILE *fp, const Func *f)
     for (int i = 0; i < n; i++) {
         if (src[i]) {
             int fb = 0;
+            /* a line marked `;cold` is on a path taken rarely (the borrow into the high byte of a
+               stepped word): not part of the estimate */
+            if (strstr(src[i], ";cold")) { free(src[i]); free(lab[i]); continue; }
             /* [rt-pushpop] copt (#AF) deletes an adjacent `push R; pop R`: do not count it. */
             if (i + 1 < n && src[i + 1] && !strncmp(src[i], "push", 4) && !strncmp(src[i + 1], "pop", 3)
                 && !strcmp(src[i] + strcspn(src[i], "\t "), src[i + 1] + strcspn(src[i + 1], "\t "))
@@ -7246,6 +7250,44 @@ static int shift_djnz_ok(void)
 {
     return !IS_808x() && !IS_GBZ80() && !opt_disabled("shift-djnz");
 }
+
+/* ---- A 32-bit loop value held in DE:HL across a loop (the "DEHL region") ----
+   A bit-serial CRC over a long (`x <<= 1; if (x & M) x ^= P;` in a counted loop)
+   kept its long in a frame slot and paid a `pop hl; pop de` / `push de; push hl`
+   around every operation. Where every op in the loop that touches the value
+   works in place on registers, the value stays in DE:HL for the whole loop:
+   loaded before the one unconditional branch that enters it, stored before each
+   unconditional branch that leaves it, with the slot stale in between.
+   Chosen once per render by dh_select (after the DE word-home pick settles);
+   the structural checks there are what make DE/HL safe, so inside the region no
+   residency belief is tracked: the ops that touch the value are intercepted
+   (dh_shl / dh_bitop in the op files) and every other op is one that leaves
+   DE and HL alone. */
+struct DhState {
+    int   home;     /* the width-4 vreg, -1 = no region */
+    int   cnt;      /* a counter kept in B for the loop (-1 = none) */
+    int   cnt_imm;  /* its start value, loaded after the value is in DE:HL */
+    int   hdr;      /* the loop header's block id */
+    int   n;        /* blocks */
+    char *in;       /* [block id] in the loop body */
+    char *pre;      /* [block id] outside, ends with the one `BR hdr` */
+    int   active;   /* the block being lowered is in the region */
+};
+static struct DhState dh = { -1, -1, 0, -1, 0, NULL, NULL, 0 };
+
+/* A word kept in BC by the allocator, shifted by `SHL_CXOR` in a counted loop, rides HL for
+   the whole loop instead: `add hl,hl` (11 T; 2 clocks on a Rabbit) against `sla c; rl b`
+   (16 T; 8 clocks). BC is copied to HL on the one edge into the loop and back on each edge
+   out. Same loop shape as DhState; chosen by hw_select. */
+struct HwState {
+    int   home;     /* the BC-homed word vreg, -1 = no region */
+    int   cnt;      /* its loop counter, kept in B for the loop (-1 = none) */
+    int   cnt_imm;  /* the counter's start value, loaded after the copy into HL */
+    char *in;       /* [block id] in the loop body */
+    char *pre;      /* [block id] outside, ends with the one `BR hdr` */
+    int   active;   /* the block being lowered is in the region */
+};
+static struct HwState hw = { -1, -1, 0, NULL, NULL, 0 };
 
 #include "ir_lower_regcache.inc.c"
 #include "ir_lower_analysis.inc.c"
@@ -8419,6 +8461,7 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     }
     case IR_POSTSTEP:          return gen_poststep(out, f, op);
     case IR_ROTL:              return gen_rotl(out, f, op);
+    case IR_SHL_CXOR:          return gen_shl_cxor(out, f, op);
     case IR_BSWAP:             return gen_bswap(out, f, op);
     case IR_EXTRACT_BYTE:      return gen_extract_byte(out, f, op);
     case IR_BR:                return gen_br(out, f, op);
@@ -9906,13 +9949,575 @@ static int word_home_is_shift_loop(const Func *f, int v)
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
-            if ((o->kind == IR_SHR || o->kind == IR_SHL) && o->dst == v
+            if ((o->kind == IR_SHR || o->kind == IR_SHL || o->kind == IR_SHL_CXOR) && o->dst == v
                 && o->src[0] == v && o->src[1] < 0)
                 return 1;
         }
     return 0;
 }
+/* ---- DEHL region: selection, entry load, exit flush ---- */
+static void dh_free(void)
+{
+    free(dh.in); free(dh.pre);
+    dh.in = dh.pre = NULL;
+    dh.home = dh.hdr = -1; dh.cnt = -1; dh.cnt_imm = 0; dh.n = 0; dh.active = 0;
+}
+
+/* A byte loop counter whose step and test leave HL, DE and BC alone: an index-
+   register half, or an (ix+d) frame byte. (An sp-frame slot is read through HL.) */
+static int dh_try_cnt = -1;     /* a counter the loop under test would keep in B */
+static int dh_counter_base_ok(const Func *f, int c)
+{
+    if (c < 0 || c >= f->n_vregs) return 0;
+    const VReg *vr = &f->vregs[c];
+    if (vr->width != 1 || (vr->flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN))) return 0;
+    if (idxhalf_phys(f, c) != IR_PR_NONE) return 1;
+    return ir_home_assigned(f, c) == IR_PR_SPILL && fp_active(f) && !IS_GBZ80()
+        && !L.cur_frameless && slot_off(f, c) >= 0
+        && fp_offset_fits(slot_ix_off(f, c))
+        && !(vr->flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL));
+}
+
+static int dh_counter_ok(const Func *f, int c)
+{
+    return c == dh_try_cnt || dh_counter_base_ok(f, c);
+}
+
+/* May counter `cnt` live in B for loop `in`? B is free once the value is in DE:HL and BC is
+   not wanted by anything the loop uses. The counter is read only by its own step and the back
+   test and the phantom zero guard, and set by one `ld K` in a preheader; dead after the loop. */
+static int cnt_b_ok(const Func *f, const char *in, const char *pre, int hdr, int cnt, int *imm)
+{
+    if (cnt < 0 || cnt >= f->n_vregs) return 0;
+    const VReg *cv = &f->vregs[cnt];
+    /* A word counter is the 8085's K-flag countdown (`dec hl; jp nk`): it starts at N-1 and the
+       loop ends on -1, so B starts at N and ends on zero. */
+    if ((cv->width != 1 && !(cv->width == 2 && CPU_HAS_JP_K())) || ir_home_assigned(f, cnt) != IR_PR_SPILL
+        || (cv->flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_PARAM))) return 0;
+    int n = f->n_bbs, init = -1, dec = 0, test = 0, ktrip = 0;
+    for (int b = 0; b < n; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+            int rd = 0, wr = 0;
+            for (int q = 0; q < nu; q++) if (u[q] == cnt) rd = 1;
+            for (int q = 0; q < nd; q++) if (dd[q] == cnt) wr = 1;
+            if (!rd && !wr) continue;
+            if (o->kind == IR_DEC && o->dst == cnt && o->src[0] == cnt && in[b]) { dec++; continue; }
+            if (o->kind == IR_BR_COND && o->src[0] == cnt && in[b] && o->label == hdr) {
+                if (o->imm == IR_BRCOND_KTRIP) ktrip = 1;
+                test++; continue;
+            }
+            if (o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM && !wr) continue;
+            if (o->kind == IR_LD_IMM && o->dst == cnt && !o->imm_sym && !rd && pre[b]
+                && o->imm >= 0 && o->imm <= 255 && init < 0) { init = (int)o->imm; continue; }
+            return 0;
+        }
+    if (dec != 1 || test != 1 || init < 0) return 0;
+    if (cv->width == 2) { if (!ktrip || init > 254) return 0; init += 1; }
+    else if (ktrip || init < 1) return 0;
+    /* dead on every edge out of the loop */
+    for (int b = 0; b < n; b++) {
+        if (!in[b]) continue;
+        for (int k = 0; k < ir_bb_n_succ(&f->bbs[b]); k++) {
+            int t = ir_bb_succ_at(&f->bbs[b], k);
+            if (t < 0 || t >= n || in[t]) continue;
+            if (!f->bbs[t].live_in || ir_bitset_get((const BitSet *)f->bbs[t].live_in, cnt)) return 0;
+        }
+    }
+    /* nothing held in BC is live through, or used in, the loop */
+    for (int v = 0; v < f->n_vregs; v++) {
+        PhysReg pv = ir_home_assigned(f, v);
+        if (pv != IR_PR_BC && pv != IR_PR_B && pv != IR_PR_C) continue;
+        const BB *h = &f->bbs[hdr];
+        if (h->live_in && ir_bitset_get((const BitSet *)h->live_in, v)) return 0;
+        for (int b = 0; b < n; b++) {
+            if (!in[b]) continue;
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                for (int q = 0; q < nu; q++) if (u[q] == v) return 0;
+                for (int q = 0; q < nd; q++) if (dd[q] == v) return 0;
+            }
+        }
+    }
+    *imm = init;
+    return 1;
+}
+
+/* `o` is `h = t OP imm` with t the shifted temp. */
+static int dh_tmp_consumer(const Op *o, int h, int t)
+{
+    return (o->kind == IR_OR || o->kind == IR_XOR || o->kind == IR_AND)
+        && o->dst == h && o->src[0] == t && o->src[1] == -1 && !o->imm_sym;
+}
+
+/* May this op sit in the region of home `h`? `j` is its index in `bb`. */
+static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
+{
+    const Op *o = &bb->ops[j];
+    switch (o->kind) {
+    case IR_NOP: case IR_BR:
+        return 1;
+    case IR_BR_COND: case IR_BR_ZERO:
+        if (o->label < 0 || o->label >= f->n_bbs || !in[o->label]) return 0;
+        if (dh_counter_ok(f, o->src[0])) return 1;
+        /* the test of the previous op */
+        return j > 0 && bb->ops[j - 1].kind == IR_AND && bb->ops[j - 1].dst == o->src[0]
+            && find_unique_use(f, o->src[0]) == o;
+    case IR_DEC: case IR_INC:
+        return o->dst == o->src[0] && dh_counter_ok(f, o->dst);
+    case IR_SHL_CXOR:
+        return o->dst == h && o->src[0] == h;
+    case IR_SHL: case IR_SHR:
+        if (o->src[0] != h || o->src[1] != -1 || o->imm_sym
+            || (o->imm & 0x1f) < 1 || (o->imm & 0x1f) > 4
+            || (o->kind == IR_SHR && (o->imm & ~(int64_t)0x1f))
+            || (o->kind == IR_SHR && !CPU_HAS_CB_SHIFTS()))      /* srl/rr need the CB group */
+            return 0;
+        if (o->dst == h) return 1;
+        /* into a temp whose only reader is the next in-place bit-op on the home */
+        return o->dst >= 0 && f->vregs[o->dst].width == 4 && j + 1 < bb->n_ops
+            && dh_tmp_consumer(&bb->ops[j + 1], h, o->dst)
+            && find_unique_use(f, o->dst) == &bb->ops[j + 1];
+    case IR_OR: case IR_XOR:
+        return o->dst == h && o->src[1] == -1 && !o->imm_sym
+            && (o->src[0] == h
+                || (j > 0 && (bb->ops[j - 1].kind == IR_SHL || bb->ops[j - 1].kind == IR_SHR) && bb->ops[j - 1].dst == o->src[0]
+                    && dh_tmp_consumer(o, h, o->src[0])));
+    case IR_AND: {
+        if (o->src[1] != -1 || o->imm_sym) return 0;
+        if (o->dst == h && o->src[0] != h)
+            return j > 0 && (bb->ops[j - 1].kind == IR_SHL || bb->ops[j - 1].kind == IR_SHR) && bb->ops[j - 1].dst == o->src[0]
+                && dh_tmp_consumer(o, h, o->src[0]);
+        if (o->src[0] != h) return 0;
+        if (o->dst == h) return 1;
+        /* the single-byte mask whose only reader is the branch right after it */
+        uint32_t k = (uint32_t)o->imm; int nzc = 0;
+        for (int i = 0; i < 4; i++) if ((k >> (8 * i)) & 0xff) nzc++;
+        if (nzc != 1 || j + 1 >= bb->n_ops) return 0;
+        const Op *br = &bb->ops[j + 1];
+        return (br->kind == IR_BR_ZERO || br->kind == IR_BR_COND) && br->src[0] == o->dst
+            && find_unique_use(f, o->dst) == br;
+    }
+    default:
+        return 0;
+    }
+}
+
+/* The natural loop of the back edge latch -> hdr, when it is a region candidate: one entry,
+   through the header, each entry edge an unconditional last-op BR; every exit an unconditional
+   last-op BR. Returns the size in blocks (0 = not a candidate) with the member and preheader
+   marks in *pin / *ppre (caller frees). */
+static int region_loop(const Func *f, int latch_id, int hdr, char **pin, char **ppre)
+{
+    int n = f->n_bbs, i = latch_id;
+    char *in = calloc((size_t)n, 1); int *stk = malloc((size_t)n * sizeof(int));
+    char *pre = calloc((size_t)n, 1);
+    if (!in || !stk || !pre) { free(in); free(stk); free(pre); return 0; }
+    int sp = 0, size = 0, ok = 1;
+    in[hdr] = 1;
+    if (i != hdr) { in[i] = 1; stk[sp++] = i; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        for (int p = 0; p < n; p++) {
+            if (in[p]) continue;
+            const BB *pb = &f->bbs[p];
+            for (int k = 0; k < ir_bb_n_succ(pb); k++)
+                if (ir_bb_succ_at(pb, k) == x) { in[p] = 1; stk[sp++] = p; break; }
+        }
+    }
+    for (int b = 0; b < n; b++) if (in[b]) { size++; if (b < hdr) ok = 0; }
+    /* entry only by the header, each such edge an unconditional last-op BR */
+    for (int b = 0; b < n && ok; b++) {
+        if (in[b]) continue;
+        const BB *bb = &f->bbs[b];
+        for (int k = 0; k < ir_bb_n_succ(bb); k++) {
+            int t = ir_bb_succ_at(bb, k);
+            if (t < 0 || t >= n || !in[t]) continue;
+            if (t != hdr || bb->n_ops == 0) { ok = 0; break; }
+            const Op *last = &bb->ops[bb->n_ops - 1];
+            if (last->kind != IR_BR || last->label != hdr) { ok = 0; break; }
+            pre[b] = 1;
+        }
+    }
+    /* exits only by an unconditional last-op BR */
+    for (int b = 0; b < n && ok; b++) {
+        if (!in[b]) continue;
+        const BB *bb = &f->bbs[b];
+        for (int k = 0; k < ir_bb_n_succ(bb); k++) {
+            int t = ir_bb_succ_at(bb, k);
+            if (t < 0 || t >= n || in[t]) continue;
+            const Op *last = bb->n_ops ? &bb->ops[bb->n_ops - 1] : NULL;
+            if (!last || last->kind != IR_BR || last->label != t) { ok = 0; break; }
+        }
+    }
+    free(stk);
+    if (!ok) { free(in); free(pre); return 0; }
+    *pin = in; *ppre = pre;
+    return size;
+}
+
+static void dh_select(Func *f, const int *bb_alias)
+{
+    dh_free();
+    if (opt_disabled("dehl-region") || !f || f->n_bbs < 2 || f->n_vregs < 1) return;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
+    if (IS_808x() && opt_disabled("dehl-region-808x")) return;
+    if (L.cur_func_ehome >= 0 || g_hc.func_whome >= 0) return; /* DE already a home */
+    int n = f->n_bbs, best_h = -1, best_home = -1, best_sz = 1 << 30, best_cnt = -1, best_cnt_imm = 0;
+    char *best_in = NULL, *best_pre = NULL;
+    int saved_g = L.ss_cur_g; L.ss_cur_g = -1;
+    for (int i = 0; i < n; i++) {
+        const BB *latch = &f->bbs[i];
+        for (int s = 0; s < ir_bb_n_succ(latch); s++) {
+            int hdr = ir_bb_succ_at(latch, s);
+            if (hdr < 0 || hdr >= n || hdr > i) continue;       /* a back edge */
+            if (bb_alias && bb_alias[hdr] >= 0) continue;
+            /* the natural loop: the header and everything reaching the latch without it */
+            char *in = NULL, *pre = NULL;
+            int size = region_loop(f, i, hdr, &in, &pre);
+            int ok = size > 0;
+            if (!ok) continue;
+            int home = -1;
+            /* a counter the base rule rejects (an sp-mode or gbz80 slot is read through HL) may
+               live in B for the loop */
+            dh_try_cnt = -1;
+            int try_imm = 0;
+            if (ok && size < best_sz && !opt_disabled("dehl-cnt-b")) {
+                for (int b = 0; b < n && dh_try_cnt < 0; b++) {
+                    if (!in[b]) continue;
+                    for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                        const Op *o = &f->bbs[b].ops[j];
+                        if (o->kind != IR_DEC || o->dst != o->src[0] || dh_counter_base_ok(f, o->dst)) continue;
+                        if (cnt_b_ok(f, in, pre, hdr, o->dst, &try_imm)) { dh_try_cnt = o->dst; break; }
+                    }
+                }
+            }
+            if (ok && size < best_sz) {
+                for (int v = 0; v < f->n_vregs && home < 0; v++) {
+                    const VReg *vr = &f->vregs[v];
+                    if (vr->width != 4 || ir_home_assigned(f, v) != IR_PR_SPILL) continue;
+                    if (vr->flags & (IR_VREG_NO_SLOT
+                                     | IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_DEAD_SPILL))
+                        continue;
+                    const BB *h = &f->bbs[hdr];
+                    if (!h->live_in || !ir_bitset_get((const BitSet *)h->live_in, v)) continue;
+                    int def = 0, bad = 0, any = 0;
+                    for (int b = 0; b < n && !bad; b++) {
+                        if (!in[b]) continue;
+                        for (int j = 0; j < f->bbs[b].n_ops && !bad; j++) {
+                            const Op *o = &f->bbs[b].ops[j];
+                            int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                            int touches = 0;
+                            for (int q = 0; q < nu; q++) if (u[q] == v) touches = 1;
+                            for (int q = 0; q < nd; q++) if (dd[q] == v) { touches = 1; def = 1; }
+                            if (touches) any = 1;
+                            if (!dh_op_ok(f, &f->bbs[b], j, v, in)) bad = 1;
+                        }
+                    }
+                    if (bad || !def || !any) continue;
+                    /* nothing else in the loop may use DE, HL or BC: every vreg the loop's ops read
+                       or write must be a byte counter or the mask-test result */
+                    int clash = 0;
+                    for (int b = 0; b < n && !clash; b++) {
+                        if (!in[b]) continue;
+                        for (int j = 0; j < f->bbs[b].n_ops && !clash; j++) {
+                            const Op *o = &f->bbs[b].ops[j];
+                            int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                            for (int q = 0; q < nu + nd; q++) {
+                                int w = q < nu ? u[q] : dd[q - nu];
+                                if (w < 0 || w == v) continue;
+                                PhysReg pw = ir_home_assigned(f, w);
+                                int mask_test = o->kind == IR_AND || o->kind == IR_SHL || o->kind == IR_SHR || o->kind == IR_XOR || o->kind == IR_OR
+                                    || o->kind == IR_BR_ZERO || o->kind == IR_BR_COND;
+                                if (pw == IR_PR_HL || pw == IR_PR_DE || pw == IR_PR_E || pw == IR_PR_D
+                                    || pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C || pw == IR_PR_DEHL) {
+                                    if (!(mask_test && pw == IR_PR_DEHL && f->vregs[w].width == 4))
+                                        clash = 1;
+                                }
+                            }
+                        }
+                    }
+                    if (!clash) home = v;
+                }
+            }
+            if (home >= 0 && size < best_sz) {
+                free(best_in); free(best_pre);
+                best_in = in; best_pre = pre; best_h = hdr; best_home = home; best_sz = size;
+                best_cnt = dh_try_cnt; best_cnt_imm = try_imm;
+                in = pre = NULL;
+            }
+            dh_try_cnt = -1;
+            free(in); free(pre);
+        }
+    }
+    L.ss_cur_g = saved_g;
+    if (best_home < 0) { free(best_in); free(best_pre); return; }
+    dh.home = best_home; dh.hdr = best_h; dh.n = n; dh.in = best_in; dh.pre = best_pre; dh.active = 0;
+    dh.cnt = best_cnt; dh.cnt_imm = best_cnt_imm;
+}
+
+/* The one entry edge: DE:HL = the value, from its slot. */
+static void dh_load(FILE *out, Func *f)
+{
+    int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
+    load_to_dehl(out, f, dh.home);
+    L.la.cur_dst_dead = sv;
+    if (dh.cnt >= 0) emit(out, "ld\tb,%d", dh.cnt_imm);
+    invalidate_hl_cache(); invalidate_de_cache(); invalidate_bc_cache(); invalidate_a_cache();
+}
+
+/* An exit edge: the slot gets the value back, if the exit still needs it. */
+static void dh_flush(FILE *out, Func *f, int tgt)
+{
+    const BB *t = (tgt >= 0 && tgt < f->n_bbs) ? &f->bbs[tgt] : NULL;
+    if (t && t->live_in && !ir_bitset_get((const BitSet *)t->live_in, dh.home)) return;
+    pending_spill_resolve();
+    ss_note_store(f, dh.home);
+    store_dehl(out, f, dh.home);
+    invalidate_hl_cache(); invalidate_de_cache(); invalidate_bc_cache(); invalidate_a_cache();
+}
+
+/* ---- BC -> HL region: selection, entry copy, exit copy ---- */
+static void hw_free(void)
+{
+    free(hw.in); free(hw.pre);
+    hw.in = hw.pre = NULL; hw.home = -1; hw.cnt = -1; hw.cnt_imm = 0; hw.active = 0;
+}
+
+/* Every op of the loop is the home's in-place `SHL_CXOR`, or steps/tests a byte counter that
+   keeps HL and BC alone (a resident E home, an index-register half, an (ix+d) byte). */
+static int hw_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
+{
+    const Op *o = &bb->ops[j];
+    switch (o->kind) {
+    case IR_NOP: case IR_BR:
+        return 1;
+    case IR_SHL_CXOR:
+        return o->dst == h && o->src[0] == h;
+    case IR_BR_COND: case IR_BR_ZERO:
+        if (o->label < 0 || o->label >= f->n_bbs || !in[o->label]) return 0;
+        /* fall through */
+    case IR_DEC: case IR_INC: {
+        int c = o->kind == IR_DEC || o->kind == IR_INC ? o->dst : o->src[0];
+        if (o->kind == IR_DEC || o->kind == IR_INC) { if (o->dst != o->src[0]) return 0; }
+        if (c < 0 || c >= f->n_vregs) return 0;
+        if (f->vregs[c].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+        PhysReg pc = ir_home_assigned(f, c);
+        /* a countdown counter kept in BC but stepped and tested through B alone */
+        if (f->vregs[c].width == 2 && pc == IR_PR_BC && !bc_word_home_ok(f, h)
+            && (f->vregs[c].flags & IR_VREG_CD_COUNTER) && ir_cd_b_shape(f, c))
+            return 1;
+        if (f->vregs[c].width != 1) return 0;
+        if (pc == IR_PR_E || pc == IR_PR_D) return 1;
+        if ((pc == IR_PR_B || pc == IR_PR_C) && !bc_word_home_ok(f, h)) return 1;
+        return dh_counter_ok(f, c);
+    }
+    default:
+        return 0;
+    }
+}
+
+/* A word the loop keeps in a slot or at the top of the stack. */
+static int hw_spilled_word_ok(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    PhysReg p = ir_home_assigned(f, v);
+    if (p != IR_PR_SPILL && p != IR_PR_STACK) return 0;
+    return !(f->vregs[v].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN
+                                  | IR_VREG_DEAD_SPILL | IR_VREG_CALL_SPLIT | IR_VREG_PARAM));
+}
+
+/* The region whose counter lives in B: BC is free inside it (the word is in HL), so the loop is
+   `ld hl,bc; ld b,K; ... dec b; jp nz` (relaxed to `djnz`), against `dec e; jr nz`. One block
+   holds the whole loop: the shift, the step and the test. The counter is read nowhere else. */
+static void hw_select_cnt(Func *f, const int *bb_alias)
+{
+    hw_free();
+    if (opt_disabled("bc-hl-region") || opt_disabled("bc-hl-djnz") || !f || f->n_bbs < 3) return;
+    if (IS_808x() || IS_GBZ80() || !CPU_HAS_CB_SHIFTS() || dh.home >= 0 || hlpin.on) return;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
+    int n = f->n_bbs;
+    for (int lt = 0; lt < n; lt++) {
+      for (int sx = 0; sx < ir_bb_n_succ(&f->bbs[lt]); sx++) {
+        int hdr = ir_bb_succ_at(&f->bbs[lt], sx);
+        if (hdr < 0 || hdr >= n || hdr > lt) continue;
+        if (bb_alias && bb_alias[hdr] >= 0) continue;
+        const BB *hb = &f->bbs[hdr];
+        char *in = NULL, *pre = NULL;
+        if (!region_loop(f, lt, hdr, &in, &pre)) continue;
+        /* the loop's real ops, in order: SHL_CXOR, DEC, BR_COND back to the header, BR out; the
+           unconditional jumps between its blocks and the NOPs do not count */
+        const Op *ops[8]; int no = 0, over = 0;
+        for (int b = 0; b < n; b++) {
+            if (!in[b]) continue;
+            const BB *bb = &f->bbs[b];
+            for (int j = 0; j < bb->n_ops; j++) {
+                const Op *o = &bb->ops[j];
+                if (o->kind == IR_NOP) continue;
+                if (o->kind == IR_BR && o->label >= 0 && o->label < n && in[o->label]) continue;
+                if (no < 8) ops[no++] = o; else over = 1;
+            }
+        }
+        int ok = !over && no == 4 && ops[0]->kind == IR_SHL_CXOR && ops[1]->kind == IR_DEC
+            && ops[2]->kind == IR_BR_COND && ops[3]->kind == IR_BR && ops[3]->label >= 0
+            && ops[3]->label < n && !in[ops[3]->label];
+        if (!ok) { free(in); free(pre); continue; }
+        int home = ops[0]->dst, cnt = ops[1]->dst;
+        ok = ops[0]->src[0] == home && bc_word_home_ok(f, home)
+            && ops[1]->src[0] == cnt && ops[2]->src[0] == cnt && ops[2]->label == hdr
+            && ops[2]->imm != IR_BRCOND_KTRIP;
+        if (ok && !(hb->live_in && ir_bitset_get((const BitSet *)hb->live_in, home))) ok = 0;
+        if (ok) {
+            const VReg *cv = &f->vregs[cnt];
+            ok = cv->width == 1 && ir_home_assigned(f, cnt) == IR_PR_SPILL
+                && !(cv->flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_PARAM));
+        }
+        const BB *xb = ok ? &f->bbs[ops[3]->label] : NULL;
+        if (ok && (!xb->live_in || ir_bitset_get((const BitSet *)xb->live_in, cnt))) ok = 0;
+        /* every def and use of the counter in the function: one `ld K` in a preheader, the step and
+           the test, and the phantom zero guard */
+        int init_imm = -1;
+        for (int b = 0; b < n && ok; b++)
+            for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                int rd = 0, wr = 0;
+                for (int q = 0; q < nu; q++) if (u[q] == cnt) rd = 1;
+                for (int q = 0; q < nd; q++) if (dd[q] == cnt) wr = 1;
+                if (!rd && !wr) continue;
+                if (o == ops[1] || o == ops[2]) continue;
+                if (o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM && !wr) continue;
+                if (o->kind == IR_LD_IMM && o->dst == cnt && !o->imm_sym && !rd && pre[b]
+                    && o->imm >= 1 && o->imm <= 255 && init_imm < 0) { init_imm = (int)o->imm; continue; }
+                ok = 0;
+            }
+        if (!ok || init_imm < 0) { free(in); free(pre); continue; }
+        hw.home = home; hw.cnt = cnt; hw.cnt_imm = init_imm; hw.in = in; hw.pre = pre; hw.active = 0;
+        ir_alloc_counter_e_skip(cnt);
+        return;
+      }
+    }
+}
+
+static void hw_select(Func *f, const int *bb_alias)
+{
+    if (hw.home >= 0) return;          /* the counter-in-B form already chose */
+    hw_free();
+    if (opt_disabled("bc-hl-region") || !f || f->n_bbs < 2 || f->n_vregs < 1) return;
+    if (dh.home >= 0 || hlpin.on) return;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
+    if (!CPU_HAS_CB_SHIFTS() || IS_808x()) return;
+    int n = f->n_bbs;
+    for (int i = 0; i < n; i++) {
+        const BB *latch = &f->bbs[i];
+        for (int s = 0; s < ir_bb_n_succ(latch); s++) {
+            int hdr = ir_bb_succ_at(latch, s);
+            if (hdr < 0 || hdr >= n || hdr > i) continue;
+            if (bb_alias && bb_alias[hdr] >= 0) continue;
+            char *in = NULL, *pre = NULL;
+            if (!region_loop(f, i, hdr, &in, &pre)) continue;
+            int home = -1, bad = 0;
+            for (int b = 0; b < n && !bad; b++) {
+                if (!in[b]) continue;
+                for (int j = 0; j < f->bbs[b].n_ops && !bad; j++) {
+                    const Op *o = &f->bbs[b].ops[j];
+                    if (o->kind == IR_SHL_CXOR) {
+                        if (home < 0) home = o->dst;
+                        else if (home != o->dst) bad = 1;
+                    }
+                }
+            }
+            if (home < 0 || bad || !(bc_word_home_ok(f, home) || hw_spilled_word_ok(f, home))) {
+                free(in); free(pre); continue;
+            }
+            if (!f->bbs[hdr].live_in || !ir_bitset_get((const BitSet *)f->bbs[hdr].live_in, home)) {
+                free(in); free(pre); continue;           /* the word is not carried into the loop */
+            }
+            /* the home is live into the loop and no other vreg of the loop is a register home */
+            for (int b = 0; b < n && !bad; b++) {
+                if (!in[b]) continue;
+                for (int j = 0; j < f->bbs[b].n_ops && !bad; j++) {
+                    const Op *o = &f->bbs[b].ops[j];
+                    if (!hw_op_ok(f, &f->bbs[b], j, home, in)) { bad = 1; break; }
+                    int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                    for (int q = 0; q < nu + nd; q++) {
+                        int w = q < nu ? u[q] : dd[q - nu];
+                        if (w < 0 || w == home) continue;
+                        PhysReg pw = ir_home_assigned(f, w);
+                        if (pw == IR_PR_HL || pw == IR_PR_DEHL) bad = 1;
+                        if ((pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C)
+                            && bc_word_home_ok(f, home)) bad = 1;
+                    }
+                }
+            }
+            if (bad) { free(in); free(pre); continue; }
+            hw.home = home; hw.in = in; hw.pre = pre; hw.active = 0;
+            return;
+        }
+    }
+}
+
+/* The one edge into the loop: HL = the home. */
+static void hw_enter(FILE *out, Func *f)
+{
+    if (bc_word_home_ok(f, hw.home)) {
+        emit(out, "ld\thl,bc");
+        if (hw.cnt >= 0) emit(out, "ld\tb,%d", hw.cnt_imm);
+    } else {
+        int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
+        load_to_hl(out, f, hw.home);
+        L.la.cur_dst_dead = sv;
+    }
+    invalidate_hl_cache(); invalidate_a_cache();
+}
+
+/* An edge out of the loop: BC = the home again, if the exit still reads it. */
+static void hw_leave(FILE *out, Func *f, int tgt)
+{
+    const BB *t = (tgt >= 0 && tgt < f->n_bbs) ? &f->bbs[tgt] : NULL;
+    if (t && t->live_in && !ir_bitset_get((const BitSet *)t->live_in, hw.home)) return;
+    if (bc_word_home_ok(f, hw.home)) {
+        emit(out, "ld\tbc,hl");
+    } else {
+        int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
+        pending_spill_resolve();
+        commit_hl_word(out, f, hw.home);
+        L.la.cur_dst_dead = sv;
+    }
+    invalidate_hl_cache(); invalidate_a_cache();
+}
+
+static void confirm_word_home_pick_core(Func *f, const int *bb_alias);
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
+{
+    confirm_word_home_pick_core(f, bb_alias);
+    dh_select(f, bb_alias);
+    ir_alloc_counter_e_skip(-1);
+    hw_select_cnt(f, bb_alias);
+    /* The DE pick is now settled, so DE is known to be free or not: a narrowed
+       countdown counter can take E where it is (not where DE holds a long). */
+    int ce = dh.home >= 0 ? -1 : ir_alloc_counter_e_home(f);
+    if (ce >= 0) {
+        /* E is only worth having where the whole counter loop keeps DE clean, so
+           the home stays in E across it. Without that region every step is a
+           slot round trip plus the E write, worse than the plain slot step. */
+        int rlo = -1, rhi = -1;
+        compute_home_region(f, ce, bb_alias, &rlo, &rhi);
+        if (rlo < 0) {
+            f->vreg_to_phys[ce] = IR_PR_SPILL;
+            if (f->home_lo) f->home_lo[ce] = 0;
+            if (f->home_hi) f->home_hi[ce] = INT_MAX;
+        } else {
+            ir_assign_slots(f);
+            L.cur_frameless = frameless_ok(f);
+        }
+    }
+    ir_alloc_counter_e_skip(-1);
+    hw_select(f, bb_alias);
+}
+static void confirm_word_home_pick_core(Func *f, const int *bb_alias)
 {
     if (!ir_alloc_word_home_picked()) return;
     if (f->word_home_vreg >= 0) {
@@ -10298,6 +10903,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
            (MOV-narrow makes the temp byte) + copy_prop, before alloc. */
         int coal    = ir_opt_coalesce_copies(f);
         if (coal) dce += ir_opt_dce(f);
+        (void)ir_opt_shl_inplace(f);
         ir_opt_param_copy(f);
         /* Long push/pop insertion runs last — it expects the IR in its
            final shape. Default ON in fp mode (small size win), OFF in sp
@@ -10338,6 +10944,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
     (void)ir_opt_fuse_bswap_store(f);   /* swap16 + word store -> reversed store */
     (void)ir_opt_fuse_bswap_load(f);    /* word load + swap16 -> reversed load */
     if (ir_opt_enter_loop(f)) (void)ir_opt_prune_unreachable(f);
+    (void)ir_opt_shl_cxor_expr(f);
+    if (ir_opt_shl_cxor(f)) (void)ir_opt_prune_unreachable(f);
 
     /* [nop-drop] Remove the IR_NOPs the passes leave behind. They emit nothing,
        but every "the next op reads it" test (op_dst_spill_is_dead, def_dst_dead,
@@ -12714,8 +13322,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         }
     }
     /* A pointer home no edge out of the region reads again: its slot stays unwritten. */
-    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0 && g_hc.home_is_word
-        && f->de_home_is_ptr) {
+    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0
+        && ((g_hc.home_is_word && f->de_home_is_ptr)
+            || (!g_hc.home_is_word && !opt_disabled("ehome-exit-dead")))) {
         int dead = 1;
         for (int b = L.cur_home_region_lo; b <= L.cur_home_region_hi && dead; b++) {
             const BB *sb = &f->bbs[b];
@@ -12753,7 +13362,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
     L.la.cur_dehl_bc_is_low = 0;
     cur_emitted_file = NULL;
     cur_emitted_line = 0;
-    L.la.shl_skip_n = 0;
+    L.la.shl_skip_n = 0; L.la.cur_hibyte_byte = L.la.cur_hibyte_shl = 0;
     cur_bb = NULL;
     cur_bank_fn = NULL;   /* __addressmod: bank unknown at function entry */
     L.ss_cur_g = -1;   /* no current op during prologue */
@@ -13935,6 +14544,28 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     dpp_next = f32_hcall_chain_prepush_ok(f, bb, j, op->dst);
             }
 
+            /* [dehl-region] enter / leave the loop with the long in DE:HL */
+            if (dh.home >= 0) {
+                dh.active = dh.in[bb->id];
+                if (op->kind == IR_BR && j == bb->n_ops - 1) {
+                    if (dh.pre[bb->id])
+                        dh_load(out, f);
+                    else if (dh.active && op->label >= 0 && op->label < f->n_bbs
+                             && !dh.in[op->label])
+                        dh_flush(out, f, op->label);
+                }
+            }
+            /* [bc-hl-region] enter / leave the loop with the word in HL */
+            if (hw.home >= 0) {
+                hw.active = hw.in[bb->id];
+                if (op->kind == IR_BR && j == bb->n_ops - 1) {
+                    if (hw.pre[bb->id])
+                        hw_enter(out, f);
+                    else if (hw.active && op->label >= 0 && op->label < f->n_bbs
+                             && !hw.in[op->label])
+                        hw_leave(out, f, op->label);
+                }
+            }
             /* [hl-pin] The one edge into the loop: put its bound in HL first. */
             if (hlpin.on && i == hlpin.pre && op->kind == IR_BR
                 && j == bb->n_ops - 1 && op->label == hlpin.hdr
@@ -13996,6 +14627,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             for (int s = 0; s < L.la.shl_skip_n; s++) {
                 if (shl_skip[s].bb_id == bb->id
                     && shl_skip[s].op_idx == j) {
+                    if (shl_skip[s].is_bc) {
+                        /* Word BC home: `sla c; rl b` in the test BB already
+                           shifted it in place, so the SHL emits nothing. */
+                        L.la.cur_skip_shl_bc = 1;
+                        break;
+                    }
                     if (shl_skip[s].is_byte) {
                         /* Byte fuse: `sla <home>` in the test BB already did
                            the shift; gen_shl's byte path emits nothing (in-

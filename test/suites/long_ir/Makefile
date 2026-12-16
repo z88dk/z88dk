@@ -881,6 +881,25 @@ countdown_off.bin: $(SOURCES) countdown.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=countdown -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: countdown_off.bin
+$(call longir,nestedhome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,ecounter,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+ecounter_asm.asm: ecounter.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=bc-hl-djnz -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+ecounter_asm.ok: ecounter_asm.asm
+	@awk '/^\._crc16_e/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]dec[[:space:]]+e$$' || { echo "no dec e in crc16_e"; exit 1; }
+	@touch $@
+all: ecounter_asm.ok
+ecounter_off.bin: $(SOURCES) ecounter.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=cd-counter-ehome -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: ecounter_off.bin
+$(call longir,postppstore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,hibyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,bcshift,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,i64narrowglobal,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,hintwidth,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,longmaskpush,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,purestore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,purefn,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 all: purefn_calls.ok
 purefn_calls.asm: purefn.c
@@ -986,7 +1005,7 @@ $(call longir,fp_to_int,std fp)
 $(call longir,fp_to_int_reg,std,-fp-mode=ieee --math16 --math32)
 $(call longir,linewrap,std fp)
 $(call longir,widen,std fp)
-$(call longir,hwmul,std z180 ez80 z80n kc160 fp z180_fp ez80_fp z80n_fp kc160_fp)
+$(call longir,hwmul,std z180 ez80 z80n kc160 fp z180_fp ez80_fp z80n_fp kc160_fp r800 r800_fp)
 $(call longir,narrowmul,std fp 8080 r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,derefcmp,std fp)
 $(call longir,bytecmp,std fp 8080 gbz80 r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
@@ -2880,3 +2899,143 @@ determ_fp.ok: ptrloop.c
 # `(*X)++` kept an Op* across emits that can move the op array (z80-bench puff segfaulted on Linux).
 # The stale read only crashes where freed memory is unmapped, so this pins the codegen, not the crash.
 $(call longir,stepderef,std fp 8080 gbz80,-lm)
+$(call longir,dehlloop,std fp 8080 8085 vm1 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+dehlloop_asm.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm.ok: dehlloop_asm.asm
+	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in crc32_loop"; exit 1; }
+	@awk '/^\._crc32_loop/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]pop[[:space:]]+(hl|de)' && { echo "crc32_loop still pops the long inside"; exit 1; } || true
+	@awk '/^\._msb_first/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+e$$' || { echo "no rl e in msb_first"; exit 1; }
+	@awk '/^\._refl_arms/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rr[[:space:]]+e$$' || { echo "no rr e in refl_arms"; exit 1; }
+	@touch $@
+all: dehlloop_asm.ok
+dehlloop_off.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=dehl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_off.bin
+$(call longir,shlcxor,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp r6k r800,-lm)
+shlcxor_asm.asm: shlcxor.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shlcxor_asm.ok: shlcxor_asm.asm
+	@for f in l8 r8 l16 r16 l32 r32 xt8; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'jr[[:space:]]+nc,' || { echo "no carry branch in $$f"; exit 1; }; done
+	@touch $@
+all: shlcxor_asm.ok
+shlcxor_off.bin: $(SOURCES) shlcxor.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shl-cxor -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: shlcxor_off.bin
+$(call longir,boolbranch,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,boolbranch,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,callrestore_bc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,callrestore_bc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,crcbits_ecnt,std fp 8080 8085 gbz80 r4k z180 ez80 z80n r800,-lm)
+$(call longir,crcbits_ecnt,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+crcbits_ecnt_%.asm: crcbits_ecnt.c
+	zcc +test -vn -compiler=80cc -clib=$* -Cc--opt-disable=bc-hl-djnz -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+crcbits_ecnt_%.ok: crcbits_ecnt_%.asm
+	@awk '/^\._crc16$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+e$$' || { echo "no dec e in crc16 ($*)"; exit 1; }
+	@touch $@
+all: crcbits_ecnt_kc160.ok crcbits_ecnt_rabbit.ok crcbits_ecnt_rabbit4k.ok
+crcbits_bcnt_%.asm: crcbits_ecnt.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+crcbits_bcnt_%.ok: crcbits_bcnt_%.asm
+	@awk '/^\._crc16$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '(djnz|dec[[:space:]]+b$$)' || { echo "no B counter in crc16 ($*)"; exit 1; }
+	@touch $@
+all: crcbits_bcnt_kc160.ok crcbits_bcnt_rabbit.ok crcbits_bcnt_rabbit4k.ok
+$(call longir,bchlregion,std fp 8080 8085 gbz80 r4k z180 ez80 z80n r800,-lm)
+$(call longir,bchlregion,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_fp z80n_fp)
+bchlregion_asm_%.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_asm_%.ok: bchlregion_asm_%.asm
+	@for f in crc_left crc_right crc_two; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'ld[[:space:]]+hl,bc' || { echo "no BC->HL copy in $$f ($*)"; exit 1; }; done
+	@touch $@
+all: bchlregion_asm_kc160.ok bchlregion_asm_rabbit.ok bchlregion_asm_z180.ok
+bchlregion_off.bin: $(SOURCES) bchlregion.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bchlregion_off.bin
+bchlregion_asm_gbz80.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_asm_gbz80.ok: bchlregion_asm_gbz80.asm
+	@for f in crc_left crc_right; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '(add[[:space:]]+hl,hl|srl[[:space:]]+h)' || { echo "no HL shift in $$f (gbz80)"; exit 1; }; done
+	@touch $@
+all: bchlregion_asm_gbz80.ok
+bchlregion_djnz.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_djnz.ok: bchlregion_djnz.asm
+	@for f in crc_left crc_right; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'djnz' || { echo "no djnz in $$f"; exit 1; }; done
+	@touch $@
+all: bchlregion_djnz.ok
+bchlregion_nodjnz.bin: $(SOURCES) bchlregion.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-djnz -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bchlregion_nodjnz.bin
+dehlloop_asm_gbz80.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm_gbz80.ok: dehlloop_asm_gbz80.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]dec[[:space:]]+b$$' || { echo "no dec b in $$f (gbz80)"; exit 1; }; done
+	@touch $@
+all: dehlloop_asm_gbz80.ok
+dehlloop_nocnt.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=dehl-cnt-b -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_nocnt.bin
+dehlloop_asm_8085.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -clib=8085 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm_8085.ok: dehlloop_asm_8085.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+de$$' || { echo "no rl de in $$f (8085)"; exit 1; }; done
+	@touch $@
+all: dehlloop_asm_8085.ok
+$(call longir,poststepfuse,std fp 8080 8085 vm1 gbz80 r4k z180 ez80 z80n r800,-lm)
+$(call longir,poststepfuse,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_fp z80n_fp)
+poststepfuse_asm_%.asm: poststepfuse.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+poststepfuse_asm_%.ok: poststepfuse_asm_%.asm
+	@for f in slot_loop body_reads two_loops; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "no fused step in $$f ($*)"; exit 1; }; done
+	@! awk '/^\._live_after$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "live_after fused ($*)"; exit 1; }
+	@touch $@
+all: poststepfuse_asm_gbz80.ok poststepfuse_asm_rabbit.ok poststepfuse_asm_z180.ok poststepfuse_asm_8085.ok
+poststepfuse_off.bin: $(SOURCES) poststepfuse.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=poststep-test -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: poststepfuse_off.bin
+poststepfuse_ix.bin: $(SOURCES) poststepfuse.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -Cc--opt-disable=sp-flip-ticks -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: poststepfuse_ix.bin
+poststepfuse_ix.asm: poststepfuse.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=sp-flip-ticks -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+poststepfuse_ix.ok: poststepfuse_ix.asm
+	@awk '/^\._slot_loop$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+\(ix' || { echo "no (ix+d) fused step in slot_loop"; exit 1; }
+	@touch $@
+all: poststepfuse_ix.ok
+dehlloop_bsp.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -Cc--opt-disable=cd-counter-idxhalf -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_bsp.bin
+dehlloop_bsp.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=cd-counter-idxhalf -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_bsp.ok: dehlloop_bsp.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -q 'djnz' || { echo "no djnz in $$f (sp mode, B counter)"; exit 1; }; done
+	@touch $@
+all: dehlloop_bsp.ok
+
+# Every gate this work added, switched off: the tests still pass, on a CPU of each kind. A line is
+# "test:gate"; GATEOFF_CPUS are "name:zcc flags:ticks flag".
+GATEOFF_PAIRS = shlcxor:shl-cxor shlcxor:shl-cxor-inplace shlcxor:shl-cxor-bc \
+    shlcxor:shl-cxor-tos shlcxor:bool-mul shlcxor:inline-opt-cost shlcxor:rdel-shift \
+    bchlregion:shl-cxor-inplace bchlregion:shl-cxor-bc bchlregion:ehome-exit-dead \
+    bchlregion:gbz80-countdown bchlregion:bc-hl-djnz crcbits_ecnt:ehome-exit-dead \
+    crcbits_ecnt:gbz80-countdown crcbits_ecnt:shl-cxor-inplace dehlloop:dehl-region-808x \
+    dehlloop:rdel-shift dehlloop:gbz80-countdown dehlloop:dehl-cnt-b dehlloop:shl-cxor-bc \
+    poststepfuse:poststep-test
+GATEOFF_CPUS = z80::  gbz80:-clib=gbz80:-mgbz80 i8085:-clib=8085:-m8085 kc160:-clib=kc160:-mkc160
+
+define gateoff_rule
+$(1)_off_$(2)_$(3).bin: $$(SOURCES) $(1).c
+	zcc +test -vn $$(if $$(COMPILER),-compiler=$$(COMPILER)) $(4) -Cc--opt-disable=$(2) -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$$(FRAMEWORK_DIR) $$^ -o $$@ -m
+	@$$(MACHINE) $(5) $$@ || { echo "$$(RED)" `date +%H:%M:%S` " Test failure $$(RESET)" ; exit 1; }
+all: $(1)_off_$(2)_$(3).bin
+endef
+$(foreach p,$(GATEOFF_PAIRS),$(foreach c,$(GATEOFF_CPUS),\
+  $(eval $(call gateoff_rule,$(word 1,$(subst :, ,$(p))),$(word 2,$(subst :, ,$(p))),$(word 1,$(subst :, ,$(c))),$(word 2,$(subst :, ,$(c))),$(word 3,$(subst :, ,$(c)))))))

@@ -36,6 +36,8 @@ static const char *cd_dec_b_text(void)
 
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
+    if ((hw.cnt >= 0 && op->dst == hw.cnt) || (dh.cnt >= 0 && op->dst == dh.cnt))
+        return 0;                                     /* loaded into B on entry to the region */
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
     /* [hcall-const-hl] A constant moved up for a helper call: its readers
        rematerialise it, so the def emits nothing. */
@@ -690,6 +692,10 @@ static int try_inplace_home_unop(FILE *out, const Func *f, const Op *op,
     PhysReg pr = byte_home_phys(f, op->dst);
     if (pr == IR_PR_NONE) return 0;
     emit(out, "%s\t%s", mnem, byte_home_reg(pr));
+    /* inc/dec of a register set Z from the stepped byte: a zero test of it
+       right after (a counted loop's exit) needs no `ld a,r; or a`. */
+    if (!opt_disabled("home-step-z") && (!strcmp(mnem, "inc") || !strcmp(mnem, "dec")))
+        L.rs.z_from_v = op->dst + 1;
     byte_home_bc_written(pr);
     if (byte_home_slotbacked(pr)) L.cur_de_byte_home_dirty = 1;
     invalidate_a_cache();   /* result is in the home reg, not A */
@@ -699,6 +705,11 @@ static int try_inplace_home_unop(FILE *out, const Func *f, const Op *op,
 static int gen_step(FILE *out, Func *f, const Op *op, int step)
 {
     const char *mnem = step > 0 ? "inc" : "dec";
+    if (step < 0 && op->dst >= 0 && (op->dst == hw.cnt || op->dst == dh.cnt)) {
+        /* the region's counter: B is free inside it, and the exit copy gives BC back */
+        emit(out, "%s", cd_dec_b_text());
+        return 0;
+    }
     if (step < 0 && op->dst >= 0 && cd_b_counter(f, op->dst)) {
         emit(out, "%s", cd_dec_b_text());
         invalidate_bc_cache();
@@ -980,6 +991,10 @@ static int gen_br_zero(FILE *out, Func *f, const Op *op)
 
 static int gen_br_cond(FILE *out, Func *f, const Op *op)
 {
+    if (op->src[0] == dh.cnt || op->src[0] == hw.cnt) {     /* a region's counter, in B */
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
+        return 0;
+    }
     /* AST_LOOP_COUNTDOWN marked this exact DEC->BR_COND pair after shifting its
        private positive literal counter from N to N-1. DEC rr's 8085 K flag is
        set only for -1, exactly after N loop bodies. The 8085 write-back paths
@@ -1000,7 +1015,7 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
         emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
-    if (cd_b_counter(f, op->src[0])) {
+    if (cd_b_counter(f, op->src[0]) || op->src[0] == hw.cnt || op->src[0] == dh.cnt) {
         /* Z comes from the `dec b` just before; otherwise test B itself. */
         if (!(cur_bb && cur_op_idx > 0 && cur_bb->ops[cur_op_idx - 1].kind == IR_DEC
               && cur_bb->ops[cur_op_idx - 1].dst == op->src[0])) {
@@ -1649,6 +1664,66 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
             emit(out, up ? "inc\t%s" : "dec\t%s", r);
             invalidate_hl_cache();
             commit_hl_word(out, f, op->dst);
+            return 0;
+        }
+    }
+    /* `while (n--)` on a word in its frame slot: step and zero test together. The low byte
+       is tested first, and the high byte is touched only when the low byte borrows:
+           ld a,(n); or a; jr nz,L; ld a,(n+1); or a; jp z,exit; dec (n+1); L: dec (n)
+       about 55 T a pass against 95-105 T for the load, step, store and test through HL. On
+       the exit edge n stays 0 instead of wrapping to 0xFFFF, so n must be dead there. The lines
+       tagged `;cold` run once in 256 passes; render_ticks leaves them out of the estimate. */
+    if (op->imm == -1 && x >= 0 && x < f->n_vregs && f->vregs[x].width == 2
+        && op->dst >= 0 && f->vregs[op->dst].width == 2
+        && cur_bb && cur_op_idx + 1 < cur_bb->n_ops && !opt_disabled("poststep-test")
+        && !(f->vregs[x].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_NO_SLOT
+                                  | IR_VREG_DEAD_SPILL))
+        && ir_home_assigned(f, x) == IR_PR_SPILL && slot_off(f, x) >= 0) {
+        const Op *bz = &cur_bb->ops[cur_op_idx + 1];
+        const BB *xb = (bz->kind == IR_BR_ZERO && bz->src[0] == op->dst
+                        && bz->imm != IR_BRZ_PHANTOM) ? bb_of_id(f, bz->label) : NULL;
+        int fp = fp_active(f) && fp_offset_fits(slot_ix_off(f, x))
+                 && fp_offset_fits(slot_ix_off(f, x) + 1);
+        /* the 8085 forms the slot address as `ld de,sp+N; ex de,hl`, which leaves DE holding the
+           old HL: not while DE carries a value */
+        int de_busy = IS_8085() && !fp
+            && (L.rs.de >= 0 || L.rs.dehl >= 0 || L.cur_func_ehome >= 0 || g_hc.func_whome >= 0);
+        if (xb && !de_busy && find_unique_use(f, op->dst) == bz && xb->live_in
+            && !ir_bitset_get((const BitSet *)xb->live_in, x)) {
+            int n = L.cmp_label_counter++;
+            ss_note_reload(f, x);
+            if (fp) {
+                int d = slot_ix_off(f, x);
+                emit(out, "ld\ta,(%s%+d)", frame_reg(), d);
+                emit(out, "or\ta");
+                emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
+                emit(out, "ld\ta,(%s%+d)\t;cold", frame_reg(), d + 1);
+                emit(out, "or\ta\t;cold");
+                emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
+                emit(out, "dec\t(%s%+d)\t;cold", frame_reg(), d + 1);
+                fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
+                emit(out, "dec\t(%s%+d)", frame_reg(), d);
+                if (hl_has(x)) invalidate_hl_cache();
+            } else {
+                emit(out, "ld\thl,%d", slot_off(f, x) + L.cur_sp_adjust);
+                emit(out, "add\thl,sp");
+                emit(out, "ld\ta,(hl)");
+                emit(out, "or\ta");
+                emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
+                emit(out, "inc\thl\t;cold");
+                emit(out, "ld\ta,(hl)\t;cold");
+                emit(out, "or\ta\t;cold");
+                emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
+                emit(out, "dec\t(hl)\t;cold");
+                emit(out, "dec\thl\t;cold");
+                fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
+                emit(out, "dec\t(hl)");
+                invalidate_hl_cache();
+            }
+            if (de_has(x)) invalidate_de_cache();
+            if (bc_has(x)) invalidate_bc_cache();
+            invalidate_a_cache();
+            L.la.cur_skip_next_op = 1;
             return 0;
         }
     }
@@ -2807,11 +2882,95 @@ static int byte_to_reg_direct(FILE *out, const Func *f, int v, const char *r)
     return byte_to_reg_direct_ex(out, f, v, r, !strcmp(r, "e") ? 2 : 1);
 }
 
+/* `x ^= (unsigned)b << 8` (or `|=`) updated in place, x not in BC: the shifted
+   value only has a high half, so the update is one byte op on the high byte of
+   x. With the byte b already in A and x in HL, in a frame slot or at the top of
+   the stack, load x into HL, `xor h; ld h,a` and commit: the `ld h,a; ld l,0;
+   ex de,hl` build of the shifted byte and the six-instruction two-byte xor go.
+   The window (zero-extend, shift, xor) is decided at the zero-extend, which and
+   the shift then emit nothing; the XOR does the work, so the commit sees its
+   own op's liveness. Both checks below are made at the zero-extend and hold at
+   the XOR, since nothing is emitted in between. */
+static int hibyte_hl_ok(Func *f, int byte_v, const Op *xr)
+{
+    int dst = xr->dst;
+    if (opt_disabled("hl-hibyte") || opt_disabled("bc-hibyte")) return 0;
+    PhysReg h = ir_home_assigned(f, dst);
+    if (h != IR_PR_SPILL && h != IR_PR_STACK && h != IR_PR_HL) return 0;
+    if (f->vregs[dst].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+    if (g_hc.home_is_word && dst == g_hc.func_whome) return 0;
+    if (!a_has(byte_v)) return 0;               /* the byte was just loaded: it is in A */
+    /* Loading x into HL must leave A alone, because A holds the byte and it has
+       no slot to come back from. A value already in HL/BC/DE, or parked on the
+       stack, is read without A; a frame word is only on a CPU with an IX frame
+       (the sp frames and gbz80 read it through `ld a,(hl+)`, which takes A),
+       except the word at the top of the stack, read by `pop hl; push hl`. */
+    return hl_has(dst) || bc_has(dst) || de_has(dst)
+        || (vreg_is_pr_stack(f, dst) && stack_parked(dst))
+        || (fp_active(f) && !IS_GBZ80() && h == IR_PR_SPILL && slot_off(f, dst) >= 0
+            && !(f->vregs[dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                                        | IR_VREG_PARAM_IN_PLACE)))
+        || (!fp_active(f) && h == IR_PR_SPILL && tos_pushpop_load_ok(f)
+            && slot_off(f, dst) + L.cur_sp_adjust == 0
+            && !(f->vregs[dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                                        | IR_VREG_PARAM_IN_PLACE)));
+}
+
+/* The XOR/OR of a window decided by hibyte_hl_ok. */
+static void hibyte_hl_emit(FILE *out, Func *f, int byte_v, const Op *xr)
+{
+    int dst = xr->dst;
+    load_to_hl(out, f, dst);
+    if (!a_has(byte_v)) {                       /* a path took A after all: the byte is gone */
+        ir_lower_loc();
+        fprintf(stderr, "ir_lower: internal error: the high-byte merge lost its byte in A\n");
+        exit(1);
+    }
+    emit(out, "%s\th", xr->kind == IR_XOR ? "xor" : "or");
+    emit(out, "ld\th,a");
+    invalidate_a_cache();
+    hl_about_to_change(-1);
+    commit_hl_result(out, f, dst);
+}
+
 static int gen_conv_zx(FILE *out, Func *f, const Op *op)
 {
     int src_w = f->vregs[op->src[0]].width;
     int dst_w = f->vregs[op->dst].width;
     if (dst_w == 4 && long_zx_of(f, op->dst) && fold_producer_skip(f, op)) return 0;
+    /* `x ^= (unsigned)b << 8` (or `|=`) into a word held in BC: zero-extend,
+       shift and update are one byte op on B. The two ops behind this one are
+       consumed here (see gen_shl for the same fusion starting at the shift). */
+    if (src_w == 1 && dst_w == 2 && cur_bb && cur_op_idx + 2 < cur_bb->n_ops
+        && !opt_disabled("bc-hibyte")) {
+        const Op *sh = &cur_bb->ops[cur_op_idx + 1];
+        const Op *xr = &cur_bb->ops[cur_op_idx + 2];
+        if (sh->kind == IR_SHL && sh->src[0] == op->dst && sh->src[1] == -1
+            && (sh->imm & 0x1f) == 8 && sh->dst >= 0 && f->vregs[sh->dst].width == 2
+            && (xr->kind == IR_XOR || xr->kind == IR_OR)
+            && xr->src[1] == sh->dst && xr->src[0] == xr->dst
+            && xr->src[0] != sh->dst && xr->src[0] != op->dst
+            && f->vregs[xr->dst].width == 2
+            && find_unique_use(f, op->dst) == sh
+            && find_unique_use(f, sh->dst) == xr
+            && (bc_word_home_ok(f, xr->dst) || hibyte_hl_ok(f, op->src[0], xr))) {
+            if (bc_word_home_ok(f, xr->dst)) {
+                load_byte_to_a(out, f, op->src[0]);
+                emit(out, "%s\tb", xr->kind == IR_XOR ? "xor" : "or");
+                emit(out, "ld\tb,a");
+                invalidate_a_cache();
+                if (hl_has(xr->dst)) invalidate_hl_cache();
+                if (de_has(xr->dst)) invalidate_de_cache();
+                cache_bc(xr->dst);
+                L.la.cur_skip_next_op = 2;
+                return 0;
+            }
+            /* HL form: emit nothing here or at the shift; the XOR merges */
+            L.la.cur_hibyte_byte = op->src[0] + 1;
+            L.la.cur_hibyte_shl = sh->dst + 1;
+            return 0;
+        }
+    }
     if (dst_w == 1) {
         /* Zero-extend whose result is only consumed at byte width
            (ir_opt_narrow_byte narrowed the dst): the low byte of the
@@ -3759,11 +3918,326 @@ static int shl_word_copy_de_ok(const Func *f, const Op *op)
     return 1;
 }
 
+/* dst = (src << 1) ^ (bit shifted out ? K : 0): shift first, then skip the xor on no carry.
+   A byte lives in A, a word in HL, a long in DE:HL; the xor goes through A one byte at a time
+   (a zero byte of K costs nothing). */
+static void cxor_bytes(FILE *out, uint32_t k, const char **regs, int n)
+{
+    for (int i = 0; i < n; i++) {
+        uint8_t b = (uint8_t)(k >> (8 * i));
+        if (!b) continue;
+        emit(out, "ld\ta,%s", regs[i]);
+        emit(out, "xor\t%u", (unsigned)b);
+        emit(out, "ld\t%s,a", regs[i]);
+    }
+}
+
+static void cx_shift1(FILE *out, int w, int right);
+
+/* ---- ops on the value held in DE:HL across a loop (see struct DhState) ---- */
+static void dh_clobbered(void)
+{
+    invalidate_hl_cache();
+    invalidate_de_cache();
+    invalidate_bc_cache();
+    invalidate_a_cache();
+}
+
+/* `v <<= k` on the region value: add hl,hl / rl e / rl d per bit. */
+static int dh_tmp = -1;     /* a shifted temp the next bit-op reads as the home */
+
+static int dh_shl(FILE *out, const Op *op)
+{
+    if (!dh.active || dh.home < 0 || op->src[0] != dh.home || op->src[1] != -1)
+        return 0;
+    if (op->dst != dh.home && !(op->dst >= 0 && dh_tmp < 0)) return 0;
+    dh_tmp = op->dst == dh.home ? -1 : op->dst;
+    int count = (int)op->imm & 0x1f;
+    for (int k = 0; k < count; k++) {
+        if (op->kind == IR_SHR) {
+            emit(out, "srl\td");
+            emit(out, "rr\te");
+            emit(out, "rr\th");
+            emit(out, "rr\tl");
+        } else {
+            cx_shift1(out, 4, 0);                 /* add hl,hl; rl e; rl d - or rl de on the 8085 */
+        }
+    }
+    dh_clobbered();
+    return 1;
+}
+
+/* `v OP= K` in place on the region value, byte-wise through A (bytes l,h,e,d), and
+   the single-byte mask test `v & K` that feeds a branch. */
+static int dh_bitop(FILE *out, const Op *op)
+{
+    static const char *regs[4] = { "l", "h", "e", "d" };
+    if (!dh.active || dh.home < 0) return 0;
+    if ((op->src[0] != dh.home && op->src[0] != dh_tmp) || op->src[1] != -1 || op->imm_sym) return 0;
+    if (op->src[0] == dh_tmp && dh_tmp >= 0) dh_tmp = -1;
+    uint32_t kk = (uint32_t)op->imm;
+    uint8_t b[4] = { (uint8_t)kk, (uint8_t)(kk >> 8), (uint8_t)(kk >> 16), (uint8_t)(kk >> 24) };
+    if (op->dst == dh.home && (op->kind == IR_AND || op->kind == IR_OR || op->kind == IR_XOR)) {
+        const char *mn = op->kind == IR_AND ? "and" : op->kind == IR_OR ? "or" : "xor";
+        uint8_t identity = op->kind == IR_AND ? 0xff : 0x00;
+        for (int i = 0; i < 4; i++) {
+            if (op->kind == IR_AND && b[i] == 0) { emit(out, "ld\t%s,0", regs[i]); continue; }
+            if (b[i] == identity) continue;
+            emit(out, "ld\ta,%s", regs[i]);
+            emit(out, "%s\t%u", mn, (unsigned)b[i]);
+            emit(out, "ld\t%s,a", regs[i]);
+        }
+        dh_clobbered();
+        return 1;
+    }
+    if (op->kind == IR_AND && g_hc.branch_test_kind != 0) {
+        int nz = -1, nzc = 0;
+        for (int i = 0; i < 4; i++) if (b[i]) { nz = i; nzc++; }
+        if (nzc != 1) return 0;                       /* dh_select only admits one byte */
+        int bidx = single_bit_index((unsigned)b[nz]);
+        if (bidx >= 0 && CPU_HAS_CB_SHIFTS()) {
+            emit(out, "bit\t%d,%s", bidx, regs[nz]);
+        } else {
+            emit(out, "ld\ta,%s", regs[nz]);
+            emit(out, "and\t%u", (unsigned)b[nz]);
+            invalidate_a_cache();
+        }
+        emit(out, "jp\t%s,L_f%d_bb_%d", g_hc.branch_test_kind == IR_BR_ZERO ? "z" : "nz",
+             L.func_emit_idx, L.la.cur_branch_test_label);
+        L.la.cur_skip_next_op = 1;
+        return 1;
+    }
+    return 0;
+}
+
+/* In the DE:HL region: `v = (v << 1) ^ (carry ? K : 0)` in place. */
+/* One shift of the value in A (byte), HL (word) or DE:HL (long), leaving the bit it moves out in
+   carry. Left: add a,a / add hl,hl / rl e; rl d. Right (logical): srl / rr. The CPUs with no CB
+   prefix go through A (`or a` first, so the rotate-right is a logical shift). */
+static void cx_shift1(FILE *out, int w, int right)
+{
+    int cb = CPU_HAS_CB_SHIFTS();
+    if (w == 1) {
+        if (!right) { emit(out, "add\ta,a"); return; }
+        if (cb) emit(out, "srl\ta");
+        else { emit(out, "or\ta"); emit(out, "rra"); }
+        return;
+    }
+    if (!right) {
+        emit(out, "add\thl,hl");
+        if (w == 2) return;
+        if (IS_8085() && !opt_disabled("rdel-shift")) { emit(out, "rl\tde"); return; }   /* RDEL */
+        if (cb) { emit(out, "rl\te"); emit(out, "rl\td"); }
+        else { emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+               emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a"); }
+        return;
+    }
+    if (w == 4) {
+        if (cb) { emit(out, "srl\td"); emit(out, "rr\te"); }
+        else { emit(out, "ld\ta,d"); emit(out, "or\ta"); emit(out, "rra"); emit(out, "ld\td,a");
+               emit(out, "ld\ta,e"); emit(out, "rra"); emit(out, "ld\te,a"); }
+        if (cb) { emit(out, "rr\th"); emit(out, "rr\tl"); }
+        else { emit(out, "ld\ta,h"); emit(out, "rra"); emit(out, "ld\th,a");
+               emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a"); }
+        return;
+    }
+    if (cb) { emit(out, "srl\th"); emit(out, "rr\tl"); }
+    else { emit(out, "ld\ta,h"); emit(out, "or\ta"); emit(out, "rra"); emit(out, "ld\th,a");
+           emit(out, "ld\ta,l"); emit(out, "rra"); emit(out, "ld\tl,a"); }
+}
+
+/* In the DE:HL region: `v = (v shifted) ^ (carry ? K : 0)` in place. */
+static int dh_shl_cxor(FILE *out, const Op *op, int n)
+{
+    static const char *regs[4] = { "l", "h", "e", "d" };
+    if (!dh.active || dh.home < 0 || op->src[0] != dh.home || op->dst != dh.home) return 0;
+    uint32_t k = (uint32_t)op->imm;
+    cx_shift1(out, 4, (op->imm & IR_CX_RIGHT) != 0);
+    if (k) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, regs, 4);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    dh_clobbered();
+    return 1;
+}
+
+/* The BC -> HL region's value is in HL: shift it there, then xor through A. */
+static int hw_shl_cxor(FILE *out, const Op *op, int n)
+{
+    static const char *regs[2] = { "l", "h" };
+    if (!hw.active || hw.home < 0 || op->src[0] != hw.home || op->dst != hw.home) return 0;
+    uint32_t k = (uint32_t)op->imm;
+    cx_shift1(out, 2, (op->imm & IR_CX_RIGHT) != 0);
+    if (k & 0xffff) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, regs, 2);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    invalidate_hl_cache();
+    invalidate_a_cache();
+    return 1;
+}
+
+/* dst is redefined: whatever register pair was believed to hold its old value no longer does. */
+static void cx_kill_dst(const Op *op)
+{
+    if (op->dst < 0) return;
+    if (hl_has(op->dst)) invalidate_hl_cache();
+    if (de_has(op->dst)) invalidate_de_cache();
+    if (bc_has(op->dst)) invalidate_bc_cache();
+}
+
+static int gen_shl_cxor(FILE *out, Func *f, const Op *op)
+{
+    static const char *wregs[4] = { "l", "h", "e", "d" };
+    int w = f->vregs[op->dst].width;
+    int right = (op->imm & IR_CX_RIGHT) != 0;
+    uint32_t k = (uint32_t)op->imm;
+    int n = L.cmp_label_counter++;
+    if (dh_shl_cxor(out, op, n)) return 0;
+    if (hw_shl_cxor(out, op, n)) return 0;
+    /* A word held in BC shifts there: `sla c; rl b` is 16 T against the 27 T of
+       a round trip through HL, and the xor goes through A into C and B. */
+    if (w == 2 && op->dst == op->src[0] && g_hc.branch_test_kind == 0
+        && CPU_HAS_CB_SHIFTS() && bc_word_home_ok(f, op->dst)
+        && !opt_disabled("shl-cxor-bc")) {
+        static const char *bregs[2] = { "c", "b" };
+        if (right) { emit(out, "srl\tb"); emit(out, "rr\tc"); }
+        else       { emit(out, "sla\tc"); emit(out, "rl\tb"); }
+        if (k & 0xffff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            cxor_bytes(out, k, bregs, 2);
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        invalidate_a_cache();
+        hl_about_to_change(-1);
+        cache_bc(op->dst);
+        return 0;
+    }
+    if (w == 1) {
+        /* The value is resident in a byte home: shift it there, then xor through A. */
+        if (op->dst == op->src[0] && g_hc.branch_test_kind == 0
+            && byte_home_holds(op->dst) && byte_home_phys(f, op->dst) != IR_PR_NONE) {
+            PhysReg pr = byte_home_phys(f, op->dst);
+            const char *r = byte_home_reg(pr);
+            if (CPU_HAS_CB_SHIFTS()) {
+                emit(out, "%s\t%s", right ? "srl" : "sla", r);
+                if (k & 0xff) {
+                    emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+                    emit(out, "ld\ta,%s", r);
+                    emit(out, "xor\t%u", (unsigned)(k & 0xff));
+                    emit(out, "ld\t%s,a", r);
+                    fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+                }
+            } else {
+                emit(out, "ld\ta,%s", r);
+                cx_shift1(out, 1, right);
+                if (k & 0xff) {
+                    emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+                    emit(out, "xor\t%u", (unsigned)(k & 0xff));
+                    fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+                }
+                emit(out, "ld\t%s,a", r);
+            }
+            byte_home_bc_written(pr);
+            if (byte_home_slotbacked(pr)) L.cur_de_byte_home_dirty = 1;
+            invalidate_a_cache();
+            cx_kill_dst(op);
+            return 0;
+        }
+        load_byte_to_a(out, f, op->src[0]);
+        cx_shift1(out, 1, right);
+        if (k & 0xff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            emit(out, "xor\t%u", (unsigned)(k & 0xff));
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        cx_kill_dst(op);
+        return finalize_byte_result(out, f, op, 0);
+    }
+    if (w == 2) {
+        load_to_hl(out, f, op->src[0]);
+        cx_shift1(out, 2, right);
+        if (k & 0xffff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            cxor_bytes(out, k, wregs, 2);
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        invalidate_a_cache();
+        cx_kill_dst(op);
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
+    /* A long that sits at the top of the stack and is rewritten in place: pop it, and push the
+       result back, instead of a peek (pop, pop, push, push) followed by a discard-and-store. */
+    int tos = 0;
+    if (op->dst == op->src[0] && !opt_disabled("shl-cxor-tos")) {
+        g_dehl_tos_nopush = 1;
+        g_dehl_tos_popped = 0;
+    }
+    load_to_dehl(out, f, op->src[0]);
+    g_dehl_tos_nopush = 0;
+    tos = g_dehl_tos_popped;
+    g_dehl_tos_popped = 0;
+    cx_shift1(out, 4, right);
+    if (k) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, wregs, 4);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    invalidate_a_cache();
+    if (tos) {
+        emit(out, "push\tde");
+        emit(out, "push\thl");
+        emit(out, "ld\tbc,hl");        /* BC = low half (the DEHL contract) */
+        ss_note_store(f, op->dst);
+        invalidate_hl_cache();
+        cache_dehl(op->dst);
+        L.rs.dehl_stale = 0;            /* the slot was written */
+        return 0;
+    }
+    store_dehl_finalize(out, f, op->dst);
+    return 0;
+}
+
 static int gen_shl(FILE *out, Func *f, const Op *op)
 {
     sap_pair = NULL;
     int skip_byte = L.la.cur_skip_shl_byte;
     L.la.cur_skip_shl_byte = 0;
+    if (dh_shl(out, op)) return 0;
+    if (L.la.cur_skip_shl_bc) {
+        L.la.cur_skip_shl_bc = 0;
+        return 0;                   /* the fused `sla c; rl b` did this shift */
+    }
+    if (L.la.cur_hibyte_shl && op->dst + 1 == L.la.cur_hibyte_shl) {
+        return 0;                   /* the shift of a high-byte merge: the XOR does it */
+    }
+    /* `x ^= (unsigned)b << 8` (or `|=`) into a word held in BC: the shifted
+       byte only has a high half, so the update is one byte op on B. The shift
+       emits nothing and the update, the very next op, is consumed here; HL and
+       DE are not touched, which keeps a loop around it clear of both. */
+    if (op->dst >= 0 && f->vregs[op->dst].width == 2 && op->src[1] == -1
+        && (op->imm & 0x1f) == 8 && cur_bb && cur_op_idx + 1 < cur_bb->n_ops
+        && !opt_disabled("bc-hibyte")) {
+        const Op *nx = &cur_bb->ops[cur_op_idx + 1];
+        if ((nx->kind == IR_XOR || nx->kind == IR_OR)
+            && nx->src[1] == op->dst && nx->src[0] == nx->dst
+            && nx->src[0] != op->dst && f->vregs[nx->dst].width == 2
+            && find_unique_use(f, op->dst) == nx
+            && bc_word_home_ok(f, nx->dst)) {
+            load_byte_to_a(out, f, op->src[0]);              /* A = low byte of the source */
+            emit(out, "%s\tb", nx->kind == IR_XOR ? "xor" : "or");
+            emit(out, "ld\tb,a");
+            invalidate_a_cache();
+            if (hl_has(nx->dst)) invalidate_hl_cache();
+            if (de_has(nx->dst)) invalidate_de_cache();
+            cache_bc(nx->dst);
+            L.la.cur_skip_next_op = 1;
+            return 0;
+        }
+    }
     if (op->dst >= 0 && f->vregs[op->dst].width == 4 && long_zx_of(f, op->dst)
         && fold_producer_skip(f, op))
         return 0;
@@ -5080,7 +5554,16 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                 invalidate_hl_cache();
                 cache_bc(base);
             } else {
-                store_hl(out, f, base);                /* p slot = p±1 */
+                /* The stepped pointer is dead in HL and DE afterwards (both
+                   beliefs are dropped), so use the store that does not swap
+                   the value into DE: store_hl's trailing `ex de,hl` has no
+                   partner here to cancel it. */
+                if (!opt_disabled("postpp-keep-hl")) {
+                    g_keep_hl_no_ssd = 1;       /* the pointer is loop-carried: always store it */
+                    (void)store_hl_keep_hl(out, f, base);
+                    g_keep_hl_no_ssd = 0;
+                } else
+                    store_hl(out, f, base);            /* p slot = p±1 */
                 invalidate_hl_cache();
                 invalidate_de_cache();
                 /* store_hl never touches BC — do NOT drop a live PR_BC
@@ -8091,6 +8574,18 @@ static int gen_mul(FILE *out, Func *f, const Op *op)
     /* 8x8 -> 16. Stage H=src0, L=src1 (src0 rides in A over src1's load). */
     load_byte_to_a(out, f, op->src[0]);         /* A = src0 */
     load_to_hl(out, f, op->src[1]);             /* L = src1 (A preserved) */
+    if (IS_R800()) {
+        /* No 8x8 multiply: widen src0 into DE and take muluw's low 16. The
+           byte sources are zero-extended, so the low half is the product. */
+        emit(out, "ld\te,a");
+        emit(out, "ld\td,0");
+        invalidate_a_cache();
+        invalidate_de_cache();
+        emit(out, "muluw\thl,de");
+        invalidate_hl_cache();
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
     emit(out, "ld\th,a");                       /* H = src0 -> HL = src0:src1 */
     invalidate_a_cache();
 
@@ -8224,6 +8719,7 @@ static int try_byte_shift_test_fuse(FILE *out, const Func *f, const Op *op)
         shl_skip[L.la.shl_skip_n].op_idx = 0;
         shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
         shl_skip[L.la.shl_skip_n].is_byte = 1;
+        shl_skip[L.la.shl_skip_n].is_bc = 0;
         L.la.shl_skip_n++;
     }
     L.la.cur_skip_next_op = 1;   /* the BR_ZERO is now the emitted jp */
@@ -8270,6 +8766,16 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         return 0;
     if (try_de_home_dec_and(out, f, op))
         return 0;
+    if (dh_bitop(out, op)) return 0;
+    /* The XOR/OR of a deferred high-byte merge (see hibyte_hl_ok): the byte is in A,
+       the zero-extend and the shift emitted nothing. */
+    if (L.la.cur_hibyte_shl && (op->kind == IR_XOR || op->kind == IR_OR)
+        && op->src[1] >= 0 && op->src[1] + 1 == L.la.cur_hibyte_shl) {
+        int byte_v = L.la.cur_hibyte_byte - 1;
+        L.la.cur_hibyte_byte = L.la.cur_hibyte_shl = 0;
+        hibyte_hl_emit(out, f, byte_v, op);
+        return 0;
+    }
 
     if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
         /* Byte bitwise in A — no widening, no high-byte work.
@@ -8738,6 +9244,33 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 && bb_poly->ops[0].src[0] == op->src[0]
                 && bb_poly->ops[0].src[1] == -1
                 && bb_poly->ops[0].imm == 1);
+            /* A BC home shifts in place: `sla c; rl b` is 16 T against the
+               27 T of `ld hl,bc; add hl,hl; ld bc,hl`, and the arms then work
+               on BC directly. Both arms must lead with an in-place shift. */
+            if (ok && CPU_HAS_CB_SHIFTS() && bc_word_home_ok(f, op->src[0])
+                && bb_skip->ops[0].dst == op->src[0]
+                && bb_poly->ops[0].dst == op->src[0]) {
+                emit(out, "sla\tc");
+                emit(out, "rl\tb");
+                const char *ccb =
+                    (g_hc.branch_test_kind == IR_BR_ZERO) ? "nc" : "c";
+                emit(out, "jp\t%s,L_f%d_bb_%d",
+                     ccb, L.func_emit_idx, skip_id);
+                hl_about_to_change(-1);     /* HL may still hold the old value */
+                invalidate_a_cache();
+                cache_bc(op->src[0]);
+                for (int k = 0; k < 2; k++) {
+                    const BB *b = k ? bb_poly : bb_skip;
+                    shl_skip[L.la.shl_skip_n].bb_id = b->id;
+                    shl_skip[L.la.shl_skip_n].op_idx = 0;
+                    shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                    shl_skip[L.la.shl_skip_n].is_byte = 0;
+                    shl_skip[L.la.shl_skip_n].is_bc = 1;
+                    L.la.shl_skip_n++;
+                }
+                L.la.cur_skip_next_op = 1;
+                return 0;
+            }
             if (ok) {
                 if (!hl_has(op->src[0]))
                     load_to_hl(out, f, op->src[0]);
@@ -8757,10 +9290,14 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 shl_skip[L.la.shl_skip_n].bb_id = bb_skip->id;
                 shl_skip[L.la.shl_skip_n].op_idx = 0;
                 shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                shl_skip[L.la.shl_skip_n].is_byte = 0;
+                shl_skip[L.la.shl_skip_n].is_bc = 0;
                 L.la.shl_skip_n++;
                 shl_skip[L.la.shl_skip_n].bb_id = bb_poly->id;
                 shl_skip[L.la.shl_skip_n].op_idx = 0;
                 shl_skip[L.la.shl_skip_n].cache_vreg = op->src[0];
+                shl_skip[L.la.shl_skip_n].is_byte = 0;
+                shl_skip[L.la.shl_skip_n].is_bc = 0;
                 L.la.shl_skip_n++;
                 hl_about_to_change(op->src[0]);
                 L.la.cur_skip_next_op = 1;
@@ -8821,6 +9358,29 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
                 commit_hl_word(out, f, op->dst);
             }
             invalidate_a_cache();
+            return 0;
+        }
+        /* A BC home updated in place with a constant (`crc ^= P`): the two
+           bytes go through A straight into C and B. No HL round trip, and
+           nothing else is touched, so a shift fused ahead of this keeps BC
+           the live copy. */
+        if (op->dst == op->src[0] && bc_word_home_ok(f, op->dst)
+            ) {
+            if (lo_zero) emit(out, "ld\tc,0");
+            else if (!lo_skip) {
+                emit(out, "ld\ta,c");
+                emit(out, "%s\t%u", mnem, (unsigned)lo);
+                emit(out, "ld\tc,a");
+            }
+            if (hi_zero) emit(out, "ld\tb,0");
+            else if (!hi_skip) {
+                emit(out, "ld\ta,b");
+                emit(out, "%s\t%u", mnem, (unsigned)hi);
+                emit(out, "ld\tb,a");
+            }
+            invalidate_a_cache();
+            hl_about_to_change(-1);
+            cache_bc(op->dst);
             return 0;
         }
         if (!hl_has(op->src[0]))

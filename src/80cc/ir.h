@@ -453,6 +453,12 @@ typedef enum {
     IR_PHI,             /* φ-node at BB joins; src[] are the per-pred
                            values, resolved by the allocator */
 
+    /* dst = (src[0] << 1) ^ (the bit shifted out ? K : 0), K in `imm`, over the width of dst.
+       IR_CX_RIGHT in `imm` makes it a logical right shift on the low bit instead (the reflected CRC).
+       The late `shl-cxor` pass builds it from the if/else form of a CRC / GF(2^n) doubling step; the
+       lowerer shifts first and branches on the carry. Nothing before that pass sees it. */
+    IR_SHL_CXOR,
+
     IR_OP_COUNT
 } OpKind;
 
@@ -462,6 +468,8 @@ typedef enum {
    dedicated bit rather than a new opcode keeps IR_SHR's register shape single
    across analysis/alloc/opt. */
 #define IR_SHR_ARITH ((int64_t)1 << 40)
+/* IR_SHL_CXOR: shift right on the low bit (K stays in the low 32 bits of imm). */
+#define IR_CX_RIGHT  ((int64_t)1 << 42)
 /* [IR_SHRMASK] Set by ir_opt_narrow_byte on a constant-count LOGICAL shift that
    narrowed because every reader masks away the bits the source's high byte
    would have supplied. It tells gen_shr two things: a rotate may stand in for

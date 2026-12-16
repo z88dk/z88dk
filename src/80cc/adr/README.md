@@ -149,6 +149,10 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0181](0181-de-home-on-no-index-cpus.md) | **Accepted** — a byte home in E/D yields to a higher-benefit word DE-home (gate `de-evict-byte`), and `ir_alloc` resets its DE-home pick/snapshot on re-entry (CD-counter narrowing) |
 | [0182](0182-narrowed-byte-keeps-de-temp-pool.md) | **Accepted** — a narrowed `v & mask` byte feeding the next word ADD/SUB keeps the DE temp pool (written straight to E/D), `load_binop_operands` records its HL/DE cache reads for lazy spill, and a byte TOS RMW src zero-extends |
 | [0183](0183-slot-sharing-mov-keeps-hl-across-passes.md) | **Accepted** — a width-4 slot-sharing MOV treats a coherent DEHL-cached source as a no-op and materialises a stale shared slot through C/B/E/D byte stores without clobbering HL, keeping both lazy-spill passes' HL cache belief identical |
+| [0185](0185-dehl-loop-region.md) | A long held in DE:HL across a counted loop |
+| [0186](0186-shift-carry-xor-fold.md) | Shift by one, xor a constant on the bit shifted out |
+| [0187](0187-bc-hl-loop-region.md) | A BC word rides HL across a counted loop |
+| [0188](0188-word-countdown-test.md) | `while (n--)` on a word in its frame slot |
 | [0174](0174-pure-function-may-write-its-own-locals-through-pointers.md) | **Accepted** — `pure-local-stores`: a pure function may write its own local arrays through pointers that do not escape; interpbench z80 28.7M → 4.9M |
 | [0173](0173-pure-attribute-and-read-only-libc.md) | **Accepted** — `pure-attr`: a function marked pure counts as pure, and the libc headers mark the read-only ones with `__z88dk_pure` |
 | [0171](0171-loop-invariant-pure-calls.md) | **Accepted** — `licm-call`: a loop-invariant call to a pure function is made once, before the loop; crcbench 107M → 2.2M, fixedbench 14.0M → 0.28M |

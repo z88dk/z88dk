@@ -1551,6 +1551,7 @@ static int long_bc_shift_ok(void)
 
 static int gen_shr(FILE *out, Func *f, const Op *op)
 {
+    if (dh_shl(out, op)) return 0;
     /* Arithmetic (signed) right shift — ir_build sets IR_SHR_ARITH on a `>>`
        whose shifted operand is signed (#289 fix). sra sign-extends where the
        logical srl/l_lsr zero-fills. */

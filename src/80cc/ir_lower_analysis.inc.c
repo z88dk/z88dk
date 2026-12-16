@@ -746,7 +746,22 @@ static void pending_spill_resolve(void)
    SHL and advertises rs.hl to its dst. Small cap (unrolled CRC loop: 2/iter ×
    8 = 16 max). */
 #define SHL_SKIP_CAP 32
-static struct { int bb_id, op_idx, cache_vreg, is_byte; } shl_skip[SHL_SKIP_CAP];
+static struct { int bb_id, op_idx, cache_vreg, is_byte, is_bc; } shl_skip[SHL_SKIP_CAP];
+
+/* A word homed in BC for the whole function (a plain pool home, not a
+   call-split one whose slot stays canonical): BC always holds it, so a shift
+   or a constant bit-op on it can work on C/B in place. CB shifts are needed
+   for `sla c; rl b`; the bit-ops go through A and suit every CPU. */
+static int vreg_in_register_pool(const Func *f, int v);
+static int bc_word_home_ok(const Func *f, int v)
+{
+    if (opt_disabled("bc-inplace")) return 0;
+    if (!f || v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    if (f->vregs[v].flags & (IR_VREG_CALL_SPLIT | IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN))
+        return 0;
+    return vreg_in_pr_bc(f, v) && ir_home_assigned(f, v) == IR_PR_BC
+        && vreg_in_register_pool(f, v);
+}
 
 /* True if `bb` will lower to ZERO emitted bytes and hand control to `tgt` —
    the empty "skip" arm of a byte shift+test fuse (the else of

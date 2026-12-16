@@ -876,11 +876,13 @@
 	add	hl,sp
 	ld	sp,hl
 	ex	de,hl
+	ret
 =
 	ld	hl,%2
 	add	hl,sp
 	ld	sp,hl
 	ld	hl,%1
+	ret
 
 %title #292 drop redundant reload of an ix-slot value still in HL (ld hl,(ix);ld (ix),hl;ld hl,(ix)) (-3b)
 	ld	hl,(ix%1)
