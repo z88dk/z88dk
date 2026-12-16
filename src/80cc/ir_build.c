@@ -8043,12 +8043,11 @@ static int build_muldiv_integer(Builder *b, Node *n)
     }
     /* Constant-multiply strength reduction: x*C → shifts + add/sub for
        cheap C, replacing the l_mult/l_long_mult helper. Skipped on
-       targets with a hardware multiply (Rabbit `mul`), which keep the
-       helper. Integer width 2/4 only; one literal operand. Floating and
+       targets with a hardware multiply (Rabbit `mul`), which keep it; the
+       0/1 case below is two ops there too. Integer width 2/4 only; one literal operand. Floating and
        fixed-point values must stay on their typed helper paths. */
     if (n->ast_type == OP_MULT
         && !is_flt && !is_fix16 && !is_fix32
-        && !IS_RABBIT()
         && (width == 2 || width == 4)) {
         Node *litn = (n->right && n->right->ast_type == AST_LITERAL) ? n->right
                    : (n->left  && n->left->ast_type  == AST_LITERAL) ? n->left
@@ -8072,8 +8071,10 @@ static int build_muldiv_integer(Builder *b, Node *n)
                     return rr;
                 }
             }
-            int srd = emit_const_mult_sr(b, vv, node_int_value(litn), width);
-            if (srd >= 0) return srd;
+            if (!IS_RABBIT()) {
+                int srd = emit_const_mult_sr(b, vv, node_int_value(litn), width);
+                if (srd >= 0) return srd;
+            }
         }
     }
     /* Unsigned only if the usual arithmetic conversions say so. */
