@@ -142,6 +142,14 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
     needchar(')');
     reset_namespace();
 
+    /* C23: () means (void), so an argument passed to a function still
+       declared with () is a constraint violation. Only warned, as headers
+       still forward-declare with () and the definition may follow. */
+    if ( c_c23 && functype->funcattrs.oldstyle
+         && array_len(functype->parameters) == 0 && argnumber > 0 ) {
+        warningfmt("empty-parameter-list", "'%s' is declared with an empty parameter list (), which means (void) in C23, but is called with %d argument%s", ptr ? ptr->name : "(function pointer)", argnumber, argnumber == 1 ? "" : "s");
+    }
+
     /* Arg-count validation (skipped for K&R-style oldstyle decls and
        relaxed for variadic prototypes). */
     if ( functype->funcattrs.oldstyle == 0

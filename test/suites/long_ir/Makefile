@@ -2789,6 +2789,14 @@ structinit_diag.bin: structinit_diag.c
 	rm -f structinit_diag.asm structinit_diag.log; \
 	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: tag redefinition diagnostic ($$n messages) $(RESET)" ; exit 1; fi
 
+# an argument passed to a function declared with () warns at the call
+all:	emptyparam_call_diag.bin
+emptyparam_call_diag.bin: emptyparam_call_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S emptyparam_call_diag.c -o emptyparam_call_diag.asm 2> emptyparam_call_diag.log; \
+	n=`grep -c 'but is called with 1 argument' emptyparam_call_diag.log`; \
+	rm -f emptyparam_call_diag.asm emptyparam_call_diag.log; \
+	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: empty parameter list call diagnostic ($$n messages) $(RESET)" ; exit 1; fi
+
 # a noreturn function that can return warns
 all:	noreturn_diag.bin
 noreturn_diag.bin: noreturn_diag.c
