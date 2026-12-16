@@ -2,7 +2,7 @@
  *        BIN to ABC .BAS file
  *        Stefano Bodrato 5/2000
  *        WAV conversion taken from ABCcas - by Robert Juhasz, 2008
- *        New 2026 version, based on a perl script by Staffan Vilcans, avoiding the DATA instructions !
+ *        New 2026 version, based on a perl script by Martin Vilcans, avoiding the DATA instructions !
  *
  *        $Id: abc80.c $
  */
