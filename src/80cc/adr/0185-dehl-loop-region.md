@@ -24,7 +24,7 @@ A loop qualifies when
   in place, a single-byte `AND` mask whose only reader is the branch after it,
   `INC`/`DEC` of a byte counter, branches within the loop, `NOP`/`BR`;
 - the counter is an index-register half or an `(ix+d)` frame byte, so stepping and
-  testing it leaves HL, DE and BC alone;
+  testing it leaves HL, DE and BC alone, or (below) a counter kept in B for the loop;
 - no other vreg in the loop is assigned HL, DE or BC;
 - no DE word home or E counter home exists in the function (DE is the long's).
 
@@ -37,8 +37,19 @@ straight into the branch. After each, the register beliefs are dropped.
 - `lshiftbench` -23.5% ticks on fp/sp/z180/ez80; z80-bench `crc32` -28.8% and 4 bytes
   smaller on z80. No other benchmark in the corpus changes (asm A/B over 52 sources
   on fp, sp, 8080, gbz80, z180, ez80).
-- gbz80/sm83 and 8080/8085/vm1 do not take it: no `(ix+d)` counter on gbz80, and no
-  `rl e` on the 808x. The loop stays correct there; it just keeps its slot.
+- Added after the first version: a counter that would be read through HL (a gbz80 or sp
+  slot, the 8085's K-flag word counter) lives in B for the loop instead. BC is free once the
+  long is in DE:HL, so entry loads `ld b,K` after the value, the step is `dec b` and the
+  test `jp nz`; the counter must be set by one `ld K`, read nowhere else, dead after the
+  loop, and nothing held in BC may be live through it (gate `dehl-cnt-b`). The 8085 word
+  counter starts at N-1 and ends on -1, so B starts at N.
+- The region now runs on the 808x too (gate `dehl-region-808x`): a left shift is
+  `add hl,hl` then `rl de` on the 8085 (RDEL), or the through-A chain on 8080 and vm1; right
+  shifts and `bit n,r` need the CB group and are not admitted there. `cx_shift1` uses
+  `rl de` on the 8085 for the shift-xor fold's long shift as well (gate `rdel-shift`).
+  lshiftbench: gbz80 -41.8%, 8085 -47.3%, 8080/vm1 -39.1%; z80-bench crc32 on top of the
+  first version: 8085 -46.1%, 8080/vm1 -32.8%, gbz80 -36.1%, and -16% to -27% on the CPUs
+  that already took it (the B counter beats `dec (ix+d); jp nz`).
 - Gate: `--opt-disable=dehl-region`. Test: long_ir `dehlloop` (13 variants, an
   asm check and a gate-off run); its call-in-body, mid-loop-exit and two-longs shapes
   must NOT take the region and still compute the right value.

@@ -7262,13 +7262,15 @@ static int shift_djnz_ok(void)
    DE and HL alone. */
 struct DhState {
     int   home;     /* the width-4 vreg, -1 = no region */
+    int   cnt;      /* a counter kept in B for the loop (-1 = none) */
+    int   cnt_imm;  /* its start value, loaded after the value is in DE:HL */
     int   hdr;      /* the loop header's block id */
     int   n;        /* blocks */
     char *in;       /* [block id] in the loop body */
     char *pre;      /* [block id] outside, ends with the one `BR hdr` */
     int   active;   /* the block being lowered is in the region */
 };
-static struct DhState dh = { -1, -1, 0, NULL, NULL, 0 };
+static struct DhState dh = { -1, -1, 0, -1, 0, NULL, NULL, 0 };
 
 /* A word kept in BC by the allocator, shifted by `SHL_CXOR` in a counted loop, rides HL for
    the whole loop instead: `add hl,hl` (11 T; 2 clocks on a Rabbit) against `sla c; rl b`
@@ -9955,12 +9957,13 @@ static void dh_free(void)
 {
     free(dh.in); free(dh.pre);
     dh.in = dh.pre = NULL;
-    dh.home = dh.hdr = -1; dh.n = 0; dh.active = 0;
+    dh.home = dh.hdr = -1; dh.cnt = -1; dh.cnt_imm = 0; dh.n = 0; dh.active = 0;
 }
 
 /* A byte loop counter whose step and test leave HL, DE and BC alone: an index-
    register half, or an (ix+d) frame byte. (An sp-frame slot is read through HL.) */
-static int dh_counter_ok(const Func *f, int c)
+static int dh_try_cnt = -1;     /* a counter the loop under test would keep in B */
+static int dh_counter_base_ok(const Func *f, int c)
 {
     if (c < 0 || c >= f->n_vregs) return 0;
     const VReg *vr = &f->vregs[c];
@@ -9970,6 +9973,73 @@ static int dh_counter_ok(const Func *f, int c)
         && !L.cur_frameless && slot_off(f, c) >= 0
         && fp_offset_fits(slot_ix_off(f, c))
         && !(vr->flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL));
+}
+
+static int dh_counter_ok(const Func *f, int c)
+{
+    return c == dh_try_cnt || dh_counter_base_ok(f, c);
+}
+
+/* May counter `cnt` live in B for loop `in`? B is free once the value is in DE:HL and BC is
+   not wanted by anything the loop uses. The counter is read only by its own step and the back
+   test and the phantom zero guard, and set by one `ld K` in a preheader; dead after the loop. */
+static int cnt_b_ok(const Func *f, const char *in, const char *pre, int hdr, int cnt, int *imm)
+{
+    if (cnt < 0 || cnt >= f->n_vregs) return 0;
+    const VReg *cv = &f->vregs[cnt];
+    /* A word counter is the 8085's K-flag countdown (`dec hl; jp nk`): it starts at N-1 and the
+       loop ends on -1, so B starts at N and ends on zero. */
+    if ((cv->width != 1 && !(cv->width == 2 && CPU_HAS_JP_K())) || ir_home_assigned(f, cnt) != IR_PR_SPILL
+        || (cv->flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_PARAM))) return 0;
+    int n = f->n_bbs, init = -1, dec = 0, test = 0, ktrip = 0;
+    for (int b = 0; b < n; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+            int rd = 0, wr = 0;
+            for (int q = 0; q < nu; q++) if (u[q] == cnt) rd = 1;
+            for (int q = 0; q < nd; q++) if (dd[q] == cnt) wr = 1;
+            if (!rd && !wr) continue;
+            if (o->kind == IR_DEC && o->dst == cnt && o->src[0] == cnt && in[b]) { dec++; continue; }
+            if (o->kind == IR_BR_COND && o->src[0] == cnt && in[b] && o->label == hdr) {
+                if (o->imm == IR_BRCOND_KTRIP) ktrip = 1;
+                test++; continue;
+            }
+            if (o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM && !wr) continue;
+            if (o->kind == IR_LD_IMM && o->dst == cnt && !o->imm_sym && !rd && pre[b]
+                && o->imm >= 0 && o->imm <= 255 && init < 0) { init = (int)o->imm; continue; }
+            return 0;
+        }
+    if (dec != 1 || test != 1 || init < 0) return 0;
+    if (cv->width == 2) { if (!ktrip || init > 254) return 0; init += 1; }
+    else if (ktrip || init < 1) return 0;
+    /* dead on every edge out of the loop */
+    for (int b = 0; b < n; b++) {
+        if (!in[b]) continue;
+        for (int k = 0; k < ir_bb_n_succ(&f->bbs[b]); k++) {
+            int t = ir_bb_succ_at(&f->bbs[b], k);
+            if (t < 0 || t >= n || in[t]) continue;
+            if (!f->bbs[t].live_in || ir_bitset_get((const BitSet *)f->bbs[t].live_in, cnt)) return 0;
+        }
+    }
+    /* nothing held in BC is live through, or used in, the loop */
+    for (int v = 0; v < f->n_vregs; v++) {
+        PhysReg pv = ir_home_assigned(f, v);
+        if (pv != IR_PR_BC && pv != IR_PR_B && pv != IR_PR_C) continue;
+        const BB *h = &f->bbs[hdr];
+        if (h->live_in && ir_bitset_get((const BitSet *)h->live_in, v)) return 0;
+        for (int b = 0; b < n; b++) {
+            if (!in[b]) continue;
+            for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                for (int q = 0; q < nu; q++) if (u[q] == v) return 0;
+                for (int q = 0; q < nd; q++) if (dd[q] == v) return 0;
+            }
+        }
+    }
+    *imm = init;
+    return 1;
 }
 
 /* `o` is `h = t OP imm` with t the shifted temp. */
@@ -9999,7 +10069,8 @@ static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
     case IR_SHL: case IR_SHR:
         if (o->src[0] != h || o->src[1] != -1 || o->imm_sym
             || (o->imm & 0x1f) < 1 || (o->imm & 0x1f) > 4
-            || (o->kind == IR_SHR && (o->imm & ~(int64_t)0x1f)))
+            || (o->kind == IR_SHR && (o->imm & ~(int64_t)0x1f))
+            || (o->kind == IR_SHR && !CPU_HAS_CB_SHIFTS()))      /* srl/rr need the CB group */
             return 0;
         if (o->dst == h) return 1;
         /* into a temp whose only reader is the next in-place bit-op on the home */
@@ -10089,9 +10160,9 @@ static void dh_select(Func *f, const int *bb_alias)
     dh_free();
     if (opt_disabled("dehl-region") || !f || f->n_bbs < 2 || f->n_vregs < 1) return;
     for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
-    if (!CPU_HAS_CB_SHIFTS() || IS_808x()) return;            /* rl e / rl d */
+    if (IS_808x() && opt_disabled("dehl-region-808x")) return;
     if (L.cur_func_ehome >= 0 || g_hc.func_whome >= 0) return; /* DE already a home */
-    int n = f->n_bbs, best_h = -1, best_home = -1, best_sz = 1 << 30;
+    int n = f->n_bbs, best_h = -1, best_home = -1, best_sz = 1 << 30, best_cnt = -1, best_cnt_imm = 0;
     char *best_in = NULL, *best_pre = NULL;
     int saved_g = L.ss_cur_g; L.ss_cur_g = -1;
     for (int i = 0; i < n; i++) {
@@ -10106,6 +10177,20 @@ static void dh_select(Func *f, const int *bb_alias)
             int ok = size > 0;
             if (!ok) continue;
             int home = -1;
+            /* a counter the base rule rejects (an sp-mode or gbz80 slot is read through HL) may
+               live in B for the loop */
+            dh_try_cnt = -1;
+            int try_imm = 0;
+            if (ok && size < best_sz && !opt_disabled("dehl-cnt-b")) {
+                for (int b = 0; b < n && dh_try_cnt < 0; b++) {
+                    if (!in[b]) continue;
+                    for (int j = 0; j < f->bbs[b].n_ops; j++) {
+                        const Op *o = &f->bbs[b].ops[j];
+                        if (o->kind != IR_DEC || o->dst != o->src[0] || dh_counter_base_ok(f, o->dst)) continue;
+                        if (cnt_b_ok(f, in, pre, hdr, o->dst, &try_imm)) { dh_try_cnt = o->dst; break; }
+                    }
+                }
+            }
             if (ok && size < best_sz) {
                 for (int v = 0; v < f->n_vregs && home < 0; v++) {
                     const VReg *vr = &f->vregs[v];
@@ -10157,14 +10242,17 @@ static void dh_select(Func *f, const int *bb_alias)
             if (home >= 0 && size < best_sz) {
                 free(best_in); free(best_pre);
                 best_in = in; best_pre = pre; best_h = hdr; best_home = home; best_sz = size;
+                best_cnt = dh_try_cnt; best_cnt_imm = try_imm;
                 in = pre = NULL;
             }
+            dh_try_cnt = -1;
             free(in); free(pre);
         }
     }
     L.ss_cur_g = saved_g;
     if (best_home < 0) { free(best_in); free(best_pre); return; }
     dh.home = best_home; dh.hdr = best_h; dh.n = n; dh.in = best_in; dh.pre = best_pre; dh.active = 0;
+    dh.cnt = best_cnt; dh.cnt_imm = best_cnt_imm;
 }
 
 /* The one entry edge: DE:HL = the value, from its slot. */
@@ -10173,6 +10261,7 @@ static void dh_load(FILE *out, Func *f)
     int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
     load_to_dehl(out, f, dh.home);
     L.la.cur_dst_dead = sv;
+    if (dh.cnt >= 0) emit(out, "ld\tb,%d", dh.cnt_imm);
     invalidate_hl_cache(); invalidate_de_cache(); invalidate_bc_cache(); invalidate_a_cache();
 }
 

@@ -2880,7 +2880,7 @@ determ_fp.ok: ptrloop.c
 # `(*X)++` kept an Op* across emits that can move the op array (z80-bench puff segfaulted on Linux).
 # The stale read only crashes where freed memory is unmapped, so this pins the codegen, not the crash.
 $(call longir,stepderef,std fp 8080 gbz80,-lm)
-$(call longir,dehlloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,dehlloop,std fp 8080 8085 vm1 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 dehlloop_asm.asm: dehlloop.c
 	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 dehlloop_asm.ok: dehlloop_asm.asm
@@ -2945,3 +2945,19 @@ bchlregion_nodjnz.bin: $(SOURCES) bchlregion.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-djnz -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bchlregion_nodjnz.bin
+dehlloop_asm_gbz80.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm_gbz80.ok: dehlloop_asm_gbz80.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]dec[[:space:]]+b$$' || { echo "no dec b in $$f (gbz80)"; exit 1; }; done
+	@touch $@
+all: dehlloop_asm_gbz80.ok
+dehlloop_nocnt.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=dehl-cnt-b -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_nocnt.bin
+dehlloop_asm_8085.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -clib=8085 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_asm_8085.ok: dehlloop_asm_8085.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+de$$' || { echo "no rl de in $$f (8085)"; exit 1; }; done
+	@touch $@
+all: dehlloop_asm_8085.ok

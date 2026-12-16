@@ -36,7 +36,8 @@ static const char *cd_dec_b_text(void)
 
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
-    if (hw.cnt >= 0 && op->dst == hw.cnt) return 0;   /* loaded into B on entry to the region */
+    if ((hw.cnt >= 0 && op->dst == hw.cnt) || (dh.cnt >= 0 && op->dst == dh.cnt))
+        return 0;                                     /* loaded into B on entry to the region */
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
     /* [hcall-const-hl] A constant moved up for a helper call: its readers
        rematerialise it, so the def emits nothing. */
@@ -704,7 +705,7 @@ static int try_inplace_home_unop(FILE *out, const Func *f, const Op *op,
 static int gen_step(FILE *out, Func *f, const Op *op, int step)
 {
     const char *mnem = step > 0 ? "inc" : "dec";
-    if (step < 0 && op->dst >= 0 && op->dst == hw.cnt) {
+    if (step < 0 && op->dst >= 0 && (op->dst == hw.cnt || op->dst == dh.cnt)) {
         /* the region's counter: B is free inside it, and the exit copy gives BC back */
         emit(out, "%s", cd_dec_b_text());
         return 0;
@@ -990,6 +991,10 @@ static int gen_br_zero(FILE *out, Func *f, const Op *op)
 
 static int gen_br_cond(FILE *out, Func *f, const Op *op)
 {
+    if (op->src[0] == dh.cnt || op->src[0] == hw.cnt) {     /* a region's counter, in B */
+        emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
+        return 0;
+    }
     /* AST_LOOP_COUNTDOWN marked this exact DEC->BR_COND pair after shifting its
        private positive literal counter from N to N-1. DEC rr's 8085 K flag is
        set only for -1, exactly after N loop bodies. The 8085 write-back paths
@@ -1010,7 +1015,7 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
         emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
-    if (cd_b_counter(f, op->src[0]) || op->src[0] == hw.cnt) {
+    if (cd_b_counter(f, op->src[0]) || op->src[0] == hw.cnt || op->src[0] == dh.cnt) {
         /* Z comes from the `dec b` just before; otherwise test B itself. */
         if (!(cur_bb && cur_op_idx > 0 && cur_bb->ops[cur_op_idx - 1].kind == IR_DEC
               && cur_bb->ops[cur_op_idx - 1].dst == op->src[0])) {
@@ -3867,6 +3872,8 @@ static void cxor_bytes(FILE *out, uint32_t k, const char **regs, int n)
     }
 }
 
+static void cx_shift1(FILE *out, int w, int right);
+
 /* ---- ops on the value held in DE:HL across a loop (see struct DhState) ---- */
 static void dh_clobbered(void)
 {
@@ -3893,9 +3900,7 @@ static int dh_shl(FILE *out, const Op *op)
             emit(out, "rr\th");
             emit(out, "rr\tl");
         } else {
-            emit(out, "add\thl,hl");
-            emit(out, "rl\te");
-            emit(out, "rl\td");
+            cx_shift1(out, 4, 0);                 /* add hl,hl; rl e; rl d - or rl de on the 8085 */
         }
     }
     dh_clobbered();
@@ -3930,7 +3935,7 @@ static int dh_bitop(FILE *out, const Op *op)
         for (int i = 0; i < 4; i++) if (b[i]) { nz = i; nzc++; }
         if (nzc != 1) return 0;                       /* dh_select only admits one byte */
         int bidx = single_bit_index((unsigned)b[nz]);
-        if (bidx >= 0) {
+        if (bidx >= 0 && CPU_HAS_CB_SHIFTS()) {
             emit(out, "bit\t%d,%s", bidx, regs[nz]);
         } else {
             emit(out, "ld\ta,%s", regs[nz]);
@@ -3961,6 +3966,7 @@ static void cx_shift1(FILE *out, int w, int right)
     if (!right) {
         emit(out, "add\thl,hl");
         if (w == 2) return;
+        if (IS_8085() && !opt_disabled("rdel-shift")) { emit(out, "rl\tde"); return; }   /* RDEL */
         if (cb) { emit(out, "rl\te"); emit(out, "rl\td"); }
         else { emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a"); }
