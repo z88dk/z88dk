@@ -5,3 +5,6 @@ Preprocess source file: t//input/preproc_reptc_03.asm
 t//input/preproc_reptc_03.asm:2: l1_1 : djnz l1_1 +49 
 t//input/preproc_reptc_03.asm:2: l1_2 : djnz l1_2 +50 
 t//input/preproc_reptc_03.asm:2: l1_3 : djnz l1_3 +51 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

@@ -7,6 +7,8 @@
 #pragma once
 
 #include "const_symbols.h"
+#include "cpu.h"
+#include "float.h"
 #include "lexer.h"
 #include "options.h"
 #include "uthash.h"
@@ -112,6 +114,11 @@ typedef struct IfFrame {
 
 // preprocessor state
 typedef struct Preproc {
+    // current CPU and FLOAT types defined in the command line
+    // and by SETCPU, SETFLOAT
+    CpuType cpu_type;
+    FloatType float_type;
+
     // input stack
     InputEntry* input_stack;
     size_t stack_size;
@@ -134,7 +141,8 @@ typedef struct Preproc {
     FileEntry* includes;
 } Preproc;
 
-Preproc* preproc_new(ConstSymbol* const_symbols, FileEntry* includes);
+Preproc* preproc_new(CpuType cpu_type, FloatType float_type,
+                     ConstSymbol* const_symbols, FileEntry* includes);
 void preproc_free(Preproc* preproc);
 bool preproc_push_file(Preproc* preproc, const char* filename,
                        const char* parent_filename, int parent_line_num);
@@ -161,4 +169,5 @@ bool preproc_next_block_line(Preproc* preproc,
 
 // preprocess a file and dump the result to the given file handle
 void preproc_dump(const char* filename,
+                  CpuType cpu_type, FloatType float_type,
                   ConstSymbol* const_symbols, FileEntry* includes);

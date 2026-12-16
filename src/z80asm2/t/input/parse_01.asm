@@ -26,10 +26,13 @@ phase 0x8000 x
 dephase x
 
 ; processor selection
+setcpu ez80
 .assume x adl=0
 .assume adl x =1
 .assume adl = x 1
 .assume adl = 2
+setcpu z80
+.assume adl=1
 
 ; symbol declaration
 extern func1, func2 x

@@ -184,10 +184,105 @@ void macros_dump(Macro** head) {
 }
 
 //-----------------------------------------------------------------------------
+// CPU and FLOAT defines
+//-----------------------------------------------------------------------------
+static void set_cpu_defines(Preproc* pp, CpuType cpu_type,
+                            const char* filename, int line_num) {
+    // remove all cpu defines
+    DefineEntry* defines = all_cpu_defines();
+    DefineEntry* entry;
+    DL_FOREACH(defines, entry) {
+        Define* define;
+        HASH_FIND_STR(pp->defines, entry->define, define);
+        if (define) {
+            HASH_DEL(pp->defines, define);
+            define_free(define);
+        }
+    }
+    define_entries_free_all(&defines);
+
+    // add cpu defines for the selected cpu
+    defines = cpu_defines(cpu_type);
+    DL_FOREACH(defines, entry) {
+        // remove if it already exists
+        Define* define;
+        HASH_FIND_STR(pp->defines, entry->define, define);
+        if (define != NULL) {   // delete entry
+            HASH_DEL(pp->defines, define);
+            define_free(define);
+        }
+
+        // add
+        define = define_new(DEFINE_CONST, entry->define,
+                            filename, line_num);
+        Token* one_token = xnew(Token);
+        one_token->type = TK_INT;
+        one_token->text = spool_add("1");
+        one_token->value.int_value = 1;
+        one_token->filename = filename;
+        one_token->line_num = line_num;
+        DL_APPEND(define->tokens, one_token);
+
+        HASH_ADD_STR(pp->defines, name, define);
+    }
+    define_entries_free_all(&defines);
+}
+
+static void set_float_defines(Preproc* pp, FloatType float_type,
+                              const char* filename, int line_num) {
+    // remove all float defines
+    DefineEntry* defines = all_float_defines();
+    DefineEntry* entry;
+    DL_FOREACH(defines, entry) {
+        Define* define;
+        HASH_FIND_STR(pp->defines, entry->define, define);
+        if (define) {
+            HASH_DEL(pp->defines, define);
+            define_free(define);
+        }
+    }
+    define_entries_free_all(&defines);
+
+    // add float defines for the selected float type
+    defines = float_defines(float_type);
+    DL_FOREACH(defines, entry) {
+        // remove if it already exists
+        Define* define;
+        HASH_FIND_STR(pp->defines, entry->define, define);
+        if (define != NULL) {   // delete entry
+            HASH_DEL(pp->defines, define);
+            define_free(define);
+        }
+
+        // add
+        define = define_new(DEFINE_CONST, entry->define,
+                            filename, line_num);
+        Token* one_token = xnew(Token);
+        one_token->type = TK_INT;
+        one_token->text = spool_add("1");
+        one_token->value.int_value = 1;
+        one_token->filename = filename;
+        one_token->line_num = line_num;
+        DL_APPEND(define->tokens, one_token);
+
+        HASH_ADD_STR(pp->defines, name, define);
+    }
+    define_entries_free_all(&defines);
+}
+
+//-----------------------------------------------------------------------------
 // Preproc life time
 //-----------------------------------------------------------------------------
-Preproc* preproc_new(ConstSymbol* const_symbols, FileEntry* includes) {
+Preproc* preproc_new(CpuType cpu_type, FloatType float_type,
+                     ConstSymbol* const_symbols, FileEntry* includes) {
     Preproc* pp = xnew(Preproc);
+
+    // CPU and FLOAT types
+    pp->cpu_type = cpu_type;
+    set_cpu_defines(pp, cpu_type, "<built-in>", 0);
+
+    pp->float_type = float_type;
+    set_float_defines(pp, float_type, "<built-in>", 0);
 
     // copy weak pointers to const_symbols and includes from options
     pp->const_symbols = const_symbols;
@@ -2726,6 +2821,123 @@ static bool process_c_line(Preproc* pp, Token** head) {
     return true;
 }
 
+static bool process_setcpu(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // find #SETCPU or SETCPU
+    if (!match_keyword(&p, KW_SETCPU)) {
+        return false;   // not SETCPU
+    }
+
+    // need one identifier argument
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier argument after SETCPU");
+        return true;    // found SETCPU but error
+    }
+    const char* cpu_name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after SETCPU
+    if (!match_eol(p, KW_SETCPU)) {
+        // error already reported
+        return true;    // found SETCPU but error
+    }
+
+    CpuType cpu_type = cpu_type_lookup(cpu_name);
+    if (cpu_type == CPU_none) {
+        error_at_token(*head, "Invalid CPU type '%s'", cpu_name);
+        error_at_token(*head, "Use one of: %s", all_cpu_types());
+        return true;    // found SETCPU but error
+    }
+
+    // configure the preprocessor for the new CPU
+    pp->cpu_type = cpu_type;
+    set_cpu_defines(pp, cpu_type, (*head)->filename, (*head)->line_num);
+
+    return true;
+}
+
+static bool process_assume_adl(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // first tokens must be DOT ASSUME
+    if (!(p && p->type == TK_DOT && p->next && p->next->keyword == KW_ASSUME)) {
+        return false;   // not ASSUME
+    }
+    p = p->next->next;
+
+    // next tokens must be ADL EQUAL 0 or 1
+    if (!(p && p->keyword == KW_ADL &&
+            p->next && p->next->type == TK_EQUAL &&
+            p->next->next && (p->next->next->type == TK_INT) &&
+            (p->next->next->value.int_value == 0 ||
+             p->next->next->value.int_value == 1))) {
+        error_at_token(*head, "Expected 'ADL=0' or 'ADL=1' after .ASSUME");
+        return true;    // found ASSUME but error
+    }
+    bool adl_value = (p->next->next->value.int_value == 1);
+    p = p->next->next->next;
+
+    // check if there is extra text after ASSUME
+    if (!match_eol(p, KW_ASSUME)) {
+        // error already reported
+        return true;    // found ASSUME but error
+    }
+
+    // modify current CPU
+    if (pp->cpu_type == CPU_ez80 || pp->cpu_type == CPU_ez80_z80) {
+        pp->cpu_type = adl_value ? CPU_ez80_z80 : CPU_ez80;
+        set_cpu_defines(pp, pp->cpu_type, (*head)->filename, (*head)->line_num);
+    }
+    else if (pp->cpu_type == CPU_ez80_strict
+             || pp->cpu_type == CPU_ez80_z80_strict) {
+        pp->cpu_type = adl_value ? CPU_ez80_z80_strict : CPU_ez80_strict;
+        set_cpu_defines(pp, pp->cpu_type, (*head)->filename, (*head)->line_num);
+    }
+    else {
+        error_at_token(*head, ".ASSUME ADL not valid in CPU '%s'",
+                       cpu_type_to_string(pp->cpu_type));
+    }
+
+    return true;
+}
+
+static bool process_setfloat(Preproc* pp, Token** head) {
+    const Token* p = *head;
+
+    // find #SETFLOAT or SETFLOAT
+    if (!match_keyword(&p, KW_SETFLOAT)) {
+        return false;   // not SETFLOAT
+    }
+
+    // need one identifier argument
+    if (!p || p->type != TK_IDENT) {
+        error_at_token(*head, "Missing identifier argument after SETFLOAT");
+        return true;    // found SETFLOAT but error
+    }
+    const char* float_type_name = p->value.str_value;
+    p = p->next;
+
+    // check if there is extra text after SETFLOAT
+    if (!match_eol(p, KW_SETFLOAT)) {
+        // error already reported
+        return true;    // found SETFLOAT but error
+    }
+
+    FloatType float_type = float_type_lookup(float_type_name);
+    if (float_type == FLOAT_none) {
+        error_at_token(*head, "Invalid FLOAT type '%s'", float_type_name);
+        error_at_token(*head, "Use one of: %s", all_float_types());
+        return true;    // found SETFLOAT but error
+    }
+
+    // configure the preprocessor for the new FLOAT type
+    pp->float_type = float_type;
+    set_float_defines(pp, float_type, (*head)->filename, (*head)->line_num);
+
+    return true;
+}
+
 static void rewrite_locations(Preproc* pp, Token* line_tokens) {
     // get top most file entry from the input stack
     InputEntry* entry = top_file_entry(pp);
@@ -2916,6 +3128,21 @@ static bool preproc_next_line_impl(Preproc* pp, Token** line_tokens,
             continue;
         }
 
+        if (process_setcpu(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_assume_adl(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
+        if (process_setfloat(pp, line_tokens)) {
+            tokens_free_all(line_tokens);
+            continue;
+        }
+
         const Token* p = *line_tokens;
         if (parse_endm(&p)) {
             error_at_token(*line_tokens, "ENDM without matching MACRO");
@@ -2966,9 +3193,11 @@ bool preproc_next_block_line(Preproc* pp, Token** line_tokens) {
 // Preproc dump
 //-----------------------------------------------------------------------------
 void preproc_dump(const char* filename,
+                  CpuType cpu_type, FloatType float_type,
                   ConstSymbol* const_symbols, FileEntry* includes) {
     // open and start preprocessing of the source file
-    Preproc* pp = preproc_new(const_symbols, includes);
+    Preproc* pp = preproc_new(cpu_type, float_type,
+                              const_symbols, includes);
     if (!preproc_push_file(pp, filename, "<command-line>", 0)) {
         // error already reported
         preproc_free(pp);

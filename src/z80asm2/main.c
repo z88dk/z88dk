@@ -18,6 +18,7 @@ int main(int argc, char* argv[]) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
+    init_options();
     if (!parse_args(argc, argv)) {
         return EXIT_FAILURE;
     }
@@ -78,6 +79,7 @@ int main(int argc, char* argv[]) {
         DL_FOREACH(g_options.files, entry) {
             printf("Preprocess source file: %s\n", entry->filename);
             preproc_dump(entry->filename,
+                         g_options.cpu_type, g_options.float_type,
                          g_options.const_symbols,
                          g_options.includes);
         }
@@ -91,6 +93,7 @@ int main(int argc, char* argv[]) {
             printf("Parse source file: %s\n", entry->filename);
             Module* mod = NULL;
             if (!parse_source_file(entry->filename,
+                                   g_options.cpu_type, g_options.float_type,
                                    g_options.const_symbols,
                                    g_options.includes, &mod)) {
                 module_free(mod);

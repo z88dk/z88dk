@@ -27,6 +27,9 @@ t//input/preproc_macro_arguments.asm:20: error: Unmatched '(' in macro arguments
 t//input/preproc_macro_arguments.asm:21: error: Unmatched ')' in macro arguments
 t//input/preproc_macro_arguments.asm:22: error: Expected end of line after MACRO, got 'extra'
 t//input/preproc_macro_arguments.asm:23: error: Macro 'M' expects 2 arguments, got 1
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_macro_arguments.asm:1: M(a, b):
  defb a
 defb b

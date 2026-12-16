@@ -10,7 +10,20 @@ Help Options:
 Preprocessor Options:
   -IXIY                 Swap IX and IY registers
   -I[=]DIR              Add directory to include search path
-  -D[=]SYMBOL[=VALUE]   Define a static symbol in decimal or hex
+  -D[=]SYMBOL[=EXPR]    Define a static symbol in decimal or hex
   -ucase                Convert identifiers to upper case
-  -raw-strings          Double-quoted strings may include any character
-                        except double quotes
+  -raw-strings          Double-quoted strings may include any character except 
+                        double quotes
+
+Code Generation Options:
+  -m[=]CPU              Assemble for the specified CPU, default z80, one of: *, 
+                        8080, 8080_strict, 8085, 8085_strict, ez80, ez80_strict, 
+                        ez80_z80, ez80_z80_strict, gbz80, gbz80_strict, kc160, 
+                        kc160_strict, kc160_z80, kc160_z80_strict, r2ka, 
+                        r2ka_strict, r3k, r3k_strict, r4k, r4k_strict, r5k, 
+                        r5k_strict, r6k, r6k_strict, r800, r800_strict, ti83, 
+                        ti83_strict, ti83plus, ti83plus_strict, vm1, vm1_strict, 
+                        z180, z180_strict, z80, z80_strict, z80n, z80n_strict
+  -float[=]FORMAT       Set float format, default genmath, one of: am9511, 
+                        genmath, ieee16, ieee32, ieee64, math48, mbf40, mbf64, 
+                        mbfs, z80, z88, zx, zx81

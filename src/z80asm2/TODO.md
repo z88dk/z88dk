@@ -1,12 +1,6 @@
 TODO
 ====
 
-- Preprocessor gets initial cpu and float type from input arguments
-- Preprocessor keeps the internal cpu and float type and defines the
-  predefined constants for each
-- Preprocessor parses SETFLOAT and SETCPU internally
-  move these from the Directives parsing to the preprocessor
-
 # Features implemented that do not exist in z80asm1
 
 - '_' as digit separator in numbers

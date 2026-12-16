@@ -11,3 +11,6 @@ t//input/preproc_error_01.asm:6: error: Missing string argument after ERROR
 t//input/preproc_error_01.asm:7: ld a, 4
 t//input/preproc_error_01.asm:8: error: user error
 t//input/preproc_error_01.asm:9: ld a, 5
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

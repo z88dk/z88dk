@@ -29,6 +29,9 @@ t//input/preproc_local_02.asm:28: L3: jr L3+120
 t//input/preproc_local_02.asm:25: L1_15 : jr L1_15 +121 
 t//input/preproc_local_02.asm:25: L2_16 : jr L2_16 +121 
 t//input/preproc_local_02.asm:28: L3: jr L3+121 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_local_02.asm:1: M1:
  local L1, L2
 L1: jr L1

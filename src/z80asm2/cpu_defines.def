@@ -1,0 +1,115 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+// cpu, define
+X(z80, __CPU_ZILOG__)
+X(z80, __CPU_Z80__)
+
+X(z80_strict, __CPU_ZILOG__)
+X(z80_strict, __CPU_Z80_STRICT__)
+
+X(z180, __CPU_ZILOG__)
+X(z180, __CPU_Z180__)
+
+X(z180_strict, __CPU_ZILOG__)
+X(z180_strict, __CPU_Z180_STRICT__)
+
+X(z80n, __CPU_ZILOG__)
+X(z80n, __CPU_Z80N__)
+
+X(z80n_strict, __CPU_ZILOG__)
+X(z80n_strict, __CPU_Z80N_STRICT__)
+
+X(ez80_z80, __CPU_ZILOG__)
+X(ez80_z80, __CPU_EZ80_Z80__)
+
+X(ez80_z80_strict, __CPU_ZILOG__)
+X(ez80_z80_strict, __CPU_EZ80_Z80_STRICT__)
+
+X(ez80, __CPU_ZILOG__)
+X(ez80, __CPU_EZ80__)
+
+X(ez80_strict, __CPU_ZILOG__)
+X(ez80_strict, __CPU_EZ80_STRICT__)
+
+X(r2ka, __CPU_RABBIT__)
+X(r2ka, __CPU_R2KA__)
+
+X(r2ka_strict, __CPU_RABBIT__)
+X(r2ka_strict, __CPU_R2KA_STRICT__)
+
+X(r3k, __CPU_RABBIT__)
+X(r3k, __CPU_R3K__)
+
+X(r3k_strict, __CPU_RABBIT__)
+X(r3k_strict, __CPU_R3K_STRICT__)
+
+X(r4k, __CPU_RABBIT__)
+X(r4k, __CPU_R4K__)
+
+X(r4k_strict, __CPU_RABBIT__)
+X(r4k_strict, __CPU_R4K_STRICT__)
+
+X(r5k, __CPU_RABBIT__)
+X(r5k, __CPU_R5K__)
+
+X(r5k_strict, __CPU_RABBIT__)
+X(r5k_strict, __CPU_R5K_STRICT__)
+
+X(r6k, __CPU_RABBIT__)
+X(r6k, __CPU_R6K__)
+
+X(r6k_strict, __CPU_RABBIT__)
+X(r6k_strict, __CPU_R6K_STRICT__)
+
+X(gbz80, __CPU_GBZ80__)
+X(gbz80_strict, __CPU_GBZ80_STRICT__)
+
+X(8080, __CPU_INTEL__)
+X(8080, __CPU_8080__)
+
+X(8080_strict, __CPU_INTEL__)
+X(8080_strict, __CPU_8080_STRICT__)
+
+X(8085, __CPU_INTEL__)
+X(8085, __CPU_8085__)
+
+X(8085_strict, __CPU_INTEL__)
+X(8085_strict, __CPU_8085_STRICT__)
+
+X(r800, __CPU_R800__)
+
+X(r800_strict, __CPU_R800_STRICT__)
+
+X(kc160, __CPU_KC160__)
+
+X(kc160_strict, __CPU_KC160_STRICT__)
+
+X(kc160_z80, __CPU_KC160_Z80__)
+
+X(kc160_z80_strict, __CPU_KC160_Z80_STRICT__)
+
+X(ti83, __CPU_ZILOG__)
+X(ti83, __CPU_Z80__)
+X(ti83, __CPU_TI83__)
+
+X(ti83_strict, __CPU_ZILOG__)
+X(ti83_strict, __CPU_Z80_STRICT__)
+X(ti83_strict, __CPU_TI83_STRICT__)
+
+X(ti83plus, __CPU_ZILOG__)
+X(ti83plus, __CPU_Z80__)
+X(ti83plus, __CPU_TI83PLUS__)
+
+X(ti83plus_strict, __CPU_ZILOG__)
+X(ti83plus_strict, __CPU_Z80_STRICT__)
+X(ti83plus_strict, __CPU_TI83PLUS_STRICT__)
+
+X(vm1, __CPU_INTEL__) 
+X(vm1, __CPU_VM1__) 
+
+X(vm1_strict, __CPU_INTEL__) 
+X(vm1_strict, __CPU_VM1_STRICT__) 

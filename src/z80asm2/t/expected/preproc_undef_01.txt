@@ -4,3 +4,6 @@ Add input file: t//input/preproc_undef_01.asm
 Preprocess source file: t//input/preproc_undef_01.asm
 t//input/preproc_undef_01.asm:1: error: Expected identifier after UNDEF
 t//input/preproc_undef_01.asm:2: error: Expected end of line after UNDEF, got 'world'
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

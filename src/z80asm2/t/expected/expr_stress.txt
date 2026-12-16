@@ -13,9 +13,11 @@ Define constant: E09 = 0 at t//input/expr_stress.lst:10
 Add input file: t//input/empty.asm
 Command line arguments:
   Verbose: true
+  Swap IX and IY: false
   Upper case identifiers: false
   Raw strings: false
-  Swap IX and IY: false
+  CPU type: z80
+  FLOAT type: genmath
   Dump level: 1
   Constant symbols:
     E00 = 5

@@ -321,17 +321,8 @@ static void directive_dump(const Directive* dir) {
         }
     }
 
-    if (dir->directive == KW_ASSUME) {
-        printf(" adl=%d", dir->args.adl);
-    }
-    if (dir->directive == KW_SETCPU) {
-        printf(" CPU=%s", cpu_type_to_string(dir->args.cpu_type));
-    }
-    if (dir->directive == KW_SETFLOAT) {
-        printf(" Float=%s", float_type_to_string(dir->args.float_type));
-    }
-    if (dir->directive == KW_MMU && dir->args.mmu_reg == KW_A) {
-        printf(" Reg=%s", keyword_to_string(dir->args.mmu_reg));
+    if (dir->directive == KW_MMU && dir->mmu_reg == KW_A) {
+        printf(" Reg=%s", keyword_to_string(dir->mmu_reg));
     }
 }
 

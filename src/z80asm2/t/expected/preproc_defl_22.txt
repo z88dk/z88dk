@@ -8,6 +8,9 @@ t//input/preproc_defl_22.asm:3: DEFC Z=3
 t//input/preproc_defl_22.asm:5: defb 1 
 t//input/preproc_defl_22.asm:7: defb 2 
 t//input/preproc_defl_22.asm:9: defb 3 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at t//input/preproc_defl_22.asm:1: X = 1
 Define at t//input/preproc_defl_22.asm:2: Y = 2
 Define at t//input/preproc_defl_22.asm:3: Z = 3

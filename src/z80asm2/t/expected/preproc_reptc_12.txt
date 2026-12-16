@@ -52,4 +52,7 @@ t//input/preproc_reptc_12.asm:24:  defb 50 ,54
 t//input/preproc_reptc_12.asm:24:  defb 51 ,52 
 t//input/preproc_reptc_12.asm:24:  defb 51 ,53 
 t//input/preproc_reptc_12.asm:24:  defb 51 ,54 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at t//input/preproc_reptc_12.asm:13: version = 123

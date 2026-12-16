@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "cpu.h" // for DefineEntry
 #include "lexer.h"
 
 // Float types
@@ -26,3 +27,6 @@ const char* all_float_types(void);
 // Power associates right. Unary signs bind more tightly, as in integer expressions.
 // Functions accept scalar arguments. E and PI are constants.
 bool parse_eval_float(Token** cursor, double* result);
+
+DefineEntry* all_float_defines(void);
+DefineEntry* float_defines(FloatType float_type);

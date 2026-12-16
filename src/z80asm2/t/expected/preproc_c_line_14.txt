@@ -10,3 +10,6 @@ line_14.c:20: ld a,20
 line_14.c:20: ld a,21
 line_14.c:20: ld a,22 : ld a,24
 line_14.c:20: ld a,25 : ld a, 27
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

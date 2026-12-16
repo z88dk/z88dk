@@ -8,8 +8,8 @@
 #include "float.h"
 #include "uthash.h"
 #include "utils.h"
+#include "utlist.h"
 #include "utstring.h"
-#include <errno.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -405,4 +405,30 @@ static bool float_parse_expr(Token** cursor, double* result) {
 bool parse_eval_float(Token** cursor, double* result) {
     errno = 0;
     return float_parse_expr(cursor, result);
+}
+
+//-----------------------------------------------------------------------------
+
+DefineEntry* all_float_defines(void) {
+    DefineEntry* defines = NULL;
+#define X(float_type) { \
+        DefineEntry* entry = define_entry_new("__FLOAT_" #float_type "__"); \
+        DL_APPEND(defines, entry); \
+    }
+#include "float.def"
+#undef X
+    return defines;
+}
+
+DefineEntry* float_defines(FloatType float_type) {
+    DefineEntry* defines = NULL;
+#define X(float_type_) { \
+        if (float_type == FLOAT_##float_type_) { \
+            DefineEntry* entry = define_entry_new("__FLOAT_" #float_type_ "__"); \
+            DL_APPEND(defines, entry); \
+        } \
+    }
+#include "float.def"
+#undef X
+    return defines;
 }

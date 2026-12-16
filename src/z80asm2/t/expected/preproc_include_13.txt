@@ -5,3 +5,6 @@ Preprocess source file: t//input/preproc_include_13.asm
 t//input/preproc_include_13.asm:1: ld a,1
 t//input/preproc_include_13.asm:2: error: Cannot open source file 'file-not-found.inc'
 t//input/preproc_include_13.asm:3: ld a,2
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

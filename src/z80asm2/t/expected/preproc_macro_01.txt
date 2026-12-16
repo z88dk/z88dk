@@ -44,6 +44,9 @@ t//input/preproc_macro_01.asm:35:  ld a, 1
 t//input/preproc_macro_01.asm:36:  ld b, (2,3)
 t//input/preproc_macro_01.asm:47: error: Expected end of line after ENDM, got 'extra'
 t//input/preproc_macro_01.asm:48: error: Unexpected end of file while collecting macro body
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_macro_01.asm:2: X:
  ld a, 1
 

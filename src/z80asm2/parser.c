@@ -126,8 +126,7 @@ static bool parse_label(Preproc* pp, const Token** cursor, Stmt** stmts) {
 
     // .label
     if (p && p->type == TK_DOT &&
-            p->next && p->next->type == TK_IDENT &&
-            p->next->keyword != KW_ASSUME) {    // .assume adl=0/1 is not a label
+            p->next && p->next->type == TK_IDENT) {
         label_name = p->next->value.str_value;
         p = p->next->next;
     }
@@ -578,41 +577,6 @@ static bool parse_listing(Preproc* pp, const Token** cursor, Stmt** stmts) {
     return true;
 }
 
-static bool parse_assume(Preproc* pp, const Token** cursor, Stmt** stmts) {
-    (void)pp;
-    const Token* p = *cursor;
-
-    // first tokens must be DOT ASSUME
-    if (!(p && p->type == TK_DOT && p->next && p->next->keyword == KW_ASSUME)) {
-        return false;   // not ASSUME
-    }
-    p = p->next->next;
-
-    // next tokens must be ADL EQUAL 0 or 1
-    if (!(p && p->keyword == KW_ADL &&
-            p->next && p->next->type == TK_EQUAL &&
-            p->next->next && (p->next->next->type == TK_INT) &&
-            (p->next->next->value.int_value == 0 ||
-             p->next->next->value.int_value == 1))) {
-        error_at_token(*cursor, "Expected 'ADL=0' or 'ADL=1' after .ASSUME");
-        *cursor = skip_to_eos(p);
-        return true;    // found ASSUME but error
-    }
-    bool adl_value = (p->next->next->value.int_value == 1);
-    p = p->next->next->next;
-
-    // create a directive statement for the ASSUME
-    Stmt* stmt = stmt_new(STMT_DIRECTIVE,
-                          (*cursor)->filename, (*cursor)->line_num);
-    stmt->stmt.dir->directive = KW_ASSUME;
-    stmt->stmt.dir->args.adl = adl_value;
-    DL_APPEND(*stmts, stmt);
-
-    // check if parse consumed all tokens, advance to eos
-    *cursor = check_eos(p);
-    return true;
-}
-
 static bool parse_decl(Preproc* pp, const Token** cursor, Stmt** stmts,
                        Keyword kw1, Keyword kw2, Keyword kw3) {
     (void)pp;
@@ -967,74 +931,6 @@ static bool parse_defvars(Preproc* pp, Token** tokens,
     return true;
 }
 
-static bool parse_setcpu(Preproc* pp, const Token** cursor, Stmt** stmts) {
-    (void)pp;
-    const Token* start = *cursor;
-    if (!start || start->keyword != KW_SETCPU) {
-        return false;
-    }
-    const Token* p = start->next;
-    if (!p || p->type != TK_IDENT) {
-        error_at_token(start, "Expected an identifier after SETCPU");
-        *cursor = skip_to_eos(p);
-        return true;
-    }
-
-    CpuType cpu = cpu_type_lookup(p->value.str_value);
-    if (cpu == CPU_none) {
-        error_at_token(p, "Unsupported CPU %s; use one of %s",
-                       p->value.str_value, all_cpu_types());
-        *cursor = skip_to_eos(p);
-        return true;
-    }
-    p = p->next;
-    if (!at_eos(p)) {
-        *cursor = check_eos(p);
-        return true;
-    }
-
-    Stmt* stmt = stmt_new(STMT_DIRECTIVE, start->filename, start->line_num);
-    stmt->stmt.dir->directive = KW_SETCPU;
-    stmt->stmt.dir->args.cpu_type = cpu;
-    DL_APPEND(*stmts, stmt);
-    *cursor = p;
-    return true;
-}
-
-static bool parse_setfloat(Preproc* pp, const Token** cursor, Stmt** stmts) {
-    (void)pp;
-    const Token* start = *cursor;
-    if (!start || start->keyword != KW_SETFLOAT) {
-        return false;
-    }
-    const Token* p = start->next;
-    if (!p || p->type != TK_IDENT) {
-        error_at_token(start, "Expected an identifier after SETFLOAT");
-        *cursor = skip_to_eos(p);
-        return true;
-    }
-
-    FloatType float_type = float_type_lookup(p->value.str_value);
-    if (float_type == FLOAT_none) {
-        error_at_token(p, "Unsupported float type %s; use one of %s",
-                       p->value.str_value, all_float_types());
-        *cursor = skip_to_eos(p);
-        return true;
-    }
-    p = p->next;
-    if (!at_eos(p)) {
-        *cursor = check_eos(p);
-        return true;
-    }
-
-    Stmt* stmt = stmt_new(STMT_DIRECTIVE, start->filename, start->line_num);
-    stmt->stmt.dir->directive = KW_SETFLOAT;
-    stmt->stmt.dir->args.float_type = float_type;
-    DL_APPEND(*stmts, stmt);
-    *cursor = p;
-    return true;
-}
-
 static bool parse_float(Preproc* pp, const Token** cursor, Stmt** stmts) {
     (void)pp;
     const Token* start = *cursor;
@@ -1273,7 +1169,7 @@ static bool parse_mmu(Preproc* pp, const Token** cursor, Stmt** stmts) {
             return true;
         }
         if (i == 1 && p->keyword == KW_A && at_eos(p->next)) {
-            stmt->stmt.dir->args.mmu_reg = KW_A;
+            stmt->stmt.dir->mmu_reg = KW_A;
             p = p->next;
         }
         else {
@@ -1330,15 +1226,6 @@ static bool parse_stmt(Preproc* pp, Token** tokens,
         return true;
     }
     if (parse_listing(pp, cursor, stmts)) {
-        return true;
-    }
-    if (parse_assume(pp, cursor, stmts)) {
-        return true;
-    }
-    if (parse_setcpu(pp, cursor, stmts)) {
-        return true;
-    }
-    if (parse_setfloat(pp, cursor, stmts)) {
         return true;
     }
     if (parse_float(pp, cursor, stmts)) {
@@ -1422,6 +1309,7 @@ static void parse_line(Preproc* pp, Token** tokens, Stmt** stmts) {
 }
 
 bool parse_source_file(const char* filename,
+                       CpuType cpu_type, FloatType float_type,
                        ConstSymbol* const_symbols,
                        FileEntry* includes,
                        Module** module_out) {
@@ -1430,7 +1318,8 @@ bool parse_source_file(const char* filename,
     *module_out = module_new(module_name, filename);
 
     // open and start preprocessing of the source file
-    Preproc* pp = preproc_new(const_symbols, includes);
+    Preproc* pp = preproc_new(cpu_type, float_type,
+                              const_symbols, includes);
     if (!preproc_push_file(pp, filename, "<command-line>", 0)) {
         // error already reported
         preproc_free(pp);

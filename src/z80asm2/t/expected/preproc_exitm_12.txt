@@ -16,6 +16,9 @@ t//input/preproc_exitm_12.asm:30:
 t//input/preproc_exitm_12.asm:32:  ld a, 7+ 1
 t//input/preproc_exitm_12.asm:36: 
 t//input/preproc_exitm_12.asm:38:  ld a, 8+49 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_exitm_12.asm:1: X:
  ld a, 1
 #exitm

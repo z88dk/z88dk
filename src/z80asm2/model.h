@@ -89,12 +89,7 @@ typedef struct Directive {
     DefgroupEntry* defgroup;    // defgroup entries
     DefvarsEntry* defvars;      // defvars entries
     FloatEntry* floats;         // float entries
-    union {
-        CpuType cpu_type;       // for SETCPU directive
-        bool adl;               // .assume adl=0/1
-        FloatType float_type;   // for SETFLOAT directive
-        Keyword mmu_reg;
-    } args;
+    Keyword mmu_reg;            // for MMU expr, A
 } Directive;
 
 Directive* directive_new(Keyword directive);

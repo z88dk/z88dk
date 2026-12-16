@@ -7,5 +7,8 @@ t//input/preproc_defl_11.asm:2: X equ 1
 t//input/preproc_defl_11.asm:3: error: Symbol 'X' already defined as a different type
 t//input/preproc_defl_11.asm:4: DEFC Y=1
 t//input/preproc_defl_11.asm:5: error: Symbol 'Y' already defined as a different type
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at t//input/preproc_defl_11.asm:2: X = 1
 Define at t//input/preproc_defl_11.asm:4: Y = 1

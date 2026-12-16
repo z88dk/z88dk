@@ -7,10 +7,35 @@
 #include "cpu.h"
 #include "uthash.h"
 #include "utils.h"
+#include "utlist.h"
 #include "utstring.h"
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
+//-----------------------------------------------------------------------------
+// define entry
+//-----------------------------------------------------------------------------
+DefineEntry* define_entry_new(const char* define) {
+    DefineEntry* entry = xnew(DefineEntry);
+    entry->define = spool_add(define);
+    return entry;
+}
+
+void define_entry_free(DefineEntry* entry) {
+    xfree(entry);
+}
+
+void define_entries_free_all(DefineEntry** head) {
+    DefineEntry* entry, *tmp;
+    DL_FOREACH_SAFE(*head, entry, tmp) {
+        DL_DELETE(*head, entry);
+        define_entry_free(entry);
+    }
+}
+
+//-----------------------------------------------------------------------------
+// CPU entry
+//-----------------------------------------------------------------------------
 typedef struct CpuTypeEntry {
     const char* name;           // stored in string pool
     CpuType cpu_type;
@@ -19,6 +44,9 @@ typedef struct CpuTypeEntry {
 
 static CpuTypeEntry* cpu_type_table = NULL;
 
+//-----------------------------------------------------------------------------
+// CPU entries table
+//-----------------------------------------------------------------------------
 static int by_name(const CpuTypeEntry* a, const CpuTypeEntry* b) {
     return strcmp(a->name, b->name);
 }
@@ -49,6 +77,9 @@ static void cpu_type_table_init(void) {
     }
 }
 
+//-----------------------------------------------------------------------------
+// CPU lookups
+//-----------------------------------------------------------------------------
 CpuType cpu_type_lookup(const char* name) {
     cpu_type_table_init();
 
@@ -86,4 +117,28 @@ const char* all_cpu_types(void) {
     }
 
     return cpu_types;
+}
+
+DefineEntry* all_cpu_defines(void) {
+    DefineEntry* defines = NULL;
+#define X(cpu, define) { \
+        DefineEntry* entry = define_entry_new(#define); \
+        DL_APPEND(defines, entry); \
+    }
+#include "cpu_defines.def"
+#undef X
+    return defines;
+}
+
+DefineEntry* cpu_defines(CpuType cpu_type) {
+    DefineEntry* defines = NULL;
+#define X(cpu, define) { \
+        if (cpu_type == CPU_##cpu) { \
+            DefineEntry* entry = define_entry_new(#define); \
+            DL_APPEND(defines, entry); \
+        } \
+    }
+#include "cpu_defines.def"
+#undef X
+    return defines;
 }

@@ -12,3 +12,6 @@ t//input/preproc_include_04_i2.inc:1: ld c,1
 t//input/preproc_include_04_i2.inc:2: ld c,2
 t//input/preproc_include_04_i1.inc:3: ld b,2
 t//input/preproc_include_04.asm:4: ld a,2
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

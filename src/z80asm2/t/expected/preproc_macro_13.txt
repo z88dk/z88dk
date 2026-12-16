@@ -13,6 +13,9 @@ t//input/preproc_macro_13.asm:7:  ld a,2
 t//input/preproc_macro_13.asm:18: label4:
 t//input/preproc_macro_13.asm:3:  ld a,1
 t//input/preproc_macro_13.asm:7:  ld a,2
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_macro_13.asm:2: M1:
  ld a,1
 

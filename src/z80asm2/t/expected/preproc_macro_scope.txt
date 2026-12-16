@@ -16,6 +16,9 @@ t//input/preproc_macro_scope.asm:21: defb 7 +7 ,7 ,7 +7
 t//input/preproc_macro_scope.asm:22: defb 7 ,7 ,7 ,7 
 t//input/preproc_macro_scope.asm:23: defb FIRST(8 ), FIRST(9 )
 t//input/preproc_macro_scope.asm:24: defb 9 
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at t//input/preproc_macro_scope.asm:1: V = 7
 Define at t//input/preproc_macro_scope.asm:2: EMPTY = 1
 Define at t//input/preproc_macro_scope.asm:3: A =  B

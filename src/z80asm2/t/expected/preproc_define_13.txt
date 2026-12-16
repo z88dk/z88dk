@@ -9,6 +9,9 @@ t//input/preproc_define_13.asm:2: defb (2 +3 )
 t//input/preproc_define_13.asm:4: defb (4 -5 )
 t//input/preproc_define_13.asm:6: defb ((6 +7 ) +(6 -7 ) )*3
 t//input/preproc_define_13.asm:8: defb (((8 +9 ) +(8 -9 ) )*3)*3
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at <command line>:0: D1 = 1
 Define at <command line>:0: D2 = 2
 Define at <command line>:0: D3 = 3

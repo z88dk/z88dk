@@ -5,3 +5,6 @@ Preprocess source file: t//input/preproc_line_21.asm
 t//input/preproc_line_21.asm:1: nop
 t//input/preproc_line_21.asm:2: error: Missing integer argument after LINE
 t//input/preproc_line_21.asm:3: nop
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

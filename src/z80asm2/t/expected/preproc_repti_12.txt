@@ -10,3 +10,6 @@ t//input/preproc_repti_12.asm:9:  ld a, x
 t//input/preproc_repti_12.asm:9:  ld a, y
 t//input/preproc_repti_12.asm:9:  ld b, x
 t//input/preproc_repti_12.asm:9:  ld b, y
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

@@ -3,3 +3,6 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Add input file: t//input/preproc_include_01.asm
 Preprocess source file: t//input/preproc_include_01.asm
 t//input/preproc_include_01.asm:1: error: Expected filename after INCLUDE
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1

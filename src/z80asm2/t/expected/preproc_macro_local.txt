@@ -7,6 +7,9 @@ t//input/preproc_macro_local.asm:3:  jr loop_2
 t//input/preproc_macro_local.asm:8: error: Local symbol 'arg' already defined
 t//input/preproc_macro_local.asm:12: error: Expected end of line after LOCAL, got 'extra'
 t//input/preproc_macro_local.asm:15: halt
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_macro_local.asm:1: M:
  local loop
 jr loop

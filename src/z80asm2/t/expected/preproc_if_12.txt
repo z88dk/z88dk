@@ -13,4 +13,7 @@ t//input/preproc_if_12.asm:22:
 t//input/preproc_if_12.asm:26:  ld a, 4
 t//input/preproc_if_12.asm:30: 
 t//input/preproc_if_12.asm:34:  ld a, 5
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Define at t//input/preproc_if_12.asm:1: expr = 1

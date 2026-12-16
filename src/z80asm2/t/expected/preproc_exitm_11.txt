@@ -4,6 +4,9 @@ Add input file: t//input/preproc_exitm_11.asm
 Preprocess source file: t//input/preproc_exitm_11.asm
 t//input/preproc_exitm_11.asm:1: error: EXITM outside of macro
 t//input/preproc_exitm_11.asm:3: error: Expected end of line after EXITM, got 'extra'
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
 Macro at t//input/preproc_exitm_11.asm:2: X:
  #exitm extra 
 

@@ -24,67 +24,63 @@ Module: parse_02
     t//input/parse_02.asm:24: Directive ALIGN Exprs=1<<8,255
     t//input/parse_02.asm:26: Directive PHASE Exprs=32768
     t//input/parse_02.asm:27: Directive DEPHASE
-    t//input/parse_02.asm:30: Directive ASSUME adl=0
-    t//input/parse_02.asm:31: Directive ASSUME adl=1
-    t//input/parse_02.asm:34: Directive EXTERN Names=func1,func2
-    t//input/parse_02.asm:35: Directive EXTERN Names=func1,func2
     t//input/parse_02.asm:36: Directive EXTERN Names=func1,func2
-    t//input/parse_02.asm:38: Directive PUBLIC Names=func1,func2
-    t//input/parse_02.asm:39: Directive PUBLIC Names=func1,func2
+    t//input/parse_02.asm:37: Directive EXTERN Names=func1,func2
+    t//input/parse_02.asm:38: Directive EXTERN Names=func1,func2
     t//input/parse_02.asm:40: Directive PUBLIC Names=func1,func2
-    t//input/parse_02.asm:42: Directive GLOBAL Names=func1,func2
-    t//input/parse_02.asm:45: Directive DEFC Names=var11 Exprs=2+3*4
-    t//input/parse_02.asm:46: Directive DEFC Names=var12 Exprs=(2+3)*4
-    t//input/parse_02.asm:47: Directive DEFC Names=var13 Exprs=2+3*4
-    t//input/parse_02.asm:48: Directive DEFC Names=var14 Exprs=2+3*4
-    t//input/parse_02.asm:50: Directive DEFGROUP Defgroup=sym_zero,sym_ten=2*5,sym_eleven,sym_twelve
-    t//input/parse_02.asm:56: Directive DEFVARS Exprs=16384 Defvars=v1:byte*1,v2:byte*3,v3:word*1,word*1
-    t//input/parse_02.asm:62: Directive DEFVARS Exprs=0 Defvars=prev:word*1,next:word*1,data:word*1
-    t//input/parse_02.asm:67: Directive DEFVARS Exprs=-1 Defvars=v4:ptr*1,v5:quad*1
-    t//input/parse_02.asm:73: Directive DEFS Exprs=16
-    t//input/parse_02.asm:74: Directive DEFS Exprs=16,255
+    t//input/parse_02.asm:41: Directive PUBLIC Names=func1,func2
+    t//input/parse_02.asm:42: Directive PUBLIC Names=func1,func2
+    t//input/parse_02.asm:44: Directive GLOBAL Names=func1,func2
+    t//input/parse_02.asm:47: Directive DEFC Names=var11 Exprs=2+3*4
+    t//input/parse_02.asm:48: Directive DEFC Names=var12 Exprs=(2+3)*4
+    t//input/parse_02.asm:49: Directive DEFC Names=var13 Exprs=2+3*4
+    t//input/parse_02.asm:50: Directive DEFC Names=var14 Exprs=2+3*4
+    t//input/parse_02.asm:52: Directive DEFGROUP Defgroup=sym_zero,sym_ten=2*5,sym_eleven,sym_twelve
+    t//input/parse_02.asm:58: Directive DEFVARS Exprs=16384 Defvars=v1:byte*1,v2:byte*3,v3:word*1,word*1
+    t//input/parse_02.asm:64: Directive DEFVARS Exprs=0 Defvars=prev:word*1,next:word*1,data:word*1
+    t//input/parse_02.asm:69: Directive DEFVARS Exprs=-1 Defvars=v4:ptr*1,v5:quad*1
     t//input/parse_02.asm:75: Directive DEFS Exprs=16
     t//input/parse_02.asm:76: Directive DEFS Exprs=16,255
-    t//input/parse_02.asm:77: Directive DEFS Exprs=10 String="hello"
-    t//input/parse_02.asm:78: Directive DEFS Exprs=10 String="hello"
-    t//input/parse_02.asm:80: Directive DEFB DefBytes=18,52,86,"hello",0
-    t//input/parse_02.asm:81: Directive DEFB DefBytes=18,52,86,"hello",0
+    t//input/parse_02.asm:77: Directive DEFS Exprs=16
+    t//input/parse_02.asm:78: Directive DEFS Exprs=16,255
+    t//input/parse_02.asm:79: Directive DEFS Exprs=10 String="hello"
+    t//input/parse_02.asm:80: Directive DEFS Exprs=10 String="hello"
     t//input/parse_02.asm:82: Directive DEFB DefBytes=18,52,86,"hello",0
     t//input/parse_02.asm:83: Directive DEFB DefBytes=18,52,86,"hello",0
-    t//input/parse_02.asm:85: Directive DEFW Exprs=4660,22136
-    t//input/parse_02.asm:86: Directive DEFW Exprs=4660,22136
+    t//input/parse_02.asm:84: Directive DEFB DefBytes=18,52,86,"hello",0
+    t//input/parse_02.asm:85: Directive DEFB DefBytes=18,52,86,"hello",0
     t//input/parse_02.asm:87: Directive DEFW Exprs=4660,22136
-    t//input/parse_02.asm:89: Directive DEFW_BE Exprs=4660,22136
-    t//input/parse_02.asm:90: Directive DEFW_BE Exprs=4660,22136
+    t//input/parse_02.asm:88: Directive DEFW Exprs=4660,22136
+    t//input/parse_02.asm:89: Directive DEFW Exprs=4660,22136
     t//input/parse_02.asm:91: Directive DEFW_BE Exprs=4660,22136
     t//input/parse_02.asm:92: Directive DEFW_BE Exprs=4660,22136
     t//input/parse_02.asm:93: Directive DEFW_BE Exprs=4660,22136
-    t//input/parse_02.asm:95: Directive DEFP Exprs=1193046,7903932
-    t//input/parse_02.asm:96: Directive DEFP Exprs=1193046,7903932
+    t//input/parse_02.asm:94: Directive DEFW_BE Exprs=4660,22136
+    t//input/parse_02.asm:95: Directive DEFW_BE Exprs=4660,22136
     t//input/parse_02.asm:97: Directive DEFP Exprs=1193046,7903932
-    t//input/parse_02.asm:99: Directive DEFQ Exprs=305419896,-1698898192
-    t//input/parse_02.asm:100: Directive DEFQ Exprs=305419896,-1698898192
+    t//input/parse_02.asm:98: Directive DEFP Exprs=1193046,7903932
+    t//input/parse_02.asm:99: Directive DEFP Exprs=1193046,7903932
     t//input/parse_02.asm:101: Directive DEFQ Exprs=305419896,-1698898192
-    t//input/parse_02.asm:104: Directive SETCPU CPU=z80
-    t//input/parse_02.asm:105: Directive SETFLOAT Float=math48
-    t//input/parse_02.asm:106: Directive FLOAT Floats=3.14,2.71,1,-1
-    t//input/parse_02.asm:109: Directive CALL_OZ Exprs=func1
-    t//input/parse_02.asm:110: Directive CALL_PKG Exprs=func2
-    t//input/parse_02.asm:111: Directive FPP Exprs=func3
-    t//input/parse_02.asm:112: Directive INVOKE Exprs=func4
-    t//input/parse_02.asm:115: Directive CU.WAIT Exprs=0,0
-    t//input/parse_02.asm:116: Directive CU.MOVE Exprs=64,128
-    t//input/parse_02.asm:117: Directive CU.STOP
-    t//input/parse_02.asm:118: Directive CU.NOP
-    t//input/parse_02.asm:121: Directive DMA.WR0 Exprs=n,w,x,y,z
-    t//input/parse_02.asm:124: Directive DMA.WR1 Exprs=n,w
-    t//input/parse_02.asm:125: Directive DMA.WR2 Exprs=n,w,x
-    t//input/parse_02.asm:127: Directive DMA.WR3 Exprs=n,w,x
-    t//input/parse_02.asm:129: Directive DMA.WR4 Exprs=n,w,x
-    t//input/parse_02.asm:131: Directive DMA.WR5 Exprs=n
-    t//input/parse_02.asm:132: Directive DMA.WR6 Exprs=n,w
-    t//input/parse_02.asm:133: Directive DMA.WR6 Exprs=n,w
-    t//input/parse_02.asm:136: Directive MMU Exprs=4,32
-    t//input/parse_02.asm:137: Directive MMU Exprs=5 Reg=A
-    t//input/parse_02.asm:140: Directive LSTON
-    t//input/parse_02.asm:141: Directive LSTOFF
+    t//input/parse_02.asm:102: Directive DEFQ Exprs=305419896,-1698898192
+    t//input/parse_02.asm:103: Directive DEFQ Exprs=305419896,-1698898192
+    t//input/parse_02.asm:108: Directive FLOAT Floats=3.14,2.71,1,-1
+    t//input/parse_02.asm:111: Directive CALL_OZ Exprs=func1
+    t//input/parse_02.asm:112: Directive CALL_PKG Exprs=func2
+    t//input/parse_02.asm:113: Directive FPP Exprs=func3
+    t//input/parse_02.asm:114: Directive INVOKE Exprs=func4
+    t//input/parse_02.asm:117: Directive CU.WAIT Exprs=0,0
+    t//input/parse_02.asm:118: Directive CU.MOVE Exprs=64,128
+    t//input/parse_02.asm:119: Directive CU.STOP
+    t//input/parse_02.asm:120: Directive CU.NOP
+    t//input/parse_02.asm:123: Directive DMA.WR0 Exprs=n,w,x,y,z
+    t//input/parse_02.asm:126: Directive DMA.WR1 Exprs=n,w
+    t//input/parse_02.asm:127: Directive DMA.WR2 Exprs=n,w,x
+    t//input/parse_02.asm:129: Directive DMA.WR3 Exprs=n,w,x
+    t//input/parse_02.asm:131: Directive DMA.WR4 Exprs=n,w,x
+    t//input/parse_02.asm:133: Directive DMA.WR5 Exprs=n
+    t//input/parse_02.asm:134: Directive DMA.WR6 Exprs=n,w
+    t//input/parse_02.asm:135: Directive DMA.WR6 Exprs=n,w
+    t//input/parse_02.asm:138: Directive MMU Exprs=4,32
+    t//input/parse_02.asm:139: Directive MMU Exprs=5 Reg=A
+    t//input/parse_02.asm:142: Directive LSTON
+    t//input/parse_02.asm:143: Directive LSTOFF
