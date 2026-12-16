@@ -12,7 +12,7 @@ Command line arguments:
   Raw strings: false
   Swap IX and IY: false
   Dump level: 1
-  Defines:
+  Constant symbols:
     E00 = 3
     E01 = 4
     E02 = 6

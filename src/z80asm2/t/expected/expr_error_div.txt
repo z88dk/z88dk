@@ -12,7 +12,7 @@ Command line arguments:
   Raw strings: false
   Swap IX and IY: false
   Dump level: 1
-  Defines:
+  Constant symbols:
     A = 5
     B = 2
 Files:

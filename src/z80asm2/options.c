@@ -184,7 +184,7 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
     Token* second_token = expr_tokens->next;
     if (second_token == NULL || second_token->type == TK_EOL) {
         // no value provided, define as 1
-        const_symbols_add(&g_options.defines, symbol_name, 1, filename, line_num);
+        const_symbols_add(&g_options.const_symbols, symbol_name, 1, filename, line_num);
         tokens_free_all(&expr_tokens);
         return;
     }
@@ -219,7 +219,7 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
 
     // evaluate expression
     int value = 0;
-    if (!expr_eval_const(expr, g_options.defines, &value)) {
+    if (!expr_eval_const(expr, g_options.const_symbols, &value)) {
         // error message already printed
         expr_free(expr);
         tokens_free_all(&expr_tokens);
@@ -229,7 +229,8 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
     tokens_free_all(&expr_tokens);
 
     // add will report error if symbol already exists
-    const_symbols_add(&g_options.defines, symbol_name, value, filename, line_num);
+    const_symbols_add(&g_options.const_symbols, symbol_name, value, filename,
+                      line_num);
 }
 
 //-----------------------------------------------------------------------------
@@ -326,10 +327,10 @@ void dump_args(void) {
     printf("  Swap IX and IY: %s\n", g_options.swap_ixiy ? "true" : "false");
     printf("  Dump level: %d\n", g_options.dump_level);
 
-    if (g_options.defines != NULL) {
+    if (g_options.const_symbols != NULL) {
         ConstSymbol* sym, * tmp;
-        printf("  Defines:\n");
-        HASH_ITER(hh, g_options.defines, sym, tmp) {
+        printf("  Constant symbols:\n");
+        HASH_ITER(hh, g_options.const_symbols, sym, tmp) {
             printf("    %s = %s\n", sym->name, format_number(sym->value));
         }
     }

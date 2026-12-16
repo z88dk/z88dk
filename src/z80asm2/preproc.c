@@ -186,12 +186,16 @@ void macros_dump(Macro** head) {
 //-----------------------------------------------------------------------------
 // Preproc life time
 //-----------------------------------------------------------------------------
-Preproc* preproc_new(void) {
+Preproc* preproc_new(ConstSymbol* const_symbols, FileEntry* includes) {
     Preproc* pp = xnew(Preproc);
+
+    // copy weak pointers to const_symbols and includes from options
+    pp->const_symbols = const_symbols;
+    pp->includes = includes;
 
     // load symbols from options
     ConstSymbol* c_sym, *c_tmp;
-    HASH_ITER(hh, g_options.defines, c_sym, c_tmp) {
+    HASH_ITER(hh, const_symbols, c_sym, c_tmp) {
         // create new symbol
         Define* p_sym = define_new(DEFINE_CONST, c_sym->name,
                                    c_sym->filename, c_sym->line_num);
@@ -298,9 +302,9 @@ static const char* find_in_input_stack(Preproc* pp, const char* filename) {
 }
 
 // find file in include path
-static const char* find_in_includes(const char* filename) {
+static const char* find_in_includes(Preproc* pp, const char* filename) {
     FileEntry* entry = NULL;
-    DL_FOREACH(g_options.includes, entry) {
+    DL_FOREACH(pp->includes, entry) {
         const char* full_path = spool_printf("%s/%s", entry->filename, filename);
         if (file_is_regular(full_path)) {
             return full_path;
@@ -319,7 +323,7 @@ static const char* find_source_file(Preproc* pp, const char* filename,
     }
 
     // search in -I path
-    const char* found_filename = find_in_includes(filename);
+    const char* found_filename = find_in_includes(pp, filename);
     if (found_filename != NULL) {
         return found_filename;
     }
@@ -2961,9 +2965,10 @@ bool preproc_next_block_line(Preproc* pp, Token** line_tokens) {
 //-----------------------------------------------------------------------------
 // Preproc dump
 //-----------------------------------------------------------------------------
-void preproc_dump(const char* filename) {
+void preproc_dump(const char* filename,
+                  ConstSymbol* const_symbols, FileEntry* includes) {
     // open and start preprocessing of the source file
-    Preproc* pp = preproc_new();
+    Preproc* pp = preproc_new(const_symbols, includes);
     if (!preproc_push_file(pp, filename, "<command-line>", 0)) {
         // error already reported
         preproc_free(pp);

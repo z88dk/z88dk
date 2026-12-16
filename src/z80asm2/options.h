@@ -23,7 +23,7 @@ typedef struct Options {
     bool raw_strings;           // -raw-strings option
     bool swap_ixiy;             // -IXIY option
     int dump_level;             // -d option
-    ConstSymbol* defines;       // -D option defines
+    ConstSymbol* const_symbols; // -D option defines, -m option, -float option
     FileEntry* includes;        // -I option include directories
 
     FileEntry* files;

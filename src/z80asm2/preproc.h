@@ -6,10 +6,10 @@
 
 #pragma once
 
+#include "const_symbols.h"
 #include "lexer.h"
+#include "options.h"
 #include "uthash.h"
-#include <stddef.h>
-#include <stdio.h>
 
 // maximum number of macro arguments
 #define MAX_MACRO_ARGS      64
@@ -127,9 +127,14 @@ typedef struct Preproc {
     IfFrame* if_stack;
     size_t if_stack_size;
     size_t if_stack_capacity;
+
+    // refer to the constants and includes from the command line options
+    // weak pointer, do not free
+    ConstSymbol* const_symbols;
+    FileEntry* includes;
 } Preproc;
 
-Preproc* preproc_new(void);
+Preproc* preproc_new(ConstSymbol* const_symbols, FileEntry* includes);
 void preproc_free(Preproc* preproc);
 bool preproc_push_file(Preproc* preproc, const char* filename,
                        const char* parent_filename, int parent_line_num);
@@ -155,4 +160,5 @@ bool preproc_next_block_line(Preproc* preproc,
                              Token** line_tokens);
 
 // preprocess a file and dump the result to the given file handle
-void preproc_dump(const char* filename);
+void preproc_dump(const char* filename,
+                  ConstSymbol* const_symbols, FileEntry* includes);

@@ -15,7 +15,7 @@ Command line arguments:
   Raw strings: false
   Swap IX and IY: false
   Dump level: 1
-  Defines:
+  Constant symbols:
     E00 = 24
     E01 = 17
     E02 = 32

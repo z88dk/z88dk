@@ -6,6 +6,11 @@
 
 #pragma once
 
+#include "const_symbols.h"
 #include "model.h"
+#include "options.h"
 
-bool parse_source_file(const char* filename, Module** module_out);
+bool parse_source_file(const char* filename,
+                       ConstSymbol* const_symbols,
+                       FileEntry* includes,
+                       Module** module_out);

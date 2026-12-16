@@ -77,7 +77,9 @@ int main(int argc, char* argv[]) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
             printf("Preprocess source file: %s\n", entry->filename);
-            preproc_dump(entry->filename);
+            preproc_dump(entry->filename,
+                         g_options.const_symbols,
+                         g_options.includes);
         }
         return EXIT_SUCCESS;
     }
@@ -88,7 +90,9 @@ int main(int argc, char* argv[]) {
         DL_FOREACH(g_options.files, entry) {
             printf("Parse source file: %s\n", entry->filename);
             Module* mod = NULL;
-            if (!parse_source_file(entry->filename, &mod)) {
+            if (!parse_source_file(entry->filename,
+                                   g_options.const_symbols,
+                                   g_options.includes, &mod)) {
                 module_free(mod);
                 return EXIT_FAILURE;
             }

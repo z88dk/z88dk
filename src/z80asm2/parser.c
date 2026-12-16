@@ -1421,13 +1421,16 @@ static void parse_line(Preproc* pp, Token** tokens, Stmt** stmts) {
     }
 }
 
-bool parse_source_file(const char* filename, Module** module_out) {
+bool parse_source_file(const char* filename,
+                       ConstSymbol* const_symbols,
+                       FileEntry* includes,
+                       Module** module_out) {
     // initialize the output module
     const char* module_name = file_basename(filename);
     *module_out = module_new(module_name, filename);
 
     // open and start preprocessing of the source file
-    Preproc* pp = preproc_new();
+    Preproc* pp = preproc_new(const_symbols, includes);
     if (!preproc_push_file(pp, filename, "<command-line>", 0)) {
         // error already reported
         preproc_free(pp);
