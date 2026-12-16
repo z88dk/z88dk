@@ -9,10 +9,6 @@
 #include "ccdefs.h"
 #include <stdarg.h>
 
-#ifdef INBUILT_OPTIMIZER
-int opt_outc(char c);
-#endif
-
 /*
  * get integer of length len bytes from address addr
  */
@@ -199,12 +195,7 @@ void clearstage_info(const char *file, int line, char* before, char* start)
     }
     if (start) {
         if (output != NULL) {
-#ifdef INBUILT_OPTIMIZER
-            if (infunc)
-                AddBuffer(start);
-            else
-#endif
-                outstr(start);
+            outstr(start);
         } else {
             puts(start);
         }
@@ -239,12 +230,7 @@ int outbyte(char c)
             if (stagenext) {
                 return (outstage(c));
             } else {
-#ifdef INBUILT_OPTIMIZER
-                if (infunc)
-                    opt_outc(c);
-                else
-#endif
-                    if (currentbuffer) {
+                if (currentbuffer) {
                     return outbuffer(c);
                 } else if ((putc(c, output)) == EOF)
                     fabort();
@@ -368,7 +354,3 @@ void outd2(uint64_t n)
 }
 
 /* convert lower case to upper */
-
-#ifdef INBUILT_OPTIMIZER
-#include "opt.c"
-#endif
