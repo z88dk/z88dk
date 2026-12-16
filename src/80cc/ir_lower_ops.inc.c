@@ -36,6 +36,7 @@ static const char *cd_dec_b_text(void)
 
 static int gen_ld_imm(FILE *out, Func *f, const Op *op)
 {
+    if (hw.cnt >= 0 && op->dst == hw.cnt) return 0;   /* loaded into B on entry to the region */
     int dst_w = (op->dst >= 0) ? f->vregs[op->dst].width : 2;
     /* [hcall-const-hl] A constant moved up for a helper call: its readers
        rematerialise it, so the def emits nothing. */
@@ -703,6 +704,11 @@ static int try_inplace_home_unop(FILE *out, const Func *f, const Op *op,
 static int gen_step(FILE *out, Func *f, const Op *op, int step)
 {
     const char *mnem = step > 0 ? "inc" : "dec";
+    if (step < 0 && op->dst >= 0 && op->dst == hw.cnt) {
+        /* the region's counter: B is free inside it, and the exit copy gives BC back */
+        emit(out, "%s", cd_dec_b_text());
+        return 0;
+    }
     if (step < 0 && op->dst >= 0 && cd_b_counter(f, op->dst)) {
         emit(out, "%s", cd_dec_b_text());
         invalidate_bc_cache();
@@ -1004,7 +1010,7 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
         emit(out, "jp\tnz,L_f%d_bb_%d", L.func_emit_idx, op->label);
         return 0;
     }
-    if (cd_b_counter(f, op->src[0])) {
+    if (cd_b_counter(f, op->src[0]) || op->src[0] == hw.cnt) {
         /* Z comes from the `dec b` just before; otherwise test B itself. */
         if (!(cur_bb && cur_op_idx > 0 && cur_bb->ops[cur_op_idx - 1].kind == IR_DEC
               && cur_bb->ops[cur_op_idx - 1].dst == op->src[0])) {

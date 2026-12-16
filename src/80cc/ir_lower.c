@@ -7276,11 +7276,13 @@ static struct DhState dh = { -1, -1, 0, NULL, NULL, 0 };
    out. Same loop shape as DhState; chosen by hw_select. */
 struct HwState {
     int   home;     /* the BC-homed word vreg, -1 = no region */
+    int   cnt;      /* its loop counter, kept in B for the loop (-1 = none) */
+    int   cnt_imm;  /* the counter's start value, loaded after the copy into HL */
     char *in;       /* [block id] in the loop body */
     char *pre;      /* [block id] outside, ends with the one `BR hdr` */
     int   active;   /* the block being lowered is in the region */
 };
-static struct HwState hw = { -1, NULL, NULL, 0 };
+static struct HwState hw = { -1, -1, 0, NULL, NULL, 0 };
 
 #include "ir_lower_regcache.inc.c"
 #include "ir_lower_analysis.inc.c"
@@ -10189,7 +10191,7 @@ static void dh_flush(FILE *out, Func *f, int tgt)
 static void hw_free(void)
 {
     free(hw.in); free(hw.pre);
-    hw.in = hw.pre = NULL; hw.home = -1; hw.active = 0;
+    hw.in = hw.pre = NULL; hw.home = -1; hw.cnt = -1; hw.cnt_imm = 0; hw.active = 0;
 }
 
 /* Every op of the loop is the home's in-place `SHL_CXOR`, or steps/tests a byte counter that
@@ -10235,8 +10237,81 @@ static int hw_spilled_word_ok(const Func *f, int v)
                                   | IR_VREG_DEAD_SPILL | IR_VREG_CALL_SPLIT | IR_VREG_PARAM));
 }
 
+/* The region whose counter lives in B: BC is free inside it (the word is in HL), so the loop is
+   `ld hl,bc; ld b,K; ... dec b; jp nz` (relaxed to `djnz`), against `dec e; jr nz`. One block
+   holds the whole loop: the shift, the step and the test. The counter is read nowhere else. */
+static void hw_select_cnt(Func *f, const int *bb_alias)
+{
+    hw_free();
+    if (opt_disabled("bc-hl-region") || opt_disabled("bc-hl-djnz") || !f || f->n_bbs < 3) return;
+    if (IS_808x() || IS_GBZ80() || !CPU_HAS_CB_SHIFTS() || dh.home >= 0 || hlpin.on) return;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
+    int n = f->n_bbs;
+    for (int lt = 0; lt < n; lt++) {
+      for (int sx = 0; sx < ir_bb_n_succ(&f->bbs[lt]); sx++) {
+        int hdr = ir_bb_succ_at(&f->bbs[lt], sx);
+        if (hdr < 0 || hdr >= n || hdr > lt) continue;
+        if (bb_alias && bb_alias[hdr] >= 0) continue;
+        const BB *hb = &f->bbs[hdr];
+        char *in = NULL, *pre = NULL;
+        if (!region_loop(f, lt, hdr, &in, &pre)) continue;
+        /* the loop's real ops, in order: SHL_CXOR, DEC, BR_COND back to the header, BR out; the
+           unconditional jumps between its blocks and the NOPs do not count */
+        const Op *ops[8]; int no = 0, over = 0, bad_flow = 0;
+        for (int b = 0; b < n; b++) {
+            if (!in[b]) continue;
+            const BB *bb = &f->bbs[b];
+            for (int j = 0; j < bb->n_ops; j++) {
+                const Op *o = &bb->ops[j];
+                if (o->kind == IR_NOP) continue;
+                if (o->kind == IR_BR && o->label >= 0 && o->label < n && in[o->label]) continue;
+                if (no < 8) ops[no++] = o; else over = 1;
+            }
+        }
+        int ok = !over && !bad_flow && no == 4 && ops[0]->kind == IR_SHL_CXOR && ops[1]->kind == IR_DEC
+            && ops[2]->kind == IR_BR_COND && ops[3]->kind == IR_BR && ops[3]->label >= 0
+            && ops[3]->label < n && !in[ops[3]->label];
+        if (!ok) { free(in); free(pre); continue; }
+        int home = ops[0]->dst, cnt = ops[1]->dst;
+        ok = ops[0]->src[0] == home && bc_word_home_ok(f, home)
+            && ops[1]->src[0] == cnt && ops[2]->src[0] == cnt && ops[2]->label == hdr
+            && ops[2]->imm != IR_BRCOND_KTRIP;
+        if (ok && !(hb->live_in && ir_bitset_get((const BitSet *)hb->live_in, home))) ok = 0;
+        if (ok) {
+            const VReg *cv = &f->vregs[cnt];
+            ok = cv->width == 1 && ir_home_assigned(f, cnt) == IR_PR_SPILL
+                && !(cv->flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_PARAM));
+        }
+        const BB *xb = ok ? &f->bbs[ops[3]->label] : NULL;
+        if (ok && (!xb->live_in || ir_bitset_get((const BitSet *)xb->live_in, cnt))) ok = 0;
+        /* every def and use of the counter in the function: one `ld K` in a preheader, the step and
+           the test, and the phantom zero guard */
+        int init_imm = -1;
+        for (int b = 0; b < n && ok; b++)
+            for (int j = 0; j < f->bbs[b].n_ops && ok; j++) {
+                const Op *o = &f->bbs[b].ops[j];
+                int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                int rd = 0, wr = 0;
+                for (int q = 0; q < nu; q++) if (u[q] == cnt) rd = 1;
+                for (int q = 0; q < nd; q++) if (dd[q] == cnt) wr = 1;
+                if (!rd && !wr) continue;
+                if (o == ops[1] || o == ops[2]) continue;
+                if (o->kind == IR_BR_ZERO && o->imm == IR_BRZ_PHANTOM && !wr) continue;
+                if (o->kind == IR_LD_IMM && o->dst == cnt && !o->imm_sym && !rd && pre[b]
+                    && o->imm >= 1 && o->imm <= 255 && init_imm < 0) { init_imm = (int)o->imm; continue; }
+                ok = 0;
+            }
+        if (!ok || init_imm < 0) { free(in); free(pre); continue; }
+        hw.home = home; hw.cnt = cnt; hw.cnt_imm = init_imm; hw.in = in; hw.pre = pre; hw.active = 0;
+        ir_alloc_counter_e_skip(cnt);
+        return;
+      }
+    }
+}
+
 static void hw_select(Func *f, const int *bb_alias)
 {
+    if (hw.home >= 0) return;          /* the counter-in-B form already chose */
     hw_free();
     if (opt_disabled("bc-hl-region") || !f || f->n_bbs < 2 || f->n_vregs < 1) return;
     if (dh.home >= 0 || hlpin.on) return;
@@ -10296,6 +10371,7 @@ static void hw_enter(FILE *out, Func *f)
 {
     if (bc_word_home_ok(f, hw.home)) {
         emit(out, "ld\thl,bc");
+        if (hw.cnt >= 0) emit(out, "ld\tb,%d", hw.cnt_imm);
     } else {
         int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
         load_to_hl(out, f, hw.home);
@@ -10325,6 +10401,8 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
 {
     confirm_word_home_pick_core(f, bb_alias);
     dh_select(f, bb_alias);
+    ir_alloc_counter_e_skip(-1);
+    hw_select_cnt(f, bb_alias);
     /* The DE pick is now settled, so DE is known to be free or not: a narrowed
        countdown counter can take E where it is (not where DE holds a long). */
     int ce = dh.home >= 0 ? -1 : ir_alloc_counter_e_home(f);
@@ -10343,6 +10421,7 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
             L.cur_frameless = frameless_ok(f);
         }
     }
+    ir_alloc_counter_e_skip(-1);
     hw_select(f, bb_alias);
 }
 static void confirm_word_home_pick_core(Func *f, const int *bb_alias)

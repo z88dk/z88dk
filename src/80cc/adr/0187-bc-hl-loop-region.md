@@ -40,6 +40,13 @@ mode"). That left its bit counter in a stack slot read through HL, which a regio
 use, and made crc8 slower than it needs to be. The exclusion is now the gate
 `gbz80-countdown` (on by default).
 
+When the loop is just the shift, the counter's step and its test, and the word is in BC, the
+counter takes B for the loop (`hw_select_cnt`, tried before the E counter pick, which then
+skips it): BC is free once the word is in HL, so the entry edge is `ld hl,bc; ld b,K`, the
+step is `dec b` (relaxed with the back branch to `djnz`), and the counter's own `ld K` is
+dropped. The counter must be read nowhere else (a phantom zero guard excepted) and be dead
+after the loop. Gate `bc-hl-djnz`; not on 808x or gbz80, which have no `djnz`.
+
 Gate for the region: `--opt-disable=bc-hl-region`. Needs CB shifts, so not 808x.
 
 ## Consequences
@@ -55,9 +62,13 @@ The shape is rare. Compiling 742 sources (the benchmarks, vendor code and the te
 suites) with the region on and off changes one real program (crc16) and five tests.
 It is not a general optimisation; it is the 16-bit counterpart of ADR 0185.
 
-Not done: the counter on `djnz` (the loop would then need B, which is the home's
-register until the entry copy), `ld e,8` instead of `ld a,8; ld e,a`, and a word that
-the loop also reads for something other than a shift.
+Counter on `djnz`, z80-bench crc16 against the build without it: z80/z80n -14.8%, r800
+-20.5%, r2ka -8.8%, r4k/r6k -7.7%, z180 -7.4%, ez80 -5.1%, kc160 -2.4%; 12 to 26 bytes
+smaller. Nothing else in the 17 benchmarks or the 33 in-repo ones moves.
+
+Not done: a loop with more than the one shift (the B-counter form takes only the whole loop
+being shift, step and test; other loops still use an E counter), and a word that the loop
+also reads for something other than a shift.
 
 Tests: long_ir `bchlregion` (left and reflected CRCs, two loops over one value, a use
 between them, an early exit that must stay out of the region, a shift with no xor;

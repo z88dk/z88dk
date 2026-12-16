@@ -884,7 +884,7 @@ all: countdown_off.bin
 $(call longir,nestedhome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,ecounter,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 ecounter_asm.asm: ecounter.c
-	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=bc-hl-djnz -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 ecounter_asm.ok: ecounter_asm.asm
 	@awk '/^\._crc16_e/{p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]dec[[:space:]]+e$$' || { echo "no dec e in crc16_e"; exit 1; }
 	@touch $@
@@ -2935,3 +2935,13 @@ bchlregion_asm_gbz80.ok: bchlregion_asm_gbz80.asm
 	@for f in crc_left crc_right; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '(add[[:space:]]+hl,hl|srl[[:space:]]+h)' || { echo "no HL shift in $$f (gbz80)"; exit 1; }; done
 	@touch $@
 all: bchlregion_asm_gbz80.ok
+bchlregion_djnz.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_djnz.ok: bchlregion_djnz.asm
+	@for f in crc_left crc_right; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'djnz' || { echo "no djnz in $$f"; exit 1; }; done
+	@touch $@
+all: bchlregion_djnz.ok
+bchlregion_nodjnz.bin: $(SOURCES) bchlregion.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-djnz -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bchlregion_nodjnz.bin

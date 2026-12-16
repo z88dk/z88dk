@@ -5248,6 +5248,9 @@ static int idxhalf_counter_shape(const Func *f, int v)
    word-home pick is settled, when DE is known to be free or not. Returns the
    vreg given E, or -1; the caller checks that a residency region forms and
    undoes the pick if not. */
+static int ce_skip = -1;
+void ir_alloc_counter_e_skip(int v) { ce_skip = v; }
+
 int ir_alloc_counter_e_home(Func *f)
 {
     if (opt_disabled("cd-counter-ehome")) return -1;
@@ -5256,6 +5259,7 @@ int ir_alloc_counter_e_home(Func *f)
     int pick = -1;
     for (int v = 0; v < f->n_vregs; v++) {
         const VReg *vr = &f->vregs[v];
+        if (v == ce_skip) continue;
         if (!(vr->flags & IR_VREG_CD_COUNTER) || vr->width != 1) continue;
         if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;
         if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE | IR_VREG_PARAM

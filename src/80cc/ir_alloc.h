@@ -65,6 +65,7 @@ int ir_home_requires_slot(const Func *f, int v);
 int ir_bcbyte_homes_enabled(void);
 int ir_bcbyte_homes_enabled_f(const Func *f);
 int ir_cd_b_shape(const Func *f, int v);
+void ir_alloc_counter_e_skip(int v);   /* this vreg is not offered E (-1 = none) */
 int ir_bc_split_c_free(const Func *f);
 
 /* Where is v homed at flat op index g? Pass g < 0 for no ambient point. This
