@@ -789,3 +789,43 @@
 	ld	(de),a
 	ld	l,a
 	ld	h,0
+
+;; Signed `>> N` for N = 3..6. The helper loops `dec e` / `ret M` / `sra hl`.
+;; The returning `dec e` preserves carry, so carry matches the last `sra hl`.
+;; Z and S come from that `dec`. sccz80 retests HL (`ld a,h` / `or l`) and
+;; does not read those flags. `ld de,N` is 3 bytes and `call` is 3, so six
+;; `sra hl` ties the call and seven is larger. Unsigned shifts use
+;; `l_asr_u_hl_by_e` and stay a call.
+	ld	de,3
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,4
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,5
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,6
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
