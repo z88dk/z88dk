@@ -518,6 +518,15 @@ static void emit_idx_word_to_reg(FILE *out, const Func *f, int vreg_id,
         emit(out, "lea\t%s,%s", rr, vreg_idx_name(f, vreg_id));
     } else if (IS_RABBIT() && !strcmp(rr, "hl")) {
         emit(out, "ld\thl,%s", vreg_idx_name(f, vreg_id));
+    } else if (rr[0] != 'h' && !c_opt_code_size && (c_cpu == CPU_Z80 || IS_Z80N())
+               && !opt_disabled("idx-copy-halves")) {
+        /* DE/BC on z80 and z80n: z80asm spells `ld de,iy` as the two half-register loads
+           (16 T against push/pop's 25, one byte longer). Only these CPUs emit it:
+           elsewhere (z180, kc160, rabbit, vm1) z80asm would write the same push/pop and
+           the changed text only perturbs later decisions. r800 has the halves too, but
+           interpbench/r800 got 2.7% slower when the allocator dropped an IY home on the
+           new text. HL stays push/pop. */
+        emit(out, "ld\t%s,%s", rr, vreg_idx_name(f, vreg_id));
     } else {
         emit(out, "push\t%s", vreg_idx_name(f, vreg_id));
         emit(out, "pop\t%s", rr);

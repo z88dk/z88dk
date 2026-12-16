@@ -296,6 +296,19 @@ idx2fnptr_asm.ok: idx2fnptr_asm.asm
 	@awk '/^\._step_indirect$$/{p=1;next} /^\._/{p=0} p' $< | grep -q '(ix+' || { echo "step_indirect does not home its struct pointer in IX"; exit 1; }
 	@touch $@
 all: idx2fnptr_asm.ok
+$(call longir,idxcopy,std fp,-lm)
+$(call longir,idxcopy,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+# z80: an IY home read into DE is `ld de,iy` (z80asm picks the two-half form on the CPUs that have
+# it); the code-size build keeps the shorter push/pop.
+idxcopy_asm.asm: idxcopy.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idxcopy_size_asm.asm: idxcopy.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idxcopy_asm.ok: idxcopy_asm.asm idxcopy_size_asm.asm
+	@grep -qE '^[[:space:]]+ld[[:space:]]+(de|bc),iy' idxcopy_asm.asm || { echo "idxcopy: no ld de,iy / ld bc,iy"; exit 1; }
+	@! grep -qE '^[[:space:]]+ld[[:space:]]+(de|bc),iy' idxcopy_size_asm.asm || { echo "idxcopy: code-size build uses ld de,iy"; exit 1; }
+	@touch $@
+all: idxcopy_asm.ok
 $(call longir,densify,std fp,-lm)
 $(call longir,densify,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 $(call longir,foldshift,std fp,-lm)
