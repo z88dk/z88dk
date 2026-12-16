@@ -2912,11 +2912,17 @@ $(call longir,callrestore_bc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 $(call longir,crcbits_ecnt,std fp 8080 8085 gbz80 r4k z180 ez80 z80n r800,-lm)
 $(call longir,crcbits_ecnt,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
 crcbits_ecnt_%.asm: crcbits_ecnt.c
-	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+	zcc +test -vn -compiler=80cc -clib=$* -Cc--opt-disable=bc-hl-djnz -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 crcbits_ecnt_%.ok: crcbits_ecnt_%.asm
 	@awk '/^\._crc16$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+e$$' || { echo "no dec e in crc16 ($*)"; exit 1; }
 	@touch $@
 all: crcbits_ecnt_kc160.ok crcbits_ecnt_rabbit.ok crcbits_ecnt_rabbit4k.ok
+crcbits_bcnt_%.asm: crcbits_ecnt.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+crcbits_bcnt_%.ok: crcbits_bcnt_%.asm
+	@awk '/^\._crc16$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '(djnz|dec[[:space:]]+b$$)' || { echo "no B counter in crc16 ($*)"; exit 1; }
+	@touch $@
+all: crcbits_bcnt_kc160.ok crcbits_bcnt_rabbit.ok crcbits_bcnt_rabbit4k.ok
 $(call longir,bchlregion,std fp 8080 8085 gbz80 r4k z180 ez80 z80n r800,-lm)
 $(call longir,bchlregion,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_fp z80n_fp)
 bchlregion_asm_%.asm: bchlregion.c
