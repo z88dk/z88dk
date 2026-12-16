@@ -30,14 +30,26 @@ A counter that no edge out of its region reads again no longer gets a slot write
 the preheader (the `ld (ix-1),e` the lowerer emitted for a value only E ever held),
 extending the existing dead-pointer-home rule (`de-ptr-lazy`) to byte homes. Gate `ehome-exit-dead`.
 
+The home may also be a word in a slot or at the top of the stack (gbz80 has no IX, so its
+CRC is spilled): the entry edge is `load_to_hl`, the exit edge `commit_hl_word`, the same
+calls the single op would make, hoisted around the loop. The counter may then be a word
+kept in BC but stepped through B alone (`dec b; jr nz`), since BC is free in the loop.
+
+gbz80 had been excluded from the countdown-counter flag ("a byte slot beats BC in sp
+mode"). That left its bit counter in a stack slot read through HL, which a region cannot
+use, and made crc8 slower than it needs to be. The exclusion is now the gate
+`gbz80-countdown` (on by default).
+
 Gate for the region: `--opt-disable=bc-hl-region`. Needs CB shifts, so not 808x.
 
 ## Consequences
 
 z80-bench crc16 against the build before this: z80 -5.8%, z180 -10.6%, ez80 -16.0%,
 kc160 -17.2%, r2ka -16.2%, r4k/r6k -15.6%, r800 -14.8%, 8080/vm1 -13.3% (the fold,
-not the region), code within +3/-4 bytes. Nothing else in the 17 benchmarks or the 33
-in-repo benchmarks moves.
+not the region), gbz80 -22.2%, code within +3/-4 bytes. gbz80 also gains crc8 -36.2%
+(-15 B) and coremark -0.4% (-7 B) from the counter change. Nothing else in the 17
+benchmarks moves. Of the 33 in-repo benchmarks only nine gbz80 rows change, by +1 to +13
+bytes (switchbench +13, intbench +9, charbench +7) and under 0.1% in cycles.
 
 The shape is rare. Compiling 742 sources (the benchmarks, vendor code and the test
 suites) with the region on and off changes one real program (crc16) and five tests.

@@ -2929,3 +2929,9 @@ bchlregion_off.bin: $(SOURCES) bchlregion.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bchlregion_off.bin
+bchlregion_asm_gbz80.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_asm_gbz80.ok: bchlregion_asm_gbz80.asm
+	@for f in crc_left crc_right; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '(add[[:space:]]+hl,hl|srl[[:space:]]+h)' || { echo "no HL shift in $$f (gbz80)"; exit 1; }; done
+	@touch $@
+all: bchlregion_asm_gbz80.ok

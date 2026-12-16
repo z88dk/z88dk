@@ -5439,7 +5439,7 @@ int ir_opt_narrow_iv(Func *f)
                can bid for BC; ir_alloc narrows it if it still spills. gbz80 and
                ez80 in sp mode address the stack cheaply, so their byte slot
                beats BC. */
-            if (!opt_disabled("countdown-word") && !IS_GBZ80()
+            if (!opt_disabled("countdown-word") && (!IS_GBZ80() || !opt_disabled("gbz80-countdown"))
                 && !(IS_EZ80() && c_framepointer_is_ix <= 0)) {
                 int cd = 0;
                 for (int b2 = 0; b2 < f->n_bbs && !cd; b2++)

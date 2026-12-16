@@ -10208,13 +10208,31 @@ static int hw_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
     case IR_DEC: case IR_INC: {
         int c = o->kind == IR_DEC || o->kind == IR_INC ? o->dst : o->src[0];
         if (o->kind == IR_DEC || o->kind == IR_INC) { if (o->dst != o->src[0]) return 0; }
-        if (c < 0 || c >= f->n_vregs || f->vregs[c].width != 1) return 0;
+        if (c < 0 || c >= f->n_vregs) return 0;
         if (f->vregs[c].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
-        return ir_home_assigned(f, c) == IR_PR_E || dh_counter_ok(f, c);
+        PhysReg pc = ir_home_assigned(f, c);
+        /* a countdown counter kept in BC but stepped and tested through B alone */
+        if (f->vregs[c].width == 2 && pc == IR_PR_BC && !bc_word_home_ok(f, h)
+            && (f->vregs[c].flags & IR_VREG_CD_COUNTER) && ir_cd_b_shape(f, c))
+            return 1;
+        if (f->vregs[c].width != 1) return 0;
+        if (pc == IR_PR_E || pc == IR_PR_D) return 1;
+        if ((pc == IR_PR_B || pc == IR_PR_C) && !bc_word_home_ok(f, h)) return 1;
+        return dh_counter_ok(f, c);
     }
     default:
         return 0;
     }
+}
+
+/* A word the loop keeps in a slot or at the top of the stack. */
+static int hw_spilled_word_ok(const Func *f, int v)
+{
+    if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
+    PhysReg p = ir_home_assigned(f, v);
+    if (p != IR_PR_SPILL && p != IR_PR_STACK) return 0;
+    return !(f->vregs[v].flags & (IR_VREG_NO_SLOT | IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN
+                                  | IR_VREG_DEAD_SPILL | IR_VREG_CALL_SPLIT | IR_VREG_PARAM));
 }
 
 static void hw_select(Func *f, const int *bb_alias)
@@ -10244,7 +10262,11 @@ static void hw_select(Func *f, const int *bb_alias)
                     }
                 }
             }
-            if (home < 0 || bad || !bc_word_home_ok(f, home)) { free(in); free(pre); continue; }
+            if (home < 0 || bad || !(bc_word_home_ok(f, home) || hw_spilled_word_ok(f, home))) {
+                free(in); free(pre); continue;
+            }
+            const char *hb = f->bbs[hdr].live_in && ir_bitset_get((const BitSet *)f->bbs[hdr].live_in, home) ? "" : NULL;
+            if (!hb) { free(in); free(pre); continue; }
             /* the home is live into the loop and no other vreg of the loop is a register home */
             for (int b = 0; b < n && !bad; b++) {
                 if (!in[b]) continue;
@@ -10256,8 +10278,9 @@ static void hw_select(Func *f, const int *bb_alias)
                         int w = q < nu ? u[q] : dd[q - nu];
                         if (w < 0 || w == home) continue;
                         PhysReg pw = ir_home_assigned(f, w);
-                        if (pw == IR_PR_HL || pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C
-                            || pw == IR_PR_DEHL) bad = 1;
+                        if (pw == IR_PR_HL || pw == IR_PR_DEHL) bad = 1;
+                        if ((pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C)
+                            && bc_word_home_ok(f, home)) bad = 1;
                     }
                 }
             }
@@ -10269,9 +10292,15 @@ static void hw_select(Func *f, const int *bb_alias)
 }
 
 /* The one edge into the loop: HL = the home. */
-static void hw_enter(FILE *out)
+static void hw_enter(FILE *out, Func *f)
 {
-    emit(out, "ld\thl,bc");
+    if (bc_word_home_ok(f, hw.home)) {
+        emit(out, "ld\thl,bc");
+    } else {
+        int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
+        load_to_hl(out, f, hw.home);
+        L.la.cur_dst_dead = sv;
+    }
     invalidate_hl_cache(); invalidate_a_cache();
 }
 
@@ -10280,7 +10309,14 @@ static void hw_leave(FILE *out, Func *f, int tgt)
 {
     const BB *t = (tgt >= 0 && tgt < f->n_bbs) ? &f->bbs[tgt] : NULL;
     if (t && t->live_in && !ir_bitset_get((const BitSet *)t->live_in, hw.home)) return;
-    emit(out, "ld\tbc,hl");
+    if (bc_word_home_ok(f, hw.home)) {
+        emit(out, "ld\tbc,hl");
+    } else {
+        int sv = L.la.cur_dst_dead; L.la.cur_dst_dead = 0;
+        pending_spill_resolve();
+        commit_hl_word(out, f, hw.home);
+        L.la.cur_dst_dead = sv;
+    }
     invalidate_hl_cache(); invalidate_a_cache();
 }
 
@@ -14352,7 +14388,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 hw.active = hw.in[bb->id];
                 if (op->kind == IR_BR && j == bb->n_ops - 1) {
                     if (hw.pre[bb->id])
-                        hw_enter(out);
+                        hw_enter(out, f);
                     else if (hw.active && op->label >= 0 && op->label < f->n_bbs
                              && !hw.in[op->label])
                         hw_leave(out, f, op->label);
@@ -14549,6 +14585,12 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 }
             }
             if (L.la.cur_skip_next_op) {
+                /* A fused loop branch (`djnz`) swallowed the block's exit BR: the region still
+                   hands its value back, on the fall-through path just emitted. */
+                if (hw.home >= 0 && hw.active && L.la.cur_skip_next_op == 1 && j + 2 == bb->n_ops
+                    && bb->ops[j + 1].kind == IR_BR && bb->ops[j + 1].label >= 0
+                    && bb->ops[j + 1].label < f->n_bbs && !hw.in[bb->ops[j + 1].label])
+                    hw_leave(out, f, bb->ops[j + 1].label);
                 j += L.la.cur_skip_next_op == 2 ? 2 : 1;  /* the fastpath consumed op[i+1] (the branch), or two ops (tos-pair) */
             }
         }
