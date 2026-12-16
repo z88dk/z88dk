@@ -134,33 +134,33 @@
 extern int base_graphics;
 
 // direct call for "clear graphics page"
-extern void __LIB__ _clg_hr();
+extern void __LIB__ _clg_hr(void);
 
 // Change the (text or graphics) video page
 extern void __LIB__   hrg_sync(void *addr) __z88dk_fastcall;
 
 // Enable/disable High Resolution Graphics mode
 // if startup=2, disables/enables the new interrupt handler (dangerous!)
-extern void __LIB__ hrg_off();
-extern void __LIB__ hrg_on();
+extern void __LIB__ hrg_off(void);
+extern void __LIB__ hrg_on(void);
 
 // Shift the HRG TV picture
-extern void __LIB__ hrg_tune_left();
-extern void __LIB__ hrg_tune_right();
+extern void __LIB__ hrg_tune_left(void);
+extern void __LIB__ hrg_tune_right(void);
 
 // Invert the current TV frames phase when
 // interlaced 384 rows mode is in use
-extern void __LIB__ hrg_phase();
+extern void __LIB__ hrg_phase(void);
 
 // Hides the HRG screen making the zx81 run faster!
-extern void __LIB__ zx_blank();
+extern void __LIB__ zx_blank(void);
 // Shows the HRG screen back
-extern void __LIB__ zx_noblank();
+extern void __LIB__ zx_noblank(void);
 
 // Enable/disable High Resolution Graphics mode for Memotech board
 // gfx81mt192.lib or gfx81mt64.lib and "startup=2" mode required
-extern void __LIB__ mt_hrg_off();
-extern void __LIB__ mt_hrg_on();
+extern void __LIB__ mt_hrg_off(void);
+extern void __LIB__ mt_hrg_on(void);
 
 
 // ZX80 or ZX81 in FAST mode: try to generate a TV frame on demand
@@ -168,10 +168,10 @@ extern void __LIB__ mt_hrg_on();
 // about every 1300ms;  'init' has to be called once at startup
 // by default the delay calibration is set to 0xE9 when '0' is passed.
 extern void __LIB__  gen_tv_field_init(int delay) __z88dk_fastcall;
-extern void __LIB__ gen_tv_field();
+extern void __LIB__ gen_tv_field(void);
 
 // Invert HRG display ("hardware" way)
-extern void __LIB__ invhrg();
+extern void __LIB__ invhrg(void);
 
 // Copies text to HRG screen
 extern void __LIB__  copytxt(int ovmode) __z88dk_fastcall;
@@ -193,16 +193,16 @@ extern void __LIB__  copytxt(int ovmode) __z88dk_fastcall;
 
 // Clear text screen and set cursor at (0;0)
 // It also restores the ROM character set and expands a collapsed D-FILE
-extern void __LIB__ zx_cls();
+extern void __LIB__ zx_cls(void);
 
 // Position text cursor at (0;0)
-extern void __LIB__ zx_topleft();
+extern void __LIB__ zx_topleft(void);
 
 // Invert screen in text mode
-extern void __LIB__ invtxt();
+extern void __LIB__ invtxt(void);
 
 // Mirror screen in text mode
-extern void __LIB__ mirrortxt();
+extern void __LIB__ mirrortxt(void);
 
 // Fill text screen in text mode with specified character code
 // and position text cursor at (0;0)
@@ -213,10 +213,10 @@ extern void __LIB__  filltxt(char character) __z88dk_fastcall;
 extern void __LIB__  rollchr(int offset) __z88dk_fastcall;
 
 // Scroll up text screen
-extern void __LIB__ scrolluptxt();
+extern void __LIB__ scrolluptxt(void);
 
 // Scroll down text screen and set cursor at (0;0)
-extern void __LIB__ scrolldowntxt();
+extern void __LIB__ scrolldowntxt(void);
 
 // Activates / Deactivates the ZX81 <-> ASCII converter,
 // used in some output routine and interfacing to the BASIC strings
@@ -230,8 +230,8 @@ extern char __LIB__ zx_ascii(char character);
 extern char __LIB__ ascii_zx(char character);
 
 // FAST / SLOW mode switching, available only if startup >= 2
-extern void __LIB__ zx_fast();
-extern void __LIB__ zx_slow();
+extern void __LIB__ zx_fast(void);
+extern void __LIB__ zx_slow(void);
 
 // Test for BREAK being pressed
 extern int  __LIB__ zx_break(void);
@@ -462,7 +462,7 @@ main(unsigned int arg2, char *arg1)
 
 extern void __LIB__  zx_lprintc(int chr);
 extern void __LIB__  zx_lprintc5(int chr);
-extern void __LIB__  zx_hardcopy();
+extern void __LIB__  zx_hardcopy(void);
 // Print out a 256 bytes buffer (8 rows)
 extern void __LIB__  zx_print_buf(char *buf) __z88dk_fastcall;
 // Print out a single graphics row (a 32 bytes buffer is required)
