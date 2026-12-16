@@ -10,6 +10,7 @@
 #include "utils.h"
 #include "utlist.h"
 #include "utstring.h"
+#include <errno.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
