@@ -101,6 +101,22 @@ ENDIF
 	GLOBAL %2
 	JP	%1,%2	;done
 
+	LD %1,(%"(__tmp[A-Za-z0-9_]*)"2%3)
+=
+	LD	%1,(%2%3)	;done
+
+	LD (%"(__tmp[A-Za-z0-9_]*)"2%3),%1
+=
+	LD	(%2%3),%1	;done
+
+	LD %1,%"(__tmp[A-Za-z0-9_]*)"2%3
+=
+	LD	%1,%2%3	;done
+
+	DEFW %"(__tmp[A-Za-z0-9_]*)"2%1
+=
+	DEFW	%2%1	;done
+
 	LD %1,(%"(_[A-Za-z0-9_]*)"2%3)
 =
 	GLOBAL %2
@@ -128,6 +144,10 @@ ENDIF
 	DEFINE __X80_DEF%2
 =
 	GLOBAL %2
+
+%"__tmp[A-Za-z0-9_]*_frames[A-Za-z0-9_]*"1 = %2
+=
+%1 DEFL %2
 
 __x80_bss_off = __x80_bss_off + %1
 %2 EQU __x80_bss_top - __x80_bss_off
