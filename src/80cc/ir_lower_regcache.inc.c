@@ -4232,7 +4232,7 @@ static int op_de_clean(const Func *f, const Op *o)
            fp keeps such counter ops in (ix+d) (HL-only), so DE survives. */
         return sw == 2 && fp_active(f)
             && ((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
-                || IS_EZ80() || IS_808x());
+                || IS_EZ80() || IS_808x() || IS_RABBIT() || IS_KC160());
     }
     case IR_AND: case IR_OR: case IR_XOR: case IR_ADD: case IR_SUB:
     case IR_RSUB: case IR_INC: case IR_DEC: case IR_NOT: case IR_NEG:
