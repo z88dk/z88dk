@@ -10349,7 +10349,7 @@ static void hw_select_cnt(Func *f, const int *bb_alias)
         if (!region_loop(f, lt, hdr, &in, &pre)) continue;
         /* the loop's real ops, in order: SHL_CXOR, DEC, BR_COND back to the header, BR out; the
            unconditional jumps between its blocks and the NOPs do not count */
-        const Op *ops[8]; int no = 0, over = 0, bad_flow = 0;
+        const Op *ops[8]; int no = 0, over = 0;
         for (int b = 0; b < n; b++) {
             if (!in[b]) continue;
             const BB *bb = &f->bbs[b];
@@ -10360,7 +10360,7 @@ static void hw_select_cnt(Func *f, const int *bb_alias)
                 if (no < 8) ops[no++] = o; else over = 1;
             }
         }
-        int ok = !over && !bad_flow && no == 4 && ops[0]->kind == IR_SHL_CXOR && ops[1]->kind == IR_DEC
+        int ok = !over && no == 4 && ops[0]->kind == IR_SHL_CXOR && ops[1]->kind == IR_DEC
             && ops[2]->kind == IR_BR_COND && ops[3]->kind == IR_BR && ops[3]->label >= 0
             && ops[3]->label < n && !in[ops[3]->label];
         if (!ok) { free(in); free(pre); continue; }
@@ -10432,8 +10432,9 @@ static void hw_select(Func *f, const int *bb_alias)
             if (home < 0 || bad || !(bc_word_home_ok(f, home) || hw_spilled_word_ok(f, home))) {
                 free(in); free(pre); continue;
             }
-            const char *hb = f->bbs[hdr].live_in && ir_bitset_get((const BitSet *)f->bbs[hdr].live_in, home) ? "" : NULL;
-            if (!hb) { free(in); free(pre); continue; }
+            if (!f->bbs[hdr].live_in || !ir_bitset_get((const BitSet *)f->bbs[hdr].live_in, home)) {
+                free(in); free(pre); continue;           /* the word is not carried into the loop */
+            }
             /* the home is live into the loop and no other vreg of the loop is a register home */
             for (int b = 0; b < n && !bad; b++) {
                 if (!in[b]) continue;
@@ -14756,12 +14757,6 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 }
             }
             if (L.la.cur_skip_next_op) {
-                /* A fused loop branch (`djnz`) swallowed the block's exit BR: the region still
-                   hands its value back, on the fall-through path just emitted. */
-                if (hw.home >= 0 && hw.active && L.la.cur_skip_next_op == 1 && j + 2 == bb->n_ops
-                    && bb->ops[j + 1].kind == IR_BR && bb->ops[j + 1].label >= 0
-                    && bb->ops[j + 1].label < f->n_bbs && !hw.in[bb->ops[j + 1].label])
-                    hw_leave(out, f, bb->ops[j + 1].label);
                 j += L.la.cur_skip_next_op == 2 ? 2 : 1;  /* the fastpath consumed op[i+1] (the branch), or two ops (tos-pair) */
             }
         }

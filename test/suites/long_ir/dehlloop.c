@@ -227,6 +227,50 @@ NI static unsigned long two_longs(unsigned long x, unsigned long y)
     return x ^ y;
 }
 
+/* a second value, spilled, is stepped by the counter in the same loop: it is read through HL, so the
+   long must stay in its slot */
+NI static unsigned long acc_counter(unsigned long x, unsigned int *out)
+{
+    unsigned char i;
+    unsigned int s = 0;
+    for (i = 0; i < 4; i++) {
+        x <<= 1;
+        if (x & 0x01000000UL)
+            x ^= 0x01102100UL;
+        s += i;
+    }
+    *out = s;
+    return x;
+}
+
+NI static unsigned long acc_counter_ref(unsigned long x, unsigned int *out)
+{
+    unsigned int hi, lo;
+    int i;
+    hi = (unsigned int)(x >> 16); lo = (unsigned int)x;
+    for (i = 0; i < 4; i++) {
+        SHL1(hi, lo);
+        if (hi & 0x0100) { hi ^= 0x0110; lo ^= 0x2100; }
+    }
+    *out = 6;
+    return JOIN(hi, lo);
+}
+
+/* a spilled byte stepped by the counter in the same loop: a byte add goes through A with its slot reached
+   through HL, which holds the long's low half in the region */
+NI static unsigned long acc_byte(unsigned long x, unsigned char *out)
+{
+    unsigned char i, t = 0;
+    for (i = 0; i < 4; i++) {
+        x <<= 1;
+        if (x & 0x01000000UL)
+            x ^= 0x01102100UL;
+        t = (unsigned char)(t + i * 3);
+    }
+    *out = t;
+    return x;
+}
+
 NI static unsigned long with_call_ref(unsigned long x)
 {
     unsigned int hi, lo;
@@ -316,6 +360,8 @@ static void test_counted(void)
     }
 }
 
+static unsigned int s2_unused;
+
 static void test_not_region(void)
 {
     unsigned long x = 0x0F0F0F0FUL;
@@ -324,6 +370,14 @@ static void test_not_region(void)
         Assert(early_out(x) == early_out_ref(x), "leave from the middle");
         Assert(with_call(x) == with_call_ref(x), "call in the body");
         Assert(two_longs(x, 0x00FF00FFUL) == two_longs_ref(x, 0x00FF00FFUL), "two longs");
+        {
+            unsigned int s1 = 0, s2 = 0;
+            Assert(acc_counter(x, &s1) == acc_counter_ref(x, &s2) && s1 == s2, "counter also accumulated");
+        }
+        {
+            unsigned char t1 = 0;
+            Assert(acc_byte(x, &t1) == acc_counter_ref(x, &s2_unused) && t1 == 18, "byte accumulated from the counter");
+        }
         x = x * 1664525UL + 1013904223UL;
     }
 }

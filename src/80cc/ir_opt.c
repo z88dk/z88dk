@@ -7591,6 +7591,9 @@ int ir_opt_shl_inplace(Func *f)
                     && (o->kind == IR_XOR || o->kind == IR_OR || o->kind == IR_AND
                         || o->kind == IR_ADD || o->kind == IR_SUB)) { m = k; break; }
                 if (touches || o->dst == s || o->dst == t) break;
+                /* control leaving between the shift and the update would see s shifted early */
+                if (o->kind == IR_BR || o->kind == IR_BR_COND || o->kind == IR_BR_ZERO
+                    || o->kind == IR_SWITCH || o->kind == IR_RET || o->kind == IR_ASM) break;
             }
             if (m < 0) continue;
             sh->dst = s;
@@ -10057,6 +10060,7 @@ int ir_opt_enter_loop(Func *f)
 int ir_opt_shl_cxor(Func *f)
 {
     if (!f || f->n_bbs < 4 || opt_disabled("shl-cxor")) return 0;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return 0;   /* labels index bbs[] */
     int n = f->n_bbs, changed = 0;
     int *usecnt = NULL;
     if (!count_uses_defs(f, &usecnt, NULL)) return 0;
@@ -10150,7 +10154,7 @@ int ir_opt_shl_cxor(Func *f)
            dirty byte home or a back edge in it is seen in the same block as the
            op (the lowerer flushes a home at a block's end only for a merge or a
            back edge, and the join was the merge). */
-        if (npred[J] == 1 && !opt_disabled("shl-cxor-merge")) {
+        if (npred[J] == 1) {
             BB *BJ = &f->bbs[J];
             int cap = A->n_ops - 1 + BJ->n_ops;
             if (cap > A->cap_ops) {

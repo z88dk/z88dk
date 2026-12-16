@@ -2990,3 +2990,33 @@ poststepfuse_ix.ok: poststepfuse_ix.asm
 	@awk '/^\._slot_loop$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+\(ix' || { echo "no (ix+d) fused step in slot_loop"; exit 1; }
 	@touch $@
 all: poststepfuse_ix.ok
+dehlloop_bsp.bin: $(SOURCES) dehlloop.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -Cc--opt-disable=cd-counter-idxhalf -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: dehlloop_bsp.bin
+dehlloop_bsp.asm: dehlloop.c
+	zcc +test -vn -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=cd-counter-idxhalf -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+dehlloop_bsp.ok: dehlloop_bsp.asm
+	@for f in crc32_loop msb_first; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -q 'djnz' || { echo "no djnz in $$f (sp mode, B counter)"; exit 1; }; done
+	@touch $@
+all: dehlloop_bsp.ok
+
+# Every gate this work added, switched off: the tests still pass, on a CPU of each kind. A line is
+# "test:gate"; GATEOFF_CPUS are "name:zcc flags:ticks flag".
+GATEOFF_PAIRS = shlcxor:shl-cxor shlcxor:shl-cxor-inplace shlcxor:shl-cxor-bc \
+    shlcxor:shl-cxor-tos shlcxor:bool-mul shlcxor:inline-opt-cost shlcxor:rdel-shift \
+    bchlregion:shl-cxor-inplace bchlregion:shl-cxor-bc bchlregion:ehome-exit-dead \
+    bchlregion:gbz80-countdown bchlregion:bc-hl-djnz crcbits_ecnt:ehome-exit-dead \
+    crcbits_ecnt:gbz80-countdown crcbits_ecnt:shl-cxor-inplace dehlloop:dehl-region-808x \
+    dehlloop:rdel-shift dehlloop:gbz80-countdown dehlloop:dehl-cnt-b dehlloop:shl-cxor-bc \
+    poststepfuse:poststep-test
+GATEOFF_CPUS = z80::  gbz80:-clib=gbz80:-mgbz80 i8085:-clib=8085:-m8085 kc160:-clib=kc160:-mkc160
+
+define gateoff_rule
+$(1)_off_$(2)_$(3).bin: $$(SOURCES) $(1).c
+	zcc +test -vn $$(if $$(COMPILER),-compiler=$$(COMPILER)) $(4) -Cc--opt-disable=$(2) -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$$(FRAMEWORK_DIR) $$^ -o $$@ -m
+	@$$(MACHINE) $(5) $$@ || { echo "$$(RED)" `date +%H:%M:%S` " Test failure $$(RESET)" ; exit 1; }
+all: $(1)_off_$(2)_$(3).bin
+endef
+$(foreach p,$(GATEOFF_PAIRS),$(foreach c,$(GATEOFF_CPUS),\
+  $(eval $(call gateoff_rule,$(word 1,$(subst :, ,$(p))),$(word 2,$(subst :, ,$(p))),$(word 1,$(subst :, ,$(c))),$(word 2,$(subst :, ,$(c))),$(word 3,$(subst :, ,$(c)))))))

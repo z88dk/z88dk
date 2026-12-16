@@ -59,3 +59,13 @@ bytes; sm83 -12%. All 17 z80-bench benchmarks other than aes256 are byte-identic
 z80 and sm83. Over the tree, seven further sources change, with instruction counts from
 -51 to +17.
 
+
+## Join-block merge is not optional
+
+The fold merges the join block into the block that holds the fold when the join has one
+predecessor. This is not a switch that can be turned off: with the merge disabled, the 8085
+crc8 loop in `shlcxor` returns a wrong value, because the byte home that the fold leaves dirty is
+never stored before the loop's flag-consuming back edge (`jp nk`). The same loops with the
+whole fold disabled (the original diamond) pass, so the weakness is in how the dirty byte
+home crosses the block boundary after a fold, not in the diamond. The `shl-cxor-merge` gate
+was removed and the merge is unconditional. Root cause of the unmerged case is not found.
