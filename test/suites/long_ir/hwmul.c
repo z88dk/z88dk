@@ -51,9 +51,24 @@ static void test_int_mult(void)
     ia = 200;  ib = 200; up = ia * ib; Assert(up == 40000u, "200*200 uint");
 }
 
+/* Masking narrows both operands to bytes, so the multiply reaches the lowerer
+   with byte sources whatever the CPU's own multiply is (r800 has no 8x8 form,
+   which once emitted `mlt hl` there). */
+static void test_masked_mult(void)
+{
+    unsigned up;
+    ia = 0x1234; ib = 0x5678;
+    up = (ia & 0xff) * (ib & 0xff);     Assert(up == 0x34u * 0x78u, "mask*mask");
+    ia = 0xffff; ib = 0xffff;
+    up = (ia & 0xff) * (ib & 0xff);     Assert(up == 65025u, "255*255 masked");
+    ia = 0x0107; ib = 0x0200;
+    up = (ia & 0xff) * (ib & 0xff);     Assert(up == 0, "x*0 masked");
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("hardware multiply");
+    suite_add_test(test_masked_mult);
     suite_add_test(test_uchar_mult);
     suite_add_test(test_schar_mult);
     suite_add_test(test_mixed_mult);

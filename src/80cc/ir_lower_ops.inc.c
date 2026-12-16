@@ -8466,6 +8466,18 @@ static int gen_mul(FILE *out, Func *f, const Op *op)
     /* 8x8 -> 16. Stage H=src0, L=src1 (src0 rides in A over src1's load). */
     load_byte_to_a(out, f, op->src[0]);         /* A = src0 */
     load_to_hl(out, f, op->src[1]);             /* L = src1 (A preserved) */
+    if (IS_R800()) {
+        /* No 8x8 multiply: widen src0 into DE and take muluw's low 16. The
+           byte sources are zero-extended, so the low half is the product. */
+        emit(out, "ld\te,a");
+        emit(out, "ld\td,0");
+        invalidate_a_cache();
+        invalidate_de_cache();
+        emit(out, "muluw\thl,de");
+        invalidate_hl_cache();
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
     emit(out, "ld\th,a");                       /* H = src0 -> HL = src0:src1 */
     invalidate_a_cache();
 
