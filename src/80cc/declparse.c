@@ -1762,6 +1762,10 @@ Node *declare_local(int local_static)
                          && !(pair->node && (pair->node->ast_type == AST_FUNC_CALL
                                              || pair->node->ast_type == AST_FUNCPTR_CALL)) )
                         errorfmt("Incompatible types when initialising a struct", 1);
+                    else if ( expr_type && expr_type->kind == KIND_STRUCT
+                              && (expr_type->tag ? expr_type->tag : expr_type) != (type->tag ? type->tag : type) )
+                        errorfmt("Initialising 'struct %s' with an expression of incompatible type 'struct %s'", 1,
+                                 type->tag ? type->tag->name : type->name, expr_type->tag ? expr_type->tag->name : expr_type->name);
                     array_add(arr, ast_decl(sym, pair->node));
                 } else if ( type->kind == KIND_STRUCT || type->kind == KIND_ARRAY ) {
                     char newname[NAMESIZE * 2 + 20];

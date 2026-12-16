@@ -1053,6 +1053,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 str_parens--;
             }
             unsigned char *str_bytes = NULL;
+            if (type->ptr->kind != KIND_CHAR)
+                errorfmt("An array of non-character elements cannot be initialised from a string literal", 1);
             if (type->len != -1 && sz - 1 > type->len) {
                 /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");

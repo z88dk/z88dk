@@ -2773,6 +2773,19 @@ strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
 	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
 	done
 
+# a struct is initialised only from its own type, and an array of non-characters never from a string (N3346)
+all:	initconstraint_diag.bin
+initconstraint_diag.bin: initconstraint_diag_a.c initconstraint_diag_b.c initconstraint_ok.c
+	@for t in "a:incompatible type 'struct other'" "b:non-character elements"; do \
+	  f=initconstraint_diag_$${t%%:*}.c; want="$${t#*:}"; \
+	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o initconstraint_diag.asm 2> initconstraint_diag.log; \
+	  n=`grep -c "$$want" initconstraint_diag.log`; \
+	  rm -f initconstraint_diag.asm initconstraint_diag.log; \
+	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
+	done
+	@zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S initconstraint_ok.c -o initconstraint_ok.asm 2> initconstraint_ok.log || { echo "$(RED)" `date +%H:%M:%S` " Test failure: initconstraint_ok.c does not build $(RESET)" ; cat initconstraint_ok.log; rm -f initconstraint_ok.asm initconstraint_ok.log; exit 1; }; \
+	rm -f initconstraint_ok.asm initconstraint_ok.log
+
 # an object of an empty struct type is refused with a message that names the problem
 all:	emptystruct_diag.bin
 emptystruct_diag.bin: emptystruct_diag.c
