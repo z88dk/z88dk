@@ -2240,17 +2240,6 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         }
     }
 
-#if 0
-    // Issue 1103: We need to support fastcall for function pointers
-    if ( ispointer(type) && type->ptr->kind == KIND_FUNC ) {
-        /* Function pointers, fastcall isn't valid */
-        if ( type->ptr->flags & FASTCALL ) {
-            warningfmt("invalid-function-declspec","FASTCALL is not a valid modifier for function pointers");
-            type->ptr->flags &= ~FASTCALL;
-        }
-    }
-#endif
-
     return type;
 }
 

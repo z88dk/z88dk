@@ -352,5 +352,3 @@ void outd2(uint64_t n)
     }
     outbyte('0' + (int)n);
 }
-
-/* convert lower case to upper */
