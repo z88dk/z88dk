@@ -98,3 +98,15 @@ ${NEWLIB_ROOT}l/x80cc/__x80_lmulw
 ${NEWLIB_ROOT}l/x80cc/__x80_mul16_lead
 ${NEWLIB_ROOT}l/x80cc/__x80_mul16_sbyte
 ${NEWLIB_ROOT}l/x80cc/__x80_mul16_byte
+${NEWLIB_ROOT}l/x80cc/__x80_call_mem
+${NEWLIB_ROOT}l/x80cc/__x80_mcpyp
+${NEWLIB_ROOT}l/x80cc/__x80_mzerop
+${NEWLIB_ROOT}l/x80cc/__x80_signed_remainder
+${NEWLIB_ROOT}l/x80cc/__x80_qmul
+${NEWLIB_ROOT}l/x80cc/__x80_qsdiv
+${NEWLIB_ROOT}l/x80cc/__x80_qudiv
+${NEWLIB_ROOT}l/x80cc/__x80_qsrem
+${NEWLIB_ROOT}l/x80cc/__x80_qurem
+${NEWLIB_ROOT}l/x80cc/__x80_qshl
+${NEWLIB_ROOT}l/x80cc/__x80_qlshr
+${NEWLIB_ROOT}l/x80cc/__x80_qashr
