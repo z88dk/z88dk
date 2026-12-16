@@ -58,7 +58,7 @@ static const char* flow_option_description(const char* text) {
             break;
         }
 
-        int word_len = q - p;
+        int word_len = (int)(q - p);
         if (col > COL1_WIDTH && col + word_len > TOTAL_WIDTH) {
             // need to reflow
             utstring_printf(str, "\n");
@@ -81,7 +81,7 @@ static const char* flow_option_description(const char* text) {
 
 static void print_option(const char* option, const char* description) {
     printf("  %s", option);
-    int col = 2 + strlen(option);
+    int col = 2 + (int)strlen(option);
     if (col >= COL1_WIDTH) {
         printf("\n");
         col = 0;
@@ -219,7 +219,7 @@ static void add_list_file(FileEntry** head, const char* list_filename,
         }
 
         // remove trailing blanks (newline, carriage return or whitespace)
-        int len = strlen(filename);
+        int len = (int)strlen(filename);
         while (len > 0 && ascii_isspace(filename[len - 1])) {
             filename[len - 1] = '\0';
             len--;
@@ -321,7 +321,7 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
 //-----------------------------------------------------------------------------
 static bool match_optarg(const char* arg, const char* option,
                          const char** optarg) {
-    int opt_len = strlen(option);
+    int opt_len = (int)strlen(option);
     if (strncmp(arg, option, opt_len) != 0) {
         return false;       // different prefix
     }
