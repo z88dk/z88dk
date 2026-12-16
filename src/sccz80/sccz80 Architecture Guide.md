@@ -1,8 +1,14 @@
 # sccz80 architecture guide
 
-This is the architecture of sccz80 after the C90 work. It is the model to keep.
-Later work maintains this model. It does not add a pass, a frame pointer, or a
-second declaration grammar.
+This is the architecture of sccz80. The C90 declaration reader in section 3
+is the model to keep. Later work maintains that model. It does not add a
+pass, a frame pointer, or a second declaration grammar.
+
+sccz80 is not a C99 compiler. The features it accepts beyond C90, and the
+features it rejects, are in section 3a. z88dk-ucpp implements C99
+preprocessing for this compiler, and it also performs some C23 preprocessor
+work. That work is not switched off for sccz80. zcc -std= does not change
+sccz80 or that preprocessor. __STDC_VERSION__ stays 199901L.
 
 sccz80 reads C and writes assembly for several 8-bit CPUs. It has no
 intermediate representation and no register allocator. `z88dk-copt` rewrites
@@ -36,11 +42,14 @@ each a standalone program, driven by `zcc`:
 
 Consequences:
 
-* **sccz80 contains no peephole optimiser.** Grep for `peep` or `rules` across
-  `src/sccz80/*.c` and there are no hits. Every pattern-based optimisation is
-  applied by `z88dk-copt` to the emitted text, using rule files under `lib/`.
-  Optimisation work therefore splits cleanly into "emit better instruction
-  sequences" (sccz80) and "recognise sequences after the fact" (copt rules).
+* **sccz80 contains no peephole optimiser.** `INBUILT_OPTIMIZER` is not
+  defined, so the old blocks in `stmt.c`, `declparse.c` and `io.c` are not
+  compiled. A search for `peep` in `src/sccz80/*.c` finds three comments
+  (`declparse.c`, `codegen.c`). A search for `rules` finds none. Every
+  pattern-based optimisation is applied by `z88dk-copt` to the emitted text,
+  using rule files under `lib/`. Optimisation work therefore splits cleanly
+  into "emit better instruction sequences" (sccz80) and "recognise sequences
+  after the fact" (copt rules).
 * **sccz80 never links and never knows a target.** It knows a *CPU*, a handful of
   code-model flags, and where to write assembly. Memory maps, CRT, and libraries
   belong to `zcc` and `lib/`.
@@ -54,25 +63,25 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-20,347 lines in 27 files. 21 of those files are C. The counts are the sources
-beside this guide, after the C90 declaration work. `codegen.c` is the largest
+23,884 lines in 27 files. 21 of those files are C. The counts are the sources
+beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
 | file | lines | role |
 |---|---:|---|
-| `codegen.c` | 6,224 | instruction emission |
-| `declparse.c` | 2,645 | declarations and specifiers |
-| `const.c` | 1,459 | literals, `sizeof`, folding |
+| `codegen.c` | 6,488 | instruction emission |
+| `declparse.c` | 3,138 | declarations and specifiers |
+| `const.c` | 2,082 | literals, `sizeof`, folding |
 | `plunge.c` | 1,441 | binary expressions |
 | `primary.c` | 1,093 | primaries |
-| `main.c` | 1,085 | options, CPU, driver |
+| `main.c` | 1,419 | options, CPU, driver |
 | `expr.c` | 1,003 | expression precedence |
 | `stmt.c` | 982 | statements |
 | `callfunc.c` | 595 | call arguments |
-| `declinit.c` | 591 | initialisers |
+| `declinit.c` | 1,571 | initialisers |
 | `io.c` | 372 | character source |
 | `cdbfile.c` | 368 | debug records |
-| `preproc.c` | 363 | directives left after ucpp |
+| `preproc.c` | 521 | directives left after ucpp |
 | `goto.c` | 226 | goto and labels |
 | `error.c` | 201 | diagnostics |
 | `lex.c` | 152 | scanner |
@@ -81,7 +90,7 @@ file. It emits the instructions.
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
 | `misc.c` | 76 | small helpers |
 | `while.c` | 38 | loop helper |
-| headers | 1,072 | `define.h` 500, `ccdefs.h` 373, `data.h` 80, `codegen.h` 63, `io.h` 48, `misc.h` 8 |
+| headers | 1,149 | `define.h` 536, `ccdefs.h` 392, `data.h` 86, `codegen.h` 70, `io.h` 48, `misc.h` 17 |
 
 ---
 
@@ -96,12 +105,20 @@ Flow for one translation unit:
 1. **`cpp_invoke.c`** starts `z88dk-ucpp` on a direct compile. `--c1mode` reads
    the file as given. zcc passes `--c1mode` after its own ucpp run, on a normal
    sccz80 compile and on the sccz80 half of `-compiler=multi`. `-D`, `-U` and
-   `-I` are forwarded. `Z80` and `SMALL_C` are predefined for the preprocessor
-   and for the compiler's own conditionals.
+   `-I` are forwarded. A direct sccz80 compile predefines `Z80` and `SMALL_C`
+   for ucpp and for the compiler's own conditionals. It does not predefine
+   `__SCCZ80`. zcc predefines `SCCZ80`, `SMALL_C` and `__SCCZ80` for ucpp,
+   then runs sccz80 with `--c1mode`. zcc does not pass `-DZ80`. No target config
+   under `lib/config` defines a bare `Z80`. Those configs define `__Z80` and
+   `__Z80__`. After ucpp has resolved an `#if`, `defmac("Z80")` does not
+   bring that test back.
 2. **`io.c`** owns the character source after that. A comment that still reaches
    the lexer is reported as requiring the external preprocessor.
 3. **`preproc.c`** handles the directives that remain: `#pragma`, `#undef`,
-   `#ifdef` / `#ifndef` / `#else` / `#endif`, and `#` line markers.
+   `#ifdef` / `#ifndef` / `#else` / `#endif`, `#if`, and `#` line markers.
+   `#elif` is handled only in `--c1mode`. There the condition must be the
+   literal 0 or 1; anything else aborts with "Cannot evaluate #if" or
+   "Cannot evaluate #elif".
 4. **`lex.c`** produces tokens: identifiers, numbers, strings, punctuators. It is
    deliberately thin; most language knowledge lives in the parser.
 5. **`declparse.c`** reads one declaration. Storage class, qualifiers, and
@@ -168,9 +185,10 @@ Any other word in this group is a 16-bit `int`. `short` is in that group.
 `short _Accum` are 16 bits. One `long` and then `_Accum` is 32 bits.
 `long double` is not a type. The leftover `double` stays a name.
 
-`end_specs` still accepts `const` and `volatile` after the type word.
-`static int const x` sets `isconst`. The object goes in `rodata_compiler`,
-the same place as a leading `const`.
+`end_specs` still accepts a qualifier, one storage class, and `inline` after
+the type word. `static int const x` and `int static const x` both set `isconst`.
+The object goes in `rodata_compiler`, the same place as a leading `const`.
+`auto` and `register` after the type word are names.
 
 `__sfr` is an 8-bit port. `__sfr __banked` is a 16-bit port. `__at` supplies
 the address. Words after the address are the cell type, not the port name.
@@ -188,6 +206,71 @@ parser. A bare `T;` emits nothing.
 
 `dodeclare` uses the storage class from `DeclSpecs` when one was seen.
 `declare_local` is the same reader inside a block.
+
+## 3a. Language beyond the C90 reader
+
+sccz80 is not a C99 compiler. ucpp, which preprocesses for it, implements
+C99 preprocessing. The compiler itself accepts the following. Each item was
+checked against the sources at the same revision as this guide's line counts.
+
+Accepted:
+
+- `const` and `volatile` may repeat. `restrict` is accepted and ignored.
+- `inline` may repeat. It is not a storage class. A call is not replaced.
+  A non-static inline function is still an external definition.
+- An array parameter may write `static`, `const`, `volatile`, or `restrict` in
+  the brackets. `static` is dropped. The parameter is a pointer.
+- A designated initialiser.
+- A flexible array member, including `arr[0]`, as the last member.
+- `for (int i = ...)`. A storage class in that position is an error.
+- A declaration may follow a statement in the same block.
+- A scalar may be initialised with `{expr}`, or with `{}`. The empty form is
+  zero. File scope accepts both.
+- A known-size automatic aggregate may initialise scalar leaves at run time.
+  An unsized aggregate, a non-constant bitfield, and a compound literal stay
+  rejected.
+- An enum list may end with a comma.
+- `__func__` is the function name as a `static const char` array, emitted
+  when its address is used. `sizeof(__func__)` is the length of that name
+  plus a NUL and emits no data. A static initialiser and a file-scope use do
+  not see the name.
+- A hexadecimal floating constant requires a `p` exponent and one hex digit.
+  Without the exponent, `0x10` stays an integer. The target bytes come from
+  the hex digits.
+- `long long` constants are 64-bit. Integer folding uses `int_const_val`.
+  `const_val` remains a host floating mirror and is not exact for every
+  `long long`.
+- `int main` that reaches the closing brace returns 0. Another non-void
+  function that does the same does not.
+- A store through `const` is an error.
+- `nullptr`, `typeof` and `__typeof__`, `_Generic`, an omitted `?:` middle
+  operand, and a named `break` or `continue`, as sections 3 and 12 describe
+  for the last four of those. `nullptr` is a null `void *`.
+- `_Static_assert` as a statement. A false assertion is a fatal error.
+  A file-scope `_Static_assert` is not accepted.
+
+Rejected:
+
+- Variable-length arrays. The diagnostic is non-fatal. The local that is
+  still emitted has size 1.
+- Compound literals.
+- `_Bool`, `_Complex`, and `long double`.
+- Wide literals, universal character names as characters, and digit
+  separators in a C token. A digit separator inside `#if` is the
+  preprocessor's, and the token that reaches sccz80 is unchanged.
+- `constexpr`, a `0o` octal prefix, a `u8` string prefix, `_Thread_local`, an
+  enum with a fixed underlying type, a declaration in `if`, `typeof_unqual`,
+  `auto` as type inference, and `_Alignof`. `_Alignof` is an ordinary
+  identifier.
+- Digraph spellings. ucpp tokenises them and its text output keeps the
+  digraph. sccz80 rejects that spelling.
+- C99 inline substitution, and a file-scope `_Static_assert`.
+
+z88dk-ucpp also accepts C23 preprocessor forms on this path (`#elifdef`,
+`#elifndef`, `#embed`, `__COUNTER__`, `__VA_OPT__`, `__has_include`,
+`__has_embed`, `__has_c_attribute`, an omitted variadic argument). `-std=`
+does not turn them off for sccz80. Phase-1 universal character names are not
+applied unless the preprocessor is given that switch. zcc does not pass it.
 
 ---
 
@@ -373,11 +456,11 @@ The 8080 path has no undocumented opcode and no Z80-only instruction.
 
 **Layer 2 — peephole rules per architecture.** `lib/arch/<cpu>/<cpu>_rules.1`.
 The files that contain rules are `8085`, `gbz80`, `kc160`, `r800`, `rabbit`,
-`z180`, and `ez80`. z80n loads `lib/arch/z80n/z80n_intrinsic` (nextreg and MMU)
+`z180`, `ez80`, `z80`, `8080`, and `vm1`. z80n loads `lib/arch/z80n/z80n_intrinsic` (nextreg and MMU)
 immediately after `z88dk_intrinsic`, then `lib/arch/z80n/z80n_rules.1` with the
 other CPU peepholes. zsdcc does not load `z80n_intrinsic`.
-`lib/arch/z80n/z80n_peephole` is the testsuite custom file. `z80`, `8080`, and
-`vm1` are comment-only placeholders. `z80`, `z80_ixiy`, and `z80_strict` share
+`lib/arch/z80n/z80n_peephole` is the testsuite custom file. `z80`,
+`z80_ixiy`, and `z80_strict` share `lib/arch/z80/z80_rules.1`. `z80`, `z80_ixiy`, and `z80_strict` share
 `lib/arch/z80/z80_rules.1`. copt leaves a comment-only file unchanged. zcc
 warns when a named rules file is missing. The rules run *after* sccz80 has
 finished, so they can exploit instruction sequences the compiler emitted
@@ -465,10 +548,15 @@ survive that rewrite is written `ld a,0 ;carry`.
 `ld hl,0 ;const` / `ld a,0 ;carry` / `rla` / `ld l,a` into the carry shift and
 `ld h,0`. The `;carry` comment keeps the following `xor a` rule from matching.
 
-`sccz80_rules.3` runs last, and only from `-O 3`. On 8085,
-`ld hl,N ;const` / `add hl,sp` / `call l_gint` becomes `call l_gintNsp` for N
-of 2, 3, 4, 5, 6 and 8. The general form becomes `call l_gintsp` on every other
-CPU, vm1 included. The char and long stack folds still exclude vm1 and 8085.
+`sccz80_rules.1` runs from `-O 1`. It rewrites `ld hl,N` `;const` /
+`add hl,sp` / `call l_gint` to `call l_gintNsp` when 1 <= N <= 8. That rule is
+off for the 8085, the VM1, every Rabbit, the KC160 and the gbz80. On the 8085,
+`lib/arch/8085/8085_rules.1` rewrites the same sequence to `ld de,sp+N` /
+`ld hl,(de)`, for an N that fits in a byte, and it rewrites an already
+folded `l_gintsp` the same way. `sccz80_rules.3` runs only from `-O 3`. It
+rewrites the general form to `call l_gintsp` on every CPU except the 8085,
+so the VM1 gets `l_gintsp`. The char and long stack folds in that file still
+exclude the VM1 and the 8085.
 
 A line that begins with `;` is a pattern. A banner begins with `;;`, so copt
 does not treat it as a rule. A `;` later on an instruction is part of the match.
@@ -511,7 +599,8 @@ OPT_INT_COMPARE, OPT_LONG_COMPARE, OPT_UCHAR_MULT, OPT_DOUBLE_CONST,
 OPT_CHAR_COMPARE, OPT_CONST_MUL
 ```
 
-The default is `OPT_RSHIFT32 | OPT_LSHIFT32`. Each flag enables a *longer* but
+The default mask is `OPT_RSHIFT32 | OPT_LSHIFT32 | OPT_INT_COMPARE`.
+Each flag enables a *longer* but
 faster instruction sequence for one operator class — for example a straight-line
 32-bit shift instead of a library call, or a hardware byte multiply where the CPU
 has one. They are speed-for-size trades by construction, which is why they are
@@ -530,9 +619,10 @@ than the 16-bit call. Rabbit 4000/6000 keep their native 16-bit ops. The call-si
 helper inlines are separate: they expand the call points and sit behind
 `--opt-code-speed=inlineints`/`all` in `lib/sccz80_inline_common`.
 
-Beyond that, the only optimisation sccz80 performs is the `stage_add` deferred
-store (§5) and constant folding in `const.c`. There is no common subexpression
-elimination, no loop optimisation, no strength reduction, and no inlining. That is
+The `inline` keyword is accepted and does not substitute a call. Beyond the
+`stage_add` deferred store (§5) and constant folding in `const.c`, sccz80 does not
+inline, eliminate common subexpressions, optimise loops, or reduce
+strength. Call-site helper inlines stay in `z88dk-copt`. That is
 the design, not an omission to be corrected.
 
 ---
@@ -558,8 +648,9 @@ These hold the compiler together. A change that violates one is not a local fix.
 6. **Constant folding agrees with runtime codegen.** `const.c` and the runtime
    paths must produce the same values; a fix to one without the other is a latent
    divergence that shows up only when a constant happens to be foldable.
-7. **Diagnostics are non-fatal where the standard says so.** Errors accumulate and
-   are reported; the compiler does not abort mid-function.
+7. **Diagnostics are non-fatal where the standard says so.** A non-fatal diagnostic
+   accumulates until `MAXERRORS`. A fatal diagnostic calls `ccabort()` at once. A
+   failed `_Static_assert` is fatal. The compiler does abort mid-function on a fatal error.
 
 ---
 
@@ -567,7 +658,7 @@ These hold the compiler together. A change that violates one is not a local fix.
 
 These are the places a change is most likely to go wrong.
 
-* **`codegen.c` at 6,224 lines.** It is the largest file, and it is where
+* **`codegen.c` at 6,488 lines.** It is the largest file, and it is where
   instruction legality lives. A wrong or missing CPU predicate here is the
   usual shape of a codegen bug.
 * **Parallel operator implementations.** For each width there are near-duplicate
@@ -624,6 +715,9 @@ These choices are the compiler. A later change keeps them.
    It is not a frame for locals.
 2. A function that returns a struct returns a pointer in `HL`. The compiler
    warns and converts the return type. There is no hidden result pointer.
+   A function that returns `long long` is different. The compiler adds 2 to the
+   parameter offset for a buffer pointer. The "no hidden result pointer"
+   sentence is the struct rule.
    An automatic assignment of two struct objects copies the bytes. A file-scope
    initialiser from a returned struct is not that copy.
 3. Declaration specifiers follow section 3. Storage, qualifiers, and the type
@@ -645,8 +739,9 @@ These choices are the compiler. A later change keeps them.
    It is not part of the stack cleanup count. A `__z88dk_callee` function pops
    the stacked arguments. The caller does not pop them.
 6. `int` is 16 bits. A `char` promotes to `int` before an arithmetic operator.
-   An integer constant is a `uint64_t` in `int_const_val`. The compiler does
-   not keep that constant as a host floating value.
+   An integer constant is a `uint64_t` in `int_const_val`. Integer folding uses
+   those bits. `const_val` is still a `zdouble` mirror of the same constant, and
+   that mirror is not exact for every `long long`.
 7. `sizeof` parses its operand and discards the code. sccz80 has no
    variable-length arrays.
 8. When a struct tag is complete, `publish_struct_size` writes that size into
