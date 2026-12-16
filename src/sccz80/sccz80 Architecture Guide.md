@@ -42,14 +42,13 @@ each a standalone program, driven by `zcc`:
 
 Consequences:
 
-* **sccz80 contains no peephole optimiser.** `INBUILT_OPTIMIZER` is not
-  defined, so the old blocks in `stmt.c`, `declparse.c` and `io.c` are not
-  compiled. A search for `peep` in `src/sccz80/*.c` finds three comments
-  (`declparse.c`, `codegen.c`). A search for `rules` finds none. Every
-  pattern-based optimisation is applied by `z88dk-copt` to the emitted text,
-  using rule files under `lib/`. Optimisation work therefore splits cleanly
-  into "emit better instruction sequences" (sccz80) and "recognise sequences
-  after the fact" (copt rules).
+* **sccz80 contains no peephole optimiser.** A search for `peep` in
+  `src/sccz80/*.c` finds three comments (`declparse.c`, `codegen.c`). A
+  search for `rules` finds none. Every pattern-based optimisation is
+  applied by `z88dk-copt` to the emitted text, using rule files under
+  `lib/`. Optimisation work therefore splits cleanly into "emit better
+  instruction sequences" (sccz80) and "recognise sequences after the
+  fact" (copt rules).
 * **sccz80 never links and never knows a target.** It knows a *CPU*, a handful of
   code-model flags, and where to write assembly. Memory maps, CRT, and libraries
   belong to `zcc` and `lib/`.

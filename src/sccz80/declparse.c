@@ -2240,17 +2240,6 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         }
     }
 
-#if 0
-    // Issue 1103: We need to support fastcall for function pointers
-    if ( ispointer(type) && type->ptr->kind == KIND_FUNC ) {
-        /* Function pointers, fastcall isn't valid */
-        if ( type->ptr->flags & FASTCALL ) {
-            warningfmt("invalid-function-declspec","FASTCALL is not a valid modifier for function pointers");
-            type->ptr->flags &= ~FASTCALL;
-        }
-    }
-#endif
-
     return type;
 }
 
@@ -3032,9 +3021,6 @@ static void declfunc(Type *functype, enum storage_type storage)
     goto_cleanup();
     function_appendix(currfn);
 
-#ifdef INBUILT_OPTIMIZER
-    generate();
-#endif
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
     currfn = NULL;

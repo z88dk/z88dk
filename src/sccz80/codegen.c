@@ -313,18 +313,10 @@ void gen_load_static(SYMBOL* sym)
     switch_namespace(sym->ctype->namespace);
     if (sym->ctype->kind == KIND_CHAR) {
         if ( (sym->ctype->isunsigned) == 0 )  {
-#ifdef PREAPR00
-            ot("ld\ta,(");
-            outname(sym->name, dopref(sym));
-            outstr(")\n");
-            callrts("l_sxt");
-#else
             ot("ld\thl,");
             outname(sym->name, dopref(sym));
             nl();
             callrts("l_gchar");
-#endif
-
         } else {
             /* Unsigned char - new method - allows more optimizations! */
             ot("ld\thl,");
@@ -333,18 +325,6 @@ void gen_load_static(SYMBOL* sym)
             ol("ld\tl,(hl)");
             ol("ld\th,0");
         }
-#ifdef OLDLOADCHAR
-        ot("ld\ta,(");
-        outname(sym->name, dopref(sym));
-        outstr(")\n");
-        if (sym->ctype->isunsigned == 0 )
-            callrts("l_sxt");
-        else {
-            ol("ld\tl,a");
-            ol("ld\th,0");
-        }
-
-#endif
     } else if (sym->ctype->kind == KIND_DOUBLE && c_fp_size > 4 ) {
         gen_address(sym);
         dcallrts("dload", KIND_DOUBLE);
@@ -837,12 +817,7 @@ void gen_load_indirect(LVALUE* lval)
     switch (typeobj) {
     case KIND_CHAR:
         if (!sign) {
-#ifdef PREAPR00
-            ol("ld\ta,(hl)");
-            callrts("l_sxt");
-#else
             callrts("l_gchar");
-#endif
         } else {
             ol("ld\tl,(hl)");
             ol("ld\th,0");
