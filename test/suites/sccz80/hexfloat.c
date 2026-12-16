@@ -48,16 +48,10 @@ void test_hexfloat(void)
     assertEqual(probe(), 1);
     assertEqual(v, 12);
     assertEqual((int)0x1.8p3, 12);
-#ifndef __80CC
-    /* Byte-exact binade rounding: sccz80's exact packer only. 80cc
-       truncates toward the lower neighbour here (filed separately). */
     assertEqual(same_bytes(&edge, &two), 1);
     assertEqual(same_bytes(&negedge, &negtwo), 1);
     got = edge_value();
     assertEqual(same_bytes(&got, &two), 1);
-#else
-    got = edge_value();
-#endif
     assertEqual(plain, 8);
     assertEqual(dot, 8);
     assertEqual(shifted, 8);

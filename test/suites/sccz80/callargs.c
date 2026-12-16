@@ -1,4 +1,3 @@
-/* sccz80 only. 80cc does not compile a function with this many parameters. */
 #include "test.h"
 #include <stdio.h>
 #include <stdlib.h>
