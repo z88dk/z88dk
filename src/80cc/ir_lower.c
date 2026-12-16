@@ -6735,6 +6735,9 @@ static long render_ticks(FILE *fp, const Func *f)
     for (int i = 0; i < n; i++) {
         if (src[i]) {
             int fb = 0;
+            /* a line marked `;cold` is on a path taken rarely (the borrow into the high byte of a
+               stepped word): not part of the estimate */
+            if (strstr(src[i], ";cold")) { free(src[i]); free(lab[i]); continue; }
             /* [rt-pushpop] copt (#AF) deletes an adjacent `push R; pop R`: do not count it. */
             if (i + 1 < n && src[i + 1] && !strncmp(src[i], "push", 4) && !strncmp(src[i + 1], "pop", 3)
                 && !strcmp(src[i] + strcspn(src[i], "\t "), src[i + 1] + strcspn(src[i + 1], "\t "))

@@ -152,6 +152,7 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0185](0185-dehl-loop-region.md) | A long held in DE:HL across a counted loop |
 | [0186](0186-shift-carry-xor-fold.md) | Shift by one, xor a constant on the bit shifted out |
 | [0187](0187-bc-hl-loop-region.md) | A BC word rides HL across a counted loop |
+| [0188](0188-word-countdown-test.md) | `while (n--)` on a word in its frame slot |
 | [0174](0174-pure-function-may-write-its-own-locals-through-pointers.md) | **Accepted** — `pure-local-stores`: a pure function may write its own local arrays through pointers that do not escape; interpbench z80 28.7M → 4.9M |
 | [0173](0173-pure-attribute-and-read-only-libc.md) | **Accepted** — `pure-attr`: a function marked pure counts as pure, and the libc headers mark the read-only ones with `__z88dk_pure` |
 | [0171](0171-loop-invariant-pure-calls.md) | **Accepted** — `licm-call`: a loop-invariant call to a pure function is made once, before the loop; crcbench 107M → 2.2M, fixedbench 14.0M → 0.28M |

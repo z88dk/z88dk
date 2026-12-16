@@ -2967,3 +2967,26 @@ dehlloop_asm_8085.ok: dehlloop_asm_8085.asm
 	@for f in crc32_loop msb_first; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE '^[[:space:]]rl[[:space:]]+de$$' || { echo "no rl de in $$f (8085)"; exit 1; }; done
 	@touch $@
 all: dehlloop_asm_8085.ok
+$(call longir,poststepfuse,std fp 8080 8085 vm1 gbz80 r4k z180 ez80 z80n r800,-lm)
+$(call longir,poststepfuse,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_fp z80n_fp)
+poststepfuse_asm_%.asm: poststepfuse.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+poststepfuse_asm_%.ok: poststepfuse_asm_%.asm
+	@for f in slot_loop body_reads two_loops; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "no fused step in $$f ($*)"; exit 1; }; done
+	@! awk '/^\._live_after$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "live_after fused ($*)"; exit 1; }
+	@touch $@
+all: poststepfuse_asm_gbz80.ok poststepfuse_asm_rabbit.ok poststepfuse_asm_z180.ok poststepfuse_asm_8085.ok
+poststepfuse_off.bin: $(SOURCES) poststepfuse.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=poststep-test -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: poststepfuse_off.bin
+poststepfuse_ix.bin: $(SOURCES) poststepfuse.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fframe-pointer -Cc--opt-disable=sp-flip-ticks -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: poststepfuse_ix.bin
+poststepfuse_ix.asm: poststepfuse.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=sp-flip-ticks -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+poststepfuse_ix.ok: poststepfuse_ix.asm
+	@awk '/^\._slot_loop$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+\(ix' || { echo "no (ix+d) fused step in slot_loop"; exit 1; }
+	@touch $@
+all: poststepfuse_ix.ok

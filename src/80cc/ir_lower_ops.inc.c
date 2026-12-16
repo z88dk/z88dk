@@ -1667,6 +1667,66 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
             return 0;
         }
     }
+    /* `while (n--)` on a word in its frame slot: step and zero test together. The low byte
+       is tested first, and the high byte is touched only when the low byte borrows:
+           ld a,(n); or a; jr nz,L; ld a,(n+1); or a; jp z,exit; dec (n+1); L: dec (n)
+       about 55 T a pass against 95-105 T for the load, step, store and test through HL. On
+       the exit edge n stays 0 instead of wrapping to 0xFFFF, so n must be dead there. The lines
+       tagged `;cold` run once in 256 passes; render_ticks leaves them out of the estimate. */
+    if (op->imm == -1 && x >= 0 && x < f->n_vregs && f->vregs[x].width == 2
+        && op->dst >= 0 && f->vregs[op->dst].width == 2
+        && cur_bb && cur_op_idx + 1 < cur_bb->n_ops && !opt_disabled("poststep-test")
+        && !(f->vregs[x].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN | IR_VREG_NO_SLOT
+                                  | IR_VREG_DEAD_SPILL))
+        && ir_home_assigned(f, x) == IR_PR_SPILL && slot_off(f, x) >= 0) {
+        const Op *bz = &cur_bb->ops[cur_op_idx + 1];
+        const BB *xb = (bz->kind == IR_BR_ZERO && bz->src[0] == op->dst
+                        && bz->imm != IR_BRZ_PHANTOM) ? bb_of_id(f, bz->label) : NULL;
+        int fp = fp_active(f) && fp_offset_fits(slot_ix_off(f, x))
+                 && fp_offset_fits(slot_ix_off(f, x) + 1);
+        /* the 8085 forms the slot address as `ld de,sp+N; ex de,hl`, which leaves DE holding the
+           old HL: not while DE carries a value */
+        int de_busy = IS_8085() && !fp
+            && (L.rs.de >= 0 || L.rs.dehl >= 0 || L.cur_func_ehome >= 0 || g_hc.func_whome >= 0);
+        if (xb && !de_busy && find_unique_use(f, op->dst) == bz && xb->live_in
+            && !ir_bitset_get((const BitSet *)xb->live_in, x)) {
+            int n = L.cmp_label_counter++;
+            ss_note_reload(f, x);
+            if (fp) {
+                int d = slot_ix_off(f, x);
+                emit(out, "ld\ta,(%s%+d)", frame_reg(), d);
+                emit(out, "or\ta");
+                emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
+                emit(out, "ld\ta,(%s%+d)\t;cold", frame_reg(), d + 1);
+                emit(out, "or\ta\t;cold");
+                emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
+                emit(out, "dec\t(%s%+d)\t;cold", frame_reg(), d + 1);
+                fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
+                emit(out, "dec\t(%s%+d)", frame_reg(), d);
+                if (hl_has(x)) invalidate_hl_cache();
+            } else {
+                emit(out, "ld\thl,%d", slot_off(f, x) + L.cur_sp_adjust);
+                emit(out, "add\thl,sp");
+                emit(out, "ld\ta,(hl)");
+                emit(out, "or\ta");
+                emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
+                emit(out, "inc\thl\t;cold");
+                emit(out, "ld\ta,(hl)\t;cold");
+                emit(out, "or\ta\t;cold");
+                emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
+                emit(out, "dec\t(hl)\t;cold");
+                emit(out, "dec\thl\t;cold");
+                fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
+                emit(out, "dec\t(hl)");
+                invalidate_hl_cache();
+            }
+            if (de_has(x)) invalidate_de_cache();
+            if (bc_has(x)) invalidate_bc_cache();
+            invalidate_a_cache();
+            L.la.cur_skip_next_op = 1;
+            return 0;
+        }
+    }
     if (fp_active(f)
         && fp_offset_fits(slot_ix_off(f, x))
         && fp_offset_fits(slot_ix_off(f, x) + 1)) {
