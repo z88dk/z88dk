@@ -2775,8 +2775,8 @@ strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
 
 # a struct is initialised only from its own type, and an array of non-characters never from a string (N3346)
 all:	initconstraint_diag.bin
-initconstraint_diag.bin: initconstraint_diag_a.c initconstraint_diag_b.c initconstraint_ok.c
-	@for t in "a:incompatible type 'struct other'" "b:non-character elements"; do \
+initconstraint_diag.bin: initconstraint_diag_a.c initconstraint_diag_b.c initconstraint_diag_c.c initconstraint_ok.c
+	@for t in "a:Initialising 'struct point' from an expression of incompatible type 'struct other'" "b:non-character elements" "c:Assigning to 'struct point' from an expression of incompatible type 'struct other'"; do \
 	  f=initconstraint_diag_$${t%%:*}.c; want="$${t#*:}"; \
 	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o initconstraint_diag.asm 2> initconstraint_diag.log; \
 	  n=`grep -c "$$want" initconstraint_diag.log`; \

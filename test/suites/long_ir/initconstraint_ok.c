@@ -24,6 +24,14 @@ int copy(struct wrap *w, const struct point *cp, pt_t t)
     anon_t n2 = n1;
     const struct point i = a;
 
+    a = b;
+    a = mk();
+    a = t;
+    a = *cp;
+    a = w->arr[0];
+    w->in = c;
+    n1 = n2;
+
     return b.x + c.x + d.x + e.x + f.x + g.x + n2.a + i.x + text[0] + utext[0] + stext[0] + ctext[0];
 }
 

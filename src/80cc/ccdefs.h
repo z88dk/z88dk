@@ -125,6 +125,7 @@ extern void       dofloat(enum maths_mode mode, double raw, unsigned char fa[]);
 /* declinit.c */
 extern int        initials(const char *dropname, Type *type, Node **out_init);
 extern int        str_init(Type *tag, array **out_list);
+extern void       check_struct_compat(Type *to, Type *from, const char *what);
 
 extern array     *array_init(void (*destructor)(void *));
 extern void       array_free(array *arr);

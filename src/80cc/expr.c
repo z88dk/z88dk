@@ -26,6 +26,16 @@ static int        heirb(LVALUE *lval);
 static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
 
+/* A structure takes only a value of its own type (N3346); anything else is a constraint violation. */
+void check_struct_compat(Type *to, Type *from, const char *what)
+{
+    Type *a = to->tag ? to->tag : to;
+    Type *b = from->tag ? from->tag : from;
+
+    if ( to->kind == KIND_STRUCT && from->kind == KIND_STRUCT && a != b )
+        errorfmt("%s 'struct %s' from an expression of incompatible type 'struct %s'", 1, what, a->name, b->name);
+}
+
 
 struct nodepair *expression(int  *con, zdouble *val, Type **type)
 {
@@ -109,6 +119,8 @@ int heir1(LVALUE* lval)
         } else if ( lval->ltype->kind == KIND_STRUCT ) {
             if ( lval2.ltype->kind != KIND_STRUCT ) {
                 errorfmt("Cannot assign to aggregate",0);
+            } else {
+                check_struct_compat(lval->ltype, lval2.ltype, "Assigning to");
             }
         }
         if ( lval2.ltype->kind == KIND_VOID ) {
