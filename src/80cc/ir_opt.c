@@ -10121,7 +10121,10 @@ int ir_opt_shl_cxor(Func *f)
         if (tb->kind != IR_BR || eb->kind != IR_BR || tb->label != eb->label) continue;
         int J = tb->label, d = tx->dst, a_tmp = ts->dst;
         if (J < 0 || J >= n || J == a || J == TB || J == EB) continue;
-        if (d < 0 || d != es->dst || d >= f->n_vregs || a_tmp < 0 || usecnt[a_tmp] != 1) continue;
+        /* the shifted value is a single-use temp, or the result itself (arms already in place) */
+        if (d < 0 || d != es->dst || d >= f->n_vregs || a_tmp < 0
+            || (a_tmp != d && usecnt[a_tmp] != 1)
+            || (a_tmp == d && (d != x || opt_disabled("shl-cxor-inplace")))) continue;
         if (f->vregs[d].width != w || f->vregs[a_tmp].width != w || f->vregs[es->dst].width != w) continue;
         if ((f->vregs[x].flags | f->vregs[d].flags) & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) continue;
         uint32_t mask = w == 4 ? 0xffffffffu : (1u << (8 * w)) - 1u;

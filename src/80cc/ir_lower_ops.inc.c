@@ -3990,6 +3990,23 @@ static int dh_shl_cxor(FILE *out, const Op *op, int n)
     return 1;
 }
 
+/* The BC -> HL region's value is in HL: shift it there, then xor through A. */
+static int hw_shl_cxor(FILE *out, const Op *op, int n)
+{
+    static const char *regs[2] = { "l", "h" };
+    if (!hw.active || hw.home < 0 || op->src[0] != hw.home || op->dst != hw.home) return 0;
+    uint32_t k = (uint32_t)op->imm;
+    cx_shift1(out, 2, (op->imm & IR_CX_RIGHT) != 0);
+    if (k & 0xffff) {
+        emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+        cxor_bytes(out, k, regs, 2);
+        fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+    }
+    invalidate_hl_cache();
+    invalidate_a_cache();
+    return 1;
+}
+
 /* dst is redefined: whatever register pair was believed to hold its old value no longer does. */
 static void cx_kill_dst(const Op *op)
 {
@@ -4007,6 +4024,25 @@ static int gen_shl_cxor(FILE *out, Func *f, const Op *op)
     uint32_t k = (uint32_t)op->imm;
     int n = L.cmp_label_counter++;
     if (dh_shl_cxor(out, op, n)) return 0;
+    if (hw_shl_cxor(out, op, n)) return 0;
+    /* A word held in BC shifts there: `sla c; rl b` is 16 T against the 27 T of
+       a round trip through HL, and the xor goes through A into C and B. */
+    if (w == 2 && op->dst == op->src[0] && g_hc.branch_test_kind == 0
+        && CPU_HAS_CB_SHIFTS() && bc_word_home_ok(f, op->dst)
+        && !opt_disabled("shl-cxor-bc")) {
+        static const char *bregs[2] = { "c", "b" };
+        if (right) { emit(out, "srl\tb"); emit(out, "rr\tc"); }
+        else       { emit(out, "sla\tc"); emit(out, "rl\tb"); }
+        if (k & 0xffff) {
+            emit(out, "jr\tnc,L_f%d_cx_%d", L.func_emit_idx, n);
+            cxor_bytes(out, k, bregs, 2);
+            fprintf(out, "L_f%d_cx_%d:\n", L.func_emit_idx, n);
+        }
+        invalidate_a_cache();
+        hl_about_to_change(-1);
+        cache_bc(op->dst);
+        return 0;
+    }
     if (w == 1) {
         /* The value is resident in a byte home: shift it there, then xor through A. */
         if (op->dst == op->src[0] && g_hc.branch_test_kind == 0

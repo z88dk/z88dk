@@ -2917,3 +2917,15 @@ crcbits_ecnt_%.ok: crcbits_ecnt_%.asm
 	@awk '/^\._crc16$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'dec[[:space:]]+e$$' || { echo "no dec e in crc16 ($*)"; exit 1; }
 	@touch $@
 all: crcbits_ecnt_kc160.ok crcbits_ecnt_rabbit.ok crcbits_ecnt_rabbit4k.ok
+$(call longir,bchlregion,std fp 8080 8085 gbz80 r4k z180 ez80 z80n r800,-lm)
+$(call longir,bchlregion,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_fp z80n_fp)
+bchlregion_asm_%.asm: bchlregion.c
+	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+bchlregion_asm_%.ok: bchlregion_asm_%.asm
+	@for f in crc_left crc_right crc_two; do awk -v f="^\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -qE 'ld[[:space:]]+hl,bc' || { echo "no BC->HL copy in $$f ($*)"; exit 1; }; done
+	@touch $@
+all: bchlregion_asm_kc160.ok bchlregion_asm_rabbit.ok bchlregion_asm_z180.ok
+bchlregion_off.bin: $(SOURCES) bchlregion.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=bc-hl-region -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+all: bchlregion_off.bin

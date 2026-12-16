@@ -7270,6 +7270,18 @@ struct DhState {
 };
 static struct DhState dh = { -1, -1, 0, NULL, NULL, 0 };
 
+/* A word kept in BC by the allocator, shifted by `SHL_CXOR` in a counted loop, rides HL for
+   the whole loop instead: `add hl,hl` (11 T; 2 clocks on a Rabbit) against `sla c; rl b`
+   (16 T; 8 clocks). BC is copied to HL on the one edge into the loop and back on each edge
+   out. Same loop shape as DhState; chosen by hw_select. */
+struct HwState {
+    int   home;     /* the BC-homed word vreg, -1 = no region */
+    char *in;       /* [block id] in the loop body */
+    char *pre;      /* [block id] outside, ends with the one `BR hdr` */
+    int   active;   /* the block being lowered is in the region */
+};
+static struct HwState hw = { -1, NULL, NULL, 0 };
+
 #include "ir_lower_regcache.inc.c"
 #include "ir_lower_analysis.inc.c"
 #include "ir_lower_ops.inc.c"
@@ -10017,6 +10029,59 @@ static int dh_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
     }
 }
 
+/* The natural loop of the back edge latch -> hdr, when it is a region candidate: one entry,
+   through the header, each entry edge an unconditional last-op BR; every exit an unconditional
+   last-op BR. Returns the size in blocks (0 = not a candidate) with the member and preheader
+   marks in *pin / *ppre (caller frees). */
+static int region_loop(const Func *f, int latch_id, int hdr, char **pin, char **ppre)
+{
+    int n = f->n_bbs, i = latch_id;
+    char *in = calloc((size_t)n, 1); int *stk = malloc((size_t)n * sizeof(int));
+    char *pre = calloc((size_t)n, 1);
+    if (!in || !stk || !pre) { free(in); free(stk); free(pre); return 0; }
+    int sp = 0, size = 0, ok = 1;
+    in[hdr] = 1;
+    if (i != hdr) { in[i] = 1; stk[sp++] = i; }
+    while (sp > 0) {
+        int x = stk[--sp];
+        for (int p = 0; p < n; p++) {
+            if (in[p]) continue;
+            const BB *pb = &f->bbs[p];
+            for (int k = 0; k < ir_bb_n_succ(pb); k++)
+                if (ir_bb_succ_at(pb, k) == x) { in[p] = 1; stk[sp++] = p; break; }
+        }
+    }
+    for (int b = 0; b < n; b++) if (in[b]) { size++; if (b < hdr) ok = 0; }
+    /* entry only by the header, each such edge an unconditional last-op BR */
+    for (int b = 0; b < n && ok; b++) {
+        if (in[b]) continue;
+        const BB *bb = &f->bbs[b];
+        for (int k = 0; k < ir_bb_n_succ(bb); k++) {
+            int t = ir_bb_succ_at(bb, k);
+            if (t < 0 || t >= n || !in[t]) continue;
+            if (t != hdr || bb->n_ops == 0) { ok = 0; break; }
+            const Op *last = &bb->ops[bb->n_ops - 1];
+            if (last->kind != IR_BR || last->label != hdr) { ok = 0; break; }
+            pre[b] = 1;
+        }
+    }
+    /* exits only by an unconditional last-op BR */
+    for (int b = 0; b < n && ok; b++) {
+        if (!in[b]) continue;
+        const BB *bb = &f->bbs[b];
+        for (int k = 0; k < ir_bb_n_succ(bb); k++) {
+            int t = ir_bb_succ_at(bb, k);
+            if (t < 0 || t >= n || in[t]) continue;
+            const Op *last = bb->n_ops ? &bb->ops[bb->n_ops - 1] : NULL;
+            if (!last || last->kind != IR_BR || last->label != t) { ok = 0; break; }
+        }
+    }
+    free(stk);
+    if (!ok) { free(in); free(pre); return 0; }
+    *pin = in; *ppre = pre;
+    return size;
+}
+
 static void dh_select(Func *f, const int *bb_alias)
 {
     dh_free();
@@ -10034,46 +10099,10 @@ static void dh_select(Func *f, const int *bb_alias)
             if (hdr < 0 || hdr >= n || hdr > i) continue;       /* a back edge */
             if (bb_alias && bb_alias[hdr] >= 0) continue;
             /* the natural loop: the header and everything reaching the latch without it */
-            char *in = calloc((size_t)n, 1); int *stk = malloc((size_t)n * sizeof(int));
-            char *pre = calloc((size_t)n, 1);
-            if (!in || !stk || !pre) { free(in); free(stk); free(pre); continue; }
-            int sp = 0, size = 0, ok = 1;
-            in[hdr] = 1;
-            if (i != hdr) { in[i] = 1; stk[sp++] = i; }
-            while (sp > 0) {
-                int x = stk[--sp];
-                for (int p = 0; p < n; p++) {
-                    if (in[p]) continue;
-                    const BB *pb = &f->bbs[p];
-                    for (int k = 0; k < ir_bb_n_succ(pb); k++)
-                        if (ir_bb_succ_at(pb, k) == x) { in[p] = 1; stk[sp++] = p; break; }
-                }
-            }
-            for (int b = 0; b < n; b++) if (in[b]) { size++; if (b < hdr) ok = 0; }
-            /* entry only by the header, each such edge an unconditional last-op BR */
-            for (int b = 0; b < n && ok; b++) {
-                if (in[b]) continue;
-                const BB *bb = &f->bbs[b];
-                for (int k = 0; k < ir_bb_n_succ(bb); k++) {
-                    int t = ir_bb_succ_at(bb, k);
-                    if (t < 0 || t >= n || !in[t]) continue;
-                    if (t != hdr || bb->n_ops == 0) { ok = 0; break; }
-                    const Op *last = &bb->ops[bb->n_ops - 1];
-                    if (last->kind != IR_BR || last->label != hdr) { ok = 0; break; }
-                    pre[b] = 1;
-                }
-            }
-            /* exits only by an unconditional last-op BR */
-            for (int b = 0; b < n && ok; b++) {
-                if (!in[b]) continue;
-                const BB *bb = &f->bbs[b];
-                for (int k = 0; k < ir_bb_n_succ(bb); k++) {
-                    int t = ir_bb_succ_at(bb, k);
-                    if (t < 0 || t >= n || in[t]) continue;
-                    const Op *last = bb->n_ops ? &bb->ops[bb->n_ops - 1] : NULL;
-                    if (!last || last->kind != IR_BR || last->label != t) { ok = 0; break; }
-                }
-            }
+            char *in = NULL, *pre = NULL;
+            int size = region_loop(f, i, hdr, &in, &pre);
+            int ok = size > 0;
+            if (!ok) continue;
             int home = -1;
             if (ok && size < best_sz) {
                 for (int v = 0; v < f->n_vregs && home < 0; v++) {
@@ -10128,7 +10157,7 @@ static void dh_select(Func *f, const int *bb_alias)
                 best_in = in; best_pre = pre; best_h = hdr; best_home = home; best_sz = size;
                 in = pre = NULL;
             }
-            free(in); free(pre); free(stk);
+            free(in); free(pre);
         }
     }
     L.ss_cur_g = saved_g;
@@ -10156,6 +10185,105 @@ static void dh_flush(FILE *out, Func *f, int tgt)
     invalidate_hl_cache(); invalidate_de_cache(); invalidate_bc_cache(); invalidate_a_cache();
 }
 
+/* ---- BC -> HL region: selection, entry copy, exit copy ---- */
+static void hw_free(void)
+{
+    free(hw.in); free(hw.pre);
+    hw.in = hw.pre = NULL; hw.home = -1; hw.active = 0;
+}
+
+/* Every op of the loop is the home's in-place `SHL_CXOR`, or steps/tests a byte counter that
+   keeps HL and BC alone (a resident E home, an index-register half, an (ix+d) byte). */
+static int hw_op_ok(const Func *f, const BB *bb, int j, int h, const char *in)
+{
+    const Op *o = &bb->ops[j];
+    switch (o->kind) {
+    case IR_NOP: case IR_BR:
+        return 1;
+    case IR_SHL_CXOR:
+        return o->dst == h && o->src[0] == h;
+    case IR_BR_COND: case IR_BR_ZERO:
+        if (o->label < 0 || o->label >= f->n_bbs || !in[o->label]) return 0;
+        /* fall through */
+    case IR_DEC: case IR_INC: {
+        int c = o->kind == IR_DEC || o->kind == IR_INC ? o->dst : o->src[0];
+        if (o->kind == IR_DEC || o->kind == IR_INC) { if (o->dst != o->src[0]) return 0; }
+        if (c < 0 || c >= f->n_vregs || f->vregs[c].width != 1) return 0;
+        if (f->vregs[c].flags & (IR_VREG_VOLATILE | IR_VREG_ADDR_TAKEN)) return 0;
+        return ir_home_assigned(f, c) == IR_PR_E || dh_counter_ok(f, c);
+    }
+    default:
+        return 0;
+    }
+}
+
+static void hw_select(Func *f, const int *bb_alias)
+{
+    hw_free();
+    if (opt_disabled("bc-hl-region") || !f || f->n_bbs < 2 || f->n_vregs < 1) return;
+    if (dh.home >= 0 || hlpin.on) return;
+    for (int k = 0; k < f->n_bbs; k++) if (f->bbs[k].id != k) return;
+    if (!CPU_HAS_CB_SHIFTS() || IS_808x()) return;
+    int n = f->n_bbs;
+    for (int i = 0; i < n; i++) {
+        const BB *latch = &f->bbs[i];
+        for (int s = 0; s < ir_bb_n_succ(latch); s++) {
+            int hdr = ir_bb_succ_at(latch, s);
+            if (hdr < 0 || hdr >= n || hdr > i) continue;
+            if (bb_alias && bb_alias[hdr] >= 0) continue;
+            char *in = NULL, *pre = NULL;
+            if (!region_loop(f, i, hdr, &in, &pre)) continue;
+            int home = -1, bad = 0;
+            for (int b = 0; b < n && !bad; b++) {
+                if (!in[b]) continue;
+                for (int j = 0; j < f->bbs[b].n_ops && !bad; j++) {
+                    const Op *o = &f->bbs[b].ops[j];
+                    if (o->kind == IR_SHL_CXOR) {
+                        if (home < 0) home = o->dst;
+                        else if (home != o->dst) bad = 1;
+                    }
+                }
+            }
+            if (home < 0 || bad || !bc_word_home_ok(f, home)) { free(in); free(pre); continue; }
+            /* the home is live into the loop and no other vreg of the loop is a register home */
+            for (int b = 0; b < n && !bad; b++) {
+                if (!in[b]) continue;
+                for (int j = 0; j < f->bbs[b].n_ops && !bad; j++) {
+                    const Op *o = &f->bbs[b].ops[j];
+                    if (!hw_op_ok(f, &f->bbs[b], j, home, in)) { bad = 1; break; }
+                    int u[16], nu = ir_op_uses(o, u, 16), dd[8], nd = ir_op_defs(o, dd, 8);
+                    for (int q = 0; q < nu + nd; q++) {
+                        int w = q < nu ? u[q] : dd[q - nu];
+                        if (w < 0 || w == home) continue;
+                        PhysReg pw = ir_home_assigned(f, w);
+                        if (pw == IR_PR_HL || pw == IR_PR_BC || pw == IR_PR_B || pw == IR_PR_C
+                            || pw == IR_PR_DEHL) bad = 1;
+                    }
+                }
+            }
+            if (bad) { free(in); free(pre); continue; }
+            hw.home = home; hw.in = in; hw.pre = pre; hw.active = 0;
+            return;
+        }
+    }
+}
+
+/* The one edge into the loop: HL = the home. */
+static void hw_enter(FILE *out)
+{
+    emit(out, "ld\thl,bc");
+    invalidate_hl_cache(); invalidate_a_cache();
+}
+
+/* An edge out of the loop: BC = the home again, if the exit still reads it. */
+static void hw_leave(FILE *out, Func *f, int tgt)
+{
+    const BB *t = (tgt >= 0 && tgt < f->n_bbs) ? &f->bbs[tgt] : NULL;
+    if (t && t->live_in && !ir_bitset_get((const BitSet *)t->live_in, hw.home)) return;
+    emit(out, "ld\tbc,hl");
+    invalidate_hl_cache(); invalidate_a_cache();
+}
+
 static void confirm_word_home_pick_core(Func *f, const int *bb_alias);
 static void confirm_word_home_pick(Func *f, const int *bb_alias)
 {
@@ -10179,6 +10307,7 @@ static void confirm_word_home_pick(Func *f, const int *bb_alias)
             L.cur_frameless = frameless_ok(f);
         }
     }
+    hw_select(f, bb_alias);
 }
 static void confirm_word_home_pick_core(Func *f, const int *bb_alias)
 {
@@ -12985,8 +13114,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         }
     }
     /* A pointer home no edge out of the region reads again: its slot stays unwritten. */
-    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0 && g_hc.home_is_word
-        && f->de_home_is_ptr) {
+    if (L.cur_func_ehome >= 0 && L.cur_home_region_lo >= 0
+        && ((g_hc.home_is_word && f->de_home_is_ptr)
+            || (!g_hc.home_is_word && !opt_disabled("ehome-exit-dead")))) {
         int dead = 1;
         for (int b = L.cur_home_region_lo; b <= L.cur_home_region_hi && dead; b++) {
             const BB *sb = &f->bbs[b];
@@ -14215,6 +14345,17 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     else if (dh.active && op->label >= 0 && op->label < f->n_bbs
                              && !dh.in[op->label])
                         dh_flush(out, f, op->label);
+                }
+            }
+            /* [bc-hl-region] enter / leave the loop with the word in HL */
+            if (hw.home >= 0) {
+                hw.active = hw.in[bb->id];
+                if (op->kind == IR_BR && j == bb->n_ops - 1) {
+                    if (hw.pre[bb->id])
+                        hw_enter(out);
+                    else if (hw.active && op->label >= 0 && op->label < f->n_bbs
+                             && !hw.in[op->label])
+                        hw_leave(out, f, op->label);
                 }
             }
             /* [hl-pin] The one edge into the loop: put its bound in HL first. */

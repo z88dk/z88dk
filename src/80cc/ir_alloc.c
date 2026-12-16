@@ -811,7 +811,7 @@ static int bc_safe_producer(int k)
     case IR_LD_MEM: case IR_LEA: case IR_MOV:
     case IR_ADD: case IR_SUB: case IR_RSUB:
     case IR_AND: case IR_OR: case IR_XOR:
-    case IR_SHL: case IR_SHR:
+    case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
     case IR_INC: case IR_DEC:
     case IR_NEG: case IR_NOT:
     case IR_CONV_ZX: case IR_CONV_SX:
@@ -5918,7 +5918,7 @@ void ir_alloc(Func *f)
             case IR_MOV: case IR_POSTSTEP:
             case IR_ADD: case IR_SUB: case IR_RSUB:
             case IR_AND: case IR_OR: case IR_XOR:
-            case IR_SHL: case IR_SHR:
+            case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
             case IR_INC: case IR_DEC:
             case IR_NEG: case IR_NOT:
             case IR_CMP_EQ:  case IR_CMP_NE:
@@ -6045,7 +6045,7 @@ void ir_alloc(Func *f)
                    (for ADD/SUB) when dst is PR_DE. */
                 producer_ok = 1;
                 break;
-            case IR_SHL: case IR_SHR:
+            case IR_SHL: case IR_SHR: case IR_SHL_CXOR:
                 /* Int shifts: emit into HL as usual (the bit shifts
                    need add hl,hl / srl h / rr l etc.), then wrap with
                    ex de,hl on PR_DE dst. The count >= 16 zero-result

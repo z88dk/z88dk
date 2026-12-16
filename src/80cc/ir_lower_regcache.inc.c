@@ -4241,7 +4241,11 @@ static int op_de_clean(const Func *f, const Op *o)
     case IR_SHL: case IR_SHR:
         return dw == 1 && o->src[1] < 0;  /* const-count byte shift only */
     case IR_SHL_CXOR:
-        return dw == 1;                   /* byte in A, or `sla r` on a resident home */
+        /* byte in A, or `sla r` on a resident home; a word held in BC shifts in place there
+           (or in HL across a region), and neither touches DE */
+        return dw == 1
+            || (dw == 2 && o->dst == o->src[0] && CPU_HAS_CB_SHIFTS()
+                && bc_word_home_ok(f, o->dst) && !opt_disabled("shl-cxor-bc"));
     case IR_CONV_TRUNC: {
         /* width1<-width1 truncation is load_byte_to_a + store_a_byte — an
            A-only byte copy (slot address via HL), never touching DE/E. The
