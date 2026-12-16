@@ -1739,8 +1739,12 @@ void scale(Kind type, Type *tag, int is_unsigned)
    cover. This is a win where the multiply is a library loop; a CPU with a
    native 16x16 multiply keeps its one instruction. The sequence is bounded
    so a dense program is not inflated for a rare constant. The larger budget
-   is a speed-for-size trade behind OPT_CONST_MUL: Z80N is always excluded,
-   where the hardware mul is cheaper than the inline sequence. */
+   is a speed-for-size trade behind OPT_CONST_MUL. KC160, R800, and Rabbit
+   stay on that 16x16 op. Z80N l_mult is three hardware mul de
+   instructions, and only a sequence of at most 12 inline instructions
+   beats that call. OPT_CONST_MUL, off by default, keeps Z80N on
+   call l_mult. With the flag on, the Z80N budget is 12. Other CPUs
+   use 18. */
 static int const_multiply_shift_add(int32_t value)
 {
     uint32_t v = (uint32_t)value & 0xffffu;
@@ -1749,8 +1753,15 @@ static int const_multiply_shift_add(int32_t value)
     int ones = 0;
     int i;
 
-    if (IS_KC160() || IS_R800() || IS_Z80N() || (c_cpu & CPU_RABBIT))
+    if (IS_KC160() || IS_R800() || (c_cpu & CPU_RABBIT))
         return 0;
+    /* Z80N l_mult is three hardware mul de. Flag off keeps the call.
+       Flag on caps the inline budget at 12. */
+    if (IS_Z80N()) {
+        if (!(c_speed_optimisation & OPT_CONST_MUL))
+            return 0;
+        budget = 12;
+    }
     if (v == 0)
         return 0;
     for (i = 0; i < 16; i++) {
@@ -1760,8 +1771,9 @@ static int const_multiply_shift_add(int32_t value)
         }
     }
     /* bits + ones instructions in total, including the two that park the
-       value in BC. Twelve is the default size budget; eighteen inlines
-       every constant through 511. */
+       value in BC. Twelve is the default size budget. Eighteen is the
+       OPT_CONST_MUL budget where l_mult is a library loop, and inlines
+       every constant through 511. Z80N stays at twelve. */
     if (bits + ones > budget)
         return 0;
     ol("ld\tb,h");

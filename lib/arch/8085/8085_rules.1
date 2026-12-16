@@ -789,3 +789,64 @@
 	ld	(de),a
 	ld	l,a
 	ld	h,0
+
+;; Signed `>> N` for N = 3..6. The helper loops `dec e` / `ret M` / `sra hl`.
+;; The returning `dec e` preserves carry, so carry matches the last `sra hl`.
+;; Z and S come from that `dec`. sccz80 retests HL (`ld a,h` / `or l`) and
+;; does not read those flags. `ld de,N` is 3 bytes and `call` is 3, so six
+;; `sra hl` ties the call and seven is larger. Unsigned shifts use
+;; `l_asr_u_hl_by_e` and stay a call.
+	ld	de,3
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,4
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,5
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+
+	ld	de,6
+	call	l_asr_hl_by_e
+=
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+	sra	hl
+
+;; Unsigned `>> 2` is two masked `>> 1` sequences. Each `and 127` only has
+;; to clear the sign bit that one `sra hl` filled. After two arithmetic
+;; shifts the same bits are the top two, so one `and 63` at the end matches.
+;; A per-bit `and 127` is the wrong mask for a wider shift. Unsigned N >= 3
+;; stays `call l_asr_u_hl_by_e`: three `sra hl` plus `and 31` is already
+;; larger than that call.
+	sra	hl
+	ld	a,127
+	and	h
+	ld	h,a
+	sra	hl
+	ld	a,127
+	and	h
+	ld	h,a
+=
+	sra	hl
+	sra	hl
+	ld	a,63
+	and	h
+	ld	h,a

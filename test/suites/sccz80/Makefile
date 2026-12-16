@@ -93,7 +93,9 @@ endif
 # funcname.c is the C99 __func__ array. 80cc still types the name as char *.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c,$(CFILES))
+# constmul.c is the Z80N constant-multiply listing lock. It has no main.
+# constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c,$(CFILES))
 endif
@@ -111,7 +113,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_bracesptr_local test_parambad test_arrcast
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -609,6 +611,27 @@ test_mulscale_codegen: mulscale.c
 	grep -qE '^[[:space:]]+add[[:space:]]+hl,bc$$' $@_opt.lst
 	grep -qE '^[[:space:]]+call[[:space:]]+l_mult' $@_opt.lst && exit 1 || true
 	rm -f $@.lst $@_opt.lst
+
+# Z80N l_mult is three hardware mul de. * 100 inlines when constmul is
+# set. * 127 stays call l_mult. KC160, R800, and Rabbit keep their own
+# multiply with the flag on.
+.PHONY: test_z80n_constmul
+test_z80n_constmul: constmul.c constmul127.c
+	zcc +test -vn -compiler=sccz80 -clib=z80n -S $< -o $@_def.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult$$' $@_def.lst
+	zcc +test -vn -compiler=sccz80 -clib=z80n -Cc--opt-code-speed=constmul -S $< -o $@_opt.lst
+	grep -qE '^[[:space:]]+add[[:space:]]+hl,bc$$' $@_opt.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult' $@_opt.lst && exit 1 || true
+	zcc +test -vn -compiler=sccz80 -clib=z80n -Cc--opt-code-speed=constmul -S constmul127.c -o $@_loss.lst
+	grep -qE '^[[:space:]]+call[[:space:]]+l_mult$$' $@_loss.lst
+	grep -qE '^[[:space:]]+add[[:space:]]+hl,bc$$' $@_loss.lst && exit 1 || true
+	zcc +test -vn -compiler=sccz80 -clib=kc160 -Cc--opt-code-speed=constmul -S $< -o $@_kc.lst
+	grep -qE '^[[:space:]]+mul[[:space:]]+de,hl$$' $@_kc.lst
+	zcc +test -vn -compiler=sccz80 -mr800 -Cc--opt-code-speed=constmul -S $< -o $@_r8.lst
+	grep -qE 'defb[[:space:]]+\$$ED,\$$D3' $@_r8.lst
+	zcc +test -vn -compiler=sccz80 -clib=rabbit -Cc--opt-code-speed=constmul -S $< -o $@_rb.lst
+	grep -qE '^[[:space:]]+mul$$' $@_rb.lst
+	rm -f $@_def.lst $@_opt.lst $@_loss.lst $@_kc.lst $@_r8.lst $@_rb.lst
 
 # 0x12345678 is not exact in a 24-bit mantissa. --genmath keeps the 6-byte value.
 test_literal.bin: $(SOURCES) literal.c

@@ -1,7 +1,7 @@
 
 
 
-SOURCES = $(wildcard *.c) $(wildcard z80n/*.c) $(wildcard rabbit/*.c) $(wildcard z180/*.c) $(wildcard 8080/*.c)
+SOURCES = $(wildcard *.c) $(wildcard z80n/*.c) $(wildcard rabbit/*.c) $(wildcard z180/*.c) $(wildcard 8080/*.c) $(wildcard 8085/*.c) $(wildcard vm1/*.c)
 OUTPUT = $(SOURCES:.c=.opt)
 
 
@@ -9,6 +9,20 @@ all: $(OUTPUT)
 
 8080/%.opt: 8080/%.c
 	zcc +test -compiler=sccz80 -m8080 -vn -a $^ -o $@.tmp1
+	@cat $@.tmp1 | grep -v '^;'  | grep -v MODULE|grep -v C_LINE > $@.tmp2
+	diff -w $@.tmp2 results/$@
+	@mv -f $@.tmp1 $@
+	@rm $@.tmp2
+
+8085/%.opt: 8085/%.c
+	zcc +test -compiler=sccz80 -m8085 -vn -a $^ -o $@.tmp1
+	@cat $@.tmp1 | grep -v '^;'  | grep -v MODULE|grep -v C_LINE > $@.tmp2
+	diff -w $@.tmp2 results/$@
+	@mv -f $@.tmp1 $@
+	@rm $@.tmp2
+
+vm1/%.opt: vm1/%.c
+	zcc +test -compiler=sccz80 -mvm1 -vn -a $^ -o $@.tmp1
 	@cat $@.tmp1 | grep -v '^;'  | grep -v MODULE|grep -v C_LINE > $@.tmp2
 	diff -w $@.tmp2 results/$@
 	@mv -f $@.tmp1 $@
