@@ -1432,6 +1432,109 @@ static int check_existing_parameter(Type *func, Type *param)
     return 0;
 }
 
+/* The integer value of a constant object, as its type holds it */
+static int64_t const_object_wrap(Type *type, double v)
+{
+    int64_t x = (int64_t)v;
+
+    if ( type->isbool )
+        return x != 0;
+    switch ( type->size ) {
+    case 1:  return type->isunsigned ? (int64_t)(uint8_t)x  : (int64_t)(int8_t)x;
+    case 2:  return type->isunsigned ? (int64_t)(uint16_t)x : (int64_t)(int16_t)x;
+    case 4:  return type->isunsigned ? (int64_t)(uint32_t)x : (int64_t)(int32_t)x;
+    default: return x;
+    }
+}
+
+/* N3833: a const integer object with a constant initialiser is implicitly constexpr, unless it is volatile, or has
+   external linkage. `implicit_ok` says the storage allows it (block scope, or static at file scope). */
+static int const_object_eligible(Type *type, int implicit_ok)
+{
+    if ( type->isvolatile )
+        return 0;
+    if ( !(type->isconstexpr || (implicit_ok && type->isconst)) )
+        return 0;
+    /* long long needs more than the double the value travels in */
+    return type->kind == KIND_CHAR || type->kind == KIND_INT || type->kind == KIND_SHORT || type->kind == KIND_LONG;
+}
+
+static void note_const_object(SYMBOL *sym, Type *type, double v)
+{
+    sym->constexpr_valid = 1;
+    sym->constexpr_val = const_object_wrap(type, v);
+}
+
+/* The initialiser that follows is up to the next `;` or `,` and is made only of constants, operators and names known to
+   be constant, so parsing it ahead of time has no effect beyond finding its value. */
+static int const_init_ahead(void)
+{
+    int depth = 0;
+
+    (void)tk_peek_kind_at_lptr();
+    for ( int i = 0; ; i++ ) {
+        Token *t = tk_peek(current_tokeniser, i);
+
+        if ( t == NULL )
+            return 0;
+        switch ( t->kind ) {
+        case TK_SEMI:
+        case TK_COMMA:
+            if ( depth == 0 )
+                return i > 0;
+            break;
+        case TK_LPAREN:
+            depth++;
+            break;
+        case TK_RPAREN:
+            if ( --depth < 0 )
+                return 0;
+            break;
+        case TK_IDENT: {
+            Token *next = tk_peek(current_tokeniser, i + 1);
+
+            if ( next == NULL || next->kind == TK_LPAREN || t->text == NULL )
+                return 0;
+            if ( strcmp(t->text, "true") && strcmp(t->text, "false") ) {
+                SYMBOL *ptr = find_const_object(t->text);
+
+                if ( ptr == NULL ) {
+                    ptr = findglb(t->text);
+                    if ( ptr == NULL || ptr->ident != ID_ENUM )
+                        return 0;
+                }
+            }
+            break;
+        }
+        case TK_NUMBER: case TK_CHAR: case TK_KEYWORD:
+        case TK_PLUS: case TK_MINUS: case TK_STAR: case TK_SLASH: case TK_PERCENT:
+        case TK_AMP: case TK_PIPE: case TK_CARET: case TK_TILDE: case TK_BANG:
+        case TK_SHL: case TK_SHR: case TK_LT: case TK_GT: case TK_LE: case TK_GE: case TK_EQ: case TK_NE:
+        case TK_LAND: case TK_LOR: case TK_QUESTION: case TK_COLON:
+            break;
+        default:
+            return 0;
+        }
+    }
+}
+
+/* After the `=` of a static object: its initialiser decides whether the object is a named constant. The
+   parse position is left where it was. */
+static void peek_const_object(SYMBOL *sym, Type *type, int implicit_ok)
+{
+    int    save = lptr;
+    double v;
+    Kind   vt;
+
+    if ( !const_object_eligible(type, implicit_ok) || (sym->flags & ASSIGNED_ADDR) )
+        return;
+    if ( !type->isconstexpr && !const_init_ahead() )
+        return;
+    if ( constexpr(&v, &vt, 0) && !kind_is_floating(vt) && (rcmatch(';') || rcmatch(',')) )
+        note_const_object(sym, type, v);
+    lptr = save;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
@@ -1732,6 +1835,7 @@ Node *declare_local(int local_static)
             if ( cmatch('=')) {
                 sym->isassigned = 1;
                 sym->initialised = 1;
+                peek_const_object(sym, type, 1);
                 initials(namebuf, type, &init_node);
             } else {
                 sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
@@ -1807,6 +1911,13 @@ Node *declare_local(int local_static)
                         }
                         if ( type->isbool && !expr_type->isbool )
                             pair->node = ast_to_bool(pair->node);
+                        if ( const_object_eligible(type, 1) && pair->node ) {
+                            Node *folded = ast_fold_constants(pair->node);
+
+                            if ( folded && folded->ast_type == AST_LITERAL && folded->type
+                                 && !kind_is_floating(folded->type->kind) )
+                                note_const_object(sym, type, (double)folded->zval);
+                        }
                         array_add(arr, ast_decl(sym, pair->node));
                         if ( expr_type->kind == KIND_VOID ) {
                             warningfmt("void","Assigning from a void expression");
@@ -2215,18 +2326,9 @@ Type *dodeclare(enum storage_type storage)
 
         needchar('=');
         sym->initialised = 1;
-        if ( type->isconstexpr && (type->kind == KIND_CHAR || type->kind == KIND_INT || type->kind == KIND_LONG) ) {
-            /* Peek the initialiser: a constant integer makes the object
-               usable in constant expressions (array sizes, static_assert) */
-            int    save = lptr;
-            double v;
-            Kind   vt;
-            if ( constexpr(&v, &vt, 0) && !kind_is_floating(vt) && (rcmatch(';') || rcmatch(',')) ) {
-                sym->constexpr_valid = 1;
-                sym->constexpr_val = (int64_t)v;
-            }
-            lptr = save;
-        }
+        /* Peek the initialiser: a constant integer makes the object usable in constant expressions (array sizes,
+           static_assert); a const one does so implicitly when it is static (N3833) */
+        peek_const_object(sym, type, storage == LSTATIC);
         /* Q3b: capture the init AST for file-scope globals so the
            optimization passes (fold, simplify, etc.) can rewrite it
            and `--ast-print` can render it. The data section still

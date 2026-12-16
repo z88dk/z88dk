@@ -1195,6 +1195,13 @@ again:
                 }
                 errorfmt("Expecting a constant expression for static initialisation\n",1);
                 junk();
+            } else if ( !gotref && !ispointer(type) && type->kind != KIND_ARRAY && find_const_object(sname) ) {
+                /* a named constant (constexpr, or a const integer, N3833) starts a constant expression */
+                lptr = klptr;
+                parencount = 0;
+                constexpr_z_exact(&zvalue, &ivalue, &valtype, 1, &exact_value);
+                value = (double)exact_value;
+                goto constdecl;
             } else if ((ptr = findglb(sname))) {
                 Type *ptype = ptr->ctype;
 

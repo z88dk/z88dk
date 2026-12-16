@@ -655,7 +655,18 @@ int heira(LVALUE *lval)
            would produce three OP_DEREFs and a duplicate load. */
         return 1; /* dereferenced pointer is lvalue */
     } else if (cmatch('&')) {
-        if (heira(lval) == 0) {
+        int  keep = 0;
+
+        /* `&n` of a constant object is the address of the object, not of its value */
+        if ( tk_peek_kind_at_lptr() == TK_IDENT ) {
+            Token *tok = tk_peek(current_tokeniser, 0);
+
+            keep = tok && tok->text && find_const_object(tok->text) != NULL;
+        }
+        primary_keep_object = keep;
+        k = heira(lval);
+        primary_keep_object = 0;
+        if (k == 0) {
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;

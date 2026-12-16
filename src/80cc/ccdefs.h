@@ -361,6 +361,8 @@ extern SYMBOL  *findstc(char *sname);
 extern void     stc_declare(const char *sname, SYMBOL *sym);
 extern void     stc_reset(void);
 extern int      stc_shadows(const char *sname, int level);
+extern SYMBOL  *find_const_object(const char *name);
+extern int      primary_keep_object;
 extern SYMBOL  *findglb(const char *sname);
 extern SYMBOL  *findloc(char *sname);
 extern SYMBOL  *addglb(char *sname, Type *type, enum ident_type id, Kind kind, int value, enum storage_type storage);
