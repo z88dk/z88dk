@@ -1005,7 +1005,7 @@ $(call longir,fp_to_int,std fp)
 $(call longir,fp_to_int_reg,std,-fp-mode=ieee --math16 --math32)
 $(call longir,linewrap,std fp)
 $(call longir,widen,std fp)
-$(call longir,hwmul,std z180 ez80 z80n kc160 fp z180_fp ez80_fp z80n_fp kc160_fp)
+$(call longir,hwmul,std z180 ez80 z80n kc160 fp z180_fp ez80_fp z80n_fp kc160_fp r800 r800_fp)
 $(call longir,narrowmul,std fp 8080 r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,derefcmp,std fp)
 $(call longir,bytecmp,std fp 8080 gbz80 r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
@@ -2905,3 +2905,7 @@ shlcxor_off.bin: $(SOURCES) shlcxor.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=shl-cxor -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: shlcxor_off.bin
+$(call longir,boolbranch,std fp 8080 8085 gbz80 r4k z180 ez80 z80n)
+$(call longir,boolbranch,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)
+$(call longir,callrestore_bc,std fp 8080 8085 gbz80 r4k z180 ez80 z80n,-lm)
+$(call longir,callrestore_bc,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp)

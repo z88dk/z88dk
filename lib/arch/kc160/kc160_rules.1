@@ -5,6 +5,7 @@
 	ex	de,hl
 	ld	hl,%1	;const
 
+%notcompiler 80cc
 	pop	bc
 	pop	de
 	push	de
@@ -12,20 +13,22 @@
 =
 	ld	de,(sp+2)
 
-;; NOT for sdcc. The `pop bc` discards the old TOS into BC; the folded
-;; form leaves BC alone, so the rule is only sound where BC is dead.
-;; That holds for sccz80 and 80cc, but sdcc keeps values in BC across
-;; this shape and the fold corrupted them -- fixedbench on kc160 gave a
-;; wrong checksum until this gate went in. It only showed up in company:
-;; the failure needs this rule PLUS one of the two folds that reshape the
-;; surrounding code (`ld ix,0/add ix,sp`, or the paired (ix+n) byte
-;; stores), which is why bisecting to a single rule found nothing.
+;; NOT for sdcc or 80cc. The `pop bc` discards the old TOS into BC; the folded
+;; form leaves BC alone, so the rule is only sound where BC is dead. That is
+;; sccz80's discard-TOS idiom. sdcc keeps values in BC across this shape and the
+;; fold corrupted them -- fixedbench on kc160 gave a wrong checksum until this
+;; gate went in. 80cc brackets calls with `push bc` / `pop bc`, where the pop is a
+;; real restore: stdcbench's insertion sort lost its loop counter when the pop
+;; before `push hl; pop iy` became `ld (sp+0),hl; pop iy`. The same rule is
+;; gated off 80cc in rabbit_rules.1.
 %notcompiler sdcc
+%notcompiler 80cc
 	pop	bc
 	push	hl
 =
 	ld	(sp+0),hl
 
+%notcompiler 80cc
 	pop	bc
 	pop	de
 	push	hl
