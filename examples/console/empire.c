@@ -626,7 +626,7 @@ void action_grain_report(void)
          
          if (FLAG)
          {
-            printf("%s %s, please think again\nYou only have %.0f bushels.\n", Z[K][(int)A[K][17]], Z[K,0], A[K][2]);
+            printf("%s %s, please think again\nYou only have %.0f bushels.\n", Z[K][(int)A[K][17]], Z[K][0], A[K][2]);
             PAUSE(3000);
          }
       }
