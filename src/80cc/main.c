@@ -136,7 +136,7 @@ static option  sccz80_opts[] = {
     { 0, "unsigned", OPT_BOOL, "Make all types unsigned", &c_default_unsigned, NULL, 0 },
     { 0, "std", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<standard> The C standard: c89, c99, c11, c17, c23, c2y: The default is c23", NULL, opt_std, 0 },
     { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
-    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers, kr-definition, empty-parameter-list) or a group: gnu (GNU extensions), c23, c2y, removed-in-c23 (features removed in C23 but still accepted with a warning). `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
+    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers, kr-definition, empty-parameter-list, const-named) or a group: gnu (GNU extensions), c23, c2y, removed-in-c23 (features removed in C23 but still accepted with a warning). `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
 
 
     { 0, "", OPT_HEADER, "Code generation options", NULL, NULL, 0 },
@@ -1231,19 +1231,33 @@ static void opt_reject(option *arg, char *val)
     }
 }
 
+static opt_name *ext_lookup(const char *name, const char *group)
+{
+    opt_name *f;
+
+    if (!ext_rejected_names) return NULL;
+    HASH_FIND_STR(ext_rejected_names, name, f);
+    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
+    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
+    return f;
+}
+
 /* Reports an error when `name` (or its `group`, or `all`) was rejected on the command
    line; `what` says what was written. Returns 1 when rejected. */
 int ext_check(const char *name, const char *group, const char *what)
 {
-    opt_name *f;
+    opt_name *f = ext_lookup(name, group);
 
-    if (!ext_rejected_names) return 0;
-    HASH_FIND_STR(ext_rejected_names, name, f);
-    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
-    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
     if (!f) return 0;
     errorfmt("%s is not accepted (--reject=%s)", 1, what, f->name);
     return 1;
+}
+
+/* For a feature that is a change of meaning, not new syntax: there is nothing to report, the code just means what it
+   meant before the feature. Returns 1 when `name` (or its `group`, or `all`) was rejected. */
+int ext_rejected(const char *name, const char *group)
+{
+    return ext_lookup(name, group) != NULL;
 }
 
 void SetDefine(option *arg, char* val)

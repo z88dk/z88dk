@@ -111,6 +111,7 @@ extern void       count_of(LVALUE *lval);
 extern int        generic_selection(LVALUE *lval);
 extern void       generic_selection_span(int *after_end);
 extern int        ext_check(const char *name, const char *group, const char *what);
+extern int        ext_rejected(const char *name, const char *group);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);
 extern void       write_constant_queue(void);

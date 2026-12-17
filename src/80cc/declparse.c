@@ -1469,6 +1469,8 @@ static int const_object_eligible(Type *type, int implicit_ok)
 {
     if ( type->isvolatile )
         return 0;
+    if ( implicit_ok && type->isconst && !type->isconstexpr && ext_rejected("const-named", "c2y") )
+        return 0;
     if ( !(type->isconstexpr || (implicit_ok && type->isconst)) )
         return 0;
     /* long long needs more than the double the value travels in */
