@@ -206,6 +206,7 @@ extern int        cpp_close(FILE *fp);
 
 /* expr.c */
 extern struct nodepair *expression(int *con, zdouble *val, Type **type);
+extern struct nodepair *comma_expression(int *con, zdouble *val, Type **type);
 extern int        heir1(LVALUE *lval);
 extern int        heira(LVALUE *lval);
 

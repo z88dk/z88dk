@@ -2638,6 +2638,7 @@ $(call longir,c23,std fp 8080 gbz80,-lm)
 $(call longir,constnamed,std fp 8080 8085 gbz80,-lm)
 $(call longir,parens,std fp 8080 8085 gbz80,-lm)
 $(call longir,structternary,std fp 8080 8085 gbz80,-lm)
+$(call longir,commasubscript,std fp 8080 8085 gbz80,-lm)
 
 # The attribute spellings must compile to exactly the keyword spellings
 all:	c23attr_asm.bin

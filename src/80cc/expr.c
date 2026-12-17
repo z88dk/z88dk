@@ -54,6 +54,32 @@ struct nodepair *expression(int  *con, zdouble *val, Type **type)
     return pair;
 }
 
+/* A full expression, comma operator included, as a subscript takes: `a[i, j]` is `a[j]` with i evaluated first. Not a
+   constant when there is a comma, so what the left operands do is kept. */
+struct nodepair *comma_expression(int *con, zdouble *val, Type **type)
+{
+    array *chain = NULL;
+    struct nodepair *pair;
+
+    for (;;) {
+        pair = expression(con, val, type);
+        if (!cmatch(','))
+            break;
+        if (pair->node) {
+            if (chain == NULL) chain = array_init(NULL);
+            array_add(chain, pair->node);
+        }
+    }
+    if (chain) {
+        if (pair->node) {
+            array_add(chain, pair->node);
+            pair->node = ast_compound(chain);
+        }
+        *con = 0;
+    }
+    return pair;
+}
+
 int heir1(LVALUE* lval)
 {
     LVALUE lval2={0}, lval3={0};
@@ -751,7 +777,7 @@ int heirb(LVALUE* lval)
                     return 0;
                 }
                 Node *array_node = lval->node;  /* the array/pointer being indexed */
-                struct nodepair *idx_pair = expression(&con, &dval, &type);
+                struct nodepair *idx_pair = comma_expression(&con, &dval, &type);
                 Node *idx_node = idx_pair ? idx_pair->node : NULL;
                 val = dval;
                 needchar(']');
