@@ -45,6 +45,20 @@
  *      copyst          (String copy routine)
  */
 
+#include <stdio.h>
+#include <ctype.h>
+#include <time.h>
+
+extern  int     dayofweek(int year, int month, int day);
+static  char    *stuff(char *buffer, int value, int flag, char *leading, char *trailing);
+extern  int     dotexttime(char *text);
+extern  void    dotime(void);
+extern  void    process(int year, int month, int day, int hour, int minute, int second, int daylight);
+extern  void    output(char *text);
+extern  void    put(char c);
+extern  int     get_line(void);
+extern  int     getval(int flag, int low, int high);
+
 extern  char    *nbrtxt(char *buffer, int datum, int ordflag);
 extern  char    *copyst(char *buffer, char *string);
 extern  char    *datetxt(char *buffer, int year, int month, int day);
@@ -77,10 +91,10 @@ static char *monthnames[] = {
 
 
 
-dayofweek(year, month, day)
-int     year;                                   /* Year, 1978 = 1978    */
-int     month;                                  /* Month, January = 1   */
-int     day;                                    /* Day of month, 1 = 1  */
+int dayofweek(
+int     year,                                   /* Year, 1978 = 1978    */
+int     month,                                  /* Month, January = 1   */
+int     day)                                    /* Day of month, 1 = 1  */
 /*
  * Return the day of the week on which this date falls: Sunday = 0.
  * Note, this routine is valid only for the Gregorian calender.
@@ -97,11 +111,11 @@ int     day;                                    /* Day of month, 1 = 1  */
 
 
 
-char *datetxt(buffer, year, month, day)
-char    *buffer;                        /* Output goes here             */
-int     year;                           /* Year, 1979 = 1979            */
-int     month;                          /* Month of year, Jan = 1       */
-int     day;                            /* Day in the month 1 = 1       */
+char *datetxt(
+char    *buffer,                        /* Output goes here             */
+int     year,                           /* Year, 1979 = 1979            */
+int     month,                          /* Month of year, Jan = 1       */
+int     day)                            /* Day in the month 1 = 1       */
 /*
  * Output the date in readable format:
  *      Tuesday, the third of October
@@ -169,11 +183,11 @@ static int day_year[] = {		/* Days in year for each month	*/
 	-1, -1, 30, 58, 89, 119, 150, 180, 211, 241, 272, 303, 333
 };					/* Note: Jan. 1 will equal zero	*/
 
-char *moontxt(buffer, year, month, day)
-char    *buffer;                        /* Where to put the text        */
-int     year;                           /* Year, 1978 = 1978            */
-int     month;                          /* Month, Jan = 1               */
-int     day;                            /* Day, 1 = 1                   */
+char *moontxt(
+char    *buffer,                        /* Where to put the text        */
+int     year,                           /* Year, 1978 = 1978            */
+int     month,                          /* Month, Jan = 1               */
+int     day)                            /* Day, 1 = 1                   */
 /*
  * Output the phase of the moon for the given year, month, day.
  * The routine calculates the year's epact (the age of the moon on Jan 1.),
@@ -338,10 +352,10 @@ static char *twenties[] = {
 	"nine"
 };
 
-char *nbrtxt(buffer, datum, ordflag)
-char    *buffer;                        /* Output string buffer         */
-int     datum;                          /* what to translate            */
-int     ordflag;                        /* 0 if cardinal, 1 if ordinal  */
+char *nbrtxt(
+char    *buffer,                        /* Output string buffer         */
+int     datum,                          /* what to translate            */
+int     ordflag)                        /* 0 if cardinal, 1 if ordinal  */
 /*
  * Translate a number to a readable text string, punctuation and all.
  * If ordflag is non-zero, ordinal numbers ("first, second") will
@@ -399,10 +413,9 @@ exit:   if (ordflag) op = copyst(op, "th");
 	return(op);
 }
 
-char *
-copyst(buffer, string)
-char    *buffer;
-char    *string;
+char *copyst(
+char    *buffer,
+char    *string)
 /*
  * Copy a string into buffer.  Return the free pointer.
  */
@@ -453,12 +466,12 @@ char    *string;
 extern char     *nbrtxt(char *buffer, int datum, int ordflag);
 extern char     *copyst(char *buffer, char *string);
 
-char *timetxt(buffer, hour, minute, second, daylight)
-char    *buffer;                        /* Output buffer                */
-int     hour;                           /* Hours 00 - 23                */
-int     minute;                         /* Minutes                      */
-int     second;                         /* Seconds                      */
-int     daylight;                       /* Non-zero if savings time     */
+char *timetxt(
+char    *buffer,                        /* Output buffer                */
+int     hour,                           /* Hours 00 - 23                */
+int     minute,                         /* Minutes                      */
+int     second,                         /* Seconds                      */
+int     daylight)                       /* Non-zero if savings time     */
 /*
  * Output time of day.
  */
@@ -546,13 +559,12 @@ int     daylight;                       /* Non-zero if savings time     */
 		: ", Digital Standard Time.  "));
 }
 
-static char *
-stuff(buffer, value, flag, leading, trailing)
-char    *buffer;                        /* Output goes here             */
-int     value;                          /* The value to print if > 0    */
-int     flag;                           /* flag is set to print leading */
-char    *leading;                       /* preceeded by ...             */
-char    *trailing;                      /* and followed by ...          */
+static char *stuff(
+char    *buffer,                        /* Output goes here             */
+int     value,                          /* The value to print if > 0    */
+int     flag,                           /* flag is set to print leading */
+char    *leading,                       /* preceeded by ...             */
+char    *trailing)                      /* and followed by ...          */
 /*
  * If value <= zero, output nothing. Else, output "leading" value "trailing".
  * Note: leading is output only if flag is set.
@@ -646,7 +658,6 @@ bugs
 #define LINEWIDTH       72              /* Width of line                */
 
 #include <stdio.h>
-#include <time.h>
 //#define	NULL		0
 #define	EOS		0
 //#define	FALSE		0
@@ -669,9 +680,9 @@ extern  char    *datetxt(char *buffer, int year, int month, int day);           
 extern  char    *timetxt(char *buffer, int hour, int minute, int second, int daylight);             /* Time of day getter           */
 extern  char    *moontxt(char *buffer, int year, int month, int day);             /* Phase of the moon getter     */
 
-main(argc, argv)
-int     argc;
-char    *argv[];
+void main(
+int     argc,
+char    *argv[])
 /*
  * Driver for time routines.  Usage:
  *
@@ -702,7 +713,7 @@ char    *argv[];
 		argv++;
 	}
 	if (argc == 2 && ((argv[1][0] == '-') || (argv[1][0] | 040) == 'x')) {
-		while (!getline()) {	/* Read and print times */
+		while (!get_line()) {	/* Read and print times */
 			dotexttime(line);
 		}
 		return;
@@ -721,7 +732,7 @@ char    *argv[];
 #endif
 }
 
-dotime()
+void dotime(void)
 /*
  * Print the time of day for Unix or VMS native mode.
  */
@@ -745,8 +756,8 @@ dotime()
 			p->tm_min, p->tm_sec, p->tm_isdst);
 }
 
-dotexttime(text)
-char    *text;                          /* Time text                    */
+int dotexttime(
+char    *text)                          /* Time text                    */
 /*
  * Create the time values and print them, return 1 on error.
  */
@@ -795,14 +806,14 @@ bad:    output("Bad parameters or date out of range in \"");
 
 static	char    outline[500];		/* Output buffer                */
 
-process(year, month, day, hour, minute, second, daylight)
-int     year;                           /* Year		1900 = 1900	*/
-int     month;                          /* Month	January = 1	*/
-int     day;                            /* Day		1 = 1		*/
-int	hour;				/* Hour		0 .. 23		*/
-int	minute;				/* Minute	0 .. 59		*/
-int	second;				/* Second	0 .. 59		*/
-int	daylight;			/* Daylight savings time if 1	*/
+void process(
+int     year,                           /* Year		1900 = 1900	*/
+int     month,                          /* Month	January = 1	*/
+int     day,                            /* Day		1 = 1		*/
+int	hour,				/* Hour		0 .. 23		*/
+int	minute,				/* Minute	0 .. 59		*/
+int	second,				/* Second	0 .. 59		*/
+int	daylight)			/* Daylight savings time if 1	*/
 /*
  * Output the information.  Note that the parameters are within range.
  */
@@ -822,8 +833,8 @@ int	daylight;			/* Daylight savings time if 1	*/
 }
 
 
-output(text)
-char    *text;                                  /* What to print        */
+void output(
+char    *text)                                  /* What to print        */
 /*
  * Output routine.  Text is output using put() so that lines are
  * not more than LINEWIDTH bytes long.  Current position is in global ccpos.
@@ -866,8 +877,8 @@ char    *text;                                  /* What to print        */
 	}
 }
 
-put(c)
-register char	c;
+void put(
+register char	c)
 /*
  * Actual output routine
  */
@@ -882,7 +893,7 @@ register char	c;
 	*lineptr++ = c;
 } 
 
-getline()
+int get_line(void)
 /*
  * Read text to global line[].  Return 1 on end of file, zero on ok.
  */
@@ -892,10 +903,10 @@ getline()
 	return (gets(line) == NULL);
 }
 
-getval(flag, low, high)
-int     flag;
-int     low;
-int     high;
+int getval(
+int     flag,
+int     low,
+int     high)
 /*
  * Global valptr points to a 2-digit positive decimal integer.
  * Skip over leading non-numbers and return the value.
