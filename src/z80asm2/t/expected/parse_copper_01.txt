@@ -1,0 +1,15 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_copper_01.asm
+Add input file: t//input/parse_copper_01.asm
+Parse source file: t//input/parse_copper_01.asm
+Module: parse_copper_01
+  Filename: t//input/parse_copper_01.asm
+  Statements:
+    t//input/parse_copper_01.asm:1: Directive DEFC Names=VALUE Exprs=42
+    t//input/parse_copper_01.asm:2: Label label
+    t//input/parse_copper_01.asm:2: Directive CU.WAIT Exprs=(line+1),42
+    t//input/parse_copper_01.asm:2: Directive CU.MOVE Exprs=register,2*3
+    t//input/parse_copper_01.asm:3: Directive CU.STOP
+    t//input/parse_copper_01.asm:3: Directive CU.NOP
+    t//input/parse_copper_01.asm:3: Directive MODULE Names=after_copper
+    t//input/parse_copper_01.asm:4: Directive SECTION Names=next_line

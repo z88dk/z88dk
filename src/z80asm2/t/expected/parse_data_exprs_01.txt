@@ -1,0 +1,39 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_data_exprs_01.asm
+Add input file: t//input/parse_data_exprs_01.asm
+Parse source file: t//input/parse_data_exprs_01.asm
+Module: parse_data_exprs_01
+  Filename: t//input/parse_data_exprs_01.asm
+  Statements:
+    t//input/parse_data_exprs_01.asm:1: Directive DEFW Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:1: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:2: Directive DEFW Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:2: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:3: Directive DEFW Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:3: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:5: Directive DEFW_BE Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:5: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:6: Directive DEFW_BE Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:6: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:7: Directive DEFW_BE Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:7: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:8: Directive DEFW_BE Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:8: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:9: Directive DEFW_BE Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:9: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:11: Directive DEFP Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:11: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:12: Directive DEFP Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:12: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:13: Directive DEFP Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:13: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:15: Directive DEFQ Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:15: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:16: Directive DEFQ Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:16: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:17: Directive DEFQ Exprs=1,(end-start),-3
+    t//input/parse_data_exprs_01.asm:17: Directive MODULE Names=after_data
+    t//input/parse_data_exprs_01.asm:19: Directive DEFC Names=VALUE Exprs=42
+    t//input/parse_data_exprs_01.asm:20: Label label
+    t//input/parse_data_exprs_01.asm:20: Directive DEFW Exprs=42
+    t//input/parse_data_exprs_01.asm:20: Directive DEFQ Exprs=9

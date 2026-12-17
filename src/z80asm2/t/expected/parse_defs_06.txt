@@ -1,0 +1,6 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_defs_06.asm
+Add input file: t//input/parse_defs_06.asm
+Parse source file: t//input/parse_defs_06.asm
+t//input/parse_defs_06.asm:1: error: Cannot parse ')' in expression
+t//input/parse_defs_06.asm:2: error: Expected expression after ORG

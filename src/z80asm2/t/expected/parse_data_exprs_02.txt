@@ -1,0 +1,60 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_data_exprs_02.asm
+Add input file: t//input/parse_data_exprs_02.asm
+Parse source file: t//input/parse_data_exprs_02.asm
+t//input/parse_data_exprs_02.asm:1: error: Expected an expression in DEFW
+t//input/parse_data_exprs_02.asm:2: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:3: error: Expected an expression in DEFW
+t//input/parse_data_exprs_02.asm:4: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:5: error: Expected an expression in DEFW
+t//input/parse_data_exprs_02.asm:6: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:7: error: Expected an expression in DEFW
+t//input/parse_data_exprs_02.asm:8: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:9: error: Cannot parse ')' in expression
+t//input/parse_data_exprs_02.asm:10: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:11: error: Cannot parse '2'
+t//input/parse_data_exprs_02.asm:12: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:13: error: Cannot parse '"x"' in expression
+t//input/parse_data_exprs_02.asm:14: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:16: error: Expected an expression in DEFW_BE
+t//input/parse_data_exprs_02.asm:17: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:18: error: Expected an expression in DEFW_BE
+t//input/parse_data_exprs_02.asm:19: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:20: error: Expected an expression in DEFW_BE
+t//input/parse_data_exprs_02.asm:21: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:22: error: Expected an expression in DEFW_BE
+t//input/parse_data_exprs_02.asm:23: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:24: error: Cannot parse ')' in expression
+t//input/parse_data_exprs_02.asm:25: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:26: error: Cannot parse '2'
+t//input/parse_data_exprs_02.asm:27: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:28: error: Cannot parse '"x"' in expression
+t//input/parse_data_exprs_02.asm:29: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:31: error: Expected an expression in DEFP
+t//input/parse_data_exprs_02.asm:32: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:33: error: Expected an expression in DEFP
+t//input/parse_data_exprs_02.asm:34: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:35: error: Expected an expression in DEFP
+t//input/parse_data_exprs_02.asm:36: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:37: error: Expected an expression in DEFP
+t//input/parse_data_exprs_02.asm:38: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:39: error: Cannot parse ')' in expression
+t//input/parse_data_exprs_02.asm:40: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:41: error: Cannot parse '2'
+t//input/parse_data_exprs_02.asm:42: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:43: error: Cannot parse '"x"' in expression
+t//input/parse_data_exprs_02.asm:44: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:46: error: Expected an expression in DEFQ
+t//input/parse_data_exprs_02.asm:47: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:48: error: Expected an expression in DEFQ
+t//input/parse_data_exprs_02.asm:49: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:50: error: Expected an expression in DEFQ
+t//input/parse_data_exprs_02.asm:51: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:52: error: Expected an expression in DEFQ
+t//input/parse_data_exprs_02.asm:53: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:54: error: Cannot parse ')' in expression
+t//input/parse_data_exprs_02.asm:55: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:56: error: Cannot parse '2'
+t//input/parse_data_exprs_02.asm:57: error: Expected expression after ORG
+t//input/parse_data_exprs_02.asm:58: error: Cannot parse '"x"' in expression
+t//input/parse_data_exprs_02.asm:59: error: Expected expression after ORG

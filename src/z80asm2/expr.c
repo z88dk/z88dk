@@ -145,7 +145,7 @@ static bool expr_parse_primary(Expr* expr, const Token** cur_token) {
     default:
         if (!expr->silent) {
             error_at_filename(token->filename, token->line_num,
-                              "Unexpected token '%s' in expression",
+                              "Cannot parse '%s' in expression",
                               token->text);
         }
         return false;
@@ -678,7 +678,7 @@ bool expr_parse_text(Expr* expr, const char* text, const char* error_filename,
     // check if there are any remaining tokens that were not consumed
     if (result && cur_token != NULL && cur_token->type != TK_EOL) {
         error_at_filename(error_filename, error_line_num,
-                          "Unexpected token '%s'",
+                          "Cannot parse '%s'",
                           token_type_to_string(cur_token->type));
         result = false;
     }
@@ -1128,7 +1128,7 @@ bool expr_tokens_if_expr(const Token* tokens, Define* defines, int* result) {
 
     // check if parse consumed all tokens
     if (p != NULL && p->type != TK_EOL) {
-        error_at_token(tokens, "Unexpected token '%s' in expression",
+        error_at_token(tokens, "Cannot parse '%s' in expression",
                        p->text);
         expr_free(expr);
         return false;
@@ -1160,7 +1160,7 @@ bool expr_tokens_rept_expr(const Token* tokens, Define* defines, int* result) {
 
     // check if parse consumed all tokens
     if (p != NULL && p->type != TK_EOL) {
-        error_at_token(tokens, "Unexpected token '%s' in expression",
+        error_at_token(tokens, "Cannot parse '%s' in expression",
                        p->text);
         expr_free(expr);
         return false;

@@ -1,0 +1,15 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_float_01.asm
+Add input file: t//input/parse_float_01.asm
+Parse source file: t//input/parse_float_01.asm
+Module: parse_float_01
+  Filename: t//input/parse_float_01.asm
+  Statements:
+    t//input/parse_float_01.asm:1: Directive DEFC Names=VALUE Exprs=2
+    t//input/parse_float_01.asm:3: Label label
+    t//input/parse_float_01.asm:3: Directive FLOAT Floats=1,2.5,14,20,4,0.25
+    t//input/parse_float_01.asm:4: Directive FLOAT Floats=8,5,10,1,1
+    t//input/parse_float_01.asm:5: Directive FLOAT Floats=0
+    t//input/parse_float_01.asm:5: Directive MODULE Names=after_float
+    t//input/parse_float_01.asm:6: Directive FLOAT Floats=-1.5
+    t//input/parse_float_01.asm:6: Directive SECTION Names=after_separator

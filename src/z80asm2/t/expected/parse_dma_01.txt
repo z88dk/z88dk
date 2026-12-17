@@ -1,0 +1,67 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_dma_01.asm
+Add input file: t//input/parse_dma_01.asm
+Parse source file: t//input/parse_dma_01.asm
+Module: parse_dma_01
+  Filename: t//input/parse_dma_01.asm
+  Statements:
+    t//input/parse_dma_01.asm:1: Label label
+    t//input/parse_dma_01.asm:1: Directive DMA.WR0 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:1: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:2: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:3: Directive DMA.WR0 Exprs=1,2,3
+    t//input/parse_dma_01.asm:5: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:6: Directive DMA.WR0 Exprs=symbol
+    t//input/parse_dma_01.asm:7: Label label
+    t//input/parse_dma_01.asm:7: Directive DMA.WR1 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:7: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:8: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:9: Directive DMA.WR1 Exprs=1,2,3
+    t//input/parse_dma_01.asm:11: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:12: Directive DMA.WR1 Exprs=symbol
+    t//input/parse_dma_01.asm:13: Label label
+    t//input/parse_dma_01.asm:13: Directive DMA.WR2 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:13: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:14: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:15: Directive DMA.WR2 Exprs=1,2,3
+    t//input/parse_dma_01.asm:17: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:18: Directive DMA.WR2 Exprs=symbol
+    t//input/parse_dma_01.asm:19: Label label
+    t//input/parse_dma_01.asm:19: Directive DMA.WR3 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:19: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:20: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:21: Directive DMA.WR3 Exprs=1,2,3
+    t//input/parse_dma_01.asm:23: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:24: Directive DMA.WR3 Exprs=symbol
+    t//input/parse_dma_01.asm:25: Label label
+    t//input/parse_dma_01.asm:25: Directive DMA.WR4 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:25: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:26: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:27: Directive DMA.WR4 Exprs=1,2,3
+    t//input/parse_dma_01.asm:29: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:30: Directive DMA.WR4 Exprs=symbol
+    t//input/parse_dma_01.asm:31: Label label
+    t//input/parse_dma_01.asm:31: Directive DMA.WR5 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:31: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:32: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:33: Directive DMA.WR5 Exprs=1,2,3
+    t//input/parse_dma_01.asm:35: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:36: Directive DMA.WR5 Exprs=symbol
+    t//input/parse_dma_01.asm:37: Label label
+    t//input/parse_dma_01.asm:37: Directive DMA.WR6 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:37: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:38: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:39: Directive DMA.WR6 Exprs=1,2,3
+    t//input/parse_dma_01.asm:41: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:42: Directive DMA.WR6 Exprs=symbol
+    t//input/parse_dma_01.asm:43: Label label
+    t//input/parse_dma_01.asm:43: Directive DMA.WR6 Exprs=1,symbol+2,(3*4)
+    t//input/parse_dma_01.asm:43: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:44: Directive SECTION Names=next_line
+    t//input/parse_dma_01.asm:45: Directive DMA.WR6 Exprs=1,2,3
+    t//input/parse_dma_01.asm:47: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:48: Directive DMA.WR6 Exprs=symbol
+    t//input/parse_dma_01.asm:49: Directive DEFC Names=VALUE Exprs=42
+    t//input/parse_dma_01.asm:50: Directive DMA.WR0 Exprs=1,42+2,other=3
+    t//input/parse_dma_01.asm:57: Directive MODULE Names=after_dma
+    t//input/parse_dma_01.asm:61: Directive DMA.WR6 Exprs=7

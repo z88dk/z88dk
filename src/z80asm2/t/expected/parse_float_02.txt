@@ -1,0 +1,26 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_float_02.asm
+Add input file: t//input/parse_float_02.asm
+Parse source file: t//input/parse_float_02.asm
+t//input/parse_float_02.asm:1: error: Expected a floating-point expression in FLOAT
+t//input/parse_float_02.asm:2: error: Expected expression after ORG
+t//input/parse_float_02.asm:3: error: Expected a floating-point expression in FLOAT
+t//input/parse_float_02.asm:4: error: Expected expression after ORG
+t//input/parse_float_02.asm:5: error: Expected a floating-point expression in FLOAT
+t//input/parse_float_02.asm:6: error: Expected expression after ORG
+t//input/parse_float_02.asm:7: error: Expected a floating-point expression in FLOAT
+t//input/parse_float_02.asm:8: error: Expected expression after ORG
+t//input/parse_float_02.asm:9: error: Cannot parse '2'
+t//input/parse_float_02.asm:10: error: Expected expression after ORG
+t//input/parse_float_02.asm:11: error: Expected a floating-point expression
+t//input/parse_float_02.asm:12: error: Expected expression after ORG
+t//input/parse_float_02.asm:13: error: Expected a floating-point expression
+t//input/parse_float_02.asm:14: error: Expected expression after ORG
+t//input/parse_float_02.asm:15: error: Expected ',' in floating-point expression
+t//input/parse_float_02.asm:16: error: Expected expression after ORG
+t//input/parse_float_02.asm:17: error: Division by zero in floating-point expression
+t//input/parse_float_02.asm:18: error: Expected expression after ORG
+t//input/parse_float_02.asm:19: error: Floating-point evaluation error: Domain error
+t//input/parse_float_02.asm:20: error: Expected expression after ORG
+t//input/parse_float_02.asm:21: error: Floating-point evaluation error: Result too large
+t//input/parse_float_02.asm:22: error: Expected expression after ORG

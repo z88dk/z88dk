@@ -1,0 +1,28 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_mmu_02.asm
+Add input file: t//input/parse_mmu_02.asm
+Parse source file: t//input/parse_mmu_02.asm
+t//input/parse_mmu_02.asm:1: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:2: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:3: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:4: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:5: error: Expected ',' in MMU
+t//input/parse_mmu_02.asm:6: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:7: error: Expected ',' in MMU
+t//input/parse_mmu_02.asm:8: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:9: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:10: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:11: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:12: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:13: error: Cannot parse ','
+t//input/parse_mmu_02.asm:14: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:15: error: Cannot parse ','
+t//input/parse_mmu_02.asm:16: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:17: error: Cannot parse ')' in expression
+t//input/parse_mmu_02.asm:18: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:19: error: Cannot parse '"text"' in expression
+t//input/parse_mmu_02.asm:20: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:21: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:21: error: Expected expression after ORG
+t//input/parse_mmu_02.asm:22: error: Expected an expression in MMU
+t//input/parse_mmu_02.asm:22: error: Expected expression after ORG

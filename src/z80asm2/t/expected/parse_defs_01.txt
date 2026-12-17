@@ -1,0 +1,20 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_defs_01.asm
+Add input file: t//input/parse_defs_01.asm
+Parse source file: t//input/parse_defs_01.asm
+Module: parse_defs_01
+  Filename: t//input/parse_defs_01.asm
+  Statements:
+    t//input/parse_defs_01.asm:1: Directive DEFC Names=COUNT Exprs=4
+    t//input/parse_defs_01.asm:2: Directive DEFS Exprs=4
+    t//input/parse_defs_01.asm:3: Directive DEFS Exprs=6
+    t//input/parse_defs_01.asm:4: Directive DEFS Exprs=size+1,(fill-2)
+    t//input/parse_defs_01.asm:5: Directive DEFS Exprs=7,-1
+    t//input/parse_defs_01.asm:6: Directive DEFS Exprs=10 String="hello"
+    t//input/parse_defs_01.asm:7: Directive DEFS Exprs=0 String=""
+    t//input/parse_defs_01.asm:8: Directive DEFS Exprs=5 String="a\n\"b"
+    t//input/parse_defs_01.asm:9: Directive DEFS Exprs=2
+    t//input/parse_defs_01.asm:9: Directive MODULE Names=after_defs
+    t//input/parse_defs_01.asm:10: Label label
+    t//input/parse_defs_01.asm:10: Directive DEFS Exprs=3,255
+    t//input/parse_defs_01.asm:10: Directive SECTION Names=after_ds

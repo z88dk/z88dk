@@ -1,0 +1,50 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_copper_02.asm
+Add input file: t//input/parse_copper_02.asm
+Parse source file: t//input/parse_copper_02.asm
+t//input/parse_copper_02.asm:1: error: Expected an expression in CU.WAIT
+t//input/parse_copper_02.asm:2: error: Expected expression after ORG
+t//input/parse_copper_02.asm:3: error: Expected an expression in CU.WAIT
+t//input/parse_copper_02.asm:4: error: Expected expression after ORG
+t//input/parse_copper_02.asm:5: error: Expected ',' in CU.WAIT
+t//input/parse_copper_02.asm:6: error: Expected expression after ORG
+t//input/parse_copper_02.asm:7: error: Expected an expression in CU.WAIT
+t//input/parse_copper_02.asm:8: error: Expected expression after ORG
+t//input/parse_copper_02.asm:9: error: Expected an expression in CU.WAIT
+t//input/parse_copper_02.asm:10: error: Expected expression after ORG
+t//input/parse_copper_02.asm:11: error: Cannot parse ','
+t//input/parse_copper_02.asm:12: error: Expected expression after ORG
+t//input/parse_copper_02.asm:13: error: Cannot parse ')' in expression
+t//input/parse_copper_02.asm:14: error: Expected expression after ORG
+t//input/parse_copper_02.asm:15: error: Cannot parse '"text"' in expression
+t//input/parse_copper_02.asm:16: error: Expected expression after ORG
+t//input/parse_copper_02.asm:18: error: Expected an expression in CU.MOVE
+t//input/parse_copper_02.asm:19: error: Expected expression after ORG
+t//input/parse_copper_02.asm:20: error: Expected an expression in CU.MOVE
+t//input/parse_copper_02.asm:21: error: Expected expression after ORG
+t//input/parse_copper_02.asm:22: error: Expected ',' in CU.MOVE
+t//input/parse_copper_02.asm:23: error: Expected expression after ORG
+t//input/parse_copper_02.asm:24: error: Expected an expression in CU.MOVE
+t//input/parse_copper_02.asm:25: error: Expected expression after ORG
+t//input/parse_copper_02.asm:26: error: Expected an expression in CU.MOVE
+t//input/parse_copper_02.asm:27: error: Expected expression after ORG
+t//input/parse_copper_02.asm:28: error: Cannot parse ','
+t//input/parse_copper_02.asm:29: error: Expected expression after ORG
+t//input/parse_copper_02.asm:30: error: Cannot parse ')' in expression
+t//input/parse_copper_02.asm:31: error: Expected expression after ORG
+t//input/parse_copper_02.asm:32: error: Cannot parse '"text"' in expression
+t//input/parse_copper_02.asm:33: error: Expected expression after ORG
+t//input/parse_copper_02.asm:35: error: Cannot parse '1'
+t//input/parse_copper_02.asm:36: error: Expected expression after ORG
+t//input/parse_copper_02.asm:37: error: Cannot parse '1'
+t//input/parse_copper_02.asm:38: error: Expected expression after ORG
+t//input/parse_copper_02.asm:39: error: Expected CU.WAIT, CU.MOVE, CU.STOP or CU.NOP
+t//input/parse_copper_02.asm:40: error: Expected expression after ORG
+t//input/parse_copper_02.asm:41: error: Expected CU.WAIT, CU.MOVE, CU.STOP or CU.NOP
+t//input/parse_copper_02.asm:42: error: Expected expression after ORG
+t//input/parse_copper_02.asm:43: error: Expected CU.WAIT, CU.MOVE, CU.STOP or CU.NOP
+t//input/parse_copper_02.asm:44: error: Expected expression after ORG
+t//input/parse_copper_02.asm:45: error: Expected CU.WAIT, CU.MOVE, CU.STOP or CU.NOP
+t//input/parse_copper_02.asm:46: error: Expected expression after ORG
+t//input/parse_copper_02.asm:48: error: Expected an expression in CU.WAIT
+t//input/parse_copper_02.asm:48: error: Expected expression after ORG

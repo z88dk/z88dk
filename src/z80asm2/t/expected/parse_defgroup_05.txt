@@ -1,0 +1,5 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_defgroup_05.asm
+Add input file: t//input/parse_defgroup_05.asm
+Parse source file: t//input/parse_defgroup_05.asm
+t//input/parse_defgroup_05.asm:1: error: Expected an expression in DEFGROUP

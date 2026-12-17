@@ -1,0 +1,28 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 t//input/parse_os_call_01.asm
+Add input file: t//input/parse_os_call_01.asm
+Parse source file: t//input/parse_os_call_01.asm
+Module: parse_os_call_01
+  Filename: t//input/parse_os_call_01.asm
+  Statements:
+    t//input/parse_os_call_01.asm:1: Directive DEFC Names=VALUE Exprs=42
+    t//input/parse_os_call_01.asm:2: Label label_oz
+    t//input/parse_os_call_01.asm:2: Directive CALL_OZ Exprs=(42+service)*2
+    t//input/parse_os_call_01.asm:2: Directive MODULE Names=after_call
+    t//input/parse_os_call_01.asm:3: Directive CALL_OZ Exprs=0
+    t//input/parse_os_call_01.asm:3: Directive SECTION Names=after_separator
+    t//input/parse_os_call_01.asm:5: Label label_pkg
+    t//input/parse_os_call_01.asm:5: Directive CALL_PKG Exprs=(42+service)*2
+    t//input/parse_os_call_01.asm:5: Directive MODULE Names=after_call
+    t//input/parse_os_call_01.asm:6: Directive CALL_PKG Exprs=0
+    t//input/parse_os_call_01.asm:6: Directive SECTION Names=after_separator
+    t//input/parse_os_call_01.asm:8: Label label_fpp
+    t//input/parse_os_call_01.asm:8: Directive FPP Exprs=(42+service)*2
+    t//input/parse_os_call_01.asm:8: Directive MODULE Names=after_call
+    t//input/parse_os_call_01.asm:9: Directive FPP Exprs=0
+    t//input/parse_os_call_01.asm:9: Directive SECTION Names=after_separator
+    t//input/parse_os_call_01.asm:11: Label label_invoke
+    t//input/parse_os_call_01.asm:11: Directive INVOKE Exprs=(42+service)*2
+    t//input/parse_os_call_01.asm:11: Directive MODULE Names=after_call
+    t//input/parse_os_call_01.asm:12: Directive INVOKE Exprs=0
+    t//input/parse_os_call_01.asm:12: Directive SECTION Names=after_separator
