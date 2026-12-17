@@ -11,6 +11,9 @@
 #include "utils.h"
 #include "utlist.h"
 
+//-----------------------------------------------------------------------------
+// Predicates
+//-----------------------------------------------------------------------------
 static bool at_eol(const Token* cursor) {
     return cursor == NULL || cursor->type == TK_EOL;
 }
@@ -36,12 +39,28 @@ static const Token* skip_to_eos(const Token* cursor) {
 
 static const Token* check_eos(const Token* cursor) {
     if (!at_eos(cursor)) {
-        error_at_token(cursor, "Unexpected token '%s' after statement",
-                       cursor->text);
+        error_at_token(cursor, "Cannot parse '%s'",
+                       cursor ? cursor->text : "end of input");
     }
     return skip_to_eos(cursor);
 }
 
+static bool at_end_operand(const Token* p) {
+    return !p || at_eos(p) || p->type == TK_COMMA;
+}
+
+static const Token* check_end_operand(const Token* cursor) {
+    if (!at_end_operand(cursor)) {
+        error_at_token(cursor, "Expected end of operand, found '%s'",
+                       cursor ? cursor->text : "end of input");
+        return skip_to_eos(cursor);
+    }
+    return cursor;
+}
+
+//-----------------------------------------------------------------------------
+// Directives parser
+//-----------------------------------------------------------------------------
 static bool is_equ(const Token** cursor, const char** name) {
     const Token* p = *cursor;
 
@@ -1192,6 +1211,531 @@ static bool parse_mmu(Preproc* pp, const Token** cursor, Stmt** stmts) {
     return true;
 }
 
+//-----------------------------------------------------------------------------
+// Opcode parsing functions
+//-----------------------------------------------------------------------------
+static bool keyword_is_opcode_prefix(Keyword kw) {
+    static const bool is_prefix[] = {
+#define X(name) [name] = true,
+#include "asm_prefixes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_prefix) / sizeof(is_prefix[0]) &&
+           is_prefix[kw];
+}
+
+static bool keyword_is_opcode(Keyword kw) {
+    static const bool is_opcode[] = {
+#define X(name) [name] = true,
+#include "asm_opcodes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_opcode) / sizeof(is_opcode[0]) &&
+           is_opcode[kw];
+}
+
+static bool keyword_is_opcode_suffix(Keyword kw) {
+    static const bool is_suffix[] = {
+#define X(name) [name] = true,
+#include "asm_suffixes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_suffix) / sizeof(is_suffix[0]) &&
+           is_suffix[kw];
+}
+
+static bool keyword_is_bit_opcode(Keyword kw) {
+    static const bool is_bit[] = {
+#define X(name) [name] = true,
+#include "asm_bit_opcodes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_bit) / sizeof(is_bit[0]) &&
+           is_bit[kw];
+}
+
+static bool keyword_is_and_opcode(Keyword kw) {
+    static const bool is_and[] = {
+#define X(name) [name] = true,
+#include "asm_and_opcodes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_and) / sizeof(is_and[0]) &&
+           is_and[kw];
+}
+
+static bool keyword_is_rot_opcode(Keyword kw) {
+    static const bool is_rot[] = {
+#define X(name) [name] = true,
+#include "asm_rot_opcodes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_rot) / sizeof(is_rot[0]) &&
+           is_rot[kw];
+}
+
+static bool keyword_is_flag_opcode(Keyword kw) {
+    static const bool is_flag_opcode[] = {
+#define X(name) [name] = true,
+#include "asm_flag_opcodes.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_flag_opcode) / sizeof(is_flag_opcode[0]) &&
+           is_flag_opcode[kw];
+}
+
+static bool keyword_is_flag(Keyword kw) {
+    static const bool is_flag[] = {
+#define X(name) [name] = true,
+#include "asm_flags.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_flag) / sizeof(is_flag[0]) &&
+           is_flag[kw];
+}
+
+static bool keyword_is_reg(Keyword kw) {
+    static const bool is_reg[] = {
+#define X(name) [name] = true,
+#include "asm_regs.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_reg) / sizeof(is_reg[0]) &&
+           is_reg[kw];
+}
+
+static bool keyword_is_seg_reg(Keyword kw) {
+    static const bool is_seg_reg[] = {
+#define X(name) [name] = true,
+#include "asm_seg_regs.def"
+#undef X
+    };
+
+    return kw >= 0 &&
+           (size_t)kw < sizeof(is_seg_reg) / sizeof(is_seg_reg[0]) &&
+           is_seg_reg[kw];
+}
+
+static bool parse_prefixes(const Token** cursor, Opcode* opcode) {
+    const Token* p = *cursor;
+    while (p && keyword_is_opcode_prefix(p->keyword)) {
+        if (opcode->num_prefixes >= MAX_ASM_PREFIXES) {
+            error_at_token(*cursor, "Maximum number of prefixes %d reached",
+                           MAX_ASM_PREFIXES);
+            return false;
+        }
+        opcode->prefixes[opcode->num_prefixes++] = p->keyword;
+        p = p->next;
+    }
+    *cursor = p;
+    return true;
+}
+
+static bool parse_opcode(const Token** cursor, Opcode* opcode) {
+    const Token* p = *cursor;
+    if (!p || p->type != TK_IDENT || !keyword_is_opcode(p->keyword)) {
+        return false;   // not an opcode
+    }
+
+    opcode->opcode = p->keyword;
+    p = p->next;
+    *cursor = p;
+    return true;
+}
+
+static bool parse_suffix(const Token** cursor, Opcode* opcode) {
+    const Token* p = *cursor;
+    if (p && p->type == TK_DOT &&
+            p->next && keyword_is_opcode_suffix(p->next->keyword)
+       ) {
+        opcode->suffix = p->next->keyword;
+        p = p->next->next;
+        *cursor = p;
+        return true;
+    }
+
+    return true;    // suffix is optional, so return true even if not present
+}
+
+static bool parse_operand(const Token** cursor, Opcode* opcode) {
+    const Token* p = *cursor;
+
+    if (opcode->num_operands >= MAX_ASM_OPERANDS) {
+        error_at_token(*cursor, "Maximum number of operands %d reached",
+                       MAX_ASM_OPERANDS);
+        return false;
+    }
+
+    // register, e.g. hl
+    if (p && keyword_is_reg(p->keyword) &&
+            p->next && at_end_operand(p->next)) {
+        // operand is a register
+        opcode->operands[opcode->num_operands].type = OPERAND_REG;
+        opcode->operands[opcode->num_operands].reg = p->keyword;
+        opcode->num_operands++;
+        *cursor = p->next;
+        return true;
+    }
+
+    // indirect register, e.g. (hl)
+    if (p && p->type == TK_LEFT_PAREN &&
+            p->next && keyword_is_reg(p->next->keyword) &&
+            p->next->next && p->next->next->type == TK_RIGHT_PAREN &&
+            at_end_operand(p->next->next->next)) {
+        // operand is an indirect register
+        opcode->operands[opcode->num_operands].type = OPERAND_INDIRECT;
+        opcode->operands[opcode->num_operands].reg = p->next->keyword;
+        opcode->num_operands++;
+        *cursor = p->next->next->next;
+        return true;
+    }
+
+    // indirect register with post-increment, e.g. (hl+), (hl-)
+    if (p && p->type == TK_LEFT_PAREN &&
+            p->next && keyword_is_reg(p->next->keyword) &&
+            p->next->next &&
+            (p->next->next->type == TK_PLUS || p->next->next->type == TK_MINUS) &&
+            p->next->next->next && p->next->next->next->type == TK_RIGHT_PAREN &&
+            at_end_operand(p->next->next->next->next)) {
+        // operand is an indirect register
+        opcode->operands[opcode->num_operands].type = OPERAND_INDIRECT;
+        opcode->operands[opcode->num_operands].reg = p->next->keyword;
+        opcode->operands[opcode->num_operands].post_increment =
+            (p->next->next->type == TK_PLUS) ? 1 : -1;
+        opcode->num_operands++;
+        *cursor = p->next->next->next->next;
+        return true;
+    }
+
+    // based addressing, e.g. sp+N
+    if (p && keyword_is_reg(p->keyword) &&
+            p->next && (p->next->type == TK_PLUS || p->next->type == TK_MINUS) &&
+            p->next->next && !at_end_operand(p->next->next)) {
+        // operand is a based addressing
+        Keyword base_reg = p->keyword;
+        Expr* offset_expr = expr_new();
+        p = p->next; // skip the register, point at the '+' or '-' token
+        if (!expr_parse_tokens(offset_expr, &p, false)) {
+            expr_free(offset_expr);
+            return false;
+        }
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(offset_expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_BASED;
+        opcode->operands[opcode->num_operands].reg = base_reg;
+        opcode->operands[opcode->num_operands].expr = offset_expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // indexed addressing, e.g. (ix+N)
+    if (p && p->type == TK_LEFT_PAREN &&
+            p->next && keyword_is_reg(p->next->keyword) &&
+            p->next->next && (p->next->next->type == TK_PLUS
+                              || p->next->next->type == TK_MINUS) &&
+            p->next->next->next && !at_end_operand(p->next->next->next)) {
+        // operand is a indexed addressing
+        Keyword base_reg = p->next->keyword;
+        Expr* offset_expr = expr_new();
+        p = p->next->next; // skip the register, point at the '+' or '-' token
+        if (!expr_parse_tokens(offset_expr, &p, false)) {
+            expr_free(offset_expr);
+            return false;
+        }
+        if (!(p && p->type == TK_RIGHT_PAREN)) {
+            error_at_token(p, "Expected ')' in indexed addressing, found '%s'",
+                           p ? "end of input" : p->text);
+            expr_free(offset_expr);
+            return false;
+        }
+        p = p->next;
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(offset_expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_INDEXED;
+        opcode->operands[opcode->num_operands].reg = base_reg;
+        opcode->operands[opcode->num_operands].expr = offset_expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // bit operation operand, e.g. <set 0>, (ix+126)
+    if (p && keyword_is_bit_opcode(p->keyword) &&
+            p->next && !at_end_operand(p->next)) {
+        // operand is bit operation with bit number
+        Expr* expr = expr_new();
+        p = p->next; // skip the bit operation
+        if (!expr_parse_tokens(expr, &p, false)) {
+            expr_free(expr);
+            return false;
+        }
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_BIT_OP;
+        opcode->operands[opcode->num_operands].expr = expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // rotate operation operand, e.g. rr (ix+0)
+    if (p && keyword_is_rot_opcode(p->keyword) &&
+            p->next && p->next->type == TK_LEFT_PAREN &&
+            p->next->next && keyword_is_reg(p->next->next->keyword) &&
+            p->next->next->next &&
+            (p->next->next->next->type == TK_PLUS ||
+             p->next->next->next->type == TK_MINUS)) {
+        // operand is rotate operation with indexed register
+        Keyword rot_op = p->keyword;
+        Keyword base_reg = p->next->next->keyword;
+        p = p->next->next->next; // point to '+' or '-'
+        Expr* offset_expr = expr_new();
+        if (!expr_parse_tokens(offset_expr, &p, false)) {
+            expr_free(offset_expr);
+            return false;
+        }
+        if (!(p && p->type == TK_RIGHT_PAREN)) {
+            error_at_token(p, "Expected ')' in indexed addressing, found '%s'",
+                           p ? "end of input" : p->text);
+            expr_free(offset_expr);
+            return false;
+        }
+        p = p->next;
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(offset_expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_ROT_OP;
+        opcode->operands[opcode->num_operands].opcode = rot_op;
+        opcode->operands[opcode->num_operands].reg = base_reg;
+        opcode->operands[opcode->num_operands].expr = offset_expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // rotate operation operand, e.g. rr (ix)
+    if (p && keyword_is_rot_opcode(p->keyword) &&
+            p->next && p->next->type == TK_LEFT_PAREN &&
+            p->next->next && keyword_is_reg(p->next->next->keyword) &&
+            p->next->next->next && p->next->next->next->type == TK_RIGHT_PAREN &&
+            at_end_operand(p->next->next->next->next)) {
+        // operand is rotate operation with indexed register
+        Keyword rot_op = p->keyword;
+        Keyword base_reg = p->next->next->keyword;
+        p = p->next->next->next->next; // point to after ')'
+
+        opcode->operands[opcode->num_operands].type = OPERAND_ROT_OP;
+        opcode->operands[opcode->num_operands].opcode = rot_op;
+        opcode->operands[opcode->num_operands].reg = base_reg;
+        opcode->operands[opcode->num_operands].expr = NULL;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // and/or/xor (hl')
+    if (p && keyword_is_and_opcode(p->keyword) &&
+            p->next && p->next->type == TK_LEFT_PAREN &&
+            p->next->next && keyword_is_reg(p->next->next->keyword) &&
+            p->next->next->next && p->next->next->next->type == TK_RIGHT_PAREN &&
+            at_end_operand(p->next->next->next->next)) {
+        // operand is and/or/xor operation with indexed register
+        Keyword and_op = p->keyword;
+        Keyword reg = p->next->next->keyword;
+        p = p->next->next->next->next; // point to after ')'
+
+        opcode->operands[opcode->num_operands].type = OPERAND_AND_OP;
+        opcode->operands[opcode->num_operands].opcode = and_op;
+        opcode->operands[opcode->num_operands].reg = reg;
+        opcode->operands[opcode->num_operands].expr = NULL;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // segmented memory addressing, e.g. (a:N)
+    if (p && p->type == TK_LEFT_PAREN &&
+            p->next && keyword_is_seg_reg(p->next->keyword) &&
+            p->next->next && p->next->next->type == TK_COLON &&
+            p->next->next->next && !at_end_operand(p->next->next->next)) {
+        // operand is a segmented memory addressing
+        Keyword reg = p->next->keyword;
+        Expr* expr = expr_new();
+        p = p->next->next->next; // skip the "(reg:" tokens
+        if (!expr_parse_tokens(expr, &p, false)) {
+            expr_free(expr);
+            return false;
+        }
+        if (!(p && p->type == TK_RIGHT_PAREN)) {
+            error_at_token(p, "Expected ')' in memory addressing, found '%s'",
+                           p ? p->text : "end of line");
+            expr_free(expr);
+            return false;
+        }
+        p = p->next;
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_SEG_MEM;
+        opcode->operands[opcode->num_operands].reg = reg;
+        opcode->operands[opcode->num_operands].expr = expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // memory addressing, e.g. (N)
+    if (p && p->type == TK_LEFT_PAREN &&
+            p->next && !at_end_operand(p->next)) {
+        // operand is a memory addressing
+        Expr* expr = expr_new();
+        p = p->next; // skip the '(' token
+        if (!expr_parse_tokens(expr, &p, false)) {
+            expr_free(expr);
+            return false;
+        }
+        if (!(p && p->type == TK_RIGHT_PAREN)) {
+            error_at_token(p, "Expected ')' in memory addressing, found '%s'",
+                           p ? p->text : "end of line");
+            expr_free(expr);
+            return false;
+        }
+        p = p->next;
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_MEM;
+        opcode->operands[opcode->num_operands].expr = expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    // immediate addressing, e.g. N
+    if (p && !at_end_operand(p)) {
+        // operand is a immediate addressing
+        Expr* expr = expr_new();
+        if (!expr_parse_tokens(expr, &p, false)) {
+            expr_free(expr);
+            return false;
+        }
+        if (!at_end_operand(p)) {
+            *cursor = check_end_operand(p);
+            expr_free(expr);
+            return false;
+        }
+
+        opcode->operands[opcode->num_operands].type = OPERAND_IMM;
+        opcode->operands[opcode->num_operands].expr = expr;
+        opcode->num_operands++;
+        *cursor = p;
+        return true;
+    }
+
+    error_at_token(p, "Cannot parse operand, found '%s'",
+                   p ? p->text : "end of line");
+
+    return false;
+}
+
+static bool parse_instruction(Preproc* pp, const Token** cursor, Stmt** stmts) {
+    (void)pp;
+    const Token* p = *cursor;
+
+    if (!p || p->type != TK_IDENT) {
+        return false;   // not an opcode
+    }
+
+    // parse prefixes, opcode and suffix
+    Opcode* opcode = opcode_new(KW_NONE);
+    if (!parse_prefixes(&p, opcode) ||  // too many prefixes
+            !parse_opcode(&p, opcode) ||    // not recognized as an opcode
+            !parse_suffix(&p, opcode)       // always true
+       ) {
+        opcode_free(opcode);
+        *cursor = p;
+        return false;   // not an opcode
+    }
+
+    // parse flag, if any
+    if (keyword_is_flag_opcode(opcode->opcode) &&
+            p && keyword_is_flag(p->keyword)) {
+        opcode->flag = p->keyword;    // collect flag
+        p = p->next;
+
+        if (p && p->type == TK_COMMA) {
+            p = p->next;        // skip comma if any
+        }
+    }
+
+    // parse operands
+    while (!at_eol(p)) {
+        if (!parse_operand(&p, opcode)) {
+            error_at_token(p, "Expected an operand, found '%s'", p->text);
+            opcode_free(opcode);
+            *cursor = skip_to_eos(p);
+            return true;    // found opcode but error
+        }
+        if (p->type == TK_COMMA) {
+            p = p->next;    // skip comma
+            continue;
+        }
+        else {
+            break;  // no more operands
+        }
+    }
+
+    Stmt* stmt = stmt_new(STMT_OPCODE, (*cursor)->filename, (*cursor)->line_num);
+    stmt->stmt.opc = opcode;
+    DL_APPEND(*stmts, stmt);
+
+    *cursor = check_eos(p);
+    return true;
+}
+
+//-----------------------------------------------------------------------------
+// Top level parser function
+//-----------------------------------------------------------------------------
 static bool parse_stmt(Preproc* pp, Token** tokens,
                        const Token** cursor, Stmt** stmts) {
 
@@ -1267,6 +1811,9 @@ static bool parse_stmt(Preproc* pp, Token** tokens,
     if (parse_defvars(pp, tokens, cursor, stmts)) {
         return true;
     }
+    if (parse_instruction(pp, cursor, stmts)) {
+        return true;
+    }
 
     return false;
 }
@@ -1303,7 +1850,7 @@ static void parse_line(Preproc* pp, Token** tokens, Stmt** stmts) {
         }
 
         // statement not recognized, report error and skip to end of line
-        error_at_token(p, "Don't know how to parse '%s'", p->text);
+        error_at_token(p, "Cannot parse '%s'", p->text);
         p = skip_to_eol(p);
     }
 }

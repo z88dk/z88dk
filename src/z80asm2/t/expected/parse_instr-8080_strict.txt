@@ -1,0 +1,294 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 dev/cpu/cpu_test_8080_strict_ok.asm
+Add input file: dev/cpu/cpu_test_8080_strict_ok.asm
+Parse source file: dev/cpu/cpu_test_8080_strict_ok.asm
+Module: cpu_test_8080_strict_ok
+  Filename: dev/cpu/cpu_test_8080_strict_ok.asm
+  Statements:
+    dev/cpu/cpu_test_8080_strict_ok.asm:1: Opcode ACI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:2: Opcode ACI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:3: Opcode ACI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:4: Opcode ADC A
+    dev/cpu/cpu_test_8080_strict_ok.asm:5: Opcode ADC B
+    dev/cpu/cpu_test_8080_strict_ok.asm:6: Opcode ADC C
+    dev/cpu/cpu_test_8080_strict_ok.asm:7: Opcode ADC D
+    dev/cpu/cpu_test_8080_strict_ok.asm:8: Opcode ADC E
+    dev/cpu/cpu_test_8080_strict_ok.asm:9: Opcode ADC H
+    dev/cpu/cpu_test_8080_strict_ok.asm:10: Opcode ADC L
+    dev/cpu/cpu_test_8080_strict_ok.asm:11: Opcode ADC M
+    dev/cpu/cpu_test_8080_strict_ok.asm:12: Opcode ADD A
+    dev/cpu/cpu_test_8080_strict_ok.asm:13: Opcode ADD B
+    dev/cpu/cpu_test_8080_strict_ok.asm:14: Opcode ADD C
+    dev/cpu/cpu_test_8080_strict_ok.asm:15: Opcode ADD D
+    dev/cpu/cpu_test_8080_strict_ok.asm:16: Opcode ADD E
+    dev/cpu/cpu_test_8080_strict_ok.asm:17: Opcode ADD H
+    dev/cpu/cpu_test_8080_strict_ok.asm:18: Opcode ADD L
+    dev/cpu/cpu_test_8080_strict_ok.asm:19: Opcode ADD M
+    dev/cpu/cpu_test_8080_strict_ok.asm:20: Opcode ADI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:21: Opcode ADI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:22: Opcode ADI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:23: Opcode ANA A
+    dev/cpu/cpu_test_8080_strict_ok.asm:24: Opcode ANA B
+    dev/cpu/cpu_test_8080_strict_ok.asm:25: Opcode ANA C
+    dev/cpu/cpu_test_8080_strict_ok.asm:26: Opcode ANA D
+    dev/cpu/cpu_test_8080_strict_ok.asm:27: Opcode ANA E
+    dev/cpu/cpu_test_8080_strict_ok.asm:28: Opcode ANA H
+    dev/cpu/cpu_test_8080_strict_ok.asm:29: Opcode ANA L
+    dev/cpu/cpu_test_8080_strict_ok.asm:30: Opcode ANA M
+    dev/cpu/cpu_test_8080_strict_ok.asm:31: Opcode ANI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:32: Opcode ANI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:33: Opcode ANI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:34: Opcode CALL 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:35: Opcode CC 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:36: Opcode CM 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:37: Opcode CMA 
+    dev/cpu/cpu_test_8080_strict_ok.asm:38: Opcode CMC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:39: Opcode CMP A
+    dev/cpu/cpu_test_8080_strict_ok.asm:40: Opcode CMP B
+    dev/cpu/cpu_test_8080_strict_ok.asm:41: Opcode CMP C
+    dev/cpu/cpu_test_8080_strict_ok.asm:42: Opcode CMP D
+    dev/cpu/cpu_test_8080_strict_ok.asm:43: Opcode CMP E
+    dev/cpu/cpu_test_8080_strict_ok.asm:44: Opcode CMP H
+    dev/cpu/cpu_test_8080_strict_ok.asm:45: Opcode CMP L
+    dev/cpu/cpu_test_8080_strict_ok.asm:46: Opcode CMP M
+    dev/cpu/cpu_test_8080_strict_ok.asm:47: Opcode CNC 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:48: Opcode CNZ 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:49: Opcode CP 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:50: Opcode CPE 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:51: Opcode CPI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:52: Opcode CPI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:53: Opcode CPI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:54: Opcode CPO 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:55: Opcode CZ 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:56: Opcode DAA 
+    dev/cpu/cpu_test_8080_strict_ok.asm:57: Opcode DAD B
+    dev/cpu/cpu_test_8080_strict_ok.asm:58: Opcode DAD D
+    dev/cpu/cpu_test_8080_strict_ok.asm:59: Opcode DAD H
+    dev/cpu/cpu_test_8080_strict_ok.asm:60: Opcode DAD SP
+    dev/cpu/cpu_test_8080_strict_ok.asm:61: Opcode DCR A
+    dev/cpu/cpu_test_8080_strict_ok.asm:62: Opcode DCR B
+    dev/cpu/cpu_test_8080_strict_ok.asm:63: Opcode DCR C
+    dev/cpu/cpu_test_8080_strict_ok.asm:64: Opcode DCR D
+    dev/cpu/cpu_test_8080_strict_ok.asm:65: Opcode DCR E
+    dev/cpu/cpu_test_8080_strict_ok.asm:66: Opcode DCR H
+    dev/cpu/cpu_test_8080_strict_ok.asm:67: Opcode DCR L
+    dev/cpu/cpu_test_8080_strict_ok.asm:68: Opcode DCR M
+    dev/cpu/cpu_test_8080_strict_ok.asm:69: Opcode DCX B
+    dev/cpu/cpu_test_8080_strict_ok.asm:70: Opcode DCX D
+    dev/cpu/cpu_test_8080_strict_ok.asm:71: Opcode DCX H
+    dev/cpu/cpu_test_8080_strict_ok.asm:72: Opcode DCX SP
+    dev/cpu/cpu_test_8080_strict_ok.asm:73: Opcode DI 
+    dev/cpu/cpu_test_8080_strict_ok.asm:74: Opcode EI 
+    dev/cpu/cpu_test_8080_strict_ok.asm:75: Opcode HLT 
+    dev/cpu/cpu_test_8080_strict_ok.asm:76: Opcode IN 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:77: Opcode IN 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:78: Opcode IN 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:79: Opcode INR A
+    dev/cpu/cpu_test_8080_strict_ok.asm:80: Opcode INR B
+    dev/cpu/cpu_test_8080_strict_ok.asm:81: Opcode INR C
+    dev/cpu/cpu_test_8080_strict_ok.asm:82: Opcode INR D
+    dev/cpu/cpu_test_8080_strict_ok.asm:83: Opcode INR E
+    dev/cpu/cpu_test_8080_strict_ok.asm:84: Opcode INR H
+    dev/cpu/cpu_test_8080_strict_ok.asm:85: Opcode INR L
+    dev/cpu/cpu_test_8080_strict_ok.asm:86: Opcode INR M
+    dev/cpu/cpu_test_8080_strict_ok.asm:87: Opcode INX B
+    dev/cpu/cpu_test_8080_strict_ok.asm:88: Opcode INX D
+    dev/cpu/cpu_test_8080_strict_ok.asm:89: Opcode INX H
+    dev/cpu/cpu_test_8080_strict_ok.asm:90: Opcode INX SP
+    dev/cpu/cpu_test_8080_strict_ok.asm:91: Opcode JC 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:92: Opcode JM 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:93: Opcode JMP 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:94: Opcode JNC 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:95: Opcode JNZ 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:96: Opcode JP 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:97: Opcode JPE 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:98: Opcode JPO 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:99: Opcode JZ 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:100: Opcode LDA 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:101: Opcode LDAX B
+    dev/cpu/cpu_test_8080_strict_ok.asm:102: Opcode LDAX D
+    dev/cpu/cpu_test_8080_strict_ok.asm:103: Opcode LHLD 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:104: Opcode LXI B, 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:105: Opcode LXI D, 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:106: Opcode LXI H, 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:107: Opcode LXI SP, 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:108: Opcode MOV A, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:109: Opcode MOV A, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:110: Opcode MOV A, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:111: Opcode MOV A, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:112: Opcode MOV A, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:113: Opcode MOV A, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:114: Opcode MOV A, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:115: Opcode MOV A, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:116: Opcode MOV B, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:117: Opcode MOV B, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:118: Opcode MOV B, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:119: Opcode MOV B, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:120: Opcode MOV B, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:121: Opcode MOV B, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:122: Opcode MOV B, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:123: Opcode MOV B, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:124: Opcode MOV C, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:125: Opcode MOV C, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:126: Opcode MOV C, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:127: Opcode MOV C, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:128: Opcode MOV C, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:129: Opcode MOV C, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:130: Opcode MOV C, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:131: Opcode MOV C, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:132: Opcode MOV D, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:133: Opcode MOV D, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:134: Opcode MOV D, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:135: Opcode MOV D, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:136: Opcode MOV D, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:137: Opcode MOV D, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:138: Opcode MOV D, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:139: Opcode MOV D, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:140: Opcode MOV E, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:141: Opcode MOV E, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:142: Opcode MOV E, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:143: Opcode MOV E, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:144: Opcode MOV E, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:145: Opcode MOV E, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:146: Opcode MOV E, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:147: Opcode MOV E, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:148: Opcode MOV H, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:149: Opcode MOV H, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:150: Opcode MOV H, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:151: Opcode MOV H, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:152: Opcode MOV H, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:153: Opcode MOV H, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:154: Opcode MOV H, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:155: Opcode MOV H, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:156: Opcode MOV L, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:157: Opcode MOV L, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:158: Opcode MOV L, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:159: Opcode MOV L, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:160: Opcode MOV L, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:161: Opcode MOV L, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:162: Opcode MOV L, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:163: Opcode MOV L, M
+    dev/cpu/cpu_test_8080_strict_ok.asm:164: Opcode MOV M, A
+    dev/cpu/cpu_test_8080_strict_ok.asm:165: Opcode MOV M, B
+    dev/cpu/cpu_test_8080_strict_ok.asm:166: Opcode MOV M, C
+    dev/cpu/cpu_test_8080_strict_ok.asm:167: Opcode MOV M, D
+    dev/cpu/cpu_test_8080_strict_ok.asm:168: Opcode MOV M, E
+    dev/cpu/cpu_test_8080_strict_ok.asm:169: Opcode MOV M, H
+    dev/cpu/cpu_test_8080_strict_ok.asm:170: Opcode MOV M, L
+    dev/cpu/cpu_test_8080_strict_ok.asm:171: Opcode MVI A, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:172: Opcode MVI A, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:173: Opcode MVI A, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:174: Opcode MVI B, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:175: Opcode MVI B, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:176: Opcode MVI B, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:177: Opcode MVI C, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:178: Opcode MVI C, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:179: Opcode MVI C, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:180: Opcode MVI D, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:181: Opcode MVI D, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:182: Opcode MVI D, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:183: Opcode MVI E, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:184: Opcode MVI E, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:185: Opcode MVI E, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:186: Opcode MVI H, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:187: Opcode MVI H, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:188: Opcode MVI H, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:189: Opcode MVI L, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:190: Opcode MVI L, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:191: Opcode MVI L, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:192: Opcode MVI M, 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:193: Opcode MVI M, 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:194: Opcode MVI M, 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:195: Opcode NOP 
+    dev/cpu/cpu_test_8080_strict_ok.asm:196: Opcode ORA A
+    dev/cpu/cpu_test_8080_strict_ok.asm:197: Opcode ORA B
+    dev/cpu/cpu_test_8080_strict_ok.asm:198: Opcode ORA C
+    dev/cpu/cpu_test_8080_strict_ok.asm:199: Opcode ORA D
+    dev/cpu/cpu_test_8080_strict_ok.asm:200: Opcode ORA E
+    dev/cpu/cpu_test_8080_strict_ok.asm:201: Opcode ORA H
+    dev/cpu/cpu_test_8080_strict_ok.asm:202: Opcode ORA L
+    dev/cpu/cpu_test_8080_strict_ok.asm:203: Opcode ORA M
+    dev/cpu/cpu_test_8080_strict_ok.asm:204: Opcode ORI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:205: Opcode ORI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:206: Opcode ORI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:207: Opcode OUT 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:208: Opcode OUT 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:209: Opcode OUT 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:210: Opcode PCHL 
+    dev/cpu/cpu_test_8080_strict_ok.asm:211: Opcode POP B
+    dev/cpu/cpu_test_8080_strict_ok.asm:212: Opcode POP D
+    dev/cpu/cpu_test_8080_strict_ok.asm:213: Opcode POP H
+    dev/cpu/cpu_test_8080_strict_ok.asm:214: Opcode POP psw
+    dev/cpu/cpu_test_8080_strict_ok.asm:215: Opcode PUSH B
+    dev/cpu/cpu_test_8080_strict_ok.asm:216: Opcode PUSH D
+    dev/cpu/cpu_test_8080_strict_ok.asm:217: Opcode PUSH H
+    dev/cpu/cpu_test_8080_strict_ok.asm:218: Opcode PUSH psw
+    dev/cpu/cpu_test_8080_strict_ok.asm:219: Opcode RAL 
+    dev/cpu/cpu_test_8080_strict_ok.asm:220: Opcode RAR 
+    dev/cpu/cpu_test_8080_strict_ok.asm:221: Opcode RC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:222: Opcode RET 
+    dev/cpu/cpu_test_8080_strict_ok.asm:223: Opcode RLC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:224: Opcode RM 
+    dev/cpu/cpu_test_8080_strict_ok.asm:225: Opcode RNC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:226: Opcode RNZ 
+    dev/cpu/cpu_test_8080_strict_ok.asm:227: Opcode RP 
+    dev/cpu/cpu_test_8080_strict_ok.asm:228: Opcode RPE 
+    dev/cpu/cpu_test_8080_strict_ok.asm:229: Opcode RPO 
+    dev/cpu/cpu_test_8080_strict_ok.asm:230: Opcode RRC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:231: Opcode RST 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:232: Opcode RST 1
+    dev/cpu/cpu_test_8080_strict_ok.asm:233: Opcode RST 16
+    dev/cpu/cpu_test_8080_strict_ok.asm:234: Opcode RST 2
+    dev/cpu/cpu_test_8080_strict_ok.asm:235: Opcode RST 24
+    dev/cpu/cpu_test_8080_strict_ok.asm:236: Opcode RST 3
+    dev/cpu/cpu_test_8080_strict_ok.asm:237: Opcode RST 32
+    dev/cpu/cpu_test_8080_strict_ok.asm:238: Opcode RST 4
+    dev/cpu/cpu_test_8080_strict_ok.asm:239: Opcode RST 40
+    dev/cpu/cpu_test_8080_strict_ok.asm:240: Opcode RST 48
+    dev/cpu/cpu_test_8080_strict_ok.asm:241: Opcode RST 5
+    dev/cpu/cpu_test_8080_strict_ok.asm:242: Opcode RST 56
+    dev/cpu/cpu_test_8080_strict_ok.asm:243: Opcode RST 6
+    dev/cpu/cpu_test_8080_strict_ok.asm:244: Opcode RST 7
+    dev/cpu/cpu_test_8080_strict_ok.asm:245: Opcode RST 8
+    dev/cpu/cpu_test_8080_strict_ok.asm:246: Opcode RZ 
+    dev/cpu/cpu_test_8080_strict_ok.asm:247: Opcode SBB A
+    dev/cpu/cpu_test_8080_strict_ok.asm:248: Opcode SBB B
+    dev/cpu/cpu_test_8080_strict_ok.asm:249: Opcode SBB C
+    dev/cpu/cpu_test_8080_strict_ok.asm:250: Opcode SBB D
+    dev/cpu/cpu_test_8080_strict_ok.asm:251: Opcode SBB E
+    dev/cpu/cpu_test_8080_strict_ok.asm:252: Opcode SBB H
+    dev/cpu/cpu_test_8080_strict_ok.asm:253: Opcode SBB L
+    dev/cpu/cpu_test_8080_strict_ok.asm:254: Opcode SBB M
+    dev/cpu/cpu_test_8080_strict_ok.asm:255: Opcode SBI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:256: Opcode SBI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:257: Opcode SBI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:258: Opcode SHLD 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:259: Opcode SPHL 
+    dev/cpu/cpu_test_8080_strict_ok.asm:260: Opcode STA 4660
+    dev/cpu/cpu_test_8080_strict_ok.asm:261: Opcode STAX B
+    dev/cpu/cpu_test_8080_strict_ok.asm:262: Opcode STAX D
+    dev/cpu/cpu_test_8080_strict_ok.asm:263: Opcode STC 
+    dev/cpu/cpu_test_8080_strict_ok.asm:264: Opcode SUB A
+    dev/cpu/cpu_test_8080_strict_ok.asm:265: Opcode SUB B
+    dev/cpu/cpu_test_8080_strict_ok.asm:266: Opcode SUB C
+    dev/cpu/cpu_test_8080_strict_ok.asm:267: Opcode SUB D
+    dev/cpu/cpu_test_8080_strict_ok.asm:268: Opcode SUB E
+    dev/cpu/cpu_test_8080_strict_ok.asm:269: Opcode SUB H
+    dev/cpu/cpu_test_8080_strict_ok.asm:270: Opcode SUB L
+    dev/cpu/cpu_test_8080_strict_ok.asm:271: Opcode SUB M
+    dev/cpu/cpu_test_8080_strict_ok.asm:272: Opcode SUI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:273: Opcode SUI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:274: Opcode SUI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:275: Opcode XCHG 
+    dev/cpu/cpu_test_8080_strict_ok.asm:276: Opcode XRA A
+    dev/cpu/cpu_test_8080_strict_ok.asm:277: Opcode XRA B
+    dev/cpu/cpu_test_8080_strict_ok.asm:278: Opcode XRA C
+    dev/cpu/cpu_test_8080_strict_ok.asm:279: Opcode XRA D
+    dev/cpu/cpu_test_8080_strict_ok.asm:280: Opcode XRA E
+    dev/cpu/cpu_test_8080_strict_ok.asm:281: Opcode XRA H
+    dev/cpu/cpu_test_8080_strict_ok.asm:282: Opcode XRA L
+    dev/cpu/cpu_test_8080_strict_ok.asm:283: Opcode XRA M
+    dev/cpu/cpu_test_8080_strict_ok.asm:284: Opcode XRI 0
+    dev/cpu/cpu_test_8080_strict_ok.asm:285: Opcode XRI 127
+    dev/cpu/cpu_test_8080_strict_ok.asm:286: Opcode XRI 255
+    dev/cpu/cpu_test_8080_strict_ok.asm:287: Opcode XTHL 

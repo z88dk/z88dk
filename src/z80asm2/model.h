@@ -12,7 +12,9 @@
 #include "lexer.h"
 #include <stdbool.h>
 
+//-----------------------------------------------------------------------------
 // directives
+//-----------------------------------------------------------------------------
 
 // list of names
 typedef struct NameEntry {
@@ -68,6 +70,7 @@ void defvars_entry_free(DefvarsEntry* entry);
 void defvars_entry_free_all(DefvarsEntry** head);
 
 
+// list of expressions for DEFB/DEFM directives
 typedef struct DefBytes {
     Expr* expr;                 // expression for DEFB, NULL if string value
     const char* str_value;      // string value, NULL if expr
@@ -96,34 +99,44 @@ Directive* directive_new(Keyword directive);
 void directive_free(Directive* directive);
 
 
+//-----------------------------------------------------------------------------
 // assembly opcodes
+//-----------------------------------------------------------------------------
+#define MAX_ASM_PREFIXES 3
 #define MAX_ASM_OPERANDS 3
 
 // types of operands for assembly instructions
 typedef enum {
     OPERAND_NONE,
     OPERAND_REG,        // register, e.g. bc
-    OPERAND_IMM,        // immediate value, e.g. NN
-    OPERAND_MEM,        // memory or I/O address, e.g. (NN)
-    OPERAND_INDIRECT,   // indirect addressing, e.g. (bc)
+    OPERAND_INDIRECT,   // indirect, e.g. (bc)
     OPERAND_BASED,      // based addressing, e.g sp+N
     OPERAND_INDEXED,    // indexed addressing, e.g. (ix+N)
+    OPERAND_IMM,        // immediate value, e.g. NN
+    OPERAND_MEM,        // memory or I/O address, e.g. (NN)
+    OPERAND_SEG_MEM,    // memory access with segment register, e.g. (a:NN)
+    OPERAND_BIT_OP,     // BIT, RES, SET nn
+    OPERAND_ROT_OP,     // RR, RL, ... (ix+D) operation
+    OPERAND_AND_OP,     // AND, OR, XOR (hl[']) operation
 } OperandType;
 
 typedef struct Operand {
     OperandType type;
     Keyword reg;        // register for reg or indirect operand
     int post_increment; // post-increment value for indirect operand (+1, 0, -1)
-    Keyword base_reg;   // base register name, in string pool
-    Expr* expr;         // immediate or memory address expression
-    Expr* offset_expr;  // offset expression
+    Expr* expr;         // immediate, memory address, offset expression
+    Keyword opcode;     // BIT, RES, SET, RR, RL, AND, OR, XOR, ... keyword
 } Operand;
 
 
 typedef struct Opcode {
+    Keyword prefixes[MAX_ASM_PREFIXES]; // prefixes for opcode, e.g. altd, ioe, mb, ...
+    int num_prefixes;           // number of prefixes
     Keyword opcode;             // opcode type
+    Keyword suffix;             // suffix for opcode, e.g. [.]lil, [.]sis, ...
     Keyword flag;               // condition code for conditional instructions
     Operand operands[MAX_ASM_OPERANDS];  // operands for the instruction
+    int num_operands;           // number of operands
 } Opcode;
 
 Opcode* opcode_new(Keyword opcode);

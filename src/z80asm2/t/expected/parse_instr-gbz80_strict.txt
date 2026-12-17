@@ -1,0 +1,570 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 dev/cpu/cpu_test_gbz80_strict_ok.asm
+Add input file: dev/cpu/cpu_test_gbz80_strict_ok.asm
+Parse source file: dev/cpu/cpu_test_gbz80_strict_ok.asm
+Module: cpu_test_gbz80_strict_ok
+  Filename: dev/cpu/cpu_test_gbz80_strict_ok.asm
+  Statements:
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:1: Opcode ADC A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:2: Opcode ADC A, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:3: Opcode ADC A, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:4: Opcode ADC A, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:5: Opcode ADC A, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:6: Opcode ADC A, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:7: Opcode ADC A, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:8: Opcode ADC A, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:9: Opcode ADC A, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:10: Opcode ADC A, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:11: Opcode ADC A, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:12: Opcode ADD A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:13: Opcode ADD A, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:14: Opcode ADD A, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:15: Opcode ADD A, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:16: Opcode ADD A, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:17: Opcode ADD A, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:18: Opcode ADD A, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:19: Opcode ADD A, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:20: Opcode ADD A, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:21: Opcode ADD A, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:22: Opcode ADD A, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:23: Opcode ADD HL, BC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:24: Opcode ADD HL, DE
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:25: Opcode ADD HL, HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:26: Opcode ADD HL, SP
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:27: Opcode ADD SP, -128
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:28: Opcode ADD SP, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:29: Opcode ADD SP, 126
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:30: Opcode AND (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:31: Opcode AND 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:32: Opcode AND 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:33: Opcode AND 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:34: Opcode AND A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:35: Opcode AND B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:36: Opcode AND C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:37: Opcode AND D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:38: Opcode AND E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:39: Opcode AND H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:40: Opcode AND L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:41: Opcode BIT 0, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:42: Opcode BIT 0, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:43: Opcode BIT 0, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:44: Opcode BIT 0, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:45: Opcode BIT 0, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:46: Opcode BIT 0, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:47: Opcode BIT 0, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:48: Opcode BIT 0, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:49: Opcode BIT 1, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:50: Opcode BIT 1, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:51: Opcode BIT 1, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:52: Opcode BIT 1, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:53: Opcode BIT 1, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:54: Opcode BIT 1, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:55: Opcode BIT 1, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:56: Opcode BIT 1, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:57: Opcode BIT 2, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:58: Opcode BIT 2, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:59: Opcode BIT 2, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:60: Opcode BIT 2, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:61: Opcode BIT 2, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:62: Opcode BIT 2, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:63: Opcode BIT 2, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:64: Opcode BIT 2, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:65: Opcode BIT 3, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:66: Opcode BIT 3, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:67: Opcode BIT 3, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:68: Opcode BIT 3, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:69: Opcode BIT 3, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:70: Opcode BIT 3, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:71: Opcode BIT 3, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:72: Opcode BIT 3, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:73: Opcode BIT 4, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:74: Opcode BIT 4, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:75: Opcode BIT 4, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:76: Opcode BIT 4, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:77: Opcode BIT 4, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:78: Opcode BIT 4, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:79: Opcode BIT 4, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:80: Opcode BIT 4, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:81: Opcode BIT 5, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:82: Opcode BIT 5, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:83: Opcode BIT 5, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:84: Opcode BIT 5, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:85: Opcode BIT 5, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:86: Opcode BIT 5, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:87: Opcode BIT 5, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:88: Opcode BIT 5, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:89: Opcode BIT 6, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:90: Opcode BIT 6, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:91: Opcode BIT 6, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:92: Opcode BIT 6, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:93: Opcode BIT 6, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:94: Opcode BIT 6, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:95: Opcode BIT 6, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:96: Opcode BIT 6, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:97: Opcode BIT 7, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:98: Opcode BIT 7, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:99: Opcode BIT 7, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:100: Opcode BIT 7, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:101: Opcode BIT 7, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:102: Opcode BIT 7, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:103: Opcode BIT 7, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:104: Opcode BIT 7, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:105: Opcode CALL 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:106: Opcode CALL C, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:107: Opcode CALL NC, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:108: Opcode CALL NZ, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:109: Opcode CALL Z, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:110: Opcode CCF 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:111: Opcode CP (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:112: Opcode CP 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:113: Opcode CP 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:114: Opcode CP 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:115: Opcode CP A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:116: Opcode CP B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:117: Opcode CP C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:118: Opcode CP D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:119: Opcode CP E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:120: Opcode CP H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:121: Opcode CP L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:122: Opcode CPL 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:123: Opcode DAA 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:124: Opcode DEC (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:125: Opcode DEC A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:126: Opcode DEC B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:127: Opcode DEC BC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:128: Opcode DEC C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:129: Opcode DEC D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:130: Opcode DEC DE
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:131: Opcode DEC E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:132: Opcode DEC H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:133: Opcode DEC HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:134: Opcode DEC L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:135: Opcode DEC SP
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:136: Opcode DI 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:137: Opcode EI 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:138: Opcode HALT 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:139: Opcode INC (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:140: Opcode INC A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:141: Opcode INC B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:142: Opcode INC BC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:143: Opcode INC C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:144: Opcode INC D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:145: Opcode INC DE
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:146: Opcode INC E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:147: Opcode INC H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:148: Opcode INC HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:149: Opcode INC L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:150: Opcode INC SP
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:151: Opcode JP (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:152: Opcode JP 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:153: Opcode JP C, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:154: Opcode JP NC, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:155: Opcode JP NZ, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:156: Opcode JP Z, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:157: Opcode JR $
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:158: Opcode JR C, $
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:159: Opcode JR NC, $
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:160: Opcode JR NZ, $
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:161: Opcode JR Z, $
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:162: Opcode LD (4660), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:163: Opcode LD (4660), SP
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:164: Opcode LD (65280+c), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:165: Opcode LD (BC), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:166: Opcode LD (C), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:167: Opcode LD (DE), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:168: Opcode LD (HL), 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:169: Opcode LD (HL), 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:170: Opcode LD (HL), 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:171: Opcode LD (HL), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:172: Opcode LD (HL), B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:173: Opcode LD (HL), C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:174: Opcode LD (HL), D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:175: Opcode LD (HL), E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:176: Opcode LD (HL), H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:177: Opcode LD (HL), L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:178: Opcode LD (HL+), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:179: Opcode LD (HL-), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:180: Opcode LD (hld), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:181: Opcode LD (hli), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:182: Opcode LD A, (4660)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:183: Opcode LD A, (65280+c)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:184: Opcode LD A, (BC)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:185: Opcode LD A, (C)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:186: Opcode LD A, (DE)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:187: Opcode LD A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:188: Opcode LD A, (HL+)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:189: Opcode LD A, (HL-)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:190: Opcode LD A, (hld)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:191: Opcode LD A, (hli)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:192: Opcode LD A, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:193: Opcode LD A, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:194: Opcode LD A, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:195: Opcode LD A, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:196: Opcode LD A, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:197: Opcode LD A, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:198: Opcode LD A, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:199: Opcode LD A, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:200: Opcode LD A, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:201: Opcode LD A, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:202: Opcode LD B, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:203: Opcode LD B, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:204: Opcode LD B, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:205: Opcode LD B, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:206: Opcode LD B, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:207: Opcode LD B, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:208: Opcode LD B, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:209: Opcode LD B, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:210: Opcode LD B, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:211: Opcode LD B, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:212: Opcode LD B, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:213: Opcode LD BC, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:214: Opcode LD C, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:215: Opcode LD C, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:216: Opcode LD C, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:217: Opcode LD C, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:218: Opcode LD C, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:219: Opcode LD C, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:220: Opcode LD C, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:221: Opcode LD C, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:222: Opcode LD C, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:223: Opcode LD C, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:224: Opcode LD C, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:225: Opcode LD D, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:226: Opcode LD D, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:227: Opcode LD D, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:228: Opcode LD D, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:229: Opcode LD D, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:230: Opcode LD D, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:231: Opcode LD D, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:232: Opcode LD D, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:233: Opcode LD D, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:234: Opcode LD D, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:235: Opcode LD D, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:236: Opcode LD DE, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:237: Opcode LD E, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:238: Opcode LD E, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:239: Opcode LD E, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:240: Opcode LD E, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:241: Opcode LD E, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:242: Opcode LD E, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:243: Opcode LD E, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:244: Opcode LD E, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:245: Opcode LD E, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:246: Opcode LD E, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:247: Opcode LD E, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:248: Opcode LD H, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:249: Opcode LD H, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:250: Opcode LD H, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:251: Opcode LD H, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:252: Opcode LD H, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:253: Opcode LD H, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:254: Opcode LD H, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:255: Opcode LD H, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:256: Opcode LD H, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:257: Opcode LD H, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:258: Opcode LD H, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:259: Opcode LD HL, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:260: Opcode LD HL, SP
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:261: Opcode LD HL, SP++0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:262: Opcode LD HL, SP++126
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:263: Opcode LD HL, SP+-128
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:264: Opcode LD L, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:265: Opcode LD L, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:266: Opcode LD L, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:267: Opcode LD L, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:268: Opcode LD L, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:269: Opcode LD L, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:270: Opcode LD L, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:271: Opcode LD L, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:272: Opcode LD L, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:273: Opcode LD L, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:274: Opcode LD L, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:275: Opcode LD SP, 4660
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:276: Opcode LD SP, HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:277: Opcode LDD (HL), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:278: Opcode LDD A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:279: Opcode LDH (0), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:280: Opcode LDH (127), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:281: Opcode LDH (255), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:282: Opcode LDH (C), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:283: Opcode LDH A, (0)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:284: Opcode LDH A, (127)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:285: Opcode LDH A, (255)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:286: Opcode LDH A, (C)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:287: Opcode LDHL SP, -128
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:288: Opcode LDHL SP, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:289: Opcode LDHL SP, 126
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:290: Opcode LDI (HL), A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:291: Opcode LDI A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:292: Opcode NOP 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:293: Opcode OR (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:294: Opcode OR 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:295: Opcode OR 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:296: Opcode OR 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:297: Opcode OR A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:298: Opcode OR B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:299: Opcode OR C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:300: Opcode OR D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:301: Opcode OR E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:302: Opcode OR H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:303: Opcode OR L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:304: Opcode POP AF
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:305: Opcode POP BC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:306: Opcode POP DE
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:307: Opcode POP HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:308: Opcode PUSH AF
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:309: Opcode PUSH BC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:310: Opcode PUSH DE
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:311: Opcode PUSH HL
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:312: Opcode RES 0, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:313: Opcode RES 0, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:314: Opcode RES 0, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:315: Opcode RES 0, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:316: Opcode RES 0, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:317: Opcode RES 0, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:318: Opcode RES 0, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:319: Opcode RES 0, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:320: Opcode RES 1, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:321: Opcode RES 1, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:322: Opcode RES 1, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:323: Opcode RES 1, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:324: Opcode RES 1, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:325: Opcode RES 1, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:326: Opcode RES 1, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:327: Opcode RES 1, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:328: Opcode RES 2, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:329: Opcode RES 2, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:330: Opcode RES 2, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:331: Opcode RES 2, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:332: Opcode RES 2, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:333: Opcode RES 2, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:334: Opcode RES 2, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:335: Opcode RES 2, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:336: Opcode RES 3, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:337: Opcode RES 3, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:338: Opcode RES 3, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:339: Opcode RES 3, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:340: Opcode RES 3, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:341: Opcode RES 3, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:342: Opcode RES 3, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:343: Opcode RES 3, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:344: Opcode RES 4, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:345: Opcode RES 4, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:346: Opcode RES 4, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:347: Opcode RES 4, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:348: Opcode RES 4, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:349: Opcode RES 4, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:350: Opcode RES 4, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:351: Opcode RES 4, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:352: Opcode RES 5, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:353: Opcode RES 5, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:354: Opcode RES 5, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:355: Opcode RES 5, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:356: Opcode RES 5, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:357: Opcode RES 5, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:358: Opcode RES 5, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:359: Opcode RES 5, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:360: Opcode RES 6, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:361: Opcode RES 6, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:362: Opcode RES 6, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:363: Opcode RES 6, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:364: Opcode RES 6, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:365: Opcode RES 6, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:366: Opcode RES 6, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:367: Opcode RES 6, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:368: Opcode RES 7, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:369: Opcode RES 7, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:370: Opcode RES 7, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:371: Opcode RES 7, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:372: Opcode RES 7, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:373: Opcode RES 7, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:374: Opcode RES 7, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:375: Opcode RES 7, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:376: Opcode RET 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:377: Opcode RET C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:378: Opcode RET NC
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:379: Opcode RET NZ
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:380: Opcode RET Z
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:381: Opcode RETI 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:382: Opcode RL (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:383: Opcode RL A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:384: Opcode RL B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:385: Opcode RL C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:386: Opcode RL D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:387: Opcode RL E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:388: Opcode RL H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:389: Opcode RL L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:390: Opcode RLA 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:391: Opcode RLC (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:392: Opcode RLC A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:393: Opcode RLC B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:394: Opcode RLC C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:395: Opcode RLC D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:396: Opcode RLC E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:397: Opcode RLC H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:398: Opcode RLC L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:399: Opcode RLCA 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:400: Opcode RR (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:401: Opcode RR A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:402: Opcode RR B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:403: Opcode RR C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:404: Opcode RR D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:405: Opcode RR E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:406: Opcode RR H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:407: Opcode RR L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:408: Opcode RRA 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:409: Opcode RRC (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:410: Opcode RRC A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:411: Opcode RRC B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:412: Opcode RRC C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:413: Opcode RRC D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:414: Opcode RRC E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:415: Opcode RRC H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:416: Opcode RRC L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:417: Opcode RRCA 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:418: Opcode RST 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:419: Opcode RST 1
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:420: Opcode RST 16
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:421: Opcode RST 2
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:422: Opcode RST 24
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:423: Opcode RST 3
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:424: Opcode RST 32
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:425: Opcode RST 4
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:426: Opcode RST 40
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:427: Opcode RST 48
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:428: Opcode RST 5
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:429: Opcode RST 56
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:430: Opcode RST 6
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:431: Opcode RST 7
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:432: Opcode RST 8
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:433: Opcode SBC A, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:434: Opcode SBC A, 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:435: Opcode SBC A, 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:436: Opcode SBC A, 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:437: Opcode SBC A, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:438: Opcode SBC A, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:439: Opcode SBC A, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:440: Opcode SBC A, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:441: Opcode SBC A, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:442: Opcode SBC A, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:443: Opcode SBC A, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:444: Opcode SCF 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:445: Opcode SET 0, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:446: Opcode SET 0, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:447: Opcode SET 0, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:448: Opcode SET 0, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:449: Opcode SET 0, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:450: Opcode SET 0, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:451: Opcode SET 0, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:452: Opcode SET 0, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:453: Opcode SET 1, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:454: Opcode SET 1, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:455: Opcode SET 1, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:456: Opcode SET 1, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:457: Opcode SET 1, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:458: Opcode SET 1, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:459: Opcode SET 1, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:460: Opcode SET 1, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:461: Opcode SET 2, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:462: Opcode SET 2, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:463: Opcode SET 2, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:464: Opcode SET 2, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:465: Opcode SET 2, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:466: Opcode SET 2, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:467: Opcode SET 2, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:468: Opcode SET 2, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:469: Opcode SET 3, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:470: Opcode SET 3, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:471: Opcode SET 3, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:472: Opcode SET 3, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:473: Opcode SET 3, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:474: Opcode SET 3, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:475: Opcode SET 3, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:476: Opcode SET 3, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:477: Opcode SET 4, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:478: Opcode SET 4, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:479: Opcode SET 4, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:480: Opcode SET 4, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:481: Opcode SET 4, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:482: Opcode SET 4, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:483: Opcode SET 4, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:484: Opcode SET 4, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:485: Opcode SET 5, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:486: Opcode SET 5, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:487: Opcode SET 5, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:488: Opcode SET 5, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:489: Opcode SET 5, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:490: Opcode SET 5, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:491: Opcode SET 5, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:492: Opcode SET 5, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:493: Opcode SET 6, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:494: Opcode SET 6, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:495: Opcode SET 6, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:496: Opcode SET 6, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:497: Opcode SET 6, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:498: Opcode SET 6, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:499: Opcode SET 6, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:500: Opcode SET 6, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:501: Opcode SET 7, (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:502: Opcode SET 7, A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:503: Opcode SET 7, B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:504: Opcode SET 7, C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:505: Opcode SET 7, D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:506: Opcode SET 7, E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:507: Opcode SET 7, H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:508: Opcode SET 7, L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:509: Opcode SLA (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:510: Opcode SLA A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:511: Opcode SLA B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:512: Opcode SLA C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:513: Opcode SLA D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:514: Opcode SLA E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:515: Opcode SLA H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:516: Opcode SLA L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:517: Opcode SRA (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:518: Opcode SRA A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:519: Opcode SRA B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:520: Opcode SRA C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:521: Opcode SRA D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:522: Opcode SRA E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:523: Opcode SRA H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:524: Opcode SRA L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:525: Opcode SRL (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:526: Opcode SRL A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:527: Opcode SRL B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:528: Opcode SRL C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:529: Opcode SRL D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:530: Opcode SRL E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:531: Opcode SRL H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:532: Opcode SRL L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:533: Opcode STOP 
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:534: Opcode SUB (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:535: Opcode SUB 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:536: Opcode SUB 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:537: Opcode SUB 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:538: Opcode SUB A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:539: Opcode SUB B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:540: Opcode SUB C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:541: Opcode SUB D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:542: Opcode SUB E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:543: Opcode SUB H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:544: Opcode SUB L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:545: Opcode SWAP (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:546: Opcode SWAP A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:547: Opcode SWAP B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:548: Opcode SWAP C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:549: Opcode SWAP D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:550: Opcode SWAP E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:551: Opcode SWAP H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:552: Opcode SWAP L
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:553: Opcode XOR (HL)
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:554: Opcode XOR 0
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:555: Opcode XOR 127
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:556: Opcode XOR 255
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:557: Opcode XOR A
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:558: Opcode XOR B
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:559: Opcode XOR C
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:560: Opcode XOR D
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:561: Opcode XOR E
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:562: Opcode XOR H
+    dev/cpu/cpu_test_gbz80_strict_ok.asm:563: Opcode XOR L

@@ -1,0 +1,19 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+// list of all opcodes that may have a flag
+X(KW_CALL)
+X(KW_CALL3)
+X(KW_FLAG)
+X(KW_JMP)
+X(KW_JP)
+X(KW_JP3)
+X(KW_JR)
+X(KW_JRE)
+X(KW_LLJP)
+X(KW_RET)
+X(KW_RET3)
+X(KW_RST)

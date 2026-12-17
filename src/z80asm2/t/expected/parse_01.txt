@@ -3,7 +3,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Add input file: t//input/parse_01.asm
 Parse source file: t//input/parse_01.asm
 t//input/parse_01.asm:2: error: Cannot parse '.'
-t//input/parse_01.asm:3: error: Cannot parse ':'
+t//input/parse_01.asm:3: error: Cannot parse 'label4'
 t//input/parse_01.asm:6: error: Expected expression after EQU
 t//input/parse_01.asm:7: error: Cannot parse 'x'
 t//input/parse_01.asm:8: error: Expected expression after EQU
@@ -46,7 +46,7 @@ t//input/parse_01.asm:65: error: Cannot parse '2'
 t//input/parse_01.asm:67: error: Expected ',' or '}' in DEFGROUP
 t//input/parse_01.asm:68: error: Expected an expression in DEFGROUP
 t//input/parse_01.asm:70: error: Expected an expression after DEFVARS
-t//input/parse_01.asm:71: error: Cannot parse ''
+t//input/parse_01.asm:71: error: Cannot parse 'v1'
 t//input/parse_01.asm:72: error: Cannot parse '}'
 t//input/parse_01.asm:74: error: Expected a count in DEFVARS
 t//input/parse_01.asm:77: error: Expected DS.B, DS.W, DS.P or DS.Q in DEFVARS

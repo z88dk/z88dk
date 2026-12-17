@@ -150,9 +150,6 @@ void opcode_free(Opcode* opcode) {
         if (opcode->operands[i].expr) {
             expr_free(opcode->operands[i].expr);
         }
-        if (opcode->operands[i].offset_expr) {
-            expr_free(opcode->operands[i].offset_expr);
-        }
     }
     xfree(opcode);
 }
@@ -341,53 +338,86 @@ static void operand_dump(const Operand* operand) {
         expr_dump(operand->expr);
         printf(")");
         break;
+    case OPERAND_SEG_MEM:
+        printf("(%s:", keyword_to_string(operand->reg));
+        expr_dump(operand->expr);
+        printf(")");
+        break;
     case OPERAND_INDIRECT:
         printf("(");
-        printf("%s%+d", keyword_to_string(operand->reg), operand->post_increment);
+        printf("%s%s", keyword_to_string(operand->reg),
+               operand->post_increment == 1 ? "+" :
+               operand->post_increment == -1 ? "-" : "");
         printf(")");
         break;
     case OPERAND_BASED:
-        if (operand->base_reg != KW_NONE) {
-            printf("%s", keyword_to_string(operand->base_reg));
-        }
-        if (operand->offset_expr) {
-            printf("+");
-            expr_dump(operand->offset_expr);
-        }
+        printf("%s+", keyword_to_string(operand->reg));
+        expr_dump(operand->expr);
         break;
     case OPERAND_INDEXED:
         printf("(");
-        if (operand->base_reg != KW_NONE) {
-            printf("%s", keyword_to_string(operand->base_reg));
-        }
-        if (operand->offset_expr) {
-            printf("+");
-            expr_dump(operand->offset_expr);
-        }
+        printf("%s+", keyword_to_string(operand->reg));
+        expr_dump(operand->expr);
         printf(")");
         break;
+    case OPERAND_BIT_OP:
+        printf("%s ", keyword_to_string(operand->opcode));
+        expr_dump(operand->expr);
+        break;
+    case OPERAND_ROT_OP:
+        printf("%s ", keyword_to_string(operand->opcode));
+        printf("(");
+        printf("%s+", keyword_to_string(operand->reg));
+        expr_dump(operand->expr);
+        printf(")");
+        break;
+    case OPERAND_AND_OP:
+        printf("%s ", keyword_to_string(operand->opcode));
+        printf("(%s)", keyword_to_string(operand->reg));
+        break;
+    default:
+        xassert(0);
     }
 }
 
 static void opcode_dump(const Opcode* opc) {
-    printf("Opcode %s", keyword_to_string(opc->opcode));
-    if (opc->flag != KW_NONE) {
-        printf(" %s", keyword_to_string(opc->flag));
+    printf("Opcode");
+
+    // show prefixes
+    if (opc->num_prefixes > 0) {
+        printf(" {");
+        for (int i = 0; i < opc->num_prefixes; i++) {
+            if (i > 0) {
+                printf(" ");
+            }
+            printf("%s", keyword_to_string(opc->prefixes[i]));
+        }
+        printf("}");
     }
 
-    bool first = true;
-    for (int i = 0; i < MAX_ASM_OPERANDS; i++) {
-        if (opc->operands[i].type == OPERAND_NONE) {
-            continue;
+    // show opcode
+    printf(" %s", keyword_to_string(opc->opcode));
+
+    // show suffix
+    if (opc->suffix != KW_NONE) {
+        printf(".%s", keyword_to_string(opc->suffix));
+    }
+
+    printf(" ");
+
+    // show flag
+    if (opc->flag != KW_NONE) {
+        printf("%s", keyword_to_string(opc->flag));
+        if (opc->num_operands > 0) {
+            printf(", ");
         }
-        if (first) {
-            printf(" ");
-        }
-        else {
+    }
+
+    for (int i = 0; i < opc->num_operands; i++) {
+        if (i > 0) {
             printf(", ");
         }
         operand_dump(&opc->operands[i]);
-        first = false;
     }
 }
 

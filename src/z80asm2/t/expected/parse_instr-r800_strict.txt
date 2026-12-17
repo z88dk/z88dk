@@ -1,0 +1,1210 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 dev/cpu/cpu_test_r800_strict_ok.asm
+Add input file: dev/cpu/cpu_test_r800_strict_ok.asm
+Parse source file: dev/cpu/cpu_test_r800_strict_ok.asm
+Module: cpu_test_r800_strict_ok
+  Filename: dev/cpu/cpu_test_r800_strict_ok.asm
+  Statements:
+    dev/cpu/cpu_test_r800_strict_ok.asm:1: Opcode ADC A, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:2: Opcode ADC A, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:3: Opcode ADC A, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:4: Opcode ADC A, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:5: Opcode ADC A, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:6: Opcode ADC A, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:7: Opcode ADC A, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:8: Opcode ADC A, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:9: Opcode ADC A, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:10: Opcode ADC A, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:11: Opcode ADC A, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:12: Opcode ADC A, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:13: Opcode ADC A, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:14: Opcode ADC A, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:15: Opcode ADC A, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:16: Opcode ADC A, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:17: Opcode ADC A, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:18: Opcode ADC A, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:19: Opcode ADC A, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:20: Opcode ADC A, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:21: Opcode ADC A, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:22: Opcode ADC A, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:23: Opcode ADC A, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:24: Opcode ADC HL, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:25: Opcode ADC HL, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:26: Opcode ADC HL, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:27: Opcode ADC HL, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:28: Opcode ADD A, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:29: Opcode ADD A, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:30: Opcode ADD A, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:31: Opcode ADD A, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:32: Opcode ADD A, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:33: Opcode ADD A, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:34: Opcode ADD A, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:35: Opcode ADD A, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:36: Opcode ADD A, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:37: Opcode ADD A, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:38: Opcode ADD A, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:39: Opcode ADD A, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:40: Opcode ADD A, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:41: Opcode ADD A, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:42: Opcode ADD A, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:43: Opcode ADD A, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:44: Opcode ADD A, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:45: Opcode ADD A, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:46: Opcode ADD A, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:47: Opcode ADD A, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:48: Opcode ADD A, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:49: Opcode ADD A, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:50: Opcode ADD A, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:51: Opcode ADD HL, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:52: Opcode ADD HL, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:53: Opcode ADD HL, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:54: Opcode ADD HL, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:55: Opcode ADD IX, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:56: Opcode ADD IX, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:57: Opcode ADD IX, IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:58: Opcode ADD IX, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:59: Opcode ADD IY, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:60: Opcode ADD IY, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:61: Opcode ADD IY, IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:62: Opcode ADD IY, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:63: Opcode AND (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:64: Opcode AND (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:65: Opcode AND (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:66: Opcode AND (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:67: Opcode AND (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:68: Opcode AND (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:69: Opcode AND (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:70: Opcode AND (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:71: Opcode AND (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:72: Opcode AND 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:73: Opcode AND 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:74: Opcode AND 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:75: Opcode AND A
+    dev/cpu/cpu_test_r800_strict_ok.asm:76: Opcode AND B
+    dev/cpu/cpu_test_r800_strict_ok.asm:77: Opcode AND C
+    dev/cpu/cpu_test_r800_strict_ok.asm:78: Opcode AND D
+    dev/cpu/cpu_test_r800_strict_ok.asm:79: Opcode AND E
+    dev/cpu/cpu_test_r800_strict_ok.asm:80: Opcode AND H
+    dev/cpu/cpu_test_r800_strict_ok.asm:81: Opcode AND IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:82: Opcode AND IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:83: Opcode AND IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:84: Opcode AND IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:85: Opcode AND L
+    dev/cpu/cpu_test_r800_strict_ok.asm:86: Opcode BIT 0, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:87: Opcode BIT 0, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:88: Opcode BIT 0, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:89: Opcode BIT 0, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:90: Opcode BIT 0, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:91: Opcode BIT 0, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:92: Opcode BIT 0, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:93: Opcode BIT 0, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:94: Opcode BIT 0, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:95: Opcode BIT 0, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:96: Opcode BIT 0, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:97: Opcode BIT 0, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:98: Opcode BIT 0, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:99: Opcode BIT 0, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:100: Opcode BIT 0, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:101: Opcode BIT 0, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:102: Opcode BIT 1, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:103: Opcode BIT 1, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:104: Opcode BIT 1, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:105: Opcode BIT 1, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:106: Opcode BIT 1, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:107: Opcode BIT 1, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:108: Opcode BIT 1, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:109: Opcode BIT 1, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:110: Opcode BIT 1, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:111: Opcode BIT 1, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:112: Opcode BIT 1, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:113: Opcode BIT 1, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:114: Opcode BIT 1, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:115: Opcode BIT 1, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:116: Opcode BIT 1, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:117: Opcode BIT 1, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:118: Opcode BIT 2, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:119: Opcode BIT 2, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:120: Opcode BIT 2, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:121: Opcode BIT 2, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:122: Opcode BIT 2, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:123: Opcode BIT 2, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:124: Opcode BIT 2, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:125: Opcode BIT 2, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:126: Opcode BIT 2, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:127: Opcode BIT 2, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:128: Opcode BIT 2, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:129: Opcode BIT 2, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:130: Opcode BIT 2, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:131: Opcode BIT 2, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:132: Opcode BIT 2, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:133: Opcode BIT 2, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:134: Opcode BIT 3, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:135: Opcode BIT 3, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:136: Opcode BIT 3, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:137: Opcode BIT 3, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:138: Opcode BIT 3, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:139: Opcode BIT 3, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:140: Opcode BIT 3, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:141: Opcode BIT 3, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:142: Opcode BIT 3, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:143: Opcode BIT 3, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:144: Opcode BIT 3, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:145: Opcode BIT 3, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:146: Opcode BIT 3, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:147: Opcode BIT 3, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:148: Opcode BIT 3, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:149: Opcode BIT 3, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:150: Opcode BIT 4, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:151: Opcode BIT 4, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:152: Opcode BIT 4, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:153: Opcode BIT 4, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:154: Opcode BIT 4, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:155: Opcode BIT 4, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:156: Opcode BIT 4, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:157: Opcode BIT 4, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:158: Opcode BIT 4, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:159: Opcode BIT 4, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:160: Opcode BIT 4, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:161: Opcode BIT 4, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:162: Opcode BIT 4, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:163: Opcode BIT 4, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:164: Opcode BIT 4, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:165: Opcode BIT 4, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:166: Opcode BIT 5, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:167: Opcode BIT 5, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:168: Opcode BIT 5, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:169: Opcode BIT 5, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:170: Opcode BIT 5, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:171: Opcode BIT 5, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:172: Opcode BIT 5, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:173: Opcode BIT 5, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:174: Opcode BIT 5, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:175: Opcode BIT 5, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:176: Opcode BIT 5, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:177: Opcode BIT 5, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:178: Opcode BIT 5, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:179: Opcode BIT 5, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:180: Opcode BIT 5, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:181: Opcode BIT 5, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:182: Opcode BIT 6, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:183: Opcode BIT 6, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:184: Opcode BIT 6, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:185: Opcode BIT 6, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:186: Opcode BIT 6, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:187: Opcode BIT 6, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:188: Opcode BIT 6, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:189: Opcode BIT 6, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:190: Opcode BIT 6, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:191: Opcode BIT 6, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:192: Opcode BIT 6, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:193: Opcode BIT 6, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:194: Opcode BIT 6, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:195: Opcode BIT 6, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:196: Opcode BIT 6, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:197: Opcode BIT 6, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:198: Opcode BIT 7, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:199: Opcode BIT 7, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:200: Opcode BIT 7, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:201: Opcode BIT 7, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:202: Opcode BIT 7, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:203: Opcode BIT 7, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:204: Opcode BIT 7, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:205: Opcode BIT 7, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:206: Opcode BIT 7, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:207: Opcode BIT 7, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:208: Opcode BIT 7, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:209: Opcode BIT 7, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:210: Opcode BIT 7, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:211: Opcode BIT 7, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:212: Opcode BIT 7, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:213: Opcode BIT 7, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:214: Opcode CALL 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:215: Opcode CALL C, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:216: Opcode CALL M, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:217: Opcode CALL NC, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:218: Opcode CALL NZ, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:219: Opcode CALL P, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:220: Opcode CALL PE, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:221: Opcode CALL PO, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:222: Opcode CALL Z, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:223: Opcode CCF 
+    dev/cpu/cpu_test_r800_strict_ok.asm:224: Opcode CP (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:225: Opcode CP (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:226: Opcode CP (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:227: Opcode CP (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:228: Opcode CP (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:229: Opcode CP (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:230: Opcode CP (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:231: Opcode CP (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:232: Opcode CP (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:233: Opcode CP 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:234: Opcode CP 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:235: Opcode CP 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:236: Opcode CP A
+    dev/cpu/cpu_test_r800_strict_ok.asm:237: Opcode CP B
+    dev/cpu/cpu_test_r800_strict_ok.asm:238: Opcode CP C
+    dev/cpu/cpu_test_r800_strict_ok.asm:239: Opcode CP D
+    dev/cpu/cpu_test_r800_strict_ok.asm:240: Opcode CP E
+    dev/cpu/cpu_test_r800_strict_ok.asm:241: Opcode CP H
+    dev/cpu/cpu_test_r800_strict_ok.asm:242: Opcode CP IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:243: Opcode CP IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:244: Opcode CP IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:245: Opcode CP IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:246: Opcode CP L
+    dev/cpu/cpu_test_r800_strict_ok.asm:247: Opcode CPD 
+    dev/cpu/cpu_test_r800_strict_ok.asm:248: Opcode CPDR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:249: Opcode CPI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:250: Opcode CPIR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:251: Opcode CPL 
+    dev/cpu/cpu_test_r800_strict_ok.asm:252: Opcode DAA 
+    dev/cpu/cpu_test_r800_strict_ok.asm:253: Opcode DEC (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:254: Opcode DEC (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:255: Opcode DEC (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:256: Opcode DEC (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:257: Opcode DEC (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:258: Opcode DEC (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:259: Opcode DEC (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:260: Opcode DEC (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:261: Opcode DEC (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:262: Opcode DEC A
+    dev/cpu/cpu_test_r800_strict_ok.asm:263: Opcode DEC B
+    dev/cpu/cpu_test_r800_strict_ok.asm:264: Opcode DEC BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:265: Opcode DEC C
+    dev/cpu/cpu_test_r800_strict_ok.asm:266: Opcode DEC D
+    dev/cpu/cpu_test_r800_strict_ok.asm:267: Opcode DEC DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:268: Opcode DEC E
+    dev/cpu/cpu_test_r800_strict_ok.asm:269: Opcode DEC H
+    dev/cpu/cpu_test_r800_strict_ok.asm:270: Opcode DEC HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:271: Opcode DEC IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:272: Opcode DEC IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:273: Opcode DEC IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:274: Opcode DEC IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:275: Opcode DEC IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:276: Opcode DEC IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:277: Opcode DEC L
+    dev/cpu/cpu_test_r800_strict_ok.asm:278: Opcode DEC SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:279: Opcode DI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:280: Opcode DJNZ $
+    dev/cpu/cpu_test_r800_strict_ok.asm:281: Opcode EI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:282: Opcode EX (SP), HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:283: Opcode EX (SP), IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:284: Opcode EX (SP), IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:285: Opcode EX AF, AF'
+    dev/cpu/cpu_test_r800_strict_ok.asm:286: Opcode EX DE, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:287: Opcode EXX 
+    dev/cpu/cpu_test_r800_strict_ok.asm:288: Opcode HALT 
+    dev/cpu/cpu_test_r800_strict_ok.asm:289: Opcode IM 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:290: Opcode IM 1
+    dev/cpu/cpu_test_r800_strict_ok.asm:291: Opcode IM 2
+    dev/cpu/cpu_test_r800_strict_ok.asm:292: Opcode IN A, (0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:293: Opcode IN A, (127)
+    dev/cpu/cpu_test_r800_strict_ok.asm:294: Opcode IN A, (255)
+    dev/cpu/cpu_test_r800_strict_ok.asm:295: Opcode IN A, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:296: Opcode IN B, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:297: Opcode IN C, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:298: Opcode IN D, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:299: Opcode IN E, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:300: Opcode IN f, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:301: Opcode IN H, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:302: Opcode IN L, (C)
+    dev/cpu/cpu_test_r800_strict_ok.asm:303: Opcode INC (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:304: Opcode INC (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:305: Opcode INC (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:306: Opcode INC (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:307: Opcode INC (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:308: Opcode INC (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:309: Opcode INC (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:310: Opcode INC (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:311: Opcode INC (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:312: Opcode INC A
+    dev/cpu/cpu_test_r800_strict_ok.asm:313: Opcode INC B
+    dev/cpu/cpu_test_r800_strict_ok.asm:314: Opcode INC BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:315: Opcode INC C
+    dev/cpu/cpu_test_r800_strict_ok.asm:316: Opcode INC D
+    dev/cpu/cpu_test_r800_strict_ok.asm:317: Opcode INC DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:318: Opcode INC E
+    dev/cpu/cpu_test_r800_strict_ok.asm:319: Opcode INC H
+    dev/cpu/cpu_test_r800_strict_ok.asm:320: Opcode INC HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:321: Opcode INC IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:322: Opcode INC IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:323: Opcode INC IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:324: Opcode INC IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:325: Opcode INC IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:326: Opcode INC IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:327: Opcode INC L
+    dev/cpu/cpu_test_r800_strict_ok.asm:328: Opcode INC SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:329: Opcode IND 
+    dev/cpu/cpu_test_r800_strict_ok.asm:330: Opcode INDR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:331: Opcode INI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:332: Opcode INIR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:333: Opcode JP (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:334: Opcode JP (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:335: Opcode JP (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:336: Opcode JP 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:337: Opcode JP C, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:338: Opcode JP M, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:339: Opcode JP NC, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:340: Opcode JP NZ, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:341: Opcode JP P, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:342: Opcode JP PE, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:343: Opcode JP PO, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:344: Opcode JP Z, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:345: Opcode JR $
+    dev/cpu/cpu_test_r800_strict_ok.asm:346: Opcode JR C, $
+    dev/cpu/cpu_test_r800_strict_ok.asm:347: Opcode JR NC, $
+    dev/cpu/cpu_test_r800_strict_ok.asm:348: Opcode JR NZ, $
+    dev/cpu/cpu_test_r800_strict_ok.asm:349: Opcode JR Z, $
+    dev/cpu/cpu_test_r800_strict_ok.asm:350: Opcode LD (4660), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:351: Opcode LD (4660), BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:352: Opcode LD (4660), DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:353: Opcode LD (4660), HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:354: Opcode LD (4660), IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:355: Opcode LD (4660), IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:356: Opcode LD (4660), SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:357: Opcode LD (BC), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:358: Opcode LD (DE), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:359: Opcode LD (HL), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:360: Opcode LD (HL), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:361: Opcode LD (HL), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:362: Opcode LD (HL), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:363: Opcode LD (HL), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:364: Opcode LD (HL), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:365: Opcode LD (HL), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:366: Opcode LD (HL), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:367: Opcode LD (HL), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:368: Opcode LD (HL), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:369: Opcode LD (IX), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:370: Opcode LD (IX), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:371: Opcode LD (IX), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:372: Opcode LD (IX), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:373: Opcode LD (IX), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:374: Opcode LD (IX), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:375: Opcode LD (IX), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:376: Opcode LD (IX), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:377: Opcode LD (IX), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:378: Opcode LD (IX), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:379: Opcode LD (IX++0), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:380: Opcode LD (IX++0), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:381: Opcode LD (IX++0), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:382: Opcode LD (IX++0), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:383: Opcode LD (IX++0), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:384: Opcode LD (IX++0), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:385: Opcode LD (IX++0), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:386: Opcode LD (IX++0), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:387: Opcode LD (IX++0), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:388: Opcode LD (IX++0), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:389: Opcode LD (IX++126), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:390: Opcode LD (IX++126), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:391: Opcode LD (IX++126), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:392: Opcode LD (IX++126), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:393: Opcode LD (IX++126), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:394: Opcode LD (IX++126), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:395: Opcode LD (IX++126), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:396: Opcode LD (IX++126), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:397: Opcode LD (IX++126), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:398: Opcode LD (IX++126), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:399: Opcode LD (IX+-128), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:400: Opcode LD (IX+-128), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:401: Opcode LD (IX+-128), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:402: Opcode LD (IX+-128), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:403: Opcode LD (IX+-128), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:404: Opcode LD (IX+-128), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:405: Opcode LD (IX+-128), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:406: Opcode LD (IX+-128), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:407: Opcode LD (IX+-128), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:408: Opcode LD (IX+-128), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:409: Opcode LD (IY), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:410: Opcode LD (IY), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:411: Opcode LD (IY), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:412: Opcode LD (IY), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:413: Opcode LD (IY), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:414: Opcode LD (IY), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:415: Opcode LD (IY), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:416: Opcode LD (IY), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:417: Opcode LD (IY), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:418: Opcode LD (IY), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:419: Opcode LD (IY++0), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:420: Opcode LD (IY++0), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:421: Opcode LD (IY++0), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:422: Opcode LD (IY++0), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:423: Opcode LD (IY++0), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:424: Opcode LD (IY++0), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:425: Opcode LD (IY++0), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:426: Opcode LD (IY++0), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:427: Opcode LD (IY++0), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:428: Opcode LD (IY++0), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:429: Opcode LD (IY++126), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:430: Opcode LD (IY++126), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:431: Opcode LD (IY++126), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:432: Opcode LD (IY++126), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:433: Opcode LD (IY++126), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:434: Opcode LD (IY++126), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:435: Opcode LD (IY++126), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:436: Opcode LD (IY++126), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:437: Opcode LD (IY++126), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:438: Opcode LD (IY++126), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:439: Opcode LD (IY+-128), 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:440: Opcode LD (IY+-128), 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:441: Opcode LD (IY+-128), 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:442: Opcode LD (IY+-128), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:443: Opcode LD (IY+-128), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:444: Opcode LD (IY+-128), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:445: Opcode LD (IY+-128), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:446: Opcode LD (IY+-128), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:447: Opcode LD (IY+-128), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:448: Opcode LD (IY+-128), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:449: Opcode LD A, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:450: Opcode LD A, (BC)
+    dev/cpu/cpu_test_r800_strict_ok.asm:451: Opcode LD A, (DE)
+    dev/cpu/cpu_test_r800_strict_ok.asm:452: Opcode LD A, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:453: Opcode LD A, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:454: Opcode LD A, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:455: Opcode LD A, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:456: Opcode LD A, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:457: Opcode LD A, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:458: Opcode LD A, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:459: Opcode LD A, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:460: Opcode LD A, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:461: Opcode LD A, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:462: Opcode LD A, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:463: Opcode LD A, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:464: Opcode LD A, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:465: Opcode LD A, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:466: Opcode LD A, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:467: Opcode LD A, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:468: Opcode LD A, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:469: Opcode LD A, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:470: Opcode LD A, i
+    dev/cpu/cpu_test_r800_strict_ok.asm:471: Opcode LD A, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:472: Opcode LD A, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:473: Opcode LD A, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:474: Opcode LD A, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:475: Opcode LD A, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:476: Opcode LD A, r
+    dev/cpu/cpu_test_r800_strict_ok.asm:477: Opcode LD B, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:478: Opcode LD B, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:479: Opcode LD B, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:480: Opcode LD B, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:481: Opcode LD B, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:482: Opcode LD B, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:483: Opcode LD B, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:484: Opcode LD B, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:485: Opcode LD B, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:486: Opcode LD B, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:487: Opcode LD B, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:488: Opcode LD B, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:489: Opcode LD B, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:490: Opcode LD B, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:491: Opcode LD B, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:492: Opcode LD B, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:493: Opcode LD B, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:494: Opcode LD B, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:495: Opcode LD B, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:496: Opcode LD B, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:497: Opcode LD B, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:498: Opcode LD B, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:499: Opcode LD B, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:500: Opcode LD BC, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:501: Opcode LD BC, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:502: Opcode LD C, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:503: Opcode LD C, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:504: Opcode LD C, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:505: Opcode LD C, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:506: Opcode LD C, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:507: Opcode LD C, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:508: Opcode LD C, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:509: Opcode LD C, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:510: Opcode LD C, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:511: Opcode LD C, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:512: Opcode LD C, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:513: Opcode LD C, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:514: Opcode LD C, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:515: Opcode LD C, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:516: Opcode LD C, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:517: Opcode LD C, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:518: Opcode LD C, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:519: Opcode LD C, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:520: Opcode LD C, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:521: Opcode LD C, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:522: Opcode LD C, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:523: Opcode LD C, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:524: Opcode LD C, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:525: Opcode LD D, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:526: Opcode LD D, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:527: Opcode LD D, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:528: Opcode LD D, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:529: Opcode LD D, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:530: Opcode LD D, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:531: Opcode LD D, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:532: Opcode LD D, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:533: Opcode LD D, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:534: Opcode LD D, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:535: Opcode LD D, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:536: Opcode LD D, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:537: Opcode LD D, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:538: Opcode LD D, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:539: Opcode LD D, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:540: Opcode LD D, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:541: Opcode LD D, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:542: Opcode LD D, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:543: Opcode LD D, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:544: Opcode LD D, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:545: Opcode LD D, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:546: Opcode LD D, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:547: Opcode LD D, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:548: Opcode LD DE, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:549: Opcode LD DE, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:550: Opcode LD E, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:551: Opcode LD E, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:552: Opcode LD E, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:553: Opcode LD E, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:554: Opcode LD E, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:555: Opcode LD E, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:556: Opcode LD E, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:557: Opcode LD E, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:558: Opcode LD E, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:559: Opcode LD E, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:560: Opcode LD E, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:561: Opcode LD E, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:562: Opcode LD E, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:563: Opcode LD E, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:564: Opcode LD E, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:565: Opcode LD E, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:566: Opcode LD E, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:567: Opcode LD E, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:568: Opcode LD E, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:569: Opcode LD E, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:570: Opcode LD E, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:571: Opcode LD E, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:572: Opcode LD E, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:573: Opcode LD H, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:574: Opcode LD H, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:575: Opcode LD H, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:576: Opcode LD H, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:577: Opcode LD H, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:578: Opcode LD H, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:579: Opcode LD H, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:580: Opcode LD H, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:581: Opcode LD H, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:582: Opcode LD H, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:583: Opcode LD H, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:584: Opcode LD H, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:585: Opcode LD H, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:586: Opcode LD H, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:587: Opcode LD H, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:588: Opcode LD H, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:589: Opcode LD H, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:590: Opcode LD H, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:591: Opcode LD H, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:592: Opcode LD HL, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:593: Opcode LD HL, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:594: Opcode LD i, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:595: Opcode LD IX, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:596: Opcode LD IX, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:597: Opcode LD IXH, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:598: Opcode LD IXH, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:599: Opcode LD IXH, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:600: Opcode LD IXH, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:601: Opcode LD IXH, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:602: Opcode LD IXH, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:603: Opcode LD IXH, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:604: Opcode LD IXH, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:605: Opcode LD IXH, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:606: Opcode LD IXH, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:607: Opcode LD IXL, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:608: Opcode LD IXL, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:609: Opcode LD IXL, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:610: Opcode LD IXL, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:611: Opcode LD IXL, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:612: Opcode LD IXL, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:613: Opcode LD IXL, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:614: Opcode LD IXL, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:615: Opcode LD IXL, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:616: Opcode LD IXL, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:617: Opcode LD IY, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:618: Opcode LD IY, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:619: Opcode LD IYH, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:620: Opcode LD IYH, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:621: Opcode LD IYH, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:622: Opcode LD IYH, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:623: Opcode LD IYH, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:624: Opcode LD IYH, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:625: Opcode LD IYH, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:626: Opcode LD IYH, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:627: Opcode LD IYH, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:628: Opcode LD IYH, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:629: Opcode LD IYL, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:630: Opcode LD IYL, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:631: Opcode LD IYL, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:632: Opcode LD IYL, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:633: Opcode LD IYL, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:634: Opcode LD IYL, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:635: Opcode LD IYL, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:636: Opcode LD IYL, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:637: Opcode LD IYL, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:638: Opcode LD IYL, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:639: Opcode LD L, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:640: Opcode LD L, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:641: Opcode LD L, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:642: Opcode LD L, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:643: Opcode LD L, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:644: Opcode LD L, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:645: Opcode LD L, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:646: Opcode LD L, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:647: Opcode LD L, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:648: Opcode LD L, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:649: Opcode LD L, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:650: Opcode LD L, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:651: Opcode LD L, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:652: Opcode LD L, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:653: Opcode LD L, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:654: Opcode LD L, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:655: Opcode LD L, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:656: Opcode LD L, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:657: Opcode LD L, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:658: Opcode LD r, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:659: Opcode LD SP, (4660)
+    dev/cpu/cpu_test_r800_strict_ok.asm:660: Opcode LD SP, 4660
+    dev/cpu/cpu_test_r800_strict_ok.asm:661: Opcode LD SP, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:662: Opcode LD SP, IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:663: Opcode LD SP, IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:664: Opcode LDD 
+    dev/cpu/cpu_test_r800_strict_ok.asm:665: Opcode LDDR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:666: Opcode LDI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:667: Opcode LDIR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:668: Opcode MULUB A, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:669: Opcode MULUB A, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:670: Opcode MULUB A, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:671: Opcode MULUB A, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:672: Opcode MULUB A, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:673: Opcode MULUB A, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:674: Opcode MULUB A, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:675: Opcode MULUW HL, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:676: Opcode MULUW HL, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:677: Opcode MULUW HL, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:678: Opcode MULUW HL, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:679: Opcode NEG 
+    dev/cpu/cpu_test_r800_strict_ok.asm:680: Opcode NOP 
+    dev/cpu/cpu_test_r800_strict_ok.asm:681: Opcode OR (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:682: Opcode OR (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:683: Opcode OR (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:684: Opcode OR (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:685: Opcode OR (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:686: Opcode OR (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:687: Opcode OR (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:688: Opcode OR (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:689: Opcode OR (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:690: Opcode OR 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:691: Opcode OR 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:692: Opcode OR 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:693: Opcode OR A
+    dev/cpu/cpu_test_r800_strict_ok.asm:694: Opcode OR B
+    dev/cpu/cpu_test_r800_strict_ok.asm:695: Opcode OR C
+    dev/cpu/cpu_test_r800_strict_ok.asm:696: Opcode OR D
+    dev/cpu/cpu_test_r800_strict_ok.asm:697: Opcode OR E
+    dev/cpu/cpu_test_r800_strict_ok.asm:698: Opcode OR H
+    dev/cpu/cpu_test_r800_strict_ok.asm:699: Opcode OR IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:700: Opcode OR IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:701: Opcode OR IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:702: Opcode OR IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:703: Opcode OR L
+    dev/cpu/cpu_test_r800_strict_ok.asm:704: Opcode OTDR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:705: Opcode OTIR 
+    dev/cpu/cpu_test_r800_strict_ok.asm:706: Opcode OUT (0), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:707: Opcode OUT (127), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:708: Opcode OUT (255), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:709: Opcode OUT (C), A
+    dev/cpu/cpu_test_r800_strict_ok.asm:710: Opcode OUT (C), B
+    dev/cpu/cpu_test_r800_strict_ok.asm:711: Opcode OUT (C), C
+    dev/cpu/cpu_test_r800_strict_ok.asm:712: Opcode OUT (C), D
+    dev/cpu/cpu_test_r800_strict_ok.asm:713: Opcode OUT (C), E
+    dev/cpu/cpu_test_r800_strict_ok.asm:714: Opcode OUT (C), H
+    dev/cpu/cpu_test_r800_strict_ok.asm:715: Opcode OUT (C), L
+    dev/cpu/cpu_test_r800_strict_ok.asm:716: Opcode OUTD 
+    dev/cpu/cpu_test_r800_strict_ok.asm:717: Opcode OUTI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:718: Opcode POP AF
+    dev/cpu/cpu_test_r800_strict_ok.asm:719: Opcode POP BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:720: Opcode POP DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:721: Opcode POP HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:722: Opcode POP IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:723: Opcode POP IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:724: Opcode PUSH AF
+    dev/cpu/cpu_test_r800_strict_ok.asm:725: Opcode PUSH BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:726: Opcode PUSH DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:727: Opcode PUSH HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:728: Opcode PUSH IX
+    dev/cpu/cpu_test_r800_strict_ok.asm:729: Opcode PUSH IY
+    dev/cpu/cpu_test_r800_strict_ok.asm:730: Opcode RES 0, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:731: Opcode RES 0, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:732: Opcode RES 0, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:733: Opcode RES 0, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:734: Opcode RES 0, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:735: Opcode RES 0, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:736: Opcode RES 0, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:737: Opcode RES 0, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:738: Opcode RES 0, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:739: Opcode RES 0, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:740: Opcode RES 0, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:741: Opcode RES 0, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:742: Opcode RES 0, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:743: Opcode RES 0, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:744: Opcode RES 0, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:745: Opcode RES 0, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:746: Opcode RES 1, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:747: Opcode RES 1, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:748: Opcode RES 1, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:749: Opcode RES 1, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:750: Opcode RES 1, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:751: Opcode RES 1, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:752: Opcode RES 1, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:753: Opcode RES 1, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:754: Opcode RES 1, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:755: Opcode RES 1, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:756: Opcode RES 1, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:757: Opcode RES 1, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:758: Opcode RES 1, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:759: Opcode RES 1, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:760: Opcode RES 1, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:761: Opcode RES 1, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:762: Opcode RES 2, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:763: Opcode RES 2, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:764: Opcode RES 2, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:765: Opcode RES 2, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:766: Opcode RES 2, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:767: Opcode RES 2, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:768: Opcode RES 2, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:769: Opcode RES 2, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:770: Opcode RES 2, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:771: Opcode RES 2, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:772: Opcode RES 2, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:773: Opcode RES 2, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:774: Opcode RES 2, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:775: Opcode RES 2, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:776: Opcode RES 2, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:777: Opcode RES 2, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:778: Opcode RES 3, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:779: Opcode RES 3, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:780: Opcode RES 3, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:781: Opcode RES 3, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:782: Opcode RES 3, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:783: Opcode RES 3, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:784: Opcode RES 3, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:785: Opcode RES 3, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:786: Opcode RES 3, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:787: Opcode RES 3, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:788: Opcode RES 3, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:789: Opcode RES 3, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:790: Opcode RES 3, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:791: Opcode RES 3, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:792: Opcode RES 3, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:793: Opcode RES 3, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:794: Opcode RES 4, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:795: Opcode RES 4, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:796: Opcode RES 4, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:797: Opcode RES 4, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:798: Opcode RES 4, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:799: Opcode RES 4, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:800: Opcode RES 4, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:801: Opcode RES 4, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:802: Opcode RES 4, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:803: Opcode RES 4, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:804: Opcode RES 4, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:805: Opcode RES 4, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:806: Opcode RES 4, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:807: Opcode RES 4, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:808: Opcode RES 4, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:809: Opcode RES 4, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:810: Opcode RES 5, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:811: Opcode RES 5, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:812: Opcode RES 5, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:813: Opcode RES 5, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:814: Opcode RES 5, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:815: Opcode RES 5, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:816: Opcode RES 5, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:817: Opcode RES 5, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:818: Opcode RES 5, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:819: Opcode RES 5, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:820: Opcode RES 5, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:821: Opcode RES 5, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:822: Opcode RES 5, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:823: Opcode RES 5, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:824: Opcode RES 5, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:825: Opcode RES 5, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:826: Opcode RES 6, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:827: Opcode RES 6, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:828: Opcode RES 6, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:829: Opcode RES 6, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:830: Opcode RES 6, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:831: Opcode RES 6, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:832: Opcode RES 6, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:833: Opcode RES 6, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:834: Opcode RES 6, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:835: Opcode RES 6, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:836: Opcode RES 6, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:837: Opcode RES 6, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:838: Opcode RES 6, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:839: Opcode RES 6, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:840: Opcode RES 6, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:841: Opcode RES 6, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:842: Opcode RES 7, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:843: Opcode RES 7, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:844: Opcode RES 7, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:845: Opcode RES 7, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:846: Opcode RES 7, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:847: Opcode RES 7, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:848: Opcode RES 7, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:849: Opcode RES 7, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:850: Opcode RES 7, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:851: Opcode RES 7, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:852: Opcode RES 7, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:853: Opcode RES 7, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:854: Opcode RES 7, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:855: Opcode RES 7, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:856: Opcode RES 7, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:857: Opcode RES 7, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:858: Opcode RET 
+    dev/cpu/cpu_test_r800_strict_ok.asm:859: Opcode RET C
+    dev/cpu/cpu_test_r800_strict_ok.asm:860: Opcode RET M
+    dev/cpu/cpu_test_r800_strict_ok.asm:861: Opcode RET NC
+    dev/cpu/cpu_test_r800_strict_ok.asm:862: Opcode RET NZ
+    dev/cpu/cpu_test_r800_strict_ok.asm:863: Opcode RET P
+    dev/cpu/cpu_test_r800_strict_ok.asm:864: Opcode RET PE
+    dev/cpu/cpu_test_r800_strict_ok.asm:865: Opcode RET PO
+    dev/cpu/cpu_test_r800_strict_ok.asm:866: Opcode RET Z
+    dev/cpu/cpu_test_r800_strict_ok.asm:867: Opcode RETI 
+    dev/cpu/cpu_test_r800_strict_ok.asm:868: Opcode RETN 
+    dev/cpu/cpu_test_r800_strict_ok.asm:869: Opcode RL (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:870: Opcode RL (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:871: Opcode RL (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:872: Opcode RL (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:873: Opcode RL (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:874: Opcode RL (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:875: Opcode RL (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:876: Opcode RL (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:877: Opcode RL (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:878: Opcode RL A
+    dev/cpu/cpu_test_r800_strict_ok.asm:879: Opcode RL B
+    dev/cpu/cpu_test_r800_strict_ok.asm:880: Opcode RL C
+    dev/cpu/cpu_test_r800_strict_ok.asm:881: Opcode RL D
+    dev/cpu/cpu_test_r800_strict_ok.asm:882: Opcode RL E
+    dev/cpu/cpu_test_r800_strict_ok.asm:883: Opcode RL H
+    dev/cpu/cpu_test_r800_strict_ok.asm:884: Opcode RL L
+    dev/cpu/cpu_test_r800_strict_ok.asm:885: Opcode RLA 
+    dev/cpu/cpu_test_r800_strict_ok.asm:886: Opcode RLC (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:887: Opcode RLC (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:888: Opcode RLC (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:889: Opcode RLC (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:890: Opcode RLC (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:891: Opcode RLC (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:892: Opcode RLC (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:893: Opcode RLC (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:894: Opcode RLC (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:895: Opcode RLC A
+    dev/cpu/cpu_test_r800_strict_ok.asm:896: Opcode RLC B
+    dev/cpu/cpu_test_r800_strict_ok.asm:897: Opcode RLC C
+    dev/cpu/cpu_test_r800_strict_ok.asm:898: Opcode RLC D
+    dev/cpu/cpu_test_r800_strict_ok.asm:899: Opcode RLC E
+    dev/cpu/cpu_test_r800_strict_ok.asm:900: Opcode RLC H
+    dev/cpu/cpu_test_r800_strict_ok.asm:901: Opcode RLC L
+    dev/cpu/cpu_test_r800_strict_ok.asm:902: Opcode RLCA 
+    dev/cpu/cpu_test_r800_strict_ok.asm:903: Opcode RLD 
+    dev/cpu/cpu_test_r800_strict_ok.asm:904: Opcode RR (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:905: Opcode RR (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:906: Opcode RR (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:907: Opcode RR (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:908: Opcode RR (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:909: Opcode RR (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:910: Opcode RR (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:911: Opcode RR (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:912: Opcode RR (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:913: Opcode RR A
+    dev/cpu/cpu_test_r800_strict_ok.asm:914: Opcode RR B
+    dev/cpu/cpu_test_r800_strict_ok.asm:915: Opcode RR C
+    dev/cpu/cpu_test_r800_strict_ok.asm:916: Opcode RR D
+    dev/cpu/cpu_test_r800_strict_ok.asm:917: Opcode RR E
+    dev/cpu/cpu_test_r800_strict_ok.asm:918: Opcode RR H
+    dev/cpu/cpu_test_r800_strict_ok.asm:919: Opcode RR L
+    dev/cpu/cpu_test_r800_strict_ok.asm:920: Opcode RRA 
+    dev/cpu/cpu_test_r800_strict_ok.asm:921: Opcode RRC (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:922: Opcode RRC (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:923: Opcode RRC (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:924: Opcode RRC (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:925: Opcode RRC (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:926: Opcode RRC (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:927: Opcode RRC (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:928: Opcode RRC (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:929: Opcode RRC (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:930: Opcode RRC A
+    dev/cpu/cpu_test_r800_strict_ok.asm:931: Opcode RRC B
+    dev/cpu/cpu_test_r800_strict_ok.asm:932: Opcode RRC C
+    dev/cpu/cpu_test_r800_strict_ok.asm:933: Opcode RRC D
+    dev/cpu/cpu_test_r800_strict_ok.asm:934: Opcode RRC E
+    dev/cpu/cpu_test_r800_strict_ok.asm:935: Opcode RRC H
+    dev/cpu/cpu_test_r800_strict_ok.asm:936: Opcode RRC L
+    dev/cpu/cpu_test_r800_strict_ok.asm:937: Opcode RRCA 
+    dev/cpu/cpu_test_r800_strict_ok.asm:938: Opcode RRD 
+    dev/cpu/cpu_test_r800_strict_ok.asm:939: Opcode RST 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:940: Opcode RST 1
+    dev/cpu/cpu_test_r800_strict_ok.asm:941: Opcode RST 16
+    dev/cpu/cpu_test_r800_strict_ok.asm:942: Opcode RST 2
+    dev/cpu/cpu_test_r800_strict_ok.asm:943: Opcode RST 24
+    dev/cpu/cpu_test_r800_strict_ok.asm:944: Opcode RST 3
+    dev/cpu/cpu_test_r800_strict_ok.asm:945: Opcode RST 32
+    dev/cpu/cpu_test_r800_strict_ok.asm:946: Opcode RST 4
+    dev/cpu/cpu_test_r800_strict_ok.asm:947: Opcode RST 40
+    dev/cpu/cpu_test_r800_strict_ok.asm:948: Opcode RST 48
+    dev/cpu/cpu_test_r800_strict_ok.asm:949: Opcode RST 5
+    dev/cpu/cpu_test_r800_strict_ok.asm:950: Opcode RST 56
+    dev/cpu/cpu_test_r800_strict_ok.asm:951: Opcode RST 6
+    dev/cpu/cpu_test_r800_strict_ok.asm:952: Opcode RST 7
+    dev/cpu/cpu_test_r800_strict_ok.asm:953: Opcode RST 8
+    dev/cpu/cpu_test_r800_strict_ok.asm:954: Opcode SBC A, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:955: Opcode SBC A, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:956: Opcode SBC A, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:957: Opcode SBC A, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:958: Opcode SBC A, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:959: Opcode SBC A, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:960: Opcode SBC A, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:961: Opcode SBC A, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:962: Opcode SBC A, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:963: Opcode SBC A, 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:964: Opcode SBC A, 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:965: Opcode SBC A, 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:966: Opcode SBC A, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:967: Opcode SBC A, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:968: Opcode SBC A, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:969: Opcode SBC A, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:970: Opcode SBC A, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:971: Opcode SBC A, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:972: Opcode SBC A, IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:973: Opcode SBC A, IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:974: Opcode SBC A, IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:975: Opcode SBC A, IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:976: Opcode SBC A, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:977: Opcode SBC HL, BC
+    dev/cpu/cpu_test_r800_strict_ok.asm:978: Opcode SBC HL, DE
+    dev/cpu/cpu_test_r800_strict_ok.asm:979: Opcode SBC HL, HL
+    dev/cpu/cpu_test_r800_strict_ok.asm:980: Opcode SBC HL, SP
+    dev/cpu/cpu_test_r800_strict_ok.asm:981: Opcode SCF 
+    dev/cpu/cpu_test_r800_strict_ok.asm:982: Opcode SET 0, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:983: Opcode SET 0, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:984: Opcode SET 0, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:985: Opcode SET 0, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:986: Opcode SET 0, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:987: Opcode SET 0, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:988: Opcode SET 0, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:989: Opcode SET 0, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:990: Opcode SET 0, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:991: Opcode SET 0, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:992: Opcode SET 0, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:993: Opcode SET 0, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:994: Opcode SET 0, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:995: Opcode SET 0, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:996: Opcode SET 0, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:997: Opcode SET 0, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:998: Opcode SET 1, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:999: Opcode SET 1, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1000: Opcode SET 1, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1001: Opcode SET 1, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1002: Opcode SET 1, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1003: Opcode SET 1, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1004: Opcode SET 1, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1005: Opcode SET 1, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1006: Opcode SET 1, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1007: Opcode SET 1, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1008: Opcode SET 1, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1009: Opcode SET 1, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1010: Opcode SET 1, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1011: Opcode SET 1, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1012: Opcode SET 1, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1013: Opcode SET 1, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1014: Opcode SET 2, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1015: Opcode SET 2, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1016: Opcode SET 2, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1017: Opcode SET 2, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1018: Opcode SET 2, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1019: Opcode SET 2, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1020: Opcode SET 2, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1021: Opcode SET 2, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1022: Opcode SET 2, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1023: Opcode SET 2, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1024: Opcode SET 2, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1025: Opcode SET 2, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1026: Opcode SET 2, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1027: Opcode SET 2, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1028: Opcode SET 2, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1029: Opcode SET 2, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1030: Opcode SET 3, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1031: Opcode SET 3, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1032: Opcode SET 3, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1033: Opcode SET 3, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1034: Opcode SET 3, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1035: Opcode SET 3, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1036: Opcode SET 3, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1037: Opcode SET 3, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1038: Opcode SET 3, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1039: Opcode SET 3, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1040: Opcode SET 3, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1041: Opcode SET 3, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1042: Opcode SET 3, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1043: Opcode SET 3, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1044: Opcode SET 3, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1045: Opcode SET 3, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1046: Opcode SET 4, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1047: Opcode SET 4, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1048: Opcode SET 4, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1049: Opcode SET 4, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1050: Opcode SET 4, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1051: Opcode SET 4, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1052: Opcode SET 4, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1053: Opcode SET 4, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1054: Opcode SET 4, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1055: Opcode SET 4, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1056: Opcode SET 4, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1057: Opcode SET 4, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1058: Opcode SET 4, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1059: Opcode SET 4, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1060: Opcode SET 4, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1061: Opcode SET 4, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1062: Opcode SET 5, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1063: Opcode SET 5, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1064: Opcode SET 5, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1065: Opcode SET 5, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1066: Opcode SET 5, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1067: Opcode SET 5, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1068: Opcode SET 5, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1069: Opcode SET 5, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1070: Opcode SET 5, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1071: Opcode SET 5, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1072: Opcode SET 5, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1073: Opcode SET 5, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1074: Opcode SET 5, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1075: Opcode SET 5, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1076: Opcode SET 5, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1077: Opcode SET 5, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1078: Opcode SET 6, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1079: Opcode SET 6, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1080: Opcode SET 6, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1081: Opcode SET 6, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1082: Opcode SET 6, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1083: Opcode SET 6, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1084: Opcode SET 6, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1085: Opcode SET 6, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1086: Opcode SET 6, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1087: Opcode SET 6, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1088: Opcode SET 6, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1089: Opcode SET 6, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1090: Opcode SET 6, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1091: Opcode SET 6, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1092: Opcode SET 6, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1093: Opcode SET 6, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1094: Opcode SET 7, (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1095: Opcode SET 7, (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1096: Opcode SET 7, (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1097: Opcode SET 7, (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1098: Opcode SET 7, (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1099: Opcode SET 7, (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1100: Opcode SET 7, (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1101: Opcode SET 7, (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1102: Opcode SET 7, (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1103: Opcode SET 7, A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1104: Opcode SET 7, B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1105: Opcode SET 7, C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1106: Opcode SET 7, D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1107: Opcode SET 7, E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1108: Opcode SET 7, H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1109: Opcode SET 7, L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1110: Opcode SLA (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1111: Opcode SLA (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1112: Opcode SLA (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1113: Opcode SLA (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1114: Opcode SLA (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1115: Opcode SLA (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1116: Opcode SLA (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1117: Opcode SLA (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1118: Opcode SLA (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1119: Opcode SLA A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1120: Opcode SLA B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1121: Opcode SLA C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1122: Opcode SLA D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1123: Opcode SLA E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1124: Opcode SLA H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1125: Opcode SLA L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1126: Opcode SRA (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1127: Opcode SRA (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1128: Opcode SRA (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1129: Opcode SRA (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1130: Opcode SRA (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1131: Opcode SRA (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1132: Opcode SRA (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1133: Opcode SRA (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1134: Opcode SRA (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1135: Opcode SRA A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1136: Opcode SRA B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1137: Opcode SRA C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1138: Opcode SRA D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1139: Opcode SRA E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1140: Opcode SRA H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1141: Opcode SRA L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1142: Opcode SRL (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1143: Opcode SRL (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1144: Opcode SRL (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1145: Opcode SRL (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1146: Opcode SRL (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1147: Opcode SRL (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1148: Opcode SRL (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1149: Opcode SRL (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1150: Opcode SRL (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1151: Opcode SRL A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1152: Opcode SRL B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1153: Opcode SRL C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1154: Opcode SRL D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1155: Opcode SRL E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1156: Opcode SRL H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1157: Opcode SRL L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1158: Opcode SUB (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1159: Opcode SUB (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1160: Opcode SUB (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1161: Opcode SUB (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1162: Opcode SUB (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1163: Opcode SUB (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1164: Opcode SUB (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1165: Opcode SUB (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1166: Opcode SUB (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1167: Opcode SUB 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:1168: Opcode SUB 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:1169: Opcode SUB 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:1170: Opcode SUB A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1171: Opcode SUB B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1172: Opcode SUB C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1173: Opcode SUB D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1174: Opcode SUB E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1175: Opcode SUB H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1176: Opcode SUB IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:1177: Opcode SUB IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:1178: Opcode SUB IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:1179: Opcode SUB IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:1180: Opcode SUB L
+    dev/cpu/cpu_test_r800_strict_ok.asm:1181: Opcode XOR (HL)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1182: Opcode XOR (IX)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1183: Opcode XOR (IX++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1184: Opcode XOR (IX++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1185: Opcode XOR (IX+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1186: Opcode XOR (IY)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1187: Opcode XOR (IY++0)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1188: Opcode XOR (IY++126)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1189: Opcode XOR (IY+-128)
+    dev/cpu/cpu_test_r800_strict_ok.asm:1190: Opcode XOR 0
+    dev/cpu/cpu_test_r800_strict_ok.asm:1191: Opcode XOR 127
+    dev/cpu/cpu_test_r800_strict_ok.asm:1192: Opcode XOR 255
+    dev/cpu/cpu_test_r800_strict_ok.asm:1193: Opcode XOR A
+    dev/cpu/cpu_test_r800_strict_ok.asm:1194: Opcode XOR B
+    dev/cpu/cpu_test_r800_strict_ok.asm:1195: Opcode XOR C
+    dev/cpu/cpu_test_r800_strict_ok.asm:1196: Opcode XOR D
+    dev/cpu/cpu_test_r800_strict_ok.asm:1197: Opcode XOR E
+    dev/cpu/cpu_test_r800_strict_ok.asm:1198: Opcode XOR H
+    dev/cpu/cpu_test_r800_strict_ok.asm:1199: Opcode XOR IXH
+    dev/cpu/cpu_test_r800_strict_ok.asm:1200: Opcode XOR IXL
+    dev/cpu/cpu_test_r800_strict_ok.asm:1201: Opcode XOR IYH
+    dev/cpu/cpu_test_r800_strict_ok.asm:1202: Opcode XOR IYL
+    dev/cpu/cpu_test_r800_strict_ok.asm:1203: Opcode XOR L

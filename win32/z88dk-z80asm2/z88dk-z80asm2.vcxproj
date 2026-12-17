@@ -185,7 +185,18 @@
     <ClInclude Include="..\..\src\z80asm2\utstring.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\..\src\z80asm2\asm_and_opcodes.def" />
+    <None Include="..\..\src\z80asm2\asm_bit_opcodes.def" />
+    <None Include="..\..\src\z80asm2\asm_flag_opcodes.def" />
+    <None Include="..\..\src\z80asm2\asm_opcodes.def" />
+    <None Include="..\..\src\z80asm2\asm_prefixes.def" />
+    <None Include="..\..\src\z80asm2\asm_regs.def" />
+    <None Include="..\..\src\z80asm2\asm_rot_opcodes.def" />
+    <None Include="..\..\src\z80asm2\asm_seg_regs.def" />
+    <None Include="..\..\src\z80asm2\asm_suffixes.def" />
     <None Include="..\..\src\z80asm2\cpu.def" />
+    <None Include="..\..\src\z80asm2\cpu_defines.def" />
+    <None Include="..\..\src\z80asm2\asm_flags.def" />
     <None Include="..\..\src\z80asm2\float.def" />
     <None Include="..\..\src\z80asm2\keywords.def" />
     <None Include="..\..\src\z80asm2\tokens.def" />

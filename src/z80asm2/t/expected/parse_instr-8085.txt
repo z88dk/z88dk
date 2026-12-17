@@ -1,0 +1,1165 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 dev/cpu/cpu_test_8085_ok.asm
+Add input file: dev/cpu/cpu_test_8085_ok.asm
+Parse source file: dev/cpu/cpu_test_8085_ok.asm
+Module: cpu_test_8085_ok
+  Filename: dev/cpu/cpu_test_8085_ok.asm
+  Statements:
+    dev/cpu/cpu_test_8085_ok.asm:1: Opcode ACI 0
+    dev/cpu/cpu_test_8085_ok.asm:2: Opcode ACI 127
+    dev/cpu/cpu_test_8085_ok.asm:3: Opcode ACI 255
+    dev/cpu/cpu_test_8085_ok.asm:4: Opcode ADC (HL)
+    dev/cpu/cpu_test_8085_ok.asm:5: Opcode ADC (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:6: Opcode ADC (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:7: Opcode ADC 0
+    dev/cpu/cpu_test_8085_ok.asm:8: Opcode ADC 127
+    dev/cpu/cpu_test_8085_ok.asm:9: Opcode ADC 255
+    dev/cpu/cpu_test_8085_ok.asm:10: Opcode ADC A
+    dev/cpu/cpu_test_8085_ok.asm:11: Opcode ADC A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:12: Opcode ADC A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:13: Opcode ADC A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:14: Opcode ADC A, 0
+    dev/cpu/cpu_test_8085_ok.asm:15: Opcode ADC A, 127
+    dev/cpu/cpu_test_8085_ok.asm:16: Opcode ADC A, 255
+    dev/cpu/cpu_test_8085_ok.asm:17: Opcode ADC A, A
+    dev/cpu/cpu_test_8085_ok.asm:18: Opcode ADC A, B
+    dev/cpu/cpu_test_8085_ok.asm:19: Opcode ADC A, C
+    dev/cpu/cpu_test_8085_ok.asm:20: Opcode ADC A, D
+    dev/cpu/cpu_test_8085_ok.asm:21: Opcode ADC A, E
+    dev/cpu/cpu_test_8085_ok.asm:22: Opcode ADC A, H
+    dev/cpu/cpu_test_8085_ok.asm:23: Opcode ADC A, L
+    dev/cpu/cpu_test_8085_ok.asm:24: Opcode ADC B
+    dev/cpu/cpu_test_8085_ok.asm:25: Opcode ADC C
+    dev/cpu/cpu_test_8085_ok.asm:26: Opcode ADC D
+    dev/cpu/cpu_test_8085_ok.asm:27: Opcode ADC E
+    dev/cpu/cpu_test_8085_ok.asm:28: Opcode ADC H
+    dev/cpu/cpu_test_8085_ok.asm:29: Opcode ADC HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:30: Opcode ADC HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:31: Opcode ADC HL, HL
+    dev/cpu/cpu_test_8085_ok.asm:32: Opcode ADC HL, SP
+    dev/cpu/cpu_test_8085_ok.asm:33: Opcode ADC L
+    dev/cpu/cpu_test_8085_ok.asm:34: Opcode ADC M
+    dev/cpu/cpu_test_8085_ok.asm:35: Opcode ADD (HL)
+    dev/cpu/cpu_test_8085_ok.asm:36: Opcode ADD (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:37: Opcode ADD (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:38: Opcode ADD 0
+    dev/cpu/cpu_test_8085_ok.asm:39: Opcode ADD 127
+    dev/cpu/cpu_test_8085_ok.asm:40: Opcode ADD 255
+    dev/cpu/cpu_test_8085_ok.asm:41: Opcode ADD A
+    dev/cpu/cpu_test_8085_ok.asm:42: Opcode ADD A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:43: Opcode ADD A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:44: Opcode ADD A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:45: Opcode ADD A, 0
+    dev/cpu/cpu_test_8085_ok.asm:46: Opcode ADD A, 127
+    dev/cpu/cpu_test_8085_ok.asm:47: Opcode ADD A, 255
+    dev/cpu/cpu_test_8085_ok.asm:48: Opcode ADD A, A
+    dev/cpu/cpu_test_8085_ok.asm:49: Opcode ADD A, B
+    dev/cpu/cpu_test_8085_ok.asm:50: Opcode ADD A, C
+    dev/cpu/cpu_test_8085_ok.asm:51: Opcode ADD A, D
+    dev/cpu/cpu_test_8085_ok.asm:52: Opcode ADD A, E
+    dev/cpu/cpu_test_8085_ok.asm:53: Opcode ADD A, H
+    dev/cpu/cpu_test_8085_ok.asm:54: Opcode ADD A, L
+    dev/cpu/cpu_test_8085_ok.asm:55: Opcode ADD B
+    dev/cpu/cpu_test_8085_ok.asm:56: Opcode ADD BC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:57: Opcode ADD BC, A
+    dev/cpu/cpu_test_8085_ok.asm:58: Opcode ADD C
+    dev/cpu/cpu_test_8085_ok.asm:59: Opcode ADD D
+    dev/cpu/cpu_test_8085_ok.asm:60: Opcode ADD DE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:61: Opcode ADD DE, A
+    dev/cpu/cpu_test_8085_ok.asm:62: Opcode ADD E
+    dev/cpu/cpu_test_8085_ok.asm:63: Opcode ADD H
+    dev/cpu/cpu_test_8085_ok.asm:64: Opcode ADD HL, 4660
+    dev/cpu/cpu_test_8085_ok.asm:65: Opcode ADD HL, A
+    dev/cpu/cpu_test_8085_ok.asm:66: Opcode ADD HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:67: Opcode ADD HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:68: Opcode ADD HL, HL
+    dev/cpu/cpu_test_8085_ok.asm:69: Opcode ADD HL, SP
+    dev/cpu/cpu_test_8085_ok.asm:70: Opcode ADD L
+    dev/cpu/cpu_test_8085_ok.asm:71: Opcode ADD M
+    dev/cpu/cpu_test_8085_ok.asm:72: Opcode ADD SP, -128
+    dev/cpu/cpu_test_8085_ok.asm:73: Opcode ADD SP, 0
+    dev/cpu/cpu_test_8085_ok.asm:74: Opcode ADD SP, 126
+    dev/cpu/cpu_test_8085_ok.asm:75: Opcode ADI 0
+    dev/cpu/cpu_test_8085_ok.asm:76: Opcode ADI 127
+    dev/cpu/cpu_test_8085_ok.asm:77: Opcode ADI 255
+    dev/cpu/cpu_test_8085_ok.asm:78: Opcode ADI HL, 0
+    dev/cpu/cpu_test_8085_ok.asm:79: Opcode ADI HL, 127
+    dev/cpu/cpu_test_8085_ok.asm:80: Opcode ADI HL, 255
+    dev/cpu/cpu_test_8085_ok.asm:81: Opcode ADI SP, 0
+    dev/cpu/cpu_test_8085_ok.asm:82: Opcode ADI SP, 127
+    dev/cpu/cpu_test_8085_ok.asm:83: Opcode ADI SP, 255
+    dev/cpu/cpu_test_8085_ok.asm:84: Opcode ANA A
+    dev/cpu/cpu_test_8085_ok.asm:85: Opcode ANA B
+    dev/cpu/cpu_test_8085_ok.asm:86: Opcode ANA C
+    dev/cpu/cpu_test_8085_ok.asm:87: Opcode ANA D
+    dev/cpu/cpu_test_8085_ok.asm:88: Opcode ANA E
+    dev/cpu/cpu_test_8085_ok.asm:89: Opcode ANA H
+    dev/cpu/cpu_test_8085_ok.asm:90: Opcode ANA L
+    dev/cpu/cpu_test_8085_ok.asm:91: Opcode ANA M
+    dev/cpu/cpu_test_8085_ok.asm:92: Opcode AND (HL)
+    dev/cpu/cpu_test_8085_ok.asm:93: Opcode AND (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:94: Opcode AND (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:95: Opcode AND 0
+    dev/cpu/cpu_test_8085_ok.asm:96: Opcode AND 127
+    dev/cpu/cpu_test_8085_ok.asm:97: Opcode AND 255
+    dev/cpu/cpu_test_8085_ok.asm:98: Opcode AND A
+    dev/cpu/cpu_test_8085_ok.asm:99: Opcode AND A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:100: Opcode AND A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:101: Opcode AND A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:102: Opcode AND A, 0
+    dev/cpu/cpu_test_8085_ok.asm:103: Opcode AND A, 127
+    dev/cpu/cpu_test_8085_ok.asm:104: Opcode AND A, 255
+    dev/cpu/cpu_test_8085_ok.asm:105: Opcode AND A, A
+    dev/cpu/cpu_test_8085_ok.asm:106: Opcode AND A, B
+    dev/cpu/cpu_test_8085_ok.asm:107: Opcode AND A, C
+    dev/cpu/cpu_test_8085_ok.asm:108: Opcode AND A, D
+    dev/cpu/cpu_test_8085_ok.asm:109: Opcode AND A, E
+    dev/cpu/cpu_test_8085_ok.asm:110: Opcode AND A, H
+    dev/cpu/cpu_test_8085_ok.asm:111: Opcode AND A, L
+    dev/cpu/cpu_test_8085_ok.asm:112: Opcode AND B
+    dev/cpu/cpu_test_8085_ok.asm:113: Opcode AND C
+    dev/cpu/cpu_test_8085_ok.asm:114: Opcode AND D
+    dev/cpu/cpu_test_8085_ok.asm:115: Opcode AND E
+    dev/cpu/cpu_test_8085_ok.asm:116: Opcode AND H
+    dev/cpu/cpu_test_8085_ok.asm:117: Opcode AND HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:118: Opcode AND HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:119: Opcode AND L
+    dev/cpu/cpu_test_8085_ok.asm:120: Opcode ANI 0
+    dev/cpu/cpu_test_8085_ok.asm:121: Opcode ANI 127
+    dev/cpu/cpu_test_8085_ok.asm:122: Opcode ANI 255
+    dev/cpu/cpu_test_8085_ok.asm:123: Opcode ARHL 
+    dev/cpu/cpu_test_8085_ok.asm:124: Opcode BOOL HL
+    dev/cpu/cpu_test_8085_ok.asm:125: Opcode C_C 4660
+    dev/cpu/cpu_test_8085_ok.asm:126: Opcode C_EQ 4660
+    dev/cpu/cpu_test_8085_ok.asm:127: Opcode C_GEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:128: Opcode C_GTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:129: Opcode C_LEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:130: Opcode C_LTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:131: Opcode C_M 4660
+    dev/cpu/cpu_test_8085_ok.asm:132: Opcode C_NC 4660
+    dev/cpu/cpu_test_8085_ok.asm:133: Opcode C_NE 4660
+    dev/cpu/cpu_test_8085_ok.asm:134: Opcode C_NV 4660
+    dev/cpu/cpu_test_8085_ok.asm:135: Opcode C_NZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:136: Opcode C_P 4660
+    dev/cpu/cpu_test_8085_ok.asm:137: Opcode C_PE 4660
+    dev/cpu/cpu_test_8085_ok.asm:138: Opcode C_PO 4660
+    dev/cpu/cpu_test_8085_ok.asm:139: Opcode C_V 4660
+    dev/cpu/cpu_test_8085_ok.asm:140: Opcode C_Z 4660
+    dev/cpu/cpu_test_8085_ok.asm:141: Opcode CALL (HL)
+    dev/cpu/cpu_test_8085_ok.asm:142: Opcode CALL 4660
+    dev/cpu/cpu_test_8085_ok.asm:143: Opcode CALL C, 4660
+    dev/cpu/cpu_test_8085_ok.asm:144: Opcode CALL EQ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:145: Opcode CALL GEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:146: Opcode CALL GTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:147: Opcode CALL LEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:148: Opcode CALL LTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:149: Opcode CALL M, 4660
+    dev/cpu/cpu_test_8085_ok.asm:150: Opcode CALL NC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:151: Opcode CALL NE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:152: Opcode CALL NV, 4660
+    dev/cpu/cpu_test_8085_ok.asm:153: Opcode CALL NZ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:154: Opcode CALL P, 4660
+    dev/cpu/cpu_test_8085_ok.asm:155: Opcode CALL PE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:156: Opcode CALL PO, 4660
+    dev/cpu/cpu_test_8085_ok.asm:157: Opcode CALL V, 4660
+    dev/cpu/cpu_test_8085_ok.asm:158: Opcode CALL Z, 4660
+    dev/cpu/cpu_test_8085_ok.asm:159: Opcode CC 4660
+    dev/cpu/cpu_test_8085_ok.asm:160: Opcode CCF 
+    dev/cpu/cpu_test_8085_ok.asm:161: Opcode CEQ 4660
+    dev/cpu/cpu_test_8085_ok.asm:162: Opcode CGEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:163: Opcode CGTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:164: Opcode CLEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:165: Opcode CLR (HL)
+    dev/cpu/cpu_test_8085_ok.asm:166: Opcode CLR A
+    dev/cpu/cpu_test_8085_ok.asm:167: Opcode CLR B
+    dev/cpu/cpu_test_8085_ok.asm:168: Opcode CLR BC
+    dev/cpu/cpu_test_8085_ok.asm:169: Opcode CLR C
+    dev/cpu/cpu_test_8085_ok.asm:170: Opcode CLR D
+    dev/cpu/cpu_test_8085_ok.asm:171: Opcode CLR DE
+    dev/cpu/cpu_test_8085_ok.asm:172: Opcode CLR E
+    dev/cpu/cpu_test_8085_ok.asm:173: Opcode CLR H
+    dev/cpu/cpu_test_8085_ok.asm:174: Opcode CLR HL
+    dev/cpu/cpu_test_8085_ok.asm:175: Opcode CLR L
+    dev/cpu/cpu_test_8085_ok.asm:176: Opcode CLTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:177: Opcode CM 4660
+    dev/cpu/cpu_test_8085_ok.asm:178: Opcode CMA 
+    dev/cpu/cpu_test_8085_ok.asm:179: Opcode CMC 
+    dev/cpu/cpu_test_8085_ok.asm:180: Opcode CMP (HL)
+    dev/cpu/cpu_test_8085_ok.asm:181: Opcode CMP (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:182: Opcode CMP (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:183: Opcode CMP 0
+    dev/cpu/cpu_test_8085_ok.asm:184: Opcode CMP 127
+    dev/cpu/cpu_test_8085_ok.asm:185: Opcode CMP 255
+    dev/cpu/cpu_test_8085_ok.asm:186: Opcode CMP A
+    dev/cpu/cpu_test_8085_ok.asm:187: Opcode CMP A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:188: Opcode CMP A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:189: Opcode CMP A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:190: Opcode CMP A, 0
+    dev/cpu/cpu_test_8085_ok.asm:191: Opcode CMP A, 127
+    dev/cpu/cpu_test_8085_ok.asm:192: Opcode CMP A, 255
+    dev/cpu/cpu_test_8085_ok.asm:193: Opcode CMP A, A
+    dev/cpu/cpu_test_8085_ok.asm:194: Opcode CMP A, B
+    dev/cpu/cpu_test_8085_ok.asm:195: Opcode CMP A, C
+    dev/cpu/cpu_test_8085_ok.asm:196: Opcode CMP A, D
+    dev/cpu/cpu_test_8085_ok.asm:197: Opcode CMP A, E
+    dev/cpu/cpu_test_8085_ok.asm:198: Opcode CMP A, H
+    dev/cpu/cpu_test_8085_ok.asm:199: Opcode CMP A, L
+    dev/cpu/cpu_test_8085_ok.asm:200: Opcode CMP B
+    dev/cpu/cpu_test_8085_ok.asm:201: Opcode CMP C
+    dev/cpu/cpu_test_8085_ok.asm:202: Opcode CMP D
+    dev/cpu/cpu_test_8085_ok.asm:203: Opcode CMP E
+    dev/cpu/cpu_test_8085_ok.asm:204: Opcode CMP H
+    dev/cpu/cpu_test_8085_ok.asm:205: Opcode CMP L
+    dev/cpu/cpu_test_8085_ok.asm:206: Opcode CMP M
+    dev/cpu/cpu_test_8085_ok.asm:207: Opcode CNC 4660
+    dev/cpu/cpu_test_8085_ok.asm:208: Opcode CNE 4660
+    dev/cpu/cpu_test_8085_ok.asm:209: Opcode CNV 4660
+    dev/cpu/cpu_test_8085_ok.asm:210: Opcode CNZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:211: Opcode CP (HL)
+    dev/cpu/cpu_test_8085_ok.asm:212: Opcode CP (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:213: Opcode CP (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:214: Opcode CP 0
+    dev/cpu/cpu_test_8085_ok.asm:215: Opcode CP 127
+    dev/cpu/cpu_test_8085_ok.asm:216: Opcode CP 255
+    dev/cpu/cpu_test_8085_ok.asm:217: Opcode CP A
+    dev/cpu/cpu_test_8085_ok.asm:218: Opcode CP A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:219: Opcode CP A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:220: Opcode CP A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:221: Opcode CP A, 0
+    dev/cpu/cpu_test_8085_ok.asm:222: Opcode CP A, 127
+    dev/cpu/cpu_test_8085_ok.asm:223: Opcode CP A, 255
+    dev/cpu/cpu_test_8085_ok.asm:224: Opcode CP A, A
+    dev/cpu/cpu_test_8085_ok.asm:225: Opcode CP A, B
+    dev/cpu/cpu_test_8085_ok.asm:226: Opcode CP A, C
+    dev/cpu/cpu_test_8085_ok.asm:227: Opcode CP A, D
+    dev/cpu/cpu_test_8085_ok.asm:228: Opcode CP A, E
+    dev/cpu/cpu_test_8085_ok.asm:229: Opcode CP A, H
+    dev/cpu/cpu_test_8085_ok.asm:230: Opcode CP A, L
+    dev/cpu/cpu_test_8085_ok.asm:231: Opcode CP B
+    dev/cpu/cpu_test_8085_ok.asm:232: Opcode CP C
+    dev/cpu/cpu_test_8085_ok.asm:233: Opcode CP D
+    dev/cpu/cpu_test_8085_ok.asm:234: Opcode CP E
+    dev/cpu/cpu_test_8085_ok.asm:235: Opcode CP H
+    dev/cpu/cpu_test_8085_ok.asm:236: Opcode CP L
+    dev/cpu/cpu_test_8085_ok.asm:237: Opcode CPD 
+    dev/cpu/cpu_test_8085_ok.asm:238: Opcode CPDR 
+    dev/cpu/cpu_test_8085_ok.asm:239: Opcode CPE 4660
+    dev/cpu/cpu_test_8085_ok.asm:240: Opcode CPI 
+    dev/cpu/cpu_test_8085_ok.asm:241: Opcode CPI 0
+    dev/cpu/cpu_test_8085_ok.asm:242: Opcode CPI 127
+    dev/cpu/cpu_test_8085_ok.asm:243: Opcode CPI 255
+    dev/cpu/cpu_test_8085_ok.asm:244: Opcode CPIR 
+    dev/cpu/cpu_test_8085_ok.asm:245: Opcode CPL 
+    dev/cpu/cpu_test_8085_ok.asm:246: Opcode CPL A
+    dev/cpu/cpu_test_8085_ok.asm:247: Opcode CPO 4660
+    dev/cpu/cpu_test_8085_ok.asm:248: Opcode CV 4660
+    dev/cpu/cpu_test_8085_ok.asm:249: Opcode CZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:250: Opcode DAA 
+    dev/cpu/cpu_test_8085_ok.asm:251: Opcode DAD B
+    dev/cpu/cpu_test_8085_ok.asm:252: Opcode DAD BC
+    dev/cpu/cpu_test_8085_ok.asm:253: Opcode DAD D
+    dev/cpu/cpu_test_8085_ok.asm:254: Opcode DAD DE
+    dev/cpu/cpu_test_8085_ok.asm:255: Opcode DAD H
+    dev/cpu/cpu_test_8085_ok.asm:256: Opcode DAD HL
+    dev/cpu/cpu_test_8085_ok.asm:257: Opcode DAD SP
+    dev/cpu/cpu_test_8085_ok.asm:258: Opcode DCR A
+    dev/cpu/cpu_test_8085_ok.asm:259: Opcode DCR B
+    dev/cpu/cpu_test_8085_ok.asm:260: Opcode DCR C
+    dev/cpu/cpu_test_8085_ok.asm:261: Opcode DCR D
+    dev/cpu/cpu_test_8085_ok.asm:262: Opcode DCR E
+    dev/cpu/cpu_test_8085_ok.asm:263: Opcode DCR H
+    dev/cpu/cpu_test_8085_ok.asm:264: Opcode DCR L
+    dev/cpu/cpu_test_8085_ok.asm:265: Opcode DCR M
+    dev/cpu/cpu_test_8085_ok.asm:266: Opcode DCX B
+    dev/cpu/cpu_test_8085_ok.asm:267: Opcode DCX BC
+    dev/cpu/cpu_test_8085_ok.asm:268: Opcode DCX D
+    dev/cpu/cpu_test_8085_ok.asm:269: Opcode DCX DE
+    dev/cpu/cpu_test_8085_ok.asm:270: Opcode DCX H
+    dev/cpu/cpu_test_8085_ok.asm:271: Opcode DCX HL
+    dev/cpu/cpu_test_8085_ok.asm:272: Opcode DCX SP
+    dev/cpu/cpu_test_8085_ok.asm:273: Opcode DEC (HL)
+    dev/cpu/cpu_test_8085_ok.asm:274: Opcode DEC (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:275: Opcode DEC (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:276: Opcode DEC A
+    dev/cpu/cpu_test_8085_ok.asm:277: Opcode DEC B
+    dev/cpu/cpu_test_8085_ok.asm:278: Opcode DEC BC
+    dev/cpu/cpu_test_8085_ok.asm:279: Opcode DEC C
+    dev/cpu/cpu_test_8085_ok.asm:280: Opcode DEC D
+    dev/cpu/cpu_test_8085_ok.asm:281: Opcode DEC DE
+    dev/cpu/cpu_test_8085_ok.asm:282: Opcode DEC E
+    dev/cpu/cpu_test_8085_ok.asm:283: Opcode DEC H
+    dev/cpu/cpu_test_8085_ok.asm:284: Opcode DEC HL
+    dev/cpu/cpu_test_8085_ok.asm:285: Opcode DEC L
+    dev/cpu/cpu_test_8085_ok.asm:286: Opcode DEC SP
+    dev/cpu/cpu_test_8085_ok.asm:287: Opcode DI 
+    dev/cpu/cpu_test_8085_ok.asm:288: Opcode DJNZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:289: Opcode DJNZ B, 4660
+    dev/cpu/cpu_test_8085_ok.asm:290: Opcode DSUB 
+    dev/cpu/cpu_test_8085_ok.asm:291: Opcode EI 
+    dev/cpu/cpu_test_8085_ok.asm:292: Opcode EX (SP), HL
+    dev/cpu/cpu_test_8085_ok.asm:293: Opcode EX BC, HL
+    dev/cpu/cpu_test_8085_ok.asm:294: Opcode EX DE, HL
+    dev/cpu/cpu_test_8085_ok.asm:295: Opcode EX HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:296: Opcode EX HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:297: Opcode HALT 
+    dev/cpu/cpu_test_8085_ok.asm:298: Opcode HLT 
+    dev/cpu/cpu_test_8085_ok.asm:299: Opcode IN 0
+    dev/cpu/cpu_test_8085_ok.asm:300: Opcode IN 127
+    dev/cpu/cpu_test_8085_ok.asm:301: Opcode IN 255
+    dev/cpu/cpu_test_8085_ok.asm:302: Opcode IN A, (0)
+    dev/cpu/cpu_test_8085_ok.asm:303: Opcode IN A, (127)
+    dev/cpu/cpu_test_8085_ok.asm:304: Opcode IN A, (255)
+    dev/cpu/cpu_test_8085_ok.asm:305: Opcode INC (HL)
+    dev/cpu/cpu_test_8085_ok.asm:306: Opcode INC (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:307: Opcode INC (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:308: Opcode INC A
+    dev/cpu/cpu_test_8085_ok.asm:309: Opcode INC B
+    dev/cpu/cpu_test_8085_ok.asm:310: Opcode INC BC
+    dev/cpu/cpu_test_8085_ok.asm:311: Opcode INC C
+    dev/cpu/cpu_test_8085_ok.asm:312: Opcode INC D
+    dev/cpu/cpu_test_8085_ok.asm:313: Opcode INC DE
+    dev/cpu/cpu_test_8085_ok.asm:314: Opcode INC E
+    dev/cpu/cpu_test_8085_ok.asm:315: Opcode INC H
+    dev/cpu/cpu_test_8085_ok.asm:316: Opcode INC HL
+    dev/cpu/cpu_test_8085_ok.asm:317: Opcode INC L
+    dev/cpu/cpu_test_8085_ok.asm:318: Opcode INC SP
+    dev/cpu/cpu_test_8085_ok.asm:319: Opcode INR A
+    dev/cpu/cpu_test_8085_ok.asm:320: Opcode INR B
+    dev/cpu/cpu_test_8085_ok.asm:321: Opcode INR C
+    dev/cpu/cpu_test_8085_ok.asm:322: Opcode INR D
+    dev/cpu/cpu_test_8085_ok.asm:323: Opcode INR E
+    dev/cpu/cpu_test_8085_ok.asm:324: Opcode INR H
+    dev/cpu/cpu_test_8085_ok.asm:325: Opcode INR L
+    dev/cpu/cpu_test_8085_ok.asm:326: Opcode INR M
+    dev/cpu/cpu_test_8085_ok.asm:327: Opcode INX B
+    dev/cpu/cpu_test_8085_ok.asm:328: Opcode INX BC
+    dev/cpu/cpu_test_8085_ok.asm:329: Opcode INX D
+    dev/cpu/cpu_test_8085_ok.asm:330: Opcode INX DE
+    dev/cpu/cpu_test_8085_ok.asm:331: Opcode INX H
+    dev/cpu/cpu_test_8085_ok.asm:332: Opcode INX HL
+    dev/cpu/cpu_test_8085_ok.asm:333: Opcode INX SP
+    dev/cpu/cpu_test_8085_ok.asm:334: Opcode J_C 4660
+    dev/cpu/cpu_test_8085_ok.asm:335: Opcode J_EQ 4660
+    dev/cpu/cpu_test_8085_ok.asm:336: Opcode J_GEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:337: Opcode J_GTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:338: Opcode J_LEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:339: Opcode J_LTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:340: Opcode J_M 4660
+    dev/cpu/cpu_test_8085_ok.asm:341: Opcode J_NC 4660
+    dev/cpu/cpu_test_8085_ok.asm:342: Opcode J_NE 4660
+    dev/cpu/cpu_test_8085_ok.asm:343: Opcode J_NV 4660
+    dev/cpu/cpu_test_8085_ok.asm:344: Opcode J_NZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:345: Opcode J_P 4660
+    dev/cpu/cpu_test_8085_ok.asm:346: Opcode J_PE 4660
+    dev/cpu/cpu_test_8085_ok.asm:347: Opcode J_PO 4660
+    dev/cpu/cpu_test_8085_ok.asm:348: Opcode J_V 4660
+    dev/cpu/cpu_test_8085_ok.asm:349: Opcode J_Z 4660
+    dev/cpu/cpu_test_8085_ok.asm:350: Opcode JC 4660
+    dev/cpu/cpu_test_8085_ok.asm:351: Opcode JEQ 4660
+    dev/cpu/cpu_test_8085_ok.asm:352: Opcode JGEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:353: Opcode JGTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:354: Opcode JK 4660
+    dev/cpu/cpu_test_8085_ok.asm:355: Opcode JLEU 4660
+    dev/cpu/cpu_test_8085_ok.asm:356: Opcode JLTU 4660
+    dev/cpu/cpu_test_8085_ok.asm:357: Opcode JM 4660
+    dev/cpu/cpu_test_8085_ok.asm:358: Opcode JMP (BC)
+    dev/cpu/cpu_test_8085_ok.asm:359: Opcode JMP (DE)
+    dev/cpu/cpu_test_8085_ok.asm:360: Opcode JMP (HL)
+    dev/cpu/cpu_test_8085_ok.asm:361: Opcode JMP 4660
+    dev/cpu/cpu_test_8085_ok.asm:362: Opcode JMP C, 4660
+    dev/cpu/cpu_test_8085_ok.asm:363: Opcode JMP EQ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:364: Opcode JMP GEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:365: Opcode JMP GTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:366: Opcode JMP K, 4660
+    dev/cpu/cpu_test_8085_ok.asm:367: Opcode JMP LEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:368: Opcode JMP LTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:369: Opcode JMP M, 4660
+    dev/cpu/cpu_test_8085_ok.asm:370: Opcode JMP NC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:371: Opcode JMP NE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:372: Opcode JMP NK, 4660
+    dev/cpu/cpu_test_8085_ok.asm:373: Opcode JMP NV, 4660
+    dev/cpu/cpu_test_8085_ok.asm:374: Opcode JMP NX5, 4660
+    dev/cpu/cpu_test_8085_ok.asm:375: Opcode JMP NZ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:376: Opcode JMP P, 4660
+    dev/cpu/cpu_test_8085_ok.asm:377: Opcode JMP PE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:378: Opcode JMP PO, 4660
+    dev/cpu/cpu_test_8085_ok.asm:379: Opcode JMP V, 4660
+    dev/cpu/cpu_test_8085_ok.asm:380: Opcode JMP X5, 4660
+    dev/cpu/cpu_test_8085_ok.asm:381: Opcode JMP Z, 4660
+    dev/cpu/cpu_test_8085_ok.asm:382: Opcode JNC 4660
+    dev/cpu/cpu_test_8085_ok.asm:383: Opcode JNE 4660
+    dev/cpu/cpu_test_8085_ok.asm:384: Opcode JNK 4660
+    dev/cpu/cpu_test_8085_ok.asm:385: Opcode JNV 4660
+    dev/cpu/cpu_test_8085_ok.asm:386: Opcode JNX5 4660
+    dev/cpu/cpu_test_8085_ok.asm:387: Opcode JNZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:388: Opcode JP (BC)
+    dev/cpu/cpu_test_8085_ok.asm:389: Opcode JP (DE)
+    dev/cpu/cpu_test_8085_ok.asm:390: Opcode JP (HL)
+    dev/cpu/cpu_test_8085_ok.asm:391: Opcode JP 4660
+    dev/cpu/cpu_test_8085_ok.asm:392: Opcode JP C, 4660
+    dev/cpu/cpu_test_8085_ok.asm:393: Opcode JP EQ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:394: Opcode JP GEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:395: Opcode JP GTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:396: Opcode JP K, 4660
+    dev/cpu/cpu_test_8085_ok.asm:397: Opcode JP LEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:398: Opcode JP LTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:399: Opcode JP M, 4660
+    dev/cpu/cpu_test_8085_ok.asm:400: Opcode JP NC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:401: Opcode JP NE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:402: Opcode JP NK, 4660
+    dev/cpu/cpu_test_8085_ok.asm:403: Opcode JP NV, 4660
+    dev/cpu/cpu_test_8085_ok.asm:404: Opcode JP NX5, 4660
+    dev/cpu/cpu_test_8085_ok.asm:405: Opcode JP NZ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:406: Opcode JP P, 4660
+    dev/cpu/cpu_test_8085_ok.asm:407: Opcode JP PE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:408: Opcode JP PO, 4660
+    dev/cpu/cpu_test_8085_ok.asm:409: Opcode JP V, 4660
+    dev/cpu/cpu_test_8085_ok.asm:410: Opcode JP X5, 4660
+    dev/cpu/cpu_test_8085_ok.asm:411: Opcode JP Z, 4660
+    dev/cpu/cpu_test_8085_ok.asm:412: Opcode JPE 4660
+    dev/cpu/cpu_test_8085_ok.asm:413: Opcode JPO 4660
+    dev/cpu/cpu_test_8085_ok.asm:414: Opcode JR 4660
+    dev/cpu/cpu_test_8085_ok.asm:415: Opcode JR C, 4660
+    dev/cpu/cpu_test_8085_ok.asm:416: Opcode JR EQ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:417: Opcode JR GEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:418: Opcode JR GTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:419: Opcode JR LEU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:420: Opcode JR LTU, 4660
+    dev/cpu/cpu_test_8085_ok.asm:421: Opcode JR NC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:422: Opcode JR NE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:423: Opcode JR NZ, 4660
+    dev/cpu/cpu_test_8085_ok.asm:424: Opcode JR Z, 4660
+    dev/cpu/cpu_test_8085_ok.asm:425: Opcode JV 4660
+    dev/cpu/cpu_test_8085_ok.asm:426: Opcode JX5 4660
+    dev/cpu/cpu_test_8085_ok.asm:427: Opcode JZ 4660
+    dev/cpu/cpu_test_8085_ok.asm:428: Opcode LD (4660), A
+    dev/cpu/cpu_test_8085_ok.asm:429: Opcode LD (4660), BC
+    dev/cpu/cpu_test_8085_ok.asm:430: Opcode LD (4660), DE
+    dev/cpu/cpu_test_8085_ok.asm:431: Opcode LD (4660), HL
+    dev/cpu/cpu_test_8085_ok.asm:432: Opcode LD (4660), SP
+    dev/cpu/cpu_test_8085_ok.asm:433: Opcode LD (BC), A
+    dev/cpu/cpu_test_8085_ok.asm:434: Opcode LD (BC+), A
+    dev/cpu/cpu_test_8085_ok.asm:435: Opcode LD (BC-), A
+    dev/cpu/cpu_test_8085_ok.asm:436: Opcode LD (DE), 0
+    dev/cpu/cpu_test_8085_ok.asm:437: Opcode LD (DE), 127
+    dev/cpu/cpu_test_8085_ok.asm:438: Opcode LD (DE), 255
+    dev/cpu/cpu_test_8085_ok.asm:439: Opcode LD (DE), A
+    dev/cpu/cpu_test_8085_ok.asm:440: Opcode LD (DE), B
+    dev/cpu/cpu_test_8085_ok.asm:441: Opcode LD (DE), C
+    dev/cpu/cpu_test_8085_ok.asm:442: Opcode LD (DE), D
+    dev/cpu/cpu_test_8085_ok.asm:443: Opcode LD (DE), E
+    dev/cpu/cpu_test_8085_ok.asm:444: Opcode LD (DE), H
+    dev/cpu/cpu_test_8085_ok.asm:445: Opcode LD (DE), HL
+    dev/cpu/cpu_test_8085_ok.asm:446: Opcode LD (DE), L
+    dev/cpu/cpu_test_8085_ok.asm:447: Opcode LD (DE+), 0
+    dev/cpu/cpu_test_8085_ok.asm:448: Opcode LD (DE+), 127
+    dev/cpu/cpu_test_8085_ok.asm:449: Opcode LD (DE+), 255
+    dev/cpu/cpu_test_8085_ok.asm:450: Opcode LD (DE+), A
+    dev/cpu/cpu_test_8085_ok.asm:451: Opcode LD (DE+), B
+    dev/cpu/cpu_test_8085_ok.asm:452: Opcode LD (DE+), C
+    dev/cpu/cpu_test_8085_ok.asm:453: Opcode LD (DE+), D
+    dev/cpu/cpu_test_8085_ok.asm:454: Opcode LD (DE+), E
+    dev/cpu/cpu_test_8085_ok.asm:455: Opcode LD (DE+), H
+    dev/cpu/cpu_test_8085_ok.asm:456: Opcode LD (DE+), L
+    dev/cpu/cpu_test_8085_ok.asm:457: Opcode LD (DE-), 0
+    dev/cpu/cpu_test_8085_ok.asm:458: Opcode LD (DE-), 127
+    dev/cpu/cpu_test_8085_ok.asm:459: Opcode LD (DE-), 255
+    dev/cpu/cpu_test_8085_ok.asm:460: Opcode LD (DE-), A
+    dev/cpu/cpu_test_8085_ok.asm:461: Opcode LD (DE-), B
+    dev/cpu/cpu_test_8085_ok.asm:462: Opcode LD (DE-), C
+    dev/cpu/cpu_test_8085_ok.asm:463: Opcode LD (DE-), D
+    dev/cpu/cpu_test_8085_ok.asm:464: Opcode LD (DE-), E
+    dev/cpu/cpu_test_8085_ok.asm:465: Opcode LD (DE-), H
+    dev/cpu/cpu_test_8085_ok.asm:466: Opcode LD (DE-), L
+    dev/cpu/cpu_test_8085_ok.asm:467: Opcode LD (HL), 0
+    dev/cpu/cpu_test_8085_ok.asm:468: Opcode LD (HL), 127
+    dev/cpu/cpu_test_8085_ok.asm:469: Opcode LD (HL), 255
+    dev/cpu/cpu_test_8085_ok.asm:470: Opcode LD (HL), A
+    dev/cpu/cpu_test_8085_ok.asm:471: Opcode LD (HL), B
+    dev/cpu/cpu_test_8085_ok.asm:472: Opcode LD (HL), BC
+    dev/cpu/cpu_test_8085_ok.asm:473: Opcode LD (HL), C
+    dev/cpu/cpu_test_8085_ok.asm:474: Opcode LD (HL), D
+    dev/cpu/cpu_test_8085_ok.asm:475: Opcode LD (HL), DE
+    dev/cpu/cpu_test_8085_ok.asm:476: Opcode LD (HL), E
+    dev/cpu/cpu_test_8085_ok.asm:477: Opcode LD (HL), H
+    dev/cpu/cpu_test_8085_ok.asm:478: Opcode LD (HL), HL
+    dev/cpu/cpu_test_8085_ok.asm:479: Opcode LD (HL), L
+    dev/cpu/cpu_test_8085_ok.asm:480: Opcode LD (HL+), 0
+    dev/cpu/cpu_test_8085_ok.asm:481: Opcode LD (HL+), 127
+    dev/cpu/cpu_test_8085_ok.asm:482: Opcode LD (HL+), 255
+    dev/cpu/cpu_test_8085_ok.asm:483: Opcode LD (HL+), A
+    dev/cpu/cpu_test_8085_ok.asm:484: Opcode LD (HL+), B
+    dev/cpu/cpu_test_8085_ok.asm:485: Opcode LD (HL+), BC
+    dev/cpu/cpu_test_8085_ok.asm:486: Opcode LD (HL+), C
+    dev/cpu/cpu_test_8085_ok.asm:487: Opcode LD (HL+), D
+    dev/cpu/cpu_test_8085_ok.asm:488: Opcode LD (HL+), DE
+    dev/cpu/cpu_test_8085_ok.asm:489: Opcode LD (HL+), E
+    dev/cpu/cpu_test_8085_ok.asm:490: Opcode LD (HL+), H
+    dev/cpu/cpu_test_8085_ok.asm:491: Opcode LD (HL+), HL
+    dev/cpu/cpu_test_8085_ok.asm:492: Opcode LD (HL+), L
+    dev/cpu/cpu_test_8085_ok.asm:493: Opcode LD (HL-), 0
+    dev/cpu/cpu_test_8085_ok.asm:494: Opcode LD (HL-), 127
+    dev/cpu/cpu_test_8085_ok.asm:495: Opcode LD (HL-), 255
+    dev/cpu/cpu_test_8085_ok.asm:496: Opcode LD (HL-), A
+    dev/cpu/cpu_test_8085_ok.asm:497: Opcode LD (HL-), B
+    dev/cpu/cpu_test_8085_ok.asm:498: Opcode LD (HL-), C
+    dev/cpu/cpu_test_8085_ok.asm:499: Opcode LD (HL-), D
+    dev/cpu/cpu_test_8085_ok.asm:500: Opcode LD (HL-), E
+    dev/cpu/cpu_test_8085_ok.asm:501: Opcode LD (HL-), H
+    dev/cpu/cpu_test_8085_ok.asm:502: Opcode LD (HL-), L
+    dev/cpu/cpu_test_8085_ok.asm:503: Opcode LD (hld), A
+    dev/cpu/cpu_test_8085_ok.asm:504: Opcode LD (hld), B
+    dev/cpu/cpu_test_8085_ok.asm:505: Opcode LD (hld), C
+    dev/cpu/cpu_test_8085_ok.asm:506: Opcode LD (hld), D
+    dev/cpu/cpu_test_8085_ok.asm:507: Opcode LD (hld), E
+    dev/cpu/cpu_test_8085_ok.asm:508: Opcode LD (hld), H
+    dev/cpu/cpu_test_8085_ok.asm:509: Opcode LD (hld), L
+    dev/cpu/cpu_test_8085_ok.asm:510: Opcode LD (hli), A
+    dev/cpu/cpu_test_8085_ok.asm:511: Opcode LD (hli), B
+    dev/cpu/cpu_test_8085_ok.asm:512: Opcode LD (hli), C
+    dev/cpu/cpu_test_8085_ok.asm:513: Opcode LD (hli), D
+    dev/cpu/cpu_test_8085_ok.asm:514: Opcode LD (hli), E
+    dev/cpu/cpu_test_8085_ok.asm:515: Opcode LD (hli), H
+    dev/cpu/cpu_test_8085_ok.asm:516: Opcode LD (hli), L
+    dev/cpu/cpu_test_8085_ok.asm:517: Opcode LD A, (4660)
+    dev/cpu/cpu_test_8085_ok.asm:518: Opcode LD A, (BC)
+    dev/cpu/cpu_test_8085_ok.asm:519: Opcode LD A, (BC+)
+    dev/cpu/cpu_test_8085_ok.asm:520: Opcode LD A, (BC-)
+    dev/cpu/cpu_test_8085_ok.asm:521: Opcode LD A, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:522: Opcode LD A, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:523: Opcode LD A, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:524: Opcode LD A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:525: Opcode LD A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:526: Opcode LD A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:527: Opcode LD A, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:528: Opcode LD A, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:529: Opcode LD A, 0
+    dev/cpu/cpu_test_8085_ok.asm:530: Opcode LD A, 127
+    dev/cpu/cpu_test_8085_ok.asm:531: Opcode LD A, 255
+    dev/cpu/cpu_test_8085_ok.asm:532: Opcode LD A, A
+    dev/cpu/cpu_test_8085_ok.asm:533: Opcode LD A, B
+    dev/cpu/cpu_test_8085_ok.asm:534: Opcode LD A, C
+    dev/cpu/cpu_test_8085_ok.asm:535: Opcode LD A, D
+    dev/cpu/cpu_test_8085_ok.asm:536: Opcode LD A, E
+    dev/cpu/cpu_test_8085_ok.asm:537: Opcode LD A, H
+    dev/cpu/cpu_test_8085_ok.asm:538: Opcode LD A, L
+    dev/cpu/cpu_test_8085_ok.asm:539: Opcode LD B, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:540: Opcode LD B, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:541: Opcode LD B, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:542: Opcode LD B, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:543: Opcode LD B, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:544: Opcode LD B, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:545: Opcode LD B, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:546: Opcode LD B, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:547: Opcode LD B, 0
+    dev/cpu/cpu_test_8085_ok.asm:548: Opcode LD B, 127
+    dev/cpu/cpu_test_8085_ok.asm:549: Opcode LD B, 255
+    dev/cpu/cpu_test_8085_ok.asm:550: Opcode LD B, A
+    dev/cpu/cpu_test_8085_ok.asm:551: Opcode LD B, B
+    dev/cpu/cpu_test_8085_ok.asm:552: Opcode LD B, C
+    dev/cpu/cpu_test_8085_ok.asm:553: Opcode LD B, D
+    dev/cpu/cpu_test_8085_ok.asm:554: Opcode LD B, E
+    dev/cpu/cpu_test_8085_ok.asm:555: Opcode LD B, H
+    dev/cpu/cpu_test_8085_ok.asm:556: Opcode LD B, L
+    dev/cpu/cpu_test_8085_ok.asm:557: Opcode LD BC, (4660)
+    dev/cpu/cpu_test_8085_ok.asm:558: Opcode LD BC, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:559: Opcode LD BC, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:560: Opcode LD BC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:561: Opcode LD BC, DE
+    dev/cpu/cpu_test_8085_ok.asm:562: Opcode LD BC, HL
+    dev/cpu/cpu_test_8085_ok.asm:563: Opcode LD C, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:564: Opcode LD C, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:565: Opcode LD C, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:566: Opcode LD C, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:567: Opcode LD C, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:568: Opcode LD C, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:569: Opcode LD C, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:570: Opcode LD C, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:571: Opcode LD C, 0
+    dev/cpu/cpu_test_8085_ok.asm:572: Opcode LD C, 127
+    dev/cpu/cpu_test_8085_ok.asm:573: Opcode LD C, 255
+    dev/cpu/cpu_test_8085_ok.asm:574: Opcode LD C, A
+    dev/cpu/cpu_test_8085_ok.asm:575: Opcode LD C, B
+    dev/cpu/cpu_test_8085_ok.asm:576: Opcode LD C, C
+    dev/cpu/cpu_test_8085_ok.asm:577: Opcode LD C, D
+    dev/cpu/cpu_test_8085_ok.asm:578: Opcode LD C, E
+    dev/cpu/cpu_test_8085_ok.asm:579: Opcode LD C, H
+    dev/cpu/cpu_test_8085_ok.asm:580: Opcode LD C, L
+    dev/cpu/cpu_test_8085_ok.asm:581: Opcode LD D, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:582: Opcode LD D, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:583: Opcode LD D, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:584: Opcode LD D, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:585: Opcode LD D, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:586: Opcode LD D, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:587: Opcode LD D, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:588: Opcode LD D, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:589: Opcode LD D, 0
+    dev/cpu/cpu_test_8085_ok.asm:590: Opcode LD D, 127
+    dev/cpu/cpu_test_8085_ok.asm:591: Opcode LD D, 255
+    dev/cpu/cpu_test_8085_ok.asm:592: Opcode LD D, A
+    dev/cpu/cpu_test_8085_ok.asm:593: Opcode LD D, B
+    dev/cpu/cpu_test_8085_ok.asm:594: Opcode LD D, C
+    dev/cpu/cpu_test_8085_ok.asm:595: Opcode LD D, D
+    dev/cpu/cpu_test_8085_ok.asm:596: Opcode LD D, E
+    dev/cpu/cpu_test_8085_ok.asm:597: Opcode LD D, H
+    dev/cpu/cpu_test_8085_ok.asm:598: Opcode LD D, L
+    dev/cpu/cpu_test_8085_ok.asm:599: Opcode LD DE, (4660)
+    dev/cpu/cpu_test_8085_ok.asm:600: Opcode LD DE, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:601: Opcode LD DE, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:602: Opcode LD DE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:603: Opcode LD DE, BC
+    dev/cpu/cpu_test_8085_ok.asm:604: Opcode LD DE, HL
+    dev/cpu/cpu_test_8085_ok.asm:605: Opcode LD DE, HL++0
+    dev/cpu/cpu_test_8085_ok.asm:606: Opcode LD DE, HL++127
+    dev/cpu/cpu_test_8085_ok.asm:607: Opcode LD DE, HL++255
+    dev/cpu/cpu_test_8085_ok.asm:608: Opcode LD DE, SP
+    dev/cpu/cpu_test_8085_ok.asm:609: Opcode LD DE, SP++0
+    dev/cpu/cpu_test_8085_ok.asm:610: Opcode LD DE, SP++127
+    dev/cpu/cpu_test_8085_ok.asm:611: Opcode LD DE, SP++255
+    dev/cpu/cpu_test_8085_ok.asm:612: Opcode LD E, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:613: Opcode LD E, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:614: Opcode LD E, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:615: Opcode LD E, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:616: Opcode LD E, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:617: Opcode LD E, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:618: Opcode LD E, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:619: Opcode LD E, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:620: Opcode LD E, 0
+    dev/cpu/cpu_test_8085_ok.asm:621: Opcode LD E, 127
+    dev/cpu/cpu_test_8085_ok.asm:622: Opcode LD E, 255
+    dev/cpu/cpu_test_8085_ok.asm:623: Opcode LD E, A
+    dev/cpu/cpu_test_8085_ok.asm:624: Opcode LD E, B
+    dev/cpu/cpu_test_8085_ok.asm:625: Opcode LD E, C
+    dev/cpu/cpu_test_8085_ok.asm:626: Opcode LD E, D
+    dev/cpu/cpu_test_8085_ok.asm:627: Opcode LD E, E
+    dev/cpu/cpu_test_8085_ok.asm:628: Opcode LD E, H
+    dev/cpu/cpu_test_8085_ok.asm:629: Opcode LD E, L
+    dev/cpu/cpu_test_8085_ok.asm:630: Opcode LD H, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:631: Opcode LD H, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:632: Opcode LD H, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:633: Opcode LD H, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:634: Opcode LD H, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:635: Opcode LD H, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:636: Opcode LD H, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:637: Opcode LD H, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:638: Opcode LD H, 0
+    dev/cpu/cpu_test_8085_ok.asm:639: Opcode LD H, 127
+    dev/cpu/cpu_test_8085_ok.asm:640: Opcode LD H, 255
+    dev/cpu/cpu_test_8085_ok.asm:641: Opcode LD H, A
+    dev/cpu/cpu_test_8085_ok.asm:642: Opcode LD H, B
+    dev/cpu/cpu_test_8085_ok.asm:643: Opcode LD H, C
+    dev/cpu/cpu_test_8085_ok.asm:644: Opcode LD H, D
+    dev/cpu/cpu_test_8085_ok.asm:645: Opcode LD H, E
+    dev/cpu/cpu_test_8085_ok.asm:646: Opcode LD H, H
+    dev/cpu/cpu_test_8085_ok.asm:647: Opcode LD H, L
+    dev/cpu/cpu_test_8085_ok.asm:648: Opcode LD HL, (4660)
+    dev/cpu/cpu_test_8085_ok.asm:649: Opcode LD HL, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:650: Opcode LD HL, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:651: Opcode LD HL, 4660
+    dev/cpu/cpu_test_8085_ok.asm:652: Opcode LD HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:653: Opcode LD HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:654: Opcode LD HL, SP
+    dev/cpu/cpu_test_8085_ok.asm:655: Opcode LD HL, SP++0
+    dev/cpu/cpu_test_8085_ok.asm:656: Opcode LD HL, SP++127
+    dev/cpu/cpu_test_8085_ok.asm:657: Opcode LD HL, SP++255
+    dev/cpu/cpu_test_8085_ok.asm:658: Opcode LD L, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:659: Opcode LD L, (DE+)
+    dev/cpu/cpu_test_8085_ok.asm:660: Opcode LD L, (DE-)
+    dev/cpu/cpu_test_8085_ok.asm:661: Opcode LD L, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:662: Opcode LD L, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:663: Opcode LD L, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:664: Opcode LD L, (hld)
+    dev/cpu/cpu_test_8085_ok.asm:665: Opcode LD L, (hli)
+    dev/cpu/cpu_test_8085_ok.asm:666: Opcode LD L, 0
+    dev/cpu/cpu_test_8085_ok.asm:667: Opcode LD L, 127
+    dev/cpu/cpu_test_8085_ok.asm:668: Opcode LD L, 255
+    dev/cpu/cpu_test_8085_ok.asm:669: Opcode LD L, A
+    dev/cpu/cpu_test_8085_ok.asm:670: Opcode LD L, B
+    dev/cpu/cpu_test_8085_ok.asm:671: Opcode LD L, C
+    dev/cpu/cpu_test_8085_ok.asm:672: Opcode LD L, D
+    dev/cpu/cpu_test_8085_ok.asm:673: Opcode LD L, E
+    dev/cpu/cpu_test_8085_ok.asm:674: Opcode LD L, H
+    dev/cpu/cpu_test_8085_ok.asm:675: Opcode LD L, L
+    dev/cpu/cpu_test_8085_ok.asm:676: Opcode LD SP, 4660
+    dev/cpu/cpu_test_8085_ok.asm:677: Opcode LD SP, HL
+    dev/cpu/cpu_test_8085_ok.asm:678: Opcode LDA 4660
+    dev/cpu/cpu_test_8085_ok.asm:679: Opcode LDAX B
+    dev/cpu/cpu_test_8085_ok.asm:680: Opcode LDAX BC
+    dev/cpu/cpu_test_8085_ok.asm:681: Opcode LDAX D
+    dev/cpu/cpu_test_8085_ok.asm:682: Opcode LDAX DE
+    dev/cpu/cpu_test_8085_ok.asm:683: Opcode LDD 
+    dev/cpu/cpu_test_8085_ok.asm:684: Opcode LDD (BC), A
+    dev/cpu/cpu_test_8085_ok.asm:685: Opcode LDD (DE), 0
+    dev/cpu/cpu_test_8085_ok.asm:686: Opcode LDD (DE), 127
+    dev/cpu/cpu_test_8085_ok.asm:687: Opcode LDD (DE), 255
+    dev/cpu/cpu_test_8085_ok.asm:688: Opcode LDD (DE), A
+    dev/cpu/cpu_test_8085_ok.asm:689: Opcode LDD (DE), B
+    dev/cpu/cpu_test_8085_ok.asm:690: Opcode LDD (DE), C
+    dev/cpu/cpu_test_8085_ok.asm:691: Opcode LDD (DE), D
+    dev/cpu/cpu_test_8085_ok.asm:692: Opcode LDD (DE), E
+    dev/cpu/cpu_test_8085_ok.asm:693: Opcode LDD (DE), H
+    dev/cpu/cpu_test_8085_ok.asm:694: Opcode LDD (DE), L
+    dev/cpu/cpu_test_8085_ok.asm:695: Opcode LDD (HL), 0
+    dev/cpu/cpu_test_8085_ok.asm:696: Opcode LDD (HL), 127
+    dev/cpu/cpu_test_8085_ok.asm:697: Opcode LDD (HL), 255
+    dev/cpu/cpu_test_8085_ok.asm:698: Opcode LDD (HL), A
+    dev/cpu/cpu_test_8085_ok.asm:699: Opcode LDD (HL), B
+    dev/cpu/cpu_test_8085_ok.asm:700: Opcode LDD (HL), C
+    dev/cpu/cpu_test_8085_ok.asm:701: Opcode LDD (HL), D
+    dev/cpu/cpu_test_8085_ok.asm:702: Opcode LDD (HL), E
+    dev/cpu/cpu_test_8085_ok.asm:703: Opcode LDD (HL), H
+    dev/cpu/cpu_test_8085_ok.asm:704: Opcode LDD (HL), L
+    dev/cpu/cpu_test_8085_ok.asm:705: Opcode LDD A, (BC)
+    dev/cpu/cpu_test_8085_ok.asm:706: Opcode LDD A, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:707: Opcode LDD A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:708: Opcode LDD B, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:709: Opcode LDD B, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:710: Opcode LDD C, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:711: Opcode LDD C, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:712: Opcode LDD D, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:713: Opcode LDD D, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:714: Opcode LDD E, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:715: Opcode LDD E, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:716: Opcode LDD H, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:717: Opcode LDD H, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:718: Opcode LDD L, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:719: Opcode LDD L, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:720: Opcode LDDR 
+    dev/cpu/cpu_test_8085_ok.asm:721: Opcode LDHI 0
+    dev/cpu/cpu_test_8085_ok.asm:722: Opcode LDHI 127
+    dev/cpu/cpu_test_8085_ok.asm:723: Opcode LDHI 255
+    dev/cpu/cpu_test_8085_ok.asm:724: Opcode LDI 
+    dev/cpu/cpu_test_8085_ok.asm:725: Opcode LDI (BC), A
+    dev/cpu/cpu_test_8085_ok.asm:726: Opcode LDI (DE), 0
+    dev/cpu/cpu_test_8085_ok.asm:727: Opcode LDI (DE), 127
+    dev/cpu/cpu_test_8085_ok.asm:728: Opcode LDI (DE), 255
+    dev/cpu/cpu_test_8085_ok.asm:729: Opcode LDI (DE), A
+    dev/cpu/cpu_test_8085_ok.asm:730: Opcode LDI (DE), B
+    dev/cpu/cpu_test_8085_ok.asm:731: Opcode LDI (DE), C
+    dev/cpu/cpu_test_8085_ok.asm:732: Opcode LDI (DE), D
+    dev/cpu/cpu_test_8085_ok.asm:733: Opcode LDI (DE), E
+    dev/cpu/cpu_test_8085_ok.asm:734: Opcode LDI (DE), H
+    dev/cpu/cpu_test_8085_ok.asm:735: Opcode LDI (DE), L
+    dev/cpu/cpu_test_8085_ok.asm:736: Opcode LDI (HL), 0
+    dev/cpu/cpu_test_8085_ok.asm:737: Opcode LDI (HL), 127
+    dev/cpu/cpu_test_8085_ok.asm:738: Opcode LDI (HL), 255
+    dev/cpu/cpu_test_8085_ok.asm:739: Opcode LDI (HL), A
+    dev/cpu/cpu_test_8085_ok.asm:740: Opcode LDI (HL), B
+    dev/cpu/cpu_test_8085_ok.asm:741: Opcode LDI (HL), BC
+    dev/cpu/cpu_test_8085_ok.asm:742: Opcode LDI (HL), C
+    dev/cpu/cpu_test_8085_ok.asm:743: Opcode LDI (HL), D
+    dev/cpu/cpu_test_8085_ok.asm:744: Opcode LDI (HL), DE
+    dev/cpu/cpu_test_8085_ok.asm:745: Opcode LDI (HL), E
+    dev/cpu/cpu_test_8085_ok.asm:746: Opcode LDI (HL), H
+    dev/cpu/cpu_test_8085_ok.asm:747: Opcode LDI (HL), HL
+    dev/cpu/cpu_test_8085_ok.asm:748: Opcode LDI (HL), L
+    dev/cpu/cpu_test_8085_ok.asm:749: Opcode LDI A, (BC)
+    dev/cpu/cpu_test_8085_ok.asm:750: Opcode LDI A, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:751: Opcode LDI A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:752: Opcode LDI B, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:753: Opcode LDI B, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:754: Opcode LDI BC, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:755: Opcode LDI C, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:756: Opcode LDI C, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:757: Opcode LDI D, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:758: Opcode LDI D, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:759: Opcode LDI DE, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:760: Opcode LDI E, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:761: Opcode LDI E, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:762: Opcode LDI H, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:763: Opcode LDI H, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:764: Opcode LDI L, (DE)
+    dev/cpu/cpu_test_8085_ok.asm:765: Opcode LDI L, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:766: Opcode LDIR 
+    dev/cpu/cpu_test_8085_ok.asm:767: Opcode LDSI 0
+    dev/cpu/cpu_test_8085_ok.asm:768: Opcode LDSI 127
+    dev/cpu/cpu_test_8085_ok.asm:769: Opcode LDSI 255
+    dev/cpu/cpu_test_8085_ok.asm:770: Opcode LHLD 4660
+    dev/cpu/cpu_test_8085_ok.asm:771: Opcode LHLDE 
+    dev/cpu/cpu_test_8085_ok.asm:772: Opcode LHLX 
+    dev/cpu/cpu_test_8085_ok.asm:773: Opcode LXI B, 4660
+    dev/cpu/cpu_test_8085_ok.asm:774: Opcode LXI BC, 4660
+    dev/cpu/cpu_test_8085_ok.asm:775: Opcode LXI D, 4660
+    dev/cpu/cpu_test_8085_ok.asm:776: Opcode LXI DE, 4660
+    dev/cpu/cpu_test_8085_ok.asm:777: Opcode LXI H, 4660
+    dev/cpu/cpu_test_8085_ok.asm:778: Opcode LXI HL, 4660
+    dev/cpu/cpu_test_8085_ok.asm:779: Opcode LXI SP, 4660
+    dev/cpu/cpu_test_8085_ok.asm:780: Opcode MOV A, A
+    dev/cpu/cpu_test_8085_ok.asm:781: Opcode MOV A, B
+    dev/cpu/cpu_test_8085_ok.asm:782: Opcode MOV A, C
+    dev/cpu/cpu_test_8085_ok.asm:783: Opcode MOV A, D
+    dev/cpu/cpu_test_8085_ok.asm:784: Opcode MOV A, E
+    dev/cpu/cpu_test_8085_ok.asm:785: Opcode MOV A, H
+    dev/cpu/cpu_test_8085_ok.asm:786: Opcode MOV A, L
+    dev/cpu/cpu_test_8085_ok.asm:787: Opcode MOV A, M
+    dev/cpu/cpu_test_8085_ok.asm:788: Opcode MOV B, A
+    dev/cpu/cpu_test_8085_ok.asm:789: Opcode MOV B, B
+    dev/cpu/cpu_test_8085_ok.asm:790: Opcode MOV B, C
+    dev/cpu/cpu_test_8085_ok.asm:791: Opcode MOV B, D
+    dev/cpu/cpu_test_8085_ok.asm:792: Opcode MOV B, E
+    dev/cpu/cpu_test_8085_ok.asm:793: Opcode MOV B, H
+    dev/cpu/cpu_test_8085_ok.asm:794: Opcode MOV B, L
+    dev/cpu/cpu_test_8085_ok.asm:795: Opcode MOV B, M
+    dev/cpu/cpu_test_8085_ok.asm:796: Opcode MOV C, A
+    dev/cpu/cpu_test_8085_ok.asm:797: Opcode MOV C, B
+    dev/cpu/cpu_test_8085_ok.asm:798: Opcode MOV C, C
+    dev/cpu/cpu_test_8085_ok.asm:799: Opcode MOV C, D
+    dev/cpu/cpu_test_8085_ok.asm:800: Opcode MOV C, E
+    dev/cpu/cpu_test_8085_ok.asm:801: Opcode MOV C, H
+    dev/cpu/cpu_test_8085_ok.asm:802: Opcode MOV C, L
+    dev/cpu/cpu_test_8085_ok.asm:803: Opcode MOV C, M
+    dev/cpu/cpu_test_8085_ok.asm:804: Opcode MOV D, A
+    dev/cpu/cpu_test_8085_ok.asm:805: Opcode MOV D, B
+    dev/cpu/cpu_test_8085_ok.asm:806: Opcode MOV D, C
+    dev/cpu/cpu_test_8085_ok.asm:807: Opcode MOV D, D
+    dev/cpu/cpu_test_8085_ok.asm:808: Opcode MOV D, E
+    dev/cpu/cpu_test_8085_ok.asm:809: Opcode MOV D, H
+    dev/cpu/cpu_test_8085_ok.asm:810: Opcode MOV D, L
+    dev/cpu/cpu_test_8085_ok.asm:811: Opcode MOV D, M
+    dev/cpu/cpu_test_8085_ok.asm:812: Opcode MOV E, A
+    dev/cpu/cpu_test_8085_ok.asm:813: Opcode MOV E, B
+    dev/cpu/cpu_test_8085_ok.asm:814: Opcode MOV E, C
+    dev/cpu/cpu_test_8085_ok.asm:815: Opcode MOV E, D
+    dev/cpu/cpu_test_8085_ok.asm:816: Opcode MOV E, E
+    dev/cpu/cpu_test_8085_ok.asm:817: Opcode MOV E, H
+    dev/cpu/cpu_test_8085_ok.asm:818: Opcode MOV E, L
+    dev/cpu/cpu_test_8085_ok.asm:819: Opcode MOV E, M
+    dev/cpu/cpu_test_8085_ok.asm:820: Opcode MOV H, A
+    dev/cpu/cpu_test_8085_ok.asm:821: Opcode MOV H, B
+    dev/cpu/cpu_test_8085_ok.asm:822: Opcode MOV H, C
+    dev/cpu/cpu_test_8085_ok.asm:823: Opcode MOV H, D
+    dev/cpu/cpu_test_8085_ok.asm:824: Opcode MOV H, E
+    dev/cpu/cpu_test_8085_ok.asm:825: Opcode MOV H, H
+    dev/cpu/cpu_test_8085_ok.asm:826: Opcode MOV H, L
+    dev/cpu/cpu_test_8085_ok.asm:827: Opcode MOV H, M
+    dev/cpu/cpu_test_8085_ok.asm:828: Opcode MOV L, A
+    dev/cpu/cpu_test_8085_ok.asm:829: Opcode MOV L, B
+    dev/cpu/cpu_test_8085_ok.asm:830: Opcode MOV L, C
+    dev/cpu/cpu_test_8085_ok.asm:831: Opcode MOV L, D
+    dev/cpu/cpu_test_8085_ok.asm:832: Opcode MOV L, E
+    dev/cpu/cpu_test_8085_ok.asm:833: Opcode MOV L, H
+    dev/cpu/cpu_test_8085_ok.asm:834: Opcode MOV L, L
+    dev/cpu/cpu_test_8085_ok.asm:835: Opcode MOV L, M
+    dev/cpu/cpu_test_8085_ok.asm:836: Opcode MOV M, A
+    dev/cpu/cpu_test_8085_ok.asm:837: Opcode MOV M, B
+    dev/cpu/cpu_test_8085_ok.asm:838: Opcode MOV M, C
+    dev/cpu/cpu_test_8085_ok.asm:839: Opcode MOV M, D
+    dev/cpu/cpu_test_8085_ok.asm:840: Opcode MOV M, E
+    dev/cpu/cpu_test_8085_ok.asm:841: Opcode MOV M, H
+    dev/cpu/cpu_test_8085_ok.asm:842: Opcode MOV M, L
+    dev/cpu/cpu_test_8085_ok.asm:843: Opcode MVI A, 0
+    dev/cpu/cpu_test_8085_ok.asm:844: Opcode MVI A, 127
+    dev/cpu/cpu_test_8085_ok.asm:845: Opcode MVI A, 255
+    dev/cpu/cpu_test_8085_ok.asm:846: Opcode MVI B, 0
+    dev/cpu/cpu_test_8085_ok.asm:847: Opcode MVI B, 127
+    dev/cpu/cpu_test_8085_ok.asm:848: Opcode MVI B, 255
+    dev/cpu/cpu_test_8085_ok.asm:849: Opcode MVI C, 0
+    dev/cpu/cpu_test_8085_ok.asm:850: Opcode MVI C, 127
+    dev/cpu/cpu_test_8085_ok.asm:851: Opcode MVI C, 255
+    dev/cpu/cpu_test_8085_ok.asm:852: Opcode MVI D, 0
+    dev/cpu/cpu_test_8085_ok.asm:853: Opcode MVI D, 127
+    dev/cpu/cpu_test_8085_ok.asm:854: Opcode MVI D, 255
+    dev/cpu/cpu_test_8085_ok.asm:855: Opcode MVI E, 0
+    dev/cpu/cpu_test_8085_ok.asm:856: Opcode MVI E, 127
+    dev/cpu/cpu_test_8085_ok.asm:857: Opcode MVI E, 255
+    dev/cpu/cpu_test_8085_ok.asm:858: Opcode MVI H, 0
+    dev/cpu/cpu_test_8085_ok.asm:859: Opcode MVI H, 127
+    dev/cpu/cpu_test_8085_ok.asm:860: Opcode MVI H, 255
+    dev/cpu/cpu_test_8085_ok.asm:861: Opcode MVI L, 0
+    dev/cpu/cpu_test_8085_ok.asm:862: Opcode MVI L, 127
+    dev/cpu/cpu_test_8085_ok.asm:863: Opcode MVI L, 255
+    dev/cpu/cpu_test_8085_ok.asm:864: Opcode MVI M, 0
+    dev/cpu/cpu_test_8085_ok.asm:865: Opcode MVI M, 127
+    dev/cpu/cpu_test_8085_ok.asm:866: Opcode MVI M, 255
+    dev/cpu/cpu_test_8085_ok.asm:867: Opcode NEG 
+    dev/cpu/cpu_test_8085_ok.asm:868: Opcode NEG A
+    dev/cpu/cpu_test_8085_ok.asm:869: Opcode NEG B
+    dev/cpu/cpu_test_8085_ok.asm:870: Opcode NEG BC
+    dev/cpu/cpu_test_8085_ok.asm:871: Opcode NEG C
+    dev/cpu/cpu_test_8085_ok.asm:872: Opcode NEG D
+    dev/cpu/cpu_test_8085_ok.asm:873: Opcode NEG DE
+    dev/cpu/cpu_test_8085_ok.asm:874: Opcode NEG E
+    dev/cpu/cpu_test_8085_ok.asm:875: Opcode NEG H
+    dev/cpu/cpu_test_8085_ok.asm:876: Opcode NEG HL
+    dev/cpu/cpu_test_8085_ok.asm:877: Opcode NEG L
+    dev/cpu/cpu_test_8085_ok.asm:878: Opcode NOP 
+    dev/cpu/cpu_test_8085_ok.asm:879: Opcode OR (HL)
+    dev/cpu/cpu_test_8085_ok.asm:880: Opcode OR (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:881: Opcode OR (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:882: Opcode OR 0
+    dev/cpu/cpu_test_8085_ok.asm:883: Opcode OR 127
+    dev/cpu/cpu_test_8085_ok.asm:884: Opcode OR 255
+    dev/cpu/cpu_test_8085_ok.asm:885: Opcode OR A
+    dev/cpu/cpu_test_8085_ok.asm:886: Opcode OR A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:887: Opcode OR A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:888: Opcode OR A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:889: Opcode OR A, 0
+    dev/cpu/cpu_test_8085_ok.asm:890: Opcode OR A, 127
+    dev/cpu/cpu_test_8085_ok.asm:891: Opcode OR A, 255
+    dev/cpu/cpu_test_8085_ok.asm:892: Opcode OR A, A
+    dev/cpu/cpu_test_8085_ok.asm:893: Opcode OR A, B
+    dev/cpu/cpu_test_8085_ok.asm:894: Opcode OR A, C
+    dev/cpu/cpu_test_8085_ok.asm:895: Opcode OR A, D
+    dev/cpu/cpu_test_8085_ok.asm:896: Opcode OR A, E
+    dev/cpu/cpu_test_8085_ok.asm:897: Opcode OR A, H
+    dev/cpu/cpu_test_8085_ok.asm:898: Opcode OR A, L
+    dev/cpu/cpu_test_8085_ok.asm:899: Opcode OR B
+    dev/cpu/cpu_test_8085_ok.asm:900: Opcode OR C
+    dev/cpu/cpu_test_8085_ok.asm:901: Opcode OR D
+    dev/cpu/cpu_test_8085_ok.asm:902: Opcode OR E
+    dev/cpu/cpu_test_8085_ok.asm:903: Opcode OR H
+    dev/cpu/cpu_test_8085_ok.asm:904: Opcode OR HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:905: Opcode OR HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:906: Opcode OR L
+    dev/cpu/cpu_test_8085_ok.asm:907: Opcode ORA A
+    dev/cpu/cpu_test_8085_ok.asm:908: Opcode ORA B
+    dev/cpu/cpu_test_8085_ok.asm:909: Opcode ORA C
+    dev/cpu/cpu_test_8085_ok.asm:910: Opcode ORA D
+    dev/cpu/cpu_test_8085_ok.asm:911: Opcode ORA E
+    dev/cpu/cpu_test_8085_ok.asm:912: Opcode ORA H
+    dev/cpu/cpu_test_8085_ok.asm:913: Opcode ORA L
+    dev/cpu/cpu_test_8085_ok.asm:914: Opcode ORA M
+    dev/cpu/cpu_test_8085_ok.asm:915: Opcode ORI 0
+    dev/cpu/cpu_test_8085_ok.asm:916: Opcode ORI 127
+    dev/cpu/cpu_test_8085_ok.asm:917: Opcode ORI 255
+    dev/cpu/cpu_test_8085_ok.asm:918: Opcode OUT (0), A
+    dev/cpu/cpu_test_8085_ok.asm:919: Opcode OUT (127), A
+    dev/cpu/cpu_test_8085_ok.asm:920: Opcode OUT (255), A
+    dev/cpu/cpu_test_8085_ok.asm:921: Opcode OUT 0
+    dev/cpu/cpu_test_8085_ok.asm:922: Opcode OUT 127
+    dev/cpu/cpu_test_8085_ok.asm:923: Opcode OUT 255
+    dev/cpu/cpu_test_8085_ok.asm:924: Opcode OVRST8 
+    dev/cpu/cpu_test_8085_ok.asm:925: Opcode PCHL 
+    dev/cpu/cpu_test_8085_ok.asm:926: Opcode POP AF
+    dev/cpu/cpu_test_8085_ok.asm:927: Opcode POP B
+    dev/cpu/cpu_test_8085_ok.asm:928: Opcode POP BC
+    dev/cpu/cpu_test_8085_ok.asm:929: Opcode POP D
+    dev/cpu/cpu_test_8085_ok.asm:930: Opcode POP DE
+    dev/cpu/cpu_test_8085_ok.asm:931: Opcode POP H
+    dev/cpu/cpu_test_8085_ok.asm:932: Opcode POP HL
+    dev/cpu/cpu_test_8085_ok.asm:933: Opcode POP psw
+    dev/cpu/cpu_test_8085_ok.asm:934: Opcode PUSH AF
+    dev/cpu/cpu_test_8085_ok.asm:935: Opcode PUSH B
+    dev/cpu/cpu_test_8085_ok.asm:936: Opcode PUSH BC
+    dev/cpu/cpu_test_8085_ok.asm:937: Opcode PUSH D
+    dev/cpu/cpu_test_8085_ok.asm:938: Opcode PUSH DE
+    dev/cpu/cpu_test_8085_ok.asm:939: Opcode PUSH H
+    dev/cpu/cpu_test_8085_ok.asm:940: Opcode PUSH HL
+    dev/cpu/cpu_test_8085_ok.asm:941: Opcode PUSH psw
+    dev/cpu/cpu_test_8085_ok.asm:942: Opcode R_C 
+    dev/cpu/cpu_test_8085_ok.asm:943: Opcode R_EQ 
+    dev/cpu/cpu_test_8085_ok.asm:944: Opcode R_GEU 
+    dev/cpu/cpu_test_8085_ok.asm:945: Opcode R_GTU 
+    dev/cpu/cpu_test_8085_ok.asm:946: Opcode R_LEU 
+    dev/cpu/cpu_test_8085_ok.asm:947: Opcode R_LTU 
+    dev/cpu/cpu_test_8085_ok.asm:948: Opcode R_M 
+    dev/cpu/cpu_test_8085_ok.asm:949: Opcode R_NC 
+    dev/cpu/cpu_test_8085_ok.asm:950: Opcode R_NE 
+    dev/cpu/cpu_test_8085_ok.asm:951: Opcode R_NV 
+    dev/cpu/cpu_test_8085_ok.asm:952: Opcode R_NZ 
+    dev/cpu/cpu_test_8085_ok.asm:953: Opcode R_P 
+    dev/cpu/cpu_test_8085_ok.asm:954: Opcode R_PE 
+    dev/cpu/cpu_test_8085_ok.asm:955: Opcode R_PO 
+    dev/cpu/cpu_test_8085_ok.asm:956: Opcode R_V 
+    dev/cpu/cpu_test_8085_ok.asm:957: Opcode R_Z 
+    dev/cpu/cpu_test_8085_ok.asm:958: Opcode RAL 
+    dev/cpu/cpu_test_8085_ok.asm:959: Opcode RAR 
+    dev/cpu/cpu_test_8085_ok.asm:960: Opcode RC 
+    dev/cpu/cpu_test_8085_ok.asm:961: Opcode RDEL 
+    dev/cpu/cpu_test_8085_ok.asm:962: Opcode REQ 
+    dev/cpu/cpu_test_8085_ok.asm:963: Opcode RET 
+    dev/cpu/cpu_test_8085_ok.asm:964: Opcode RET C
+    dev/cpu/cpu_test_8085_ok.asm:965: Opcode RET EQ
+    dev/cpu/cpu_test_8085_ok.asm:966: Opcode RET GEU
+    dev/cpu/cpu_test_8085_ok.asm:967: Opcode RET GTU
+    dev/cpu/cpu_test_8085_ok.asm:968: Opcode RET LEU
+    dev/cpu/cpu_test_8085_ok.asm:969: Opcode RET LTU
+    dev/cpu/cpu_test_8085_ok.asm:970: Opcode RET M
+    dev/cpu/cpu_test_8085_ok.asm:971: Opcode RET NC
+    dev/cpu/cpu_test_8085_ok.asm:972: Opcode RET NE
+    dev/cpu/cpu_test_8085_ok.asm:973: Opcode RET NV
+    dev/cpu/cpu_test_8085_ok.asm:974: Opcode RET NZ
+    dev/cpu/cpu_test_8085_ok.asm:975: Opcode RET P
+    dev/cpu/cpu_test_8085_ok.asm:976: Opcode RET PE
+    dev/cpu/cpu_test_8085_ok.asm:977: Opcode RET PO
+    dev/cpu/cpu_test_8085_ok.asm:978: Opcode RET V
+    dev/cpu/cpu_test_8085_ok.asm:979: Opcode RET Z
+    dev/cpu/cpu_test_8085_ok.asm:980: Opcode RGEU 
+    dev/cpu/cpu_test_8085_ok.asm:981: Opcode RGTU 
+    dev/cpu/cpu_test_8085_ok.asm:982: Opcode RIM 
+    dev/cpu/cpu_test_8085_ok.asm:983: Opcode RL BC
+    dev/cpu/cpu_test_8085_ok.asm:984: Opcode RL DE
+    dev/cpu/cpu_test_8085_ok.asm:985: Opcode RL HL
+    dev/cpu/cpu_test_8085_ok.asm:986: Opcode RLA 
+    dev/cpu/cpu_test_8085_ok.asm:987: Opcode RLC 
+    dev/cpu/cpu_test_8085_ok.asm:988: Opcode RLCA 
+    dev/cpu/cpu_test_8085_ok.asm:989: Opcode RLD 
+    dev/cpu/cpu_test_8085_ok.asm:990: Opcode RLDE 
+    dev/cpu/cpu_test_8085_ok.asm:991: Opcode RLEU 
+    dev/cpu/cpu_test_8085_ok.asm:992: Opcode RLTU 
+    dev/cpu/cpu_test_8085_ok.asm:993: Opcode RM 
+    dev/cpu/cpu_test_8085_ok.asm:994: Opcode RNC 
+    dev/cpu/cpu_test_8085_ok.asm:995: Opcode RNE 
+    dev/cpu/cpu_test_8085_ok.asm:996: Opcode RNV 
+    dev/cpu/cpu_test_8085_ok.asm:997: Opcode RNZ 
+    dev/cpu/cpu_test_8085_ok.asm:998: Opcode RP 
+    dev/cpu/cpu_test_8085_ok.asm:999: Opcode RPE 
+    dev/cpu/cpu_test_8085_ok.asm:1000: Opcode RPO 
+    dev/cpu/cpu_test_8085_ok.asm:1001: Opcode RR BC
+    dev/cpu/cpu_test_8085_ok.asm:1002: Opcode RR DE
+    dev/cpu/cpu_test_8085_ok.asm:1003: Opcode RR HL
+    dev/cpu/cpu_test_8085_ok.asm:1004: Opcode RRA 
+    dev/cpu/cpu_test_8085_ok.asm:1005: Opcode RRC 
+    dev/cpu/cpu_test_8085_ok.asm:1006: Opcode RRCA 
+    dev/cpu/cpu_test_8085_ok.asm:1007: Opcode RRD 
+    dev/cpu/cpu_test_8085_ok.asm:1008: Opcode RRHL 
+    dev/cpu/cpu_test_8085_ok.asm:1009: Opcode RST 0
+    dev/cpu/cpu_test_8085_ok.asm:1010: Opcode RST 1
+    dev/cpu/cpu_test_8085_ok.asm:1011: Opcode RST 16
+    dev/cpu/cpu_test_8085_ok.asm:1012: Opcode RST 2
+    dev/cpu/cpu_test_8085_ok.asm:1013: Opcode RST 24
+    dev/cpu/cpu_test_8085_ok.asm:1014: Opcode RST 3
+    dev/cpu/cpu_test_8085_ok.asm:1015: Opcode RST 32
+    dev/cpu/cpu_test_8085_ok.asm:1016: Opcode RST 4
+    dev/cpu/cpu_test_8085_ok.asm:1017: Opcode RST 40
+    dev/cpu/cpu_test_8085_ok.asm:1018: Opcode RST 48
+    dev/cpu/cpu_test_8085_ok.asm:1019: Opcode RST 5
+    dev/cpu/cpu_test_8085_ok.asm:1020: Opcode RST 56
+    dev/cpu/cpu_test_8085_ok.asm:1021: Opcode RST 6
+    dev/cpu/cpu_test_8085_ok.asm:1022: Opcode RST 7
+    dev/cpu/cpu_test_8085_ok.asm:1023: Opcode RST 8
+    dev/cpu/cpu_test_8085_ok.asm:1024: Opcode RST V, 64
+    dev/cpu/cpu_test_8085_ok.asm:1025: Opcode RSTV 
+    dev/cpu/cpu_test_8085_ok.asm:1026: Opcode RV 
+    dev/cpu/cpu_test_8085_ok.asm:1027: Opcode RZ 
+    dev/cpu/cpu_test_8085_ok.asm:1028: Opcode SBB A
+    dev/cpu/cpu_test_8085_ok.asm:1029: Opcode SBB B
+    dev/cpu/cpu_test_8085_ok.asm:1030: Opcode SBB C
+    dev/cpu/cpu_test_8085_ok.asm:1031: Opcode SBB D
+    dev/cpu/cpu_test_8085_ok.asm:1032: Opcode SBB E
+    dev/cpu/cpu_test_8085_ok.asm:1033: Opcode SBB H
+    dev/cpu/cpu_test_8085_ok.asm:1034: Opcode SBB L
+    dev/cpu/cpu_test_8085_ok.asm:1035: Opcode SBB M
+    dev/cpu/cpu_test_8085_ok.asm:1036: Opcode SBC (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1037: Opcode SBC (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1038: Opcode SBC (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1039: Opcode SBC 0
+    dev/cpu/cpu_test_8085_ok.asm:1040: Opcode SBC 127
+    dev/cpu/cpu_test_8085_ok.asm:1041: Opcode SBC 255
+    dev/cpu/cpu_test_8085_ok.asm:1042: Opcode SBC A
+    dev/cpu/cpu_test_8085_ok.asm:1043: Opcode SBC A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1044: Opcode SBC A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1045: Opcode SBC A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1046: Opcode SBC A, 0
+    dev/cpu/cpu_test_8085_ok.asm:1047: Opcode SBC A, 127
+    dev/cpu/cpu_test_8085_ok.asm:1048: Opcode SBC A, 255
+    dev/cpu/cpu_test_8085_ok.asm:1049: Opcode SBC A, A
+    dev/cpu/cpu_test_8085_ok.asm:1050: Opcode SBC A, B
+    dev/cpu/cpu_test_8085_ok.asm:1051: Opcode SBC A, C
+    dev/cpu/cpu_test_8085_ok.asm:1052: Opcode SBC A, D
+    dev/cpu/cpu_test_8085_ok.asm:1053: Opcode SBC A, E
+    dev/cpu/cpu_test_8085_ok.asm:1054: Opcode SBC A, H
+    dev/cpu/cpu_test_8085_ok.asm:1055: Opcode SBC A, L
+    dev/cpu/cpu_test_8085_ok.asm:1056: Opcode SBC B
+    dev/cpu/cpu_test_8085_ok.asm:1057: Opcode SBC C
+    dev/cpu/cpu_test_8085_ok.asm:1058: Opcode SBC D
+    dev/cpu/cpu_test_8085_ok.asm:1059: Opcode SBC E
+    dev/cpu/cpu_test_8085_ok.asm:1060: Opcode SBC H
+    dev/cpu/cpu_test_8085_ok.asm:1061: Opcode SBC HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:1062: Opcode SBC HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:1063: Opcode SBC HL, HL
+    dev/cpu/cpu_test_8085_ok.asm:1064: Opcode SBC HL, SP
+    dev/cpu/cpu_test_8085_ok.asm:1065: Opcode SBC L
+    dev/cpu/cpu_test_8085_ok.asm:1066: Opcode SBI 0
+    dev/cpu/cpu_test_8085_ok.asm:1067: Opcode SBI 127
+    dev/cpu/cpu_test_8085_ok.asm:1068: Opcode SBI 255
+    dev/cpu/cpu_test_8085_ok.asm:1069: Opcode SCF 
+    dev/cpu/cpu_test_8085_ok.asm:1070: Opcode SHLD 4660
+    dev/cpu/cpu_test_8085_ok.asm:1071: Opcode SHLDE 
+    dev/cpu/cpu_test_8085_ok.asm:1072: Opcode SHLX 
+    dev/cpu/cpu_test_8085_ok.asm:1073: Opcode SIM 
+    dev/cpu/cpu_test_8085_ok.asm:1074: Opcode SPHL 
+    dev/cpu/cpu_test_8085_ok.asm:1075: Opcode SRA BC
+    dev/cpu/cpu_test_8085_ok.asm:1076: Opcode SRA DE
+    dev/cpu/cpu_test_8085_ok.asm:1077: Opcode SRA HL
+    dev/cpu/cpu_test_8085_ok.asm:1078: Opcode STA 4660
+    dev/cpu/cpu_test_8085_ok.asm:1079: Opcode STAX B
+    dev/cpu/cpu_test_8085_ok.asm:1080: Opcode STAX BC
+    dev/cpu/cpu_test_8085_ok.asm:1081: Opcode STAX D
+    dev/cpu/cpu_test_8085_ok.asm:1082: Opcode STAX DE
+    dev/cpu/cpu_test_8085_ok.asm:1083: Opcode STC 
+    dev/cpu/cpu_test_8085_ok.asm:1084: Opcode SUB (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1085: Opcode SUB (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1086: Opcode SUB (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1087: Opcode SUB 0
+    dev/cpu/cpu_test_8085_ok.asm:1088: Opcode SUB 127
+    dev/cpu/cpu_test_8085_ok.asm:1089: Opcode SUB 255
+    dev/cpu/cpu_test_8085_ok.asm:1090: Opcode SUB A
+    dev/cpu/cpu_test_8085_ok.asm:1091: Opcode SUB A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1092: Opcode SUB A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1093: Opcode SUB A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1094: Opcode SUB A, 0
+    dev/cpu/cpu_test_8085_ok.asm:1095: Opcode SUB A, 127
+    dev/cpu/cpu_test_8085_ok.asm:1096: Opcode SUB A, 255
+    dev/cpu/cpu_test_8085_ok.asm:1097: Opcode SUB A, A
+    dev/cpu/cpu_test_8085_ok.asm:1098: Opcode SUB A, B
+    dev/cpu/cpu_test_8085_ok.asm:1099: Opcode SUB A, C
+    dev/cpu/cpu_test_8085_ok.asm:1100: Opcode SUB A, D
+    dev/cpu/cpu_test_8085_ok.asm:1101: Opcode SUB A, E
+    dev/cpu/cpu_test_8085_ok.asm:1102: Opcode SUB A, H
+    dev/cpu/cpu_test_8085_ok.asm:1103: Opcode SUB A, L
+    dev/cpu/cpu_test_8085_ok.asm:1104: Opcode SUB B
+    dev/cpu/cpu_test_8085_ok.asm:1105: Opcode SUB C
+    dev/cpu/cpu_test_8085_ok.asm:1106: Opcode SUB D
+    dev/cpu/cpu_test_8085_ok.asm:1107: Opcode SUB E
+    dev/cpu/cpu_test_8085_ok.asm:1108: Opcode SUB H
+    dev/cpu/cpu_test_8085_ok.asm:1109: Opcode SUB HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:1110: Opcode SUB HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:1111: Opcode SUB HL, HL
+    dev/cpu/cpu_test_8085_ok.asm:1112: Opcode SUB HL, SP
+    dev/cpu/cpu_test_8085_ok.asm:1113: Opcode SUB L
+    dev/cpu/cpu_test_8085_ok.asm:1114: Opcode SUB M
+    dev/cpu/cpu_test_8085_ok.asm:1115: Opcode SUI 0
+    dev/cpu/cpu_test_8085_ok.asm:1116: Opcode SUI 127
+    dev/cpu/cpu_test_8085_ok.asm:1117: Opcode SUI 255
+    dev/cpu/cpu_test_8085_ok.asm:1118: Opcode XCHG 
+    dev/cpu/cpu_test_8085_ok.asm:1119: Opcode XOR (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1120: Opcode XOR (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1121: Opcode XOR (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1122: Opcode XOR 0
+    dev/cpu/cpu_test_8085_ok.asm:1123: Opcode XOR 127
+    dev/cpu/cpu_test_8085_ok.asm:1124: Opcode XOR 255
+    dev/cpu/cpu_test_8085_ok.asm:1125: Opcode XOR A
+    dev/cpu/cpu_test_8085_ok.asm:1126: Opcode XOR A, (HL)
+    dev/cpu/cpu_test_8085_ok.asm:1127: Opcode XOR A, (HL+)
+    dev/cpu/cpu_test_8085_ok.asm:1128: Opcode XOR A, (HL-)
+    dev/cpu/cpu_test_8085_ok.asm:1129: Opcode XOR A, 0
+    dev/cpu/cpu_test_8085_ok.asm:1130: Opcode XOR A, 127
+    dev/cpu/cpu_test_8085_ok.asm:1131: Opcode XOR A, 255
+    dev/cpu/cpu_test_8085_ok.asm:1132: Opcode XOR A, A
+    dev/cpu/cpu_test_8085_ok.asm:1133: Opcode XOR A, B
+    dev/cpu/cpu_test_8085_ok.asm:1134: Opcode XOR A, C
+    dev/cpu/cpu_test_8085_ok.asm:1135: Opcode XOR A, D
+    dev/cpu/cpu_test_8085_ok.asm:1136: Opcode XOR A, E
+    dev/cpu/cpu_test_8085_ok.asm:1137: Opcode XOR A, H
+    dev/cpu/cpu_test_8085_ok.asm:1138: Opcode XOR A, L
+    dev/cpu/cpu_test_8085_ok.asm:1139: Opcode XOR B
+    dev/cpu/cpu_test_8085_ok.asm:1140: Opcode XOR C
+    dev/cpu/cpu_test_8085_ok.asm:1141: Opcode XOR D
+    dev/cpu/cpu_test_8085_ok.asm:1142: Opcode XOR E
+    dev/cpu/cpu_test_8085_ok.asm:1143: Opcode XOR H
+    dev/cpu/cpu_test_8085_ok.asm:1144: Opcode XOR HL, BC
+    dev/cpu/cpu_test_8085_ok.asm:1145: Opcode XOR HL, DE
+    dev/cpu/cpu_test_8085_ok.asm:1146: Opcode XOR L
+    dev/cpu/cpu_test_8085_ok.asm:1147: Opcode XRA A
+    dev/cpu/cpu_test_8085_ok.asm:1148: Opcode XRA B
+    dev/cpu/cpu_test_8085_ok.asm:1149: Opcode XRA C
+    dev/cpu/cpu_test_8085_ok.asm:1150: Opcode XRA D
+    dev/cpu/cpu_test_8085_ok.asm:1151: Opcode XRA E
+    dev/cpu/cpu_test_8085_ok.asm:1152: Opcode XRA H
+    dev/cpu/cpu_test_8085_ok.asm:1153: Opcode XRA L
+    dev/cpu/cpu_test_8085_ok.asm:1154: Opcode XRA M
+    dev/cpu/cpu_test_8085_ok.asm:1155: Opcode XRI 0
+    dev/cpu/cpu_test_8085_ok.asm:1156: Opcode XRI 127
+    dev/cpu/cpu_test_8085_ok.asm:1157: Opcode XRI 255
+    dev/cpu/cpu_test_8085_ok.asm:1158: Opcode XTHL 

@@ -1,0 +1,17 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+// list of all bit operation opcodes
+X(KW_RL)
+X(KW_RLC)
+X(KW_RR)
+X(KW_RRC)
+X(KW_SLA)
+X(KW_SLI)
+X(KW_SLL)
+X(KW_SLS)
+X(KW_SRA)
+X(KW_SRL)
