@@ -2686,13 +2686,13 @@ cext_reject.ok: cext_reject.c
 	done
 	@rm -f cext_reject.o
 	@touch $@
-# N3833 (const integers as named constants) follows --reject: off, a const integer is an ordinary object again and
+# N3833 (const integers as named constants) is a c2y feature: --reject=c2y turns it off, and a const integer is an ordinary object again and
 # cannot size a file-scope array; an explicit constexpr is not affected.
 all: constnamed_reject.ok
 constnamed_reject.ok: constnamed_reject.c
 	@zcc +test -vn -compiler=80cc -DT_IMPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: the implicit rule does not work by default"; exit 1; }
 	@zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=unrelated -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: turned off by an unrelated name"; exit 1; }
-	@for r in const-named c2y all; do \
+	@for r in c2y all; do \
 	  out=$$(zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o 2>&1) && { echo "constnamed: --reject=$$r does not turn the implicit rule off"; exit 1; }; \
 	  echo "$$out" | grep -q 'Expecting constant expression' || { echo "constnamed: --reject=$$r failed for another reason: $$out"; exit 1; }; \
 	  zcc +test -vn -compiler=80cc -DT_EXPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: --reject=$$r broke an explicit constexpr"; exit 1; }; \
