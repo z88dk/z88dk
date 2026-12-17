@@ -23,20 +23,20 @@
 #define COLLIDE_FLYING	2
 #define COLLIDE_BOMB	3
 
-void enemies_init( );
+void enemies_init(void);
 void enemies_update( u8 moveAllowed );
-void enemies_updateV( );
-void enemies_reset( );
-void enemies_kill( );
+void enemies_updateV(void);
+void enemies_reset(void);
+void enemies_kill(void);
 
-bool enemies_areDead();
+bool enemies_areDead(void);
 
 bool enemies_flyingVSShip(/*fixPoint *shipPosition*/);
 bool enemies_bombVSShip(/*fixPoint *shipPosition*/);
 
-bool enemies_groupVSBullet();
-bool enemies_flyingVSBullet();
-bool enemies_bombVSBullet();
+bool enemies_groupVSBullet(void);
+bool enemies_flyingVSBullet(void);
+bool enemies_bombVSBullet(void);
 
 
 #endif /* GAME_ENEMIES_H */

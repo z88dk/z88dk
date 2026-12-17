@@ -1,7 +1,7 @@
 // Music replayed?
 unsigned char stage1musicreplayed;
 
-void UpdateStage1()
+void UpdateStage1(void)
 {
 	// The bank
 	changeBank(scrolltilestage1_bin_bank);
@@ -31,7 +31,7 @@ void UpdateStage1()
 }
 
 // Pantalla de juego
-void InitStage1()
+void InitStage1(void)
 {
 	// Custom velocity in this stage
 	playstageshootspeed-=1;

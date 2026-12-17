@@ -225,7 +225,7 @@ void PutPiece (int x, int y, int piece,int b_w)
 }
 
 
-void DrawBoard()
+void DrawBoard(void)
 {
 
   int     x,y,z,a,b;

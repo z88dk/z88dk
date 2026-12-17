@@ -1,4 +1,4 @@
-void InitGameoverStage()
+void InitGameoverStage(void)
 {
 	// General init
 	InitStage();

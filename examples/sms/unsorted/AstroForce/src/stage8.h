@@ -1,4 +1,4 @@
-void UpdateStage8()
+void UpdateStage8(void)
 {
 	unsigned int sf;
 
@@ -38,7 +38,7 @@ void UpdateStage8()
 }
 
 // Pantalla de juego
-void InitStage8()
+void InitStage8(void)
 {
 	// Load tiles
 	LoadTiles(stage8tiles_psgcompr,stage8tiles_psgcompr_bank);

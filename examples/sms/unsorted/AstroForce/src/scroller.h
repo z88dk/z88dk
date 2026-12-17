@@ -1,4 +1,4 @@
-void InitScroller()
+void InitScroller(void)
 {
 	numscrolls=0;
 	scrollactspeedx=0;
@@ -14,7 +14,7 @@ void AddScrollers(signed int *scr,unsigned char num)
 	numscrolls=num;
 }
 
-void UpdateScroller()
+void UpdateScroller(void)
 {
 	scroll *sc;
 	
@@ -53,7 +53,7 @@ void UpdateScroller()
 	}
 }
 
-void updatescrollact()
+void updatescrollact(void)
 {
 	scrollact++;
 	scrolltimes=0;

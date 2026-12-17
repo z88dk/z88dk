@@ -6,11 +6,11 @@
 #define CUSTOM_LFT_SIDE	9
 #define CUSTOM_RGT_SIDE	30
 
-void engine_score_manager_init();
-void engine_score_manager_load();
+void engine_score_manager_init(void);
+void engine_score_manager_load(void);
 void engine_score_manager_update(unsigned int score);
 
-void engine_score_manager_draw_player();
-void engine_score_manager_draw_higher();
+void engine_score_manager_draw_player(void);
+void engine_score_manager_draw_higher(void);
 
 #endif//_SCORE_MANAGER_H_

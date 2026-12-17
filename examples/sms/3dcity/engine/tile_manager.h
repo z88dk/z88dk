@@ -18,11 +18,11 @@
 #define NUM_BOTTOM		4
 #define NUM_SPLASH		115
 
-void engine_tile_manager_init();
+void engine_tile_manager_init(void);
 //void engine_tile_manager_load(unsigned char level);
 void engine_tile_manager_load(unsigned char level);
-void engine_tile_manager_update_middle();
-void engine_tile_manager_update_bottom();
-void engine_tile_manager_draw();
+void engine_tile_manager_update_middle(void);
+void engine_tile_manager_update_bottom(void);
+void engine_tile_manager_draw(void);
 
 #endif//_TILE_MANAGER_H_

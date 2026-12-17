@@ -1,4 +1,4 @@
-void RemovePlayer()
+void RemovePlayer(void)
 {
 	// Set to die
 	playertype=4;
@@ -18,7 +18,7 @@ void RemovePlayer()
 }
 
 
-unsigned char CheckPlayerEnemyCollision()
+unsigned char CheckPlayerEnemyCollision(void)
 {
 	unsigned char a;
 	enemy *en;
@@ -45,7 +45,7 @@ unsigned char CheckPlayerEnemyCollision()
 }
 
 // Collision with enemyshoots
-unsigned char CheckPlayerEnemyshootCollision()
+unsigned char CheckPlayerEnemyshootCollision(void)
 {
 	unsigned char a;
 	enemyshoot *es;
@@ -71,14 +71,14 @@ unsigned char CheckPlayerEnemyshootCollision()
 }
 
 // Hearts
-void UpdatePlayerIndicators()
+void UpdatePlayerIndicators(void)
 {
 	for(unsigned char a=0;a<numplayers;a++)
 		SMS_addSprite(240-a*8,4,PLAYERINDICATORBASE);
 }
 
 // Init a player
-void InitPlayer()
+void InitPlayer(void)
 {
 	// Constants
 	playerx=128;
@@ -88,13 +88,13 @@ void InitPlayer()
 }
 
 // Load player sprite
-void InitPlayerSprite()
+void InitPlayerSprite(void)
 {
 	LoadSprite(player_psgcompr, PLAYERBASE,player_psgcompr_bank);
 }
 
 // Draw player sprite
-void DrawPlayer()
+void DrawPlayer(void)
 {
 	// Player sprite
 	DrawQuadSprite(playerx,playery,PLAYERBASE+playerside);
@@ -104,7 +104,7 @@ void DrawPlayer()
 }
 
 // Move the player
-void MovePlayer()
+void MovePlayer(void)
 {
 	// Move
 	if(keystatus&PORT_A_KEY_LEFT)
@@ -128,7 +128,7 @@ void MovePlayer()
 }
 
 // Check if player can shoot
-void CheckShootPlayer()
+void CheckShootPlayer(void)
 {	
 	// Up to counter
 	playershootcounter++;
@@ -160,7 +160,7 @@ void CheckShootPlayer()
 	}
 }
 
-void UpdatePlayerState6()
+void UpdatePlayerState6(void)
 {
 	if(playery>playercounter>>4)
 	{
@@ -174,7 +174,7 @@ void UpdatePlayerState6()
 	}
 }
 
-void UpdatePlayerState5()
+void UpdatePlayerState5(void)
 {
 	MovePlayer();
 	DrawPlayer();
@@ -186,7 +186,7 @@ void UpdatePlayerState5()
 	}		
 }
 
-void UpdatePlayerState4()
+void UpdatePlayerState4(void)
 {
 	if(playercounter>=40)
 	{
@@ -203,7 +203,7 @@ void UpdatePlayerState4()
 	}		
 }
 
-void UpdatePlayerState3()
+void UpdatePlayerState3(void)
 {
 	unsigned char t=stageframe%6;
 	
@@ -233,7 +233,7 @@ void UpdatePlayerState3()
 	DrawPlayer();
 }
 
-void UpdatePlayerState2()
+void UpdatePlayerState2(void)
 {
 	if(playercounter>64)playertype=3;
 	CheckShootPlayer();
@@ -242,7 +242,7 @@ void UpdatePlayerState2()
 	if((playercounter>>1)%2==0)DrawPlayer();		
 }
 
-void UpdatePlayerState1()
+void UpdatePlayerState1(void)
 {
 	playery--;
 	if(playery<150)
@@ -254,7 +254,7 @@ void UpdatePlayerState1()
 }
 
 // Update player status
-void UpdatePlayer()
+void UpdatePlayer(void)
 {
 	// Counter
 	playercounter++;
@@ -267,7 +267,7 @@ void UpdatePlayer()
 		(*(playerupdatefunctions[playertype]))();
 }
 
-void InitPlayerConstants()
+void InitPlayerConstants(void)
 {
 	playerspeed=DEFAULTPLAYERSPEED;
 	playershootlevel=0;

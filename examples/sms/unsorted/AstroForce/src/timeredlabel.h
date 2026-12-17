@@ -42,7 +42,7 @@ void UpdateTimeredLabel(signed char a)
 }
 
 // Update all labels
-void UpdateTimeredLabels()
+void UpdateTimeredLabels(void)
 {
 	if(numtimeredlabels>0)
 		for(signed char a=numtimeredlabels-1;a>=0;a--)
@@ -75,7 +75,7 @@ void InitTimeredLabel(unsigned char *s,unsigned char y,signed int t)
 }
 
 // Init all enemys
-void InitTimeredLabels()
+void InitTimeredLabels(void)
 {
 	numtimeredlabels=0;
 }

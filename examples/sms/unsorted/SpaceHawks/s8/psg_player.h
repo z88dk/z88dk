@@ -17,8 +17,8 @@ typedef struct
 }psgFrame;
 
 
-void psgplayer_reset( );
-void psgplayer_update( );
+void psgplayer_reset(void);
+void psgplayer_update(void);
 void psgplayer_play(u8 track, void *psgData); //const psgFrame (*psgData)[])
 
 #endif /* PSG_PLAYER_H */

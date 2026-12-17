@@ -4,7 +4,7 @@ void InitStage8BossC(enemy *en)
 }
 
 
-void FinishStage8BossC()
+void FinishStage8BossC(void)
 {
 	if(numenemies==0)
 	{

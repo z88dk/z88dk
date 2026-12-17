@@ -64,7 +64,7 @@ void UpdateStage4MiddleBoss4(enemy *en)
 	}
 }
 
-void FinishStage4MiddleBoss()
+void FinishStage4MiddleBoss(void)
 {
 	// Metemos un enemigo que retrase esto
 	InitEnemy(0,0,STAGE4OBJECT);

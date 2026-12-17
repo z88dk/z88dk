@@ -1,4 +1,4 @@
-void FinishVulcanStation()
+void FinishVulcanStation(void)
 {
 	// Metemos un enemigo que retrase esto
 	InitEnemy(0,0,STAGE2OBJECT);

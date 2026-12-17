@@ -70,7 +70,7 @@ void InitExplosion(unsigned char x, unsigned char y,unsigned char t)
 }
 
 // Update all explosions
-void UpdateExplosions()
+void UpdateExplosions(void)
 {
 	// Each of the explosions
 	if(numexplosions>0)
@@ -90,7 +90,7 @@ void UpdateExplosions()
 }
 
 // Init explosion sprite
-void InitExplosionSprite()
+void InitExplosionSprite(void)
 {
 	// Explosion sprite
 	LoadSprite(littleexplosion_psgcompr, LITTLEEXPLOSIONBASE,littleexplosion_psgcompr_bank);
@@ -98,7 +98,7 @@ void InitExplosionSprite()
 }
 
 // Init all explosions
-void InitExplosions()
+void InitExplosions(void)
 {
 	InitExplosionSprite();
 	numexplosions=0;

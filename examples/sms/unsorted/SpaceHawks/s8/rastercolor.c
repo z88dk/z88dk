@@ -18,7 +18,7 @@ static u8 colorMSB;
 
 static volatile u8 currentRow;
 
-void rastercolor_init( )
+void rastercolor_init(void)
 {
 	//rastercolor_fill(0);
 	rastercolor_vint();
@@ -68,13 +68,13 @@ void rastercolor_setRowColor(u8 row, u8* pal, u8 idx)
 	colorsM[row-1] = colorMSB;
 }
 
-void inline rastercolor_start( )
+void inline rastercolor_start(void)
 {
 	SMS_enableLineInterrupt();
 }
 
 
-void rastercolor_hint( )
+void rastercolor_hint(void)
 {
 
 #ifdef TARGET_GG
@@ -110,7 +110,7 @@ void rastercolor_hint( )
 	currentRow++;
 }
 
-void rastercolor_vint( )
+void rastercolor_vint(void)
 {
 	currentRow = 0;
 }

@@ -1,4 +1,4 @@
-void InitIntro1Stage()
+void InitIntro1Stage(void)
 {
 	// Cargamos los graficos a la pantalla
 	LoadGraphics(introstage1tiles_psgcompr,introstage1tilemap_bin,introstage1tilemap_bin_size,introstage1tiles_psgcompr_bank);

@@ -36,7 +36,7 @@ void UpdateSelectorMarks(unsigned char selected_stage)
 	WriteText(selectornamestage[selected_stage],12,17);
 }
 
-void InitSelectorStage()
+void InitSelectorStage(void)
 {
 	unsigned char selected_stage=0;
 	unsigned char keyfree=1;

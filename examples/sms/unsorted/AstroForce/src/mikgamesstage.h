@@ -1,4 +1,4 @@
-void InitMikGamesStage()
+void InitMikGamesStage(void)
 {
 	// General init
 	InitStage();

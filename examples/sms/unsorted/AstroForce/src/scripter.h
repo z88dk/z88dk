@@ -1,4 +1,4 @@
-void InitScripts()
+void InitScripts(void)
 {
 	numscripts=0;
 }
@@ -125,7 +125,7 @@ void UpdateScript(unsigned char a)
 }
 
 // Update all scripts
-void UpdateScripts()
+void UpdateScripts(void)
 {
 	signed char q;
 	

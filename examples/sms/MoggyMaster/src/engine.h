@@ -1,4 +1,4 @@
-void update_hud () {
+void update_hud (void) {
 	if (game_mode == GAME_A) {
 		if (score [0] > hi_score) hi_score = score [0];
 		SMS_setTileatXY (6, 0, 0x1000 + 35);
@@ -37,7 +37,7 @@ void one_life_less (unsigned char p) {
 	if (plives [p]) plives [p] --;
 }
 
-void init_rano () {
+void init_rano (void) {
 	rx = rand () & 63;
 	ry = rand () & 63;
 	rmx = 1;
@@ -45,7 +45,7 @@ void init_rano () {
 	rframeam = 0;
 }
 
-void move_rano () {
+void move_rano (void) {
 	rx += rmx;
 	ry += rmy;
 	if (rx == 0 || rx == 240) rmx = -rmx;
@@ -73,7 +73,7 @@ void move_rano () {
 	rframe = RBASE + (rframeam << 2);
 }
 
-void draw_terrain () {
+void draw_terrain (void) {
 	gpp = field;
 	SMS_setTileatXY (0, 0, (unsigned int) (*gpp ++));
 	gpint = 767; while (gpint --) SMS_setTile (*gpp ++);
@@ -83,7 +83,7 @@ unsigned char attr (unsigned char x, unsigned char y) {
 	return field [x + (y << 5)];
 }
 
-void init_moggys () {
+void init_moggys (void) {
 	if (game_mode == GAME_A) {
 		ppx [0] = 124;
 		ppy [0] = 92;

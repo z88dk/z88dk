@@ -1,14 +1,14 @@
-void InitPowerupSprites()
+void InitPowerupSprites(void)
 {
 	LoadSprite(powerup_psgcompr,POWERUPBASE,powerup_psgcompr_bank);
 }
 
-void InitPowerups()
+void InitPowerups(void)
 {
 	InitPowerupSprites();
 }
 
-void UpdatePowerup()
+void UpdatePowerup(void)
 {
 	if(powerupt!=0)
 	{

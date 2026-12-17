@@ -1,5 +1,5 @@
 // Load player sprite
-void InitEnemyshootSprites()
+void InitEnemyshootSprites(void)
 {
 	LoadSprite(enemyshoot_psgcompr, ENEMYSHOOTBASE,enemyshoot_psgcompr_bank);
 }
@@ -175,7 +175,7 @@ void UpdateEnemyshoot(unsigned int a)
 }
 
 // Update all Enemy shoots
-void UpdateEnemyshoots()
+void UpdateEnemyshoots(void)
 {
 	// For each
 	if(numenemyshoots>0)
@@ -183,13 +183,13 @@ void UpdateEnemyshoots()
 			UpdateEnemyshoot(a);
 }
 
-void InitEnemyshoots()
+void InitEnemyshoots(void)
 {
 	InitEnemyshootSprites();
 	numenemyshoots=0;
 }
 
-void KillEnemyshoots()
+void KillEnemyshoots(void)
 {
 	numenemyshoots=0;
 }

@@ -23,16 +23,16 @@ extern player player1;
 extern player player2;
 
 
-void player_init( );
-bool player_update( );
-void player_updateV( );
-void player_reset( );
-bool player_isReady();
-void player_hit();
+void player_init(void);
+bool player_update(void);
+void player_updateV(void);
+void player_reset(void);
+bool player_isReady(void);
+void player_hit(void);
 
-void player_checkFlyingEnemies( );
-void player_checkBombs( );
-void player_checkMines( );
+void player_checkFlyingEnemies(void);
+void player_checkBombs(void);
+void player_checkMines(void);
 
 
 void player_inputPressed( u16 pressed, u16 state);

@@ -1,4 +1,4 @@
-void FinishStage6EndBoss()
+void FinishStage6EndBoss(void)
 {
 	// Stop music
 	PSGStop();

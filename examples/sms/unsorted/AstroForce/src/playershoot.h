@@ -27,7 +27,7 @@ void DrawPlayerShoot(playershoot *ps)
 }
 		
 // Load playershootsprites
-void InitPlayershootSprites()
+void InitPlayershootSprites(void)
 {
 	LoadSprite(playershoot_psgcompr, PLAYERSHOOTBASE,playershoot_psgcompr_bank);
 }
@@ -113,7 +113,7 @@ void UpdatePlayershoot(unsigned int a)
 }
 
 // Update all player shoots
-void UpdatePlayershoots()
+void UpdatePlayershoots(void)
 {
 	// Do movement
 	if(numplayershoots>0)
@@ -140,7 +140,7 @@ void InitPlayershoot(unsigned char x, unsigned char y,unsigned char t)
 	ps->playershootvely=playershootspeedsy[t];
 }
 
-void InitPlayershoots()
+void InitPlayershoots(void)
 {
 	// Playershoot sprites
 	InitPlayershootSprites();

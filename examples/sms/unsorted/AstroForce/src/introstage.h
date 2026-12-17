@@ -1,10 +1,10 @@
-void InitIntroScroll()
+void InitIntroScroll(void)
 {
 	introstageposx=0;
 	introstagevelx=0;
 }
 
-void setIntroStageGraphics()
+void setIntroStageGraphics(void)
 {
 	// Load palette
 	LoadBGPalette(logopalette_bin,logopalette_bin_bank);

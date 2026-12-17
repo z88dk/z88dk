@@ -1,4 +1,4 @@
-void InitStage5()
+void InitStage5(void)
 {
 	unsigned char a;
 	
@@ -23,7 +23,7 @@ void InitStage5()
 	SetStaticEnemies(stage5_statics,stage5_statics_bank);
 }
 
-void UpdateStage5()
+void UpdateStage5(void)
 {
 	unsigned char a;
 	

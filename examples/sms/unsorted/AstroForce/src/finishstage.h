@@ -1,4 +1,4 @@
-void InitFinishStage()
+void InitFinishStage(void)
 {
 	// Cargamos los graficos a la pantalla
 	LoadGraphics(endingstagetiles_psgcompr,endingstagetilemap_bin,endingstagetilemap_bin_size,endingstagetiles_psgcompr_bank);

@@ -19,8 +19,8 @@
 #define sound_update( )	( psgplayer_update() )
 //void sound_update( );
 
-void sound_reset( );
+void sound_reset(void);
 void sound_playSFX( u8 id ) __z88dk_fastcall;
-void sound_playTheme( );
+void sound_playTheme(void);
 
 #endif /* GAME_SOUND_H */
