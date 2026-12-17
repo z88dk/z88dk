@@ -286,13 +286,13 @@ extern void __LIB__  fputs_lcd( char *text ) __z88dk_fastcall;
  * Check if break has been pressed
  */
 
-extern int __LIB__ break_status();
+extern int __LIB__ break_status(void);
 
 /* 
  * warm_reset: jump to BASIC entry
  */
 
-extern void __LIB__ warm_reset();
+extern void __LIB__ warm_reset(void);
 
 
 /* 

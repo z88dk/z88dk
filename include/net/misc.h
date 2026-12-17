@@ -67,7 +67,7 @@ extern void __LIB__  tcp_free(void *);
 #define NOHANGUP 0
 
 extern void __LIB__  DeviceOffline(int flag);
-extern void __LIB__  DeviceOnline();
+extern void __LIB__  DeviceOnline(void);
 
 
 

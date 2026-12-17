@@ -14,16 +14,16 @@
 #pragma output ZXVGS
 
 /* reading the joysticks */
-extern int __LIB__ j0();
-extern int __LIB__ j1();
-extern int __LIB__ j2();
-extern int __LIB__ j3();
+extern int __LIB__ j0(void);
+extern int __LIB__ j1(void);
+extern int __LIB__ j2(void);
+extern int __LIB__ j3(void);
 
 /* sound devices */
 extern int __LIB__ opensound(int device, int mode) __smallc;
 
 /* memory banks */
-extern int __LIB__ bnkfree();
+extern int __LIB__ bnkfree(void);
 
 /* direct loading and saving files */
 extern int __LIB__ loadany(char *name, int adr, int len) __smallc;

@@ -36,7 +36,7 @@ struct BASE_CHAN {
 extern int __LIB__ zx_betadisk();
 
 // Returns true if the TRDOS is active
-extern int __LIB__ trdos_installed();
+extern int __LIB__ trdos_installed(void);
 
 
 

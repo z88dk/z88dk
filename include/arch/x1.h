@@ -22,7 +22,7 @@ extern void x1_set_palette(int blue, int red, int green);
 // Programmable Character Generator
 // Get the PCG version (1 or 2), depending on the X1 model (or chipset)
 // and on the mode DIP switch
-extern int __LIB__ x1_get_pcg_version();
+extern int __LIB__ x1_get_pcg_version(void);
 
 // Switch to 40 columns text mode
 extern void __LIB__ x1_set_text_40();
@@ -56,10 +56,10 @@ extern void  __LIB__ subcpu_command(int command) __z88dk_fastcall;
 extern void  __LIB__ subcpu_set(int command) __z88dk_fastcall;
 
 // Reset the SUB-CPU
-extern void  __LIB__ subcpu_reset() __z88dk_fastcall;
+extern void  __LIB__ subcpu_reset(void) __z88dk_fastcall;
 
 // Get a byte from the SUB-CPU
-extern int __LIB__ subcpu_get();
+extern int __LIB__ subcpu_get(void);
 
 // Wait the SUB CPU to be ready, used by libraries
 extern void wait_sub_cpu();

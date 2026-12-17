@@ -120,7 +120,7 @@ struct J_CHAN {
 extern void __LIB__ set_kempston (int mode);
 
 // get the kempston emulation status (1=on, 0=off)
-extern int __LIB__ get_kempston ();
+extern int __LIB__ get_kempston (void);
 
 // get the number of sectors
 extern int __LIB__ opus_getblocks (int drive);
@@ -144,7 +144,7 @@ extern int __LIB__  opus_putsect_callee(int drive, int sector, char * buffer)__s
 
 // parallel port put/get byte
 extern void __LIB__ opus_lptwrite (unsigned int databyte);
-extern unsigned char __LIB__ opus_lptread ();
+extern unsigned char __LIB__ opus_lptread (void);
 
 // Returns true if the Opus Discovery interface is present
 extern int __LIB__ zx_opus();

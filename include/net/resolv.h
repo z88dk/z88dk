@@ -81,9 +81,9 @@ extern char __LIB__ *getnetbynumber(int network, char *store);
 /* The helper routines */
 extern tcpport_t  __LIB__  getxxbyname(struct data_entry *,char *name);
 extern char __LIB__ *getxxbyport(struct data_entry *, int, char *store);
-extern struct data_entry *get_services();
-extern struct data_entry *get_networks();
-extern struct data_entry *get_protocols();
+extern struct data_entry *get_services(void);
+extern struct data_entry *get_networks(void);
+extern struct data_entry *get_protocols(void);
 
 
 #endif /* _NET_RESOLV_H */

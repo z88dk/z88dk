@@ -62,13 +62,13 @@ char *tvc_fgets_cons(char* str, size_t max);
 /**
  * Starts the editor and gets a character on pressing enter (func $A1)
  */
-char __LIB__ tvc_ed_getch();
+char __LIB__ tvc_ed_getch(void);
 
 /**
  * Before editor's CHIN this method fixes the character position
  * from where the ccharcters are returned. (func $A4)
  */
-void __LIB__ tvc_ed_cfix();
+void __LIB__ tvc_ed_cfix(void);
 
 /**
  * Sets the current character position of the editor (1,1) is upper left
@@ -96,7 +96,7 @@ char __LIB__ fputc_cons_native(int character);
 /**
  * Checks if a key was pressed earlier or not
  */
-int __LIB__ tvc_kbd_status();
+int __LIB__ tvc_kbd_status(void);
 
 /**
  * Gets a character from the console. If there is no pressed char
@@ -118,13 +118,13 @@ void __LIB__ tvc_cls(void);
 #define tvc_set_vmode tvc_vmode
 int __LIB__ tvc_vmode(enum video_mode mode);
 
-enum video_mode __LIB__ tvc_get_vmode();
+enum video_mode __LIB__ tvc_get_vmode(void);
 
 // Color related functions
 /**
   * Returns the border color.
  */
-enum colors tvc_get_border();
+enum colors tvc_get_border(void);
 
 /**
  * Sets the border color
@@ -185,13 +185,13 @@ void __LIB__ tvc_set_linemode(enum line_mode lm) __z88dk_fastcall;
  * Gets the L_STYLE system variable.
  * 
  */
-char __LIB__ tvc_get_linestyle();
+char __LIB__ tvc_get_linestyle(void);
 
 /**
  * Gets the L_MODE system variable.
  * 
  */
-char __LIB__ tvc_get_linemode();
+char __LIB__ tvc_get_linemode(void);
 
 /**
  * Sets the memory mapping of TVC. Please make sure that U0 is mapped to PAGE0.
@@ -203,12 +203,12 @@ void __LIB__ tvc_set_memorymap(char map) __z88dk_fastcall;
 /**
  *  Maps in the videoRAM to the addr 0x8000-0xbfff
  */
-void __LIB__ tvc_mapin_vram() __z88dk_fastcall;
+void __LIB__ tvc_mapin_vram(void) __z88dk_fastcall;
 
 /**
  *  Maps out the videoRAM so U3 RAM to be used on addr 0x8000-0xbfff
  */
-void __LIB__ tvc_mapout_vram() __z88dk_fastcall;
+void __LIB__ tvc_mapout_vram(void) __z88dk_fastcall;
 
 // Sound related direct functions
 /**

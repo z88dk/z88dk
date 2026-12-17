@@ -166,7 +166,7 @@ extern int __LIB__ ozputs_system(int x, int y, char *string) __smallc;
 extern int __LIB__ ozputs(int x, int y, char *string) __smallc;
 // extern __LIB__ ozfont(byte fontnum);
 #define ozfont ozsetfont
-extern void __LIB__ ozgetfont();
+extern void __LIB__ ozgetfont(void);
 extern void __LIB__ ozsetfont(int fontnum);
 extern int __LIB__ ozputch(int x, int y, int c) __smallc;
 extern void __LIB__ ozscrollright(int y , int rows) __smallc;

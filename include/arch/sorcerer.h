@@ -11,11 +11,11 @@
 
 
 // z88dk refers to base_graphics to find the "plot area"
-extern void __LIB__ *getplot();
+extern void __LIB__ *getplot(void);
 
 
 // Creates a standard inverse video character set
-extern void __LIB__ invid();
+extern void __LIB__ invid(void);
 
 
 // The Standard Exidy Monitor caller!

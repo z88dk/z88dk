@@ -14,10 +14,10 @@ extern void __LIB__ mbc_sendchar(int chr)  __z88dk_fastcall;
 extern void __LIB__ mbc_fade();
 
 // Get a byte from the video section
-extern int __LIB__ mbc_getbyte();
+extern int __LIB__ mbc_getbyte(void);
 
 // Receive a little-endian word from the video section
-extern unsigned int __LIB__ mbc_getword();
+extern unsigned int __LIB__ mbc_getword(void);
 
 // Set console cursor position, top-left=(0;0)
 extern int  __LIB__    mbc_setcursorpos(int x, int y) __smallc;

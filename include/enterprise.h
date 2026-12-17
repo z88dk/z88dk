@@ -223,7 +223,7 @@ extern int __LIB__       exos_write_block_callee(int channel, unsigned int byte_
 
 
 // Check if the line printer is ready (1=ready, 0 if not)
-extern int __LIB__ lpt_ready();
+extern int __LIB__ lpt_ready(void);
 
 
 // EXOS System Reset flags

@@ -102,8 +102,8 @@ extern void __LIB__ ftoa(double_t, int, char *) __smallc;
 extern void __LIB__ ftoe(double_t, int, char *) __smallc;
 
 /* CPC Only function */
-extern void __LIB__ deg();
-extern void __LIB__ rad();
+extern void __LIB__ deg(void);
+extern void __LIB__ rad(void);
 
 /* Classification */
 #define isinf(x) 0

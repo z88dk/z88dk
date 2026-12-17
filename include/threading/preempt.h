@@ -124,13 +124,13 @@ extern thread_t __LIB__ *thread_create(void (*entry)(), void *stack, int priorit
  *
  *  The current code will continue to run at a priority of 1
  */
-extern void __LIB__ thread_manager_start();
+extern void __LIB__ thread_manager_start(void);
 
 /** \brief Thread manager that should be registered as the interrupt handler
  *
  *  \note Do not call this function directly!
  */
-extern void __LIB__ thread_manager();
+extern void __LIB__ thread_manager(void);
 
 
 /** \brief The roundrobin scheduler
@@ -191,7 +191,7 @@ extern scheduler_t __LIB__ *priority_scheduler(int ticks);
 
 /** \brief Exit the current running thread
  */
-extern void __LIB__ thread_exit();
+extern void __LIB__ thread_exit(void);
 
 /** \brief Renice a given thread
  *

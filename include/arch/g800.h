@@ -11,7 +11,7 @@ extern void __LIB__  invlcd() __z88dk_fastcall;
 extern void __LIB__  lcd_contrast() __z88dk_fastcall;
 
 // Turn on/off the LCD display
-extern void __LIB__  lcd_on();
-extern void __LIB__  lcd_off();
+extern void __LIB__  lcd_on(void);
+extern void __LIB__  lcd_off(void);
 
 #endif
