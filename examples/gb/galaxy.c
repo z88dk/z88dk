@@ -497,7 +497,7 @@ void place_sprite()
   move_sprite(1, sposx.b.h+8, sposy.b.h);
 }
 
-void main()
+void main(void)
 {
   uint8_t i, j;
 

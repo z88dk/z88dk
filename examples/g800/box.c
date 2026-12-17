@@ -9,7 +9,7 @@ int small_delay(){
     return a;
 }
 
-void main() {
+void main(void) {
   int x, y, w, h;
   clg();
 

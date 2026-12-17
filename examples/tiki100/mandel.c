@@ -23,7 +23,7 @@ float l,m,n,o,p;
 
 char palette[]={0,0x25,0x4a,0x6f,0x24,0x48,0x6c,0x90,0xb4,0xd8,0xfc,3,0x1c,0xE0};
 
-void main()
+void main(void)
 {
 	//  The standard clg() will set to 1024 pixel mode and BW palette, but we can change it
 	clg();

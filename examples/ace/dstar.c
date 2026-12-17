@@ -80,7 +80,7 @@
 
 #include "dstar.h"
 
-void main()
+void main(void)
 {	
 	/* Load user defined graphics onto Jupiter ACE character set */	
 	memcpy(udg, sprites, 128);	

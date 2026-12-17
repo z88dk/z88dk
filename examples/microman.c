@@ -793,7 +793,7 @@ void move_ghost()
   *************************
   *************************/
 
-int main ()
+int main(void)
 {
 
  /****  JOYSTICK CHOICE  ****/

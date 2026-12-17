@@ -13,7 +13,7 @@
 
 
 
-main()
+int main(void)
 {
 	CLEAR(16384,6911)
 }

@@ -6,7 +6,7 @@
 #include <conio.h>
 
 
-main()
+int main(void)
 {
 	cprintf("%cHello world!\n",12);
         while(!kbhit()){

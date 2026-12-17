@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-void main() {
+void main(void) {
   int x, y;
   clg();
 

@@ -92,7 +92,7 @@ BYTE read_op()
   return NUMBER;
 }
 
-void main()
+void main(void)
 {
   BYTE type;
   WORD op2;

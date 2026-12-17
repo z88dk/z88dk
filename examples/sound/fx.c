@@ -1,7 +1,7 @@
 #include <sound.h>
 #include <stdio.h>
 
-void main()
+void main(void)
 {
 	int i;
 

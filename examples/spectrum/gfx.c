@@ -22,7 +22,7 @@
 
 unsigned char stencil[192 * 2];
 
-main()
+int main(void)
 {
     float x;
     int i, j, k, l = 0;

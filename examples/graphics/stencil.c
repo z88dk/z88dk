@@ -18,7 +18,7 @@ $Id: stencil.c,v 1.3 2016-10-27 15:05:45 stefano Exp $
 unsigned char stencil[256 * 4];
 int x, y, r, p;
 
-void main()
+void main(void)
 {
 
     clg();

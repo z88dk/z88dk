@@ -39,7 +39,7 @@ void pause_handler() {
 	}
 }
 
-void main() {
+void main(void) {
 	int x = 0;
 	int y = 0;
 	int	 i, j;

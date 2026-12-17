@@ -98,7 +98,7 @@ mesh_t* build_mesh() {
 	return mesh;	// done! :)
 }
 
-void main() {
+void main(void) {
 	bool flat = false;
 	//int *low, *high;
 	vector_t light;

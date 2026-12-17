@@ -4,7 +4,7 @@
 #include "memory.h"
 
 
-int main() {
+int main(void) {
     int i;
     printf("Value in address space 1 is %d\n", value_in_b1);
  

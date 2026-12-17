@@ -35,7 +35,7 @@
     #define FLOAT       float
 #endif
 
-void main()
+void main(void)
 {
     FLOAT a, b, c, d, e, g, h, i, j;
     int x, y;

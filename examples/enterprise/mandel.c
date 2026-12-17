@@ -20,7 +20,7 @@ int xmax,ymax;
 int k;
 float l,m,n,o,p;
 
-void main()
+void main(void)
 {
 
 	//	Initialize a custom video mode

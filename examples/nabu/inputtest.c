@@ -36,7 +36,7 @@ void printJoystick(uint8_t b)
 	printf("%s", state);
 }
 
-void main() {
+void main(void) {
 
 	uint8_t mode = MODE_TEXT;
 	void *font_ptr = &font_8x8_msx_system;

@@ -23,7 +23,7 @@ Contact the author:
 #include <stdint.h>
 #include <video/tms99x8.h>
 
-void main() {
+void main(void) {
 	uint8_t g[8];
 	uint16_t addr;
 	int c;

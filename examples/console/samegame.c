@@ -259,7 +259,7 @@ static void print_sprite(int y, int x, uint8_t spr);
 static void highlight(int y, int x, uint8_t val);
 
 
-int main()
+int main(void)
 {
   int   mode;
   void *param = &udgs;

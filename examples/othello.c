@@ -940,7 +940,7 @@ Istart:     if (cntbrd(b,EMPTY) == 0) return 'D';
 }
 
 
-int main()
+int main(void)
 {
     char b[64];
     int i;

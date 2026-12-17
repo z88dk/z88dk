@@ -35,7 +35,7 @@ void pressAnyKey() {
     printf("              ");
 }
 
-main()
+int main(void)
 {
     int px, py, tile, attr, f, key;
 

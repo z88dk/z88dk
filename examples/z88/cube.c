@@ -48,7 +48,7 @@
 
 struct window win;    /* Window structure */
 
-void main()
+void main(void)
 {
         FLOAT x[NODES], y[NODES], z[NODES];
         FLOAT vx, vy, vz;

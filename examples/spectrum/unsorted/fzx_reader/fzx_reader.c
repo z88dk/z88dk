@@ -40,7 +40,7 @@ void newline(void)
    fs.y += fs.font->height * 3/2;   // 1.5 line spacing
 }
 
-main()
+int main(void)
 {
    int res;
 

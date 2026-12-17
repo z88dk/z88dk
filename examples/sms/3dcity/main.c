@@ -17,7 +17,7 @@ void custom_load_content();
 void custom_screen_manager_load(int screen_type);
 void custom_screen_manager_update(int *screen_type, int curr_joypad1, int prev_joypad1);
 
-void main()
+void main(void)
 {
 	int curr_joypad1, prev_joypad1;
 	set_vdp_reg(VDP_REG_FLAGS1, VDP_REG_FLAGS1_SCREEN);

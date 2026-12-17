@@ -241,7 +241,7 @@ void doDirectoryListing() {
 
 }
 
-void main() {
+void main(void) {
 
   int mode = 2;
 

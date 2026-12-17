@@ -263,7 +263,7 @@ extern char xputc (char c) {
 
 
 
-main()
+int main(void)
 {
 	clg();
 	printf("Importing proportional fonts !\n\n");

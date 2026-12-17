@@ -36,7 +36,7 @@ int readkey() {
 }
 
 
-void main()
+void main(void)
 {
    printf("%cPSGLib example\n",12);
 

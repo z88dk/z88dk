@@ -8,7 +8,7 @@
  #include <arch/cpc/cpc.h>
 
 
-main()
+int main(void)
 {
 	cpc_PrintStr("Press a Key to redefine as #1");
 	cpc_RedefineKey(0);		//redefine key. There are 12 available keys (0..1)

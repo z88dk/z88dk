@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include "turtle.h"
 
-void main() {
+void main(void) {
 
     clg();
     home();

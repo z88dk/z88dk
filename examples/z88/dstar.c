@@ -145,7 +145,7 @@ static int checkfinish();
 
 
 
-int main()
+int main(void)
 {
     gameon=0;
     dstar_redrawscreen();         /* Define the windows */

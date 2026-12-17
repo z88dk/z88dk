@@ -8,7 +8,7 @@
 extern FILE *window_1;
 extern FILE *window_2;
 
-main()
+int main(void)
 {
    static int i;
    static unsigned char buffer[100];

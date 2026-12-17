@@ -116,7 +116,7 @@ void redrawscreen(void);
 int checkfinish();
 int standardmiddle(char nextpos);
 
-void main()
+void main(void)
 {
         redrawscreen();         /* Define the windows */
 	playgame();     /* Play the game */

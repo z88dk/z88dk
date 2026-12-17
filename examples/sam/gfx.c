@@ -4,7 +4,7 @@
 #include <stdlib.h>
 
 
-void main()
+void main(void)
 {
         int     j,i;
 

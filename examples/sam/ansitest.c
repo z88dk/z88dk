@@ -41,7 +41,7 @@ static char* AnsiColor[] = {
 
 #endif
 
-void main() {
+void main(void) {
 
     int x;
 

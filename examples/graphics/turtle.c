@@ -59,7 +59,7 @@ int rotate (int a, int n, int c, void (*f)(int)) {
 }
 
 
-int main()
+int main(void)
 {
 	while (1) {
 		init();

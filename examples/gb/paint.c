@@ -508,7 +508,7 @@ void run()
   }
 }
 
-void main()
+void main(void)
 {
   /* Initialize sprite palette */
   OBP1_REG = 0xE0U;

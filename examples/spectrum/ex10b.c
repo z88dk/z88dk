@@ -27,7 +27,7 @@ Contact the author:
 
 	unsigned char stencil[192*2];
 
-void main() {
+void main(void) {
 	int c, l;
 	unsigned char i;
 	unsigned int dly;

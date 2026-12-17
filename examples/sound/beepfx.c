@@ -80,7 +80,7 @@ const effects_t beepfx[] = {
 
 };
 
-void main()
+void main(void)
 {
    unsigned int i;
 

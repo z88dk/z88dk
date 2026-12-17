@@ -17,7 +17,7 @@ int video()
 #pragma endasm
 }
 
-void main()
+void main(void)
 {
  int ok1, ok2;
  printf("ZXVGS Info 0.30\n");

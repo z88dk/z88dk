@@ -125,7 +125,7 @@ static void drawboard(void);
 static void puttiblock(unsigned char spr,int x, int y);
 static void dovzcopyasm(void);
 
-void main()
+void main(void)
 {
         redrawscreen();         /* Define the windows */
         playgame();     /* Play the game */

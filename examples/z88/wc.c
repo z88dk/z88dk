@@ -24,7 +24,7 @@
 #include <z88.h>
 
 
-int main()
+int main(void)
 {
         char    buffer[81];
         int     lcount;

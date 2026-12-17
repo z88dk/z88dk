@@ -26,7 +26,7 @@ void setup_int() {
 }
 
 
-void main()
+void main(void)
 {
    printf("%ceTracker example\n",12);
 

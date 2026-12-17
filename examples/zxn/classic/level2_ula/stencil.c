@@ -16,7 +16,7 @@ Small demo showing use of ULA and layer2 at the same time
 unsigned char stencil[256 * 4];
 int x, y, r, p;
 
-void main()
+void main(void)
 {
     // Switch to 14Mhz mode
     ZXN_NEXTREG(REG_TURBO_MODE, RTM_14MHZ);

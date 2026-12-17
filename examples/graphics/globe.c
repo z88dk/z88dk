@@ -270,7 +270,7 @@ void setorg()
 }
 
 
-void main()
+void main(void)
 {
 
 restart:

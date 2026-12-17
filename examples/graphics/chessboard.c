@@ -110,7 +110,7 @@
 
 
 
-    main()
+    int main(void)
     {   X=8;
         while(X--)b[X+112]=(b[X]-=64)-8,b[X+16]=18,b[X+96]=9;
         while(1)

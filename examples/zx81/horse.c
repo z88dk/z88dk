@@ -200,7 +200,7 @@ Sync:
 }
 
 
-main()
+int main(void)
 {
 	int x, y, a ,b;
 	int speed, flg;

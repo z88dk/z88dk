@@ -8,7 +8,7 @@ float x,y, x1,y1;
 float xmax,ymax;
 unsigned int f;
 
-void main()
+void main(void)
 {
 
  	clg();

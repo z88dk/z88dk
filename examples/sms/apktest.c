@@ -9,7 +9,7 @@ unsigned char pal2[] = {0x00, 0x03, 0x08, 0x28, 0x02, 0x22, 0x0A, 0x2A,
 
 extern char testtxt_apk[];
 
-void main() {
+void main(void) {
 	char buf[100];
 
 	aplib_depack(buf, testtxt_apk);

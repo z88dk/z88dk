@@ -19,7 +19,7 @@ float a;
 int b,c;
 
 
-void main()
+void main(void)
 {	
 	// Not necessary but.. who knows ?
 	exos_close_channel(DEFAULT_SOUND);

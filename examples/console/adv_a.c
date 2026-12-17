@@ -3074,7 +3074,7 @@ GARBAGE	.word	$5200,$4c4f,$5220,$004f
 
 
 
-int main()
+int main(void)
 {
 	int n;
 

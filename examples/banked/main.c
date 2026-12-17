@@ -9,7 +9,7 @@
 
 extern __banked int banked_val;
 
-int main() {
+int main(void) {
     int val;
 #ifdef __SMS__
     val = 2;

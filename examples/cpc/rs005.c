@@ -10,7 +10,7 @@
 
 
 
-main(){
+int main(void){
 
 
 

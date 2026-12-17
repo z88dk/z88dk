@@ -22,7 +22,7 @@
 #include <z88.h>
 
 
-main()
+int main(void)
 {
         char    buffer[81];
         unsigned char    count;

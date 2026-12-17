@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include "ns16450.h"
 
-main()
+int main(void)
 {
 #if defined(__EMBEDDED)
 	init_uart(0,1);

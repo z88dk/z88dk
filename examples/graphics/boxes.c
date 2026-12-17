@@ -14,7 +14,7 @@ $Id: boxes.c $
 
 int x, y, r1, r2, p;
 
-void main()
+void main(void)
 {
 
     clg();

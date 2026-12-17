@@ -13,7 +13,7 @@
 /* 'Hello" word for direct mode */
 char hello[] = { PH_H, PH_E | PH_PITCH, PH_LL, PH_O, PH___, PH_END };
 
-void main()
+void main(void)
 {
     if (!currah_detect()) {
         printf("CURRAH uSpeech is NOT present!\n");

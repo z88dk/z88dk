@@ -60,7 +60,7 @@ int il[10]={ 1 };
 
 
 
-main()
+int main(void)
 {
 	/* Local statics follow the same rules as for global statics */
 	static int l;		/* Dumped at end with other statics */

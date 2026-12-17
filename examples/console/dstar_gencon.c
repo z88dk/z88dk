@@ -396,7 +396,7 @@ static void drawboard();
 static int checkfinish();
 static int standardmiddle(unsigned char nextpos);
 
-int main()
+int main(void)
 {
     int maxx, maxy;
 

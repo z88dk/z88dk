@@ -37,7 +37,7 @@ Compile with:   zcc +msx -lm -startup=2 ex5.c
 uint8_t buf[MODE2_MAX];
 //uint8_t* buf;
 
-void main() {
+void main(void) {
 	
 	//buf = (uint8_t*)malloc(MODE2_MAX);
 

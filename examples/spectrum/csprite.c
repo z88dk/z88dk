@@ -47,7 +47,7 @@ char chesspiece[] = { 21, 23, 0x00 , 0x00 , 0x00 , 0x3D , 0xF7 , 0x80 , 0x25 , 0
 
 #endasm
 
-void main()
+void main(void)
 {
 
 	cclg(1);  // Blue background

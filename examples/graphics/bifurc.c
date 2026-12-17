@@ -14,7 +14,7 @@ int xmax,ymax,bcount;
 #define precision 90
 #define plot_trigger 60
 
-void main()
+void main(void)
 {
 
  	clg();

@@ -68,7 +68,7 @@ void pressSpeedKey() {
     printf("                             ");
 }
 
-main()
+int main(void)
 {
     int f, g, a, b, c;
 

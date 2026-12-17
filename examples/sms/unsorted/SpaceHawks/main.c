@@ -23,7 +23,7 @@ const unsigned char sh_description[] = "unofficial port";
 #endif
 
 
-void main()
+void main(void)
 {
 	//don't scroll hud ;)
 	SMS_VDPturnOnFeature(VDPFEATURE_LOCKHSCROLL);

@@ -201,7 +201,7 @@ ulong appHz        = 8000;
 char  appPcxName1[] = {"DEMO1.PCX"};
 char  appPcxName2[] = {"DEMO2.PCX"};
 
-main()
+int main(void)
 {
   mallinit();
   init();

@@ -184,7 +184,7 @@ void clrCelulasTmp(void){
 	
 }	
 	
-main(){
+int main(void){
 	unsigned int ite=0;
 	unsigned char cite[7];
 	

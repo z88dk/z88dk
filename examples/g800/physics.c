@@ -28,7 +28,7 @@ void reset() {
   }
 }
 
-void main() {
+void main(void) {
   int r = 2;
   clg();
   reset();

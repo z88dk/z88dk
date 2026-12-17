@@ -36,7 +36,7 @@ char dlin[8], dcol[8];
 unsigned char lin, col, tile, sprite, counter;
 unsigned char *addr;
 
-main()
+int main(void)
 {
     // Initialize screen
     zx_border(0);

@@ -5,7 +5,7 @@
 
 #pragma string name GrayTest
 
-main()
+int main(void)
 {
 int x,a;
 

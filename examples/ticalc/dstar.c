@@ -65,7 +65,7 @@
 #include <graphics.h>
 #include "dstar.h"
 
-void main()
+void main(void)
 {
 	Level = (STARTLEV-1);
 	SetupLevel(); /* Display the first level */

@@ -372,7 +372,7 @@ eat_dot() {
 }
 
 
-main()
+int main(void)
 {
 	int gamePlayActive;
 	int playerAlive = 1;

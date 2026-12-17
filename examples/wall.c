@@ -528,7 +528,7 @@ void move_right() {
  /****  MAIN PROGRAM  ****/
 
 
-void main()
+void main(void)
 {
 restart:
 

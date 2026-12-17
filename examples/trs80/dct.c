@@ -103,7 +103,7 @@ __endasm;
 
 
 
-main()
+int main(void)
 {	for (i = 0; i < MAXDRIVES; ++i)
 	{	//regs.C = i;
 		//call(GTDCT, &regs);

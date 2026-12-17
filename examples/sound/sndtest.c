@@ -17,7 +17,7 @@
 //#include <float.h>
 
 
-void main()
+void main(void)
 {
 
 /*

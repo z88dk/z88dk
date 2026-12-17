@@ -5,7 +5,7 @@
 
 #include <s1sdk.h>
 
-int main() {    	
+int main(void) {    	
 	MCU_Initialise(MCU_CLK_DIV_NONE);
 	WATCHDOG_Enable(WD_5_6s);
 

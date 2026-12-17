@@ -1543,7 +1543,7 @@ void initmikscreen()
 }
 
 // Inicio del juego
-void main()
+void main(void)
 {
 	// Iniciamos la consola
 	init_console();

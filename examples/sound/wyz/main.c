@@ -91,7 +91,7 @@ void setup_int()
 #endif
 }
 
-int main()
+int main(void)
 {
     printf("%cWYZ Tracker example\n", 12);
     printf("Press SPACE to stop music\n");

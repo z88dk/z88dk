@@ -64,7 +64,7 @@ void colourSpr(unsigned int count, struct sp1_cs *c)
    c->attr = colour;
 }
  
-main()
+int main(void)
 {
    static unsigned char i, j, deleteSpriteFlag, numLiveSprites;
    static struct sp1_ss *s;

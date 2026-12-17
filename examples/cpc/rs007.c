@@ -12,7 +12,7 @@ extern unsigned char binary_data[];
    BINARY "tonteria.pu"
 #endasm
 
-main(){
+int main(void){
 	cpc_SetModo(1);
 	// cpc_Uncrunch(origen, destino);
 	cpc_Uncrunch(binary_data,0xc000);

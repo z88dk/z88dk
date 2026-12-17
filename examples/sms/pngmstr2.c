@@ -517,7 +517,7 @@ void select_options(paddle_rec *paddles, playfield_rec *playfield) {
 	set_sprite(63, 0, -16, 1);
 }
 
-void main() { 
+void main(void) { 
     int joy1, joy2; 
     int i; 
     playfield_rec playfield; 

@@ -25,7 +25,7 @@ static char	string4[]="jumped over the lazy dog";
 
 void printfar(far unsigned char *ptr);
 
-void main()
+void main(void)
 {
 	char	buffer[80];	/* Buffer for us to work in */
 	FILE	*fp;

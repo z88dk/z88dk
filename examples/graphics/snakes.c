@@ -133,7 +133,7 @@ int play_game()
     }
 }
 
-main()
+int main(void)
 {
 
 #ifdef JOYSTICK_DIALOG

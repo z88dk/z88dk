@@ -57,7 +57,7 @@ char wbk[] = { 38, 18,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-void main()
+void main(void)
 {
     int x, y, z;
     int flag = 1;

@@ -6,7 +6,7 @@
 #pragma string name TestApp
 
 
-int main(){
+int main(void){
 	puts("1+2+3:");
 
 	// Adding a number to '0' is a quick way to get the ascii for a single diget number as text

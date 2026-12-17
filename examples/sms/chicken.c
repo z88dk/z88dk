@@ -35,7 +35,7 @@ int rand_speed() {
 	return (rand() & 0x3F) + 0x0A;
 }
 
-void main() { 
+void main(void) { 
     unsigned char x = 0; 
     unsigned char y = 0; 
     unsigned char  i, j; 

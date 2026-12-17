@@ -22,7 +22,7 @@ b_array_t edit_buffer;
 char username[20];
 char password[20];
 
-main()
+int main(void)
 {
 
 #ifdef __SPECTRUM

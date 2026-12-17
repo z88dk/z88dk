@@ -155,7 +155,7 @@ void setupkeyboard(void)
 
 // Main: Program Starts HERE
 
-main()
+int main(void)
 {
    unsigned char i;
    struct sp1_ss *s;
