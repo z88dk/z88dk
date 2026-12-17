@@ -85,7 +85,7 @@ unsigned char originx,originy;
 const unsigned char palette_bin[] = {0x00,0x3F,0x10,0x3C,0x08,0x0F,0x2F,0x03,0x17,0x2A,0x00,0x00,0x00,0x00,0x00,0x00};
 
 // Inicia la consola
-void init_console()
+void init_console(void)
 {
 	// La consola
 	SMS_init();
@@ -95,7 +95,7 @@ void init_console()
 }
 
 // Limpia la pantalla
-void clearscreen()
+void clearscreen(void)
 {
 	unsigned int a;
 
@@ -114,7 +114,7 @@ void clearscreen()
 }
 
 // Carga la fuente
-void load_font()
+void load_font(void)
 {
 	SMS_loadPSGaidencompressedTiles(font_psgcompr,224-64);
 }
@@ -126,7 +126,7 @@ void updateScroll(signed int sx,signed int sy)
 	SMS_setBGScrollY(sy);
 }
 
-void init_stage()
+void init_stage(void)
 {
 	// Iniciamos las frames
 	stageframe=0;
@@ -151,7 +151,7 @@ void init_stage()
 	SMS_displayOn();
 }
 
-void exit_stage () 
+void exit_stage (void) 
 {
 	// Stop sound
 	PSGStop ();
@@ -197,20 +197,20 @@ void writenumber(unsigned int i,unsigned int d,unsigned char x, unsigned char y)
 }
 
 // Etiqueta de score
-void updatelabelscore()
+void updatelabelscore(void)
 {
 	writenumber(gamescore,5,14,0);
 	writetext("0",20,0);
 }
 
 // Etiqueta de players
-void updatelabelplayers()
+void updatelabelplayers(void)
 {
 	writenumber(gameplayers,1,4,0);
 }
 
 // Etiqueta de stage
-void updatelabelstage()
+void updatelabelstage(void)
 {
 	writenumber(gamestage,2,29,0);
 }
@@ -248,7 +248,7 @@ unsigned char gettilexyb(unsigned char x, unsigned char y)
 }
 	
 // Pone el player
-void setplayer()
+void setplayer(void)
 {
 	// Set player
 	playerx=(originx*8)+3;
@@ -262,7 +262,7 @@ void setplayer()
 }
 
 // Pone un enemigo
-void setenemy()
+void setenemy(void)
 {
 	// Set enemy	
 	if(numenemies<maxenemies)
@@ -280,12 +280,12 @@ void setenemy()
 }
 
 // Pone un box
-void setbox()
+void setbox(void)
 {
 	numboxes++;
 }
 
-void replacetiles()
+void replacetiles(void)
 {
 	numboxes=0;
 		
@@ -304,7 +304,7 @@ void replacetiles()
 }
 
 // Update stage and frames
-void update_stage()
+void update_stage(void)
 {
 	// Increase frames
 	stageframe++;
@@ -317,7 +317,7 @@ void update_stage()
 }
 
 // Update sound
-void update_psg()
+void update_psg(void)
 {
 	// Update sounds
 	PSGFrame();
@@ -688,7 +688,7 @@ void dobombmovement(unsigned int a)
 }
 
 // Las bombas
-void dobombsmovement()
+void dobombsmovement(void)
 {
 	if(numbombs>0)
 		for(signed char a=numbombs-1;a>=0;a--)
@@ -728,7 +728,7 @@ void doarrowmovement(unsigned int a)
 }
 
 // Las arrows
-void doarrowsmovement()
+void doarrowsmovement(void)
 {
 	if(numarrows>0)
 		for(signed char a=numarrows-1;a>=0;a--)
@@ -808,7 +808,7 @@ void doplayercheckjumpbutton(unsigned int ks)
 }
 
 // Chequea el movimiento vertical
-void doplayerverticalmovement()
+void doplayerverticalmovement(void)
 {
 	signed char b=(playergravity>>3);
 	
@@ -943,7 +943,7 @@ void removebox(unsigned char x, unsigned char y)
 }
 
 // Chequea colisiones con boxes
-void doplayercheckboxes()
+void doplayercheckboxes(void)
 {
 	unsigned char c;
 	c=gettilexyb(playerx+4,playery-6);
@@ -954,7 +954,7 @@ void doplayercheckboxes()
 }
 
 // Movimiento del player
-void doplayermovement()
+void doplayermovement(void)
 {
 	unsigned int ks;
 
@@ -1047,7 +1047,7 @@ void addTwinSprite(unsigned char x, unsigned char y, unsigned char p)
 }
 
 // Update sprites
-void updatespriting()
+void updatespriting(void)
 {
 	unsigned char b,c,d;
 	
@@ -1185,7 +1185,7 @@ void doenemymovement(signed char a)
 }
 
 // Update de los enemigos
-void doenemiesmovement()
+void doenemiesmovement(void)
 {
 	if(numenemies>0)
 		for(signed char a=numenemies-1;a>=0;a--)
@@ -1206,7 +1206,7 @@ void doexplosionmovement(signed char a)
 }
 
 // Update de los enemigos
-void doexplosionsmovement()
+void doexplosionsmovement(void)
 {
 	if(numexplosions>0)
 		for(signed char a=numexplosions-1;a>=0;a--)
@@ -1214,7 +1214,7 @@ void doexplosionsmovement()
 }
 
 // Movimiento de la puerta
-void dodoormovement()
+void dodoormovement(void)
 {
 	if(doorcounter==0)
 	{
@@ -1229,7 +1229,7 @@ void dodoormovement()
 }
 
 // Pantalla de juego
-void initplayscreen()
+void initplayscreen(void)
 {
 	init_stage();
 
@@ -1353,7 +1353,7 @@ void initplayscreen()
 }
 
 // Pantalla de game over
-void initgameoverscreen()
+void initgameoverscreen(void)
 {
 	// Init stage
 	init_stage();
@@ -1384,7 +1384,7 @@ void initgameoverscreen()
 }
 
 // Pantalla de stage
-void initstagescreen()
+void initstagescreen(void)
 {
 	// Init stage
 	init_stage();
@@ -1458,7 +1458,7 @@ char dopressinit(unsigned int ks)
 }
 
 // Pantalla de logo
-void initlogoscreen()
+void initlogoscreen(void)
 {
 	unsigned int ks;
 	unsigned char phase;
@@ -1505,7 +1505,7 @@ void initlogoscreen()
 }
 
 // Pantalla de mik
-void initmikscreen()
+void initmikscreen(void)
 {
 	
 	unsigned int scry;

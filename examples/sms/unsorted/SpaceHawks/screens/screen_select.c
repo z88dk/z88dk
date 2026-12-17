@@ -73,7 +73,7 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 }
 
 
-static void launchGame()
+static void launchGame(void)
 {
 	gameSetup.difficulty = currentIdx;
 	currentPlayer = gameSetup.player1;
@@ -81,7 +81,7 @@ static void launchGame()
 }
 
 
-static void selectInit( )
+static void selectInit(void)
 {
 	SMS_displayOff();
 	
@@ -145,7 +145,7 @@ static void selectInit( )
 	SMS_displayOn();
 }
 
-static void selectUpdate( )
+static void selectUpdate(void)
 {
 	if (done)
 	{

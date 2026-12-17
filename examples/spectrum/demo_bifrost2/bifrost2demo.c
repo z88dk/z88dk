@@ -22,7 +22,7 @@
 
 extern unsigned char ctiles[];
 
-void pressAnyKey() {
+void pressAnyKey(void) {
     in_WaitForNoKey();
 
     printInk(7);

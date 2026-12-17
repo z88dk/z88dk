@@ -45,9 +45,9 @@
  *      copyst          (String copy routine)
  */
 
-extern  char    *nbrtxt();
-extern  char    *copyst();
-extern  char    *datetxt();
+extern  char    *nbrtxt(char *buffer, int datum, int ordflag);
+extern  char    *copyst(char *buffer, char *string);
+extern  char    *datetxt(char *buffer, int year, int month, int day);
 
 static char *daynames[] = {
 	"Sunday",                       /* Sunday is day zero           */
@@ -152,7 +152,7 @@ int     day;                            /* Day in the month 1 = 1       */
  *      copyst		(String copy routine)
  */
 
-extern char		*copyst();	/* String output routine        */
+extern char		*copyst(char *buffer, char *string);	/* String output routine        */
 
 static char *phasetxt[] = {
 	"new",
@@ -285,8 +285,8 @@ int     day;                            /* Day, 1 = 1                   */
  *
  */
 
-extern char     *nbrtxt();
-extern char     *copyst();
+extern char     *nbrtxt(char *buffer, int datum, int ordflag);
+extern char     *copyst(char *buffer, char *string);
 
 static char *cardinal[] = {
 	"zero",
@@ -450,8 +450,8 @@ char    *string;
  *      copyst          (String copy routine)
  */
 
-extern char     *nbrtxt();
-extern char     *copyst();
+extern char     *nbrtxt(char *buffer, int datum, int ordflag);
+extern char     *copyst(char *buffer, char *string);
 
 char *timetxt(buffer, hour, minute, second, daylight)
 char    *buffer;                        /* Output buffer                */
@@ -466,7 +466,7 @@ int     daylight;                       /* Non-zero if savings time     */
 	char            *op;            /* Output pointer               */
 	register int    late;           /* after hour or afternoon      */
 	register int	sec;		/* Seconds temp			*/
-	char		*stuff();	/* Buffer stuffer		*/
+	char		*stuff(char *buffer, int value, int flag, char *leading, char *trailing);	/* Buffer stuffer		*/
 
 	op = buffer;                    /* Setup buffer pointer         */
 	if (hour < 0) {			/* If it's a dummy call,	*/
@@ -665,9 +665,9 @@ char	linebuffer[LINEWIDTH+2];	/* Output text buffer		*/
 char	*lineptr = linebuffer;		/* Free byte in linebuffer	*/
 int     polish;                         /* Funny mode flag              */
 
-extern  char    *datetxt();             /* Date getter                  */
-extern  char    *timetxt();             /* Time of day getter           */
-extern  char    *moontxt();             /* Phase of the moon getter     */
+extern  char    *datetxt(char *buffer, int year, int month, int day);             /* Date getter                  */
+extern  char    *timetxt(char *buffer, int hour, int minute, int second, int daylight);             /* Time of day getter           */
+extern  char    *moontxt(char *buffer, int year, int month, int day);             /* Phase of the moon getter     */
 
 main(argc, argv)
 int     argc;

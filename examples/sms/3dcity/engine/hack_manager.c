@@ -2,7 +2,7 @@
 
 extern unsigned char hacker_death, hacker_level, hacker_enemy, hacker_music, hacker_sound, hacker_tiles, hacker_stars;
 
-void engine_hack_manager_init()
+void engine_hack_manager_init(void)
 {
 	hacker_death = PEEK(HACKER_START + 0);		// 0x00C0		// Non-zero = invincibility!
 	hacker_level = PEEK(HACKER_START + 1);		// 0x00C1		// 0=easy (default)  1=hard.
@@ -13,7 +13,7 @@ void engine_hack_manager_init()
 	hacker_stars = PEEK(HACKER_START + 6);		// 0x00C6		// 0=stars on otherwise off.
 }
 
-void engine_hack_manager_invert()
+void engine_hack_manager_invert(void)
 {
 	hacker_music = !hacker_music;
 	hacker_sound = !hacker_sound;
@@ -21,7 +21,7 @@ void engine_hack_manager_invert()
 	hacker_stars = !hacker_stars;
 }
 
-void engine_hack_manager_resetX()
+void engine_hack_manager_resetX(void)
 {
 	hacker_death = 0;
 	hacker_level = 0;

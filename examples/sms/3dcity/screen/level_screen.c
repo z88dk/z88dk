@@ -8,9 +8,9 @@
 
 extern unsigned char hacker_level;
 
-static void display_arrow();
+static void display_arrow(void);
 
-void screen_level_screen_load()
+void screen_level_screen_load(void)
 {
 	engine_tile_manager_draw();
 	engine_font_manager_draw_text(LOCALE_TITLE, GLOBAL_LFT_SIDE, GLOBAL_TOP_LINE);
@@ -21,7 +21,7 @@ void screen_level_screen_load()
 	display_arrow();
 }
 
-static void display_arrow()
+static void display_arrow(void)
 {
 	char *easy = hacker_level ? LOCALE_SPACE : LOCALE_ARROW;
 	char *hard = hacker_level ? LOCALE_ARROW : LOCALE_SPACE;

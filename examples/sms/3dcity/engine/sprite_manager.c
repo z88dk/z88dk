@@ -106,7 +106,7 @@ unsigned char engine_sprite_explodes_tiles[] =
 0x7E, 0x78, 0x60, 0x80, 0x7C, 0x70, 0x60, 0x80, 0x78, 0x70, 0x60, 0x80, 0x78, 0x70, 0x60, 0x80, 0xF8, 0xF0, 0x00, 0x00, 0xF0, 0xE0, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-void engine_sprite_manager_load()
+void engine_sprite_manager_load(void)
 {
 	engine_sprite_load_tiles(engine_sprite_target_tiles, TARGET, 4);
 
@@ -155,7 +155,7 @@ void engine_sprite_manager_draw_enemies(unsigned char i, unsigned char x, unsign
 		engine_sprite_show_tiles(i+12, x+16, y+16, ENEMY32+12);
 	}
 }
-void engine_sprite_manager_clear()
+void engine_sprite_manager_clear(void)
 {
 	unsigned char index;
 	for (index = 0; index < SPRITES; index++)

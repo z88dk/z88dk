@@ -33,7 +33,7 @@ static int delayCounter;
 static bool done = false;
 
 
-static void jumpNext()
+static void jumpNext(void)
 {
 	//let's see if player wins the right to enter his name
 	setCurrentScreen(NAME_SCREEN);
@@ -47,7 +47,7 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 
 
 
-static void winInit( )
+static void winInit(void)
 {
 	// NO MORE ENEMIES !!!!!
 	// congrats ;)
@@ -89,7 +89,7 @@ static void winInit( )
 	SMS_displayOn();
 }
 
-static void winUpdate( )
+static void winUpdate(void)
 {
 	if (done)
 	{

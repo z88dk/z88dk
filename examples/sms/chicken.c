@@ -31,7 +31,7 @@ unsigned int car1_map_l[] = {0x0209, 0x0208};
 extern unsigned char chicken_graphics[];
 
 
-int rand_speed() {
+int rand_speed(void) {
 	return (rand() & 0x3F) + 0x0A;
 }
 

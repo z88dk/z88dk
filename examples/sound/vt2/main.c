@@ -46,7 +46,7 @@ void playmusic(void)
     M_RESTORE_MAIN;
 }
 
-void setup_int()
+void setup_int(void)
 {
 #ifndef NO_INTERRUPT
 #if __SPECTRUM__

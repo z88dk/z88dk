@@ -6,11 +6,11 @@ extern unsigned int screen_bases_screen_count;
 extern unsigned int screen_bases_screen_timer;
 extern unsigned char screen_splash_screen_delay;
 
-void screen_splash_screen_init()
+void screen_splash_screen_init(void)
 {
 	screen_splash_screen_delay = 150;
 }
-void screen_splash_screen_load()
+void screen_splash_screen_load(void)
 {
 	engine_tile_splash_show_tiles(0, 0, 32, 24);
 }

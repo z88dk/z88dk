@@ -50,7 +50,7 @@ char	KFlag,			/* Kibitz flag		*/
 	BFlag;		/* Debug flag		*/
 
 
-static int Check();
+static int Check(void);
 static int rguess(char *prompt, char *where);
 static int match(char *aa, char *bb);
 
@@ -161,7 +161,7 @@ int incr(tt)
 	return 0; }
 
 
-int Check()
+int Check(void)
  {	char tt[NPEGS];
 	char *hh;
 	register int i, j;

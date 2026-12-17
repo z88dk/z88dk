@@ -46,7 +46,7 @@ static void	drawScore(u16 value, u8 x, u8 y)
 
 
 
-void hud_load( )
+void hud_load(void)
 {
 	//force redraw on first hud_update
 	oldScores[0] = gameSetup.player1->score+1; 
@@ -63,7 +63,7 @@ void hud_load( )
 #endif
 }
 
-void hud_refresh( )
+void hud_refresh(void)
 {
 	char intChar[5];
 	

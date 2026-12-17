@@ -10,12 +10,12 @@ extern unsigned int screen_bases_screen_count;
 extern unsigned int screen_bases_screen_timer;
 extern unsigned char screen_title_screen_delay;
 
-void screen_title_screen_init()
+void screen_title_screen_init(void)
 {	
 	screen_title_screen_delay = 50;
 }
 
-void screen_title_screen_load()
+void screen_title_screen_load(void)
 {
 	engine_tile_manager_draw();
 	engine_font_manager_draw_text(LOCALE_TITLE, GLOBAL_LFT_SIDE, GLOBAL_TOP_LINE);

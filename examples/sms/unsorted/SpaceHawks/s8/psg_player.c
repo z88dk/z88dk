@@ -152,7 +152,7 @@ static void track_update(u8 trackIdx) //__z88dk_fastcall
 
 
 
-void psgplayer_reset( )
+void psgplayer_reset(void)
 {
 	PSG_init(); //reset tone and silent of each channel
 	
@@ -173,7 +173,7 @@ void psgplayer_reset( )
 	//memset(&channels, 0, 3*sizeof(chanProperties));
 }
 
-void psgplayer_update( )
+void psgplayer_update(void)
 {
 	track_update(0); 
 	track_update(1); 

@@ -12,7 +12,7 @@
 #endif
 
 
-int func_bank1() {
+int func_bank1(void) {
     printf("Printing from bank%d\n",BANK);
     return func_bank2();
 }

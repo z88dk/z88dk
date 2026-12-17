@@ -21,7 +21,7 @@ static void spawn_enemy(unsigned char index);
 static void draw_enemy(unsigned char index);
 static void draw_bombs(unsigned char index);
 
-void engine_enemy_manager_load()
+void engine_enemy_manager_load(void)
 {
 	unsigned char index, baser, delay, enemy, space, value;
 	for (index = 0; index < hacker_enemy; ++index)
@@ -50,7 +50,7 @@ void engine_enemy_manager_load()
 	}
 }
 
-void engine_enemy_manager_update_enemies()
+void engine_enemy_manager_update_enemies(void)
 {
 	unsigned char index;
 	for (index = 0; index < hacker_enemy; ++index)
@@ -177,7 +177,7 @@ static void draw_bombs(unsigned char index)
 	engine_sprite_manager_draw_explode(bombsIndex[index], bombsX[index], bombsY[index], bombsFrame[index]);
 }
 
-void engine_enemy_manager_init()
+void engine_enemy_manager_init(void)
 {
 	unsigned char index;
 	for (index = 0; index < MAX_ENEMIES; ++index)

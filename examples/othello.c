@@ -408,13 +408,13 @@ char numbers[] = {
 #endif
 
 /*
-void shift_right()
+void shift_right(void)
 {
     printf("%c[%uC",27,17);
 }
 */
 
-char skipbl()
+char skipbl(void)
 {
     char c;
     while ((c = toupper(getchar())) == ' ' || c=='\t');
@@ -698,7 +698,7 @@ char getmov(int *i, int *j)
         }
 }
 
-char ask()
+char ask(void)
 {
     char a,c;
     printf ("Another game? ");

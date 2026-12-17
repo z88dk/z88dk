@@ -15,7 +15,7 @@ static u16 lifeTime;
 
 static u8 bonusX, bonusY;
 
-void bonus_init()
+void bonus_init(void)
 {
 	SMS_loadTiles(bonus_300pts_bin, TILE_BONUS, bonus_300pts_bin_size);
 
@@ -41,13 +41,13 @@ void bonus_update( u8 moveAllowed )
 }
 
 /*
-void bonus_updateV( )
+void bonus_updateV(void)
 {
 
 }
 */
 
-void bonus_reset( )
+void bonus_reset(void)
 {
 	bonusPosition.y = GARAGE_Y;
 	bonusY = fix16ToInt(bonusPosition.y); // & 0xFF;
@@ -56,7 +56,7 @@ void bonus_reset( )
 }
 
 
-void bonus_kill( )
+void bonus_kill(void)
 {
 	bonus_reset( );
 }

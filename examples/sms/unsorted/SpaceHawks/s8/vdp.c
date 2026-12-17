@@ -14,7 +14,7 @@ void VDP_printText(char *text, unsigned char x, unsigned char y, unsigned int ba
 	
 }
 
-void VDP_clearBG()
+void VDP_clearBG(void)
 {
 	//32*24 chars, using 2bytes
 	SMS_VRAMmemset(SMS_PNTAddress, 0, 32*28*2);

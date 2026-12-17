@@ -6,7 +6,7 @@
 */
 
 
-static void setup_io()
+static void setup_io(void)
 {
 #asm
     ld a,84h ;
@@ -14,7 +14,7 @@ static void setup_io()
 #endasm
 }
 
-static void leds_on()
+static void leds_on(void)
 {
 #asm
     ld a,00h  ; leds on ;
@@ -22,7 +22,7 @@ static void leds_on()
 #endasm
 }
 
-static void leds_off()
+static void leds_off(void)
 {
 #asm
     ld a,0ffh  ; leds off ;
@@ -30,7 +30,7 @@ static void leds_off()
 #endasm
 }
 
-static int read_rtc()
+static int read_rtc(void)
 {
 #asm
     ioi ld (2),a        ; Any write triggers transfer ;
@@ -38,7 +38,7 @@ static int read_rtc()
 #endasm
 }
 
-static int wait_rtc()
+static int wait_rtc(void)
 {
 #asm
     push de ;

@@ -18,7 +18,7 @@ player *currentPlayer;
 u8 spawnIndex;
 
 
-void setup_init()
+void setup_init(void)
 {
 #ifdef USE_SRAM	
 	if (1) //sram_read(&hiscores, sizeof(hiscore_t)*15) == FALSE )
@@ -45,7 +45,7 @@ void setup_init()
 	setup_reset();
 }
 
-void setup_reset()
+void setup_reset(void)
 {
 	spawnIndex = 0;
 	
@@ -95,7 +95,7 @@ void setup_addPoints( u16 points ) __z88dk_fastcall
 	}
 }
 
-void setup_saveHiScores()
+void setup_saveHiScores(void)
 {
 #ifdef USE_SRAM
 //	sram_write(&hiscores, sizeof(hiscore_t)*NB_HISCORE);
@@ -130,19 +130,19 @@ hiscore_t *setup_getNewHiScore(u16 score)
 	return newHiscore;
 }
 
-void setup_gainLife( )
+void setup_gainLife(void)
 {
 	currentPlayer->lives++;
 
 }
 
-void setup_loseLife( )
+void setup_loseLife(void)
 {
 	currentPlayer->lives--;
 }
 
 
-void setup_resetSlots()
+void setup_resetSlots(void)
 {
 	u8 i;
 	for (i = 0; i < NB_ROW*NB_COL; i++)

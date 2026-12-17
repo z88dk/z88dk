@@ -618,7 +618,7 @@ char *basepic;
 
 // Print current score
 
-void showscore ()
+void showscore (void)
 {
 #if SIZE==6
     sprintf (scoretxt,"%05u",score);
@@ -639,7 +639,7 @@ void showscore ()
  /*************************
          SHOW LIVES
   *************************/
-void showlives ()
+void showlives (void)
 {
   for (i=0; i<MAXLIVES; i++) {
     if (lives>i)
@@ -665,7 +665,7 @@ void showlives ()
           EAT DOT
   ************************/
 
-void eatdot ()
+void eatdot (void)
 {
   score += 10;
 #if COMPACT!=3
@@ -683,7 +683,7 @@ void eatdot ()
           EAT PILL
   *************************/
 
-void eatpill ()
+void eatpill (void)
 {
 #ifdef SOUND
   bit_fx(6);
@@ -728,7 +728,7 @@ int collision(int x, int y, int direction)
          MOVE GHOST
   ************************/
 
-void move_ghost()
+void move_ghost(void)
 {
 
  if ((rand()%5) == 1) cycle3++;

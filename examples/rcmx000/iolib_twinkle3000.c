@@ -8,19 +8,19 @@
 #include "iolib.h"
 
 
-void setup_io()
+void setup_io(void)
 {
     iolib_outb(IOLIB_PGDCR, 0);    /* High and low as opposed to open drain */
     iolib_outb(IOLIB_PGDDR, 0xff); /* Direction Out port */
 }
 
-void leds_on()
+void leds_on(void)
 {
     iolib_outb(IOLIB_PGDR, 0);
 }
 
 
-void leds_off()
+void leds_off(void)
 {
     iolib_outb(IOLIB_PGDR, 0xff);
 }

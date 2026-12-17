@@ -16,7 +16,7 @@ void JOY_setReleasedCallback(_inputReleasedCallback *CB) __z88dk_fastcall
 	releasedCB = CB;
 }
 
-void JOY_update()
+void JOY_update(void)
 {
 	unsigned int keys;
 	unsigned int keysState = SMS_getKeysStatus();
@@ -34,7 +34,7 @@ void JOY_update()
 #endif
 }
 
-void JOY_init()
+void JOY_init(void)
 {
 	releasedCB = NULL;
 	pressedCB = NULL;

@@ -57,7 +57,7 @@ void push(WORD l)
     printf("Stack full\n");
 }
 
-WORD pop()
+WORD pop(void)
 {
   if(sp > 0)
     return stack[--sp];
@@ -66,7 +66,7 @@ WORD pop()
   return 0;
 }
 
-WORD top()
+WORD top(void)
 {
   if(sp > 0)
     return stack[sp-1];
@@ -75,7 +75,7 @@ WORD top()
   return 0;
 }
 
-BYTE read_op()
+BYTE read_op(void)
 {
   if(pos == 0) {
     gets(s);

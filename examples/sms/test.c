@@ -19,7 +19,7 @@ char test[] = "this is a test";
 char test2[] = "PAUSE";
 char test3[] = "VBL";
 
-void vbl_handler() {
+void vbl_handler(void) {
 	int i;
 	int y;
 	char *c;
@@ -29,7 +29,7 @@ void vbl_handler() {
 	}
 }
 
-void pause_handler() {
+void pause_handler(void) {
 	int i;
 	int y;
 	char *c;

@@ -11,7 +11,7 @@ threadbase_t   threadbase;              // Global threadbase
 sem_t sem;
 
 
-void thread1()
+void thread1(void)
 {
     while(1) {
 	sem_wait(&sem);
@@ -21,7 +21,7 @@ void thread1()
     /* A thread mustn't exit! or thread_exit() must be called beforehand */
 }
 
-void thread2()
+void thread2(void)
 {
     while(1) {
 #asm

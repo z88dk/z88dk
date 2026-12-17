@@ -33,7 +33,7 @@ static int delayCounter;
 static bool done = false;
 
 
-static void jumpNext()
+static void jumpNext(void)
 {
 	//let's see if player wins the right to enter his name,even if he failed
 	setCurrentScreen(NAME_SCREEN);
@@ -45,7 +45,7 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 		done = (delayCounter >= DELAY_MIN);
 }
 
-static void gameoverInit( )
+static void gameoverInit(void)
 {
 	SMS_displayOff();
 	
@@ -114,7 +114,7 @@ static void gameoverInit( )
 	SMS_displayOn();
 }
 
-static void gameoverUpdate( )
+static void gameoverUpdate(void)
 {
 	if (done)
 	{

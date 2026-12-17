@@ -192,18 +192,18 @@ void set_attr (int x, int y, int attr) {
 }
 #endif
 
-void do_delay () {
+void do_delay (void) {
 		for (k=0; k<speed; k++) {}
 }
 
-int hit_brick() {
+int hit_brick(void) {
 #if (spritesize == 2)
 	if (m>=20) return (0);
 #endif
 	return ((point(n*spritesize,(m+1)*spritesizeh-1)) && (point((n+1)*spritesize-1,(m+1)*spritesizeh-1)));
 }
 
-void hit_border() {
+void hit_border(void) {
 #ifdef SOUND
 		bit_synth(15, 35, 34, 33, 32);
 #endif
@@ -229,7 +229,7 @@ vdp_set_border(VDP_INK_CYAN);
 }
 
 
-void destroy_brick() {
+void destroy_brick(void) {
 	t = t+13-m;
 	b = abs(m-n);
 
@@ -319,7 +319,7 @@ void destroy_brick() {
 
 
 
-void move_ball() {
+void move_ball(void) {
 
 		switch (g) {
 			case 100:
@@ -474,7 +474,7 @@ void move_ball() {
 
 #ifdef PADDLE
 
-void move_paddle()
+void move_paddle(void)
 {
 		//putsprite(spr_and,(a*spritesize),(21*spritesizeh),paddle);
 #ifdef FASTCLGA
@@ -493,7 +493,7 @@ void move_paddle()
 
 #else
 
-void move_left() {
+void move_left(void) {
 	if (a>0) {
 #if (spritesize == 2)
 		putsprite(spr_and,(a*spritesize),(21*spritesizeh)-1,paddle);
@@ -507,7 +507,7 @@ void move_left() {
 	}
 }
 
-void move_right() {
+void move_right(void) {
 	if (a<29) {
 #if (spritesize == 2)
 		putsprite(spr_and,(a*spritesize),(21*spritesizeh)-1,paddle);

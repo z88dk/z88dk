@@ -4,7 +4,7 @@
 
 #define APP_NAME "INFO"
 
-int video()
+int video(void)
 {
 #pragma asm
 	LD	DE,$FF00

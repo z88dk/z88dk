@@ -83,20 +83,20 @@ void sound_playSFX( u8 id ) __z88dk_fastcall
 	psgplayer_play(trackIdx, (void *) psgData);
 }
 
-void sound_playTheme( )
+void sound_playTheme(void)
 {
 	psgplayer_reset( ); //shutdown PSG chans
 	psgplayer_play(0, &sfx_sw_sn7);
 }
 
 /*
-void sound_update( )
+void sound_update(void)
 {
 	psgplayer_update();
 }
 * */
 
-void sound_reset()
+void sound_reset(void)
 {
 	psgplayer_reset( ); //shutdown PSG chans	
 }

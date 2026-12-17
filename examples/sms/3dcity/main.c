@@ -11,9 +11,9 @@ unsigned char global_pause;
 unsigned char hacker_death, hacker_level, hacker_enemy, hacker_music, hacker_sound, hacker_tiles, hacker_stars;
 int enum_curr_screen_type, enum_next_screen_type;
 
-void global_pause_handler();
-void custom_initialize();
-void custom_load_content();
+void global_pause_handler(void);
+void custom_initialize(void);
+void custom_load_content(void);
 void custom_screen_manager_load(int screen_type);
 void custom_screen_manager_update(int *screen_type, int curr_joypad1, int prev_joypad1);
 
@@ -57,7 +57,7 @@ void main(void)
 	}
 }
 
-void global_pause_handler()
+void global_pause_handler(void)
 {
 	if (global_pause)
 	{
@@ -90,7 +90,7 @@ void global_pause_handler()
 	global_pause = !global_pause;
 }
 
-void custom_initialize()
+void custom_initialize(void)
 {
 	unsigned char number_enemy = 3;
 
@@ -115,7 +115,7 @@ void custom_initialize()
 	screen_ready_screen_init();
 	screen_over_screen_init();
 }
-void custom_load_content()
+void custom_load_content(void)
 {
 	engine_font_manager_load();
 	engine_sprite_manager_load();

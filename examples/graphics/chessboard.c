@@ -82,7 +82,7 @@
 	int v_pieces[]={P_PAWN, P_PAWN, P_PAWN, P_KNIGHT, P_KING, P_BISHOP, P_ROOK, P_QUEEN};
 
 
-	void update_board()
+	void update_board(void)
 	{
 
 	  int     x,y;

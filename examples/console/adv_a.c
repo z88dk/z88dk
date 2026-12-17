@@ -118,8 +118,8 @@ FILE *fpsave;
 #define TAPE
 #endif
 
-void GetLine();
-char i_GetCh();
+void GetLine(void);
+char i_GetCh(void);
 
 
 typedef int BOOL;
@@ -128,7 +128,7 @@ typedef unsigned char BYTE;
 #define TRUE 1
 #define FALSE 0
 
-int GET_TOK();
+int GET_TOK(void);
 
 /*****
 ; Disassembly of the file "F:\GAMES\SPECCY\A\ARTICADV\Advent_a.sna"
@@ -825,15 +825,15 @@ const BYTE* DIR_V[] =
 
 /* a table of predicates */
 
-BOOL CHKROOM();
-BOOL CHKHERE();
-BOOL CHKRAND();
-BOOL CHKAWAY();
-BOOL CHKWORN();
-BOOL CHKSETF();
-BOOL TSTGVAR();
-BOOL CHKCLRF();
-BOOL CHKHELD();
+BOOL CHKROOM(void);
+BOOL CHKHERE(void);
+BOOL CHKRAND(void);
+BOOL CHKAWAY(void);
+BOOL CHKWORN(void);
+BOOL CHKSETF(void);
+BOOL TSTGVAR(void);
+BOOL CHKCLRF(void);
+BOOL CHKHELD(void);
 
 #ifdef SCCZ80
 int *PRED_V[] = 
@@ -1716,7 +1716,7 @@ void i_PutCh(char ch)
 // ======================================================================
 */
 
-void PrintCR()
+void PrintCR(void)
 {
 	i_PutCh('\n');
 }
@@ -1727,7 +1727,7 @@ void PrintCR()
 // ======================================================================
 */
 
-void ClearScr()
+void ClearScr(void)
 {
 	putchar(12);
 #ifdef PICS
@@ -1884,7 +1884,7 @@ DARK_ND	jr      DO_AUTO					; (96)
 
 /* display description for current room */
 
-void ShowRoom()
+void ShowRoom(void)
 {
 	int nItem;
 
@@ -2003,7 +2003,7 @@ void ShowRoom()
 // perform regular automatic functions, e.g. the little green man
 // ======================================================================
 
-void DO_AUTO()
+void DO_AUTO(void)
 {
 	ld      hl,AUT_LST				; select the auto command list (wildcards, every command matches)
       	jp      PARS_LP					; and restart parser
@@ -2018,7 +2018,7 @@ void DO_AUTO()
 // ======================================================================
 */
 
-void SH_TELL()
+void SH_TELL(void)
 {
 	const BYTE* pDirections;
 
@@ -2175,7 +2175,7 @@ P_DIR:
 
 extern const void *SYS_V[];
 
-void PARSE_LP()
+void PARSE_LP(void)
 {
 	int nVerbTok = pvndCurrent->nVerbTok;
 
@@ -2264,7 +2264,7 @@ void PARSE_LP()
 // this handler interprets PARAM1 as the room number
 */
 
-BOOL CHKROOM()
+BOOL CHKROOM(void)
 {
 	return PARAM1 == CUR_RM;
 }
@@ -2275,7 +2275,7 @@ BOOL CHKROOM()
 // this handler interprets PARAM1 as the item number
 */
 
-BOOL CHKHERE()
+BOOL CHKHERE(void)
 {
 	int nLoc = naItemLoc[PARAM1];
     
@@ -2287,7 +2287,7 @@ BOOL CHKHERE()
 // if allowed, we move on to the next command, otherwise we trigger a "i can't do that yet" response.
 */
 
-BOOL CHKRAND()
+BOOL CHKRAND(void)
 {
 	return (rand() % 256) < PARAM1;
 }
@@ -2299,7 +2299,7 @@ BOOL CHKRAND()
 // this handler interprets PARAM1 as the item number
 */
 
-BOOL CHKAWAY()
+BOOL CHKAWAY(void)
 {
 	return !CHKHERE();
 }
@@ -2311,7 +2311,7 @@ BOOL CHKAWAY()
 // this handler interprets PARAM1 as the item number
 */
 
-BOOL CHKWORN()
+BOOL CHKWORN(void)
 {
 	return naItemLoc[PARAM1] == ITEM_WORN;
 }
@@ -2324,7 +2324,7 @@ BOOL CHKWORN()
 // used by "field" and "look up"
 */
 
-BOOL CHKSETF()
+BOOL CHKSETF(void)
 {
 	return !!GVARS[PARAM1];
 }
@@ -2338,7 +2338,7 @@ BOOL CHKSETF()
 // this handler interprets PARAM1 as the game variable number
 */
 
-BOOL TSTGVAR()
+BOOL TSTGVAR(void)
 {
 	int nParam2 = *++pPredicateCurrent;
 	return GVARS[PARAM1] == nParam2;
@@ -2351,7 +2351,7 @@ BOOL TSTGVAR()
 // this handler interprets PARAM1 as the game variable number
 */
 
-BOOL CHKCLRF()
+BOOL CHKCLRF(void)
 {
 	return !CHKSETF();
 }
@@ -2363,7 +2363,7 @@ BOOL CHKCLRF()
 // this handler interprets PARAM1 as the item number
 */
 
-BOOL CHKHELD()
+BOOL CHKHELD(void)
 {
 	return (naItemLoc[PARAM1] == ITEM_HELD) || (naItemLoc[PARAM1] == ITEM_WORN);
 }
@@ -2395,7 +2395,7 @@ GET_LOC	ld      hl,naItemLoc
 
 
 
-void SH_INVE()
+void SH_INVE(void)
 {
 	int bNothing=TRUE;
 	int nItem;
@@ -2431,7 +2431,7 @@ void SH_INVE()
 // ======================================================================
 */
 
-void SH_REMO()
+void SH_REMO(void)
 {
 	if (naItemLoc[PARAM1] == ITEM_WORN)
 	{
@@ -2463,7 +2463,7 @@ void SH_REMO()
 // ======================================================================
 */
 
-void SH_GET()
+void SH_GET(void)
 {
 	if (GVARS[GVAR_NO_ITEMS] == 6)
 	{
@@ -2494,7 +2494,7 @@ void SH_GET()
 // ======================================================================
 */
 
-void SH_DROP()
+void SH_DROP(void)
 {
 	if (naItemLoc[PARAM1] == CUR_RM)
 	{
@@ -2525,7 +2525,7 @@ void SH_DROP()
 // ======================================================================
 */
 
-void SH_WEAR()
+void SH_WEAR(void)
 {
 	if (naItemLoc[PARAM1] == ITEM_HELD)
 	{
@@ -2553,7 +2553,7 @@ void SH_WEAR()
 */
 
 
-BOOL SH_MSG()
+BOOL SH_MSG(void)
 {
 	PrintStr(straMsg[PARAM1]);
 	return TRUE;
@@ -2567,7 +2567,7 @@ BOOL SH_MSG()
 // ======================================================================
 */
 
-void SH_REDE()
+void SH_REDE(void)
 {
 	nNextParseAction = NA_MAIN;
 }
@@ -2580,7 +2580,7 @@ void SH_REDE()
 // ======================================================================
 */
 
-void SH_AUTO()
+void SH_AUTO(void)
 {
 	nNextParseAction = NA_DO_AUTO;
 }
@@ -2593,7 +2593,7 @@ void SH_AUTO()
 // ======================================================================
 */
 
-void SH_GOTO()
+void SH_GOTO(void)
 {
 	CUR_RM = PARAM1;
 }
@@ -2606,7 +2606,7 @@ void SH_GOTO()
 // ======================================================================
 */
 
-void SH_SETF()
+void SH_SETF(void)
 {
 	GVARS[PARAM1] = 0xff;
 }
@@ -2619,7 +2619,7 @@ void SH_SETF()
 // ======================================================================
 */
 
-void SH_CLRF()
+void SH_CLRF(void)
 {
 	GVARS[PARAM1] = 0x00;
 }
@@ -2632,7 +2632,7 @@ void SH_CLRF()
 // ======================================================================
 */
 
-void SH_SWAP()
+void SH_SWAP(void)
 {
 	int nTemp = naItemLoc[PARAM1];
 	naItemLoc[PARAM1] = naItemLoc[PARAM1 + 1];
@@ -2646,7 +2646,7 @@ void SH_SWAP()
 // ======================================================================
 */
 
-void SH_DEAD()
+void SH_DEAD(void)
 {
 
 	PrintStr("Do you wish to try again?\n");
@@ -2680,7 +2680,7 @@ void SH_DEAD()
 /* display "OK.." prompt and cease processing system commands */
 
 
-void SH_OK()
+void SH_OK(void)
 {
 	PrintStr("OK..\n");
 	nNextParseAction = NA_DO_AUTO;
@@ -2688,7 +2688,7 @@ void SH_OK()
 
 
 
-void SH_QUIT()
+void SH_QUIT(void)
 {
 
 /* TAPE and DISKBLOCK mode save */
@@ -2785,7 +2785,7 @@ void SH_QUIT()
 // ======================================================================
 */
 
-void SH_SETV()
+void SH_SETV(void)
 {
 	int nParam2 = *++pActionCurrent;
 	
@@ -2800,7 +2800,7 @@ void SH_SETV()
 // ======================================================================
 */
 
-void SH_CREA()
+void SH_CREA(void)
 {
 	naItemLoc[PARAM1] = CUR_RM;
 }
@@ -2813,7 +2813,7 @@ void SH_CREA()
 // ======================================================================
 */
 
-void SH_DEST()
+void SH_DEST(void)
 {
 	naItemLoc[PARAM1] = NOTX;
 }
@@ -2825,7 +2825,7 @@ void SH_DEST()
 
 /* clean-up and abort execution of system commands, continuing with auto commands */
 
-void SH_FAIL()
+void SH_FAIL(void)
 {
 	nNextParseAction = NA_DO_AUTO;
 }
@@ -2838,14 +2838,14 @@ void SH_FAIL()
 // ======================================================================
 */
 
-void SH_ADSC()
+void SH_ADSC(void)
 {
 #ifdef COMPUTE_SCORE
 	nScore += PARAM1;
 #endif
 }
 
-void SH_SCOR()
+void SH_SCOR(void)
 {
 #ifdef COMPUTE_SCORE
 	char szScore[32];
@@ -2901,7 +2901,7 @@ const void* SYS_V[] =
 // ======================================================================
 */
 
-int GET_TOK()
+int GET_TOK(void)
 {
 	char *pchTokenBuffer = strTokenBuf;
 	int nResult = 0xff;
@@ -2978,7 +2978,7 @@ LCASS_1	ld      hl,LCASS_M
 // ======================================================================
 */
 
-char i_GetCh()
+char i_GetCh(void)
 {
         return toupper(fgetc(stdin));
 }
@@ -3017,7 +3017,7 @@ ZX_END2	xor     a
 // ======================================================================
 */
 
-void GetLine()
+void GetLine(void)
 {
         fgets(chaEditLine, MAX_COL, stdin);
         strupr(chaEditLine);
@@ -3030,7 +3030,7 @@ void GetLine()
 // ======================================================================
 */
 
-void PrintInstr()
+void PrintInstr(void)
 {
 	ClearScr();
 	PrintStr(strInstructions);

@@ -26,18 +26,18 @@ static u16 scorePool;
 
 static u8 stateInitialized = false;
 
-static void levelInit();
-static void levelCompleted();
+static void levelInit(void);
+static void levelCompleted(void);
 
 static u8 collideStep;
-static void resetHandlers()
+static void resetHandlers(void)
 {
 	subUpdate = NULL;
 	subVBlank = NULL;
 }
 
 /// STEP 3 :  score update
-static u8 scoreUpdate()
+static u8 scoreUpdate(void)
 {
 	setup_addPoints( 2 );
 	sound_playSFX(SOUND_SCORE);
@@ -75,7 +75,7 @@ static u8 scoreUpdate()
 }
 
 /*
-static void scoreUpdateV()
+static void scoreUpdateV(void)
 {
 	//since we won, bullet shot disappears with last enemy killed
 	//	bullet_updateV( );
@@ -100,7 +100,7 @@ static void joyReleased(unsigned char joy, unsigned int released, unsigned int s
 	player_inputReleased(released, state);
 }
 
-static u8 playUpdate()
+static u8 playUpdate(void)
 {
 	u8 allowMove = player_isReady(); 
 
@@ -228,7 +228,7 @@ static u8 playUpdate()
 }
 
 /*
-static void playUpdateV()
+static void playUpdateV(void)
 {
 	//bullet_updateV( );
 	//mines_updateV( );
@@ -238,7 +238,7 @@ static void playUpdateV()
 */
 
 
-static void levelCompleted()
+static void levelCompleted(void)
 {
 	stateInitialized = false;
 
@@ -266,7 +266,7 @@ static void levelCompleted()
 	stateInitialized = true;
 }
 
-static void levelInit( )
+static void levelInit(void)
 {
 	stateInitialized = false;
 
@@ -295,7 +295,7 @@ static void levelInit( )
 }
 
 /// STEP 1 : ship come from bottom
-static u8 shipEntry()
+static u8 shipEntry(void)
 {
 	if ( player_isReady() == false )	return false;
 	
@@ -310,7 +310,7 @@ static u8 shipEntry()
 
 
 /// all steps
-static void gameOver( )
+static void gameOver(void)
 {
 	stateInitialized = false;
 
@@ -326,7 +326,7 @@ static void gameOver( )
 	setCurrentScreen(GAMEOVER_SCREEN);
 }
 
-static void gameInit( )
+static void gameInit(void)
 {
 	stateInitialized = false;
 
@@ -377,7 +377,7 @@ static void gameInit( )
 	stateInitialized = true;	
 }
 
-static void gameUpdate( )
+static void gameUpdate(void)
 {
 	if (!stateInitialized) return;
 
@@ -412,7 +412,7 @@ static void gameUpdate( )
 		return;
 	}
 }
-static void gameClose( )
+static void gameClose(void)
 {
 	sound_reset();
 }

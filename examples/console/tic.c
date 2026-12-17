@@ -28,7 +28,7 @@ char threes[] = {
     2, 5, 8
 };
 
-void printboard()
+void printboard(void)
 {
 #ifdef GRAPHICS
 	
