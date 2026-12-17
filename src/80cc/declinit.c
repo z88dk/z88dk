@@ -154,16 +154,23 @@ int initials(const char *dropname, Type *type, Node **out_init)
 
     /* `= (type){ ... }`: initialising from a compound literal of the same
        type is just the brace list */
+    int closeparens = 0;        /* parentheses round the compound literal */
+
     if (rcmatch('(') && (type->kind == KIND_STRUCT || type->kind == KIND_ARRAY)) {
         int    klptr = lptr;
         Type  *ctype;
 
         lptr++;
+        while ( tk_peek_kind_at_lptr() == TK_LPAREN ) {
+            lptr++;
+            closeparens++;
+        }
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL
              && cmatch(')') && rcmatch('{') ) {
             /* the list follows */
         } else {
             lptr = klptr;
+            closeparens = 0;
         }
     }
 
@@ -192,6 +199,8 @@ int initials(const char *dropname, Type *type, Node **out_init)
             desize = agg_init(type, 0, iout);
         }
         needchar('}');
+        while ( closeparens-- > 0 )
+            needchar(')');
         if (want) {
             node_local = ast_init_list(items);
         }
@@ -1175,6 +1184,9 @@ again:
             }
         }
 
+
+        if ( !gotref && !complit )
+            gotref = cmatch('&');       /* (&g): the & is inside the parentheses */
 
         if (complit ? (snprintf(sname, sizeof(sname), "%s", complit->name), 1) : symname(sname) ) {
             /* `sizeof` / `__builtin_offsetof` read as plain identifiers here.

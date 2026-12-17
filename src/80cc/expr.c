@@ -658,10 +658,14 @@ int heira(LVALUE *lval)
         int  keep = 0;
 
         /* `&n` of a constant object is the address of the object, not of its value */
-        if ( tk_peek_kind_at_lptr() == TK_IDENT ) {
-            Token *tok = tk_peek(current_tokeniser, 0);
+        (void)tk_peek_kind_at_lptr();
+        for ( int i = 0; ; i++ ) {
+            Token *tok = tk_peek(current_tokeniser, i);
 
-            keep = tok && tok->text && find_const_object(tok->text) != NULL;
+            if ( tok && tok->kind == TK_LPAREN )
+                continue;
+            keep = tok && tok->kind == TK_IDENT && tok->text && find_const_object(tok->text) != NULL;
+            break;
         }
         primary_keep_object = keep;
         k = heira(lval);

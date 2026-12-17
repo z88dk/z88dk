@@ -1432,6 +1432,22 @@ static int check_existing_parameter(Type *func, Type *param)
     return 0;
 }
 
+/* A (type){ ... } follows: a compound literal, as opposed to a parenthesised expression */
+static int compound_literal_ahead(void)
+{
+    int   save = lptr;
+    int   found = 0;
+    Type *ctype;
+
+    if ( !rcmatch('(') )
+        return 0;
+    lptr++;
+    if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL && cmatch(')') && rcmatch('{') )
+        found = 1;
+    lptr = save;
+    return found;
+}
+
 /* The integer value of a constant object, as its type holds it */
 static int64_t const_object_wrap(Type *type, double v)
 {
@@ -1854,7 +1870,7 @@ Node *declare_local(int local_static)
             if ( cmatch('=')) {
                 sym->isassigned = 1;
                 sym->initialised = 1;
-                if ( type->kind == KIND_STRUCT && !rcmatch('{') && !rcmatch('(') ) {
+                if ( type->kind == KIND_STRUCT && !rcmatch('{') && !compound_literal_ahead() ) {
                     /* `struct S t = expr;`: copy of another struct, or a call
                        returning one */
                     Type *expr_type;
