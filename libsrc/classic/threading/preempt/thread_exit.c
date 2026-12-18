@@ -7,7 +7,7 @@
 #include <threading/preempt.h>
  
  
-void thread_exit()
+void thread_exit(void)
 {
 #asm
     ld      ix,(_threadbase + current)

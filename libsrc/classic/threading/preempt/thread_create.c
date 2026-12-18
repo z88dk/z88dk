@@ -7,7 +7,7 @@
 #include <threading/preempt.h>
  
  
-thread_t *thread_create(void (*entry)(), void *stack, int priority)
+thread_t *thread_create(void (*entry)(void), void *stack, int priority)
 {
 #asm
     push    ix

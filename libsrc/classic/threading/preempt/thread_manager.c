@@ -8,7 +8,7 @@
 #include <threading/preempt.h>
 
 
-void thread_manager()
+void thread_manager(void)
 {
 #asm
     PUBLIC	thread_manager_first_entry

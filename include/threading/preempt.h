@@ -60,9 +60,9 @@ DEFVARS 0
 typedef struct _scheduler scheduler_t;
 
 struct _scheduler {
-    void    (*schedule)();        /**< Routine that selects the next task */
-    void    (*task_init)();       /**< Initialise a task */
-    void    (*scheduler_init)();  /**< Initialise the entire scheduler */
+    void    (*schedule)(void);        /**< Routine that selects the next task */
+    void    (*task_init)(void);       /**< Initialise a task */
+    void    (*scheduler_init)(void);  /**< Initialise the entire scheduler */
 };
 
 /** \brief A threadbase_t lives in the user's code and holds control
@@ -74,9 +74,9 @@ extern threadbase_t  threadbase;
 
 struct _threadbase {
     thread_t      *current;                /**< Current thread */
-    void         (*generic_func)();        /**< Function called on every interrupt */
-    void         (*task_save_func)();      /**< For system specific task saving */
-    void         (*task_restore_func)();   /**< For system specific restoration */
+    void         (*generic_func)(void);        /**< Function called on every interrupt */
+    void         (*task_save_func)(void);      /**< For system specific task saving */
+    void         (*task_restore_func)(void);   /**< For system specific restoration */
     scheduler_t   *scheduler;              /**< For scheduling */
     int            system_stack[25];       /**< Some storage for a system stack */
     void          *temp_sp;                /**< Temporary storage */
@@ -115,7 +115,7 @@ extern void __LIB__ thread_manager_init_real(scheduler_t *scheduler);
  *  \param stack - Address of the stack (will grow down)
  *  \param priority - Task priority
  */
-extern thread_t __LIB__ *thread_create(void (*entry)(), void *stack, int priority) __smallc;
+extern thread_t __LIB__ *thread_create(void (*entry)(void), void *stack, int priority) __smallc;
 
 /** \brief Start the thread manager 
  *
