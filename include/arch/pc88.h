@@ -286,7 +286,7 @@ extern void __LIB__ pc88_wait_vblank(void);
 // Misc functions that use the firmware
 
 // Check if Ctrl-STOP is being pressed (1=if pressed, 0 if not)
-extern bool_t __LIB__ pc88_break();
+extern bool_t __LIB__ pc88_break(void);
 
 // Disable the CTRL-STOP effect (when a BASIC routine is being called)
 extern void __LIB__ pc88_breakoff(void);
@@ -295,7 +295,7 @@ extern void __LIB__ pc88_breakoff(void);
 extern void __LIB__ pc88_breakon(void);
 
 // Clear the keyboard buffer
-extern void __LIB__ pc88_clearkey();
+extern void __LIB__ pc88_clearkey(void);
 
 // TRUE if the current DIP switch settings are in V2 mode
 extern bool_t __LIB__ pc88_v2mode(void);

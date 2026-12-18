@@ -304,7 +304,7 @@ extern void __LIB__ warm_reset(void);
 
 extern int __LIB__ nb_open( int mode, int stream, int device, int port, char *paramstr ) __smallc;
 extern void __LIB__  nb_close( int stream ) __z88dk_fastcall;
-extern void __LIB__ nb_clear( );
+extern void __LIB__ nb_clear(void);
 extern void __LIB__ nb_putc( int stream, int byte ) __smallc;
 extern void __LIB__ nb_puts( int stream, char *text ) __smallc;
 extern int __LIB__ nb_putblock( int stream, char *bytes, int length ) __smallc;

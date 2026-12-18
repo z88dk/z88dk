@@ -82,9 +82,9 @@ extern int __LIB__ lcd_set_udg(int code, void *pattern) __smallc;
 
 /* Keyboard Functions */
 // Test STOP key and CTL-STOP
-extern bool_t __LIB__ px8_break();
+extern bool_t __LIB__ px8_break(void);
 // Test STOP key only
-extern bool_t __LIB__ px8_stop();
+extern bool_t __LIB__ px8_stop(void);
 
 /* Misc Macros */
 #define PROM_ON   subcpu_command("\001\160\001")

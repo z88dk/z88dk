@@ -147,10 +147,10 @@ extern void __LIB__ opus_lptwrite (unsigned int databyte);
 extern unsigned char __LIB__ opus_lptread (void);
 
 // Returns true if the Opus Discovery interface is present
-extern int __LIB__ zx_opus();
+extern int __LIB__ zx_opus(void);
 
 // Get the Opus firmware version
-extern float __LIB__ opus_version ();
+extern float __LIB__ opus_version (void);
 
 
 #endif /* _ZXOPUS_H */
