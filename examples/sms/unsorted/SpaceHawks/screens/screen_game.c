@@ -16,7 +16,7 @@
 
 
 //return true if update should end
-typedef u8 _updateCallback();
+typedef u8 _updateCallback(void);
 
 static _voidCallback *subVBlank;
 static _updateCallback *subUpdate;

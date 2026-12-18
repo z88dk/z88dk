@@ -758,7 +758,7 @@ bool enemies_groupVSBullet(void)
 }
 
 
-bool enemies_flyingVSShip(/*fixPoint *shipPosition*/)
+bool enemies_flyingVSShip(void /*fixPoint *shipPosition*/)
 {
 	u8 i;
 	enemy *e;
@@ -801,7 +801,7 @@ bool enemies_flyingVSShip(/*fixPoint *shipPosition*/)
 	return false;
 }
 	
-bool enemies_bombVSShip(/*fixPoint *shipPosition*/)
+bool enemies_bombVSShip(void /*fixPoint *shipPosition*/)
 {
 	u8 i;
 	fixPoint *bomb;

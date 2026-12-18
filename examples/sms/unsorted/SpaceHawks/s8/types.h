@@ -13,7 +13,7 @@ typedef signed int s16;
 typedef signed long s32;
 typedef signed int fix16;
 
-typedef void _voidCallback( );
+typedef void _voidCallback(void);
 
 
 //from SGDK, thanks Steph ;)

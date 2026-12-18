@@ -31,8 +31,8 @@ void enemies_kill(void);
 
 bool enemies_areDead(void);
 
-bool enemies_flyingVSShip(/*fixPoint *shipPosition*/);
-bool enemies_bombVSShip(/*fixPoint *shipPosition*/);
+bool enemies_flyingVSShip(void /*fixPoint *shipPosition*/);
+bool enemies_bombVSShip(void /*fixPoint *shipPosition*/);
 
 bool enemies_groupVSBullet(void);
 bool enemies_flyingVSBullet(void);

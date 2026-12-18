@@ -194,7 +194,7 @@ static void hiInit(void)
 	SMS_displayOn();
 }
 
-static void hiUpdate( )
+static void hiUpdate(void)
 {
 	//do it first, VERY important
 	rastercolor_vint();
@@ -226,7 +226,7 @@ static void hiUpdate( )
 
 /*
  * alreay called on setCurrentScreen
-void hiClose()
+void hiClose(void)
 {
 	SMS_disableLineInterrupt();
 	
