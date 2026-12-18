@@ -5830,6 +5830,92 @@ static void bytepack_pack(Func *f)
     free(dcand);
 }
 
+/* Two homes in one register (or a word and one of its halves) whose residency
+   windows strictly overlap cannot both be recovered. The arbiter's interference
+   test uses first_use/last_use, which a read-only param used only after a loop
+   does not extend across that loop; tight-homes then realises the full live
+   range and the two windows overlap. The lowerer trusts the home and stores
+   through whichever value still sits in the register.
+   A countdown counter occupies B only, so it may share BC with a C byte.
+   IX/IY are a different residency model and are left alone.
+   A read-only param keeps PARAM_IN_PLACE: its memory home is the caller's
+   slot, and clearing the flag would allocate a local and a copy-in. */
+static int phys_homes_overlap(const Func *f, int u, int v)
+{
+    PhysReg a = (PhysReg)f->vreg_to_phys[u];
+    PhysReg b = (PhysReg)f->vreg_to_phys[v];
+    if (a == b)
+        return a == IR_PR_BC || a == IR_PR_DE
+            || a == IR_PR_B || a == IR_PR_C
+            || a == IR_PR_D || a == IR_PR_E;
+    if (a == IR_PR_BC && b == IR_PR_C && ir_cd_b_shape(f, u)) return 0;
+    if (b == IR_PR_BC && a == IR_PR_C && ir_cd_b_shape(f, v)) return 0;
+    if ((a == IR_PR_BC && (b == IR_PR_B || b == IR_PR_C))
+        || (b == IR_PR_BC && (a == IR_PR_B || a == IR_PR_C)))
+        return 1;
+    if ((a == IR_PR_DE && (b == IR_PR_D || b == IR_PR_E))
+        || (b == IR_PR_DE && (a == IR_PR_D || a == IR_PR_E)))
+        return 1;
+    return 0;
+}
+
+static int overlap_keep_rank(const Func *f, int v)
+{
+    unsigned fl = f->vregs[v].flags;
+    int r = 0;
+    /* A param is already in memory. An induction, a call-split cache and a
+       countdown are updated in the register; keep those. */
+    if (fl & IR_VREG_PARAM) r -= 8;
+    if (fl & IR_VREG_INDUCTION) r += 8;
+    if (v == f->word_home_vreg) r += 6;
+    if (fl & (IR_VREG_CALL_SPLIT | IR_VREG_CD_COUNTER)) r += 4;
+    if (fl & (IR_VREG_BC_PACK | IR_VREG_DE_PACK | IR_VREG_NO_SLOT)) r += 1;
+    return r;
+}
+
+static void overlap_demote(Func *f, int v)
+{
+    if (f->word_home_vreg == v) {
+        f->word_home_vreg = -1;
+        f->de_home_general = 0;
+        f->de_home_is_ptr = 0;
+    }
+    if (f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE) {
+        f->vreg_to_phys[v] = IR_PR_SPILL;
+        if (f->home_lo) f->home_lo[v] = 0;
+        if (f->home_hi) f->home_hi[v] = INT_MAX;
+        return;
+    }
+    f->vregs[v].flags &= ~(IR_VREG_CALL_SPLIT | IR_VREG_BC_PACK | IR_VREG_DE_PACK);
+    ir_alloc_demote_home(f, v);
+}
+
+static void resolve_overlapping_homes(Func *f)
+{
+    if (!f || !f->vreg_to_phys || f->n_vregs <= 0) return;
+    for (int guard = 0; guard < f->n_vregs; guard++) {
+        int victim = -1;
+        for (int u = 0; u < f->n_vregs && victim < 0; u++) {
+            int ulo, uhi;
+            if (!hr_residency_window(f, u, &ulo, &uhi)) continue;
+            for (int v = u + 1; v < f->n_vregs; v++) {
+                int vlo, vhi, s, e, ru, rv;
+                if (!phys_homes_overlap(f, u, v)) continue;
+                if (!hr_residency_window(f, v, &vlo, &vhi)) continue;
+                s = ulo > vlo ? ulo : vlo;
+                e = uhi < vhi ? uhi : vhi;
+                if (s >= e) continue;   /* touching endpoints: reuse, not overlap */
+                ru = overlap_keep_rank(f, u);
+                rv = overlap_keep_rank(f, v);
+                victim = (ru < rv) ? u : (rv < ru) ? v : v;   /* tie: higher index */
+                break;
+            }
+        }
+        if (victim < 0) return;
+        overlap_demote(f, victim);
+    }
+}
+
 void ir_alloc(Func *f)
 {
     if (!f) return;
@@ -7710,5 +7796,6 @@ void ir_alloc(Func *f)
             && !(f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE))
             ir_alloc_demote_home(f, v);
     }
+    resolve_overlapping_homes(f);
     ir_liveprobe_flush(f->fn ? ir_sym_name(f->fn) : "?");
 }
