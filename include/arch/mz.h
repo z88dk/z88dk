@@ -27,7 +27,7 @@ extern void __LIB__  mz_border(char colour) __z88dk_fastcall;
 */
 
 // Set video mode on MZ800
-extern void __LIB__  set_mz800_vmode() __z88dk_fastcall;
+extern void __LIB__  set_mz800_vmode(int mode) __z88dk_fastcall;
 
 // Read current MZ800 video mode register value
 extern int __LIB__  get_mz800_vmode(void);
