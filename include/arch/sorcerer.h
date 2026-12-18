@@ -97,13 +97,13 @@ extern int __LIB__ remcur(void);
 
 
 // Returns the Monitor Work Area address.
-extern int __LIB__ mwa();
+extern int __LIB__ mwa(void);
 
 
 // Calls the Exidy Standard Monitor using the monitor command found at MWA.
 // Returns 0 if illegal command (or no command) or 1 if command successfully executed.
 // WARNING: This function may not return AT ALL if you crash it in the Monitor itself!
-extern void __LIB__ exycall();
+extern void __LIB__ exycall(void);
 
 
 // Returns the 16 bit word P1 with HI and LO bytes swapped.
