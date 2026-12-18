@@ -101,10 +101,8 @@ void x07_rawout(FILE* fpout, unsigned char b)
 int x07_exec(char* target)
 {
     char filename[FILENAME_MAX + 1];
-    char filename2[FILENAME_MAX + 1];
     char wavfile[FILENAME_MAX + 1];
     char name[7];
-    char addr[7];
     FILE *fpin, *fpout;
     long org = -1;      // Prevent warning "may be used uninitialized"
     int c, i, len;
@@ -148,9 +146,9 @@ int x07_exec(char* target)
         }
 
         /*
-	 *        Now we try to determine the size of the file
-	 *        to be converted
-	 */
+     *        Now we try to determine the size of the file
+     *        to be converted
+     */
         if (fseek(fpin, 0, SEEK_END)) {
             fclose(fpin);
             exit_log(1,"Couldn't determine size of file\n");
@@ -181,8 +179,7 @@ int x07_exec(char* target)
         if (org == 1380) {
             unsigned char buffer[32768];
             size_t        offs = 0;
-            size_t        entry_point;
-
+            long          entry_point;
 
             if ( ( entry_point = parameter_search(crtfile, ".map", "__x07_program_entry_point") ) <0 ) {
                 exit_log(1,"Could not find parameter __x07_program_entry_point\n");
@@ -201,13 +198,13 @@ int x07_exec(char* target)
             writebyte(0, fpout);
 
             while ( (c = fgetc(fpin)) != EOF ) {
-                if ( offs < (entry_point - org ) ) {       // Don't pack the header/decompressor
+                if ( offs < ((size_t)entry_point - org ) ) {       // Don't pack the header/decompressor
                     buffer[offs++] = c;
-                } else if ( c == 0xff ) {
+                } else if ( c == 0xfe ) {
                     buffer[offs++] = c;
                     buffer[offs++] = c;
                 } else if ( c == 0x00 ) {
-                    buffer[offs++] = 0xff;
+                    buffer[offs++] = 0xfe;
                     buffer[offs++] = 0x01;
                 } else {
                     buffer[offs++] = c;
@@ -301,10 +298,10 @@ int x07_exec(char* target)
 
 
         /* Now complete with the WAV header */
-		if (khz_22)
-			raw2wav_22k(wavfile,2);
-		else
-			raw2wav(wavfile);
+        if (khz_22)
+            raw2wav_22k(wavfile,2);
+        else
+            raw2wav(wavfile);
 
     }
 
