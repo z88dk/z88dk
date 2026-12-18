@@ -4373,7 +4373,8 @@ static void configure_compiler(void)
             add_option_to_compiler(xccarg);
         }
     } else if (strcmp(c_compiler_type,"sccz80") == 0 ) {
-        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80";
+        /* C11 6.10.8.3. 80cc and sdcc keep their own predefined macros. */
+        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1";
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__SCCZ80");
         BuildOptions(&linkargs, "-D__SCCZ80");
@@ -4507,7 +4508,9 @@ static void configure_compiler(void)
             exit(1);
         }
         compiler_type = CC_MULTI;
-        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80";
+        /* Same denial as -compiler=sccz80. Each multi variant preprocesses
+           from this set, so the 80cc variants see the macro too. */
+        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1";
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__SCCZ80");
         BuildOptions(&linkargs, "-D__SCCZ80");

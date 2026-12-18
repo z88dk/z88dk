@@ -52,6 +52,10 @@ CFILES := $(filter-out typeof.c,$(CFILES))
 endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # parambad.c is the parameter-scope diagnostics. It is checked separately, not run.
+# vla_*.c are variable-length and variably modified types. Each one aborts.
+# badbound_*.c are array bounds that are not an integer constant expression,
+# or that are negative. Each one aborts.
+# novla_if.c and novla_80cc.c observe __STDC_NO_VLA__. They are not run.
 # arrcast*.c are the incomplete-array cast diagnostics. They are not run.
 # declbad.c is expected to fail. It is checked separately, not run.
 # constmod.c assigns to const objects. It is checked separately, not run.
@@ -96,8 +100,9 @@ endif
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
+CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c,$(CFILES))
+CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -113,7 +118,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -201,9 +206,7 @@ test_funcinit: funcinit.c
 test_cvrbad: cvrbad.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o cvrbad.o > cvrbad.output 2>&1
 	test `grep -c -F "only permitted on the outermost array of a parameter" cvrbad.output` -eq 3
-	test `grep -c -F "'*' in an array bound is not supported" cvrbad.output` -eq 2
 	grep -F "static in an array bound requires a constant size" cvrbad.output
-	grep -F "Expecting constant expression" cvrbad.output
 	test `grep -c -F "Attempt to modify const lvalue 'b'" cvrbad.output` -eq 2
 	grep -F "Attempt to modify const lvalue 'a'" cvrbad.output
 	rm -f cvrbad.o cvrbad.output
@@ -263,15 +266,79 @@ test_hexedge: hexedge.c
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
 
-# n is visible, so a non-constant bound is not "Unknown symbol".
 # The name is not visible inside its own bound.
 .PHONY: test_parambad
 test_parambad: parambad.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o parambad.o > parambad.output 2>&1
-	grep -F "Expecting constant expression" parambad.output
 	grep -F "Unknown symbol: buf" parambad.output
 	grep -F "Unknown symbol: n" parambad.output && exit 1 || true
+	grep -F "variable length arrays" parambad.output && exit 1 || true
 	rm -f parambad.o parambad.output
+
+# Each shape is one fatal error. No object, and no one-byte recovery.
+VLA_DENY_SRC = vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c
+.PHONY: test_vladeny
+test_vladeny: $(VLA_DENY_SRC)
+	@set -e; \
+	for f in $(VLA_DENY_SRC); do \
+	  base=$${f%.c}; \
+	  rm -f $$base.o $$base.output; \
+	  if zcc +test -vn -c -compiler=sccz80 $$f -o $$base.o > $$base.output 2>&1; then \
+	    echo "$$f compiled"; exit 1; \
+	  fi; \
+	  grep -F "variable length arrays and variably modified types are not supported" $$base.output; \
+	  grep -F "Compilation aborted" $$base.output; \
+	  if grep -F "Expecting constant expression" $$base.output; then exit 1; fi; \
+	  if test -e $$base.o; then echo "$$f emitted an object"; exit 1; fi; \
+	  rm -f $$base.o $$base.output; \
+	done; \
+	rm -f vla_local_direct.asm vla_local_direct.output; \
+	if z88dk-sccz80 -mz80 vla_local.c -o vla_local_direct.asm > vla_local_direct.output 2>&1; then \
+	  echo "direct vla_local compiled"; exit 1; \
+	fi; \
+	grep -F "variable length arrays and variably modified types are not supported" vla_local_direct.output; \
+	grep -F "Compilation aborted" vla_local_direct.output; \
+	if test -e vla_local_direct.asm; then echo "direct vla_local emitted asm"; exit 1; fi; \
+	rm -f vla_local_direct.asm vla_local_direct.output
+
+# A floating or negative bound is not a variable length array. It is still
+# an invalid bound, and it aborts with its own diagnostic. No object.
+.PHONY: test_badbound
+test_badbound: badbound_float.c badbound_negative.c
+	@set -e; \
+	rm -f badbound_float.o badbound_float.output; \
+	if zcc +test -vn -c -compiler=sccz80 badbound_float.c -o badbound_float.o > badbound_float.output 2>&1; then \
+	  echo "badbound_float.c compiled"; exit 1; \
+	fi; \
+	grep -F "Array bound is not an integer constant expression" badbound_float.output; \
+	grep -F "Compilation aborted" badbound_float.output; \
+	if grep -F "variable length arrays" badbound_float.output; then exit 1; fi; \
+	if test -e badbound_float.o; then echo "badbound_float.c emitted an object"; exit 1; fi; \
+	rm -f badbound_float.o badbound_float.output; \
+	rm -f badbound_negative.o badbound_negative.output; \
+	if zcc +test -vn -c -compiler=sccz80 badbound_negative.c -o badbound_negative.o > badbound_negative.output 2>&1; then \
+	  echo "badbound_negative.c compiled"; exit 1; \
+	fi; \
+	grep -F "Negative Size Illegal" badbound_negative.output; \
+	grep -F "Compilation aborted" badbound_negative.output; \
+	if grep -F "variable length arrays" badbound_negative.output; then exit 1; fi; \
+	if test -e badbound_negative.o; then echo "badbound_negative.c emitted an object"; exit 1; fi; \
+	rm -f badbound_negative.o badbound_negative.output
+
+# __STDC_NO_VLA__ is 1 for sccz80, zcc -compiler=sccz80, and -compiler=multi.
+# A direct 80cc compile does not define it.
+.PHONY: test_novla_macro
+test_novla_macro: novla_if.c novla_80cc.c
+	zcc +test -vn -E -compiler=sccz80 novla_if.c -o novla_if.sccz80.i
+	grep -F "novla_seen =  1" novla_if.sccz80.i
+	zcc +test -vn -E -compiler=multi novla_if.c -o novla_if.multi.i
+	grep -F "novla_seen =  1" novla_if.multi.i
+	z88dk-sccz80 -mz80 novla_if.c -o novla_if_direct.asm
+	grep -F "._novla_seen" novla_if_direct.asm
+	grep -E "defw[[:space:]]+1" novla_if_direct.asm
+	zcc +test -vn -E -compiler=80cc novla_80cc.c -o novla_80cc.i
+	grep -F "int novla_absent;" novla_80cc.i
+	rm -f novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
 
 # Four incomplete-array casts. A complete array and a compound literal stay out.
 .PHONY: test_arrcast

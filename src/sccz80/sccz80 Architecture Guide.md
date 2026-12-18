@@ -9,6 +9,7 @@ features it rejects, are in section 3a. z88dk-ucpp implements C99
 preprocessing for this compiler, and it also performs some C23 preprocessor
 work. That work is not switched off for sccz80. zcc -std= does not change
 sccz80 or that preprocessor. __STDC_VERSION__ stays 199901L.
+__STDC_NO_VLA__ is predefined as 1.
 
 sccz80 reads C and writes assembly for several 8-bit CPUs. It has no
 intermediate representation and no register allocator. `z88dk-copt` rewrites
@@ -250,8 +251,15 @@ Accepted:
 
 Rejected:
 
-- Variable-length arrays. The diagnostic is non-fatal. The local that is
-  still emitted has size 1.
+- Variable-length arrays and variably modified types. C11 6.10.8.3
+  permits an implementation to leave them out. `__STDC_NO_VLA__` is
+  predefined as 1 on a direct sccz80 compile, on `zcc -compiler=sccz80`,
+  and on `zcc -compiler=multi`. An array bound that is not an integer
+  constant expression, and a `[*]` bound, are a fatal error. Compilation
+  stops and no object is written. A missing bound, a constant bound
+  (including `sizeof` of a complete type and an enumeration constant),
+  a flexible array member (`[]` and `[0]`), a parameter written
+  `int a[]`, and an incomplete `extern int a[]` stay accepted.
 - Compound literals.
 - `_Bool`, `_Complex`, and `long double`.
 - Wide literals, universal character names as characters, and digit
@@ -741,8 +749,9 @@ These choices are the compiler. A later change keeps them.
    An integer constant is a `uint64_t` in `int_const_val`. Integer folding uses
    those bits. `const_val` is still a `zdouble` mirror of the same constant, and
    that mirror is not exact for every `long long`.
-7. `sizeof` parses its operand and discards the code. sccz80 has no
-   variable-length arrays.
+7. `sizeof` parses its operand and discards the code. A variable-length
+   or variably modified operand is the fatal error in section 3a.
+   `__STDC_NO_VLA__` is 1.
 8. When a struct tag is complete, `publish_struct_size` writes that size into
    types that already point at the tag.
 9. Peephole rules stay in `z88dk-copt`, in the files named in section 7.
