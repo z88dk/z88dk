@@ -157,12 +157,13 @@ static int32_t needsub(void)
     if (constexpr(&val,&valtype, 0) == 0) {
         reject_vla();
         val = 1;
+    } else if (kind_is_floating(valtype)) {
+        /* A floating constant is not an integer constant expression. */
+        errorfmt("Array bound is not an integer constant expression", 1);
     } else if (val < 0) {
-        errorfmt("Negative Size Illegal", 0);
+        errorfmt("Negative Size Illegal", 1);
         val = (-val);
     }
-    if (kind_is_floating(valtype))
-        warningfmt("unknown","Unexpected floating point encountered, taking int value");
     needchar(']'); /* force single dimension */
     return (val); /* and return size */
 }
