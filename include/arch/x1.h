@@ -62,7 +62,7 @@ extern void  __LIB__ subcpu_reset(void) __z88dk_fastcall;
 extern int __LIB__ subcpu_get(void);
 
 // Wait the SUB CPU to be ready, used by libraries
-extern void wait_sub_cpu();
+extern void wait_sub_cpu(void);
 
 
 // Timer related commands
