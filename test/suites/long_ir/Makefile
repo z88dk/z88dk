@@ -376,6 +376,14 @@ $(call longir,exitdst_O3,std 8080 8085,-O3,exitdst.c)
 $(call longir,exitdst_ms,std 8080 8085,-O2 --opt-code-size,exitdst.c)
 $(call longir,exitdst_spd,fp,-O2,exitdst.c)
 $(call longir,exitdst_agg,fp,-O3,exitdst.c)
+$(call longir,serialout,std fp 8080 8085)
+$(call longir,serialout_sz,std 8080 8085,--opt-code-size,serialout.c)
+$(call longir,serialout_O1,std 8080 8085,-O1,serialout.c)
+$(call longir,serialout_O2,std 8080 8085,-O2,serialout.c)
+$(call longir,serialout_O3,std 8080 8085,-O3,serialout.c)
+$(call longir,serialout_ms,std 8080 8085,-O2 --opt-code-size,serialout.c)
+$(call longir,serialout_spd,fp,-O2,serialout.c)
+$(call longir,serialout_agg,fp,-O3,serialout.c)
 
 # [switch-table] The result checks above pass with the optimisation off as well, so count
 # what the code generator emitted for switchtable.c: 11 of its 13 switches are indexed
