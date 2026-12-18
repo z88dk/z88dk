@@ -1470,6 +1470,9 @@ static int const_object_eligible(Type *type, int implicit_ok)
 {
     if ( type->isvolatile )
         return 0;
+    /* an enum type is marked const internally, so its objects look const */
+    if ( type->enum_tag )
+        return 0;
     if ( implicit_ok && type->isconst && !type->isconstexpr && ext_rejected("c2y") )
         return 0;
     if ( !(type->isconstexpr || (implicit_ok && type->isconst)) )

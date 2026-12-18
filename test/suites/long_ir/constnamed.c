@@ -119,6 +119,23 @@ static void test_shadow(void)
     Assert(n == 3, "the constant again after the inner scope");
 }
 
+enum colour { RED, GREEN, BLUE };
+
+/* An enum type is marked const inside the compiler, so an enum object must not be taken for a named constant. */
+static void test_enum_objects(void)
+{
+    enum colour loc = GREEN;
+    static enum colour st = RED;
+    enum colour param = BLUE;
+
+    Assert(loc == GREEN && st == RED, "enum objects keep their initial value");
+    loc = param;
+    st = loc;
+    Assert(loc == BLUE && st == BLUE, "an initialised enum object can be assigned");
+    loc = RED;
+    Assert(loc == RED, "an initialised enum local assigned a constant");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -129,6 +146,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_address);
     suite_add_test(test_local);
     suite_add_test(test_shadow);
+    suite_add_test(test_enum_objects);
     suite_add_test(test_not_constant);
     return suite_run();
 }
