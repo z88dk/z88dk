@@ -93,7 +93,7 @@ extern int __LIB__ cursor(int x, int y) __smallc;
 
 // Removes the cursor from the screen.
 // Returns the cursor address.
-extern int __LIB__ remcur();
+extern int __LIB__ remcur(void);
 
 
 // Returns the Monitor Work Area address.

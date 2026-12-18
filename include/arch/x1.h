@@ -25,14 +25,14 @@ extern void x1_set_palette(int blue, int red, int green);
 extern int __LIB__ x1_get_pcg_version(void);
 
 // Switch to 40 columns text mode
-extern void __LIB__ x1_set_text_40();
+extern void __LIB__ x1_set_text_40(void);
 // HighScan version, for turbo models only
-extern void __LIB__ x1_set_text_40_hs();
+extern void __LIB__ x1_set_text_40_hs(void);
 
 // Switch to 80 columns text mode
-extern void __LIB__ x1_set_text_80();
+extern void __LIB__ x1_set_text_80(void);
 // HighScan version, for turbo models only
-extern void __LIB__ x1_set_text_80_hs();
+extern void __LIB__ x1_set_text_80_hs(void);
 
 // Set 16 6845 CRTC registers at once
 extern void  __LIB__ set_crtc(void *reg_list) __z88dk_fastcall;

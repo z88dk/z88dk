@@ -11,7 +11,7 @@
 extern void __LIB__ mbc_sendchar(int chr)  __z88dk_fastcall;
 
 // CLS effect (text characters shifted right)
-extern void __LIB__ mbc_fade();
+extern void __LIB__ mbc_fade(void);
 
 // Get a byte from the video section
 extern int __LIB__ mbc_getbyte(void);
