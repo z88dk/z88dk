@@ -1,7 +1,7 @@
 ;
 ;       Startup for Canon X-07
 ;
-;       $Id: x07_crt0.asm,v 1.13 2016-07-15 21:03:25 dom Exp $
+;       $Id: x07_crt0.asm $
 ;
 
     MODULE  x07_crt0
@@ -44,8 +44,9 @@ ENDIF
 ;----------------------
 ; Execution starts here
 ;----------------------
+
 start:
-   // di
+;    di
     ld      hl,__x07_program_entry_point
     ld      de,__x07_program_entry_point
 loop:
@@ -53,11 +54,11 @@ loop:
     inc     hl
     and     a
     jr      z,decompress
-    cp      0xff
+    cp      0xfe
     jr      nz,copy_byte
     ld      a,(hl)
     inc     hl
-    cp      0xff
+    cp      0xfe
     jr      z,copy_byte
     xor     a
 copy_byte:
