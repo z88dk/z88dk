@@ -4177,7 +4177,9 @@ static int inline_cost_optimised(const Func *f, int w4_cost)
     (void)ir_opt_dce(cl);
     (void)ir_opt_shl_cxor_expr(cl);     /* `(x<<1) ^ bit*K` is one op by the time it is lowered */
     int c = ir_inline_cost(cl, w4_cost);
-    ir_func_free(cl);
+    /* PortInfo, symbols and interned strings are shared with the original.
+       ir_func_free would release the port, and the passes that follow read it. */
+    ir_free_cloned_func(cl);
     return c;
 }
 

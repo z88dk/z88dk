@@ -1879,6 +1879,37 @@ static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
     return 1;
 }
 
+/* `jp (hl)` enters tgt with HL holding the arm address. The block-end
+   snapshot is an earlier state, so this edge must not inherit it. */
+static void switch_jphl_edge(int pred, int tgt)
+{
+    if (pred < 0 || tgt < 0) return;
+    unsafe_edge_add(pred, tgt);
+}
+
+/* Table entries are reached by `jp (hl)`. A bounds check emitted before the
+   index sequence still has the pre-index registers, so only the table
+   targets (holes included — they are the default) are unsafe. With no such
+   check every successor is entered from `jp (hl)`. */
+static void switch_jphl_mark(const SwitchInfo *sw, int64_t lo, int64_t hi,
+                             int bounds_exit)
+{
+    int pred = cur_bb ? cur_bb->id : -1;
+    if (!sw) return;
+    if (bounds_exit) {
+        for (int64_t val = lo; val <= hi; val++) {
+            int tgt = sw->default_bb;
+            for (int i = 0; i < sw->n_cases; i++)
+                if (sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
+            switch_jphl_edge(pred, tgt);
+        }
+        return;
+    }
+    switch_jphl_edge(pred, sw->default_bb);
+    for (int i = 0; i < sw->n_cases; i++)
+        switch_jphl_edge(pred, sw->target_bb[i]);
+}
+
 static int gen_switch(FILE *out, Func *f, const Op *op)
 {
     const SwitchInfo *sw = op->sw;
@@ -1954,7 +1985,13 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
                 }
                 if (need_a) {
                     if (!via_a) emit(out, "ld\ta,l");
-                    if (mn != 0) emit(out, "sub\t%d", (int)mn);   /* 0-base */
+                    if (mn != 0) {
+                        emit(out, "sub\t%d", (int)mn);   /* 0-base */
+                        /* The bounds exit is after this sub, so A is no longer
+                           the scrutinee. The index load below is not: it sits
+                           past `jp nc` and must not rewrite the snapshot. */
+                        invalidate_a_cache();
+                    }
                     if (span < 256 && !in_range) {  /* span==256 covers all bytes */
                         emit(out, "cp\t%d", span);                /* bounds… */
                         emit(out, "jp\tnc,L_f%d_bb_%d", L.func_emit_idx,
@@ -1978,6 +2015,11 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
                         if (sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
                     emit(out, "defw\tL_f%d_bb_%d", L.func_emit_idx, tgt);
                 }
+                /* `jp (hl)` has overwritten HL. Do not hl_about_to_change here:
+                   that would also poison the bounds-check edge, which jumped
+                   before the index sequence. */
+                switch_jphl_mark(sw, mn, mx,
+                                 need_a && span < 256 && !in_range);
                 return 0;
             }
         }
@@ -2050,6 +2092,7 @@ static int gen_switch(FILE *out, Func *f, const Op *op)
             for (int i = 0; i < sw->n_cases; i++)
                 if ((int16_t)sw->values[i] == val) { tgt = sw->target_bb[i]; break; }
             emit(out, "defw\tL_f%d_bb_%d", L.func_emit_idx, tgt);
+            switch_jphl_edge(cur_bb ? cur_bb->id : -1, tgt);
         }
         return 0;
     } else if (switch_chain_ok(sw)) {
