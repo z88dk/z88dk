@@ -8,6 +8,12 @@
  * so the default is reached both by `jp nc` and by a table entry.
  *
  * The word switch is the same residency rule on the word `jp (hl)` path.
+ *
+ * The sparse int switch takes the l_case helper on z80. Its loop bound is
+ * homed in IX (read only by the header compare, in IX itself) and the byte
+ * it reads took the IXL half-home: residency windows defined by first/last
+ * IR use missed the bound across the body, so each iteration overwrote the
+ * bound's low byte and the loop exited after the first byte.
  */
 #include "test.h"
 
@@ -71,12 +77,40 @@ static int word_fold(int sel, int acc)
     return acc;
 }
 
+static void switch_sparse(unsigned char *dst, volatile unsigned char *src, unsigned int n)
+{
+    unsigned int i;
+    unsigned char acc;
+    unsigned char op;
+    int accw;
+
+    acc = 0;
+    accw = 0;
+    for (i = 0; i < n; i++) {
+        op = src[i];
+        switch ((int)op) {
+        case 0: acc = (unsigned char)(acc + 1); break;
+        case 40: acc = (unsigned char)(acc + op); break;
+        case 80: acc = (unsigned char)(acc ^ 0x5A); break;
+        case 120: acc = (unsigned char)(acc << 1); break;
+        case 160: accw = accw + (int)op; break;
+        case 200: acc = (unsigned char)(acc - 7); break;
+        case 240: acc = (unsigned char)(acc | 1); break;
+        default: acc = (unsigned char)(acc + 3); break;
+        }
+    }
+    dst[0] = acc;
+    dst[1] = (unsigned char)accw;
+    dst[2] = (unsigned char)(accw >> 8);
+}
+
 static void run(void)
 {
     volatile unsigned char seq[] = { 0, 1, 2, 3, 4, 5, 6, 7, 9 };
     volatile unsigned char hole[] = { 0, 3, 8, 11 };
+    volatile unsigned char sparse[] = { 0, 40, 80, 120, 160, 200, 240, 41, 1, 255, 39 };
     volatile int wsel[] = { 10, 11, 12, 13, 14, 15, 16, 9, 17 };
-    unsigned char dst[2];
+    unsigned char dst[3];
     unsigned int i;
     int acc;
 
@@ -93,6 +127,15 @@ static void run(void)
     for (i = 0; i < 9; i++)
         acc = word_fold(wsel[i], acc);
     Assert(acc == 166, "word jump table arms keep the accumulator");
+
+    dst[0] = 0xC7;
+    dst[1] = 0xC8;
+    dst[2] = 0xC9;
+    switch_sparse(dst, sparse, sizeof(sparse));
+    /* acc: 1, 41, 0x73, 0xE6, 0xE6, 0xDF, 0xDF, 0xE2, 0xE5, 0xE8, 0xEB;
+       accw = 160. A bound overwritten by the byte home stops after byte 0. */
+    Assert(dst[0] == 0xEB && dst[1] == 160 && dst[2] == 0,
+           "sparse switch loop runs every iteration");
 }
 
 int main(int argc, char **argv)

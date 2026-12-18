@@ -5837,7 +5837,10 @@ static void bytepack_pack(Func *f)
    range and the two windows overlap. The lowerer trusts the home and stores
    through whichever value still sits in the register.
    A countdown counter occupies B only, so it may share BC with a C byte.
-   IX/IY are a different residency model and are left alone.
+   Index halves share the pair with a word tenant exactly as B/C/D/E do:
+   assign_idxhalf_homes tests the word tenant over its first/last use, which
+   a bound read only by the header compare (in IX itself, no IR use) does not
+   extend across the loop body, so a byte can take IXL over a live IX bound.
    A read-only param keeps PARAM_IN_PLACE: its memory home is the caller's
    slot, and clearing the flag would allocate a local and a copy-in. */
 static int phys_homes_overlap(const Func *f, int u, int v)
@@ -5847,7 +5850,10 @@ static int phys_homes_overlap(const Func *f, int u, int v)
     if (a == b)
         return a == IR_PR_BC || a == IR_PR_DE
             || a == IR_PR_B || a == IR_PR_C
-            || a == IR_PR_D || a == IR_PR_E;
+            || a == IR_PR_D || a == IR_PR_E
+            || a == IR_PR_IX || a == IR_PR_IY
+            || a == IR_PR_IXL || a == IR_PR_IXH
+            || a == IR_PR_IYL || a == IR_PR_IYH;
     if (a == IR_PR_BC && b == IR_PR_C && ir_cd_b_shape(f, u)) return 0;
     if (b == IR_PR_BC && a == IR_PR_C && ir_cd_b_shape(f, v)) return 0;
     if ((a == IR_PR_BC && (b == IR_PR_B || b == IR_PR_C))
@@ -5855,6 +5861,12 @@ static int phys_homes_overlap(const Func *f, int u, int v)
         return 1;
     if ((a == IR_PR_DE && (b == IR_PR_D || b == IR_PR_E))
         || (b == IR_PR_DE && (a == IR_PR_D || a == IR_PR_E)))
+        return 1;
+    if ((a == IR_PR_IX && (b == IR_PR_IXL || b == IR_PR_IXH))
+        || (b == IR_PR_IX && (a == IR_PR_IXL || a == IR_PR_IXH)))
+        return 1;
+    if ((a == IR_PR_IY && (b == IR_PR_IYL || b == IR_PR_IYH))
+        || (b == IR_PR_IY && (a == IR_PR_IYL || a == IR_PR_IYH)))
         return 1;
     return 0;
 }
