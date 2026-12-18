@@ -1,7 +1,7 @@
 /* Bracket static and cvr-qualifiers that are not a parameter's outermost array,
-   and assignment through the const the brackets put on the pointer. */
-
-int n;
+   and assignment through the const the brackets put on the pointer.
+   A [*] bound and a non-constant bound are variable-length arrays.
+   Those are in the vla_*.c files. */
 
 void local_static(void)
 {
@@ -20,22 +20,7 @@ void pointed(int (*a)[static 3])
     (void)a;
 }
 
-void star(int a[*])
-{
-    (void)a;
-}
-
-void static_star(int a[static *])
-{
-    (void)a;
-}
-
 void nosize(int a[static])
-{
-    (void)a;
-}
-
-void vla(int a[static n])
 {
     (void)a;
 }

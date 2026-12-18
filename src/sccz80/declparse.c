@@ -139,6 +139,14 @@ static Type *end_specs(Type *type, DeclSpecs *ds)
 
 static int parse_namespace(Type *type);
 
+/* C11 6.10.8.3: variable length arrays are optional. A present bound
+   that is not an integer constant expression, and [*], are that feature.
+   Any type derived from one is variably modified. An omitted bound is not. */
+static void reject_vla(void)
+{
+    errorfmt("variable length arrays and variably modified types are not supported", 1);
+}
+
 static int32_t needsub(void)
 {
     double  val;
@@ -146,7 +154,8 @@ static int32_t needsub(void)
 
     if (cmatch(']'))
         return (0); /* null size */
-    if (constexpr(&val,&valtype, 1) == 0) {
+    if (constexpr(&val,&valtype, 0) == 0) {
+        reject_vla();
         val = 1;
     } else if (val < 0) {
         errorfmt("Negative Size Illegal", 0);
@@ -1400,7 +1409,7 @@ Type *parse_decl_array(Type *base_type)
         errorfmt("static or a type qualifier in [] is only permitted on the outermost array of a parameter", 0);
 
     if (array_star_bound()) {
-        errorfmt("'*' in an array bound is not supported", 0);
+        reject_vla();
         needchar('*');
         needchar(']');
         len = -1;
