@@ -881,6 +881,7 @@ static Type *parse_type(void)
     }
 
     // Successful
+    parse_function_specifiers();        /* `void inline f(void)`: the specifiers may follow the type */
     return type;
 }
 
