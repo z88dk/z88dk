@@ -612,6 +612,43 @@ int heir7(LVALUE* lval)
     }
 }
 
+/* Double, float, _Float16 and _Accum (kind_is_decimal) convert an int
+   and read HL. Integer + and - do not: their low byte stays in L. */
+static int left_is_decimal(const LVALUE *v)
+{
+    if (kind_is_decimal(v->val_type))
+        return 1;
+    if (v->ltype && kind_is_decimal(v->ltype->kind))
+        return 1;
+    return 0;
+}
+
+/* Clear the cast while the right operand is parsed, then restore it.
+   plnge2b and plnge2a return through here, including their early returns. */
+static void plnge2b_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                               void (*oper)(LVALUE *lval))
+{
+    int saved_uchar = c_uchar_cast;
+
+    if (left_is_decimal(lval))
+        c_uchar_cast = 0;
+    plnge2b(heir, lval, lval2, oper);
+    c_uchar_cast = saved_uchar;
+}
+
+static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                               void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval),
+                               void (*constoper)(LVALUE *lval, int64_t constval),
+                               int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
+{
+    int saved_uchar = c_uchar_cast;
+
+    if (left_is_decimal(lval))
+        c_uchar_cast = 0;
+    plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+    c_uchar_cast = saved_uchar;
+}
+
 int heir8(LVALUE* lval)
 {
     LVALUE lval2={0};
@@ -628,9 +665,9 @@ int heir8(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (cmatch('+')) {
-            plnge2b(heir9, lval, &lval2, zadd);
+            plnge2b_if_decimal(heir9, lval, &lval2, zadd);
         } else if (cmatch('-')) {
-            plnge2b(heir9, lval, &lval2, zsub);
+            plnge2b_if_decimal(heir9, lval, &lval2, zsub);
         } else
             return 0;
     }
@@ -651,7 +688,7 @@ int heir9(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (cmatch('*')) {
-            plnge2a(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
+            plnge2a_if_decimal(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
         } else if (cmatch('/')) {
             plnge2a_wide(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
         } else if (cmatch('%')) {

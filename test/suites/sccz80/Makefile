@@ -101,6 +101,9 @@ endif
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
+# castdec.c links -lm. The generic recipe does not, so only the sccz80
+# target below builds it.
+CFILES := $(filter-out castdec.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c novla.c,$(CFILES))
 endif
@@ -118,7 +121,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup
@@ -785,7 +788,30 @@ test_castadd_asm: castadd.c
 	printf '%s\n' 'unsigned char gs, gb, gc;' 'unsigned char add_comma_bare(void){return (unsigned char)(gs + gb, gc);}' > "$$d/comma.c"; \
 	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/comma.c" -o "$$d/comma.opt"; \
 	no_byte "$$d/comma.opt" add_comma_bare; \
-	if has_wide "$$d/comma.opt" add_comma_bare; then :; else echo "bare comma lost the wide add"; exit 1; fi
+	if has_wide "$$d/comma.opt" add_comma_bare; then :; else echo "bare comma lost the wide add"; exit 1; fi; \
+	printf '%s\n' 'static unsigned char ga, gb;' 'static double dv;' \
+	  'unsigned char f_scale(void){return (unsigned char)(0.00390625 * (ga + gb));}' \
+	  'unsigned char f_half(void){return (unsigned char)(0.5 * (ga + gb));}' \
+	  'unsigned char f_var(void){return (unsigned char)(dv * (ga + gb));}' \
+	  'unsigned char f_nest(void){return (unsigned char)(0.5 * (0.5 + (ga + gb)));}' \
+	  'unsigned char f_sub(void){return (unsigned char)(200.5 - (ga + gb));}' \
+	  'unsigned char f_left_mul(void){return (unsigned char)((ga + gb) * 0.5);}' \
+	  'unsigned char f_left_sub(void){return (unsigned char)((ga + gb) - 0.5);}' \
+	  'unsigned char f_left_add(void){return (unsigned char)((ga + gb) + 0.5);}' > "$$d/dec.c"; \
+	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/dec.c" -o "$$d/dec0.opt"; \
+	zcc +test -vn -compiler=sccz80 -O2 -a "$$d/dec.c" -o "$$d/dec2.opt"; \
+	for fn in f_scale f_half f_var f_nest f_sub f_left_mul f_left_sub f_left_add; do \
+	  no_byte "$$d/dec0.opt" $$fn; \
+	  no_byte "$$d/dec2.opt" $$fn; \
+	done
+
+# Decimal cast-add reads HL. -lm supplies the float runtime. Both
+# optimisation levels discriminate sums 0, 4, 256 and 400.
+test_castdec.bin: $(SOURCES) castdec.c
+	$(call compile,-O0 -lm,)
+	$(runtest)
+	$(call compile,-O2 -lm,)
+	$(runtest)
 
 # The constant multiply budget: 127 and 511 are inlined instead of
 # calling the helper, so the same value checks run over that path too.

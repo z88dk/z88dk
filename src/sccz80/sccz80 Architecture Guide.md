@@ -636,8 +636,13 @@ parentheses, and no preceding full-int operator may consume that sum.
 Equality, ordered comparison, shifts, division and modulo clear the cast
 flag while their right operand is parsed, so a sum there is widened
 before those operators read HL. Unary `-` and `~`, a comma's right
-operand, and low-byte arithmetic (`*`, `&`, `|`, `^`, `+` and `-`) may
-still fire: the low byte depends only on the operand low bytes.
+operand, and integer low-byte arithmetic (`*`, `&`, `|`, `^`, `+` and
+`-`) may still fire: the low byte depends only on the operand low bytes.
+A decimal or fixed `+`, `-` or `*` clears that flag around its right
+operand (`heir8` before `plnge2b`, `heir9` before `plnge2a`) when the
+left operand is `kind_is_decimal` (double, `float`, `_Float16`, `_Accum`
+or `long _Accum`). The int-to-decimal conversion reads HL, so the sum
+must widen. An integer left operand does not clear.
 Unary `!` reads the whole HL in `l_lneg`, so that parse clears the flag
 too. An assignment, a `&&`/`||` operand, or a call argument still widens.
 The add is restricted to plain unsigned-char lvalues. A constant, a
