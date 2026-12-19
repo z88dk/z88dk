@@ -41,8 +41,8 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
 # generic.c is C11 _Generic plus the C2y type-name operand.
-# A comparison is int in sccz80. 80cc selects the default for
-# _Generic(c == c, int: 1, default: 0), so this file stays on sccz80.
+# A comparison is int in sccz80 and 80cc. 80cc still types char + char as char,
+# not int, so generic.c stays on sccz80; genericcmp.c covers the comparison.
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out generic.c,$(CFILES))
 endif

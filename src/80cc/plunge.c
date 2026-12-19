@@ -121,7 +121,7 @@ static int op_is_decimal_capable(int ast_type)
 /*
  * binary plunge to lower level (not for +/-)
  */
-void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_type)
+static void plnge2a_impl(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_type)
 {
     Kind   lhs_val_type = lval->val_type;
     Kind   rhs_val_type;
@@ -297,6 +297,27 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
        that funnelled constoper / dconstoper was dead — computed a value and
        returned without emitting. Both parameters dropped from the
        function signature. */
+}
+
+/* A comparison yields int (C 6.5.8, 6.5.9), whatever the operands were. */
+void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_type)
+{
+    plnge2a_impl(heir, lval, lval2, ast_type);
+    switch (ast_type) {
+    case OP_EQ: case OP_NE: case OP_LE: case OP_GE: case OP_LT: case OP_GT:
+        if ( lval->is_const == 0 ) {
+            lval->ltype = type_int;
+            lval->val_type = KIND_INT;
+            lval->ptr_type = KIND_NONE;
+            lval->symbol = NULL;
+            lval->indirect_kind = KIND_NONE;
+            if ( lval->node )
+                lval->node->type = type_int;
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 /*
