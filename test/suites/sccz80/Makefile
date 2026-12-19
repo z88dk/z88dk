@@ -121,7 +121,7 @@ ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -343,16 +343,17 @@ test_novla_macro: novla_if.c novla_80cc.c
 	rm -f novla_80cc_direct.asm novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
 
 # Four incomplete-array casts. A complete array and a compound literal stay out.
+# 80cc takes a compound literal, so arrcast_lit.c compiles there and only the missing diagnostic is checked.
 .PHONY: test_arrcast
 test_arrcast: arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c
-	-zcc +test -vn -c -compiler=sccz80 arrcast.c -o arrcast.o > arrcast.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast.c -o arrcast.o > arrcast.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast.output` -eq 9
-	-zcc +test -vn -c -compiler=sccz80 arrcast_lit.c -o arrcast_lit.o > arrcast_lit.output 2>&1
-	grep -F "Invalid expression" arrcast_lit.output
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_lit.c -o arrcast_lit.o > arrcast_lit.output 2>&1
+	$(if $(filter sccz80,$(COMPILER)),grep -F "Invalid expression" arrcast_lit.output)
 	grep -F "Cast to incomplete array type" arrcast_lit.output && exit 1 || true
-	-zcc +test -vn -c -compiler=sccz80 arrcast_call.c -o arrcast_call.o > arrcast_call.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_call.c -o arrcast_call.o > arrcast_call.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast_call.output` -eq 4
-	-zcc +test -vn -c -compiler=sccz80 arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast_auto.output` -eq 3
 	rm -f arrcast.o arrcast_lit.o arrcast_call.o arrcast_auto.o arrcast.output arrcast_lit.output arrcast_call.output arrcast_auto.output
 # A second definition of the same label is a fatal error.

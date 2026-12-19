@@ -575,6 +575,7 @@ int heira(LVALUE *lval)
         }
         if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
             needchar(')');
+            diagnose_incomplete_array_cast(ctype);
             if ( is_static && !rcmatch('{') ) {
                 errorfmt("A storage class is only allowed in a compound literal", 1);
                 is_static = 0;

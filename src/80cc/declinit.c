@@ -25,6 +25,7 @@ static int str_addr;
 static void skip_cast_before_string(void)
 {
     int save = lptr;
+    Type *ctype;
 
     str_parens = 0;
     str_addr = 0;
@@ -35,8 +36,10 @@ static void skip_cast_before_string(void)
             lptr++;
             if ( tk_peek_kind_at_lptr() == TK_EOF )
                 break;
-            if ( parse_expr_type() != NULL )
+            if ( (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');          /* a cast */
+                diagnose_incomplete_array_cast(ctype);
+            }
             else
                 str_parens++;           /* a parenthesis round the literal */
         } else {
@@ -1027,6 +1030,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
     Kind   valtype;
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
+    Type *trailing_cast = NULL;
     if (out_node) *out_node = NULL;
 
     /* An automatic aggregate element that reads a variable or calls a
@@ -1156,6 +1160,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
                file-end and the empty-line case. */
             if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
+                diagnose_incomplete_array_cast(ctype);
             } else {
                 lptr = klptr;
             }
@@ -1178,6 +1183,8 @@ again:
                file-end and the empty-line case. */
             if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
+                /* constexpr rewinds over this cast and parses it again. */
+                trailing_cast = ctype;
             } else {
                 parencount++;
                 goto again;
@@ -1219,6 +1226,7 @@ again:
 
                 /* Actually found sommat..very good! */
                 if ( ispointer(type)|| type->kind == KIND_ARRAY ) {
+                    diagnose_incomplete_array_cast(trailing_cast);
                     int offset = 0;
                     Type *as_struct_ptype = ptype;
                     /* this is &xx.yy.zz kind of deal */
@@ -1305,6 +1313,7 @@ again:
                     ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
                     goto constdecl;
                 } else {
+                    diagnose_incomplete_array_cast(trailing_cast);
                     errorfmt("Dodgy declaration (not pointer)", 0);
                     junk();
                 }
@@ -1318,6 +1327,7 @@ again:
                 ivalue = (uint64_t)(int64_t)value;   /* the AST literal is built from ivalue */
                 goto constdecl;
             } else {
+                diagnose_incomplete_array_cast(trailing_cast);
                 errorfmt("Unknown symbol: %s", 1, sname);
                 junk();
             }

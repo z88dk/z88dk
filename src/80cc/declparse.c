@@ -1787,6 +1787,22 @@ Type *parse_decl(char name[], Type *base_type)
 
 /** \brief Parse an expression as used for a cast or a sizeof operation
  */
+/* An initialiser rewinds over a cast and parses it again, so one cast can
+   arrive here more than once. The parse position says it is the same cast. */
+void diagnose_incomplete_array_cast(Type *type)
+{
+    static int last_line = -1, last_lptr = -1;
+
+    /* '{' starts a compound literal, not a cast operand. */
+    if ( type && type->kind == KIND_ARRAY && type->len == -1 && !rcmatch('{') ) {
+        if ( lineno == last_line && lptr == last_lptr )
+            return;
+        last_line = lineno;
+        last_lptr = lptr;
+        errorfmt("Cast to incomplete array type", 0);
+    }
+}
+
 Type *parse_expr_type(void)
 {
     int save_in_type_name = decl_in_type_name;
