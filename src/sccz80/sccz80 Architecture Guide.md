@@ -603,7 +603,7 @@ are guarded off Rabbit 4000/6000, whose native 16-bit op is smaller.
 ```
 OPT_LSHIFT32, OPT_RSHIFT32, OPT_ADD32, OPT_SUB16, OPT_SUB32,
 OPT_INT_COMPARE, OPT_LONG_COMPARE, OPT_UCHAR_MULT, OPT_DOUBLE_CONST,
-OPT_CHAR_COMPARE, OPT_CONST_MUL
+OPT_CHAR_COMPARE, OPT_CONST_MUL, OPT_SWITCH_BYTE
 ```
 
 The default mask is `OPT_RSHIFT32 | OPT_LSHIFT32 | OPT_INT_COMPARE`.
@@ -616,6 +616,42 @@ individually selectable and off by default.
 This is the correct place to put "same semantics, faster sequence" work: the flags
 are already plumbed through, and each one is a bounded change with an obvious
 opt-out for reviewers who want the old size behaviour.
+
+`OPT_SWITCH_BYTE` (`switchbyte`, and therefore `all`) emits the char
+compare chain for an `int` or `short` switch of 1..8 labels when every
+label is in 0..255. The dispatcher tests H and branches to the default
+label, or to the switch exit when the switch has no default, then uses
+the existing `ld a,l` / `cp` / `jp z` sequence. A nonzero H is the miss
+a word compare would take, so 256 does not select case 0 and a
+sign-extended negative does not select the case with the same low byte.
+Char switches already use that chain. Long, long long and cptr switches
+keep their helpers. With the bit clear, the word table is unchanged.
+copt cannot make this choice: the table is a variable run of `defw`
+pairs after `call l_case`, and a peephole rule matches a fixed window
+of instruction text.
+
+An unsigned-char cast of `+` is known in `heira` before the operand is
+emitted. The `+` must be the whole cast operand up to grouping
+parentheses, and no preceding full-int operator may consume that sum.
+Equality, ordered comparison, shifts, division and modulo clear the cast
+flag while their right operand is parsed, so a sum there is widened
+before those operators read HL. Unary `-` and `~`, a comma's right
+operand, and integer low-byte arithmetic (`*`, `&`, `|`, `^`, `+` and
+`-`) may still fire: the low byte depends only on the operand low bytes.
+A decimal or fixed `+`, `-` or `*` clears that flag around its right
+operand (`heir8` before `plnge2b`, `heir9` before `plnge2a`) when the
+left operand is `kind_is_decimal` (double, `float`, `_Float16`, `_Accum`
+or `long _Accum`). The int-to-decimal conversion reads HL, so the sum
+must widen. An integer left operand does not clear.
+Unary `!` reads the whole HL in `l_lneg`, so that parse clears the flag
+too. An assignment, a `&&`/`||` operand, or a call argument still widens.
+The add is restricted to plain unsigned-char lvalues. A constant, a
+signed char, a far or port value, a bitfield, or a call result on the
+right declines and stays a wide add. The right-hand load then leaves H
+as the address byte and the add is `ld a,e` / `add a,l` / `ld l,a`. The
+cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
+256, so the truncated result matches. copt cannot make this choice. The
+cast is not a fixed instruction window around the add.
 
 The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
 `^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and

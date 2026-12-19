@@ -323,7 +323,12 @@ void gen_load_static(SYMBOL* sym)
             outname(sym->name, dopref(sym));
             nl();
             ol("ld\tl,(hl)");
-            ol("ld\th,0");
+            /* The cast that truncates this add clears H. Skipping the
+               extend here is the saving; a later ld h,0 would only move it. */
+            if (c_skip_uchar_extend)
+                c_skipped_uchar_extend = 1;
+            else
+                ol("ld\th,0");
         }
     } else if (sym->ctype->kind == KIND_DOUBLE && c_fp_size > 4 ) {
         gen_address(sym);
@@ -820,7 +825,10 @@ void gen_load_indirect(LVALUE* lval)
             callrts("l_gchar");
         } else {
             ol("ld\tl,(hl)");
-            ol("ld\th,0");
+            if (c_skip_uchar_extend)
+                c_skipped_uchar_extend = 1;
+            else
+                ol("ld\th,0");
         }
         break;
     case KIND_CPTR:
@@ -6402,6 +6410,15 @@ void zwiden_stack_to_long(LVALUE *lval)
         lpush(); /* Put the new expansion on stk*/
         ol("exx"); /* Get it back again */
     }
+}
+
+/* H nonzero is outside 0..255, including a sign-extended negative.
+   The following char chain compares L only. */
+void gen_switch_byte_guard(int label)
+{
+    ol("ld\ta,h");
+    ol("or\ta");
+    opjump("nz,", label, 0);
 }
 
 void gen_switch_preamble(Kind kind)

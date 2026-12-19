@@ -1262,6 +1262,8 @@ static void opt_code_speed(option *arg, char* val)
             c_speed_optimisation |= OPT_DOUBLE_CONST;
         } else if ( strncmp(ptr, "constmul", 8) == 0 ) {
             c_speed_optimisation |= OPT_CONST_MUL;
+        } else if ( strncmp(ptr, "switchbyte", 10) == 0 ) {
+            c_speed_optimisation |= OPT_SWITCH_BYTE;
         }
     } while ( (ptr = strchr(ptr, ',')) != NULL );
 }

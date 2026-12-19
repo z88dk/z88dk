@@ -38,6 +38,23 @@ extern int Zsp;
 extern int ncmp;
 extern int paren_nest;    /* parentheses currently open */
 extern int call_nest;     /* calls currently open */
+/* Non-zero while an unsigned-char cast operand is parsed, so an add
+   inside it can see the cast before docast. Another cast clears it
+   for its operand. Saved, cleared and restored around an operand
+   that reads the full int. */
+extern int c_uchar_cast;
+/* paren_nest saved when that cast was entered. The close scan
+   compares the current parenthesis depth with this. */
+extern int c_uchar_cast_paren;
+/* call_nest saved when that cast was entered. The close scan
+   requires the current call depth to match. */
+extern int c_uchar_cast_call;
+/* Non-zero only around the right-hand load of a cast-add candidate.
+   That load omits ld h,0. */
+extern int c_skip_uchar_extend;
+/* Set by that load when ld h,0 was omitted. plnge2b copies it to
+   choose the 8-bit add, then clears it. */
+extern int c_skipped_uchar_extend;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;

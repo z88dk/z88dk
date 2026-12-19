@@ -67,6 +67,11 @@ int nxtlab, /* next avail label # */
     ncmp, /* # open compound statements */
     paren_nest, /* parentheses currently open */
     call_nest, /* calls currently open */
+    c_uchar_cast, /* non-zero while an unsigned-char cast operand is parsed, so an add inside it can see the cast before docast; another cast clears it for its operand; saved, cleared and restored around an operand that reads the full int */
+    c_uchar_cast_paren, /* paren_nest saved when that cast was entered; the close scan compares the current parenthesis depth with this */
+    c_uchar_cast_call, /* call_nest saved when that cast was entered; the close scan requires the current call depth to match */
+    c_skip_uchar_extend, /* non-zero only around the right-hand load of a cast-add candidate; that load omits ld h,0 */
+    c_skipped_uchar_extend, /* set by that load when ld h,0 was omitted; plnge2b copies it to choose the 8-bit add, then clears it */
     stmt_nest, /* statement recursion */
     unary_nest, /* cast and unary recursion */
     errcnt, /* # errors in compilation */

@@ -77,8 +77,16 @@ int heir1(LVALUE* lval)
         if (lval->indirect_kind)
             smartpush(lval, before);
         setstage(&before1, &start1);
-        if (heir1(&lval2))
-            rvalue(&lval2);
+        /* The stored sum is not the cast operand. An inner cast sets the
+           flag again for its own operand. */
+        {
+            int saved_uchar = c_uchar_cast;
+
+            c_uchar_cast = 0;
+            if (heir1(&lval2))
+                rvalue(&lval2);
+            c_uchar_cast = saved_uchar;
+        }
 
         /* If it's a const, then load it with the right type */
         if ( lval2.is_const ) {
@@ -195,10 +203,17 @@ int heir1(LVALUE* lval)
     if (lval->indirect_kind)
         smartpush(lval, 0);
     rvalue(lval);
-    if (oper == zadd || oper == zsub)
-        plnge2b(heir1, lval, &lval2, oper);
-    else
-        plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
+    {
+        int saved_uchar = c_uchar_cast;
+
+        /* `+=` stores the int sum. Truncating it first would drop the carry. */
+        c_uchar_cast = 0;
+        if (oper == zadd || oper == zsub)
+            plnge2b(heir1, lval, &lval2, oper);
+        else
+            plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
+        c_uchar_cast = saved_uchar;
+    }
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const);
     smartstore(&lval3);
@@ -347,6 +362,10 @@ int heir1a(LVALUE* lval)
 
     k = heir2a(lval);
     if (cmatch('?')) {
+        int saved_uchar = c_uchar_cast;
+
+        /* Either arm can be widened to the other arm before the cast. */
+        c_uchar_cast = 0;
         setstage(&before,&start);
         /* evaluate condition expression */
         if (k)
@@ -386,6 +405,7 @@ int heir1a(LVALUE* lval)
                 }
             }
             retag_conditional(lval, &lval2);
+            c_uchar_cast = saved_uchar;
             return k;
         }
 
@@ -445,6 +465,7 @@ int heir1a(LVALUE* lval)
             postlabel(endlab);
         /* result cannot be a constant, even if second expression is */
         lval->is_const = 0;
+        c_uchar_cast = saved_uchar;
         return 0;
     } else
         return k;
@@ -458,6 +479,21 @@ int heir2a(LVALUE* lval)
 int heir2b(LVALUE* lval)
 {
     return skim("&&", testjump, jumpnc, 0, 1, heir2, lval);
+}
+
+/* Equality, relations, shifts, division and modulo read HL before docast.
+   Clear the cast so a sum in the right operand widens. An inner cast
+   sets the flag again for its own operand. */
+static void plnge2a_wide(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                         void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval),
+                         void (*constoper)(LVALUE *lval, int64_t constval),
+                         int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
+{
+    int saved_uchar = c_uchar_cast;
+
+    c_uchar_cast = 0;
+    plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+    c_uchar_cast = saved_uchar;
 }
 
 int heir234(LVALUE* lval, int (*heir)(LVALUE *lval), char opch, void (*oper)(LVALUE *lval), void (*constoper)(LVALUE *lval, int64_t value))
@@ -508,9 +544,9 @@ int heir5(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (match("==")) {
-            plnge2a(heir6, lval, &lval2, zeq, zeq, zeq_const, NULL);
+            plnge2a_wide(heir6, lval, &lval2, zeq, zeq, zeq_const, NULL);
         } else if (match("!=")) {
-            plnge2a(heir6, lval, &lval2, zne, zne, zne_const, NULL);
+            plnge2a_wide(heir6, lval, &lval2, zne, zne, zne_const, NULL);
         } else
             return 0;
     }
@@ -533,15 +569,15 @@ int heir6(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (match("<=")) {
-            plnge2a(heir7, lval, &lval2, zle, zle, zle_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zle, zle, zle_const, NULL);
         } else if (match(">=")) {
-            plnge2a(heir7, lval, &lval2, zge, zge, zge_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zge, zge, zge_const, NULL);
         } else if (ch() == '<' && nch() != '<') {
             inbyte();
-            plnge2a(heir7, lval, &lval2, zlt, zlt, zlt_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zlt, zlt, zlt_const, NULL);
         } else if (ch() == '>' && nch() != '>') {
             inbyte();
-            plnge2a(heir7, lval, &lval2, zgt, zgt, zgt_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zgt, zgt, zgt_const, NULL);
         } else
             return 0;
     }
@@ -566,14 +602,51 @@ int heir7(LVALUE* lval)
         if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
             inbyte();
             inbyte();
-            plnge2a(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
+            plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
         } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
             inbyte();
             inbyte();
-            plnge2a(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
+            plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
         } else
             return 0;
     }
+}
+
+/* Double, float, _Float16 and _Accum (kind_is_decimal) convert an int
+   and read HL. Integer + and - do not: their low byte stays in L. */
+static int left_is_decimal(const LVALUE *v)
+{
+    if (kind_is_decimal(v->val_type))
+        return 1;
+    if (v->ltype && kind_is_decimal(v->ltype->kind))
+        return 1;
+    return 0;
+}
+
+/* Clear the cast while the right operand is parsed, then restore it.
+   plnge2b and plnge2a return through here, including their early returns. */
+static void plnge2b_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                               void (*oper)(LVALUE *lval))
+{
+    int saved_uchar = c_uchar_cast;
+
+    if (left_is_decimal(lval))
+        c_uchar_cast = 0;
+    plnge2b(heir, lval, lval2, oper);
+    c_uchar_cast = saved_uchar;
+}
+
+static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                               void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval),
+                               void (*constoper)(LVALUE *lval, int64_t constval),
+                               int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
+{
+    int saved_uchar = c_uchar_cast;
+
+    if (left_is_decimal(lval))
+        c_uchar_cast = 0;
+    plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+    c_uchar_cast = saved_uchar;
 }
 
 int heir8(LVALUE* lval)
@@ -592,9 +665,9 @@ int heir8(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (cmatch('+')) {
-            plnge2b(heir9, lval, &lval2, zadd);
+            plnge2b_if_decimal(heir9, lval, &lval2, zadd);
         } else if (cmatch('-')) {
-            plnge2b(heir9, lval, &lval2, zsub);
+            plnge2b_if_decimal(heir9, lval, &lval2, zsub);
         } else
             return 0;
     }
@@ -615,11 +688,11 @@ int heir9(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (cmatch('*')) {
-            plnge2a(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
+            plnge2a_if_decimal(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
         } else if (cmatch('/')) {
-            plnge2a(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
+            plnge2a_wide(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
         } else if (cmatch('%')) {
-            plnge2a(heira, lval, &lval2, zmod, zmod, zmod_const, NULL);
+            plnge2a_wide(heira, lval, &lval2, zmod, zmod, zmod_const, NULL);
         } else
             return 0;
     }
@@ -701,7 +774,25 @@ static int heira_impl(LVALUE *lval)
             buffer_fps_num = save_fps_num;
             if (!in_discarded_call_argument())
                 diagnose_incomplete_array_cast(ctype);
-            k = heira(lval);
+            /* The operand is parsed next. An unsigned-char cast is visible
+               to the + inside it; any other cast hides an outer one. */
+            {
+                int saved_uchar = c_uchar_cast;
+                int saved_paren = c_uchar_cast_paren;
+                int saved_call = c_uchar_cast_call;
+
+                if (ctype->kind == KIND_CHAR && ctype->isunsigned
+                    && !ispointer(ctype) && ctype->bit_size == 0) {
+                    c_uchar_cast = 1;
+                    c_uchar_cast_paren = paren_nest;
+                    c_uchar_cast_call = call_nest;
+                } else
+                    c_uchar_cast = 0;
+                k = heira(lval);
+                c_uchar_cast = saved_uchar;
+                c_uchar_cast_paren = saved_paren;
+                c_uchar_cast_call = saved_call;
+            }
             /* A value that still needs a load keeps one cast. Apply that
                cast, then apply this cast. The result is in the primary. */
             if (k == 1 && lval->cast_type) {
@@ -747,8 +838,14 @@ static int heira_impl(LVALUE *lval)
         lval->stage_add = NULL;
         return 0;
     } else if (cmatch('!')) {
+        int saved_uchar = c_uchar_cast;
+
+        /* l_lneg tests HL. Clear the cast so the sum widens first.
+           An inner cast sets the flag again for its own operand. */
+        c_uchar_cast = 0;
         if (heira(lval))
             rvalue(lval);
+        c_uchar_cast = saved_uchar;
         lneg(lval);
         lval->binop = lneg;
         lval->const_val = !lval->const_val;
