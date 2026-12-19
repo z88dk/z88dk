@@ -1614,11 +1614,32 @@ static void peek_const_object(SYMBOL *sym, Type *type, int implicit_ok)
     lptr = save;
 }
 
+/* C 6.2.1: a parameter is in scope for the declarators after it in the same list, so
+   `int f(int n, char buf[sizeof n])` is valid. Each list is its own level, so an inner
+   name can shadow an outer parameter. The entries are dropped at the end of the list. */
+int param_scope_depth;
+
+static void remember_parameter(Type *param)
+{
+    SYMBOL *sym;
+    int     saved;
+
+    if ( param->name[0] == '\0' || param->kind == KIND_ELLIPSES )
+        return;
+    saved = ncmp;
+    ncmp = saved + param_scope_depth;
+    sym = addloc(param->name, param, ID_VARIABLE, param->kind, 0);
+    ncmp = saved;
+    if ( sym )
+        sym->isassigned = 1;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
     Type *param;
     int   iskr = 0;
+    SYMBOL *scope_mark = locptr;
 
     needchar('(');
 
@@ -1651,6 +1672,7 @@ Type *parse_parameter_list(Type *return_type)
     func->return_type = return_type;
     func->parameters = array_init(NULL);        
     
+    param_scope_depth++;
     do {
         decl_saw_register = 0;
         param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
@@ -1704,8 +1726,11 @@ Type *parse_parameter_list(Type *return_type)
             snprintf(param->name, sizeof(param->name),"0__parameter_%d",(int)array_len(func->parameters));
             param->name[0] = 0;
         }
-        if ( check_existing_parameter(func, param) == 0 )            
+        if ( check_existing_parameter(func, param) == 0 ) {
             array_add(func->parameters, param);
+            /* Later parameters see this name. Popped with scope_mark. */
+            remember_parameter(param);
+        }
 
         if ( !rcmatch(','))  {
             if ( iskr && !rcmatch(')'))  {
@@ -1717,6 +1742,8 @@ Type *parse_parameter_list(Type *return_type)
         needchar(',');
     } while (1);
     needchar(')'); 
+    locptr = scope_mark;
+    param_scope_depth--;
     parse_trailing_modifiers(func);
 
     if ( iskr ) {
@@ -2787,7 +2814,10 @@ static void handle_kr_type_parameters(Type *func)
 {
     Type  *param;
     Type  *base_type = NULL;
+    SYMBOL *scope_mark = locptr;
 
+    /* A declaration sees the ones before it: `char buf[sizeof n];` after `int n;` */
+    param_scope_depth++;
     while ( !rcmatch('{')) {
         int    i;
         param = dodeclare2(&base_type, MODE_NONE);
@@ -2811,6 +2841,7 @@ static void handle_kr_type_parameters(Type *func)
             if ( strcmp( existing->name, param->name) == 0 ) {
                 // Found the argument
                 *existing = *param;
+                remember_parameter(existing);
                 break;
             }
         }
@@ -2824,6 +2855,8 @@ static void handle_kr_type_parameters(Type *func)
             base_type = NULL;
         }
     }
+    locptr = scope_mark;
+    param_scope_depth--;
 }
 
 void flags_describe(Type *type, int32_t flags, UT_string *output)

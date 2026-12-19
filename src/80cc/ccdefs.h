@@ -142,6 +142,7 @@ extern Type      *parse_expr_type(void);
 extern void       diagnose_incomplete_array_cast(Type *type);
 extern int        scan_trailing_storage(void);
 extern int        decl_strip_storage;
+extern int        param_scope_depth;
 extern Node      *dostaticassert(void);
 extern int        attr_present(void);
 extern Node      *declare_auto_local(void);

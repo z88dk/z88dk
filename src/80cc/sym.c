@@ -368,7 +368,8 @@ SYMBOL* addloc(
     cptr->level = ncmp;
     cptr->scope_block = current_block;
     cptr->offset.i = offset;
-    debug_write_symbol(cptr);
+    if ( param_scope_depth == 0 )       /* a prototype's parameter is only a scope entry */
+        debug_write_symbol(cptr);
     return cptr;
 }
 
