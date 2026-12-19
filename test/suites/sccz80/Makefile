@@ -88,9 +88,9 @@ endif
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
 # paramsize.c is the parameter-scope bound. sccz80 and 80cc both run it.
-# ncinitglob.c is a global non-pointer leaf, a GNU range, and the
-# zero-then-store order. 80cc rejects the global leaf and does not
-# zero the aggregate before the stores.
+# ncinitglob.c is the zero-then-store order and GNU ranges, which C leaves
+# unspecified or does not have. sccz80 only. ncinitglobal.c is the global leaf
+# and runs under both.
 # bracesptr.c is a braced pointer to a struct. sccz80 and 80cc both run it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.

@@ -6801,37 +6801,51 @@ Node *ast_const_propagate(Node *root)
 }
 
 
-/* True if the expression reads a local or parameter, or calls something: the
-   values an initialiser for an automatic object may use but a static one may
-   not. Used to tell a runtime initialiser from a constant one. */
+/* True if the expression reads a local or parameter, reads memory, or calls something: the
+   values an initialiser for an automatic object may use but a static one may not. A read
+   under & is an address constant (`&g`, `&h[1]`), not a run-time value. Used to tell a
+   runtime initialiser from a constant one. */
+struct runtime_ctx {
+    int found;
+    int in_addr;
+};
+
 static void ast_runtime_visit(const AstSlot *slot, void *ctx)
 {
-    Node *n = ast_slot_get(slot);
-    int  *found = ctx;
+    Node               *n = ast_slot_get(slot);
+    struct runtime_ctx *rc = ctx;
+    int                 was_addr;
 
-    if (!n || *found) return;
+    if (!n || rc->found) return;
     switch (n->ast_type) {
     case AST_LOCAL_VAR:
     case AST_FUNC_CALL:
     case AST_FUNCPTR_CALL:
-        *found = 1;
+        rc->found = 1;
         return;
+    case OP_DEREF:
+        if (!rc->in_addr) {
+            rc->found = 1;
+            return;
+        }
+        break;
     default:
         break;
     }
+    was_addr = rc->in_addr;
+    if (n->ast_type == OP_ADDR)
+        rc->in_addr = 1;
     ast_for_each_child(n, ast_runtime_visit, ctx);
+    rc->in_addr = was_addr;
 }
 
 int ast_needs_runtime(Node *n)
 {
-    int found = 0;
+    struct runtime_ctx rc = { 0, 0 };
 
     if (!n) return 0;
-    if (n->ast_type == AST_LOCAL_VAR || n->ast_type == AST_FUNC_CALL
-        || n->ast_type == AST_FUNCPTR_CALL)
-        return 1;
-    ast_for_each_child(n, ast_runtime_visit, &found);
-    return found;
+    ast_runtime_visit(&(AstSlot){ .direct = &n }, &rc);
+    return rc.found;
 }
 
 
