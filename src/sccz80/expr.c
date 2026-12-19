@@ -481,6 +481,21 @@ int heir2b(LVALUE* lval)
     return skim("&&", testjump, jumpnc, 0, 1, heir2, lval);
 }
 
+/* Equality, relations, shifts, division and modulo read HL before docast.
+   Clear the cast so a sum in the right operand widens. An inner cast
+   sets the flag again for its own operand. */
+static void plnge2a_wide(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
+                         void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval),
+                         void (*constoper)(LVALUE *lval, int64_t constval),
+                         int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
+{
+    int saved_uchar = c_uchar_cast;
+
+    c_uchar_cast = 0;
+    plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+    c_uchar_cast = saved_uchar;
+}
+
 int heir234(LVALUE* lval, int (*heir)(LVALUE *lval), char opch, void (*oper)(LVALUE *lval), void (*constoper)(LVALUE *lval, int64_t value))
 {
     LVALUE lval2={0};
@@ -529,9 +544,9 @@ int heir5(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (match("==")) {
-            plnge2a(heir6, lval, &lval2, zeq, zeq, zeq_const, NULL);
+            plnge2a_wide(heir6, lval, &lval2, zeq, zeq, zeq_const, NULL);
         } else if (match("!=")) {
-            plnge2a(heir6, lval, &lval2, zne, zne, zne_const, NULL);
+            plnge2a_wide(heir6, lval, &lval2, zne, zne, zne_const, NULL);
         } else
             return 0;
     }
@@ -554,15 +569,15 @@ int heir6(LVALUE* lval)
         rvalue(lval);
     while (1) {
         if (match("<=")) {
-            plnge2a(heir7, lval, &lval2, zle, zle, zle_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zle, zle, zle_const, NULL);
         } else if (match(">=")) {
-            plnge2a(heir7, lval, &lval2, zge, zge, zge_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zge, zge, zge_const, NULL);
         } else if (ch() == '<' && nch() != '<') {
             inbyte();
-            plnge2a(heir7, lval, &lval2, zlt, zlt, zlt_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zlt, zlt, zlt_const, NULL);
         } else if (ch() == '>' && nch() != '>') {
             inbyte();
-            plnge2a(heir7, lval, &lval2, zgt, zgt, zgt_const, NULL);
+            plnge2a_wide(heir7, lval, &lval2, zgt, zgt, zgt_const, NULL);
         } else
             return 0;
     }
@@ -587,11 +602,11 @@ int heir7(LVALUE* lval)
         if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
             inbyte();
             inbyte();
-            plnge2a(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
+            plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
         } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
             inbyte();
             inbyte();
-            plnge2a(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
+            plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
         } else
             return 0;
     }
@@ -638,9 +653,9 @@ int heir9(LVALUE* lval)
         if (cmatch('*')) {
             plnge2a(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
         } else if (cmatch('/')) {
-            plnge2a(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
+            plnge2a_wide(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
         } else if (cmatch('%')) {
-            plnge2a(heira, lval, &lval2, zmod, zmod, zmod_const, NULL);
+            plnge2a_wide(heira, lval, &lval2, zmod, zmod, zmod_const, NULL);
         } else
             return 0;
     }

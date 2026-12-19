@@ -256,6 +256,109 @@ unsigned char add_sum(unsigned char *p, int n)
     return s;
 }
 
+/* A full-int operator on the left reads HL before docast. */
+unsigned char add_eq(void)
+{
+    return (unsigned char)(0 == (gs + gb));
+}
+
+unsigned char add_eq_u(void)
+{
+    return (unsigned char)(0 == gs + gb);
+}
+
+unsigned char add_ne(void)
+{
+    return (unsigned char)(0 != (gs + gb));
+}
+
+unsigned char add_ne_u(void)
+{
+    return (unsigned char)(0 != gs + gb);
+}
+
+unsigned char add_lt(void)
+{
+    return (unsigned char)(1000 < (gs + gb));
+}
+
+unsigned char add_lt_u(void)
+{
+    return (unsigned char)(1000 < gs + gb);
+}
+
+unsigned char add_gt(void)
+{
+    return (unsigned char)(300 > (gs + gb));
+}
+
+unsigned char add_le(void)
+{
+    return (unsigned char)(1 <= (gs + gb));
+}
+
+unsigned char add_ge(void)
+{
+    return (unsigned char)(0 >= (gs + gb));
+}
+
+unsigned char add_div(void)
+{
+    return (unsigned char)(256 / (gs + gb));
+}
+
+unsigned char add_mod(void)
+{
+    return (unsigned char)(10 % (gs + gb));
+}
+
+unsigned char add_shl(void)
+{
+    return (unsigned char)(1 << (gs + gb));
+}
+
+unsigned char add_shr(void)
+{
+    return (unsigned char)(8 >> (gs + gb));
+}
+
+/* * and & keep the low byte. The product and the mask are the locks. */
+unsigned char add_mul(void)
+{
+    return (unsigned char)(100 * (gs + gb));
+}
+
+unsigned char add_band(void)
+{
+    return (unsigned char)(255 & (gs + gb));
+}
+
+unsigned char add_band_u(void)
+{
+    return (unsigned char)(255 & gs + gb);
+}
+
+/* The add sits under * on the left of a later full-int operator. */
+unsigned char add_mul_eq(void)
+{
+    return (unsigned char)(2 * (gs + gb) == 4);
+}
+
+unsigned char add_mul_gt(void)
+{
+    return (unsigned char)((100 * (gs + gb)) > 255);
+}
+
+unsigned char add_mul_lhs(void)
+{
+    return (unsigned char)((gs + gb) * 2 == 4);
+}
+
+unsigned char add_eq_mul(void)
+{
+    return (unsigned char)(0 == 2 * (gs + gb));
+}
+
 static void test_fire(void)
 {
     gs = 200;
@@ -441,6 +544,52 @@ static void test_nofire(void)
     gs = 1;
     gb = 2;
     assertEqual(add_tern(0), 3);
+
+    gs = 0;
+    gb = 0;
+    assertEqual(add_eq(), 1);
+    assertEqual(add_eq_u(), 1);
+    assertEqual(add_ne(), 0);
+    assertEqual(add_ne_u(), 0);
+    assertEqual(add_gt(), 1);
+    assertEqual(add_le(), 0);
+    assertEqual(add_ge(), 1);
+    assertEqual(add_eq_mul(), 1);
+    gs = 200;
+    gb = 200;
+    assertEqual(add_eq(), 0);
+    assertEqual(add_eq_u(), 0);
+    assertEqual(add_ne(), 1);
+    assertEqual(add_lt(), 0);
+    assertEqual(add_lt_u(), 0);
+    assertEqual(add_gt(), 0);
+    assertEqual(add_mul(), 64);
+    assertEqual(add_band(), 144);
+    assertEqual(add_band_u(), 144);
+    assertEqual(add_mul_eq(), 0);
+    gs = 200;
+    gb = 56;
+    assertEqual(add_eq(), 0);
+    assertEqual(add_ne(), 1);
+    assertEqual(add_lt(), 0);
+    assertEqual(add_lt_u(), 0);
+    assertEqual(add_gt(), 1);
+    assertEqual(add_div(), 1);
+    gs = 2;
+    gb = 2;
+    assertEqual(add_mod(), 2);
+    assertEqual(add_div(), 64);
+    gs = 1;
+    gb = 1;
+    assertEqual(add_shl(), 4);
+    assertEqual(add_shr(), 2);
+    assertEqual(add_mul_eq(), 1);
+    assertEqual(add_mul_lhs(), 1);
+    assertEqual(add_mul_gt(), 0);
+    assertEqual(add_eq_mul(), 0);
+    gs = 1;
+    gb = 2;
+    assertEqual(add_mul_gt(), 1);
 }
 
 static void test_unary(void)

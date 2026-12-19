@@ -754,7 +754,7 @@ test_castadd_asm: castadd.c
 	no_byte() { if byte "$$1" "$$2"; then echo "byte add fired in $$2"; exit 1; fi; }; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a castadd.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a castadd.c -o "$$d/o2.opt"; \
-	for fn in add_global add_local add_ptr add_post add_mem add_vol add_paren add_comma_keep add_arg; do \
+	for fn in add_global add_local add_ptr add_post add_mem add_vol add_paren add_comma_keep add_arg add_mul add_band add_band_u; do \
 	  if byte "$$d/o0.opt" $$fn; then :; else echo "missing byte add in $$fn at -O0"; exit 1; fi; \
 	  if byte "$$d/o2.opt" $$fn; then :; else echo "missing byte add in $$fn at -O2"; exit 1; fi; \
 	  if has_wide "$$d/o0.opt" $$fn; then echo "wide add still in $$fn"; exit 1; fi; \
@@ -764,7 +764,7 @@ test_castadd_asm: castadd.c
 	  if byte "$$d/o2.opt" $$fn; then :; else echo "missing -O2 byte add in $$fn"; exit 1; fi; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost its wide add"; exit 1; fi; \
 	done; \
-	for fn in add_chain add_const add_lit add_acc add_signed add_cmp add_cmpparen add_and add_assign add_assign_full add_nocast add_shift add_sub add_wide add_later add_tern add_comma_drop add_call_right add_bang add_bang_group add_bang_dbl add_bang_mem add_bang_ptr add_bang_local; do \
+	for fn in add_chain add_const add_lit add_acc add_signed add_cmp add_cmpparen add_and add_assign add_assign_full add_nocast add_shift add_sub add_wide add_later add_tern add_comma_drop add_call_right add_bang add_bang_group add_bang_dbl add_bang_mem add_bang_ptr add_bang_local add_eq add_eq_u add_ne add_ne_u add_lt add_lt_u add_gt add_le add_ge add_div add_mod add_shl add_shr add_mul_eq add_mul_gt add_mul_lhs add_eq_mul; do \
 	  no_byte "$$d/o0.opt" $$fn; \
 	  no_byte "$$d/o2.opt" $$fn; \
 	done; \
@@ -774,6 +774,9 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/$$cpu.opt" add_signed; \
 	  no_byte "$$d/$$cpu.opt" add_chain; \
 	  no_byte "$$d/$$cpu.opt" add_cmp; \
+	  no_byte "$$d/$$cpu.opt" add_eq; \
+	  no_byte "$$d/$$cpu.opt" add_div; \
+	  no_byte "$$d/$$cpu.opt" add_mul_eq; \
 	done; \
 	printf '%s\n' '__sfr __at 0xD0 unsigned char S;' 'unsigned char gb;' 'unsigned char add_sfr(void){return (unsigned char)(S + gb);}' 'unsigned char add_sfrb(void){return (unsigned char)(gb + S);}' > "$$d/sfr.c"; \
 	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/sfr.c" -o "$$d/sfr.opt"; \

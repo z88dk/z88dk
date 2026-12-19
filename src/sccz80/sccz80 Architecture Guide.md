@@ -631,18 +631,22 @@ pairs after `call l_case`, and a peephole rule matches a fixed window
 of instruction text.
 
 An unsigned-char cast of `+` is known in `heira` before the operand is
-emitted. The guard requires that `+` to be the whole cast operand up to
-grouping parentheses, with no intervening operator that reads the full
-int value. The right-hand load then leaves H as the address byte and the
-add is `ld a,e` / `add a,l` / `ld l,a`. The cast's `ld h,0` clears H. The
-low byte of the int sum is the sum mod 256, so the truncated result
-matches. Unary `-` and `~` are deliberate low-byte cases: the low byte
-depends only on the operand low bytes, so the seam may still fire.
-Unary `!` reads the whole HL in `l_lneg`, so that parse clears the cast
-flag and the add widens. A later operator, an assignment, a `&&`/`||`
-operand, or a call argument still widens: that use sees the int sum.
-copt cannot make this choice. The cast is not a fixed instruction window
-around the add.
+emitted. The `+` must be the whole cast operand up to grouping
+parentheses, and no preceding full-int operator may consume that sum.
+Equality, ordered comparison, shifts, division and modulo clear the cast
+flag while their right operand is parsed, so a sum there is widened
+before those operators read HL. Unary `-` and `~`, a comma's right
+operand, and low-byte arithmetic (`*`, `&`, `|`, `^`, `+` and `-`) may
+still fire: the low byte depends only on the operand low bytes.
+Unary `!` reads the whole HL in `l_lneg`, so that parse clears the flag
+too. An assignment, a `&&`/`||` operand, or a call argument still widens.
+The add is restricted to plain unsigned-char lvalues. A constant, a
+signed char, a far or port value, a bitfield, or a call result on the
+right declines and stays a wide add. The right-hand load then leaves H
+as the address byte and the add is `ld a,e` / `add a,l` / `ld l,a`. The
+cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
+256, so the truncated result matches. copt cannot make this choice. The
+cast is not a fixed instruction window around the add.
 
 The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
 `^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and
