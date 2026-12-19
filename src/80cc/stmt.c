@@ -807,6 +807,7 @@ Node *dodo(void)
 
     array_add(arr,ast_label(top, NULL));
     array_add(arr,body);
+    array_add(arr,ast_label(wq.loop, NULL));    /* continue re-tests the condition */
     array_add(arr,ast_conditional(pair->node, ast_jump(top, NULL), NULL));
     array_add(arr,ast_label(wq.exit, NULL));
 
