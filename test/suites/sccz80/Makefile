@@ -325,8 +325,8 @@ test_badbound: badbound_float.c badbound_negative.c
 	if test -e badbound_negative.o; then echo "badbound_negative.c emitted an object"; exit 1; fi; \
 	rm -f badbound_negative.o badbound_negative.output
 
-# __STDC_NO_VLA__ is 1 for sccz80, zcc -compiler=sccz80, and -compiler=multi.
-# A direct 80cc compile does not define it.
+# __STDC_NO_VLA__, _ATOMICS__, _COMPLEX__ and _THREADS__ are 1 for sccz80, zcc -compiler=sccz80,
+# -compiler=multi, zcc -compiler=80cc and a direct z88dk-80cc compile.
 .PHONY: test_novla_macro
 test_novla_macro: novla_if.c novla_80cc.c
 	zcc +test -vn -E -compiler=sccz80 novla_if.c -o novla_if.sccz80.i
@@ -337,8 +337,10 @@ test_novla_macro: novla_if.c novla_80cc.c
 	grep -F "._novla_seen" novla_if_direct.asm
 	grep -E "defw[[:space:]]+1" novla_if_direct.asm
 	zcc +test -vn -E -compiler=80cc novla_80cc.c -o novla_80cc.i
-	grep -F "int novla_absent;" novla_80cc.i
-	rm -f novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
+	grep -F "int novla_present;" novla_80cc.i
+	z88dk-80cc -mz80 novla_80cc.c -o novla_80cc_direct.asm
+	grep -F "_novla_present" novla_80cc_direct.asm
+	rm -f novla_80cc_direct.asm novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
 
 # Four incomplete-array casts. A complete array and a compound literal stay out.
 .PHONY: test_arrcast

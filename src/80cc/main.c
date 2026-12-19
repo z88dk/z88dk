@@ -560,6 +560,11 @@ void setup_sym(void)
        and conditional compilation upstream. */
     cpp_add_arg("-DZ80");
     cpp_add_arg("-DSMALL_C");
+    /* C11 6.10.8.3: no VLAs, _Atomic, _Complex or <threads.h>. */
+    cpp_add_arg("-D__STDC_NO_VLA__=1");
+    cpp_add_arg("-D__STDC_NO_ATOMICS__=1");
+    cpp_add_arg("-D__STDC_NO_COMPLEX__=1");
+    cpp_add_arg("-D__STDC_NO_THREADS__=1");
 
     addglb("asm", asm_function("asm"), 0, KIND_LONG, 0, LSTATIC);
     addglb("__asm__", asm_function("__asm__"), 0, KIND_LONG, 0, LSTATIC);
