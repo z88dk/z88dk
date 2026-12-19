@@ -208,7 +208,8 @@ int primary(LVALUE* lval)
             }
             lval->node = ast_literal(lval->ltype, lval->const_val);
             return 0;
-        } else if ( strcmp(sname, "__func__") == 0 ) {
+        } else if ( strcmp(sname, "__func__") == 0 && currfn != NULL && ncmp > 0
+                    && findloc(sname) == NULL && findstc(sname) == NULL ) {
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
@@ -220,9 +221,10 @@ int primary(LVALUE* lval)
             storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
-            lval->ltype = make_pointer(type_char);
+            /* C99 6.4.2.2: static const char __func__[] = "name"; sizeof and the element type are the array's */
+            lval->ltype = make_array(type_char, (int32_t)len + 1);
             lval->ptr_type = KIND_CHAR;
-            lval->val_type = KIND_INT;
+            lval->val_type = KIND_PTR;
             lval->flags = FLAGS_NONE;
             lval->node = ast_str_lit(offs);
             return 0;

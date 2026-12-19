@@ -93,8 +93,8 @@ endif
 # zero the aggregate before the stores.
 # bracesptr.c is a braced pointer to a struct. sccz80 and 80cc both run it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
-# funcsize.c is sizeof(__func__). 80cc still types the name as char *.
-# funcname.c is the C99 __func__ array. 80cc still types the name as char *.
+# funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.
+# funcname.c is the C99 __func__ array. sccz80 and 80cc both run it.
 # critical.c is the sccz80 stack-offset lock.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
@@ -102,7 +102,7 @@ endif
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c typeof_ident.c ncinitglob.c funcsize.c funcname.c novla.c,$(CFILES))
+CFILES := $(filter-out declspec.c critical.c typeof_ident.c ncinitglob.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

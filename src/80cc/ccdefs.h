@@ -172,6 +172,7 @@ extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
 extern Type     *asm_function(const char *name);
 extern Type      *make_pointer(Type *base_type);
+extern Type      *make_array(Type *base_type, int32_t len);
 extern Type      *dodeclare(enum storage_type storage);
 extern void       check_tentative_definitions(void);
 extern Node      *declare_local(int local_static);
