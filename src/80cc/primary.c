@@ -102,6 +102,7 @@ static int const_object_value(LVALUE *lval, SYMBOL *ptr)
         return 0;
     }
     lval->symbol = NULL;
+    lval->const_obj = ptr;
     lval->ltype = ptr->ctype;
     lval->val_type = ptr->ctype->kind;
     lval->indirect_kind = KIND_NONE;
@@ -610,9 +611,12 @@ static int bool_step_rewrite(LVALUE *lval, int ast_type)
 
 void prestep(LVALUE* lval, int ast_type)
 {
-    if (heira(lval) == 0) {
+    if (heira(lval) == 0 && !const_object_lvalue(lval)) {
         needlval();
     } else {
+        diagnose_const_modify(lval);
+        if (lval->const_obj && lval->is_const)
+            return;
         if (bitfield_step_rewrite(lval, ast_type)) return;
         if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the pre-step uop and mark the symbol
@@ -629,9 +633,12 @@ void prestep(LVALUE* lval, int ast_type)
  */
 void poststep(int k, LVALUE* lval, int ast_type)
 {
-    if (k == 0) {
+    if (k == 0 && !const_object_lvalue(lval)) {
         needlval();
     } else {
+        diagnose_const_modify(lval);
+        if (lval->const_obj && lval->is_const)
+            return;
         if (bitfield_step_rewrite(lval, ast_type)) return;
         if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the post-step uop and mark the symbol
@@ -651,10 +658,41 @@ void poststep(int k, LVALUE* lval, int ast_type)
 /* The walker emits the actual store from the OP_ASSIGN AST node;
    this hook exists for the const-write diagnostic + isassigned flag
    (used by the maybe-uninitialised warning in rvalue() below). */
+/* The qualifier lives on the type. Initialisers do not call store, so a
+   store here is an assignment. deref() clears the symbol, so *p and a[i] are
+   seen on ltype only; a member of a const aggregate carries const on its
+   type via qualify_member() in heirb(). */
+/* A const object with a known value reaches the assignment code as a
+   constant. Treat it as the lvalue it is so the store reports the const
+   write rather than "Must be lvalue". */
+int const_object_lvalue(LVALUE *lval)
+{
+    return lval->is_const && lval->const_obj && lval->ltype && lval->ltype->isconst;
+}
+
+void diagnose_const_modify(LVALUE *lval)
+{
+    const char *name = NULL;
+
+    if ( lval->ltype == NULL || lval->ltype->isconst == 0 )
+        return;
+    /* make_enum() marks the enum type const internally, so an enum object
+       cannot be told from a const one here. */
+    if ( lval->ltype->enum_tag )
+        return;
+    if ( lval->symbol && lval->symbol->name[0] )
+        name = lval->symbol->name;
+    else if ( lval->const_obj && lval->const_obj->name[0] )
+        name = lval->const_obj->name;
+    if ( name )
+        errorfmt("Attempt to modify const lvalue \'%s\'", 0, name);
+    else
+        errorfmt("Attempt to modify const lvalue", 0);
+}
+
 void store(LVALUE* lval)
 {
-    if ( lval->symbol && lval->symbol->isconst && lval->symbol->isassigned )
-        errorfmt("Attempt to modify const lvalue \'%s\'",0,lval->symbol->name);
+    diagnose_const_modify(lval);
     if ( lval->symbol )
         lval->symbol->isassigned = YES;
 }

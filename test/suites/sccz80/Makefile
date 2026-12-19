@@ -121,7 +121,7 @@ ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup
+all: test_labeldup test_constmod test_constmem test_constmem2
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -153,7 +153,7 @@ test_declbad: declbad.c
 # Assignment to a const object, a const pointer, or a const pointee.
 .PHONY: test_constmod
 test_constmod: constmod.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmod.o > constmod.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmod.o > constmod.output 2>&1
 	grep -F "Attempt to modify const lvalue 'x'" constmod.output
 	grep -F "Attempt to modify const lvalue 'w'" constmod.output
 	grep -F "Attempt to modify const lvalue 'p'" constmod.output
@@ -166,7 +166,7 @@ test_constmod: constmod.c
 # const aggregate is not. The mutable counterparts live in constagg.c.
 .PHONY: test_constmem
 test_constmem: constmem.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmem.o > constmem.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmem.o > constmem.output 2>&1
 	test `grep -c -F "Attempt to modify const lvalue" constmem.output` -eq 10
 	grep -F "Attempt to modify const lvalue 's'" constmem.output
 	rm -f constmem.o constmem.output
@@ -176,7 +176,7 @@ test_constmem: constmem.c
 # The pointer member of a const aggregate cannot be reseated.
 .PHONY: test_constmem2
 test_constmem2: constmem2.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmem2.o > constmem2.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmem2.o > constmem2.output 2>&1
 	test `grep -c -F "Attempt to modify const lvalue" constmem2.output` -eq 2
 	rm -f constmem2.o constmem2.output
 

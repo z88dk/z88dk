@@ -339,6 +339,8 @@ extern void     result(LVALUE *lval, LVALUE *lval2);
 extern void     prestep(LVALUE *lval, int ast_type);
 extern void     poststep(int k, LVALUE *lval, int ast_type);
 extern void     store(LVALUE *lval);
+extern void     diagnose_const_modify(LVALUE *lval);
+extern int      const_object_lvalue(LVALUE *lval);
 extern void     rvalue(LVALUE *lval);
 extern struct nodepair *test(int label, int parens);
 extern int      constexpr(double *val, Kind *valtype, int flag);
