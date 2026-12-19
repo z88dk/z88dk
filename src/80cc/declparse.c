@@ -1734,10 +1734,33 @@ Type *parse_decl_tail(Type *base_type)
     return base_type;
 }
 
+static int is_typedef_name(const char *name)
+{
+    SYMBOL *ptr;
+
+    for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
+        if ( ptr->storage == TYPDEF && strcmp(ptr->name, name) == 0 )
+            return 1;
+    }
+    return 0;
+}
+
 Type *parse_decl(char name[], Type *base_type)
 {
     if ( rcmatch('(') ) {
         needchar('(');
+        /* C 6.7.6: a declarator may be parenthesised, `int (a)[3]` or `int (f)(int)`. A name that
+           is not a typedef, alone in the parentheses, is that name. */
+        if ( rcmatch('*') == 0 ) {
+            char pname[NAMESIZE];
+            int  save = lptr;
+
+            if ( symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
+                snprintf(name, NAMESIZE, "%s", pname);
+                return parse_decl_tail(base_type);
+            }
+            lptr = save;
+        }
         if ( rcmatch('*') == 0 ) { // Function parameters
             /* Check for argument list */
             Type *function_type = parse_decl_func(base_type);
