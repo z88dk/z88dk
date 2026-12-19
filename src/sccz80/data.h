@@ -38,6 +38,14 @@ extern int Zsp;
 extern int ncmp;
 extern int paren_nest;    /* parentheses currently open */
 extern int call_nest;     /* calls currently open */
+/* Unsigned-char cast whose operand is still being parsed. The add
+   below can see the cast before it emits. Cleared for a later operand. */
+extern int c_uchar_cast;
+extern int c_uchar_cast_paren;
+extern int c_uchar_cast_call;
+/* Set only around the right-hand load of that add. The load omits ld h,0. */
+extern int c_skip_uchar_extend;
+extern int c_skipped_uchar_extend;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;

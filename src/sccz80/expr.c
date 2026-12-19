@@ -77,8 +77,16 @@ int heir1(LVALUE* lval)
         if (lval->indirect_kind)
             smartpush(lval, before);
         setstage(&before1, &start1);
-        if (heir1(&lval2))
-            rvalue(&lval2);
+        /* The stored sum is not the cast operand. An inner cast sets the
+           flag again for its own operand. */
+        {
+            int saved_uchar = c_uchar_cast;
+
+            c_uchar_cast = 0;
+            if (heir1(&lval2))
+                rvalue(&lval2);
+            c_uchar_cast = saved_uchar;
+        }
 
         /* If it's a const, then load it with the right type */
         if ( lval2.is_const ) {
@@ -195,10 +203,17 @@ int heir1(LVALUE* lval)
     if (lval->indirect_kind)
         smartpush(lval, 0);
     rvalue(lval);
-    if (oper == zadd || oper == zsub)
-        plnge2b(heir1, lval, &lval2, oper);
-    else
-        plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
+    {
+        int saved_uchar = c_uchar_cast;
+
+        /* `+=` stores the int sum. Truncating it first would drop the carry. */
+        c_uchar_cast = 0;
+        if (oper == zadd || oper == zsub)
+            plnge2b(heir1, lval, &lval2, oper);
+        else
+            plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
+        c_uchar_cast = saved_uchar;
+    }
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const);
     smartstore(&lval3);
@@ -347,6 +362,10 @@ int heir1a(LVALUE* lval)
 
     k = heir2a(lval);
     if (cmatch('?')) {
+        int saved_uchar = c_uchar_cast;
+
+        /* Either arm can be widened to the other arm before the cast. */
+        c_uchar_cast = 0;
         setstage(&before,&start);
         /* evaluate condition expression */
         if (k)
@@ -386,6 +405,7 @@ int heir1a(LVALUE* lval)
                 }
             }
             retag_conditional(lval, &lval2);
+            c_uchar_cast = saved_uchar;
             return k;
         }
 
@@ -445,6 +465,7 @@ int heir1a(LVALUE* lval)
             postlabel(endlab);
         /* result cannot be a constant, even if second expression is */
         lval->is_const = 0;
+        c_uchar_cast = saved_uchar;
         return 0;
     } else
         return k;
@@ -701,7 +722,25 @@ static int heira_impl(LVALUE *lval)
             buffer_fps_num = save_fps_num;
             if (!in_discarded_call_argument())
                 diagnose_incomplete_array_cast(ctype);
-            k = heira(lval);
+            /* The operand is parsed next. An unsigned-char cast is visible
+               to the + inside it; any other cast hides an outer one. */
+            {
+                int saved_uchar = c_uchar_cast;
+                int saved_paren = c_uchar_cast_paren;
+                int saved_call = c_uchar_cast_call;
+
+                if (ctype->kind == KIND_CHAR && ctype->isunsigned
+                    && !ispointer(ctype) && ctype->bit_size == 0) {
+                    c_uchar_cast = 1;
+                    c_uchar_cast_paren = paren_nest;
+                    c_uchar_cast_call = call_nest;
+                } else
+                    c_uchar_cast = 0;
+                k = heira(lval);
+                c_uchar_cast = saved_uchar;
+                c_uchar_cast_paren = saved_paren;
+                c_uchar_cast_call = saved_call;
+            }
             /* A value that still needs a load keeps one cast. Apply that
                cast, then apply this cast. The result is in the primary. */
             if (k == 1 && lval->cast_type) {

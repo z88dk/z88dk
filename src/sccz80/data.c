@@ -67,6 +67,11 @@ int nxtlab, /* next avail label # */
     ncmp, /* # open compound statements */
     paren_nest, /* parentheses currently open */
     call_nest, /* calls currently open */
+    c_uchar_cast,
+    c_uchar_cast_paren,
+    c_uchar_cast_call,
+    c_skip_uchar_extend,
+    c_skipped_uchar_extend,
     stmt_nest, /* statement recursion */
     unary_nest, /* cast and unary recursion */
     errcnt, /* # errors in compilation */

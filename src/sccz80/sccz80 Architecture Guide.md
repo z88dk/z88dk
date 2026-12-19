@@ -630,6 +630,15 @@ copt cannot make this choice: the table is a variable run of `defw`
 pairs after `call l_case`, and a peephole rule matches a fixed window
 of instruction text.
 
+An unsigned-char cast of `+` is known in `heira` before the operand is
+emitted. When that operand is one `+` of two unsigned chars, and the `+`
+is the whole cast operand, the right-hand load leaves H as the address
+byte and the add is `ld a,e` / `add a,l` / `ld l,a`. The cast's `ld h,0`
+clears H. The low byte of the int sum is the sum mod 256, so the truncated
+result matches. A later operator, an assignment, a `&&`/`||` operand, or a
+call argument still widens: that use sees the int sum. copt cannot make
+this choice. The cast is not a fixed instruction window around the add.
+
 The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
 `^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and
 retagged to `int`: promotion zero-extends both operands, so the low-byte op is
