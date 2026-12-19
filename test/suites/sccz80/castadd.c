@@ -11,6 +11,7 @@ static int gcalls;
 static unsigned char buf[8];
 static unsigned char *gp;
 static struct { unsigned char m; } gst;
+static struct { unsigned char g; } gnode, *gsp;
 
 static unsigned char bump(void)
 {
@@ -190,6 +191,58 @@ static unsigned char take(unsigned char v)
 unsigned char add_arg(void)
 {
     return take((unsigned char)(gs + gb));
+}
+
+/* ! reads the whole int sum. - and ~ keep only the low byte. */
+int add_bang(void)
+{
+    return (unsigned char)(!(gs + gb));
+}
+
+int add_bang_group(void)
+{
+    return (unsigned char)(!((gs + gb)));
+}
+
+int add_bang_dbl(void)
+{
+    return (unsigned char)(!!(gs + gb));
+}
+
+int add_bang_mem(void)
+{
+    return (unsigned char)(!(gsp->g + gb));
+}
+
+int add_bang_ptr(void)
+{
+    return (unsigned char)(!(*gp + gb));
+}
+
+int add_bang_local(unsigned char x, unsigned char y)
+{
+    unsigned char a;
+    unsigned char b;
+
+    a = x;
+    b = y;
+    return (unsigned char)(!(a + b));
+}
+
+unsigned char add_neg(void)
+{
+    return (unsigned char)(-(gs + gb));
+}
+
+unsigned char add_com(void)
+{
+    return (unsigned char)(~(gs + gb));
+}
+
+/* ! of an inner cast-add, inside a larger unsigned-char cast operand. */
+int add_bang_nest(void)
+{
+    return (unsigned char)(gc + !((unsigned char)(gs + gb)));
 }
 
 unsigned char add_sum(unsigned char *p, int n)
@@ -390,11 +443,80 @@ static void test_nofire(void)
     assertEqual(add_tern(0), 3);
 }
 
+static void test_unary(void)
+{
+    gs = 0;
+    gb = 0;
+    assertEqual(add_bang(), 1);
+    assertEqual(add_bang_group(), 1);
+    assertEqual(add_bang_dbl(), 0);
+    assertEqual(add_neg(), 0);
+    assertEqual(add_com(), 255);
+
+    gs = 200;
+    gb = 56;
+    assertEqual(add_bang(), 0);
+    assertEqual(add_bang_group(), 0);
+    assertEqual(add_bang_dbl(), 1);
+    assertEqual(add_neg(), 0);
+    assertEqual(add_com(), 255);
+
+    gs = 200;
+    gb = 200;
+    assertEqual(add_bang(), 0);
+    assertEqual(add_neg(), 112);
+    assertEqual(add_com(), 111);
+
+    gs = 1;
+    gb = 2;
+    assertEqual(add_bang(), 0);
+    assertEqual(add_neg(), 253);
+    assertEqual(add_com(), 252);
+
+    gsp = &gnode;
+    gnode.g = 0;
+    gb = 0;
+    assertEqual(add_bang_mem(), 1);
+    gnode.g = 200;
+    gb = 56;
+    assertEqual(add_bang_mem(), 0);
+
+    buf[0] = 0;
+    gp = buf;
+    gb = 0;
+    assertEqual(add_bang_ptr(), 1);
+    buf[0] = 200;
+    gp = buf;
+    gb = 56;
+    assertEqual(add_bang_ptr(), 0);
+
+    assertEqual(add_bang_local(0, 0), 1);
+    assertEqual(add_bang_local(200, 56), 0);
+
+    gs = 0;
+    gb = 0;
+    gc = 0;
+    assertEqual(add_bang_nest(), 1);
+    gs = 200;
+    gb = 56;
+    gc = 0;
+    assertEqual(add_bang_nest(), 1);
+    gs = 200;
+    gb = 200;
+    gc = 5;
+    assertEqual(add_bang_nest(), 5);
+    gs = 1;
+    gb = 2;
+    gc = 3;
+    assertEqual(add_bang_nest(), 3);
+}
+
 int suite_castadd(void)
 {
     suite_setup("Unsigned-char cast add");
     suite_add_test(test_fire);
     suite_add_test(test_nofire);
+    suite_add_test(test_unary);
     return suite_run();
 }
 

@@ -786,8 +786,14 @@ static int heira_impl(LVALUE *lval)
         lval->stage_add = NULL;
         return 0;
     } else if (cmatch('!')) {
+        int saved_uchar = c_uchar_cast;
+
+        /* l_lneg tests HL. Clear the cast so the sum widens first.
+           An inner cast sets the flag again for its own operand. */
+        c_uchar_cast = 0;
         if (heira(lval))
             rvalue(lval);
+        c_uchar_cast = saved_uchar;
         lneg(lval);
         lval->binop = lneg;
         lval->const_val = !lval->const_val;

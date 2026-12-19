@@ -764,7 +764,7 @@ test_castadd_asm: castadd.c
 	  if byte "$$d/o2.opt" $$fn; then :; else echo "missing -O2 byte add in $$fn"; exit 1; fi; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost its wide add"; exit 1; fi; \
 	done; \
-	for fn in add_chain add_const add_lit add_acc add_signed add_cmp add_cmpparen add_and add_assign add_assign_full add_nocast add_shift add_sub add_wide add_later add_tern add_comma_drop add_call_right; do \
+	for fn in add_chain add_const add_lit add_acc add_signed add_cmp add_cmpparen add_and add_assign add_assign_full add_nocast add_shift add_sub add_wide add_later add_tern add_comma_drop add_call_right add_bang add_bang_group add_bang_dbl add_bang_mem add_bang_ptr add_bang_local; do \
 	  no_byte "$$d/o0.opt" $$fn; \
 	  no_byte "$$d/o2.opt" $$fn; \
 	done; \
