@@ -6404,6 +6404,15 @@ void zwiden_stack_to_long(LVALUE *lval)
     }
 }
 
+/* H nonzero is outside 0..255, including a sign-extended negative.
+   The following char chain compares L only. */
+void gen_switch_byte_guard(int label)
+{
+    ol("ld\ta,h");
+    ol("or\ta");
+    opjump("nz,", label, 0);
+}
+
 void gen_switch_preamble(Kind kind)
 {
     if ( kind == KIND_CHAR ) {

@@ -603,7 +603,7 @@ are guarded off Rabbit 4000/6000, whose native 16-bit op is smaller.
 ```
 OPT_LSHIFT32, OPT_RSHIFT32, OPT_ADD32, OPT_SUB16, OPT_SUB32,
 OPT_INT_COMPARE, OPT_LONG_COMPARE, OPT_UCHAR_MULT, OPT_DOUBLE_CONST,
-OPT_CHAR_COMPARE, OPT_CONST_MUL
+OPT_CHAR_COMPARE, OPT_CONST_MUL, OPT_SWITCH_BYTE
 ```
 
 The default mask is `OPT_RSHIFT32 | OPT_LSHIFT32 | OPT_INT_COMPARE`.
@@ -616,6 +616,19 @@ individually selectable and off by default.
 This is the correct place to put "same semantics, faster sequence" work: the flags
 are already plumbed through, and each one is a bounded change with an obvious
 opt-out for reviewers who want the old size behaviour.
+
+`OPT_SWITCH_BYTE` (`switchbyte`, and therefore `all`) emits the char
+compare chain for an `int` or `short` switch of 1..8 labels when every
+label is in 0..255. The dispatcher tests H and branches to the default
+label, or to the switch exit when the switch has no default, then uses
+the existing `ld a,l` / `cp` / `jp z` sequence. A nonzero H is the miss
+a word compare would take, so 256 does not select case 0 and a
+sign-extended negative does not select the case with the same low byte.
+Char switches already use that chain. Long, long long and cptr switches
+keep their helpers. With the bit clear, the word table is unchanged.
+copt cannot make this choice: the table is a variable run of `defw`
+pairs after `call l_case`, and a peephole rule matches a fixed window
+of instruction text.
 
 The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
 `^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and

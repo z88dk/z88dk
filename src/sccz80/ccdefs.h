@@ -113,6 +113,7 @@ extern int gen_push_function_argument(Kind expr, Type *type, int push_sdccchar);
 extern void gen_switch_preamble(Kind kind);
 extern void gen_switch_case(Kind kind, int64_t value, int label);
 extern void gen_switch_postamble(Kind kind);
+extern void gen_switch_byte_guard(int label);
 extern void gen_jp_label(int label, int end_of_scope);
 extern void gen_save_pointer(LVALUE *lval);
 
