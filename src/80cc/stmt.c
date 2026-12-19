@@ -117,10 +117,10 @@ static struct nodepair *statement_inner(void)
     int locstatic; /* have we had the static keyword */
     struct nodepair *pair = calloc(1,sizeof(*pair));
     Node   *node;
-    char    named[NAMESIZE];
+    char    named[LOOPNAMES];
 
     /* A label parsed just before names this statement if it is a loop or a switch (C2y named loops) */
-    strcpy(named, pending_loop_name);
+    snprintf(named, sizeof(named), "%s", pending_loop_name);
     pending_loop_name[0] = 0;
     loop_name_next[0] = 0;
     blanks();
@@ -315,8 +315,17 @@ static struct nodepair *statement_inner(void)
                     pending_loop_name[0] = 0;
                     st = STEXP;
                 } else {
-                    struct nodepair *rest = statement();
+                    struct nodepair *rest;
                     array *stmts = array_init(NULL);
+
+                    /* Labels stack: this one joins those already in front of the statement. */
+                    if (named[0]) {
+                        char own[LOOPNAMES];
+
+                        snprintf(own, sizeof(own), "%s", pending_loop_name);
+                        snprintf(pending_loop_name, LOOPNAMES, "%s%s", named, own[0] ? own + 1 : "|");
+                    }
+                    rest = statement();
 
                     array_add(stmts, pair->node);
                     if (rest->node)
@@ -1039,15 +1048,17 @@ Node *doreturn(char type)
 static int named_target(WHILE_TAB **out, int loop_only)
 {
     char sname[NAMESIZE];
+    char key[NAMESIZE + 2];
     WHILE_TAB *p;
 
     *out = NULL;
     if (!symname(sname))
         return 0;
     ext_check("named-loops", "c2y", loop_only ? "a named continue" : "a named break");
+    snprintf(key, sizeof(key), "|%s|", sname);
     for (p = wqptr; p > wqueue; ) {
         --p;
-        if (strcmp(p->name, sname) != 0)
+        if (strstr(p->name, key) == NULL)
             continue;
         if (loop_only && p->loop == 0)
             errorfmt("'%s' labels a switch, which `continue` cannot name", 0, sname);

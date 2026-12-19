@@ -83,7 +83,7 @@ endif
 # funcinit.c is an initialiser use of __func__. Initialisers do not see local statics.
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
-# namedloop.c is N3355. 80cc stops at the name after break and continue.
+# namedloop.c is N3355. sccz80 and 80cc both run it. namedbad.c checks the sccz80 wording only.
 # hexbad.c is a 0x prefix with no hex digit. It is checked separately, not run.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
@@ -102,7 +102,7 @@ endif
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c novla.c,$(CFILES))
+CFILES := $(filter-out declspec.c critical.c parendecl.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
