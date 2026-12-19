@@ -280,41 +280,41 @@ __sfr __at 0x71 ROM_EXPANSION_SEL;
 __sfr __at 0x78 TEXTWIN_INC_REG;
 
 
-extern void __LIB__ pc88_wait_vblank();
+extern void __LIB__ pc88_wait_vblank(void);
 
 
 // Misc functions that use the firmware
 
 // Check if Ctrl-STOP is being pressed (1=if pressed, 0 if not)
-extern bool_t __LIB__ pc88_break();
+extern bool_t __LIB__ pc88_break(void);
 
 // Disable the CTRL-STOP effect (when a BASIC routine is being called)
-extern void __LIB__ pc88_breakoff();
+extern void __LIB__ pc88_breakoff(void);
 
 // Restore the CTRL-STOP break command
-extern void __LIB__ pc88_breakon();
+extern void __LIB__ pc88_breakon(void);
 
 // Clear the keyboard buffer
-extern void __LIB__ pc88_clearkey();
+extern void __LIB__ pc88_clearkey(void);
 
 // TRUE if the current DIP switch settings are in V2 mode
-extern bool_t __LIB__ pc88_v2mode();
+extern bool_t __LIB__ pc88_v2mode(void);
 
 // TRUE if the CPU speed is 8mhz
-extern bool_t __LIB__ pc88_8mhz();
+extern bool_t __LIB__ pc88_8mhz(void);
 
 // Test the PC88 mode:  0=V1(S), 1=V1(H), 2=V2
-extern int __LIB__ pc88_mode();
+extern int __LIB__ pc88_mode(void);
 
 // Look for an FM chip. Address for FM if found, otherwise 0
-extern int __LIB__ pc88_fm_addr();
+extern int __LIB__ pc88_fm_addr(void);
 
 
 // Display related functions
 
 // Show/Hide the text cursor
-extern void __LIB__ pc88_cursoron();
-extern void __LIB__ pc88_cursoroff();
+extern void __LIB__ pc88_cursoron(void);
+extern void __LIB__ pc88_cursoroff(void);
 
 // Move the screen cursor to a given position
 extern void __LIB__ pc88_locate(unsigned int x, unsigned int y) __smallc;

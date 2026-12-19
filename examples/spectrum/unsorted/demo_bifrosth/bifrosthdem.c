@@ -23,7 +23,7 @@
 
 extern unsigned char ctiles[];
 
-void pressAnyKey() {
+void pressAnyKey(void) {
     in_wait_nokey();
 
     printInk(7);
@@ -36,7 +36,7 @@ void pressAnyKey() {
     printf("             ");
 }
 
-void pressSpeedKey() {
+void pressSpeedKey(void) {
     int f, key;
 
     for (f = 0; f < 51; ++f) {
@@ -69,7 +69,7 @@ void pressSpeedKey() {
     printf("                             ");
 }
 
-main()
+int main(void)
 {
     int f, g, a, b, c;
 

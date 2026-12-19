@@ -3,13 +3,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int small_delay(){
+int small_delay(void){
     int a=0;
     for(int i=0;i<10000;i++){a++;};
     return a;
 }
 
-void main() {
+void main(void) {
   int x, y, w, h;
   clg();
 

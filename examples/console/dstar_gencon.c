@@ -384,19 +384,19 @@ static const unsigned char levels[][38] = {
      0b01010101, 0b01010101, 0b01010101, 0b01010101,
      0b00000000, 0b00000000, 0b00000000, 0b00000000}};
 
-static void playgame();
-static void setupgame();
-static void gamekeys();
+static void playgame(void);
+static void setupgame(void);
+static void gamekeys(void);
 static void left(unsigned char *ptr);
 static void right(unsigned char *ptr);
 static void down(unsigned char *ptr);
 static void up(unsigned char *ptr);
-static void setuplevel();
-static void drawboard();
-static int checkfinish();
+static void setuplevel(void);
+static void drawboard(void);
+static int checkfinish(void);
 static int standardmiddle(unsigned char nextpos);
 
-int main()
+int main(void)
 {
     int maxx, maxy;
 
@@ -425,7 +425,7 @@ int main()
     return 0;
 }
 
-static void playgame()
+static void playgame(void)
 {
     setupgame(); /* Set level to 1, get level etc */
                  /* Loop while checkfinish() says we haven't finished! */
@@ -438,7 +438,7 @@ static void playgame()
 
 /* Set some variables up at the start.. */
 
-static void setupgame()
+static void setupgame(void)
 {
     ballorbox = 0;
     level = STARTLEV;
@@ -446,7 +446,7 @@ static void setupgame()
 }
 
 #ifndef USE_JOYSTICK
-static void gamekeys()
+static void gamekeys(void)
 {
     unsigned char *charptr;
 
@@ -493,7 +493,7 @@ static void gamekeys()
     }
 }
 #else
-static void gamekeys()
+static void gamekeys(void)
 {
     unsigned char *charptr;
     unsigned char joy;
@@ -601,7 +601,7 @@ static int standardmiddle(unsigned char nextpos)
  * There are 144 squares in each level, note the use of != instead of
  * </<= - this is quicker to execute on the Z80!
  */
-static int checkfinish()
+static int checkfinish(void)
 {
     unsigned char *ptr;
     int i;
@@ -625,7 +625,7 @@ static int checkfinish()
  * Level data is stored as two bits per square, so we have to shift our
  * picked up byte round to get it
  */
-static void setuplevel()
+static void setuplevel(void)
 {
     int y;
     const unsigned char *ptr;
@@ -659,7 +659,7 @@ static void setuplevel()
 #endif
 }
 
-static void drawboard()
+static void drawboard(void)
 {
     unsigned char x, y;
     unsigned char *ptr;

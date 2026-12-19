@@ -222,16 +222,16 @@ struct flos_file {
 extern struct flos_file *flos_lastfile;
 
 // Get the FLOS OS version
-extern unsigned int __LIB__ flos_version();
+extern unsigned int __LIB__ flos_version(void);
 
 // Get the OSCA architecture version
-extern unsigned int __LIB__ osca_version();
+extern unsigned int __LIB__ osca_version(void);
 
 // Video control
-extern void __LIB__ page_in_video();
-extern void __LIB__ page_out_video();
+extern void __LIB__ page_in_video(void);
+extern void __LIB__ page_out_video(void);
 // Wait video HW to be ready
-extern void __LIB__ wait_vrt();
+extern void __LIB__ wait_vrt(void);
 extern int __LIB__  flos_paper(int color);
 extern void __LIB__ set_pen(int color);
 extern int __LIB__  get_pen(int color);
@@ -240,32 +240,32 @@ extern int __LIB__ flos_get_input_string(char *s,int len);
 
 // Memory bank control (range: 0 - 14)
 //	Set/Get which of the 32KB banks is mapped into address space $8000-$ffff
-extern int __LIB__ get_bank();
+extern int __LIB__ get_bank(void);
 extern void __LIB__  set_bank(int bank);
 //	Activate, if possible, the nect memory bank
-extern int __LIB__ inc_bank();
+extern int __LIB__ inc_bank(void);
 
 // Disk control
 extern int __LIB__  change_volume(int volume);
-extern struct flos_volume __LIB__ *get_volume_list();
-extern int __LIB__ get_volume_count();     // Total number of 'drives' (1..n)
-extern int __LIB__ get_current_volume();   // Current 'drive' (0..n)
-extern int __LIB__ check_volume_format();
-extern unsigned long __LIB__ get_total_sectors();
+extern struct flos_volume __LIB__ *get_volume_list(void);
+extern int __LIB__ get_volume_count(void);     // Total number of 'drives' (1..n)
+extern int __LIB__ get_current_volume(void);   // Current 'drive' (0..n)
+extern int __LIB__ check_volume_format(void);
+extern unsigned long __LIB__ get_total_sectors(void);
 // Directory related commands
 extern int __LIB__  change_dir(char * dirname);
 extern int __LIB__  make_dir(char * dirname);
 extern int __LIB__  delete_dir(char * dirname);
-extern int __LIB__ parent_dir();
-extern int __LIB__ root_dir();
-extern int __LIB__ dir_move_first();
-extern int __LIB__ dir_move_next();
-extern int __LIB__ dir_get_entry_type();  // 0=normal, 1=directory
-extern int __LIB__ dir_get_entry_name();
-extern unsigned long __LIB__ dir_get_entry_size();
-extern void __LIB__ store_dir_position();
-extern void __LIB__ restore_dir_position();
-extern int __LIB__ get_dir_name();
+extern int __LIB__ parent_dir(void);
+extern int __LIB__ root_dir(void);
+extern int __LIB__ dir_move_first(void);
+extern int __LIB__ dir_move_next(void);
+extern int __LIB__ dir_get_entry_type(void);  // 0=normal, 1=directory
+extern int __LIB__ dir_get_entry_name(void);
+extern unsigned long __LIB__ dir_get_entry_size(void);
+extern void __LIB__ store_dir_position(void);
+extern void __LIB__ restore_dir_position(void);
+extern int __LIB__ get_dir_name(void);
 // FAT16 file handling
 extern int __LIB__  create_file(char * filename);
 extern int __LIB__  erase_file(char * filename);
@@ -286,10 +286,10 @@ extern int  __LIB__ force_load(char *address, int bank);
 extern int  __LIB__ write_bytes_to_file(char *filename, char *address, int bank, unsigned long len);
 
 // Drivers
-extern struct flos_device __LIB__ *get_device_list();
-extern struct flos_driver_table __LIB__ *get_driver_list();
-extern int __LIB__ get_device_info();
-extern int __LIB__ get_device_count();
+extern struct flos_device __LIB__ *get_device_list(void);
+extern struct flos_driver_table __LIB__ *get_driver_list(void);
+extern int __LIB__ get_device_info(void);
+extern int __LIB__ get_device_count(void);
 
 
 // And now a list of the same non-FASTCALL functions using CALLEE linkage

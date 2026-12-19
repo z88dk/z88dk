@@ -64,7 +64,7 @@ void PSG_setFrequency(u8 channel, u16 value)
 }
 
 
-void PSG_init()
+void PSG_init(void)
 {
     u8 i;
     for (i = 0; i < 3; i++)

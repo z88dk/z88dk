@@ -52,7 +52,7 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 	done = ((delayCounter > DELAY_MIN) && (pressed & PORT_A_KEY_1));
 }
 
-static void spritesmindInit( )
+static void spritesmindInit(void)
 {
 	done = false;
 	delayCounter = 0;
@@ -76,7 +76,7 @@ static void spritesmindInit( )
 	SMS_displayOn();
 }
 
-static void spritesmindUpdate( )
+static void spritesmindUpdate(void)
 {
 	if (done)
 	{

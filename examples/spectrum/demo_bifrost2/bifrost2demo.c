@@ -22,7 +22,7 @@
 
 extern unsigned char ctiles[];
 
-void pressAnyKey() {
+void pressAnyKey(void) {
     in_WaitForNoKey();
 
     printInk(7);
@@ -35,7 +35,7 @@ void pressAnyKey() {
     printf("              ");
 }
 
-main()
+int main(void)
 {
     int px, py, tile, attr, f, key;
 

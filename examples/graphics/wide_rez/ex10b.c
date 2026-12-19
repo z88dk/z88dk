@@ -37,7 +37,7 @@ Contact the author:
 #pragma output nogfxglobals
 unsigned char stencil[256*4];
 
-main() {
+int main(void) {
 	int c, l;
 	unsigned char i;
 	unsigned int dly;

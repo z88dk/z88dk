@@ -120,7 +120,7 @@ void psgplay(unsigned char melody[])
     }
 }
 
-void main()
+void main(void)
 {
     psg_init();
     psg_channels(chanAll, chanNone); // set all channels to tone generation

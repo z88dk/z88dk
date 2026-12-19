@@ -13,7 +13,7 @@ float eps;
 int n;
 float xmax,ymax;
 
-void main()
+void main(void)
 {
 
  	clg();

@@ -20,7 +20,7 @@ static char* Colour[] = {
     "White"
 };
 
-void main() {
+void main(void) {
 
     int x;
 

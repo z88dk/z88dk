@@ -17,7 +17,7 @@ int k;
 int color;
 float l,m,n,o,p;
 
-void main()
+void main(void)
 {
 
  	fputc_cons(12);

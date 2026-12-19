@@ -146,7 +146,7 @@ extern unsigned long __LIB__  mmc_size(struct MMC mmc_descriptor) __z88dk_fastca
 // extern int __LIB__ mmc_wait_response();  // cs_low somewhere..
 
 // Wait for the data being transferred ($FE), if anything goes wrong get the err. code or $FF if timeout.
-extern int __LIB__ mmc_waitdata_token();
+extern int __LIB__ mmc_waitdata_token(void);
 
 // Read multiple 512 byte data blocks from the MMC card (fastest way)
 extern int __LIB__ mmc_read_multidata(struct MMC mmc_descriptor, long card_address, unsigned char *address, int block_count) __smallc;

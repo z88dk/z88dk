@@ -57,7 +57,7 @@ void UpdateStage7MiddleBoss2(enemy *en)
 	DrawSpriteArray(STAGE7MIDDLEBOSSBASE,en->enemyposx,en->enemyposy,48,32);
 }
 
-void FinishStage7MiddleBoss()
+void FinishStage7MiddleBoss(void)
 {
 	// Nos cargamos las arañillas
 	KillEnemies(1);

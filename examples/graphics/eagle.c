@@ -1665,7 +1665,7 @@ static unsigned char svg_picture[] = {
 
 
 
-int main ()
+int main(void)
 {
 	clg();
 	draw_profile(5, 5, 200, svg_picture);

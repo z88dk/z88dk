@@ -12,7 +12,7 @@ extern unsigned char binary_data[];
    BINARY "tonteria.exp"
 #endasm
 
-main(){
+int main(void){
 	cpc_SetModo(1);
 	// UnExo disables interrupts while processing file.
 	cpc_UnExo(binary_data,0xc000);

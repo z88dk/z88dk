@@ -10,7 +10,7 @@ extern unsigned int screen_bases_screen_timer;
 extern unsigned int screen_over_screen_delay;
 extern unsigned char hacker_sound;
 
-void screen_over_screen_init()
+void screen_over_screen_init(void)
 {
 	screen_over_screen_delay = 500;
 	if (hacker_sound)
@@ -19,7 +19,7 @@ void screen_over_screen_init()
 	}
 }
 
-void screen_over_screen_load()
+void screen_over_screen_load(void)
 {
 	unsigned char pause;
 	engine_font_manager_draw_text(LOCALE_OVER, GLOBAL_LFT_SIDE, GLOBAL_MID_LINE);

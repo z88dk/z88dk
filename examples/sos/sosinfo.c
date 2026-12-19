@@ -12,7 +12,7 @@
 
 unsigned int x;
 
-main()
+int main(void)
 {
 	printf("-- S-OS Information --\n");
 	x=get_sos_model();

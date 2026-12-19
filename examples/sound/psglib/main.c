@@ -21,7 +21,7 @@
 
 #define USE_JOYSTICK 1
 
-int readkey() {
+int readkey(void) {
 #ifdef USE_JOYSTICK
    int k = joystick(1);
    if ( k & MOVE_UP ) return '0';
@@ -36,7 +36,7 @@ int readkey() {
 }
 
 
-void main()
+void main(void)
 {
    printf("%cPSGLib example\n",12);
 

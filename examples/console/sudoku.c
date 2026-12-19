@@ -269,7 +269,7 @@ process_solo:
    return 0;
 }
 
-main()
+int main(void)
 {
    uint8_t i, j;
    int16_t c;

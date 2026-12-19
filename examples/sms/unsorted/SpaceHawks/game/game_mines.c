@@ -21,7 +21,7 @@ static fixPoint minesPosition[4];
 static u8 minesDir[4];
 static u8 mineOnScreen;
 
-void mines_init( )
+void mines_init(void)
 {
 	SMS_loadTiles(mine_bin, TILE_MINE, mine_bin_size);
 	
@@ -77,7 +77,7 @@ nextUpd:
 }
 
 /*
-void mines_updateV( )
+void mines_updateV(void)
 {
 	u8 i = 4;
 
@@ -94,7 +94,7 @@ void mines_updateV( )
 }
 */
 
-void mines_reset( )
+void mines_reset(void)
 {
 	u8 i;
 	
@@ -108,13 +108,13 @@ void mines_reset( )
 }
 
 
-void mines_kill( )
+void mines_kill(void)
 {
 	mineOnScreen = 0;
 }
 
 
-bool mines_collideBullet( )
+bool mines_collideBullet(void)
 {
 	u8 i;
 	fix16 diff;
@@ -163,7 +163,7 @@ bool mines_collideBullet( )
 	return false;
 }
 
-bool mines_collideShip( )
+bool mines_collideShip(void)
 {
 	u8 i;
 	fixPoint *point;

@@ -258,7 +258,7 @@ UBYTE menu_cursor_pos;
 UBYTE cursor_x;
 UBYTE cursor_y;
 
-void set_cursor()
+void set_cursor(void)
 {
     UBYTE x, y, i;
 
@@ -278,7 +278,7 @@ void set_cursor()
     }
 }
 
-void move_cursor()
+void move_cursor(void)
 {
   UBYTE x, y;
 
@@ -289,7 +289,7 @@ void move_cursor()
 		  cursor_y+16 - cursors[current_cursor].hot_y + (y<<3));
 }
 
-void move_menu_cursor()
+void move_menu_cursor(void)
 {
   move_sprite(0,
 	      ((icons[menu_cursor_pos].x+icons[menu_cursor_pos].w)<<3) + 4,
@@ -336,7 +336,7 @@ void reset_icon(UBYTE icon)
 		  NULL);
 }
 
-void splash()
+void splash(void)
 {
   UBYTE x, y;
 
@@ -380,7 +380,7 @@ void splash()
   // HIDE_SPRITES;
 }
 
-void menu()
+void menu(void)
 {
   UBYTE i, key;
   UBYTE slowdown;
@@ -450,7 +450,7 @@ void menu()
   current_cursor = cursor;
 }
 
-void run()
+void run(void)
 {
   UBYTE key;
   UBYTE slowdown;
@@ -508,7 +508,7 @@ void run()
   }
 }
 
-void main()
+void main(void)
 {
   /* Initialize sprite palette */
   OBP1_REG = 0xE0U;

@@ -79,7 +79,7 @@ int sig_shr(int number, int shift) {
 	}
 }
 
-int wait_joy1_release() {
+int wait_joy1_release(void) {
 	while (read_joypad1()) {
 		wait_vblank_noint();
 	}
@@ -112,7 +112,7 @@ void draw_score(playfield_rec *playfield) {
 	draw_option_panel(14, 0, playfield);
 }
 
-void draw_bkg() {
+void draw_bkg(void) {
 	set_bkg_map(bkg_top1, 0, 0, 32, 1);
 	set_bkg_map(bkg_top2, 0, 1, 32, 1);
 	set_bkg_map(bkg_bottom, 0, 23, 32, 1);
@@ -517,7 +517,7 @@ void select_options(paddle_rec *paddles, playfield_rec *playfield) {
 	set_sprite(63, 0, -16, 1);
 }
 
-void main() { 
+void main(void) { 
     int joy1, joy2; 
     int i; 
     playfield_rec playfield; 

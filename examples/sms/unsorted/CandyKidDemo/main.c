@@ -6,8 +6,8 @@ unsigned char hacker_debug, hacker_splash;
 unsigned char hacker_steps, hacker_delay, hacker_hands, hacker_music, hacker_sound, hacker_paths;
 unsigned char curr_screen_type, next_screen_type;
 
-void custom_initialize();
-void custom_load_content();
+void custom_initialize(void);
+void custom_load_content(void);
 void custom_screen_manager_load(unsigned char screen_type);
 void custom_screen_manager_update(unsigned char *screen_type, const unsigned int curr_joypad1, const unsigned int prev_joypad1);
 
@@ -79,7 +79,7 @@ void main (void)
 	}
 }
 
-void custom_initialize()
+void custom_initialize(void)
 {
 	engine_hack_manager_init();
 	engine_hack_manager_invert();
@@ -125,7 +125,7 @@ void custom_initialize()
 	engine_enemy_manager_init();
 	engine_path_manager_init();
 }
-void custom_load_content()
+void custom_load_content(void)
 {
 	if (hacker_splash)
 	{

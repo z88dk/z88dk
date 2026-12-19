@@ -125,7 +125,7 @@ static void drawboard(void);
 static void puttiblock(unsigned char spr,int x, int y);
 static void dovzcopyasm(void);
 
-void main()
+void main(void)
 {
         redrawscreen();         /* Define the windows */
         playgame();     /* Play the game */
@@ -133,13 +133,13 @@ void main()
 
 }
 
-void myexit()
+void myexit(void)
 {
         exit(0);                /* Get outta here! */
 }
 
 
-void playgame()
+void playgame(void)
 {
         setupgame();            /* Set level to 1, get level etc */
 /* Loop while checkfinish() says we haven't finished! */
@@ -152,7 +152,7 @@ void playgame()
 
 /* Set some variables up at the start.. */
 
-void setupgame()
+void setupgame(void)
 {
         ballorbox=NO;
         level=STARTLEV;
@@ -160,7 +160,7 @@ void setupgame()
 }
 
 
-void gamekeys()
+void gamekeys(void)
 {
         char *charptr;
 
@@ -277,7 +277,7 @@ int standardmiddle(char nextpos)
  * </<= - this is quicker to execute on the Z80!
  */
 
-int checkfinish()
+int checkfinish(void)
 {
         char *ptr;
         int i;
@@ -300,7 +300,7 @@ int checkfinish()
  * picked up byte round to get it
  */
 
-void setuplevel()
+void setuplevel(void)
 {
         int y,x;
         char *ptr,*ptr2;
@@ -355,7 +355,7 @@ void redrawscreen(void)
  * of a performance hit when it was converted over from asm
  */
 
-void drawboard()
+void drawboard(void)
 {
         int x,y;
         char *ptr;
@@ -412,7 +412,7 @@ void puttiblock(unsigned char spr,int x, int y)
  */
 
 
-void dovzcopyasm()
+void dovzcopyasm(void)
 {
 #asm
         ld      de,28672

@@ -350,6 +350,20 @@ static Type *call_ret_struct(const Node *n)
     return NULL;
 }
 
+/* The struct type of a conditional whose arms are structs, or NULL. The conditional node carries no type of its own. */
+static Type *struct_ternary_type(const Node *n)
+{
+    Type *t;
+
+    if (!n || n->ast_type != AST_TERNARY || !n->then || !n->els) return NULL;
+    if (n->then->type && n->then->type->kind == KIND_STRUCT) return n->then->type;
+    if (n->els->type && n->els->type->kind == KIND_STRUCT) return n->els->type;
+    if ((t = call_ret_struct(n->then)) != NULL) return t;
+    if ((t = call_ret_struct(n->els)) != NULL) return t;
+    if ((t = struct_ternary_type(n->then)) != NULL) return t;
+    return struct_ternary_type(n->els);
+}
+
 /* Address of a fresh anonymous aggregate in this frame: the result buffer of a
    struct-returning call that has no destination of its own (`f();`, `f().x`,
    `g(f())`). */
@@ -2792,6 +2806,27 @@ static int agg_lvalue_addr(Builder *b, Node *node)
        address. */
     if (call_ret_struct(node))
         return build_expr(b, node);
+    /* `c ? s1 : s2` of an aggregate type: the address of whichever arm runs */
+    if (node->ast_type == AST_TERNARY && node->cond && node->then && node->els) {
+        int then_bb = ir_bb_new(b->f);
+        int els_bb  = ir_bb_new(b->f);
+        int exit_bb = ir_bb_new(b->f);
+        int result  = new_temp(b, 2); b->f->vregs[result].width = 2;
+
+        if (build_cond(b, node->cond, then_bb, els_bb) != 0) return -1;
+        enter_bb(b, then_bb);
+        int t = agg_lvalue_addr(b, node->then);
+        if (t < 0) return -1;
+        ir_emit_mov(cur_bb(b), result, t);
+        ir_emit_br(cur_bb(b), exit_bb);
+        enter_bb(b, els_bb);
+        int e = agg_lvalue_addr(b, node->els);
+        if (e < 0) return -1;
+        ir_emit_mov(cur_bb(b), result, e);
+        ir_emit_br(cur_bb(b), exit_bb);
+        enter_bb(b, exit_bb);
+        return result;
+    }
     return build_fail("aggregate address lvalue shape deferred");
 }
 
@@ -5432,7 +5467,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 for (int i = 0; i < n_args && all_ok; i++) {
                     Node *a = array_get_byindex(n->args, i);
                     int nvol = 0;
-                    if (!a || (a->type && a->type->kind == KIND_STRUCT)
+                    if (!a || (a->type && a->type->kind == KIND_STRUCT) || struct_ternary_type(a)
                         || !arg_pure_nonvolatile(a, &nvol))
                         all_ok = 0;
                     else {
@@ -5470,6 +5505,17 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                     if (pre_v[i] < 0) { free(args); free(arg_pushed_bytes); return -1; }
                 }
             }
+            /* A struct-valued conditional argument: its address is chosen by control flow, which would end the
+               block the pushes have to share, so it is computed ahead of them. */
+            int pre_agg[64];
+            for (int i = 0; i < n_args && i < 64; i++) {
+                Node *a = array_get_byindex(n->args, i);
+                pre_agg[i] = -1;
+                if (struct_ternary_type(a)) {
+                    pre_agg[i] = agg_lvalue_addr(b, a);
+                    if (pre_agg[i] < 0) { free(args); free(arg_pushed_bytes); return -1; }
+                }
+            }
             int push_bb   = b->cur_bb_id;
             int pushable  = 1;
             int push_ops[64];
@@ -5496,11 +5542,13 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                        pointer like any scalar (z88dk's lax by-reference
                        idiom, e.g. memcmp(struct,struct,n)). */
                 Type *a_sty = call_ret_struct(a);
+                if (!a_sty) a_sty = struct_ternary_type(a);
                 int arg_is_struct = a_sty || (a && a->type && a->type->kind == KIND_STRUCT);
                 Type *pt_i = call_param_type(n, n->sym->ctype, i);
                 int is_struct = arg_is_struct && pt_i && pt_i->kind == KIND_STRUCT;
                 if (is_struct) has_struct_arg = 1;
                 int v = (reorder && pre_v[i] >= 0) ? pre_v[i]
+                      : (i < 64 && pre_agg[i] >= 0) ? pre_agg[i]
                       : arg_is_struct ? agg_lvalue_addr(b, a) : build_expr(b, a);
                 if (v < 0) { free(args); free(arg_pushed_bytes); return -1; }
                 /* __z88dk_sdccdecl: a char parameter is passed as ONE
@@ -5778,7 +5826,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 Node *a = array_get_byindex(n->args, i);
                 /* Struct/union by value → its address (z88dk by-reference
                    aggregate ABI; same as the direct-call path above). */
-                int v = (a && a->type && a->type->kind == KIND_STRUCT)
+                int v = ((a && a->type && a->type->kind == KIND_STRUCT) || struct_ternary_type(a))
                       ? agg_lvalue_addr(b, a)
                       : build_expr(b, a);
                 if (v < 0) { free(args); return -1; }

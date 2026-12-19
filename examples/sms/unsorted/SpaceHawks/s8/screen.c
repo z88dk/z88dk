@@ -33,7 +33,7 @@ bool SCREEN_isSCurrent( unsigned char id  ) __z88dk_fastcall
 /**
  * Update game logic
  */
-void SCREEN_update( )
+void SCREEN_update(void)
 {
 	if (currentScreen && (currentScreen->update))
 		currentScreen->update();
@@ -42,7 +42,7 @@ void SCREEN_update( )
 /**
  * 
  */
-void SCREEN_updateVBlank(  )
+void SCREEN_updateVBlank(void)
 {
 	if (currentScreen && (currentScreen->updateVBlank))
 		currentScreen->updateVBlank();
@@ -51,7 +51,7 @@ void SCREEN_updateVBlank(  )
 /**
  * Line update
  **/
-void SCREEN_updateHBlank(  )
+void SCREEN_updateHBlank(void)
 {
 	if (currentScreen && (currentScreen->updateHBlank))
 		currentScreen->updateHBlank();

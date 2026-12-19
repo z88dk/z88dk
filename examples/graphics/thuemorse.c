@@ -44,7 +44,7 @@ void byte_unroll(int num) {
     }
 }
 
-void main()
+void main(void)
 {
   clg();
   unplot(0,0);

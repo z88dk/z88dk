@@ -39,7 +39,7 @@ void right(float degree){
     turtle_r += degree;
 }
 
-void home(){
+void home(void){
     turtle_x=getmaxx()/2.0;
     turtle_y=getmaxy()/2.0;
 
@@ -60,13 +60,13 @@ float towards(float x_, float y_){
     return turtle_r;
 }
 
-float heading(){
+float heading(void){
     return turtle_r;
 }
 
-void penup(){
+void penup(void){
     turtle_mode=0;
 }
-void pendown(){
+void pendown(void){
     turtle_mode=1;
 }

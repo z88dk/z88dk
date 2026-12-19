@@ -127,25 +127,25 @@ static unsigned char windclr[]= {
 /* Used for the map, keep it global so we can close it easily! */
 static struct window graphics;
 
-static void myexit();
-static void playgame();
-static void setupgame();
-static void gamekeys();
+static void myexit(void);
+static void playgame(void);
+static void setupgame(void);
+static void gamekeys(void);
 static void left(unsigned char *ptr);
 static void right(unsigned char *ptr);
 static void down(unsigned char *ptr);
 static void up(unsigned char *ptr);
 static int standardmiddle(unsigned char nextpos);
-static void setuplevel();
+static void setuplevel(void);
 void dstar_redrawscreen(void);
 static void puttiblock(unsigned char spr,int x, int y);
-static void drawboard();
-static void doozcopyasm();
-static int checkfinish();
+static void drawboard(void);
+static void doozcopyasm(void);
+static int checkfinish(void);
 
 
 
-int main()
+int main(void)
 {
     gameon=0;
     dstar_redrawscreen();         /* Define the windows */
@@ -154,14 +154,14 @@ int main()
 	return 0;
 }
 
-void myexit()
+void myexit(void)
 {
     closegfx(&graphics);     /* Close the Map window */
     exit(0);                /* Get outta here! */
 }
 
 
-void playgame()
+void playgame(void)
 {
     setupgame();            /* Set level to 1, get level etc */
 
@@ -174,7 +174,7 @@ void playgame()
 
 /* Set some variables up at the start.. */
 
-void setupgame()
+void setupgame(void)
 {
     ballorbox=NO;
     level=STARTLEV;
@@ -182,7 +182,7 @@ void setupgame()
 }
 
 
-void gamekeys()
+void gamekeys(void)
 {
     unsigned char *charptr;
 
@@ -303,7 +303,7 @@ int standardmiddle(unsigned char nextpos)
  * There are 144 squares in each level, note the use of != instead of
  * </<= - this is quicker to execute on the Z80!
  */
-int checkfinish()
+int checkfinish(void)
 {
     unsigned char *ptr;
     int i;
@@ -328,7 +328,7 @@ int checkfinish()
  * picked up byte round to get it
  */
 
-void setuplevel()
+void setuplevel(void)
 {
     int y,x;
     unsigned char *ptr,*ptr2;
@@ -404,7 +404,7 @@ void dstar_redrawscreen(void)
  * of a performance hit when it was converted over from asm
  */
 
-void drawboard()
+void drawboard(void)
 {
     int x,y;
     unsigned char *ptr;
@@ -459,7 +459,7 @@ void puttiblock(unsigned char spr,int x, int y)
  */
 
 
-void doozcopyasm()
+void doozcopyasm(void)
 {
 #asm
 

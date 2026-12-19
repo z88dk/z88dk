@@ -46,7 +46,7 @@ static u8 nextHiscoreValue[6];//99999 + \0
 //
 //only answer is to compute it whenever we want 
 //to draw it just after frameInterrupt
-static void	computeHiscoreValue()
+static void	computeHiscoreValue(void)
 {
 	//based on itoa (no magic here)
 	u8 invertString[6]; //99999 + \0
@@ -84,12 +84,12 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 	}		
 }
 
-static void jumpNext()
+static void jumpNext(void)
 {
 	setCurrentScreen(TITLE_SCREEN);	
 }
 
-static void drawScore()
+static void drawScore(void)
 {
 	//faster/easier this way ;)
 
@@ -131,7 +131,7 @@ static void drawScore()
 }
 
 
-static void hiInit( )
+static void hiInit(void)
 {
 	u8 idx;
 
@@ -194,7 +194,7 @@ static void hiInit( )
 	SMS_displayOn();
 }
 
-static void hiUpdate( )
+static void hiUpdate(void)
 {
 	//do it first, VERY important
 	rastercolor_vint();
@@ -226,7 +226,7 @@ static void hiUpdate( )
 
 /*
  * alreay called on setCurrentScreen
-void hiClose()
+void hiClose(void)
 {
 	SMS_disableLineInterrupt();
 	

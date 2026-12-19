@@ -103,7 +103,7 @@
 #define FASTMODE 1
 #endif
 
-void main()
+void main(void)
 {
 #ifdef FASTMODE
 	gen_tv_field_init(0);

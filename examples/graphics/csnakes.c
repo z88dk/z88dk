@@ -90,7 +90,7 @@ int move_snake(struct snake* p)
     return (1);
 }
 
-int play_game()
+int play_game(void)
 {
     while (1) {
         if (move_snake(&p1) == 0) {
@@ -119,7 +119,7 @@ int play_game()
     }
 }
 
-main()
+int main(void)
 {
 
 #ifdef JOYSTICK_DIALOG

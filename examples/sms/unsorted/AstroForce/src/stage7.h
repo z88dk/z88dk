@@ -1,4 +1,4 @@
-void CheckStage7PlayerMovement()
+void CheckStage7PlayerMovement(void)
 {
 	unsigned int ny;
 	unsigned char l,m;
@@ -26,7 +26,7 @@ void CheckStage7PlayerMovement()
 	
 }
 
-void UpdateStage7()
+void UpdateStage7(void)
 {
 	unsigned int sf;
 	
@@ -64,7 +64,7 @@ void UpdateStage7()
 }
 
 // Pantalla de juego
-void InitStage7()
+void InitStage7(void)
 {
 	// Load tiles
 	LoadTiles(stage7tiles_psgcompr,stage7tiles_psgcompr_bank);

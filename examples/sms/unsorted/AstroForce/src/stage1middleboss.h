@@ -11,7 +11,7 @@ void UpdateStage1MiddleBoss1(enemy *en)
 		InitEnemy(en->enemyposx+12,en->enemyposy+24,STAGE1MIDDLEBOSSB);
 }
 
-void FinishStage1MiddleBoss()
+void FinishStage1MiddleBoss(void)
 {
 	// Pasamos al siguiente paso de scroll
 	updatescrollact();

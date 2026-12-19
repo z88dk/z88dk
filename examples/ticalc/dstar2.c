@@ -57,7 +57,7 @@
 #include <graphics.h>
 #include "dstar.h"
 
-void main()
+void main(void)
 {
 	OpenWindow(); /* Open a window (if needed) */
 

@@ -93,8 +93,8 @@ extern double_t __LIB__ fmin(double_t,double_t) __smallc;
 
 
 /* Utility */
-extern double_t __LIB__ halfpi();        /* pi / 2 */
-extern double_t __LIB__ pi();            /* pi */
+extern double_t __LIB__ halfpi(void);        /* pi / 2 */
+extern double_t __LIB__ pi(void);            /* pi */
 
 /* Helper functions */
 extern double_t __LIB__ atof(char *) __smallc;
@@ -102,8 +102,8 @@ extern void __LIB__ ftoa(double_t, int, char *) __smallc;
 extern void __LIB__ ftoe(double_t, int, char *) __smallc;
 
 /* CPC Only function */
-extern void __LIB__ deg();
-extern void __LIB__ rad();
+extern void __LIB__ deg(void);
+extern void __LIB__ rad(void);
 
 /* Classification */
 #define isinf(x) 0

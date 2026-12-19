@@ -13,7 +13,7 @@
 
 
 
-main()
+int main(void)
 {
         FILE *fp;
         char line[81];

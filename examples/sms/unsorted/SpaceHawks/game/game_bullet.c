@@ -20,14 +20,14 @@ fixPoint bulletPosition;
 //it never change while flying
 static u8 bulletX; 
 
-void bullet_init( )
+void bullet_init(void)
 {
 	SMS_loadTiles(bullet_bin, TILE_BULLET, bullet_bin_size);
 
 	bullet_reset( );
 }
 
-void bullet_checkBombs( )
+void bullet_checkBombs(void)
 {
 	if ( enemies_bombVSBullet( ) )
 	{
@@ -38,7 +38,7 @@ void bullet_checkBombs( )
 	}
 }
 
-void bullet_checkEnemies( )
+void bullet_checkEnemies(void)
 {
 	if (enemies_groupVSBullet( ) )
 	{
@@ -50,7 +50,7 @@ void bullet_checkEnemies( )
 	}
 }
 
-void bullet_checkFlyingEnemies( )
+void bullet_checkFlyingEnemies(void)
 {
 	if ( enemies_flyingVSBullet( ) )
 	{
@@ -64,7 +64,7 @@ void bullet_checkFlyingEnemies( )
 	}
 }
 
-void bullet_checkMines( )
+void bullet_checkMines(void)
 {
 	if (mines_collideBullet( /*&bulletPosition*/) )
 	{
@@ -92,20 +92,20 @@ void bullet_update( u8 moveAllowed ) __z88dk_fastcall
 
 
 /*
-void bullet_updateV( )
+void bullet_updateV(void)
 {
 	if ( bulletPosition.y == GARAGE_Y)	return;
 //	nothing
 }
 */
 
-void bullet_reset( )
+void bullet_reset(void)
 {
 	bulletPosition.y = GARAGE_Y;
 }
 
 
-void bullet_kill( )
+void bullet_kill(void)
 {
 	bullet_reset( );
 }

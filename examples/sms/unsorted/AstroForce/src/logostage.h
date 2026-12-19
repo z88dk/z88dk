@@ -1,4 +1,4 @@
-void InitLogoStage()
+void InitLogoStage(void)
 {
 	// General init
 	InitStage();

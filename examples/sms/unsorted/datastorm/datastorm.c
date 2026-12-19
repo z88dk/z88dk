@@ -190,11 +190,11 @@ void draw_ship(unsigned char x, unsigned char y, unsigned char base_tile, unsign
   add_double_sprite(x, y, base_tile);
 }
 
-void draw_player_ship() {
+void draw_player_ship(void) {
   draw_ship(player_x, player_y, PLAYER_BASE_TILE, !player_looking_left);
 }
 
-void load_ingame_tiles() {
+void load_ingame_tiles(void) {
   SMS_loadTiles(ship_til, 0, ship_til_size);
 }
 
@@ -226,7 +226,7 @@ void generate_lane(unsigned int *buffer) {
   }
 }
 
-void draw_lanes() {
+void draw_lanes(void) {
   unsigned char i;
   unsigned int y;
   unsigned int buffer[32];
@@ -254,11 +254,11 @@ void draw_lanes() {
   }
 }
 
-void change_lane() {
+void change_lane(void) {
   player_target_y = lane_coords[player_target_lane] + LANE_PIXEL_TOP_LIMIT;
 }
 
-void init_shots() {
+void init_shots(void) {
   unsigned char i;
   shot *p;
 
@@ -267,19 +267,19 @@ void init_shots() {
   }
 }
 
-void draw_shot() {
+void draw_shot(void) {
   if (shot_p->flag) {
     draw_ship(shot_p->x, g_y, SHOT_BASE_TILE, shot_p->flag == SHOT_FLAG_RIGHT);
   }
 }
 
-void draw_shots() {
+void draw_shots(void) {
   for (g_i = 0, shot_p = shots, g_y = LANE_PIXEL_TOP_LIMIT; g_i != LANE_COUNT; g_i++, shot_p++, g_y += LANE_PIXEL_HEIGHT) {
     draw_shot();
   }
 }
 
-void move_shot() {
+void move_shot(void) {
   if (shot_p->flag) {
     if (shot_p->flag == SHOT_FLAG_LEFT) {
       shot_p->x -= 6;
@@ -293,13 +293,13 @@ void move_shot() {
   }
 }
 
-void move_shots() {
+void move_shots(void) {
   for (g_i = 0, shot_p = shots; g_i != LANE_COUNT; g_i++, shot_p++) {
     move_shot();
   }
 }
 
-void fire() {
+void fire(void) {
   shot *p = shots + player_current_lane;
   if (!p->flag && player_x == PLAYER_CENTER_X) {
     p->x = player_x;
@@ -309,7 +309,7 @@ void fire() {
   }
 }
 
-void init_enemies() {
+void init_enemies(void) {
   unsigned int i;
   enemy *p;
 
@@ -319,24 +319,24 @@ void init_enemies() {
   }
 }
 
-void draw_enemy() {
+void draw_enemy(void) {
   if (enm_p->spd) {
     draw_ship(enm_p->x, g_y, ENEMY_BASE_TILE + (enm_p->type << ACTOR_TILE_SHIFT), enm_p->spd > 0);
   }
 }
 
-void draw_enemies() {
+void draw_enemies(void) {
   for (g_i = 0, enm_p = enemies, g_y = LANE_PIXEL_TOP_LIMIT; g_i != LANE_COUNT; g_i++, enm_p++, g_y += LANE_PIXEL_HEIGHT) {
     draw_enemy();
   }
 }
 
-void stop_sound() {
+void stop_sound(void) {
   PSGStop();
   PSGSFXStop();
 }
 
-void sound_frame() {
+void sound_frame(void) {
   if (!sound_enabled) {
     stop_sound();
     return;
@@ -346,7 +346,7 @@ void sound_frame() {
   PSGSFXFrame();
 }
 
-void wait_frame() {
+void wait_frame(void) {
   SMS_waitForVBlank();
   sound_frame();
 }
@@ -376,7 +376,7 @@ void change_life_counter(unsigned char next_value) {
   lives_need_update = true;
 }
 
-void kill_player() {
+void kill_player(void) {
   unsigned char i;
 
   if (player_invincible) {
@@ -410,7 +410,7 @@ void kill_player() {
   }
 }
 
-void prepare_score() {
+void prepare_score(void) {
   if (!score_needs_update) {
     return;
   }
@@ -445,7 +445,7 @@ void increase_score(unsigned int how_much) {
   score_needs_update = true;
 }
 
-void init_score() {
+void init_score(void) {
   unsigned char i;
   unsigned char *sc_p;
 
@@ -457,7 +457,7 @@ void init_score() {
   prepare_score();
 }
 
-void draw_score() {
+void draw_score(void) {
   if (!score_needs_update) {
     return;
   }
@@ -466,7 +466,7 @@ void draw_score() {
   score_needs_update = false;
 }
 
-void kill_enemy() {
+void kill_enemy(void) {
   enm_p->spd = 0;
   increase_score(enemy_specs[enm_p->type].score_value);
   PSGSFXPlay(enemy_death_psg, SFX_CHANNEL2 | SFX_CHANNEL3);
@@ -495,7 +495,7 @@ void spawn_enemy(unsigned char type, bool from_left) {
   }
 }
 
-void spawn_random_enemy() {
+void spawn_random_enemy(void) {
   unsigned char type;
 
   g_x = rand() % ENEMY_TYPE_MASK;
@@ -512,7 +512,7 @@ void spawn_random_enemy() {
   spawn_enemy(type, rand() & 1);
 }
 
-void collide_enemy() {
+void collide_enemy(void) {
   shot_p = shots + g_lane;
 
   if (g_lane == player_current_lane && enm_p->x > player_x - 8 && enm_p->x < player_x + 8) {
@@ -570,7 +570,7 @@ void collide_enemy() {
   }
 }
 
-void move_enemies() {
+void move_enemies(void) {
   for (g_lane = 0, enm_p = enemies; g_lane != LANE_COUNT; g_lane++, enm_p++) {
     if (!enm_p->spd) {
       if (enm_p->spawn_delay) {
@@ -625,7 +625,7 @@ void move_enemies() {
   }
 }
 
-void draw_lives() {
+void draw_lives(void) {
   unsigned int buffer[32];
 
   if (!lives_need_update) {
@@ -655,7 +655,7 @@ void draw_lives() {
   lives_need_update = false;
 }
 
-void init_player() {
+void init_player(void) {
   player_x = PLAYER_CENTER_X;
   player_y = PLAYER_MIN_Y;
   player_current_lane = 0;
@@ -663,7 +663,7 @@ void init_player() {
   player_dead = false;
 }
 
-void move_player_target_lane() {
+void move_player_target_lane(void) {
   // Move towards the targeted lane
   if (player_y != player_target_y) {
     if (player_y < player_target_y) {
@@ -676,7 +676,7 @@ void move_player_target_lane() {
   }
 }
 
-void play_horizontal_movement_sfx() {
+void play_horizontal_movement_sfx(void) {
   if (!player_move_x_sfx_counter) {
     PSGSFXPlay(player_move_psg, SFX_CHANNEL2);
     player_move_x_sfx_counter = 32;
@@ -685,7 +685,7 @@ void play_horizontal_movement_sfx() {
   }
 }
 
-void handle_player_movement() {
+void handle_player_movement(void) {
   joy = SMS_getKeysStatus();
 
   if (joy & PORT_A_KEY_LEFT) {
@@ -733,7 +733,7 @@ void handle_player_movement() {
   }
 }
 
-void auto_player_movement() {
+void auto_player_movement(void) {
   if (player_current_lane == player_target_lane) {
     if (player_looking_left) {
       // Move up, if possible
@@ -766,7 +766,7 @@ void auto_player_movement() {
   }
 }
 
-void intermission() {
+void intermission(void) {
   unsigned int timeleft;
   unsigned int buffer[4][32], *p;
   unsigned char pal_buffer[16];

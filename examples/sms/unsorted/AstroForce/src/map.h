@@ -30,7 +30,7 @@ void SetStaticEnemies(unsigned int *p, unsigned char b)
 	mapstaticscount=0;
 }
 
-void DrawMap()
+void DrawMap(void)
 {
 	// To cache things
 	int a=mappositiony>>5;

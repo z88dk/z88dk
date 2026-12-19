@@ -777,7 +777,7 @@
 		};
 
 
-int main ()
+int main(void)
 {
 	clg();
 	if (getmaxx() > 200) {

@@ -26,6 +26,16 @@ static int        heirb(LVALUE *lval);
 static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
 
+/* A structure takes only a value of its own type (N3346); anything else is a constraint violation. */
+void check_struct_compat(Type *to, Type *from, const char *what)
+{
+    Type *a = to->tag ? to->tag : to;
+    Type *b = from->tag ? from->tag : from;
+
+    if ( to->kind == KIND_STRUCT && from->kind == KIND_STRUCT && a != b )
+        errorfmt("%s 'struct %s' from an expression of incompatible type 'struct %s'", 1, what, a->name, b->name);
+}
+
 
 struct nodepair *expression(int  *con, zdouble *val, Type **type)
 {
@@ -41,6 +51,32 @@ struct nodepair *expression(int  *con, zdouble *val, Type **type)
 
     pair->k = lval.ltype ? lval.ltype->kind : KIND_NONE;
     pair->node = lval.node;
+    return pair;
+}
+
+/* A full expression, comma operator included, as a subscript takes: `a[i, j]` is `a[j]` with i evaluated first. Not a
+   constant when there is a comma, so what the left operands do is kept. */
+struct nodepair *comma_expression(int *con, zdouble *val, Type **type)
+{
+    array *chain = NULL;
+    struct nodepair *pair;
+
+    for (;;) {
+        pair = expression(con, val, type);
+        if (!cmatch(','))
+            break;
+        if (pair->node) {
+            if (chain == NULL) chain = array_init(NULL);
+            array_add(chain, pair->node);
+        }
+    }
+    if (chain) {
+        if (pair->node) {
+            array_add(chain, pair->node);
+            pair->node = ast_compound(chain);
+        }
+        *con = 0;
+    }
     return pair;
 }
 
@@ -109,6 +145,8 @@ int heir1(LVALUE* lval)
         } else if ( lval->ltype->kind == KIND_STRUCT ) {
             if ( lval2.ltype->kind != KIND_STRUCT ) {
                 errorfmt("Cannot assign to aggregate",0);
+            } else {
+                check_struct_compat(lval->ltype, lval2.ltype, "Assigning to");
             }
         }
         if ( lval2.ltype->kind == KIND_VOID ) {
@@ -643,7 +681,22 @@ int heira(LVALUE *lval)
            would produce three OP_DEREFs and a duplicate load. */
         return 1; /* dereferenced pointer is lvalue */
     } else if (cmatch('&')) {
-        if (heira(lval) == 0) {
+        int  keep = 0;
+
+        /* `&n` of a constant object is the address of the object, not of its value */
+        (void)tk_peek_kind_at_lptr();
+        for ( int i = 0; ; i++ ) {
+            Token *tok = tk_peek(current_tokeniser, i);
+
+            if ( tok && tok->kind == TK_LPAREN )
+                continue;
+            keep = tok && tok->kind == TK_IDENT && tok->text && find_const_object(tok->text) != NULL;
+            break;
+        }
+        primary_keep_object = keep;
+        k = heira(lval);
+        primary_keep_object = 0;
+        if (k == 0) {
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;
@@ -724,7 +777,7 @@ int heirb(LVALUE* lval)
                     return 0;
                 }
                 Node *array_node = lval->node;  /* the array/pointer being indexed */
-                struct nodepair *idx_pair = expression(&con, &dval, &type);
+                struct nodepair *idx_pair = comma_expression(&con, &dval, &type);
                 Node *idx_node = idx_pair ? idx_pair->node : NULL;
                 val = dval;
                 needchar(']');

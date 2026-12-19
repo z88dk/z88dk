@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-void main() {
+void main(void) {
   unsigned char a;
   while (1) {
     a = getk();

@@ -2,7 +2,7 @@
 #include <graphics.h>
 #include <stdio.h>
 
-main()
+int main(void)
 {
     draw(2, 2, 60, 40);
 

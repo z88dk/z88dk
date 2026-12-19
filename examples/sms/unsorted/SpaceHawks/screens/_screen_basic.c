@@ -28,7 +28,7 @@ static void joyReleased(unsigned char joy, unsigned int released, unsigned int s
 
 
 
-static void spritesInit( )
+static void spritesInit(void)
 {
 	SMS_displayOff();
 	
@@ -47,7 +47,7 @@ static void spritesInit( )
 	SMS_displayOn();
 }
 
-static void spritesUpdate( )
+static void spritesUpdate(void)
 {
 	if (done)
 	{

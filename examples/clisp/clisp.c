@@ -516,7 +516,7 @@ char buf[180];
 int cpt;
 char ug=13;
 
-char gchar() {
+char gchar(void) {
 
 #ifdef FILES
     if (c!=0 && c!=EOF)
@@ -565,7 +565,7 @@ else
 
 #else
 
-char gchar() {
+char gchar(void) {
     
 #ifdef FILES
     if (c!=0 && c!=EOF)

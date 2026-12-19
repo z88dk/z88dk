@@ -17,7 +17,7 @@ void UpdateSpaceStation2(enemy *en)
 	}
 }
 
-void FinishSpaceStation()
+void FinishSpaceStation(void)
 {
 	// Scripter
 	InitScript(stage3scriptb,0);

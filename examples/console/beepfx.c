@@ -86,7 +86,7 @@ const effects_t beepfx[] = {
 
 };
 
-main()
+int main(void)
 {
    static unsigned int i;
    static unsigned int j;

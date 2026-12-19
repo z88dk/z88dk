@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <graphics.h>
 
-void main()
+void main(void)
 {
     float a, b, c, d, e, g, h, i, j;
     int x, y;

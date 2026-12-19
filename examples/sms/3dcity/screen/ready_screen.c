@@ -15,12 +15,12 @@ extern unsigned int screen_bases_screen_count;
 extern unsigned int screen_bases_screen_timer;
 extern unsigned char screen_ready_screen_delay;
 
-void screen_ready_screen_init()
+void screen_ready_screen_init(void)
 {
 	screen_ready_screen_delay = 100;
 }
 
-void screen_ready_screen_load()
+void screen_ready_screen_load(void)
 {
 	unsigned char delay;
 	

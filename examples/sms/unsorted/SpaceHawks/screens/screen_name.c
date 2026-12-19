@@ -50,7 +50,7 @@ static metaSprite 	selector;
 
 static hiscore_t *playerHiScore;
 
-static void decLetter()
+static void decLetter(void)
 {
 	if (currentLetter > 0)
 	{
@@ -59,7 +59,7 @@ static void decLetter()
 	}		
 }
 
-static void incLetter()
+static void incLetter(void)
 {
 	if (currentLetter < 95 )
 	{
@@ -148,7 +148,7 @@ static void joyReleased(unsigned char joy, unsigned int released, unsigned int s
 }
 
 
-static void jumpNext()
+static void jumpNext(void)
 {
 	setup_saveHiScores();
 
@@ -174,7 +174,7 @@ static void jumpNext()
 	setCurrentScreen(HISCORE_SCREEN);
 }
 
-static void nameInit( )
+static void nameInit(void)
 {
 	playerHiScore = setup_getNewHiScore(currentPlayer->score);
 	done = (playerHiScore == NULL);
@@ -244,7 +244,7 @@ static void nameInit( )
 	SMS_displayOn();
 }
 
-static void nameUpdate( )
+static void nameUpdate(void)
 {
 	if (done)
 	{

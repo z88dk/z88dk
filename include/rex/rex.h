@@ -41,7 +41,7 @@ extern unsigned long __LIB__ farcall();
 
 
 #if !_NOFLOAT_
-	extern double __LIB__ farcalld();
+	extern double __LIB__ farcalld(void);
 #endif
 
 extern int __LIB__ findlib(unsigned char*);

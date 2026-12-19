@@ -25,7 +25,7 @@ unsigned char ringsbak[3] = { 'W','X','T' };
 unsigned char posbak[3]   = { 'A','W','E' };
 unsigned char plugbak[]   = "AMTE";
 
-void main()
+void main(void)
 {
 	unsigned int i,j,n;
 	unsigned int  ch;

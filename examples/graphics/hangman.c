@@ -138,7 +138,7 @@ void erase_man(int x) {
 
 
 //  Hangman game entry
-int main() {
+int main(void) {
 
 // On the ZX Spectrum, we switch to 32 column mode
 #if defined(__SPECTRUM__)

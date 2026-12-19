@@ -1,4 +1,4 @@
-void InitStage3()
+void InitStage3(void)
 {
 	unsigned char a;
 	
@@ -23,7 +23,7 @@ void InitStage3()
 		InitStage3Star(&stage3stars[a],(myRand()%3)+2);
 }
 
-void UpdateStage3()
+void UpdateStage3(void)
 {
 	unsigned char a;
 	unsigned int sf;

@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <math.h>
 
-void main()
+void main(void)
 {
 
 float x,y,incr,yenlarge;

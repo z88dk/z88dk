@@ -19,7 +19,7 @@ int x[ITEMS], y[ITEMS];
 int vx[ITEMS], vy[ITEMS];
 int oldx, oldy;
 
-void reset() {
+void reset(void) {
   for (int i = 0; i < ITEMS; i++) {
     x[i] = rand() % (XMAX-8) +4;
     y[i] = rand() % (YMAX-8) / 2 +4;
@@ -28,7 +28,7 @@ void reset() {
   }
 }
 
-void main() {
+void main(void) {
   int r = 2;
   clg();
   reset();

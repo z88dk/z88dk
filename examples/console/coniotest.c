@@ -11,7 +11,7 @@
 
 #include <conio.h>
 
-void main()
+void main(void)
 {
 	int i,j,k;
 	int x,y;

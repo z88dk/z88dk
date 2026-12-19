@@ -41,12 +41,12 @@ static bool done = false;
 
 static u8 titleID = 0;
 
-static void jumpBack()
+static void jumpBack(void)
 {
 	setCurrentScreen(HISCORE_SCREEN);
 }
 
-static void launchGame()
+static void launchGame(void)
 {
 	//reset id
 	titleID = 0;
@@ -81,7 +81,7 @@ static void joyPressed(unsigned char joy, unsigned int pressed, unsigned int sta
 	}
 }
 
-static void titleInit( )
+static void titleInit(void)
 {
 	done = false;
 	delayCounter = 0;
@@ -170,7 +170,7 @@ static void titleInit( )
 	sound_playTheme( );
 }
 
-static void titleUpdate( )
+static void titleUpdate(void)
 {
 	rastercolor_vint();
 
@@ -194,7 +194,7 @@ static void titleUpdate( )
 	}
 }
 
-static void titleClose( )
+static void titleClose(void)
 {
 	sound_reset();
 }

@@ -38,7 +38,7 @@
 
 	int x,y;
 
-	void main()
+	void main(void)
 	{
 		while (1) {
 		clg();

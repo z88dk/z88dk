@@ -11,11 +11,11 @@
 #define	OFFSET_SMALL		2
 #define UNSELECTED			-1
 
-void engine_gamer_manager_init();
-void engine_gamer_manager_load();
-void engine_gamer_manager_update_bullets();
+void engine_gamer_manager_init(void);
+void engine_gamer_manager_load(void);
+void engine_gamer_manager_update_bullets(void);
 void engine_gamer_manager_update_target(int joypad1);
-void engine_gamer_manager_trigger_bullet();
-void engine_gamer_manager_draw_target();
+void engine_gamer_manager_trigger_bullet(void);
+void engine_gamer_manager_draw_target(void);
 
 #endif//_GAMER_MANAGER_H_

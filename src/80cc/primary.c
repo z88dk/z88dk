@@ -74,6 +74,44 @@ static void note_deprecated(SYMBOL *ptr, const char *name)
         warningfmt("deprecated-declarations", "'%s' is deprecated", name);
 }
 
+/* Set by the `&` operator when its operand names a constant object, so that primary() keeps the object (an lvalue)
+   instead of substituting its value. */
+int primary_keep_object;
+
+/* Find the symbol an identifier names, in the order primary() looks, when it is an integer object known to be a
+   constant (constexpr, or an implicitly constexpr const, N3833). */
+SYMBOL *find_const_object(const char *name)
+{
+    SYMBOL *ptr = findloc((char *)name);
+
+    if ( ptr && !stc_shadows(name, ptr->level) )
+        return ptr->constexpr_valid ? ptr : NULL;
+    ptr = findstc((char *)name);
+    if ( !ptr )
+        ptr = findglb(name);
+    return ptr && ptr->constexpr_valid ? ptr : NULL;
+}
+
+/* Make lval the value of a constant integer object. Returns 0 when the object has to stay an object. */
+static int const_object_value(LVALUE *lval, SYMBOL *ptr)
+{
+    if ( !ptr->constexpr_valid )
+        return 0;
+    if ( primary_keep_object ) {
+        primary_keep_object = 0;
+        return 0;
+    }
+    lval->symbol = NULL;
+    lval->ltype = ptr->ctype;
+    lval->val_type = ptr->ctype->kind;
+    lval->indirect_kind = KIND_NONE;
+    lval->is_const = 1;
+    lval->const_val = (double)ptr->constexpr_val;
+    lval->flags = FLAGS_NONE;
+    lval->node = ast_literal(ptr->ctype, (zdouble)ptr->constexpr_val);
+    return 1;
+}
+
 int primary(LVALUE* lval)
 {
     char sname[NAMESIZE];
@@ -196,6 +234,8 @@ int primary(LVALUE* lval)
             lval->flags = ptr->flags;
             lval->ptr_type = KIND_NONE;
             lval->node = ast_local_var(ptr, sname);
+            if (const_object_value(lval, ptr))
+                return (0);
             if ( ispointer(lval->ltype) ) {
                 lval->ptr_type = ptr->ctype->ptr->kind;
                 /* djm long pointers */
@@ -220,18 +260,9 @@ int primary(LVALUE* lval)
                 if (ptr->ident == ID_ENUM)
                     errorfmt("Unknown symbol: %s", 1, sname);
                 lval->node = ast_global_var(ptr, sname);
-                if (ptr->constexpr_valid) {
-                    /* constexpr integer object: usable in constant expressions */
-                    lval->symbol = NULL;
-                    lval->ltype = ptr->ctype;
-                    lval->val_type = ptr->ctype->kind;
-                    lval->indirect_kind = KIND_NONE;
-                    lval->is_const = 1;
-                    lval->const_val = (double)ptr->constexpr_val;
-                    lval->flags = FLAGS_NONE;
-                    lval->node = ast_literal(ptr->ctype, (zdouble)ptr->constexpr_val);
+                /* constexpr integer object: usable in constant expressions */
+                if (const_object_value(lval, ptr))
                     return (0);
-                }
                 if (ptr->ctype->kind == KIND_ENUM) {
                     lval->symbol = NULL;
                     lval->ltype = type_int;

@@ -110,7 +110,7 @@ C:if(m>I-M|m<M-I)d=98;
  return m+=m<e;                                
 }
 
-main()
+int main(void)
 {
  long k=8;
 

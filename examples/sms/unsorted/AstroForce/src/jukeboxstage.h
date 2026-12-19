@@ -2,7 +2,7 @@ unsigned char jukeboxselectedline;
 unsigned char jukeboxselectedsong;
 unsigned char jukeboxcheckkey;
 
-char UpdateJukeboxInfo()
+char UpdateJukeboxInfo(void)
 {
 	// My BANK!
 	changeBank(FIXEDBANKSLOT);
@@ -64,7 +64,7 @@ char UpdateJukeboxInfo()
 	return 1;
 }
 
-void InitJukeboxStage()
+void InitJukeboxStage(void)
 {
 	// Line
 	jukeboxselectedline=1;

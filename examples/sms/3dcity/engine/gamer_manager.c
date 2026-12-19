@@ -13,7 +13,7 @@ extern unsigned char bulletIndex[MAX_BULLETS], bulletFrame[MAX_BULLETS], bulletD
 static void update_bullet(unsigned char index);
 static void draw_bullet(unsigned char index);
 
-void engine_gamer_manager_load()
+void engine_gamer_manager_load(void)
 {
 	unsigned char index;
 
@@ -28,7 +28,7 @@ void engine_gamer_manager_load()
 	}
 }
 
-void engine_gamer_manager_update_bullets()
+void engine_gamer_manager_update_bullets(void)
 {
 	unsigned char index;
 	for (index = 0; index < MAX_BULLETS; ++index)
@@ -117,7 +117,7 @@ void engine_gamer_manager_update_target(int joypad1)
 	engine_gamer_manager_draw_target();
 }
 
-void engine_gamer_manager_trigger_bullet()
+void engine_gamer_manager_trigger_bullet(void)
 {
 	unsigned char index;
 	char shoot = UNSELECTED;
@@ -149,7 +149,7 @@ void engine_gamer_manager_trigger_bullet()
 	draw_bullet(index);
 }
 
-void engine_gamer_manager_draw_target()
+void engine_gamer_manager_draw_target(void)
 {
 	engine_sprite_manager_draw_target(targetX, targetY);
 }
@@ -158,7 +158,7 @@ static void draw_bullet(unsigned char index)
 	engine_sprite_manager_draw_bullet(bulletIndex[index], bulletX[index], bulletY[index], bulletFrame[index]);
 }
 
-void engine_gamer_manager_init()
+void engine_gamer_manager_init(void)
 {
 	unsigned char index, delay;
 	

@@ -30,7 +30,7 @@
 char	value[100];
 
 
-void main()
+void main(void)
 {
 
 #ifdef SPECTRUM

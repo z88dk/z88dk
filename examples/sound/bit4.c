@@ -414,7 +414,7 @@ extern char c2_long[]={
 };
 
 
-int main()
+int main(void)
 {
 	playzb4(c,sizeof(c));
 	playzb4(f,sizeof(f));

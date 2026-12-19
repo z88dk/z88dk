@@ -1125,22 +1125,44 @@ static void ir_opt_disable_add(const char *name, size_t len)
 
 /* --std=: the C23 features (bool, true, false, nullptr, constexpr, static_assert, digit separators) are on from C23 on.
    The features older standards have are always on. The warnings that name a later standard follow it too. */
+/* --std= sets a ceiling on the language: a feature from a later standard is rejected, as --reject would. No --std
+   leaves nothing rejected. Levels: 1 C99, 2 C11, 3 C17, 4 C23, 5 C2y; C89 is below all of them. */
+static int  std_level = 99;
+static char std_text[40];
+
 static void opt_std(option *arg, char *val)
 {
     const char *v = val;
+    int level;
 
     (void)arg;
     if (!v) return;
     while (*v == '=' || *v == ':') ++v;
+    snprintf(std_text, sizeof std_text, "--std=%s", v);
     if (strncmp(v, "gnu", 3) == 0) v += 3; else if (*v == 'c') v += 1;
-    if (strcmp(v, "23") == 0 || strcmp(v, "2x") == 0 || strcmp(v, "2y") == 0 || strcmp(v, "3x") == 0) {
+    if (strcmp(v, "2y") == 0 || strcmp(v, "3x") == 0) {
         c_c23 = 1;
-    } else if (strcmp(v, "89") == 0 || strcmp(v, "90") == 0 || strcmp(v, "99") == 0 || strcmp(v, "9x") == 0
-               || strcmp(v, "11") == 0 || strcmp(v, "1x") == 0 || strcmp(v, "17") == 0 || strcmp(v, "18") == 0) {
+        level = 5;
+    } else if (strcmp(v, "23") == 0 || strcmp(v, "2x") == 0) {
+        c_c23 = 1;
+        level = 4;
+    } else if (strcmp(v, "17") == 0 || strcmp(v, "18") == 0) {
         c_c23 = 0;
+        level = 3;
+    } else if (strcmp(v, "11") == 0 || strcmp(v, "1x") == 0) {
+        c_c23 = 0;
+        level = 2;
+    } else if (strcmp(v, "99") == 0 || strcmp(v, "9x") == 0) {
+        c_c23 = 0;
+        level = 1;
+    } else if (strcmp(v, "89") == 0 || strcmp(v, "90") == 0) {
+        c_c23 = 0;
+        level = 0;
     } else {
         errorfmt("Unknown C standard '%s' for --std", 0, val);
+        return;
     }
+    std_level = level;
 }
 
 static void opt_reserve_ix(option *arg, char *val)
@@ -1231,19 +1253,56 @@ static void opt_reject(option *arg, char *val)
     }
 }
 
-/* Reports an error when `name` (or its `group`, or `all`) was rejected on the command
-   line; `what` says what was written. Returns 1 when rejected. */
+/* The standard a feature group belongs to, as the levels above, or -1 for a group that is not a standard. */
+static int group_level(const char *group)
+{
+    if (!group) return -1;
+    if (strcmp(group, "c99") == 0) return 1;
+    if (strcmp(group, "c23") == 0) return 4;
+    if (strcmp(group, "c2y") == 0) return 5;
+    return -1;
+}
+
+/* Why a feature is not accepted, as the text for the error ("--reject=c2y", "--std=c23"), or NULL when it is. The
+   feature's own name, its group, `all` and a --std below the group's standard each turn it away. */
+static const char *ext_reason(const char *name, const char *group)
+{
+    static char reason[64];
+    opt_name *f = NULL;
+    int gl = group_level(group);
+
+    if (ext_rejected_names) {
+        if (name) HASH_FIND_STR(ext_rejected_names, name, f);
+        if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
+        if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
+    }
+    if (f) {
+        snprintf(reason, sizeof reason, "--reject=%s", f->name);
+        return reason;
+    }
+    if (gl >= 0 && std_level < gl) {
+        snprintf(reason, sizeof reason, "%s", std_text);
+        return reason;
+    }
+    return NULL;
+}
+
+/* Reports an error when `name` (or its `group`, or `all`) was rejected on the command line, or the --std is older than
+   the standard that added it; `what` says what was written. Returns 1 when rejected. */
 int ext_check(const char *name, const char *group, const char *what)
 {
-    opt_name *f;
+    const char *why = ext_reason(name, group);
 
-    if (!ext_rejected_names) return 0;
-    HASH_FIND_STR(ext_rejected_names, name, f);
-    if (!f && group) HASH_FIND_STR(ext_rejected_names, group, f);
-    if (!f) HASH_FIND_STR(ext_rejected_names, "all", f);
-    if (!f) return 0;
-    errorfmt("%s is not accepted (--reject=%s)", 1, what, f->name);
+    if (!why) return 0;
+    errorfmt("%s is not accepted (%s)", 1, what, why);
     return 1;
+}
+
+/* For a feature that is a change of meaning, not new syntax: there is nothing to report, the code just means what it
+   meant before the feature. Returns 1 when `group` (or `all`) was rejected, or the --std is older than it. */
+int ext_rejected(const char *group)
+{
+    return ext_reason(NULL, group) != NULL;
 }
 
 void SetDefine(option *arg, char* val)

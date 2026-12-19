@@ -33,7 +33,7 @@ char sprite0[] = {
 #define MAX_POINT	256
 
 
-void main() {
+void main(void) {
 	double	m_pi;
 	double	a;
 	int	c, i, l;

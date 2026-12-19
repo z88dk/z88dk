@@ -16,7 +16,7 @@ int hh,hw;
 int n,i,j;
 float r,t,u,v,x,tt;
 
-void main()
+void main(void)
 {
   hw = getmaxx()/2;
   hh = getmaxy()/2;

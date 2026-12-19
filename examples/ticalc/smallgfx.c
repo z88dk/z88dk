@@ -7,7 +7,7 @@
 
 #include <graphics.h>
 
-main()
+int main(void)
 {
 int i;
 for (i=50 ; i>0; i=i-7)

@@ -34,6 +34,6 @@
 
 
 void VDP_printText(char *text, unsigned char x, unsigned char y, unsigned int baseTile);
-void VDP_clearBG();
+void VDP_clearBG(void);
 
 #endif /* VDP_H_ */

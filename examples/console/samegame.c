@@ -245,21 +245,21 @@ static uint8_t udgs[] = {
 
 #endif
 
-static void handle_keys();
-static void initialise_level();
+static void handle_keys(void);
+static void initialise_level(void);
 static void copy_columns(int d, int s);
-static void moved();
-static void checkover();
-static void crunchx();
-static void drawboard();
-static void draw_arena();
-static void crunchx();
-static void crunchy();
+static void moved(void);
+static void checkover(void);
+static void crunchx(void);
+static void drawboard(void);
+static void draw_arena(void);
+static void crunchx(void);
+static void crunchy(void);
 static void print_sprite(int y, int x, uint8_t spr);
 static void highlight(int y, int x, uint8_t val);
 
 
-int main()
+int main(void)
 {
   int   mode;
   void *param = &udgs;
@@ -287,7 +287,7 @@ int main()
     }
 }
 
-static void reset()
+static void reset(void)
 {
     uint8_t *ptr = &arena[0][0];
     for ( int i = 0; i < ARENA_W * ARENA_H; i++ ) {
@@ -295,7 +295,7 @@ static void reset()
     }
 }
 
-static void moved()
+static void moved(void)
 {
     reset();
     selected = 0;
@@ -308,7 +308,7 @@ static void moved()
 }
 
 #ifndef JOYSTICK_NUM
-static uint8_t readkeys()
+static uint8_t readkeys(void)
 {
     switch ( toupper(getk()) ) {
     case K_UP:
@@ -326,7 +326,7 @@ static uint8_t readkeys()
 }
 #endif
 
-static void handle_keys() 
+static void handle_keys(void) 
 {
 #ifdef JOYSTICK_NUM
     uint8_t joy = joystick(JOYSTICK_NUM);
@@ -380,7 +380,7 @@ static void highlight(int y, int x, uint8_t val)
     if ( y < ARENA_H - 1 ) highlight(y + 1, x, nval);
 }
 
-static void checkover() 
+static void checkover(void) 
 {
     for ( int y = 0; y < ARENA_H; y++ ) {
         for ( int x = 0; x < ARENA_W - 1; x++ ) {
@@ -401,7 +401,7 @@ static void checkover()
         ;
 }
 
-static void initialise_level() 
+static void initialise_level(void) 
 {
     uint8_t *ptr = &arena[0][0];
 
@@ -414,7 +414,7 @@ static void initialise_level()
 
 
 // Crunch in the y direction
-static void crunchy() 
+static void crunchy(void) 
 {
     for ( int x = ARENA_W - 1; x >= 0; --x ) {
        for ( int y = ARENA_H - 1; y >= 0 ; -- y) {
@@ -446,7 +446,7 @@ static void copy_columns(int dx, int sx)
 }
 
 // Compress in the X direction, we only look at the bottom row
-static void crunchx()
+static void crunchx(void)
 {
     uint8_t *ptr = &arena[ARENA_H-1][0];
     for ( int x = 0; x < ARENA_W; x++ ) {
@@ -471,7 +471,7 @@ static void prnum(int score)
    putch((score % 10)+ '0');
 }
 
-static void drawboard() 
+static void drawboard(void) 
 {
     draw_arena();
 #ifdef USE_COLOUR
@@ -482,7 +482,7 @@ static void drawboard()
     prnum(score);
 }
 
-static void draw_arena() 
+static void draw_arena(void) 
 {
     for ( int y = 0; y < ARENA_H; y++ ) {
         for ( int x = 0; x < ARENA_W; x++ ) {

@@ -5,7 +5,7 @@
 
 #include <sys/compiler.h>
 
-extern int __LIB__ tape_load();
+extern int __LIB__ tape_load(char *name, size_t loadstart, void *start, size_t len);
 
 // Load the palette
 extern void __LIB__ load_palette(unsigned char *data, int index, int count) __smallc;

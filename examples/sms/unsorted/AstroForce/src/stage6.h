@@ -1,4 +1,4 @@
-void InitStage6()
+void InitStage6(void)
 {
 	// Load tiles
 	LoadTiles(stage6tiles_psgcompr,stage6tiles_psgcompr_bank);
@@ -20,7 +20,7 @@ void InitStage6()
 	SMS_setBGPaletteColor(9,0);
 }
 
-void UpdateStage6()
+void UpdateStage6(void)
 {
 	unsigned char a;
 	

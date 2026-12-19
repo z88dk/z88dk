@@ -11,9 +11,9 @@
 #define	BOMBS_DELAYS_ACE	10
 #define	ENEMY_BOUNDS_RGT	224
 
-void engine_enemy_manager_init();
-void engine_enemy_manager_load();
-void engine_enemy_manager_update_enemies();
+void engine_enemy_manager_init(void);
+void engine_enemy_manager_load(void);
+void engine_enemy_manager_update_enemies(void);
 void engine_enemy_manager_trigger_explosion(unsigned char index);
 
 #endif//_ENEMY_MANAGER_H_

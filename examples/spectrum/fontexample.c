@@ -5,7 +5,7 @@
 void print(const char *name, void *font);
 void print64(const char *name, void *font);
 
-int main() {
+int main(void) {
     printf("%c%c\n",1,32);
     print("default", (void *)15616);
     print("font_8x8_bbc_system", &font_8x8_bbc_system);

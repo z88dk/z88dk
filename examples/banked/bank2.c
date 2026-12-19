@@ -18,7 +18,7 @@
 
 const int banked_val = 4;
 
-int func_bank2() {
+int func_bank2(void) {
     // printf is in common code
     printf("Printing from bank%d\n",BANK);
     return func_bank3(12);

@@ -10,7 +10,7 @@
 
 #include <threading/preempt.h>
 
-void thread_manager_start()
+void thread_manager_start(void)
 {
 #asm
     push    af

@@ -29,7 +29,7 @@ defb $0E,$0B,$0D
 defb $05,$09,$0A
 #endasm
 
-main(){
+int main(void){
     unsigned char buffer[16*3];	
 	cpc_SetMode(1); //rutina hardware, se restaura la situación anterior al terminar la ejecución del programa
     cpc_PrintGphStrXYM1("1;PUTS;A;SPRITE;IN;THE;SCREEN",0,8*23); 

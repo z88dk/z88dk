@@ -10,7 +10,7 @@
 int fib(int n);
 unsigned results[11];
 
-int main()
+int main(void)
 {
 	int loop;
 	for (loop=1; loop < 10; loop++)

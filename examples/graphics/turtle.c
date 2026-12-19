@@ -42,7 +42,7 @@ void triangle (int x) {
 		turn_right(120);
 }
 
-void init () {
+void init (void) {
 	clg();
 	unplot(0,0);
 	pen_up();
@@ -59,7 +59,7 @@ int rotate (int a, int n, int c, void (*f)(int)) {
 }
 
 
-int main()
+int main(void)
 {
 	while (1) {
 		init();

@@ -58,7 +58,7 @@
 
 #include "dstar.h"
 
-void main()
+void main(void)
 {
 int i;
 

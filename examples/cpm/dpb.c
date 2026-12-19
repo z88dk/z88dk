@@ -55,7 +55,7 @@ __endasm;
 }
 
 
-main()
+int main(void)
 {
 	cpm_ver = bdos(CPM_VERS,0);
 

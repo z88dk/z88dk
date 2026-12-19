@@ -13,7 +13,7 @@ void print_sw(int sw) {
   }
 }
 
-int main() {
+int main(void) {
   unsigned int status = 0;
   subcpu_7508(0x2C, 0, NULL, 1, &status);
   printf("Analog input:\tADCVRT: %d\t\t7508: %d\n", adcvrt(CH_ANALOG) >> 2, status >> 2);

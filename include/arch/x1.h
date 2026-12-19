@@ -22,17 +22,17 @@ extern void x1_set_palette(int blue, int red, int green);
 // Programmable Character Generator
 // Get the PCG version (1 or 2), depending on the X1 model (or chipset)
 // and on the mode DIP switch
-extern int __LIB__ x1_get_pcg_version();
+extern int __LIB__ x1_get_pcg_version(void);
 
 // Switch to 40 columns text mode
-extern void __LIB__ x1_set_text_40();
+extern void __LIB__ x1_set_text_40(void);
 // HighScan version, for turbo models only
-extern void __LIB__ x1_set_text_40_hs();
+extern void __LIB__ x1_set_text_40_hs(void);
 
 // Switch to 80 columns text mode
-extern void __LIB__ x1_set_text_80();
+extern void __LIB__ x1_set_text_80(void);
 // HighScan version, for turbo models only
-extern void __LIB__ x1_set_text_80_hs();
+extern void __LIB__ x1_set_text_80_hs(void);
 
 // Set 16 6845 CRTC registers at once
 extern void  __LIB__ set_crtc(void *reg_list) __z88dk_fastcall;
@@ -56,13 +56,13 @@ extern void  __LIB__ subcpu_command(int command) __z88dk_fastcall;
 extern void  __LIB__ subcpu_set(int command) __z88dk_fastcall;
 
 // Reset the SUB-CPU
-extern void  __LIB__ subcpu_reset() __z88dk_fastcall;
+extern void  __LIB__ subcpu_reset(void) __z88dk_fastcall;
 
 // Get a byte from the SUB-CPU
-extern int __LIB__ subcpu_get();
+extern int __LIB__ subcpu_get(void);
 
 // Wait the SUB CPU to be ready, used by libraries
-extern void wait_sub_cpu();
+extern void wait_sub_cpu(void);
 
 
 // Timer related commands

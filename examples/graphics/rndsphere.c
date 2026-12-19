@@ -16,7 +16,7 @@ int x,y;
 long x1,n;   // with very small resolutions the int type will suffice
 int xc,yc;
 
-void main()
+void main(void)
 {
   xc=getmaxy()/2;
   yc=getmaxy()/2;

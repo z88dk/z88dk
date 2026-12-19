@@ -9,13 +9,13 @@
 void InitEnemyshoot(unsigned char x, unsigned char y,unsigned char forced);
 void InitEnemyshootLaser(unsigned char x, unsigned char y);
 void InitEnemyshootDirection(unsigned char x, unsigned char y, signed char vx, signed char vy);
-void RemovePlayer();
+void RemovePlayer(void);
 void RemovePlayershoot(signed char a);
 void InitEnemy(unsigned char x, unsigned char y,unsigned char t);
 void InitScript(unsigned char *scripter,unsigned char **labels);
-void InitAfterBossStage();
+void InitAfterBossStage(void);
 void GetEnemyDirection(enemy *en);
-void UpdatePlayStage();
+void UpdatePlayStage(void);
 void InitStageSprites(const unsigned char *spl,unsigned char num);
 void DoSkullSinusMovement(enemy *en,unsigned char dv, unsigned char offset);
 unsigned char TestSkullOut(enemy *en);
@@ -35,12 +35,12 @@ void TestEnemyShoot(enemy *en,unsigned char freq);
 void TestEnemyShootOne(enemy *en,unsigned char freq);
 void TestEnemyShootComplex(enemy *en,unsigned char freq,unsigned char dx,unsigned char dy);
 void InitPowerup(enemy *en);
-void InitPlayerConstants();
+void InitPlayerConstants(void);
 void SpreadEnemyshootDirection(unsigned char x, unsigned char y, const signed char *vx, const signed char *vy,unsigned char count);
 
 // Fast random package
 unsigned long state = 777;
-char myRand()
+char myRand(void)
 {
    state = state * 1664525 + 1013904223;
    return state >> 24;
@@ -118,7 +118,7 @@ void LoadBGPalette(char *p,char b)
 }
 
 // Carga paleta por defecto
-void LoadSpritePalette()
+void LoadSpritePalette(void)
 {
 	// Rom bank
 	changeBank(FIXEDBANKSLOT);
@@ -133,7 +133,7 @@ void InterruptHandler(void)
 }
 
 // Inicia la consola
-void InitConsole()
+void InitConsole(void)
 {
 	// La consola
 	SMS_init();
@@ -151,7 +151,7 @@ void InitConsole()
 }
 
 // Clear background
-void fillBackground()
+void fillBackground(void)
 {
 	unsigned int a;
 	
@@ -161,7 +161,7 @@ void fillBackground()
 }
 
 // Limpia la pantalla
-void ClearScreen()
+void ClearScreen(void)
 {
 	// Los sprites
 	SMS_initSprites(); 
@@ -211,13 +211,13 @@ void WriteNumber(unsigned int i,unsigned int d,unsigned char x, unsigned char y)
 }
 
 // Limpia las tiles
-void ClearTiles()
+void ClearTiles(void)
 {
 	SMS_VRAMmemset(0,0,32*256);
 }
 
 // Carga la fuente
-void LoadFont()
+void LoadFont(void)
 {
 	// Rom bank
 	changeBank(font_psgcompr_bank);
@@ -227,7 +227,7 @@ void LoadFont()
 }
 
 // Inicia una stage
-void InitStage()
+void InitStage(void)
 {
 	
 	// Sonido quitado
@@ -265,7 +265,7 @@ void InitStage()
 	numinterrupts=0;
 }
 
-void checkgamepause()
+void checkgamepause(void)
 {
 	if(SMS_queryPauseRequested())
 	{
@@ -279,7 +279,7 @@ void checkgamepause()
 }
 
 // Update stage and frames
-void UpdateStage()
+void UpdateStage(void)
 {
 	// Increase frames
 	stageframe++;
@@ -366,7 +366,7 @@ void PlayMusic(char *music,unsigned char mbank,unsigned char looped)
 
 	
 // Update sound
-void UpdatePSG()
+void UpdatePSG(void)
 {
 	// Update music
 	if(musicbank!=0)

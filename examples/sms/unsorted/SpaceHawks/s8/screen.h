@@ -16,9 +16,9 @@ typedef struct
 
 void SCREEN_setCurrent( gameScreen *screen );
 bool SCREEN_isCurrent( unsigned id  ) __z88dk_fastcall;
-void SCREEN_update( );
-void SCREEN_updateVBlank(  );
-void SCREEN_updateHBlank(  );
+void SCREEN_update(void);
+void SCREEN_updateVBlank(void);
+void SCREEN_updateHBlank(void);
 
 
 #endif /* SCREEN_H_ */

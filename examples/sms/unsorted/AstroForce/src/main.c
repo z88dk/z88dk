@@ -98,7 +98,7 @@
 #include "playstage.h"
 
 // Inicio del juego
-void main()
+void main(void)
 {
 	// Iniciamos la consola
 	InitConsole();

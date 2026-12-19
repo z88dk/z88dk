@@ -318,7 +318,7 @@ void rptc(int cc, int n)
 void nb1(int n)
  {	rpt("##    \033[27m        \033[7m  \033[27m       \033[7m \033[27m       \033[7m \033[27m       \033[7m \033[27m       \033[7m \033[27m       \033[7m \033[27m       \033[7m  \033[27m        \033[7m  ##\n", n); }
 
-void NewBD()
+void NewBD(void)
  {	
 	printf("\033[H\033[2J\033[7m");
 	rptc('#', 77);

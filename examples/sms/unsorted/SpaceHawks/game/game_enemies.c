@@ -159,7 +159,7 @@ const unsigned char *getBombSheet( u8 id ) __z88dk_fastcall
 
 
 
-static enemy *getEnemySlot()
+static enemy *getEnemySlot(void)
 {
 	u8 i = 0;	
 	enemy *e = &enemies[0];
@@ -193,7 +193,7 @@ static void killEnemy(enemy *e) __z88dk_fastcall
 
 
 
-static fixPoint *getBombSlot()
+static fixPoint *getBombSlot(void)
 {
 	u8 i = 0;	
 	fixPoint *bomb = &bombs[0];
@@ -240,7 +240,7 @@ static void launchBomb(u8 col, u8 row)
 }
 
 //define the max/min scroll value according free enemies col, right and left
-static void computeBounds( )
+static void computeBounds(void)
 {
 	u8 i,j;
 
@@ -332,7 +332,7 @@ static void freeSlot( u8 slotID ) __z88dk_fastcall
 }
 
 //launch an alien attack
-static void spawn()
+static void spawn(void)
 {
 	enemy *newEnemy;
 	u8 randomEnemy = flyingRandom[spawnIndex++] / 7;
@@ -369,7 +369,7 @@ static void spawn()
 	//newEnemy->velocity.y = SPEED_Y;
 }
 
-void enemies_init( )
+void enemies_init(void)
 {
 	//nothing ?
 }
@@ -498,7 +498,7 @@ nextBomb:
 }
 
 
-void enemies_updateV( )
+void enemies_updateV(void)
 {
 	SMS_setBGScrollX(scrollValue);
 	
@@ -525,7 +525,7 @@ void enemies_updateV( )
 	}
 }
 
-void enemies_reset( )
+void enemies_reset(void)
 {
 	u8 i;
 	enemy *e;
@@ -574,7 +574,7 @@ void enemies_reset( )
 }
 
 
-void enemies_kill( )
+void enemies_kill(void)
 {
 	u8 i;
 	for (i = 0; i < NB_ROW*NB_COL; i++)
@@ -588,7 +588,7 @@ void enemies_kill( )
 }
 
 
-bool enemies_areDead()
+bool enemies_areDead(void)
 {
 	fixPoint bomb;
 	u8 i;
@@ -604,7 +604,7 @@ bool enemies_areDead()
 }
 
 
-bool enemies_bombVSBullet( )
+bool enemies_bombVSBullet(void)
 {
 	u8 i;
 	fix16 bulletX,bulletY, diff;
@@ -648,7 +648,7 @@ bool enemies_bombVSBullet( )
 }
 
 
-bool enemies_flyingVSBullet( )
+bool enemies_flyingVSBullet(void)
 {
 	u8 i;
 	fix16 bulletX,bulletY;
@@ -704,7 +704,7 @@ bool enemies_flyingVSBullet( )
 	return false;
 }
 
-bool enemies_groupVSBullet( )
+bool enemies_groupVSBullet(void)
 {
 	u8 col, row;
 	u8 slotID;
@@ -758,7 +758,7 @@ bool enemies_groupVSBullet( )
 }
 
 
-bool enemies_flyingVSShip(/*fixPoint *shipPosition*/)
+bool enemies_flyingVSShip(void /*fixPoint *shipPosition*/)
 {
 	u8 i;
 	enemy *e;
@@ -801,7 +801,7 @@ bool enemies_flyingVSShip(/*fixPoint *shipPosition*/)
 	return false;
 }
 	
-bool enemies_bombVSShip(/*fixPoint *shipPosition*/)
+bool enemies_bombVSShip(void /*fixPoint *shipPosition*/)
 {
 	u8 i;
 	fixPoint *bomb;

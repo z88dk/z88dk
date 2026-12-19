@@ -6,7 +6,7 @@ unsigned char CheckCollisionStage2(unsigned char x,unsigned char y)
 	return 0;
 }	
 
-void UpdateStage2()
+void UpdateStage2(void)
 {
 	// The bank	
 	changeBank(firetiles_bin_bank);
@@ -16,7 +16,7 @@ void UpdateStage2()
 }
 
 // Pantalla de juego
-void InitStage2()
+void InitStage2(void)
 {
 	// Load tiles
 	LoadTiles(stage2tiles_psgcompr,stage2tiles_psgcompr_bank);

@@ -29,7 +29,7 @@ extern int  __LIB__ ace_freemem(void);
 // ZX PRINTER
 //////////////
 
-extern void __LIB__  zx_hardcopy();
+extern void __LIB__  zx_hardcopy(void);
 // Print out a 256 bytes buffer (8 rows)
 extern void __LIB__  zx_print_buf(char *buf) __z88dk_fastcall;
 // Print out a single graphics row (a 32 bytes buffer is required)

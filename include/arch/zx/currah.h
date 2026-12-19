@@ -18,7 +18,7 @@
 /* CURRAH uSpeech interface */
 
 /* TRUE if the interface is present */
-extern int __LIB__ currah_detect();
+extern int __LIB__ currah_detect(void);
 
 /* Talk using the high level BASIC interface */
 extern void __LIB__ currah_speech(char *text);

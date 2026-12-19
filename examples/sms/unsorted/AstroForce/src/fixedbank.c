@@ -2228,14 +2228,14 @@ const MyUpdateEnemyFunction updateenemyfunctions[]=
 	UpdateStage8Lateral
 };
 
-extern void UpdateStage1();
-extern void UpdateStage2();
-extern void UpdateStage3();
-extern void UpdateStage4();
-extern void UpdateStage5();
-extern void UpdateStage6();
-extern void UpdateStage7();
-extern void UpdateStage8();
+extern void UpdateStage1(void);
+extern void UpdateStage2(void);
+extern void UpdateStage3(void);
+extern void UpdateStage4(void);
+extern void UpdateStage5(void);
+extern void UpdateStage6(void);
+extern void UpdateStage7(void);
+extern void UpdateStage8(void);
 
 const MyKillEnemyFunction updatestagefunctions[]=
 {
@@ -2250,14 +2250,14 @@ const MyKillEnemyFunction updatestagefunctions[]=
 	UpdateStage6
 };
 
-extern void InitStage7();
-extern void InitStage5();
-extern void InitStage4();
-extern void InitStage2();
-extern void InitStage8();
-extern void InitStage3();
-extern void InitStage1();
-extern void InitStage6();
+extern void InitStage7(void);
+extern void InitStage5(void);
+extern void InitStage4(void);
+extern void InitStage2(void);
+extern void InitStage8(void);
+extern void InitStage3(void);
+extern void InitStage1(void);
+extern void InitStage6(void);
 
 const MyKillEnemyFunction initstagefunctions[]=
 {
@@ -2272,14 +2272,14 @@ const MyKillEnemyFunction initstagefunctions[]=
 	InitStage6,
 };
 
-extern void FinishStage4MiddleBoss();
-extern void InitAfterBossStage();
-extern void FinishStage7MiddleBoss();
-extern void FinishStage1MiddleBoss();
-extern void FinishVulcanStation();
-extern void FinishSpaceStation();
-extern void FinishStage6EndBoss();
-extern void FinishStage8BossC();
+extern void FinishStage4MiddleBoss(void);
+extern void InitAfterBossStage(void);
+extern void FinishStage7MiddleBoss(void);
+extern void FinishStage1MiddleBoss(void);
+extern void FinishVulcanStation(void);
+extern void FinishSpaceStation(void);
+extern void FinishStage6EndBoss(void);
+extern void FinishStage8BossC(void);
 
 
 const MyKillEnemyFunction killenemyfunctions[]=
@@ -2910,12 +2910,12 @@ const signed char stage8bosscshootspeedy[]={6,7,6,5,4,3,2,1,0,1,2,3,4,5,6};
 const signed char stage8bossbshootspeedx[]={-8,-6,-4,-2,0,2,4,6,8,6,4,2,0,-2,-4,-6};
 const signed char stage8bossbshootspeedy[]={0,1,3,5,7,5,3,1,0,1,3,5,7,5,3,1};
 
-extern void UpdatePlayerState1();
-extern void UpdatePlayerState2();
-extern void UpdatePlayerState3();
-extern void UpdatePlayerState4();
-extern void UpdatePlayerState5();
-extern void UpdatePlayerState6();
+extern void UpdatePlayerState1(void);
+extern void UpdatePlayerState2(void);
+extern void UpdatePlayerState3(void);
+extern void UpdatePlayerState4(void);
+extern void UpdatePlayerState5(void);
+extern void UpdatePlayerState6(void);
 
 
 MyKillEnemyFunction playerupdatefunctions[]=

@@ -159,7 +159,7 @@ void UpdateEnemy(unsigned char a)
 }
 
 // Update all enemys
-void UpdateEnemies()
+void UpdateEnemies(void)
 {
 	signed char q;
 	
@@ -206,7 +206,7 @@ void InitEnemy(unsigned char x, unsigned char y,unsigned char t)
 }
 
 // Init all enemys
-void InitEnemies()
+void InitEnemies(void)
 {
 	numenemies=0;
 }

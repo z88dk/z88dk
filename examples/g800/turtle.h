@@ -14,12 +14,12 @@ void backword(int);
 void setpos(float,float);
 void left(float);
 void right(float);
-void home();
+void home(void);
 void setposition(float , float );
 void position(float* , float* );
 float towards(float , float );
-float heading();
-void penup();
-void pendown();
+float heading(void);
+void penup(void);
+void pendown(void);
 
 #endif

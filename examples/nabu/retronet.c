@@ -27,7 +27,7 @@ uint8_t _buffer[BUFFERSIZE];
 /// - rn_fileHandleReplace()
 /// - rn_fileHandleClose()
 /// </summary>
-void doAlterLocalFile() {
+void doAlterLocalFile(void) {
 
   uint8_t writeFileHandle = rn_fileOpen(LOCAL_TMP_FILE_LEN, LOCAL_TMP_FILE, OPEN_FILE_FLAG_READWRITE, 0xff);
 
@@ -54,7 +54,7 @@ void doAlterLocalFile() {
 /// - rn_fileHandleReadSeq()
 /// - rn_fileHandleClose
 /// </summary>
-void doReadSequential() {
+void doReadSequential(void) {
 
   uint8_t readFileHandle = rn_fileOpen(LOCAL_TMP_FILE_LEN, LOCAL_TMP_FILE, OPEN_FILE_FLAG_READONLY, 0xff);
 
@@ -104,7 +104,7 @@ void doReadSequential() {
 /// - rn_fileHandleAppend()
 /// - rn_fileHandleClose()
 /// </summary>
-void doReadHTTPWriteLocal() {
+void doReadHTTPWriteLocal(void) {
 
   // Instruct the IA to get a file and let the server return a file handle id
   uint8_t httpFileHandle = rn_fileOpen(46, "https://cloud.nabu.ca/httpGetQueryResponse.txt", OPEN_FILE_FLAG_READONLY, 0xff);
@@ -182,7 +182,7 @@ void doReadHTTPWriteLocal() {
 /// - rn_fileHandleDetails()
 /// - rn_fileHandleClose()
 /// </summary>
-void doShowFileDetails() {
+void doShowFileDetails(void) {
 
   // Display addition details about the file we just wrote to
   // ------------------------------------------------------------------------------------------------
@@ -207,7 +207,7 @@ void doShowFileDetails() {
 /// - rn_fileList() include files & directories
 /// - rn_fileListItem()
 /// </summary>
-void doDirectoryListing() {
+void doDirectoryListing(void) {
 
   uint16_t fileCnt = rn_fileList(17, "z:\\test\\directory", 1, "*", FILE_LIST_FLAG_INCLUDE_FILES | FILE_LIST_FLAG_INCLUDE_DIRECTORIES);
 
@@ -241,7 +241,7 @@ void doDirectoryListing() {
 
 }
 
-void main() {
+void main(void) {
 
   int mode = 2;
 

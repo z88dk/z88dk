@@ -22,13 +22,13 @@ extern char enemyBound[MAX_ENEMIES];
 extern unsigned char hacker_death, hacker_enemy, hacker_music, hacker_sound;
 extern unsigned char screen_play_screen_miss, screen_play_screen_base;
 
-void screen_play_screen_load()
+void screen_play_screen_load(void)
 {
 	screen_play_screen_miss = 0;
 	screen_play_screen_base = 4;
 }
 
-void screen_play_bullet_collide()
+void screen_play_bullet_collide(void)
 {
 	unsigned char index, check, frame, width, detectX, detectY;
 	char bound;

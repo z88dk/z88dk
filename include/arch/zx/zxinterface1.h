@@ -159,16 +159,16 @@ extern int __LIB__ if1_find_sector (int drive) __z88dk_fastcall;
 extern int __LIB__ if1_find_sector_map (char *mdvmap) __z88dk_fastcall;
 
 // Returns true if the current program has been loaded from microdrive
-extern bool_t __LIB__ if1_from_mdv();
+extern bool_t __LIB__ if1_from_mdv(void);
 
 // Returns true if the system variables are already present
-extern bool_t __LIB__ if1_installed();
+extern bool_t __LIB__ if1_installed(void);
 
 // Returns the ROM version of the Interface 1
-extern int __LIB__ if1_edition();
+extern int __LIB__ if1_edition(void);
 
 // Returns true if the Interface 1 is present
-extern int __LIB__ zx_interface1();
+extern int __LIB__ zx_interface1(void);
 
 // Returns the microdrive status 0=ok, 1=wr protect, 2=not present
 extern int __LIB__ if1_mdv_status(int drive) __z88dk_fastcall;

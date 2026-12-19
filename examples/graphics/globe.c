@@ -232,7 +232,7 @@ float rcos(float x) {
 	return cos(M_PI*x/180.0);
 }
 
-void plotline()
+void plotline(void)
 {
 	Q=rsin(O);   E=rcos(O);
 	U=rcos(L);     W=rsin(L);
@@ -255,7 +255,7 @@ void plotline()
 	#endif
 }
 
-void setorg()
+void setorg(void)
 {
 	Q=rsin(O);   E=rcos(O);
 	U=rcos(L);     W=rsin(L);
@@ -270,7 +270,7 @@ void setorg()
 }
 
 
-void main()
+void main(void)
 {
 
 restart:

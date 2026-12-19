@@ -56,7 +56,7 @@ void myfill(char ch)
 	}
 }
 
-void main()
+void main(void)
 {
 	int i;
 	//ginit();

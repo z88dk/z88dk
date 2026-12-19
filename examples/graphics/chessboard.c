@@ -82,7 +82,7 @@
 	int v_pieces[]={P_PAWN, P_PAWN, P_PAWN, P_KNIGHT, P_KING, P_BISHOP, P_ROOK, P_QUEEN};
 
 
-	void update_board()
+	void update_board(void)
 	{
 
 	  int     x,y;
@@ -110,7 +110,7 @@
 
 
 
-    main()
+    int main(void)
     {   X=8;
         while(X--)b[X+112]=(b[X]-=64)-8,b[X+16]=18,b[X+96]=9;
         while(1)

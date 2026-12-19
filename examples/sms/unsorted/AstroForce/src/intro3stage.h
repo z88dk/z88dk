@@ -1,4 +1,4 @@
-void InitIntro3Stage()
+void InitIntro3Stage(void)
 {
 	// Warning sprite
 	LoadSprite(warning_psgcompr,WARNINGBASE,warning_psgcompr_bank);

@@ -87,7 +87,7 @@ long tm;
 #endif
 char hr[10],mn[10];
 
-void main()
+void main(void)
 {
 #ifdef DETAILED
 	sz=getmaxy()/2-5;

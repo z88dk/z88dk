@@ -66,7 +66,7 @@ char spritest[] =
 	};
 	
 	
-main()
+int main(void)
 {
 int x,y,z;
 int flag=1;

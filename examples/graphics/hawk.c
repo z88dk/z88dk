@@ -331,7 +331,7 @@ int c;
 
 
 
-void main()
+void main(void)
 {
 	
 #ifdef SOUND

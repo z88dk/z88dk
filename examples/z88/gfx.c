@@ -5,7 +5,7 @@
 
 struct window mine; /* Window structure */
 
-void main()
+void main(void)
 {
     int j, i;
 

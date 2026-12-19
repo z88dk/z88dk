@@ -26,7 +26,7 @@ unsigned char patterns [] = {
 	0, 0, 0, 1, 0
 };
 
-void terraingen () {
+void terraingen (void) {
 	// Initialize a plain terrain, terrain is 32x24 (768)
 	gpp = field;
 	bc = 768; while (bc --) *gpp ++ = 1;

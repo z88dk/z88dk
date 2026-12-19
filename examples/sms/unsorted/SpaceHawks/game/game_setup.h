@@ -40,13 +40,13 @@ extern u8 spawnIndex;
 
 extern player *currentPlayer;
 
-void setup_init();
-void setup_reset();
-void setup_saveHiScores();
+void setup_init(void);
+void setup_reset(void);
+void setup_saveHiScores(void);
 void setup_addPoints( u16 points ) __z88dk_fastcall; //points/10
-void setup_gainLife( );
-void setup_loseLife( );
-void setup_resetSlots( );
+void setup_gainLife(void);
+void setup_loseLife(void);
+void setup_resetSlots(void);
 
 hiscore_t *setup_getNewHiScore(u16 score);
 

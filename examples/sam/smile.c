@@ -29,7 +29,7 @@ char smile[] =
 	0x3C  /* defb @00111100 ;  oooo   */
 };
 
-void main()
+void main(void)
 {
 	char x, y, temp;
 

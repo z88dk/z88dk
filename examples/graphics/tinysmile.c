@@ -26,7 +26,7 @@ char smile[] =
 	56  /*  ooo   */
 };
 
-main()
+int main(void)
 {
 	char x, y, temp;
 

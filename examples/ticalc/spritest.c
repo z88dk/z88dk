@@ -61,7 +61,7 @@ char arrow_bk[] =
 	  0,0,0,0,0,0,0,0
 	};
 
-main()
+int main(void)
 {
 	int x,y,z;
 	int flag  = 1;

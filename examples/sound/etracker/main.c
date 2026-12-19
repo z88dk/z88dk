@@ -21,12 +21,12 @@ void playmusic(void) {
 }
 
 
-void setup_int() {
+void setup_int(void) {
    add_raster_int(playmusic);
 }
 
 
-void main()
+void main(void)
 {
    printf("%ceTracker example\n",12);
 

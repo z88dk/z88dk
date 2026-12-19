@@ -36,7 +36,7 @@ const unsigned char plug[] = "AMTE";
 #ifdef ARGC
 int main(int argc, char* argv[])
 #else
-int main()
+int main(void)
 #endif
 {
     unsigned int i, j, n = 0;

@@ -9,7 +9,7 @@ extern unsigned char hacker_tiles, hacker_stars;
 extern unsigned char middle_count, middle_total, middle_delay1, middle_delay2;
 extern unsigned char bottom_count, bottom_delay, bottom_total1, bottom_total2, bottom_total3;
 
-void engine_tile_manager_init()
+void engine_tile_manager_init(void)
 {
 	bottom_count = 0;
 	middle_count = 0;
@@ -34,7 +34,7 @@ void engine_tile_manager_load(unsigned char level)
 	bottom_total3 = 3 * bottom_delay;
 }
 
-void engine_tile_manager_update_middle()
+void engine_tile_manager_update_middle(void)
 {
 	if (!hacker_stars)
 	{
@@ -53,7 +53,7 @@ void engine_tile_manager_update_middle()
 	}
 }
 
-void engine_tile_manager_update_bottom()
+void engine_tile_manager_update_bottom(void)
 {
 	if (!hacker_tiles)
 	{
@@ -76,7 +76,7 @@ void engine_tile_manager_update_bottom()
 	}
 }
 
-void engine_tile_manager_draw()
+void engine_tile_manager_draw(void)
 {
 	engine_tile_tophalf_show_tiles(0, 0, 32, 12);
 	engine_tile_middle1_show_tiles(0, 4, 32, 2);

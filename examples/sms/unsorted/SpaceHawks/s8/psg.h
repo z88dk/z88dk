@@ -34,7 +34,7 @@ __sfr __at 0x7F PSGPort;
 //void PSG_setTone(u8 channel, u16 value); //this one could be defined too if I need 30bytes more ;)
 
 
-void PSG_init();
+void PSG_init(void);
 void PSG_setFrequency(u8 channel, u16 value);
 
 #endif // _PSG_H_

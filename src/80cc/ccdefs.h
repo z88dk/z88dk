@@ -111,6 +111,7 @@ extern void       count_of(LVALUE *lval);
 extern int        generic_selection(LVALUE *lval);
 extern void       generic_selection_span(int *after_end);
 extern int        ext_check(const char *name, const char *group, const char *what);
+extern int        ext_rejected(const char *group);
 extern void       offset_of(LVALUE *lval);
 extern void       types_compatible_p(LVALUE *lval);
 extern void       write_constant_queue(void);
@@ -125,6 +126,7 @@ extern void       dofloat(enum maths_mode mode, double raw, unsigned char fa[]);
 /* declinit.c */
 extern int        initials(const char *dropname, Type *type, Node **out_init);
 extern int        str_init(Type *tag, array **out_list);
+extern void       check_struct_compat(Type *to, Type *from, const char *what);
 
 extern array     *array_init(void (*destructor)(void *));
 extern void       array_free(array *arr);
@@ -205,6 +207,7 @@ extern int        cpp_close(FILE *fp);
 
 /* expr.c */
 extern struct nodepair *expression(int *con, zdouble *val, Type **type);
+extern struct nodepair *comma_expression(int *con, zdouble *val, Type **type);
 extern int        heir1(LVALUE *lval);
 extern int        heira(LVALUE *lval);
 
@@ -360,6 +363,8 @@ extern SYMBOL  *findstc(char *sname);
 extern void     stc_declare(const char *sname, SYMBOL *sym);
 extern void     stc_reset(void);
 extern int      stc_shadows(const char *sname, int level);
+extern SYMBOL  *find_const_object(const char *name);
+extern int      primary_keep_object;
 extern SYMBOL  *findglb(const char *sname);
 extern SYMBOL  *findloc(char *sname);
 extern SYMBOL  *addglb(char *sname, Type *type, enum ident_type id, Kind kind, int value, enum storage_type storage);

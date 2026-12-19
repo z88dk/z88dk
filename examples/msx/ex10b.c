@@ -31,7 +31,7 @@ unsigned char stencil[MODE2_HEIGHT*2];
 
 unsigned char buf[MODE2_MAX];
 
-void main() {
+void main(void) {
 	int c, l;
 	unsigned char i;
 	surface_t surf;

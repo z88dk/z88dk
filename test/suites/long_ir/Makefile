@@ -2672,6 +2672,11 @@ $(call longir,llops,std fp 8080 8085 vm1 gbz80)
 
 
 $(call longir,c23,std fp 8080 gbz80,-lm)
+$(call longir,constnamed,std fp 8080 8085 gbz80,-lm)
+$(call longir,parens,std fp 8080 8085 gbz80,-lm)
+$(call longir,structternary,std fp 8080 8085 gbz80,-lm)
+$(call longir,commasubscript,std fp 8080 8085 gbz80,-lm)
+$(call longir,inlinespec,std fp 8080 8085 gbz80,-lm)
 
 # The attribute spellings must compile to exactly the keyword spellings
 all:	c23attr_asm.bin
@@ -2718,6 +2723,48 @@ cext_reject.ok: cext_reject.c
 	  done; \
 	done
 	@rm -f cext_reject.o
+	@touch $@
+# -std= is a ceiling: a feature from a later standard is turned away, as --reject would, and the error names the --std.
+# The C2y features are accepted by default and with -std=c2y, and turned away by -std=c23 and anything older; the C23 one
+# is turned away by -std=c17 and accepted by -std=c23.
+all: std_ceiling.ok
+std_ceiling.ok: cext_reject.c
+	@for f in octal-prefix delimited-escapes countof selection-declarations named-loops; do \
+	  def=T_$$(echo $$f | tr 'a-z-' 'A-Z_'); \
+	  for s in c2y; do \
+	    zcc +test -vn -compiler=80cc -std=$$s -D$$def -c $< -o std_ceiling.o >/dev/null 2>&1 || { echo "$$f not accepted by -std=$$s"; exit 1; }; \
+	  done; \
+	  for s in c23 c17 c11 c99; do \
+	    out=$$(zcc +test -vn -compiler=80cc -std=$$s -D$$def -c $< -o std_ceiling.o 2>&1); \
+	    echo "$$out" | grep -q "is not accepted (--std=$$s)" || { echo "$$f not rejected by -std=$$s: $$out"; exit 1; }; \
+	  done; \
+	done
+	@out=$$(zcc +test -vn -compiler=80cc -std=gnu23 -DT_OCTAL_PREFIX -c $< -o std_ceiling.o 2>&1); \
+	  echo "$$out" | grep -q "is not accepted (--std=" || { echo "octal-prefix not rejected by -std=gnu23: $$out"; exit 1; }
+	@zcc +test -vn -compiler=80cc -std=c23 -DT_UTF8_IDENTIFIERS -c $< -o std_ceiling.o >/dev/null 2>&1 || { echo "utf8-identifiers not accepted by -std=c23"; exit 1; }
+	@for s in c17 c11; do \
+	  out=$$(zcc +test -vn -compiler=80cc -std=$$s -DT_UTF8_IDENTIFIERS -c $< -o std_ceiling.o 2>&1); \
+	  echo "$$out" | grep -q "is not accepted (--std=$$s)" || { echo "utf8-identifiers not rejected by -std=$$s: $$out"; exit 1; }; \
+	done
+	@zcc +test -vn -compiler=80cc -std=c23 -DT_ELVIS -c $< -o std_ceiling.o >/dev/null 2>&1 || { echo "-std=c23 rejects a GNU extension"; exit 1; }
+	@rm -f std_ceiling.o
+	@touch $@
+# N3833 (const integers as named constants) is a c2y feature: --reject=c2y turns it off, and a const integer is an ordinary object again and
+# cannot size a file-scope array; an explicit constexpr is not affected.
+all: constnamed_reject.ok
+constnamed_reject.ok: constnamed_reject.c
+	@zcc +test -vn -compiler=80cc -DT_IMPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: the implicit rule does not work by default"; exit 1; }
+	@zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=unrelated -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: turned off by an unrelated name"; exit 1; }
+	@zcc +test -vn -compiler=80cc -std=c2y -DT_IMPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: -std=c2y turns the implicit rule off"; exit 1; }
+	@out=$$(zcc +test -vn -compiler=80cc -std=c23 -DT_IMPLICIT -c $< -o constnamed_reject.o 2>&1) && { echo "constnamed: -std=c23 does not turn the implicit rule off"; exit 1; }; \
+	  echo "$$out" | grep -q 'Expecting constant expression' || { echo "constnamed: -std=c23 failed for another reason: $$out"; exit 1; }
+	@zcc +test -vn -compiler=80cc -std=c23 -DT_EXPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: -std=c23 broke an explicit constexpr"; exit 1; }
+	@for r in c2y all; do \
+	  out=$$(zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o 2>&1) && { echo "constnamed: --reject=$$r does not turn the implicit rule off"; exit 1; }; \
+	  echo "$$out" | grep -q 'Expecting constant expression' || { echo "constnamed: --reject=$$r failed for another reason: $$out"; exit 1; }; \
+	  zcc +test -vn -compiler=80cc -DT_EXPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: --reject=$$r broke an explicit constexpr"; exit 1; }; \
+	done
+	@rm -f constnamed_reject.o
 	@touch $@
 # Incomplete-type diagnostics: the default file must build, and each
 # -DCASE=n must be turned away with the named diagnostic.
@@ -2810,6 +2857,19 @@ strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
 	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
 	done
 
+# a struct is initialised only from its own type, and an array of non-characters never from a string (N3346)
+all:	initconstraint_diag.bin
+initconstraint_diag.bin: initconstraint_diag_a.c initconstraint_diag_b.c initconstraint_diag_c.c initconstraint_ok.c
+	@for t in "a:Initialising 'struct point' from an expression of incompatible type 'struct other'" "b:non-character elements" "c:Assigning to 'struct point' from an expression of incompatible type 'struct other'"; do \
+	  f=initconstraint_diag_$${t%%:*}.c; want="$${t#*:}"; \
+	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o initconstraint_diag.asm 2> initconstraint_diag.log; \
+	  n=`grep -c "$$want" initconstraint_diag.log`; \
+	  rm -f initconstraint_diag.asm initconstraint_diag.log; \
+	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
+	done
+	@zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S initconstraint_ok.c -o initconstraint_ok.asm 2> initconstraint_ok.log || { echo "$(RED)" `date +%H:%M:%S` " Test failure: initconstraint_ok.c does not build $(RESET)" ; cat initconstraint_ok.log; rm -f initconstraint_ok.asm initconstraint_ok.log; exit 1; }; \
+	rm -f initconstraint_ok.asm initconstraint_ok.log
+
 # an object of an empty struct type is refused with a message that names the problem
 all:	emptystruct_diag.bin
 emptystruct_diag.bin: emptystruct_diag.c
@@ -2825,6 +2885,14 @@ structinit_diag.bin: structinit_diag.c
 	n=`grep -c 'with different content' structinit_diag.log`; \
 	rm -f structinit_diag.asm structinit_diag.log; \
 	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: tag redefinition diagnostic ($$n messages) $(RESET)" ; exit 1; fi
+
+# an argument passed to a function declared with () warns at the call
+all:	emptyparam_call_diag.bin
+emptyparam_call_diag.bin: emptyparam_call_diag.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S emptyparam_call_diag.c -o emptyparam_call_diag.asm 2> emptyparam_call_diag.log; \
+	n=`grep -c 'but is called with 1 argument' emptyparam_call_diag.log`; \
+	rm -f emptyparam_call_diag.asm emptyparam_call_diag.log; \
+	if [ "$$n" != 1 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: empty parameter list call diagnostic ($$n messages) $(RESET)" ; exit 1; fi
 
 # a noreturn function that can return warns
 all:	noreturn_diag.bin

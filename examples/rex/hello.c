@@ -8,7 +8,7 @@
 
 #include <rex/rex.h>
 
-void main()
+void main(void)
 {
 	MSG msg;
 	int flag=1;

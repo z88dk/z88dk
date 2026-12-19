@@ -21,7 +21,7 @@ Contact the author:
 #include <stdio.h>
 #include <msx/gfx.h>
 
-void main() {
+void main(void) {
 	// prepare for the lamest example ever :)
 	// at least is very simple and self-explained
 

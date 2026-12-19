@@ -9,7 +9,7 @@
 
 void printarray(int A[]);
 
-int main()
+int main(void)
 {
         int A[SIZE], i, j, tmp;
 

@@ -6,7 +6,7 @@
 */
 
 
-void setup_io()
+void setup_io(void)
 {
 #asm
     ; This could have been better documented but its possible to look it up in the ;
@@ -20,7 +20,7 @@ void setup_io()
 #endasm
 }
 
-void leds_on()
+void leds_on(void)
 {
 #asm
     ld a,0  ; leds on ;
@@ -28,7 +28,7 @@ void leds_on()
 #endasm
 }
 
-void leds_off()
+void leds_off(void)
 {
 #asm
     ld a,0xff  ; leds off ;
@@ -36,7 +36,7 @@ void leds_off()
 #endasm
 }
 
-static int wait_rtc()
+static int wait_rtc(void)
 {
 #asm
     push de ;
@@ -58,7 +58,7 @@ wait:
 
 #include <stdio.h>
 
-int main()
+int main(void)
 {
     int i;
 

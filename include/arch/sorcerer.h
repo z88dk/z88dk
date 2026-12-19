@@ -11,11 +11,11 @@
 
 
 // z88dk refers to base_graphics to find the "plot area"
-extern void __LIB__ *getplot();
+extern void __LIB__ *getplot(void);
 
 
 // Creates a standard inverse video character set
-extern void __LIB__ invid();
+extern void __LIB__ invid(void);
 
 
 // The Standard Exidy Monitor caller!
@@ -93,17 +93,17 @@ extern int __LIB__ cursor(int x, int y) __smallc;
 
 // Removes the cursor from the screen.
 // Returns the cursor address.
-extern int __LIB__ remcur();
+extern int __LIB__ remcur(void);
 
 
 // Returns the Monitor Work Area address.
-extern int __LIB__ mwa();
+extern int __LIB__ mwa(void);
 
 
 // Calls the Exidy Standard Monitor using the monitor command found at MWA.
 // Returns 0 if illegal command (or no command) or 1 if command successfully executed.
 // WARNING: This function may not return AT ALL if you crash it in the Monitor itself!
-extern void __LIB__ exycall();
+extern void __LIB__ exycall(void);
 
 
 // Returns the 16 bit word P1 with HI and LO bytes swapped.

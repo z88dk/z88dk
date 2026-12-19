@@ -50,7 +50,7 @@ vector_t cube[8]
   #define ddraw(x,y,x1,y1,c) cdraw(x,2*(y),x1,2*(y1),c);
 #endif
 
-void main()
+void main(void)
 {
 	cclg(0);	// Clear screen and init pattern
 	

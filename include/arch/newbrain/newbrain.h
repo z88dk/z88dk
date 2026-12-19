@@ -286,13 +286,13 @@ extern void __LIB__  fputs_lcd( char *text ) __z88dk_fastcall;
  * Check if break has been pressed
  */
 
-extern int __LIB__ break_status();
+extern int __LIB__ break_status(void);
 
 /* 
  * warm_reset: jump to BASIC entry
  */
 
-extern void __LIB__ warm_reset();
+extern void __LIB__ warm_reset(void);
 
 
 /* 
@@ -304,7 +304,7 @@ extern void __LIB__ warm_reset();
 
 extern int __LIB__ nb_open( int mode, int stream, int device, int port, char *paramstr ) __smallc;
 extern void __LIB__  nb_close( int stream ) __z88dk_fastcall;
-extern void __LIB__ nb_clear( );
+extern void __LIB__ nb_clear(void);
 extern void __LIB__ nb_putc( int stream, int byte ) __smallc;
 extern void __LIB__ nb_puts( int stream, char *text ) __smallc;
 extern int __LIB__ nb_putblock( int stream, char *bytes, int length ) __smallc;

@@ -1,4 +1,4 @@
-void DoIntro2Scroll()
+void DoIntro2Scroll(void)
 {
 	// Scroll
 	if((!stageframe2mod))
@@ -10,7 +10,7 @@ void DoIntro2Scroll()
 	}
 }
 
-void InitIntro2Stage()
+void InitIntro2Stage(void)
 {
 	// Cargamos los graficos a la pantalla
 	LoadGraphics(introstage2tiles_psgcompr,introstage2tilemap_bin,introstage2tilemap_bin_size,introstage2tiles_psgcompr_bank);

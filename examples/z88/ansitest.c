@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-void main()
+void main(void)
 {
 int x;
 

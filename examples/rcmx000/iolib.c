@@ -55,7 +55,7 @@ extern unsigned iolib_physical(unsigned register)
 }
 
 
-static void ioi_inb_impl()
+static void ioi_inb_impl(void)
 {
 #asm
   push hl;
@@ -77,7 +77,7 @@ unsigned char iolib_inb(unsigned register)
   return ioi_data;
 }
   
-static void ioi_outb_impl()
+static void ioi_outb_impl(void)
 {
 #asm
   push hl ;

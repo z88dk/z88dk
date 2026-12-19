@@ -28,7 +28,7 @@
     #define COS         cos
 #endif
 
-int main()
+int main(void)
 {
 FLOAT x,y;
 char z,buf;

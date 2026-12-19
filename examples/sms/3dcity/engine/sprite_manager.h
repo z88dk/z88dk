@@ -12,11 +12,11 @@
 
 #define SPRITES		64
 
-void engine_sprite_manager_load();
+void engine_sprite_manager_load(void);
 void engine_sprite_manager_draw_target(unsigned char x, unsigned char y);
 void engine_sprite_manager_draw_bullet(unsigned char i, unsigned char x, unsigned char y, unsigned char n);
 void engine_sprite_manager_draw_enemies(unsigned char i, unsigned char x, unsigned char y, unsigned char n);
 void engine_sprite_manager_draw_explode(unsigned char i, unsigned char x, unsigned char y, unsigned char n);
-void engine_sprite_manager_clear();
+void engine_sprite_manager_clear(void);
 
 #endif//_SPRITE_MANAGER_H_

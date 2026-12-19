@@ -99,24 +99,24 @@ char tiscr[1024];       /* Our very own TI86 screen! */
 
 /* prototype to stop barfing */
 void redrawscreen(void);
-void myexit();
-void playgame();
-void setupgame();
-void gamekeys();
+void myexit(void);
+void playgame(void);
+void setupgame(void);
+void gamekeys(void);
 void left(char *ptr);
 void right(char *ptr);
 void down(char *ptr);
 void up(char *ptr);
-void setuplevel();
+void setuplevel(void);
 void redrawscreen(void);
-void drawboard();
+void drawboard(void);
 void puttiblock(char spr,int x, int y);
-void dozxcopyasm();
+void dozxcopyasm(void);
 void redrawscreen(void);
-int checkfinish();
+int checkfinish(void);
 int standardmiddle(char nextpos);
 
-void main()
+void main(void)
 {
         redrawscreen();         /* Define the windows */
 	playgame();     /* Play the game */
@@ -124,13 +124,13 @@ void main()
 
 }
 
-void myexit()
+void myexit(void)
 {
         exit(0);                /* Get outta here! */
 }
 
 
-void playgame()
+void playgame(void)
 {
         setupgame();            /* Set level to 1, get level etc */
 /* Loop while checkfinish() says we haven't finished! */
@@ -143,7 +143,7 @@ void playgame()
 
 /* Set some variables up at the start.. */
 
-void setupgame()
+void setupgame(void)
 {
         ballorbox=NO;
         level=STARTLEV;
@@ -151,7 +151,7 @@ void setupgame()
 }
 
 
-void gamekeys()
+void gamekeys(void)
 {
         char *charptr;
 
@@ -269,7 +269,7 @@ int standardmiddle(char nextpos)
  * </<= - this is quicker to execute on the Z80!
  */
 
-int checkfinish()
+int checkfinish(void)
 {
         char *ptr;
         int i;
@@ -292,7 +292,7 @@ int checkfinish()
  * picked up byte round to get it
  */
 
-void setuplevel()
+void setuplevel(void)
 {
         int y,x;
         char *ptr,*ptr2;
@@ -356,7 +356,7 @@ void redrawscreen(void)
  * of a performance hit when it was converted over from asm
  */
 
-void drawboard()
+void drawboard(void)
 {
         int x,y;
         char *ptr;
@@ -413,7 +413,7 @@ void puttiblock(char spr,int x, int y)
  */
 
 
-void dozxcopyasm()
+void dozxcopyasm(void)
 {
 #asm
 

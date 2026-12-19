@@ -339,7 +339,7 @@ void move_player(player_t *player) {
 
 // main :)
 
-void main() {
+void main(void) {
 	// allocating stuff
 
 	int c, river_width, river_offs;

@@ -16,8 +16,8 @@ typedef void _inputReleasedCallback(unsigned char joy, unsigned int released, un
 void JOY_setPressedCallback(_inputPressedCallback *CB) __z88dk_fastcall;
 void JOY_setReleasedCallback(_inputReleasedCallback *CB) __z88dk_fastcall;
 
-void JOY_init();
-void JOY_update();
+void JOY_init(void);
+void JOY_update(void);
 
 
 #endif /* JOY_H_ */

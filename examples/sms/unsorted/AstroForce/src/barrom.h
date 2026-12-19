@@ -2,7 +2,7 @@ signed char barromx[]={-3,3,-3,3,-2,2,-2,2,-1,1,-1,1};
 signed char barromy[]={3,-3,3,-3,-2,2,2,-2,1,-1,-1,1};
 unsigned char barromtime;
 
-void UpdateBarrom()
+void UpdateBarrom(void)
 {
 	if(barromtime<24)
 	{
@@ -12,12 +12,12 @@ void UpdateBarrom()
 	}
 }
 
-void DoBarrom()
+void DoBarrom(void)
 {
 	barromtime=0;
 }
 
-void InitBarrom()
+void InitBarrom(void)
 {
 	barromtime=24;
 }

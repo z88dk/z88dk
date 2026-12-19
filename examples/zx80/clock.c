@@ -28,7 +28,7 @@ int tm;
 int flag;
 char hr[10],mn[10];
 
-main()
+int main(void)
 {
 	sz=getmaxy()/2-1;
 	long_sz=sz-2;

@@ -93,7 +93,7 @@ extern void __LIB__ a2_sendchar(int chr)  __z88dk_fastcall;
 
 // Get the current slot number in use by the Z80 SoftCard
 // If the detection fails, -1 is reported
-extern void __LIB__ z80_slot();
+extern void __LIB__ z80_slot(void);
 
 
 // Invoke the Rockwell 6502

@@ -13,7 +13,7 @@
 unsigned int x,y,a,b;
 unsigned char k;
 
-void main()
+void main(void)
 {
   x=getmaxx()/2;
   y=getmaxy();

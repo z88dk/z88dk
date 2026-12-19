@@ -28,7 +28,7 @@ char threes[] = {
     2, 5, 8
 };
 
-void printboard()
+void printboard(void)
 {
 #ifdef GRAPHICS
 	
@@ -248,7 +248,7 @@ int ckgame(char player1, char player2)
     return (0);
 }
 
-int main()
+int main(void)
 {
 
     //for (x=0 ; x!=9; x++) board[x] = x;

@@ -33,10 +33,10 @@ struct BASE_CHAN {
 
 
 // Returns true if the Beta disk interface is present
-extern int __LIB__ zx_betadisk();
+extern int __LIB__ zx_betadisk(void);
 
 // Returns true if the TRDOS is active
-extern int __LIB__ trdos_installed();
+extern int __LIB__ trdos_installed(void);
 
 
 

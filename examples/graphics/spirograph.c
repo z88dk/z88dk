@@ -30,7 +30,7 @@
 	return ((r0-r1)*sin(t) - p*sin((r0-r1)*t/r1));
 	}
 
-	main()
+	int main(void)
 	{
 
 		printf ("%c\nOuter wheel radius (100) ?  ",12);

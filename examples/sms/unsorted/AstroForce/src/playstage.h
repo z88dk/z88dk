@@ -19,7 +19,7 @@ void InitStageSprites(const unsigned char *spl,unsigned char num)
 	}
 }
 
-void InitAfterBossStage()
+void InitAfterBossStage(void)
 {
 	// Destroy all enemies
 	KillEnemyshoots();
@@ -33,7 +33,7 @@ void InitAfterBossStage()
 	playercounter=0;
 }
 	
-void InitCustomStageData()
+void InitCustomStageData(void)
 {
 	// Metemos aquí la velocidad de los disparos, ya que en alguna fase la retocamos
 	playstageshootspeed=DEFAULTENEMYSHOOTSPEED+gamelevel;
@@ -45,7 +45,7 @@ void InitCustomStageData()
 	(*(initstagefunctions[playstage]))();
 }
 
-void UpdatePlayStage()
+void UpdatePlayStage(void)
 {
 	// Change bank
 	changeBank(FIXEDBANKSLOT);
@@ -100,7 +100,7 @@ void InitStageData(unsigned int i)
 }
 
 // Pass A
-void UpdateStagePassA()
+void UpdateStagePassA(void)
 {
 	// Player indicators
 	UpdatePlayerIndicators();
@@ -122,14 +122,14 @@ void UpdateStagePassA()
 }
 
 		
-void UpdateStagePassB()		
+void UpdateStagePassB(void)		
 {
 	// Enemies!!!
 	UpdateEnemies();
 }
 		
 // Pantalla de juego
-void InitPlayStage()
+void InitPlayStage(void)
 {
 	// Save continue stage, for continue :)
 	laststagenum=stagenum;

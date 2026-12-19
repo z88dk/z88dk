@@ -2,7 +2,7 @@
 #include <graphics.h>
 
 
-void main()
+void main(void)
 {
 	clg();
 

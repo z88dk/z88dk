@@ -16,7 +16,7 @@
 /////////////
 
 // Invert graphics display
-extern void  __LIB__ abc_inv ();
+extern void  __LIB__ abc_inv (void);
 
 // Set cursor shape
 extern void  __LIB__ abc_cursor (int shape) __z88dk_fastcall;

@@ -29,7 +29,7 @@ const char baswindres[]= {
 
 void redrawscreen(void);
 
-main()
+int main(void)
 {
         redrawscreen();         /* Define the windows */
 /* Loop forever */

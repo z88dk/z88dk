@@ -1,4 +1,4 @@
-void UpdateStage4()
+void UpdateStage4(void)
 {
 	unsigned char p;
 
@@ -25,7 +25,7 @@ void UpdateStage4()
 }
 
 // Pantalla de juego
-void InitStage4()
+void InitStage4(void)
 {
 	// Load tiles
 	LoadTiles(stage4tiles_psgcompr,stage4tiles_psgcompr_bank);

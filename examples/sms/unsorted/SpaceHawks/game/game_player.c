@@ -67,7 +67,7 @@ static u8 dyingCounter;
 #define loadFrame(frame) 	SMS_loadTiles(ship_bin + ((frame)*frame_size), TILE_SHIP, frame_size)
 
 
-void player_init( )
+void player_init(void)
 {
 	u8 idx = 0;
 	
@@ -128,12 +128,12 @@ void player_init( )
 	player_reset( );
 }
 
-bool player_isReady()
+bool player_isReady(void)
 {
 	return (currentStep == STEP_PLAY);
 }
 
-void player_checkFlyingEnemies( )
+void player_checkFlyingEnemies(void)
 {
 	if (currentStep != STEP_PLAY)	return;
 
@@ -141,7 +141,7 @@ void player_checkFlyingEnemies( )
 		player_hit();
 }
 
-void player_checkBombs( )
+void player_checkBombs(void)
 {
 	if (currentStep != STEP_PLAY)	return;
 
@@ -149,7 +149,7 @@ void player_checkBombs( )
 		player_hit();
 }
 
-void player_checkMines( )
+void player_checkMines(void)
 {
 	if (currentStep != STEP_PLAY)	return;
 	 
@@ -159,7 +159,7 @@ void player_checkMines( )
 
 
 // return isDead 
-bool player_update( )
+bool player_update(void)
 {
 	if (currentStep == STEP_INIT)
 	{
@@ -214,13 +214,13 @@ bool player_update( )
 }
 
 
-void player_updateV( )
+void player_updateV(void)
 {
 	if (currentStep == STEP_DYING)
 		loadFrame( 1+((dyingCounter/2)%4 ) );
 }
 
-void player_reset( )
+void player_reset(void)
 {
 	currentStep = STEP_INIT;
 
@@ -240,7 +240,7 @@ void player_reset( )
 
 }
 
-void player_hit()
+void player_hit(void)
 {
 	shipVelocity.y = 0;
 	shipVelocity.x = 0;
