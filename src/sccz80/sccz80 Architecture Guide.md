@@ -653,6 +653,13 @@ cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
 256, so the truncated result matches. copt cannot make this choice. The
 cast is not a fixed instruction window around the add.
 
+`sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
+when that load is followed by the byte-add tail and `ld h,0`. The
+replacement is `ld hl,(_sym)`. The byte at the next address lands in H,
+and `ld h,0` clears it before anything reads H. The multiply path reads
+H with `ld b,h` before that clear, so the fold does not match there.
+gbz80 has no `ld hl,(nn)`. The tail's `ld h,0` is left as written.
+
 The byte-width bitwise path is a default codegen choice, not an `OPT_*` flag.
 `^`, `|` and `&` with two unsigned-char operands are emitted as `KIND_CHAR` and
 retagged to `int`: promotion zero-extends both operands, so the low-byte op is

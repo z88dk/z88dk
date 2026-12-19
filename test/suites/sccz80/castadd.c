@@ -24,6 +24,13 @@ unsigned char add_global(void)
     return (unsigned char)(gs + gb);
 }
 
+/* A widened static unsigned char must stay the byte. A bare ld hl,(nn)
+   would take the next global as H. */
+int add_widen(void)
+{
+    return gs;
+}
+
 unsigned char add_local(unsigned char x, unsigned char y)
 {
     unsigned char a;
@@ -376,6 +383,12 @@ static void test_fire(void)
     gs = 0;
     gb = 0;
     assertEqual(add_global(), 0);
+    gs = 200;
+    gb = 56;
+    assertEqual(add_widen(), 200);
+    gs = 1;
+    gb = 255;
+    assertEqual(add_widen(), 1);
     gs = 128;
     gb = 128;
     assertEqual(add_global(), 0);

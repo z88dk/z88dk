@@ -3093,6 +3093,30 @@
 =
 	ld	h,0
 
+;; Static unsigned-char load on the right of a cast-add. plain_uchar_byte
+;; skipped the extend, so H is still the address high byte. The tail reads
+;; only L (add a,l) and the following ld h,0 is docast, so the byte at
+;; _%1+1 is loaded into a dead H. The zero-extended form above already
+;; reads that extra byte with ld hl,(nn). gbz80 has no ld hl,(nn).
+;; The ld h,0 stays in the window: the multiply path reads H (ld b,h)
+;; before docast, and folding there would change a live H.
+%title Cast-add static right-hand load, H dead
+%notcpu gbz80
+	ld	hl,_%1
+	ld	l,(hl)
+	pop	de
+	ld	a,e
+	add	a,l
+	ld	l,a
+	ld	h,0
+=
+	ld	hl,(_%1)
+	pop	de
+	ld	a,e
+	add	a,l
+	ld	l,a
+	ld	h,0
+
 	ld	l,a
 	ld	h,0
 	ld	a,h

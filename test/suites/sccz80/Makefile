@@ -762,6 +762,17 @@ test_castadd_asm: castadd.c
 	  if byte "$$d/o2.opt" $$fn; then :; else echo "missing byte add in $$fn at -O2"; exit 1; fi; \
 	  if has_wide "$$d/o0.opt" $$fn; then echo "wide add still in $$fn"; exit 1; fi; \
 	done; \
+	body "$$d/o2.opt" add_global | grep -q 'ld[[:space:]]\+hl,(_gb)$$'; \
+	body "$$d/o2.opt" add_global | grep -q 'ld[[:space:]]\+h,0$$'; \
+	if body "$$d/o2.opt" add_global | grep -q 'ld[[:space:]]\+h,d$$'; then \
+	  echo "add_global rewrote ld h,0"; exit 1; \
+	fi; \
+	body "$$d/o2.opt" add_mul | grep -q 'ld[[:space:]]\+hl,_gb$$'; \
+	if body "$$d/o2.opt" add_mul | grep -q 'ld[[:space:]]\+hl,(_gb)$$'; then \
+	  echo "add_mul folded a live H"; exit 1; \
+	fi; \
+	body "$$d/o2.opt" add_widen | grep -q 'ld[[:space:]]\+hl,(_gs)$$'; \
+	body "$$d/o2.opt" add_widen | grep -q 'ld[[:space:]]\+h,0$$'; \
 	for fn in add_idx add_sum add_outer; do \
 	  if byte "$$d/o0.opt" $$fn; then :; else echo "missing byte add in $$fn"; exit 1; fi; \
 	  if byte "$$d/o2.opt" $$fn; then :; else echo "missing -O2 byte add in $$fn"; exit 1; fi; \
@@ -780,6 +791,22 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/$$cpu.opt" add_eq; \
 	  no_byte "$$d/$$cpu.opt" add_div; \
 	  no_byte "$$d/$$cpu.opt" add_mul_eq; \
+	done; \
+	for cpu in 8080 8085 gbz80; do \
+	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O2 -a castadd.c -o "$$d/$$cpu-O2.opt"; \
+	  if byte "$$d/$$cpu-O2.opt" add_global; then :; else echo "$$cpu -O2 missing byte add"; exit 1; fi; \
+	  body "$$d/$$cpu-O2.opt" add_global | grep -q 'ld[[:space:]]\+h,0$$'; \
+	  if body "$$d/$$cpu-O2.opt" add_global | grep -q 'ld[[:space:]]\+h,d$$'; then \
+	    echo "$$cpu rewrote ld h,0"; exit 1; \
+	  fi; \
+	  if [ $$cpu = gbz80 ]; then \
+	    body "$$d/$$cpu-O2.opt" add_global | grep -q 'ld[[:space:]]\+hl,_gb$$'; \
+	    if body "$$d/$$cpu-O2.opt" add_global | grep -q 'ld[[:space:]]\+hl,(_gb)$$'; then \
+	      echo "gbz80 folded ld hl,(nn)"; exit 1; \
+	    fi; \
+	  else \
+	    body "$$d/$$cpu-O2.opt" add_global | grep -q 'ld[[:space:]]\+hl,(_gb)$$'; \
+	  fi; \
 	done; \
 	printf '%s\n' '__sfr __at 0xD0 unsigned char S;' 'unsigned char gb;' 'unsigned char add_sfr(void){return (unsigned char)(S + gb);}' 'unsigned char add_sfrb(void){return (unsigned char)(gb + S);}' > "$$d/sfr.c"; \
 	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/sfr.c" -o "$$d/sfr.opt"; \
