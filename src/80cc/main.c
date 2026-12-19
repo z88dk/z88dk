@@ -460,6 +460,8 @@ void ccabort(void)
  */
 void parse(void)
 {
+    int storage;
+
     while (c_eof == 0) { /* do until no more input */
         /* `#asm` FIRST, before any keyword lookup. swallow() asks the
            tokeniser for a token, and the tokeniser treats a `#` at start of
@@ -492,6 +494,10 @@ void parse(void)
             dodeclare(LSTATIC);
         } else if (swallow(KW_TYPEDEF)) {
             dodeclare(TYPDEF);
+        } else if ((storage = scan_trailing_storage()) != 0) {
+            decl_strip_storage = 1;
+            dodeclare(storage);
+            decl_strip_storage = 0;
         } else if (dodeclare(STATIK)) {
             ;
         } else if ( swallow(KW_ADDRESSMOD)) {

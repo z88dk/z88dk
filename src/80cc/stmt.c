@@ -148,8 +148,14 @@ static struct nodepair *statement_inner(void)
 
         /* Check to see if specified as static, and also for far and near */
         locstatic = swallow(KW_STATIC);
+        if ( !locstatic && scan_trailing_storage() == LSTATIC ) {
+            locstatic = 1;
+            decl_strip_storage = 1;
+        }
 
-        if ( (node = declare_local(locstatic)) != NULL ) {
+        node = declare_local(locstatic);
+        decl_strip_storage = 0;
+        if ( node != NULL ) {
             lastst = st;
             pair->i = st;
             pair->node = node;

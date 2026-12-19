@@ -11,6 +11,9 @@ static void emit_global_ast(SYMBOL *sym, Node *init);
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 /* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
 static int decl_saw_register;
+/* Set while a declaration's storage class was found after a qualifier or type keyword
+   (`const static int x`, `int const static y`): parse_type() then skips it. */
+int decl_strip_storage;
 /* Set while parsing a type name (parse_expr_type): an unspecified array
    bound (`[*]`, C2y) is legal there at every dimension, so the
    "must specify a dimension" guard in parse_decl_array is bypassed. */
@@ -722,6 +725,55 @@ static void parse_function_specifiers(void)
 }
 
 // Read the base type 
+static int more_on_this_line(void)
+{
+    int i;
+
+    for ( i = lptr; line[i]; i++ ) {
+        if ( line[i] != ' ' && line[i] != '\t' )
+            return 1;
+    }
+    return 0;
+}
+
+/* C 6.7: the storage class may follow a qualifier or a type keyword, `const static int x`.
+   Returns it when it is not the first token of the declaration, else 0 (the caller has
+   already read a leading one). The position is left where it was. */
+int scan_trailing_storage(void)
+{
+    int save = lptr, found = 0, first = 1, kw;
+
+    for ( ;; ) {
+        /* Stay on this line: reading on would refill line[], and lptr would index the wrong one. */
+        if ( !more_on_this_line() )
+            break;
+        kw = tk_peek_kw_at_lptr();
+        if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF ) {
+            if ( first )
+                break;
+            found = kw == KW_STATIC ? LSTATIC : kw == KW_EXTERN ? EXTERNAL : TYPDEF;
+            break;
+        }
+        if ( kw == KW_CONST || kw == KW_VOLATILE || kw == KW_RESTRICT || kw == KW_INLINE || kw == KW_NORETURN
+             || kw == KW_CONSTEXPR || kw == KW_SIGNED || kw == KW_UNSIGNED || kw == KW_CHAR || kw == KW_SHORT
+             || kw == KW_INT || kw == KW_LONG || kw == KW_FLOAT || kw == KW_DOUBLE || kw == KW_VOID || kw == KW_BOOL ) {
+            swallow(kw);
+            first = 0;
+            continue;
+        }
+        break;
+    }
+    lptr = save;
+    return found;
+}
+
+/* Step over a storage class found between the type keywords (see scan_trailing_storage). */
+static void skip_strayed_storage(void)
+{
+    while ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
+        ;
+}
+
 static Type *parse_type(void)
 {
     Type *type = CALLOC(1,sizeof(*type));
@@ -745,6 +797,8 @@ static Type *parse_type(void)
             type->isconst = 1;
         } else if (swallow(KW_VOLATILE)) {
             type->isvolatile = 1;
+        } else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) ) {
+            ;
         } else {
             break;
         }
@@ -780,6 +834,7 @@ static Type *parse_type(void)
         typed = 1;
     }
 
+    skip_strayed_storage();
     int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
 
     if ( swallow(KW_CHAR))  {
@@ -789,6 +844,7 @@ static Type *parse_type(void)
             type->isunsigned = 1;
         }
     } else if ( swallow(KW_INT) || swallow(KW_SHORT)) {
+        skip_strayed_storage();
         if ( swallow(KW_ACCUM)) {
             type->kind = KIND_ACCUM16;
             type->size = 2;
@@ -799,6 +855,7 @@ static Type *parse_type(void)
             type->isshort = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
+        skip_strayed_storage();
         if ( swallow(KW_DOUBLE)) {
             /* long double is double: there is no wider float */
             type->kind = KIND_DOUBLE;
@@ -2537,8 +2594,17 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( base_type )
             *base_type = type;
             
-        while ( swallow(KW_CONST) )
-            ;       /* `int const const x`: repeating a qualifier is allowed (C99) */
+        /* `int const const x`: repeating a qualifier is allowed (C99). */
+        for ( ;; ) {
+            if ( swallow(KW_CONST) )
+                type->isconst = 1;
+            else if ( swallow(KW_VOLATILE) )
+                type->isvolatile = 1;
+            else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
+                ;
+            else
+                break;
+        }
         attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
