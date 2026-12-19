@@ -148,6 +148,7 @@ extern int        attr_present(void);
 extern Node      *declare_auto_local(void);
 extern int        ast_needs_runtime(Node *n);
 extern int        ast_has_side_effects(Node *n);
+extern int        ast_reads_sym(Node *n, SYMBOL *sym);
 extern Node      *ast_clone(Node *n);
 extern int        init_nonconst;
 extern array     *hoist_take(void);

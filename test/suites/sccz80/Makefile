@@ -88,9 +88,8 @@ endif
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
 # paramsize.c is the parameter-scope bound. sccz80 and 80cc both run it.
-# ncinitglob.c is the zero-then-store order and GNU ranges, which C leaves
-# unspecified or does not have. sccz80 only. ncinitglobal.c is the global leaf
-# and runs under both.
+# ncinitglob.c is the zero-then-store order, a global leaf and GNU ranges. sccz80 and 80cc
+# both run it; the order is sccz80's, which 80cc matches.
 # bracesptr.c is a braced pointer to a struct. sccz80 and 80cc both run it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.
@@ -102,7 +101,7 @@ endif
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c typeof_ident.c ncinitglob.c novla.c,$(CFILES))
+CFILES := $(filter-out declspec.c critical.c typeof_ident.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

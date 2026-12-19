@@ -6849,6 +6849,35 @@ int ast_needs_runtime(Node *n)
 }
 
 
+/* True if the expression reads or names the local `sym`. */
+struct reads_sym_ctx {
+    SYMBOL *sym;
+    int     found;
+};
+
+static void ast_reads_sym_visit(const AstSlot *slot, void *ctx)
+{
+    Node                *n = ast_slot_get(slot);
+    struct reads_sym_ctx *rc = ctx;
+
+    if (!n || rc->found) return;
+    if (n->ast_type == AST_LOCAL_VAR && n->sym == rc->sym) {
+        rc->found = 1;
+        return;
+    }
+    ast_for_each_child(n, ast_reads_sym_visit, ctx);
+}
+
+int ast_reads_sym(Node *n, SYMBOL *sym)
+{
+    struct reads_sym_ctx rc = { sym, 0 };
+
+    if (!n || !sym) return 0;
+    ast_reads_sym_visit(&(AstSlot){ .direct = &n }, &rc);
+    return rc.found;
+}
+
+
 /* ---- helpers for rewriting an update of a bool lvalue ---- */
 
 static void ast_side_effect_visit(const AstSlot *slot, void *ctx)
