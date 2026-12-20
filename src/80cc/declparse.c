@@ -794,6 +794,39 @@ static void skip_strayed_storage(void)
         ;
 }
 
+/* C 6.7.2: the type specifiers may come in any order, `int unsigned`, `long unsigned int`,
+   `char signed`, `short unsigned`. The main parse takes the usual order; this takes what is
+   left of an integer type after it. */
+static void absorb_trailing_specifiers(Type *type)
+{
+    if ( type->kind != KIND_CHAR && type->kind != KIND_INT && type->kind != KIND_LONG
+         && type->kind != KIND_LONGLONG )
+        return;
+    if ( type->enum_tag || type->isbool )
+        return;
+    for ( ;; ) {
+        if ( swallow(KW_UNSIGNED) ) {
+            type->isunsigned = 1;
+        } else if ( swallow(KW_SIGNED) ) {
+            type->isunsigned = 0;
+            type->explicitly_signed = 1;
+        } else if ( type->kind != KIND_CHAR && swallow(KW_INT) ) {
+            ;
+        } else if ( type->kind == KIND_INT && !type->isshort && swallow(KW_SHORT) ) {
+            type->isshort = 1;
+        } else if ( type->kind == KIND_INT && !type->isshort && swallow(KW_LONG) ) {
+            type->kind = KIND_LONG;
+            type->size = 4;
+        } else if ( type->kind == KIND_LONG && swallow(KW_LONG) ) {
+            type->kind = KIND_LONGLONG;
+            type->size = 8;
+        } else {
+            break;
+        }
+        skip_strayed_storage();
+    }
+}
+
 static Type *parse_type(void)
 {
     Type *type = CALLOC(1,sizeof(*type));
@@ -970,6 +1003,7 @@ static Type *parse_type(void)
     }
 
     // Successful
+    absorb_trailing_specifiers(type);
     parse_function_specifiers();        /* `void inline f(void)`: the specifiers may follow the type */
     return type;
 }

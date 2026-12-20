@@ -67,7 +67,8 @@ endif
 # inline_obj.c diagnoses inline on a non-function. It is not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
 # callargs.c fills the argument table. sccz80 and 80cc both run it.
-# declspec.c is issue #2335. 80cc still rejects qualifier-before-storage.
+# declspec.c is issue #2335, with sccz80 syntax (__sfr __at 0xNN, __critical, a parameter named register). The standard
+# parts, the order of storage class, qualifiers and type specifiers, are storageorder.c and specorder.c, which both run.
 # static_kr.c is implicit-int K&R. sccz80 and 80cc both run it.
 # selfstruct.c stays in CFILES, so the default z80 target runs it too.
 # critical_isr.c is an asm lock. It has no main.
