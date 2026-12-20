@@ -698,6 +698,18 @@ static int chase_typedef(Type *type)
 
     blanks();
 
+    /* A typedef declared in a block hides the file's, innermost first. */
+    for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
+        if ( ptr->storage == TYPDEF && !ptr->out_of_scope && amatch(ptr->name) ) {
+            char wasconst = type->isconst;
+
+            *type = *ptr->ctype;
+            type->isconst |= wasconst;
+            if ( type->tag && type->size == -1 )
+                type->size = type->tag->size;
+            return 0;
+        }
+    }
     for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
         if (ptr->storage == TYPDEF && amatch(ptr->name)) {
             char wasconst = type->isconst;
@@ -1831,6 +1843,10 @@ static int is_typedef_name(const char *name)
 {
     SYMBOL *ptr;
 
+    for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
+        if ( ptr->storage == TYPDEF && !ptr->out_of_scope && strcmp(ptr->name, name) == 0 )
+            return 1;
+    }
     for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
         if ( ptr->storage == TYPDEF && strcmp(ptr->name, name) == 0 )
             return 1;
@@ -2411,6 +2427,24 @@ Type *dodeclare(enum storage_type storage)
 
             if ( prev && prev->storage == LSTATIC && findloc(type->name) )
                 warningfmt("linkage-conflict", "'%s' declared extern here has external linkage, but the file declares it static", type->name);
+        }
+
+        /* A typedef in a block names a type for the rest of the block only. It is a scope entry,
+           not an object: no frame space, no debug record. */
+        if ( storage == TYPDEF && infunc ) {
+            SYMBOL *tsym;
+
+            param_scope_depth++;
+            tsym = addloc(type->name, type, ID_VARIABLE, type->kind, 0);
+            param_scope_depth--;
+            if ( tsym ) {
+                tsym->storage = TYPDEF;
+                tsym->isassigned = 1;
+            }
+            if ( cmatch(';') )
+                return type;
+            needchar(',');
+            continue;
         }
 
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);

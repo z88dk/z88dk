@@ -141,6 +141,19 @@ static struct nodepair *statement_inner(void)
             lastst = st;
             pair->i = st;
             return pair;
+        }        if (swallow(KW_TYPEDEF)) {
+            dodeclare(TYPDEF);
+            lastst = st;
+            pair->i = st;
+            return pair;
+        }
+        if (scan_trailing_storage() == TYPDEF) {      /* `const typedef int T;` */
+            decl_strip_storage = 1;
+            dodeclare(TYPDEF);
+            decl_strip_storage = 0;
+            lastst = st;
+            pair->i = st;
+            return pair;
         }
         /* Ignore the register and auto keywords! */
         swallow(KW_REGISTER);
@@ -1091,7 +1104,8 @@ Node *dobreak(void)
     sptr = locptr;
     while ( sptr != ptr->loop_symptr) {
         SYMBOL *ptr = sptr - 1;
-        array_add(arr, ast_undecl(ptr));
+        if ( ptr->storage != TYPDEF )
+            array_add(arr, ast_undecl(ptr));
         --sptr;
     }
     array_add(arr,ast_jump(ptr->exit, NULL));
@@ -1125,7 +1139,8 @@ Node *docont(void)
     sptr = locptr;
     while ( sptr != ptr->loop_symptr) {
         SYMBOL *ptr = sptr - 1;
-        array_add(arr, ast_undecl(ptr));
+        if ( ptr->storage != TYPDEF )
+            array_add(arr, ast_undecl(ptr));
         --sptr;
     }
 
