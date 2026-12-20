@@ -439,6 +439,9 @@ int main(int argc, char** argv)
 /*
  *      Abort compilation
  */
+/* The assembly file being written, so a fatal error can remove the partial output. */
+static char output_path[FILENAME_LEN + 1];
+
 void ccabort(void)
 {
     if (input != NULL) {
@@ -447,6 +450,8 @@ void ccabort(void)
         input = NULL;
     }
     closeout();
+    if (output_path[0])
+        remove(output_path);
     fprintf(stderr, "Compilation aborted\n");
     exit(1);
 }
@@ -928,6 +933,8 @@ void openout(void)
             fprintf(stderr, "Cannot open output file: %s\n", line);
             exit(1);
         }
+        if (output)
+            snprintf(output_path, sizeof(output_path), "%s", c_output_file);
     } else {
         strcpy(Filenorig, filen2);
         changesuffix(filen2, sizeof(filen2), extension); /* Change appendix to .asm */
@@ -935,6 +942,8 @@ void openout(void)
             fprintf(stderr, "Cannot open output file: %s\n", line);
             exit(1);
         }
+        if (output)
+            snprintf(output_path, sizeof(output_path), "%s", filen2);
     }
     clear(); /* erase line */
 }
