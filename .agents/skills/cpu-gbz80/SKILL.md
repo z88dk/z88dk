@@ -63,10 +63,17 @@ bytes. z80asm emits **1 byte**. Use 1 byte.
         PC
 ```
 
-No IX, IY, AF′, BC′, DE′, HL′, I, or R. Memory via HL is `(hl)`. Stack grows
-down. `push` stores high byte first at `sp-1`, low at `sp-2`.
+No IX, IY, AF′, BC′, DE′, HL′, I, or R. Memory via HL is `(hl)`.
 
 HRAM / I/O window is `$FF00`–`$FFFF`. There is no `in` / `out`. Use `ldh`.
+
+## Stack top
+
+`push`, `call`, `rst`, and an interrupt decrement SP before the store. The high byte is written at the old SP−1 and the low byte at the old SP−2. SP then holds the old SP−2. The address that was in SP is not a stack byte.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
 
 ## Flag register (F)
 
@@ -465,6 +472,9 @@ has no P/V).
     completed.** `ei` / `ret` returns without an interrupt between them.
     An interrupt cannot land on the instruction after `ei`. `reti` (`D9`)
     is a different opcode.
+13. **The initial SP is the first untouched address.** `push` writes the old
+    SP−1 and the old SP−2. A top two bytes below the next object leaves those
+    two bytes empty. See **Stack top**.
 
 ## Preference order (gbz80-only code)
 

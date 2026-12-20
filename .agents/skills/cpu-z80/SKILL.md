@@ -110,6 +110,16 @@ When BC, DE, and HL are all live, one `push` / `pop` remains. Use a free pair wh
 
 `exx` swaps BC/DE/HL with the shadow set. `ex af,af'` swaps AF. Newlib sdcc often reserves **IY**. Classic sccz80 may use IX and IY.
 
+## Stack top
+
+`push`, `call`, `rst`, and an interrupt store the low byte at SP−2 and the high byte at SP−1, then set SP to SP−2. The address that was in SP is not written.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
+
+Z180, Z80N, and Rabbit use this same 16-bit store. Each of those skills repeats the rule.
+
 ## Flag register (F)
 
 | Bit | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
@@ -235,6 +245,7 @@ How to read lines: skill **`tool-z80asm`**. `rg` one mnemonic. Never bulk-read h
 8. **`ei` does not enable interrupts until the following instruction has completed.** `ei` / `ret` therefore returns without an interrupt between them. An interrupt cannot land on the instruction after `ei`.
 9. No copt pass on library asm. Scan for `ex de,hl` / pair copies before you finish a hot routine.
 10. **Do not copy a static word through HL** when the pair is BC, DE, or SP. `ld de,(nn)` leaves HL. `push hl` / `ld hl,(nn)` / `pop hl` is the long form.
+11. **The initial SP is the first untouched address.** `push` writes SP−2 and SP−1. A top two bytes below the next object leaves those two bytes empty. See **Stack top**.
 
 ## Preference order (Z80-only code)
 

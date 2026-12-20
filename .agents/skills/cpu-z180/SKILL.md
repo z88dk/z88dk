@@ -24,6 +24,16 @@ Z80-compatible with extras (e.g. **`mlt`**). Used by `+z180`, `+yaz180`, `+scz18
 | Targets | See `target/z180`, `target/yaz180`, `target/scz180`; classic `+test -clib=ez80_z80` for eZ80 Z80-mode |
 | `ei` | Same as Z80 (`cpu-z80`): enables after the next instruction, so `ei` / `ret` is not interrupted |
 
+## Stack top
+
+`push`, `call`, `rst`, and an interrupt store the low byte at SP−2 and the high byte at SP−1, then set SP to SP−2. The address that was in SP is not written. Z180 and eZ80 in Z80 mode use this 16-bit store.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
+
+eZ80 ADL pushes three bytes. The initial SP is still the first untouched address. The first store is the three bytes below it.
+
 ## DMA
 
 Channel 0 copies memory to memory, or memory to or from a 16-bit I/O port. Channel 1 copies memory to or from I/O. Channel 0 runs first.

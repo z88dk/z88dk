@@ -53,7 +53,17 @@ When sources conflict on **flags or cycles**, trust **Pastraiser**. When they co
         PC
 ```
 
-No IX/IY, no `exx`, no AF′/BC′/DE′/HL′, no I/R. Memory via HL is `(hl)` (Intel `M`). Stack grows downward; `push` stores high byte first at `sp-1`, low at `sp-2`. 256 I/O ports via `in a,(*)` / `out (*),a`.
+No IX/IY, no `exx`, no AF′/BC′/DE′/HL′, no I/R. Memory via HL is `(hl)` (Intel `M`). 256 I/O ports via `in a,(*)` / `out (*),a`.
+
+## Stack top
+
+`push`, `call`, `rst`, and an interrupt decrement SP before the store. The high byte is written at the old SP−1 and the low byte at the old SP−2. SP then holds the old SP−2. The address that was in SP is not a stack byte.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
+
+8085, KR580VM1, and gbz80 use this same decrement-before-store. Each of those skills repeats the rule.
 
 ## Flag register (F)
 
@@ -458,6 +468,7 @@ Classic `sdcard.mak` and `floppy.mak` build one source for z80, ixiy (`-IXIY` on
 9. **No copt pass on library asm.** Hand-written `libsrc/**` is assembled as-is. Remove dead moves yourself. Match the target file’s whitespace. Do **not** use `xor a` for `ld a,0` when CF must survive. Checklist: **`tool-copt`**, **`methodology-measure`**.
 10. **`__CPU_INTEL__` is set for 8080.** 9-common already takes this path. Fork into `8-8080/` only when the 8080 form still needs its own file (`i32/`, `l_asr`, `l_rlde`, `f48/`). Do not “fix” 9-common with `#if __CPU_8080__` to emit 8085 ops.
 11. **`ei` does not enable interrupts until the following instruction has completed.** `ei` / `ret` returns without an interrupt between them. An interrupt cannot land on the instruction after `ei`. Same delay on 8085, Z80, and gbz80.
+12. **The initial SP is the first untouched address.** `push` writes the old SP−1 and the old SP−2. A top two bytes below the next object leaves those two bytes empty. See **Stack top**.
 
 ## Preference order (8080-only code)
 
