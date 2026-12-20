@@ -107,6 +107,7 @@ const char* file_filename(const char* filename);// "file.asm"
 const char* file_ext(const char* filename);     // ".asm"
 const char* file_basename(const char* filename);// "file"
 const char* file_dirname(const char* filename); // "dir" or "."
+const char* file_replace_ext(const char* filename, const char* new_ext);
 
 // filesystem checks
 bool file_is_regular(const char* filename);

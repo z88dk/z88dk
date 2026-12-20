@@ -159,9 +159,7 @@
     <ClCompile Include="..\..\src\z80asm2\float.c" />
     <ClCompile Include="..\..\src\z80asm2\lexer.c" />
     <ClCompile Include="..\..\src\z80asm2\main.c" />
-    <ClCompile Include="..\..\src\z80asm2\module.c" />
     <ClCompile Include="..\..\src\z80asm2\options.c" />
-    <ClCompile Include="..\..\src\z80asm2\model.c" />
     <ClCompile Include="..\..\src\z80asm2\parser.c" />
     <ClCompile Include="..\..\src\z80asm2\preproc.c" />
     <ClCompile Include="..\..\src\z80asm2\source.c" />
@@ -175,9 +173,7 @@
     <ClInclude Include="..\..\src\z80asm2\expr.h" />
     <ClInclude Include="..\..\src\z80asm2\float.h" />
     <ClInclude Include="..\..\src\z80asm2\lexer.h" />
-    <ClInclude Include="..\..\src\z80asm2\module.h" />
     <ClInclude Include="..\..\src\z80asm2\options.h" />
-    <ClInclude Include="..\..\src\z80asm2\model.h" />
     <ClInclude Include="..\..\src\z80asm2\parser.h" />
     <ClInclude Include="..\..\src\z80asm2\preproc.h" />
     <ClInclude Include="..\..\src\z80asm2\source.h" />

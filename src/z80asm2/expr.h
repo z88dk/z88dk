@@ -10,9 +10,11 @@
 #include "utstring.h"
 #include <stdbool.h>
 
+//-----------------------------------------------------------------------------
 typedef struct ConstSymbol ConstSymbol;
 typedef struct Define Define;
 
+//-----------------------------------------------------------------------------
 typedef enum {
     OP_INT, OP_ASMPC, OP_IDENT,
     OP_UNARY_MINUS, OP_UNARY_NOT, OP_UNARY_BITWISE_NOT,
@@ -35,6 +37,7 @@ typedef struct ExprNode {
     struct ExprNode* next, * prev;  // linked list
 } ExprNode;
 
+//-----------------------------------------------------------------------------
 typedef struct Expr {
     UT_string* text;    // expression text
     ExprNode* rpn;      // expression in Reverse Polish Notation
@@ -52,8 +55,9 @@ bool expr_parse_tokens(Expr* expr, const Token** cur_token, bool silent);
 bool expr_parse_text(Expr* expr, const char* text,
                      const char* error_filename, int error_line_num);
 
-
+//-----------------------------------------------------------------------------
 // expression evaluation for constant expressions
+//-----------------------------------------------------------------------------
 bool int_pow(int base, int exp, int* result,
              const char* error_filename, int error_line_num);
 bool int_divide(int a, int b, int* result,
@@ -61,29 +65,18 @@ bool int_divide(int a, int b, int* result,
 bool int_modulo(int a, int b, int* result,
                 const char* error_filename, int error_line_num);
 
-typedef enum {
-    EXPR_EVAL_CONST,
-    EXPR_PROBE_CONST,
-    EXPR_EVAL_IF,
-    EXPR_EVAL_REPT,
-    EXPR_EVAL_ASSEMBLER,
-} ExprEvalMode;
-
+//-----------------------------------------------------------------------------
 typedef struct ExprEvalContext {
-    ExprEvalMode mode;
-    ConstSymbol* symbols;
+    bool probe_const;               // probing for constant expression
+    bool undef_is_zero;         // undefined symbols are considered zero
+    ConstSymbol* const_symbols;
     Define* defines;
 } ExprEvalContext;
 
-bool expr_eval(
-    const Expr* expr,
-    ExprEvalContext* ctx,
-    int* result);
+bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result);
 
-bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
-                     int* result);
-bool expr_probe_const(const Expr* expr, Define* defines,
-                      int* result);
+//-----------------------------------------------------------------------------
+
 bool expr_tokens_is_const(const Token* tokens, Define* defines,
                           int* result);
 bool expr_tokens_if_expr(const Token* tokens, Define* defines,

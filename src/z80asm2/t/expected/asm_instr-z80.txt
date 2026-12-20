@@ -1,0 +1,8 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d6 dev/cpu/cpu_test_z80_ok.asm
+Add input file: dev/cpu/cpu_test_z80_ok.asm
+Assemble dev/cpu/cpu_test_z80_ok.asm to dev/cpu/cpu_test_z80_ok.o
+Module: cpu_test_z80_ok
+    Source Filename: dev/cpu/cpu_test_z80_ok.asm
+    Object Filename: dev/cpu/cpu_test_z80_ok.o
+    Section: ""

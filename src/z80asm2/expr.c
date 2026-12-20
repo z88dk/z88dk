@@ -764,128 +764,82 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
             PUSH(node->value.int_value);
             break;
 
-        case OP_ASMPC: {
-            int value = 0;
-            switch (ctx->mode) {
-            case EXPR_EVAL_CONST:
+        case OP_ASMPC:
+            if (!ctx->probe_const) {
                 error_at_filename(expr->filename, expr->line_num,
                                   "Assembler program counter ($) "
                                   "not constant");
-                xfree(stack);
-                return false;
-
-            case EXPR_PROBE_CONST:
-                xfree(stack);
-                return false;
-
-            case EXPR_EVAL_IF:
-                error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) "
-                                  "not constant");
-                xfree(stack);
-                return false;
-
-            case EXPR_EVAL_REPT:
-                error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) "
-                                  "not constant");
-                xfree(stack);
-                return false;
-
-            case EXPR_EVAL_ASSEMBLER:
-                error_at_filename(expr->filename, expr->line_num,
-                                  "Assembler program counter ($) "
-                                  "not yet implemented");
-                xfree(stack);
-                return false;
-
-            default:
-                xassert(0);
             }
+            xfree(stack);
+            return false;
 
-            PUSH(value);
-            break;
-        }
         case OP_IDENT: {
             int value = 0;
-            switch (ctx->mode) {
-            case EXPR_EVAL_CONST: {
-                ConstSymbol* symbol = const_symbols_lookup(&ctx->symbols,
+            if (ctx->const_symbols != NULL) {
+                ConstSymbol* symbol = const_symbols_lookup(&ctx->const_symbols,
                                       node->value.symbol_name);
                 if (symbol == NULL) {
-                    error_at_filename(expr->filename, expr->line_num,
-                                      "Undefined symbol '%s'",
-                                      node->value.symbol_name);
-                    xfree(stack);
-                    return false;
+                    if (ctx->undef_is_zero) {
+                        value = 0;
+                    }
+                    else {
+                        if (!ctx->probe_const) {
+                            error_at_filename(expr->filename, expr->line_num,
+                                              "Undefined symbol '%s'",
+                                              node->value.symbol_name);
+                        }
+                        xfree(stack);
+                        return false;
+                    }
                 }
                 else {
                     value = symbol->value;
                 }
-
-                PUSH(value);
-                break;
             }
-
-            case EXPR_PROBE_CONST:
-                if (!expr_define_is_const(node->value.symbol_name, ctx->defines,
-                                          &value)) {
+            else if (ctx->defines != NULL) {
+                Define* define = preproc_define_lookup(&ctx->defines,
+                                                       node->value.symbol_name);
+                if (define == NULL) {
+                    if (ctx->undef_is_zero) {
+                        value = 0;
+                    }
+                    else {
+                        if (!ctx->probe_const) {
+                            error_at_filename(expr->filename, expr->line_num,
+                                              "Undefined symbol '%s'",
+                                              node->value.symbol_name);
+                        }
+                        xfree(stack);
+                        return false;
+                    }
+                }
+                else if (!expr_define_is_const(node->value.symbol_name,
+                                               ctx->defines, &value)) {
+                    if (!ctx->probe_const) {
+                        error_at_filename(expr->filename, expr->line_num,
+                                          "Constant expression expected '%s'",
+                                          node->value.symbol_name);
+                    }
                     xfree(stack);
                     return false;
                 }
-
-                PUSH(value);
-                break;
-
-            case EXPR_EVAL_IF: {
-                Define* define = preproc_define_lookup(&ctx->defines,
-                                                       node->value.symbol_name);
-                // undefined symbols are treated as 0 in preprocessor expressions
-                if (define == NULL) {
+            }
+            else {
+                if (ctx->undef_is_zero) {
                     value = 0;
                 }
-                else if (!expr_define_is_const(node->value.symbol_name,
-                                               ctx->defines, &value)) {
+                else {
+                    if (!ctx->probe_const) {
+                        error_at_filename(expr->filename, expr->line_num,
+                                          "Undefined symbol '%s'",
+                                          node->value.symbol_name);
+                    }
                     xfree(stack);
                     return false;
                 }
-
-                PUSH(value);
-                break;
             }
 
-            case EXPR_EVAL_REPT: {
-                Define* define = preproc_define_lookup(&ctx->defines,
-                                                       node->value.symbol_name);
-                if (define == NULL) {
-                    error_at_filename(expr->filename, expr->line_num,
-                                      "Undefined symbol '%s'",
-                                      node->value.symbol_name);
-                    xfree(stack);
-                    return false;
-                }
-                else if (!expr_define_is_const(node->value.symbol_name,
-                                               ctx->defines, &value)) {
-                    error_at_filename(expr->filename, expr->line_num,
-                                      "Constant expression expected '%s'",
-                                      node->value.symbol_name);
-                    xfree(stack);
-                    return false;
-                }
-                PUSH(value);
-                break;
-            }
-
-            case EXPR_EVAL_ASSEMBLER: {
-                error_at_filename(expr->filename, expr->line_num,
-                                  "Symbol lookup not yet implemented '%s'",
-                                  node->value.symbol_name);
-                xfree(stack);
-                return false;
-            }
-            default:
-                xassert(0);
-            }
+            PUSH(value);
             break;
         }
         case OP_UNARY_MINUS:
@@ -1076,21 +1030,6 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
     return true;
 }
 
-bool expr_eval_const(const Expr* expr, ConstSymbol* symbols,
-                     int* result) {
-    ExprEvalContext ctx = { 0 };
-    ctx.mode = EXPR_EVAL_CONST;
-    ctx.symbols = symbols;
-    return expr_eval(expr, &ctx, result);
-}
-
-bool expr_probe_const(const Expr* expr, Define* defines, int* result) {
-    ExprEvalContext ctx = { 0 };
-    ctx.mode = EXPR_PROBE_CONST;
-    ctx.defines = defines;
-    return expr_eval(expr, &ctx, result);
-}
-
 bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
     // parse the expression text of the define into an Expr
     Expr* expr = expr_new();
@@ -1107,7 +1046,10 @@ bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
     }
 
     // probe the expression to see if it can be evaluated as a constant
-    if (!expr_probe_const(expr, defines, result)) {
+    ExprEvalContext ctx = { 0 };
+    ctx.probe_const = true;
+    ctx.defines = defines;
+    if (!expr_eval(expr, &ctx, result)) {
         expr_free(expr);
         return false;
     }
@@ -1136,7 +1078,7 @@ bool expr_tokens_if_expr(const Token* tokens, Define* defines, int* result) {
 
     // evaluate the expression
     ExprEvalContext ctx = { 0 };
-    ctx.mode = EXPR_EVAL_IF;
+    ctx.undef_is_zero = true;
     ctx.defines = defines;
     if (!expr_eval(expr, &ctx, result)) {
         // error already reported
@@ -1168,7 +1110,6 @@ bool expr_tokens_rept_expr(const Token* tokens, Define* defines, int* result) {
 
     // evaluate the expression
     ExprEvalContext ctx = { 0 };
-    ctx.mode = EXPR_EVAL_REPT;
     ctx.defines = defines;
     if (!expr_eval(expr, &ctx, result)) {
         // error already reported

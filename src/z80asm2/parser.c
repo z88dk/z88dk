@@ -4,8 +4,12 @@
 // License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
 //-----------------------------------------------------------------------------
 
+#include "const_symbols.h"
+#include "cpu.h"
 #include "errors.h"
+#include "float.h"
 #include "lexer.h"
+#include "options.h"
 #include "parser.h"
 #include "preproc.h"
 #include "utils.h"

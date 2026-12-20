@@ -4,12 +4,14 @@
 // License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
 //-----------------------------------------------------------------------------
 
+#include "asm.h"
 #include "errors.h"
 #include "lexer.h"
 #include "options.h"
 #include "parser.h"
 #include "preproc.h"
 #include "source.h"
+#include "utils.h"
 #include "utlist.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,26 +107,24 @@ int main(int argc, char* argv[]) {
         return EXIT_SUCCESS;
     }
 
-#if 0
     // assemble the source files
     if (g_options.dump_level == 6) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
-            printf("Assemble source file: %s\n", entry->filename);
-            Stmt* stmts = NULL;
+            Module* mod = NULL;
             if (!assemble_file(entry->filename,
+                               file_replace_ext(entry->filename, ".o"),
                                g_options.cpu_type, g_options.float_type,
                                g_options.const_symbols,
-                               g_options.includes, &stmts)) {
-                stmts_free_all(&stmts);
+                               g_options.includes, &mod)) {
+                module_free(mod);
                 return EXIT_FAILURE;
             }
-            stmts_dump(stmts);
-            stmts_free_all(&stmts);
+            module_dump(mod);
+            module_free(mod);
         }
         return EXIT_SUCCESS;
     }
-#endif
 
     error("Not implemented");
 

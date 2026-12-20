@@ -2699,8 +2699,7 @@ static bool process_assert(Preproc* pp, Token** head) {
     }
 
     // evaluate the expression as a constant
-    ExprEvalContext ctx;
-    ctx.mode = EXPR_EVAL_REPT;
+    ExprEvalContext ctx = { 0 };
     ctx.defines = pp->defines;
     int result = 0;
     if (!expr_eval(expr, &ctx, &result)) {

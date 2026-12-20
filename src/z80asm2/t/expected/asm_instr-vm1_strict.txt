@@ -1,0 +1,520 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d5 dev/cpu/cpu_test_vm1_strict_ok.asm
+Add input file: dev/cpu/cpu_test_vm1_strict_ok.asm
+Parse source file: dev/cpu/cpu_test_vm1_strict_ok.asm
+Statements:
+    dev/cpu/cpu_test_vm1_strict_ok.asm:1: Opcode ACI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:2: Opcode ACI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:3: Opcode ACI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:4: Opcode ADC A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:5: Opcode ADC B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:6: Opcode ADC C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:7: Opcode ADC D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:8: Opcode ADC E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:9: Opcode ADC H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:10: Opcode ADC H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:11: Opcode ADC HL', BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:12: Opcode ADC HL', DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:13: Opcode ADC HL', HL'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:14: Opcode ADC HL', SP
+    dev/cpu/cpu_test_vm1_strict_ok.asm:15: Opcode ADC HL, BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:16: Opcode ADC HL, DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:17: Opcode ADC HL, HL
+    dev/cpu/cpu_test_vm1_strict_ok.asm:18: Opcode ADC HL, SP
+    dev/cpu/cpu_test_vm1_strict_ok.asm:19: Opcode ADC L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:20: Opcode ADC L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:21: Opcode ADC M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:22: Opcode ADD A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:23: Opcode ADD B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:24: Opcode ADD C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:25: Opcode ADD D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:26: Opcode ADD E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:27: Opcode ADD H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:28: Opcode ADD H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:29: Opcode ADD L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:30: Opcode ADD L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:31: Opcode ADD M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:32: Opcode ADI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:33: Opcode ADI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:34: Opcode ADI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:35: Opcode ANA A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:36: Opcode ANA B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:37: Opcode ANA C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:38: Opcode ANA D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:39: Opcode ANA E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:40: Opcode ANA H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:41: Opcode ANA H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:42: Opcode ANA L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:43: Opcode ANA L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:44: Opcode ANA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:45: Opcode ANDL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:46: Opcode ANDL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:47: Opcode ANDM 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:48: Opcode ANI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:49: Opcode ANI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:50: Opcode ANI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:51: Opcode ANX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:52: Opcode CALL 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:53: Opcode CC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:54: Opcode CM 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:55: Opcode CMA 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:56: Opcode CMC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:57: Opcode CMP A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:58: Opcode CMP B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:59: Opcode CMP C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:60: Opcode CMP D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:61: Opcode CMP E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:62: Opcode CMP H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:63: Opcode CMP H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:64: Opcode CMP L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:65: Opcode CMP L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:66: Opcode CMP M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:67: Opcode CNC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:68: Opcode CNZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:69: Opcode CP 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:70: Opcode CP HL', BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:71: Opcode CP HL', DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:72: Opcode CP HL, BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:73: Opcode CP HL, DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:74: Opcode CPC HL', BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:75: Opcode CPC HL', DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:76: Opcode CPC HL, BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:77: Opcode CPC HL, DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:78: Opcode CPE 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:79: Opcode CPI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:80: Opcode CPI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:81: Opcode CPI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:82: Opcode CPO 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:83: Opcode CZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:84: Opcode DAA 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:85: Opcode DAD B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:86: Opcode DAD D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:87: Opcode DAD H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:88: Opcode DAD H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:89: Opcode DAD SP
+    dev/cpu/cpu_test_vm1_strict_ok.asm:90: Opcode DCMP B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:91: Opcode DCMP BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:92: Opcode DCMP D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:93: Opcode DCMP DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:94: Opcode DCR A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:95: Opcode DCR B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:96: Opcode DCR C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:97: Opcode DCR D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:98: Opcode DCR E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:99: Opcode DCR H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:100: Opcode DCR H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:101: Opcode DCR L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:102: Opcode DCR L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:103: Opcode DCR M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:104: Opcode DCX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:105: Opcode DCX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:106: Opcode DCX H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:107: Opcode DCX H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:108: Opcode DCX SP
+    dev/cpu/cpu_test_vm1_strict_ok.asm:109: Opcode DI 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:110: Opcode DSUB B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:111: Opcode DSUB BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:112: Opcode DSUB D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:113: Opcode DSUB DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:114: Opcode EI 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:115: Opcode HLT 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:116: Opcode IN 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:117: Opcode IN 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:118: Opcode IN 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:119: Opcode INR A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:120: Opcode INR B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:121: Opcode INR C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:122: Opcode INR D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:123: Opcode INR E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:124: Opcode INR H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:125: Opcode INR H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:126: Opcode INR L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:127: Opcode INR L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:128: Opcode INR M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:129: Opcode INX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:130: Opcode INX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:131: Opcode INX H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:132: Opcode INX H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:133: Opcode INX SP
+    dev/cpu/cpu_test_vm1_strict_ok.asm:134: Opcode J_OF 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:135: Opcode JC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:136: Opcode JM 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:137: Opcode JMP 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:138: Opcode JMP OF, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:139: Opcode JNC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:140: Opcode JNZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:141: Opcode JOF 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:142: Opcode JP 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:143: Opcode JP OF, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:144: Opcode JPE 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:145: Opcode JPO 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:146: Opcode JZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:147: Opcode LD (DE), HL
+    dev/cpu/cpu_test_vm1_strict_ok.asm:148: Opcode LD (DE), HL'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:149: Opcode LD (HL'), AND (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:150: Opcode LD (HL'), OR (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:151: Opcode LD (HL'), XOR (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:152: Opcode LD (HL), AND (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:153: Opcode LD (HL), OR (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:154: Opcode LD (HL), XOR (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:155: Opcode LD HL', (DE)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:156: Opcode LD HL, (DE)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:157: Opcode LDA 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:158: Opcode LDAX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:159: Opcode LDAX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:160: Opcode LHLD 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:161: Opcode LHLDE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:162: Opcode LHLX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:163: Opcode LXI B, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:164: Opcode LXI D, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:165: Opcode LXI H', 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:166: Opcode LXI H, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:167: Opcode LXI SP, 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:168: Opcode {MB} ADC M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:169: Opcode {MB} ADD M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:170: Opcode {MB} ANA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:171: Opcode {MB} ANDL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:172: Opcode {MB} ANDL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:173: Opcode {MB} CALL 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:174: Opcode {MB} CC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:175: Opcode {MB} CM 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:176: Opcode {MB} CMP M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:177: Opcode {MB} CNC 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:178: Opcode {MB} CNZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:179: Opcode {MB} CPE 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:180: Opcode {MB} CPO 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:181: Opcode {MB} CZ 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:182: Opcode {MB} DCR M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:183: Opcode {MB} INR M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:184: Opcode {MB} LD (DE), HL
+    dev/cpu/cpu_test_vm1_strict_ok.asm:185: Opcode {MB} LD (DE), HL'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:186: Opcode {MB} LD (HL'), AND (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:187: Opcode {MB} LD (HL'), OR (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:188: Opcode {MB} LD (HL'), XOR (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:189: Opcode {MB} LD (HL), AND (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:190: Opcode {MB} LD (HL), OR (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:191: Opcode {MB} LD (HL), XOR (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:192: Opcode {MB} LD HL', (DE)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:193: Opcode {MB} LD HL, (DE)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:194: Opcode {MB} LDA 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:195: Opcode {MB} LDAX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:196: Opcode {MB} LDAX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:197: Opcode {MB} LHLD 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:198: Opcode {MB} LHLDE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:199: Opcode {MB} LHLX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:200: Opcode {MB} MOV A, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:201: Opcode {MB} MOV B, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:202: Opcode {MB} MOV C, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:203: Opcode {MB} MOV D, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:204: Opcode {MB} MOV E, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:205: Opcode {MB} MOV H', M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:206: Opcode {MB} MOV H, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:207: Opcode {MB} MOV L', M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:208: Opcode {MB} MOV L, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:209: Opcode {MB} MOV M, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:210: Opcode {MB} MOV M, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:211: Opcode {MB} MOV M, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:212: Opcode {MB} MOV M, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:213: Opcode {MB} MOV M, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:214: Opcode {MB} MOV M, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:215: Opcode {MB} MOV M, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:216: Opcode {MB} MOV M, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:217: Opcode {MB} MOV M, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:218: Opcode {MB} MVI M, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:219: Opcode {MB} MVI M, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:220: Opcode {MB} MVI M, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:221: Opcode {MB} ORA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:222: Opcode {MB} ORL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:223: Opcode {MB} ORL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:224: Opcode {MB} POP B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:225: Opcode {MB} POP D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:226: Opcode {MB} POP H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:227: Opcode {MB} POP H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:228: Opcode {MB} POP psw
+    dev/cpu/cpu_test_vm1_strict_ok.asm:229: Opcode {MB} PUSH B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:230: Opcode {MB} PUSH D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:231: Opcode {MB} PUSH H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:232: Opcode {MB} PUSH H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:233: Opcode {MB} PUSH psw
+    dev/cpu/cpu_test_vm1_strict_ok.asm:234: Opcode {MB} RC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:235: Opcode {MB} RET 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:236: Opcode {MB} RM 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:237: Opcode {MB} RNC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:238: Opcode {MB} RNZ 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:239: Opcode {MB} RP 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:240: Opcode {MB} RPE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:241: Opcode {MB} RPO 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:242: Opcode {MB} RST 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:243: Opcode {MB} RST 1
+    dev/cpu/cpu_test_vm1_strict_ok.asm:244: Opcode {MB} RST 16
+    dev/cpu/cpu_test_vm1_strict_ok.asm:245: Opcode {MB} RST 2
+    dev/cpu/cpu_test_vm1_strict_ok.asm:246: Opcode {MB} RST 24
+    dev/cpu/cpu_test_vm1_strict_ok.asm:247: Opcode {MB} RST 3
+    dev/cpu/cpu_test_vm1_strict_ok.asm:248: Opcode {MB} RST 32
+    dev/cpu/cpu_test_vm1_strict_ok.asm:249: Opcode {MB} RST 4
+    dev/cpu/cpu_test_vm1_strict_ok.asm:250: Opcode {MB} RST 40
+    dev/cpu/cpu_test_vm1_strict_ok.asm:251: Opcode {MB} RST 48
+    dev/cpu/cpu_test_vm1_strict_ok.asm:252: Opcode {MB} RST 5
+    dev/cpu/cpu_test_vm1_strict_ok.asm:253: Opcode {MB} RST 56
+    dev/cpu/cpu_test_vm1_strict_ok.asm:254: Opcode {MB} RST 6
+    dev/cpu/cpu_test_vm1_strict_ok.asm:255: Opcode {MB} RST 7
+    dev/cpu/cpu_test_vm1_strict_ok.asm:256: Opcode {MB} RST 8
+    dev/cpu/cpu_test_vm1_strict_ok.asm:257: Opcode {MB} RZ 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:258: Opcode {MB} SBB M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:259: Opcode {MB} SHLD 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:260: Opcode {MB} SHLDE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:261: Opcode {MB} SHLX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:262: Opcode {MB} STA 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:263: Opcode {MB} STAX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:264: Opcode {MB} STAX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:265: Opcode {MB} SUB M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:266: Opcode {MB} XORL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:267: Opcode {MB} XORL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:268: Opcode {MB} XRA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:269: Opcode MOV A, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:270: Opcode MOV A, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:271: Opcode MOV A, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:272: Opcode MOV A, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:273: Opcode MOV A, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:274: Opcode MOV A, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:275: Opcode MOV A, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:276: Opcode MOV A, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:277: Opcode MOV A, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:278: Opcode MOV A, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:279: Opcode MOV B, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:280: Opcode MOV B, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:281: Opcode MOV B, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:282: Opcode MOV B, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:283: Opcode MOV B, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:284: Opcode MOV B, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:285: Opcode MOV B, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:286: Opcode MOV B, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:287: Opcode MOV B, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:288: Opcode MOV B, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:289: Opcode MOV C, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:290: Opcode MOV C, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:291: Opcode MOV C, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:292: Opcode MOV C, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:293: Opcode MOV C, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:294: Opcode MOV C, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:295: Opcode MOV C, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:296: Opcode MOV C, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:297: Opcode MOV C, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:298: Opcode MOV C, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:299: Opcode MOV D, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:300: Opcode MOV D, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:301: Opcode MOV D, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:302: Opcode MOV D, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:303: Opcode MOV D, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:304: Opcode MOV D, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:305: Opcode MOV D, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:306: Opcode MOV D, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:307: Opcode MOV D, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:308: Opcode MOV D, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:309: Opcode MOV E, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:310: Opcode MOV E, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:311: Opcode MOV E, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:312: Opcode MOV E, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:313: Opcode MOV E, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:314: Opcode MOV E, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:315: Opcode MOV E, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:316: Opcode MOV E, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:317: Opcode MOV E, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:318: Opcode MOV E, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:319: Opcode MOV H', A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:320: Opcode MOV H', B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:321: Opcode MOV H', C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:322: Opcode MOV H', D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:323: Opcode MOV H', E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:324: Opcode MOV H', H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:325: Opcode MOV H', L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:326: Opcode MOV H', M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:327: Opcode MOV H, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:328: Opcode MOV H, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:329: Opcode MOV H, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:330: Opcode MOV H, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:331: Opcode MOV H, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:332: Opcode MOV H, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:333: Opcode MOV H, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:334: Opcode MOV H, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:335: Opcode MOV L', A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:336: Opcode MOV L', B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:337: Opcode MOV L', C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:338: Opcode MOV L', D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:339: Opcode MOV L', E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:340: Opcode MOV L', H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:341: Opcode MOV L', L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:342: Opcode MOV L', M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:343: Opcode MOV L, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:344: Opcode MOV L, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:345: Opcode MOV L, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:346: Opcode MOV L, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:347: Opcode MOV L, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:348: Opcode MOV L, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:349: Opcode MOV L, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:350: Opcode MOV L, M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:351: Opcode MOV M, A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:352: Opcode MOV M, B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:353: Opcode MOV M, C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:354: Opcode MOV M, D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:355: Opcode MOV M, E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:356: Opcode MOV M, H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:357: Opcode MOV M, H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:358: Opcode MOV M, L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:359: Opcode MOV M, L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:360: Opcode MVI A, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:361: Opcode MVI A, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:362: Opcode MVI A, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:363: Opcode MVI B, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:364: Opcode MVI B, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:365: Opcode MVI B, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:366: Opcode MVI C, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:367: Opcode MVI C, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:368: Opcode MVI C, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:369: Opcode MVI D, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:370: Opcode MVI D, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:371: Opcode MVI D, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:372: Opcode MVI E, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:373: Opcode MVI E, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:374: Opcode MVI E, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:375: Opcode MVI H', 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:376: Opcode MVI H', 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:377: Opcode MVI H', 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:378: Opcode MVI H, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:379: Opcode MVI H, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:380: Opcode MVI H, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:381: Opcode MVI L', 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:382: Opcode MVI L', 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:383: Opcode MVI L', 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:384: Opcode MVI L, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:385: Opcode MVI L, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:386: Opcode MVI L, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:387: Opcode MVI M, 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:388: Opcode MVI M, 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:389: Opcode MVI M, 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:390: Opcode NOP 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:391: Opcode ORA A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:392: Opcode ORA B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:393: Opcode ORA C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:394: Opcode ORA D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:395: Opcode ORA E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:396: Opcode ORA H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:397: Opcode ORA H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:398: Opcode ORA L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:399: Opcode ORA L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:400: Opcode ORA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:401: Opcode ORI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:402: Opcode ORI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:403: Opcode ORI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:404: Opcode ORL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:405: Opcode ORL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:406: Opcode ORM 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:407: Opcode ORX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:408: Opcode OUT 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:409: Opcode OUT 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:410: Opcode OUT 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:411: Opcode PCHL 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:412: Opcode PCHL' 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:413: Opcode POP B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:414: Opcode POP D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:415: Opcode POP H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:416: Opcode POP H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:417: Opcode POP psw
+    dev/cpu/cpu_test_vm1_strict_ok.asm:418: Opcode PUSH B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:419: Opcode PUSH D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:420: Opcode PUSH H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:421: Opcode PUSH H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:422: Opcode PUSH psw
+    dev/cpu/cpu_test_vm1_strict_ok.asm:423: Opcode RAL 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:424: Opcode RAR 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:425: Opcode RC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:426: Opcode RET 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:427: Opcode RLC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:428: Opcode RM 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:429: Opcode RNC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:430: Opcode RNZ 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:431: Opcode RP 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:432: Opcode RPE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:433: Opcode RPO 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:434: Opcode RRC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:435: Opcode RST 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:436: Opcode RST 1
+    dev/cpu/cpu_test_vm1_strict_ok.asm:437: Opcode RST 16
+    dev/cpu/cpu_test_vm1_strict_ok.asm:438: Opcode RST 2
+    dev/cpu/cpu_test_vm1_strict_ok.asm:439: Opcode RST 24
+    dev/cpu/cpu_test_vm1_strict_ok.asm:440: Opcode RST 3
+    dev/cpu/cpu_test_vm1_strict_ok.asm:441: Opcode RST 32
+    dev/cpu/cpu_test_vm1_strict_ok.asm:442: Opcode RST 4
+    dev/cpu/cpu_test_vm1_strict_ok.asm:443: Opcode RST 40
+    dev/cpu/cpu_test_vm1_strict_ok.asm:444: Opcode RST 48
+    dev/cpu/cpu_test_vm1_strict_ok.asm:445: Opcode RST 5
+    dev/cpu/cpu_test_vm1_strict_ok.asm:446: Opcode RST 56
+    dev/cpu/cpu_test_vm1_strict_ok.asm:447: Opcode RST 6
+    dev/cpu/cpu_test_vm1_strict_ok.asm:448: Opcode RST 7
+    dev/cpu/cpu_test_vm1_strict_ok.asm:449: Opcode RST 8
+    dev/cpu/cpu_test_vm1_strict_ok.asm:450: Opcode RZ 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:451: Opcode SBB A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:452: Opcode SBB B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:453: Opcode SBB C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:454: Opcode SBB D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:455: Opcode SBB E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:456: Opcode SBB H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:457: Opcode SBB H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:458: Opcode SBB L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:459: Opcode SBB L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:460: Opcode SBB M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:461: Opcode SBC HL', BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:462: Opcode SBC HL', DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:463: Opcode SBC HL, BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:464: Opcode SBC HL, DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:465: Opcode SBI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:466: Opcode SBI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:467: Opcode SBI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:468: Opcode SHLD 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:469: Opcode SHLDE 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:470: Opcode SHLX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:471: Opcode SMF0 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:472: Opcode SMF1 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:473: Opcode SPHL 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:474: Opcode SPHL' 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:475: Opcode STA 4660
+    dev/cpu/cpu_test_vm1_strict_ok.asm:476: Opcode STAX B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:477: Opcode STAX D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:478: Opcode STC 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:479: Opcode SUB A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:480: Opcode SUB B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:481: Opcode SUB C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:482: Opcode SUB D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:483: Opcode SUB E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:484: Opcode SUB H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:485: Opcode SUB H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:486: Opcode SUB HL', BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:487: Opcode SUB HL', DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:488: Opcode SUB HL, BC
+    dev/cpu/cpu_test_vm1_strict_ok.asm:489: Opcode SUB HL, DE
+    dev/cpu/cpu_test_vm1_strict_ok.asm:490: Opcode SUB L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:491: Opcode SUB L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:492: Opcode SUB M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:493: Opcode SUI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:494: Opcode SUI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:495: Opcode SUI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:496: Opcode XCHG 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:497: Opcode XORL (HL')
+    dev/cpu/cpu_test_vm1_strict_ok.asm:498: Opcode XORL (HL)
+    dev/cpu/cpu_test_vm1_strict_ok.asm:499: Opcode XORM 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:500: Opcode XRA A
+    dev/cpu/cpu_test_vm1_strict_ok.asm:501: Opcode XRA B
+    dev/cpu/cpu_test_vm1_strict_ok.asm:502: Opcode XRA C
+    dev/cpu/cpu_test_vm1_strict_ok.asm:503: Opcode XRA D
+    dev/cpu/cpu_test_vm1_strict_ok.asm:504: Opcode XRA E
+    dev/cpu/cpu_test_vm1_strict_ok.asm:505: Opcode XRA H
+    dev/cpu/cpu_test_vm1_strict_ok.asm:506: Opcode XRA H'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:507: Opcode XRA L
+    dev/cpu/cpu_test_vm1_strict_ok.asm:508: Opcode XRA L'
+    dev/cpu/cpu_test_vm1_strict_ok.asm:509: Opcode XRA M
+    dev/cpu/cpu_test_vm1_strict_ok.asm:510: Opcode XRI 0
+    dev/cpu/cpu_test_vm1_strict_ok.asm:511: Opcode XRI 127
+    dev/cpu/cpu_test_vm1_strict_ok.asm:512: Opcode XRI 255
+    dev/cpu/cpu_test_vm1_strict_ok.asm:513: Opcode XRX 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:514: Opcode XTHL 
+    dev/cpu/cpu_test_vm1_strict_ok.asm:515: Opcode XTHL' 

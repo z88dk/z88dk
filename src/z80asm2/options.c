@@ -301,13 +301,16 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
     }
 
     // evaluate expression
+    ExprEvalContext ctx = { 0 };
+    ctx.const_symbols = g_options.const_symbols;
     int value = 0;
-    if (!expr_eval_const(expr, g_options.const_symbols, &value)) {
+    if (!expr_eval(expr, &ctx, &value)) {
         // error message already printed
         expr_free(expr);
         tokens_free_all(&expr_tokens);
         return;
     }
+
     expr_free(expr);
     tokens_free_all(&expr_tokens);
 

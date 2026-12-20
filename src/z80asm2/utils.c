@@ -229,6 +229,12 @@ const char* file_dirname(const char* filename) {
     }
 }
 
+const char* file_replace_ext(const char* filename, const char* new_ext) {
+    const char* basename = file_basename(filename);
+    const char* dir = file_dirname(filename);
+    return spool_printf("%s/%s%s", dir, basename, new_ext);
+}
+
 bool file_is_regular(const char* filename) {
     struct stat st;
     return stat(filename, &st) == 0 &&
