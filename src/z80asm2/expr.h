@@ -74,6 +74,7 @@ typedef struct ExprEvalContext {
 } ExprEvalContext;
 
 bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result);
+void expr_dump(const Expr* expr);
 
 //-----------------------------------------------------------------------------
 

@@ -7,7 +7,10 @@
 #include "asm.h"
 #include "const_symbols.h"
 #include "cpu.h"
+#include "errors.h"
+#include "expr.h"
 #include "float.h"
+#include "objfile.h"
 #include "options.h"
 #include "parser.h"
 #include "utils.h"
@@ -16,9 +19,193 @@
 #include <string.h>
 
 //-----------------------------------------------------------------------------
+// Symbols
+//-----------------------------------------------------------------------------
+void symbol_free(Symbol* sym) {
+    if (sym->expr) {
+        expr_free(sym->expr);
+    }
+    xfree(sym);
+}
+
+void symbol_dump(const Symbol* sym) {
+    printf("    Symbol: name=\"%s\", type=%s, scope=%s, value=%d, expr=",
+           sym->name,
+           obj_symbol_type_to_string(sym->type),
+           obj_symbol_scope_to_string(sym->scope),
+           sym->value);
+    expr_dump(sym->expr);
+    printf(", file=%s:%d\n",
+           sym->filename,
+           sym->line_num);
+}
+
+void symbols_free_all(Symbol** head) {
+    Symbol* sym, * tmp;
+    HASH_ITER(hh, *head, sym, tmp) {
+        HASH_DEL(*head, sym);
+        symbol_free(sym);
+    }
+}
+
+void symbols_dump_all(Symbol** head) {
+    Symbol* sym, * tmp;
+    HASH_ITER(hh, *head, sym, tmp) {
+        symbol_dump(sym);
+    }
+}
+
+Symbol* symbols_lookup(Symbol* const* head, const char* name) {
+    Symbol* sym;
+    HASH_FIND_STR(*head, name, sym);
+    return sym;
+}
+
+static Symbol* symbols_add_internal(Symbol** head,
+                                    const char* name,
+                                    ObjSymbolType type, ObjSymbolScope scope,
+                                    const char* filename, int line_num,
+                                    bool replace
+                                   ) {
+    Symbol* sym;
+    HASH_FIND_STR(*head, name, sym);  // sym: output pointer
+
+    if (sym != NULL) {
+        if (replace) {
+            sym->type = type;
+            sym->scope = scope;
+            sym->filename = spool_add(filename);
+            sym->line_num = line_num;
+            sym->value = 0;
+            if (sym->expr != NULL) {
+                expr_free(sym->expr);
+                sym->expr = NULL;
+            }
+        }
+        else {
+            error_at_filename(filename, line_num,
+                              "Symbol '%s' already defined at %s:%d",
+                              name, sym->filename, sym->line_num);
+        }
+        return sym;
+    }
+
+    sym = xnew(Symbol);
+    sym->name = spool_add(name);
+    sym->type = type;
+    sym->scope = scope;
+    sym->filename = spool_add(filename);
+    sym->line_num = line_num;
+    sym->value = 0;
+    sym->expr = NULL;
+    HASH_ADD_STR(*head, name, sym);
+    return sym;
+}
+
+Symbol* symbols_add(Symbol** head, const char* name,
+                    ObjSymbolType type, ObjSymbolScope scope,
+                    const char* filename, int line_num
+                   ) {
+    return symbols_add_internal(head, name, type, scope, filename, line_num, false);
+}
+
+Symbol* symbols_replace(Symbol** head, const char* name,
+                        ObjSymbolType type, ObjSymbolScope scope,
+                        const char* filename, int line_num
+                       ) {
+    return symbols_add_internal(head, name, type, scope, filename, line_num, true);
+}
+
+//-----------------------------------------------------------------------------
+// Patch
+//-----------------------------------------------------------------------------
+Patch* patch_new(ObjRangeType range, Expr* expr, int offset) {
+    Patch* patch = xnew(Patch);
+    patch->range = range;
+    patch->expr = expr;         // take ownership of the expression
+    patch->offset = offset;
+    return patch;
+}
+
+void patch_free(Patch* patch) {
+    expr_free(patch->expr);
+    xfree(patch);
+}
+
+void patches_free_all(Patch** head) {
+    Patch* patch, * tmp;
+    DL_FOREACH_SAFE(*head, patch, tmp) {
+        DL_DELETE(*head, patch);
+        patch_free(patch);
+    }
+}
+
+void patch_dump(Patch* patch) {
+    printf("    Patch: range=%s, ", obj_range_type_to_string(patch->range));
+    printf("expr=");
+    expr_dump(patch->expr);
+    printf(", offset=%d\n", patch->offset);
+}
+
+void patches_dump_all(Patch** head) {
+    Patch* patch;
+    DL_FOREACH(*head, patch) {
+        patch_dump(patch);
+    }
+}
+
+//-----------------------------------------------------------------------------
+// Instruction
+//-----------------------------------------------------------------------------
+Instr* instr_new(int offset, const byte_t* data, int size,
+                 const char* filename, int line_num
+                ) {
+    Instr* instr = xnew(Instr);
+    instr->offset = offset;
+    instr->data = xmalloc(size);
+    memcpy(instr->data, data, size);
+    instr->size = size;
+    instr->filename = spool_add(filename);
+    instr->line_num = line_num;
+    return instr;
+}
+
+void instr_free(Instr* instr) {
+    xfree(instr->data);
+    patches_free_all(&instr->patches);
+    xfree(instr);
+}
+
+void instr_dump(Instr* instr) {
+    printf("    Instr: offset=%d, size=%d, bytes=", instr->offset, instr->size);
+    for (int i = 0; i < instr->size; i++) {
+        if (i > 0) {
+            printf(" ");
+        }
+        printf("%02x", instr->data[i]);
+    }
+    printf(", file=%s:%d\n", instr->filename, instr->line_num);
+    patches_dump_all(&instr->patches);
+}
+
+void instrs_free_all(Instr** head) {
+    Instr* instr, * tmp;
+    DL_FOREACH_SAFE(*head, instr, tmp) {
+        DL_DELETE(*head, instr);
+        instr_free(instr);
+    }
+}
+
+void instrs_dump_all(Instr** head) {
+    Instr* instr;
+    DL_FOREACH(*head, instr) {
+        instr_dump(instr);
+    }
+}
+
+//-----------------------------------------------------------------------------
 // Section
 //-----------------------------------------------------------------------------
-
 Section* section_new(const char* name) {
     Section* section = xnew(Section);
     section->name = spool_add(name);
@@ -26,6 +213,7 @@ Section* section_new(const char* name) {
 }
 
 void section_free(Section* section) {
+    instrs_free_all(&section->instrs);
     xfree(section);
 }
 
@@ -46,6 +234,7 @@ void sections_dump_all(Section** head) {
 
 void section_dump(Section* section) {
     printf("    Section: \"%s\"\n", section->name);
+    instrs_dump_all(&section->instrs);
 }
 
 //-----------------------------------------------------------------------------
@@ -67,6 +256,7 @@ Module* module_new(const char* name,
 
 void module_free(Module* mod) {
     sections_free_all(&mod->sections);
+    symbols_free_all(&mod->symbols);
     xfree(mod);
 }
 
@@ -75,6 +265,7 @@ void module_dump(Module* mod) {
     printf("    Source Filename: %s\n", mod->src_filename);
     printf("    Object Filename: %s\n", mod->obj_filename);
     sections_dump_all(&mod->sections);
+    symbols_dump_all(&mod->symbols);
 }
 
 Section* module_get_section(Module* mod, const char* name) {

@@ -8,12 +8,79 @@
 
 #include "const_symbols.h"
 #include "cpu.h"
+#include "expr.h"
 #include "float.h"
+#include "objfile.h"
 #include "options.h"
+#include "uthash.h"
+#include <stdint.h>
+
+typedef uint8_t byte_t;
+
+//-----------------------------------------------------------------------------
+typedef struct Symbol {
+    const char* name;               // symbol name, in string pool
+    ObjSymbolType type;             // symbol type
+    ObjSymbolScope scope;           // symbol scope
+    int value;                      // symbol value
+    Expr* expr;                     // expression for computed symbols
+    const char* filename;           // source filename, in string pool
+    int line_num;                   // source line number
+    UT_hash_handle hh;              // makes this structure hashable
+} Symbol;
+
+void symbol_free(Symbol* sym);
+void symbol_dump(const Symbol* sym);
+
+void symbols_free_all(Symbol** head);
+void symbols_dump_all(Symbol** head);
+
+Symbol* symbols_lookup(Symbol* const* head, const char* name);
+Symbol* symbols_add(Symbol** head, const char* name,
+                    ObjSymbolType type, ObjSymbolScope scope,
+                    const char* filename, int line_num);
+Symbol* symbols_replace(Symbol** head, const char* name,
+                        ObjSymbolType type, ObjSymbolScope scope,
+                        const char* filename, int line_num);
+
+//-----------------------------------------------------------------------------
+typedef struct Patch {
+    ObjRangeType range;             // range type of the patch
+    Expr* expr;                     // expression to evaluate for the patch value
+    int offset;                     // offset to start of section data
+    struct Patch* next, * prev;     // linked list of patches
+} Patch;
+
+Patch* patch_new(ObjRangeType range, Expr* expr, int offset);
+void patch_free(Patch* patch);
+void patch_dump(Patch* patch);
+
+void patches_free_all(Patch** head);
+void patches_dump_all(Patch** head);
+
+//-----------------------------------------------------------------------------
+typedef struct Instr {
+    int offset;                     // offset to start of section data
+    byte_t* data;                   // bytes of this instruction
+    int size;                       // size of this instruction in bytes
+    Patch* patches;                 // linked list of patches
+    const char* filename;           // source filename, in string pool
+    int line_num;                   // source line number
+    struct Instr* next, * prev;     // linked list of instructions
+} Instr;
+
+Instr* instr_new(int offset, const byte_t* data, int size,
+                 const char* filename, int line_num);
+void instr_free(Instr* instr);
+void instr_dump(Instr* instr);
+
+void instrs_free_all(Instr** head);
+void instrs_dump_all(Instr** head);
 
 //-----------------------------------------------------------------------------
 typedef struct Section {
     const char* name;               // section name, in string pool
+    Instr* instrs;                  // linked list of instructions in this section
     struct Section* next, * prev;   // linked list of sections
 } Section;
 
@@ -31,6 +98,7 @@ typedef struct Module {
     const char* obj_filename;       // object file, in string pool
     Section* sections;              // linked list of sections
     Section* cur_section;           // current section
+    Symbol* symbols;                // hash table of symbols
 } Module;
 
 Module* module_new(const char* name,
@@ -45,4 +113,3 @@ bool assemble_file(const char* src_filename, const char* obj_filename,
                    ConstSymbol* const_symbols,
                    FileEntry* includes,
                    Module** module_out);
-

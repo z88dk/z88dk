@@ -159,6 +159,7 @@
     <ClCompile Include="..\..\src\z80asm2\float.c" />
     <ClCompile Include="..\..\src\z80asm2\lexer.c" />
     <ClCompile Include="..\..\src\z80asm2\main.c" />
+    <ClCompile Include="..\..\src\z80asm2\objfile.c" />
     <ClCompile Include="..\..\src\z80asm2\options.c" />
     <ClCompile Include="..\..\src\z80asm2\parser.c" />
     <ClCompile Include="..\..\src\z80asm2\preproc.c" />
@@ -173,6 +174,7 @@
     <ClInclude Include="..\..\src\z80asm2\expr.h" />
     <ClInclude Include="..\..\src\z80asm2\float.h" />
     <ClInclude Include="..\..\src\z80asm2\lexer.h" />
+    <ClInclude Include="..\..\src\z80asm2\objfile.h" />
     <ClInclude Include="..\..\src\z80asm2\options.h" />
     <ClInclude Include="..\..\src\z80asm2\parser.h" />
     <ClInclude Include="..\..\src\z80asm2\preproc.h" />
@@ -197,6 +199,9 @@
     <None Include="..\..\src\z80asm2\asm_flags.def" />
     <None Include="..\..\src\z80asm2\float.def" />
     <None Include="..\..\src\z80asm2\keywords.def" />
+    <None Include="..\..\src\z80asm2\obj_range_type.def" />
+    <None Include="..\..\src\z80asm2\obj_symbol_scope.def" />
+    <None Include="..\..\src\z80asm2\obj_symbol_type.def" />
     <None Include="..\..\src\z80asm2\tokens.def" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

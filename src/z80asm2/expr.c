@@ -1030,6 +1030,15 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
     return true;
 }
 
+void expr_dump(const Expr* expr) {
+    if (expr == NULL || expr->text == NULL) {
+        printf("<null>");
+    }
+    else {
+        printf("%s", utstring_body(expr->text));
+    }
+}
+
 bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
     // parse the expression text of the define into an Expr
     Expr* expr = expr_new();

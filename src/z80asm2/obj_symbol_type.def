@@ -1,0 +1,11 @@
+//-----------------------------------------------------------------------------
+// Z80 assembler
+// Copyright (C) Paulo Custodio, 2011-2026
+// License: The Artistic License 2.0, http://www.perlfoundation.org/artistic_license_2_0
+//-----------------------------------------------------------------------------
+
+// id, name
+X(0, TYPE_UNDEF)                // end marker
+X(1, TYPE_CONSTANT)             // constant symbol
+X(2, TYPE_ADDRESS_RELATIVE)     // offset to base address
+X(3, TYPE_COMPUTED)             // computed at link time with defined expression

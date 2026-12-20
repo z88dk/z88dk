@@ -209,15 +209,6 @@ void stmts_free_all(Stmt** head) {
     }
 }
 
-static void expr_dump(const Expr* expr) {
-    if (expr == NULL) {
-        printf("<null>");
-    }
-    else if (expr->text != NULL) {
-        printf("%s", utstring_body(expr->text));
-    }
-}
-
 static void directive_dump(const Directive* dir) {
     printf("Directive %s", keyword_to_string(dir->directive));
 
