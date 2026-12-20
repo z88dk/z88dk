@@ -67,8 +67,7 @@ endif
 # inline_obj.c diagnoses inline on a non-function. It is not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
 # callargs.c fills the argument table. sccz80 and 80cc both run it.
-# declspec.c is issue #2335, with sccz80 syntax (__sfr __at 0xNN, __critical, a parameter named register). The standard
-# parts, the order of storage class, qualifiers and type specifiers, are storageorder.c and specorder.c, which both run.
+# declspec.c is issue #2335. sccz80 and 80cc both run it.
 # static_kr.c is implicit-int K&R. sccz80 and 80cc both run it.
 # selfstruct.c stays in CFILES, so the default z80 target runs it too.
 # critical_isr.c is an asm lock. It has no main.
@@ -94,17 +93,22 @@ endif
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.
 # funcname.c is the C99 __func__ array. sccz80 and 80cc both run it.
-# critical.c is the sccz80 stack-offset lock.
+# critical.c is the __critical return suite. sccz80 and 80cc both run it.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
 CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c typeof_ident.c novla.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
+endif
+# sdcc is another front end. It takes none of these: named loops, GNU ranges, the sccz80 initialiser
+# order, prototype scope, the __func__ array, block typedef shadowing, a comparison of type int.
+ifeq ($(COMPILER),sdcc)
+CFILES := $(filter-out blocktypedef.c paramsize.c funcname.c generic.c genericcmp.c ncinitrange.c ncinitglob.c selfinit.c longinit.c namedloop.c declspec.c critical.c,$(CFILES))
 endif
 TARGET_Z80 := $(foreach test,$(CFILES:.c=),test_$(test).bin)
 
@@ -120,7 +124,7 @@ ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -474,7 +478,7 @@ test_declskip: declskip_str.c declskip_brace.c
 # Ticks does not loop an I/O port back to in. Lock the spelling in the asm.
 .PHONY: test_declspec_sfr
 test_declspec_sfr: declspec.c
-	zcc +test -vn -a -I../../framework -compiler=sccz80 declspec.c -o declspec_sfr.opt
+	zcc +test -vn -a -I../../framework -compiler=$(COMPILER) declspec.c -o declspec_sfr.opt
 	grep -F "defc	_io_port" declspec_sfr.opt
 	grep -F "in	a,(_io_port)" declspec_sfr.opt
 	grep -F "out	(_io_port),a" declspec_sfr.opt
@@ -498,41 +502,41 @@ test_declspec_sfr: declspec.c
 # add two ipset and three ipres.
 .PHONY: test_critical_isr
 test_critical_isr: critical_isr.c
-	zcc +test -vn -clib=8080 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=8080 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=8085 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=8085 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 0
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 3
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=vm1 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=vm1 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=gbz80 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=gbz80 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 1
 	test `grep -c '^	reti$$' critical_isr.asm` -eq 3
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 3
 	test `grep -c '^	reti$$' critical_isr.asm` -eq 3
 	test `grep -c '^	retn$$' critical_isr.asm` -eq 1
 	grep -E '^	ret$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=rabbit -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=rabbit -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	ipset	3$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ipres$$' critical_isr.asm` -eq 7
 	grep -F "reti" critical_isr.asm
@@ -560,30 +564,30 @@ test_critical_asm: critical.c
 # Flagless cpus: four statement enters, plus the function enter only.
 .PHONY: test_critical_leave
 test_critical_leave: critical_leave_asm.c
-	zcc +test -vn -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c 'l_push_di' $@.lst` -eq 6
 	test `grep -c 'l_pop_ei' $@.lst` -eq 9
 	test `grep -c '^	di$$' $@.lst` -eq 0
 	test `grep -c '^	ei$$' $@.lst` -eq 0
 	rm -f $@.lst
-	zcc +test -vn -clib=8085 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=8085 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c 'l_push_di' $@.lst` -eq 6
 	test `grep -c 'l_pop_ei' $@.lst` -eq 9
 	test `grep -c '^	di$$' $@.lst` -eq 0
 	rm -f $@.lst
-	zcc +test -vn -clib=8080 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=8080 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=vm1 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=vm1 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=gbz80 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=gbz80 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=rabbit -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=rabbit -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	ipset	3$$' $@.lst` -eq 5
 	test `grep -c '^	ipres$$' $@.lst` -eq 7
 	rm -f $@.lst

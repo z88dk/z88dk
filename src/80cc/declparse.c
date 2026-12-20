@@ -2751,6 +2751,12 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
             warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
         type->value = dval;
 
+        /* Words after the address are the cell type, not the port name: `__sfr __at 0x12 unsigned long p;`.
+           The port keeps its 8 or 16 bit access; the type words are skipped, as sccz80 does. */
+        while ( swallow(KW_CONST) || swallow(KW_VOLATILE) || swallow(KW_UNSIGNED) || swallow(KW_SIGNED)
+                || swallow(KW_CHAR) || swallow(KW_SHORT) || swallow(KW_INT) || swallow(KW_LONG) )
+            ;
+
         if ( symname(type->name) == 0 ) 
             illname(type->name);
         return type;
