@@ -7,6 +7,8 @@ static unsigned char uc;
 static long l;
 static float f;
 static char *p;
+static unsigned char uarr[2];
+static short sh;
 
 void test_genericcmp(void)
 {
@@ -20,6 +22,14 @@ void test_genericcmp(void)
     assertEqual(_Generic(!c, int: 1, default: 0), 1);
     assertEqual(_Generic(c && c, int: 1, default: 0), 1);
     assertEqual(_Generic(c || c, int: 1, default: 0), 1);
+    /* arithmetic promotes, an lvalue of the same small type does not */
+    assertEqual(_Generic(c + c, int: 1, default: 0), 1);
+    assertEqual(_Generic(uc * uc, int: 1, default: 0), 1);
+    assertEqual(_Generic(-c, int: 1, default: 0), 1);
+    assertEqual(_Generic(sh + sh, int: 1, default: 0), 1);
+    assertEqual(_Generic(uarr[0], unsigned char: 1, default: 0), 1);
+    assertEqual(_Generic(c, char: 1, default: 0), 1);
+    assertEqual(_Generic(sh, short: 1, default: 0), 1);
     assertEqual(sizeof(c == c), sizeof(int));
     assertEqual(sizeof(l < l), sizeof(int));
 }

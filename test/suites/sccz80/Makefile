@@ -41,9 +41,8 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
 # generic.c is C11 _Generic plus the C2y type-name operand.
-# A comparison is int in sccz80 and 80cc. 80cc still types char + char as char,
-# not int, so generic.c stays on sccz80; genericcmp.c covers the comparison.
-ifneq ($(COMPILER),sccz80)
+# generic.c is C11 _Generic plus the C2y type-name operand. sccz80 and 80cc both run it.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out generic.c,$(CFILES))
 endif
 # typeof.c is the typeof specifier. sdcc in this tree does not take it.

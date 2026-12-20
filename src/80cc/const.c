@@ -402,7 +402,30 @@ static int generic_same_type(Type *a, Type *b)
             return 0;
         return generic_same_type(a->ptr, b->ptr);
     }
+    /* An enum is compatible with its own tag and with int, not with another enum. */
+    if ( a->enum_tag || b->enum_tag ) {
+        if ( a->enum_tag && b->enum_tag )
+            return strcmp(a->enum_tag, b->enum_tag) == 0 && a->isunsigned == b->isunsigned;
+        return a->kind == KIND_INT && b->kind == KIND_INT && a->isunsigned == b->isunsigned;
+    }
+    /* short and int, char and signed char differ in the pointee as well */
+    if ( (a->kind == KIND_PTR || a->kind == KIND_CPTR) && a->ptr && b->ptr
+         && a->ptr->kind != KIND_FUNC && b->ptr->kind != KIND_FUNC )
+        return generic_same_type(a->ptr, b->ptr);
     return type_matches(a, b) && type_matches(b, a);
+}
+
+/* True for an arithmetic operator, whose integer operands are promoted before it applies. */
+static int generic_promotes(const Node *n)
+{
+    switch ( n->ast_type ) {
+    case OP_ADD: case OP_SUB: case OP_MULT: case OP_DIV: case OP_MOD:
+    case OP_AND: case OP_OR: case OP_XOR: case OP_NEG: case OP_COMP:
+    case OP_USHL: case OP_SSHL: case OP_USHR: case OP_SSHR:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* C11 _Generic(controlling, type: expression, ..., default: expression). The controlling
@@ -421,8 +444,14 @@ int generic_selection(LVALUE *lval)
     if ( (ctype = parse_expr_type()) == NULL ) {
         LVALUE operand = {0};
 
-        heir1(&operand);
+        int is_lvalue = heir1(&operand);
+
         ctype = operand.ltype;
+        /* C 6.3.1.1: the operands of arithmetic are promoted, so the result of c + c is an int.
+           An lvalue's node is its address (`s[0]` is an OP_ADD), not an arithmetic result. */
+        if ( ctype && !is_lvalue && operand.node && generic_promotes(operand.node) && kind_is_integer(ctype->kind)
+             && (ctype->kind == KIND_CHAR || ctype->isbool || ctype->isshort) )
+            ctype = ctype->isunsigned && ctype->kind != KIND_CHAR && !ctype->isbool ? type_uint : type_int;
         if ( ctype == NULL ) {
             errorfmt("_Generic needs a controlling expression", 1);
             ctype = type_int;
