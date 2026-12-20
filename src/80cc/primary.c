@@ -678,10 +678,6 @@ void diagnose_const_modify(LVALUE *lval)
 
     if ( lval->ltype == NULL || lval->ltype->isconst == 0 )
         return;
-    /* make_enum() marks the enum type const internally, so an enum object
-       cannot be told from a const one here. */
-    if ( lval->ltype->enum_tag )
-        return;
     if ( lval->symbol && lval->symbol->name[0] )
         name = lval->symbol->name;
     else if ( lval->const_obj && lval->const_obj->name[0] )

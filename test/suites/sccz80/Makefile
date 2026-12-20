@@ -98,7 +98,7 @@ endif
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out declspec.c critical.c typeof_ident.c novla.c,$(CFILES))
@@ -120,7 +120,7 @@ ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -343,6 +343,18 @@ test_novla_macro: novla_if.c novla_80cc.c
 	z88dk-80cc -mz80 novla_80cc.c -o novla_80cc_direct.asm
 	grep -F "_novla_present" novla_80cc_direct.asm
 	rm -f novla_80cc_direct.asm novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
+
+# An initialised enum object is writable data, not rodata, and a const enum object is const.
+.PHONY: test_enumobj
+test_enumobj: enumobj.c enumobj_bad.c
+	zcc +test -vn -S -compiler=$(COMPILER) enumobj.c -o enumobj.asm
+	awk '/SECTION/ { sec = $$2 } /^\._?(g_init|s_init|arr)/ { print sec, $$1 }' enumobj.asm > enumobj.sections
+	grep -c . enumobj.sections | grep -qx 3
+	grep -F rodata enumobj.sections && exit 1 || true
+	awk '/SECTION/ { sec = $$2 } /^\._?c_init/ { print sec }' enumobj.asm | grep -F rodata
+	-zcc +test -vn -c -compiler=$(COMPILER) enumobj_bad.c -o enumobj_bad.o > enumobj_bad.output 2>&1
+	test `grep -c -F "Attempt to modify const lvalue" enumobj_bad.output` -eq 2
+	rm -f enumobj.asm enumobj.sections enumobj_bad.o enumobj_bad.output
 
 # Four incomplete-array casts. A complete array and a compound literal stay out.
 # 80cc takes a compound literal, so arrcast_lit.c compiles there and only the missing diagnostic is checked.

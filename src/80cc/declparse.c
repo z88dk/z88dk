@@ -290,7 +290,6 @@ Type *make_enum(const char *name)
     type->kind = KIND_INT; /// Erk
     type->size = 2;
     type->len = 1;
-    type->isconst = 1;
     strcpy(type->name, name);
     type->enum_tag = debug_enum_key(name);
 
@@ -948,7 +947,19 @@ static Type *parse_type(void)
     } else if ( tk_match_kind_at_lptr(TK_ELLIPSIS)) {
         type->kind = KIND_ELLIPSES;
     } else if ( swallow(KW_ENUM)) {
-        return parse_enum(type);
+        char  wasconst = type->isconst, wasvolatile = type->isvolatile;
+        Type *etype = parse_enum(type);
+
+        /* parse_enum() hands back the enum's one shared type; a qualified use is a copy of it. */
+        if ( etype && (wasconst || wasvolatile) ) {
+            Type *qual = CALLOC(1, sizeof(*qual));
+
+            *qual = *etype;
+            qual->isconst |= wasconst;
+            qual->isvolatile |= wasvolatile;
+            return qual;
+        }
+        return etype;
     } else if ( swallow(KW_STRUCT)) {
         return parse_struct(type, 1);
     } else if ( swallow(KW_UNION)) {
