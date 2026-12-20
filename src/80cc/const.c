@@ -390,6 +390,16 @@ void types_compatible_p(LVALUE *lval)
    e.g. int[3][*] and int[*][2] are different associations. */
 static int generic_same_type(Type *a, Type *b)
 {
+    /* An enum is compatible with its own tag and with its underlying type, not with another enum
+       (C 6.7.2.2). The underlying type is int unless a fixed one was given (C23). */
+    if ( a->enum_tag || b->enum_tag ) {
+        if ( a->isconst != b->isconst || a->isvolatile != b->isvolatile )
+            return 0;
+        if ( a->enum_tag && b->enum_tag )
+            return strcmp(a->enum_tag, b->enum_tag) == 0;
+        return a->kind == b->kind && a->size == b->size && a->isunsigned == b->isunsigned
+               && a->isshort == b->isshort;
+    }
     if (!(a->kind == b->kind
         && a->isconst == b->isconst
         && a->isvolatile == b->isvolatile
@@ -401,12 +411,6 @@ static int generic_same_type(Type *a, Type *b)
         if ( a->len != -1 && b->len != -1 && a->len != b->len )
             return 0;
         return generic_same_type(a->ptr, b->ptr);
-    }
-    /* An enum is compatible with its own tag and with int, not with another enum. */
-    if ( a->enum_tag || b->enum_tag ) {
-        if ( a->enum_tag && b->enum_tag )
-            return strcmp(a->enum_tag, b->enum_tag) == 0 && a->isunsigned == b->isunsigned;
-        return a->kind == KIND_INT && b->kind == KIND_INT && a->isunsigned == b->isunsigned;
     }
     /* short and int, char and signed char differ in the pointee as well */
     if ( (a->kind == KIND_PTR || a->kind == KIND_CPTR) && a->ptr && b->ptr

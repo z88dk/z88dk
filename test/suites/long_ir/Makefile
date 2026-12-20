@@ -2958,6 +2958,7 @@ all: krdef.ok
 
 $(call longir,truefalse,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,u8type,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,enumfixed,std fp 8080 gbz80 r4k ez80,-lm)
 
 # C2y constraints: each file builds as it is, and its -DCASE=1 is rejected
 c2yconstraints.ok: blockstatic.c incompletelvalue.c

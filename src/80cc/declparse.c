@@ -368,6 +368,7 @@ static Type *parse_enum(Type *type)
             ptr->kind = underlying->kind;
             ptr->size = underlying->size;
             ptr->isunsigned = underlying->isunsigned;
+            ptr->isshort = underlying->isshort;
         }
         addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
