@@ -91,19 +91,40 @@ int main(int argc, char* argv[]) {
         FileEntry* entry = NULL;
         DL_FOREACH(g_options.files, entry) {
             printf("Parse source file: %s\n", entry->filename);
-            Module* mod = NULL;
+            Stmt* stmts = NULL;
             if (!parse_source_file(entry->filename,
                                    g_options.cpu_type, g_options.float_type,
                                    g_options.const_symbols,
-                                   g_options.includes, &mod)) {
-                module_free(mod);
+                                   g_options.includes, &stmts)) {
+                stmts_free_all(&stmts);
                 return EXIT_FAILURE;
             }
-            module_dump(mod);
-            module_free(mod);
+            stmts_dump(&stmts);
+            stmts_free_all(&stmts);
         }
         return EXIT_SUCCESS;
     }
+
+#if 0
+    // assemble the source files
+    if (g_options.dump_level == 6) {
+        FileEntry* entry = NULL;
+        DL_FOREACH(g_options.files, entry) {
+            printf("Assemble source file: %s\n", entry->filename);
+            Stmt* stmts = NULL;
+            if (!assemble_file(entry->filename,
+                               g_options.cpu_type, g_options.float_type,
+                               g_options.const_symbols,
+                               g_options.includes, &stmts)) {
+                stmts_free_all(&stmts);
+                return EXIT_FAILURE;
+            }
+            stmts_dump(stmts);
+            stmts_free_all(&stmts);
+        }
+        return EXIT_SUCCESS;
+    }
+#endif
 
     error("Not implemented");
 

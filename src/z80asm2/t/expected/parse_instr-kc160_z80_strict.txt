@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 dev/cpu/cpu_test_kc160_z80_strict_ok.asm
 Add input file: dev/cpu/cpu_test_kc160_z80_strict_ok.asm
 Parse source file: dev/cpu/cpu_test_kc160_z80_strict_ok.asm
-Module: cpu_test_kc160_z80_strict_ok
-  Filename: dev/cpu/cpu_test_kc160_z80_strict_ok.asm
-  Statements:
+Statements:
     dev/cpu/cpu_test_kc160_z80_strict_ok.asm:1: Opcode ADC A, (HL)
     dev/cpu/cpu_test_kc160_z80_strict_ok.asm:2: Opcode ADC A, (IX)
     dev/cpu/cpu_test_kc160_z80_strict_ok.asm:3: Opcode ADC A, (IX++0)

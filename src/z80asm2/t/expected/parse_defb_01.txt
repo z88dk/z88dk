@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 t//input/parse_defb_01.asm
 Add input file: t//input/parse_defb_01.asm
 Parse source file: t//input/parse_defb_01.asm
-Module: parse_defb_01
-  Filename: t//input/parse_defb_01.asm
-  Statements:
+Statements:
     t//input/parse_defb_01.asm:1: Directive DEFC Names=COUNT Exprs=4
     t//input/parse_defb_01.asm:2: Directive DEFB DefBytes=1,"hello",4+2,"",(end-start),"a\n\"b"
     t//input/parse_defb_01.asm:3: Directive DEFB DefBytes="first",2

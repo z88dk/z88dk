@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 t//input/parse_data_exprs_01.asm
 Add input file: t//input/parse_data_exprs_01.asm
 Parse source file: t//input/parse_data_exprs_01.asm
-Module: parse_data_exprs_01
-  Filename: t//input/parse_data_exprs_01.asm
-  Statements:
+Statements:
     t//input/parse_data_exprs_01.asm:1: Directive DEFW Exprs=1,(end-start),-3
     t//input/parse_data_exprs_01.asm:1: Directive MODULE Names=after_data
     t//input/parse_data_exprs_01.asm:2: Directive DEFW Exprs=1,(end-start),-3

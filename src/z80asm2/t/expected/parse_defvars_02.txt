@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 t//input/parse_defvars_02.asm
 Add input file: t//input/parse_defvars_02.asm
 Parse source file: t//input/parse_defvars_02.asm
-Module: parse_defvars_02
-  Filename: t//input/parse_defvars_02.asm
-  Statements:
+Statements:
     t//input/parse_defvars_02.asm:1: Directive DEFVARS Exprs=base+2 Defvars=ds,DS:byte*(2+3),word*0,marker
     t//input/parse_defvars_02.asm:11: Directive MODULE Names=after_block
     t//input/parse_defvars_02.asm:12: Directive DEFVARS Exprs=1 Defvars=name:ptr*length+1

@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 dev/cpu/cpu_test_ti83_ok.asm
 Add input file: dev/cpu/cpu_test_ti83_ok.asm
 Parse source file: dev/cpu/cpu_test_ti83_ok.asm
-Module: cpu_test_ti83_ok
-  Filename: dev/cpu/cpu_test_ti83_ok.asm
-  Statements:
+Statements:
     dev/cpu/cpu_test_ti83_ok.asm:1: Opcode ACI 0
     dev/cpu/cpu_test_ti83_ok.asm:2: Opcode ACI 127
     dev/cpu/cpu_test_ti83_ok.asm:3: Opcode ACI 255

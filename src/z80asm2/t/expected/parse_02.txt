@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 t//input/parse_02.asm
 Add input file: t//input/parse_02.asm
 Parse source file: t//input/parse_02.asm
-Module: parse_02
-  Filename: t//input/parse_02.asm
-  Statements:
+Statements:
     t//input/parse_02.asm:2: Label label1
     t//input/parse_02.asm:3: Label label2
     t//input/parse_02.asm:6: Directive DEFC Names=var1 Exprs=2+3*4

@@ -2,9 +2,7 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d5 t//input/parse_mmu_01.asm
 Add input file: t//input/parse_mmu_01.asm
 Parse source file: t//input/parse_mmu_01.asm
-Module: parse_mmu_01
-  Filename: t//input/parse_mmu_01.asm
-  Statements:
+Statements:
     t//input/parse_mmu_01.asm:1: Directive DEFC Names=PAGE Exprs=42
     t//input/parse_mmu_01.asm:2: Label label
     t//input/parse_mmu_01.asm:2: Directive MMU Exprs=(slot+1),42*2
