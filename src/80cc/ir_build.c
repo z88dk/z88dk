@@ -9234,6 +9234,7 @@ static int build_stmt(Builder *b, Node *n)
                     if (zrc == -2)
                         return build_fail("AST_DECL self-referencing aggregate init too "
                                           "large to zero first (sym=%s)", n->sym->name);
+                    b->init_prezeroed = 1;      /* the zero leaves need no second store */
                 }
                 int budget = INIT_REGION_MAX_STORES;
                 int rc = init_typed_region(b, base, 0, n->sym->ctype,
