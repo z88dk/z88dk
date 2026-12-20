@@ -40,6 +40,13 @@ static namespace  *namespaces = NULL;
 
 static void parse_namespace(Type *type);
 
+/* C11 6.10.8.3: variable length arrays are optional. A present bound that is not an integer
+   constant expression is that feature, and any type derived from one is variably modified. */
+static void reject_vla(void)
+{
+    errorfmt("variable length arrays and variably modified types are not supported", 1);
+}
+
 static int32_t needsub(void)
 {
     double  val;
@@ -47,14 +54,16 @@ static int32_t needsub(void)
 
     if (cmatch(']'))
         return (0); /* null size */
-    if (constexpr(&val,&valtype, 1) == 0) {
+    if (constexpr(&val,&valtype, 0) == 0) {
+        reject_vla();
         val = 1;
+    } else if (kind_is_floating(valtype)) {
+        /* A floating constant is not an integer constant expression. */
+        errorfmt("Array bound is not an integer constant expression", 1);
     } else if (val < 0) {
-        errorfmt("Negative Size Illegal", 0);
+        errorfmt("Negative Size Illegal", 1);
         val = (-val);
     }
-    if (kind_is_floating(valtype))
-        warningfmt("unknown","Unexpected floating point encountered, taking int value");
     needchar(']'); /* force single dimension */
     return (val); /* and return size */
 }

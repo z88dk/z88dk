@@ -120,7 +120,7 @@ ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -276,13 +276,16 @@ test_parambad: parambad.c
 
 # Each shape is one fatal error. No object, and no one-byte recovery.
 VLA_DENY_SRC = vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c
+# [*] in a prototype is valid C23, and a const integer object is a constant expression in C2y (N3833).
+# 80cc takes both; sccz80 does not.
+VLA_DENY_RUN = $(if $(filter 80cc,$(COMPILER)),$(filter-out vla_star.c vla_static_star.c vla_const.c,$(VLA_DENY_SRC)),$(VLA_DENY_SRC))
 .PHONY: test_vladeny
-test_vladeny: $(VLA_DENY_SRC)
+test_vladeny: $(VLA_DENY_RUN)
 	@set -e; \
-	for f in $(VLA_DENY_SRC); do \
+	for f in $(VLA_DENY_RUN); do \
 	  base=$${f%.c}; \
 	  rm -f $$base.o $$base.output; \
-	  if zcc +test -vn -c -compiler=sccz80 $$f -o $$base.o > $$base.output 2>&1; then \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f -o $$base.o > $$base.output 2>&1; then \
 	    echo "$$f compiled"; exit 1; \
 	  fi; \
 	  grep -F "variable length arrays and variably modified types are not supported" $$base.output; \
@@ -292,7 +295,7 @@ test_vladeny: $(VLA_DENY_SRC)
 	  rm -f $$base.o $$base.output; \
 	done; \
 	rm -f vla_local_direct.asm vla_local_direct.output; \
-	if z88dk-sccz80 -mz80 vla_local.c -o vla_local_direct.asm > vla_local_direct.output 2>&1; then \
+	if z88dk-$(COMPILER) -mz80 vla_local.c -o vla_local_direct.asm > vla_local_direct.output 2>&1; then \
 	  echo "direct vla_local compiled"; exit 1; \
 	fi; \
 	grep -F "variable length arrays and variably modified types are not supported" vla_local_direct.output; \
@@ -306,7 +309,7 @@ test_vladeny: $(VLA_DENY_SRC)
 test_badbound: badbound_float.c badbound_negative.c
 	@set -e; \
 	rm -f badbound_float.o badbound_float.output; \
-	if zcc +test -vn -c -compiler=sccz80 badbound_float.c -o badbound_float.o > badbound_float.output 2>&1; then \
+	if zcc +test -vn -c -compiler=$(COMPILER) badbound_float.c -o badbound_float.o > badbound_float.output 2>&1; then \
 	  echo "badbound_float.c compiled"; exit 1; \
 	fi; \
 	grep -F "Array bound is not an integer constant expression" badbound_float.output; \
@@ -315,7 +318,7 @@ test_badbound: badbound_float.c badbound_negative.c
 	if test -e badbound_float.o; then echo "badbound_float.c emitted an object"; exit 1; fi; \
 	rm -f badbound_float.o badbound_float.output; \
 	rm -f badbound_negative.o badbound_negative.output; \
-	if zcc +test -vn -c -compiler=sccz80 badbound_negative.c -o badbound_negative.o > badbound_negative.output 2>&1; then \
+	if zcc +test -vn -c -compiler=$(COMPILER) badbound_negative.c -o badbound_negative.o > badbound_negative.output 2>&1; then \
 	  echo "badbound_negative.c compiled"; exit 1; \
 	fi; \
 	grep -F "Negative Size Illegal" badbound_negative.output; \
@@ -324,15 +327,15 @@ test_badbound: badbound_float.c badbound_negative.c
 	if test -e badbound_negative.o; then echo "badbound_negative.c emitted an object"; exit 1; fi; \
 	rm -f badbound_negative.o badbound_negative.output
 
-# __STDC_NO_VLA__, _ATOMICS__, _COMPLEX__ and _THREADS__ are 1 for sccz80, zcc -compiler=sccz80,
+# __STDC_NO_VLA__, _ATOMICS__, _COMPLEX__ and _THREADS__ are 1 for sccz80, zcc -compiler=$(COMPILER),
 # -compiler=multi, zcc -compiler=80cc and a direct z88dk-80cc compile.
 .PHONY: test_novla_macro
 test_novla_macro: novla_if.c novla_80cc.c
-	zcc +test -vn -E -compiler=sccz80 novla_if.c -o novla_if.sccz80.i
+	zcc +test -vn -E -compiler=$(COMPILER) novla_if.c -o novla_if.sccz80.i
 	grep -F "novla_seen =  1" novla_if.sccz80.i
 	zcc +test -vn -E -compiler=multi novla_if.c -o novla_if.multi.i
 	grep -F "novla_seen =  1" novla_if.multi.i
-	z88dk-sccz80 -mz80 novla_if.c -o novla_if_direct.asm
+	z88dk-$(COMPILER) -mz80 novla_if.c -o novla_if_direct.asm
 	grep -F "._novla_seen" novla_if_direct.asm
 	grep -E "defw[[:space:]]+1" novla_if_direct.asm
 	zcc +test -vn -E -compiler=80cc novla_80cc.c -o novla_80cc.i
