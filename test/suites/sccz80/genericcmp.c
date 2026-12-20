@@ -30,6 +30,14 @@ void test_genericcmp(void)
     assertEqual(_Generic(uarr[0], unsigned char: 1, default: 0), 1);
     assertEqual(_Generic(c, char: 1, default: 0), 1);
     assertEqual(_Generic(sh, short: 1, default: 0), 1);
+    /* a comparison that folds to a constant is int as well */
+    assertEqual(_Generic(1L == 1L, int: 1, default: 0), 1);
+#ifdef __80CC
+    /* sccz80 types a folded floating-point comparison as double */
+    assertEqual(_Generic(1.0 < 2.0, int: 1, default: 0), 1);
+#endif
+    assertEqual(_Generic((char)1 == (char)2, int: 1, default: 0), 1);
+    assertEqual(_Generic(1 != 2, int: 1, default: 0), 1);
     assertEqual(sizeof(c == c), sizeof(int));
     assertEqual(sizeof(l < l), sizeof(int));
 }

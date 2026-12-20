@@ -305,15 +305,13 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
     plnge2a_impl(heir, lval, lval2, ast_type);
     switch (ast_type) {
     case OP_EQ: case OP_NE: case OP_LE: case OP_GE: case OP_LT: case OP_GT:
-        if ( lval->is_const == 0 ) {
-            lval->ltype = type_int;
-            lval->val_type = KIND_INT;
-            lval->ptr_type = KIND_NONE;
-            lval->symbol = NULL;
-            lval->indirect_kind = KIND_NONE;
-            if ( lval->node )
-                lval->node->type = type_int;
-        }
+        lval->ltype = type_int;
+        lval->val_type = KIND_INT;
+        lval->ptr_type = KIND_NONE;
+        lval->symbol = NULL;
+        lval->indirect_kind = KIND_NONE;
+        if ( lval->node )
+            lval->node->type = type_int;
         break;
     default:
         break;
