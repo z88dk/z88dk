@@ -222,12 +222,20 @@ int primary(LVALUE* lval)
             lval->const_val = offs;
             lval->is_const = 0;
             /* C99 6.4.2.2: static const char __func__[] = "name"; sizeof and the element type are the array's */
-            lval->ltype = make_array(type_char, (int32_t)len + 1);
+            Type *const_char = CALLOC(1, sizeof(*const_char));
+
+            *const_char = *type_char;
+            const_char->isconst = 1;
+            lval->ltype = make_array(const_char, (int32_t)len + 1);
             lval->ptr_type = KIND_CHAR;
             lval->val_type = KIND_PTR;
             lval->flags = FLAGS_NONE;
             lval->node = ast_str_lit(offs);
             return 0;
+        } else if ( strcmp(sname, "__func__") == 0 && findloc(sname) == NULL && findstc(sname) == NULL
+                    && findglb(sname) == NULL ) {
+            /* Not in a function body: there is no __func__ to name (C99 6.4.2.2). */
+            errorfmt("Unknown symbol: %s", 1, sname);
         } else if ((ptr = findloc(sname)) && !stc_shadows(sname, ptr->level)) {
             note_deprecated(ptr, sname);
             lval->offset = 0;

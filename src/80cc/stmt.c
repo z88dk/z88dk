@@ -147,13 +147,17 @@ static struct nodepair *statement_inner(void)
             pair->i = st;
             return pair;
         }
-        if (scan_trailing_storage() == TYPDEF) {      /* `const typedef int T;` */
-            decl_strip_storage = 1;
-            dodeclare(TYPDEF);
-            decl_strip_storage = 0;
-            lastst = st;
-            pair->i = st;
-            return pair;
+        {
+            int trailing = scan_trailing_storage();
+
+            if (trailing == TYPDEF || trailing == EXTERNAL) {   /* `const typedef int T;`, `const extern int g;` */
+                decl_strip_storage = 1;
+                dodeclare(trailing);
+                decl_strip_storage = 0;
+                lastst = st;
+                pair->i = st;
+                return pair;
+            }
         }
         /* Ignore the register and auto keywords! */
         swallow(KW_REGISTER);
@@ -342,7 +346,9 @@ static struct nodepair *statement_inner(void)
                         char own[LOOPNAMES];
 
                         snprintf(own, sizeof(own), "%s", pending_loop_name);
-                        snprintf(pending_loop_name, LOOPNAMES, "%s%s", named, own[0] ? own + 1 : "|");
+                        /* Each half is capped so the two together always fit. */
+                        snprintf(pending_loop_name, LOOPNAMES, "%.*s%.*s", LOOPNAMES / 2 - 1, named,
+                                 LOOPNAMES / 2 - 1, own[0] ? own + 1 : "|");
                     }
                     rest = statement();
 

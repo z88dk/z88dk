@@ -6253,6 +6253,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             op->src[0] = src;
             return dst;
         }
+        /* `&"text"` and `&__func__`: the address of the array is the address of the literal. */
+        if (n->operand && n->operand->ast_type == AST_STR_LIT)
+            return build_expr(b, n->operand);
         return build_fail("cannot take the address of a non-lvalue — `&` needs "
                           "a variable, *ptr, array element or struct member, not "
                           "an expression/rvalue (operand ast_type=%d; e.g. `&&x` "

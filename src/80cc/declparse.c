@@ -795,10 +795,18 @@ static void skip_strayed_storage(void)
         ;
 }
 
+/* The base type specifiers parse_type() has already taken, so that a later one is not accepted twice. */
+struct spec_seen {
+    int sign;       /* signed or unsigned */
+    int has_int;
+    int has_short;
+    int longs;      /* how many `long` */
+};
+
 /* C 6.7.2: the type specifiers may come in any order, `int unsigned`, `long unsigned int`,
-   `char signed`, `short unsigned`. The main parse takes the usual order; this takes what is
-   left of an integer type after it. */
-static void absorb_trailing_specifiers(Type *type)
+   `char signed`, `short unsigned`, but each only once. The main parse takes the usual order; this
+   takes what is left of an integer type after it. A typedef name takes no further specifier. */
+static void absorb_trailing_specifiers(Type *type, struct spec_seen *seen)
 {
     if ( type->kind != KIND_CHAR && type->kind != KIND_INT && type->kind != KIND_LONG
          && type->kind != KIND_LONGLONG )
@@ -806,21 +814,26 @@ static void absorb_trailing_specifiers(Type *type)
     if ( type->enum_tag || type->isbool )
         return;
     for ( ;; ) {
-        if ( swallow(KW_UNSIGNED) ) {
+        if ( !seen->sign && swallow(KW_UNSIGNED) ) {
             type->isunsigned = 1;
-        } else if ( swallow(KW_SIGNED) ) {
+            seen->sign = 1;
+        } else if ( !seen->sign && swallow(KW_SIGNED) ) {
             type->isunsigned = 0;
             type->explicitly_signed = 1;
-        } else if ( type->kind != KIND_CHAR && swallow(KW_INT) ) {
-            ;
-        } else if ( type->kind == KIND_INT && !type->isshort && swallow(KW_SHORT) ) {
+            seen->sign = 1;
+        } else if ( type->kind != KIND_CHAR && !seen->has_int && swallow(KW_INT) ) {
+            seen->has_int = 1;
+        } else if ( type->kind == KIND_INT && !seen->has_short && seen->longs == 0 && swallow(KW_SHORT) ) {
             type->isshort = 1;
-        } else if ( type->kind == KIND_INT && !type->isshort && swallow(KW_LONG) ) {
+            seen->has_short = 1;
+        } else if ( type->kind == KIND_INT && !seen->has_short && seen->longs == 0 && swallow(KW_LONG) ) {
             type->kind = KIND_LONG;
             type->size = 4;
-        } else if ( type->kind == KIND_LONG && swallow(KW_LONG) ) {
+            seen->longs = 1;
+        } else if ( type->kind == KIND_LONG && seen->longs == 1 && swallow(KW_LONG) ) {
             type->kind = KIND_LONGLONG;
             type->size = 8;
+            seen->longs = 2;
         } else {
             break;
         }
@@ -832,6 +845,8 @@ static Type *parse_type(void)
 {
     Type *type = CALLOC(1,sizeof(*type));
     int   typed = 0;
+    struct spec_seen seen = { 0, 0, 0, 0 };
+    int   from_typedef = 0;
 
 
     // Determine namespace
@@ -881,11 +896,13 @@ static Type *parse_type(void)
         type->kind = KIND_INT;
         type->size = 2;
         typed = 1;
+        seen.sign = 1;
     } else if ( swallow(KW_UNSIGNED)) {
         type->isunsigned = 1;
         type->kind = KIND_INT;
         type->size = 2;
         typed = 1;
+        seen.sign = 1;
     }
 
     skip_strayed_storage();
@@ -897,19 +914,22 @@ static Type *parse_type(void)
         if ( type->explicitly_signed == 0 && c_default_unsigned ) {
             type->isunsigned = 1;
         }
-    } else if ( swallow(KW_INT) || swallow(KW_SHORT)) {
+    } else if ( (seen.has_int = swallow(KW_INT)) || swallow(KW_SHORT)) {
         skip_strayed_storage();
         if ( swallow(KW_ACCUM)) {
             type->kind = KIND_ACCUM16;
             type->size = 2;
         } else {
-            swallow(KW_INT);
+            if ( !seen.has_int && swallow(KW_INT) )
+                seen.has_int = 1;
             type->kind = KIND_INT;
             type->size = 2;
             type->isshort = declared_short;
+            seen.has_short = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
         skip_strayed_storage();
+        seen.longs = 1;
         if ( swallow(KW_DOUBLE)) {
             /* long double is double: there is no wider float */
             type->kind = KIND_DOUBLE;
@@ -918,6 +938,7 @@ static Type *parse_type(void)
         } else if ( swallow(KW_LONG)) {
             type->kind = KIND_LONGLONG;
             type->size = 8;
+            seen.longs = 2;
         } else if ( swallow(KW_ACCUM)) {
             type->kind = KIND_ACCUM32;
             type->size = 4;
@@ -925,7 +946,8 @@ static Type *parse_type(void)
             type->kind = KIND_LONG;
             type->size = 4;
         }
-        swallow(KW_INT);
+        if ( swallow(KW_INT) )
+            seen.has_int = 1;
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
@@ -998,13 +1020,19 @@ static Type *parse_type(void)
         return parse_struct(type, 1);
     } else if ( swallow(KW_UNION)) {
         return parse_struct(type, 0);
-    } else if ( chase_typedef(type) < 0 && typed == 0 ) {
-        FREENULL(type);
-        return NULL;
+    } else {
+        int chased = chase_typedef(type);
+
+        if ( chased < 0 && typed == 0 ) {
+            FREENULL(type);
+            return NULL;
+        }
+        from_typedef = chased == 0;
     }
 
     // Successful
-    absorb_trailing_specifiers(type);
+    if ( !from_typedef )
+        absorb_trailing_specifiers(type, &seen);
     parse_function_specifiers();        /* `void inline f(void)`: the specifiers may follow the type */
     return type;
 }

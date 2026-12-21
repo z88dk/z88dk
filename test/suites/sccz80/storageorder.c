@@ -18,6 +18,18 @@ const static int fn(void)
     return 13;
 }
 
+const int g_ext = 31;
+
+static int ext_in_block(void)
+{
+    const extern int g_ext;         /* the qualifier first, then the storage class */
+    int const extern g_ext2;
+
+    return g_ext + g_ext2;
+}
+
+const int g_ext2 = 11;
+
 static int locals(void)
 {
     const static int la = 14;
@@ -47,6 +59,7 @@ void test_storageorder(void)
     assertEqual((int)h, 12);
     assertEqual(fn(), 13);
     assertEqual(split_line(), 16);
+    assertEqual(ext_in_block(), 42);
     assertEqual(locals(), 14 + 15 + 2);
     assertEqual(locals(), 14 + 15 + 3);
 }
