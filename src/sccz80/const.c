@@ -1004,10 +1004,11 @@ static int discard_expr(LVALUE *lval)
    treats an array as a pointer, so it is not the predicate.
    An array length counts when both are known. -1 is an unknown length and
    stays compatible with any length (C11 6.2.7).
-   An enum is its implementation integer type. enum_tag is compared only
-   when both sides carry one, so the enum matches int and two different
-   enums stay distinct. isconst is the qualifier written on the declaration,
-   so enum E and const enum E stay distinct. An old-style parameter list
+   An enum is its underlying type, which may be a fixed type other than int.
+   enum_tag is compared only when both sides carry one, so the enum matches
+   that underlying type and two different enums stay distinct. isconst is
+   the qualifier written on the declaration, so enum E and const enum E
+   stay distinct. An old-style parameter list
    stays unspecified. */
 static int generic_same_type(Type *a, Type *b)
 {
@@ -1036,7 +1037,7 @@ static int generic_same_type(Type *a, Type *b)
         return 0;
     if ((a->tag != NULL || b->tag != NULL) && a->tag != b->tag)
         return 0;
-    if (a->kind == KIND_INT && a->enum_tag != NULL && b->enum_tag != NULL
+    if (a->enum_tag != NULL && b->enum_tag != NULL
         && strcmp(a->enum_tag, b->enum_tag) != 0)
         return 0;
     if (a->kind == KIND_ARRAY && a->len != -1 && b->len != -1 && a->len != b->len)

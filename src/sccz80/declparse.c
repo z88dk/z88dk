@@ -252,6 +252,7 @@ void array_del_byindex(array *arr, int index)
 
 
 static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline);
+static Type *parse_type(DeclSpecs *ds);
 Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds);
 
 
@@ -452,9 +453,47 @@ int ispointer(Type *type)
 }
 
 
+/* The tag keeps the underlying integer. A later declarator copies the tag. */
+static void apply_enum_underlying(Type *ptr, Type *underlying)
+{
+    ptr->kind = underlying->kind;
+    ptr->size = underlying->size;
+    ptr->isunsigned = underlying->isunsigned;
+    ptr->isshort = underlying->isshort;
+    ptr->explicitly_signed = underlying->explicitly_signed;
+}
+
+static int word_is_type_name(char *s);
+
+/* `enum E : unsigned char` names a type. `enum E : 3` and `_Generic`'s
+   `enum E : 1` do not. A call argument is copied as it is parsed and then
+   parsed again, so a colon that is not a type must stay unconsumed. */
+static int colon_starts_underlying(void)
+{
+    int i, k;
+    char word[NAMESIZE];
+
+    if (rcmatch(':') == 0)
+        return 0;
+    i = lptr + 1;
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    /* End of line stays a bit-field. The width may be on the next line. */
+    if (!alpha(line[i]))
+        return 0;
+    k = 0;
+    while (an(line[i]) && k < NAMESIZE - 1)
+        word[k++] = line[i++];
+    word[k] = 0;
+    if (an(line[i]))
+        return 0;
+    return word_is_type_name(word);
+}
+
 static Type *parse_enum(Type *type)
 {
     Type *ptr;
+    Type *underlying = NULL;
     char sname[NAMESIZE];
     static int num_enums_defined = 0;
 
@@ -464,15 +503,36 @@ static Type *parse_enum(Type *type)
     type->isunsigned = c_default_unsigned;
     if ( symname(sname) == 0 )
         snprintf(sname, sizeof(sname),"0__anonenum_%d_%d", lineno, num_enums_defined++);
-    
+
+    if ( colon_starts_underlying() ) {
+        Type *base;
+        DeclSpecs ds;
+
+        cmatch(':');
+        init_specs(&ds, 0, 0);
+        base = parse_type(&ds);
+        if ( base && kind_is_integer(base->kind) && base->kind != KIND_ENUM ) {
+            underlying = base;
+        } else {
+            errorfmt("The underlying type of an enum must be an integer type", 1);
+        }
+    }
+
     if ( (ptr = find_enum(sname)) == NULL ) {
         ptr = make_enum(sname);
+        if ( underlying )
+            apply_enum_underlying(ptr, underlying);
         addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
         // Forward definition
         if ( rcmatch(';')) {
             return ptr;
         }
+    } else if ( underlying ) {
+        if ( array_len(ptr->fields) == 0 )
+            apply_enum_underlying(ptr, underlying);
+        else
+            errorfmt("Redefinition of the underlying type of enum '%s'", 1, ptr->name);
     }
 
     if ( array_len(ptr->fields) && rcmatch('{')) {

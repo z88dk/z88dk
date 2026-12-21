@@ -230,6 +230,8 @@ Accepted:
   An unsized aggregate, a non-constant bitfield, and a compound literal stay
   rejected.
 - An enum list may end with a comma.
+- An enum may name a fixed underlying integer type (`enum E : unsigned char`).
+  The enum is that type. A colon that is not a type stays a bit-field width.
 - `__func__` is the function name as a `static const char` array, emitted
   when its address is used. `sizeof(__func__)` is the length of that name
   plus a NUL and emits no data. A static initialiser and a file-scope use do
@@ -265,8 +267,8 @@ Rejected:
 - Wide literals, universal character names as characters, and digit
   separators in a C token. A digit separator inside `#if` is the
   preprocessor's, and the token that reaches sccz80 is unchanged.
-- `constexpr`, a `0o` octal prefix, a `u8` string prefix, `_Thread_local`, an
-  enum with a fixed underlying type, a declaration in `if`, `typeof_unqual`,
+- `constexpr`, a `0o` octal prefix, a `u8` string prefix, `_Thread_local`, a
+  declaration in `if`, `typeof_unqual`,
   `auto` as type inference, and `_Alignof`. `_Alignof` is an ordinary
   identifier.
 - Digraph spellings. ucpp tokenises them and its text output keeps the
