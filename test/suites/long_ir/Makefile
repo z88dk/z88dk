@@ -527,6 +527,7 @@ tosbound_asm.ok: tosbound_asm.asm
 all: tosbound_asm.ok
 $(call longir,hlpinflip,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrbyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,fnptrargs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # The default build lowers the IX-frame form first, then the sp form. The sp form's loop compare must
 # read the bound from HL (hl-pin), not from pop hl; push hl.
 hlpinflip_asm.asm: hlpinflip.c

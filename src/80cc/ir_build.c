@@ -5849,7 +5849,78 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            (covers idx2-off, reserved-index targets, 808x and gbz80). */
         int n_args = n->args ? (int)array_len(n->args) : 0;
         int *args = NULL;
-        if (n_args > 0) {
+        /* [fnptr-prepush] As on the direct-call path, push each argument right after its producer and
+           compute the call target last: the target then goes straight into HL and the call, instead of
+           being parked while the arguments are pushed. Plain smallc / stdc / callee calls only; anything
+           that leaves the block, or any other shape, keeps the legacy path (the pushes become NOPs). */
+        int fp_prepush = 0, pre_pushed = 0, fp_push_bb = -1, fp_push_ops[64], fp_n_push_ops = 0;
+        if (n_args > 0 && n_args <= 64 && !opt_disabled("fnptr-prepush")
+            && !(flags & (FASTCALL | FASTCALL1 | SDCCCALL1 | SDCCDECL))
+            && !(fntype && fntype->funcattrs.hasva)
+            && !node_is_far_ptr(n->callee)
+            && !(fntype && fntype->return_type
+                 && (fntype->return_type->kind == KIND_STRUCT
+                     || fntype->return_type->kind == KIND_LONGLONG))) {
+            fp_prepush = 1;
+            for (int i = 0; i < n_args && fp_prepush; i++) {
+                Node *a = array_get_byindex(n->args, i);
+                if (!a || (a->type && a->type->kind == KIND_STRUCT) || call_ret_struct(a)
+                    || struct_ternary_type(a))
+                    fp_prepush = 0;
+            }
+        }
+        if (fp_prepush) {
+            int is_stdc = !(flags & SMALLC) && !(flags & CALLEE);
+            args = calloc(n_args, sizeof(int));
+            fp_push_bb = b->cur_bb_id;
+            int pushable = 1;
+            for (int k = 0; k < n_args; k++) {
+                int i = is_stdc ? n_args - 1 - k : k;
+                Node *a = array_get_byindex(n->args, i);
+                int v = build_expr(b, a);
+                if (v < 0) { free(args); return -1; }
+                Type *pt_i = call_param_type(n, fntype, i);
+                if (fntype && fntype->parameters)
+                    v = widen_arg_to_param(b, v, a, pt_i);
+                /* A signed char argument to an int parameter is promoted by sign. */
+                if (b->f->vregs[v].width == 1 && a && a->type && kind_is_integer((Kind)a->type->kind)
+                    && !a->type->isunsigned && !opt_disabled("sx-arg")
+                    && (!pt_i || pt_i->kind == KIND_ELLIPSES
+                        || (kind_is_integer(pt_i->kind) && type_width(pt_i) >= 2))) {
+                    int wt = new_temp_kind(b, KIND_INT);
+                    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_SX);
+                    cv->dst = wt; cv->src[0] = v; v = wt;
+                }
+                int widened_byte = 0;
+                if (b->f->vregs[v].width == 1 && !opt_disabled("arg-widen")) {
+                    int wt = new_temp_kind(b, KIND_INT);
+                    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_ZX);
+                    cv->dst = wt; cv->src[0] = v; v = wt;
+                    widened_byte = 1;
+                }
+                args[i] = v;
+                if (b->cur_bb_id != fp_push_bb) pushable = 0;
+                int w = b->f->vregs[v].width;
+                if (pushable && (w == 2 || w == 4) && fp_n_push_ops < 64) {
+                    Op *p = ir_op_emit(cur_bb(b), IR_PUSH_ARG);
+                    p->src[0] = v;
+                    p->src[1] = -1;
+                    p->from_byte = widened_byte;
+                    p->hi_dc = (pt_i && pt_i->kind == KIND_CHAR && !opt_disabled("arg-hi-dc"));
+                    p->imm = (fp_n_push_ops == 0) ? 1 : 0;   /* the first push saves BC */
+                    fp_push_ops[fp_n_push_ops++] = cur_bb(b)->n_ops - 1;
+                } else {
+                    pushable = 0;
+                }
+            }
+            if (pushable && fp_n_push_ops == n_args) pre_pushed = n_args;
+            if (!pre_pushed) {
+                BB *pbb = &b->f->bbs[fp_push_bb];
+                for (int k = 0; k < fp_n_push_ops; k++) pbb->ops[fp_push_ops[k]].kind = IR_NOP;
+                fp_n_push_ops = 0;
+            }
+        }
+        if (n_args > 0 && !fp_prepush) {
             args = calloc(n_args, sizeof(int));
             for (int i = 0; i < n_args; i++) {
                 Node *a = array_get_byindex(n->args, i);
@@ -5884,6 +5955,12 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            still live at call-emit time (it'll get loaded into HL). */
         int fnptr_v = build_expr(b, n->callee);
         if (fnptr_v < 0) { free(args); return -1; }
+        /* The target's own code must not have left the block the pushes live in. */
+        if (pre_pushed && b->cur_bb_id != fp_push_bb) {
+            BB *pbb = &b->f->bbs[fp_push_bb];
+            for (int k = 0; k < fp_n_push_ops; k++) pbb->ops[fp_push_ops[k]].kind = IR_NOP;
+            pre_pushed = 0;
+        }
         int ret_w = 2;
         if (fntype && fntype->return_type
             && fntype->return_type->kind != KIND_STRUCT) {
@@ -5900,6 +5977,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         ci->ret_longlong = ret_ll;
         ci->target     = NULL;       /* indirect */
         ci->fnptr_vreg = fnptr_v;
+        ci->pre_pushed = pre_pushed;
         /* __far function pointer: dispatch via the banking trampoline
            (l_farcall) rather than the near l_jphl, which would drop the
            bank and only do a near `jp (hl)`. */
