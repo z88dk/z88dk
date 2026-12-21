@@ -607,6 +607,12 @@ static int  hlde_belief_droppable(int v)
     const Func *f = cur_lazy_func;
     if (!f || v < 0) return 0;
     if (f->vreg_spill_slot && f->vreg_spill_slot[v] >= 0) return 1;
+    /* A value homed in BC or an index register is only copied into HL/DE (`ld bc,hl` after the load), so
+       the belief is a cache of that home and recoverable from it. Keeping it past an HL write made a
+       stacked byte argument's `ld l,a` leave the call target believed to be in HL. */
+    if (f->vreg_to_phys
+        && (f->vreg_to_phys[v] == IR_PR_BC || f->vreg_to_phys[v] == IR_PR_IX || f->vreg_to_phys[v] == IR_PR_IY))
+        return 1;
     /* An IN-PLACE PARAM is recoverable too: its memory home is the caller's frame, reached by slot_off()
        via param_caller_off, though vreg_spill_slot is -1 for it. Missing them kept gen_st_mem's DE-direct
        path off for `p->field = param` (the store went through HL, evicted the base and paid a park).

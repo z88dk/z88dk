@@ -22,6 +22,7 @@
 
 #include "ccdefs.h"     /* FASTCALL flag bit (sets DEFINE_H for ir.h) */
 #include "ir_alloc.h"
+extern char Filename[];
 #include "ir_analysis.h"
 #include "ir_lower.h"   /* ir_assign_slots — the revert re-slots */
 
@@ -699,8 +700,37 @@ void ir_alloc_veto_add(int v)
         alloc_veto[alloc_nveto++] = v;
 }
 
+/* Experiment hooks (IR_X_VETO / IR_X_NOIDX = "file.c:3,5;other.c:4"): for the function `kernel` in a
+   named file, bar the listed vregs from any register home / from an index-half home. Used to
+   generate alternative allocations when comparing the tick estimate with measured ticks. */
+static unsigned long long exp_veto_mask, exp_noidx_mask;
+static unsigned long long exp_parse(const char *env, const Func *f)
+{
+    unsigned long long m = 0;
+    const char *e = getenv(env);
+    if (!e || !f || !f->fn || strcmp(ir_sym_name(f->fn), "kernel") != 0) return 0;
+    const char *base = strrchr(Filename, '/'); base = base ? base + 1 : Filename;
+    if (*base == '"') base++;
+    size_t bl = strlen(base);
+    while (bl && (base[bl - 1] == '"' || base[bl - 1] == '\'')) bl--;
+    for (const char *p = e; *p; ) {
+        const char *colon = strchr(p, ':'); if (!colon) break;
+        const char *end = strchr(colon, ';'); if (!end) end = colon + strlen(colon);
+        if ((size_t)(colon - p) == bl && !strncmp(p, base, bl))
+            for (const char *q = colon + 1; q < end; ) {
+                int v = atoi(q); if (v >= 0 && v < 64) m |= 1ULL << v;
+                while (q < end && *q != ',') q++;
+                if (q < end) q++;
+            }
+        p = *end ? end + 1 : end;
+    }
+    return m;
+}
+static int exp_vetoed(int v) { return v >= 0 && v < 64 && (exp_veto_mask >> v & 1); }
+
 static int alloc_vetoed(int v)
 {
+    if (exp_vetoed(v)) return 1;
     for (int i = 0; i < alloc_nveto; i++) if (alloc_veto[i] == v) return 1;
     return 0;
 }
@@ -5434,6 +5464,7 @@ static void assign_idxhalf_homes(Func *f)
         for (int v = 0; v < nv; v++) {
             if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;   /* additive only */
             if (f->vregs[v].width != 1) continue;
+            if (exp_vetoed(v) || (v < 64 && (exp_noidx_mask >> v & 1))) continue;
             /* PARAMs are live-in from the caller with NO def op that writes the
                half — the incoming value would never reach a slotless index home
                (and ndef counts only its in-body redefs, hiding this). Exclude. */
@@ -5976,6 +6007,8 @@ static void resolve_overlapping_homes(Func *f)
 void ir_alloc(Func *f)
 {
     if (!f) return;
+    exp_veto_mask = exp_parse("IR_X_VETO", f);
+    exp_noidx_mask = exp_parse("IR_X_NOIDX", f);
     /* Re-entrant calls (the CD-counter narrowing retry) must not inherit a
        previous pass's DE-home pick or its pre-pick snapshot. */
     ir_alloc_word_home_done();
