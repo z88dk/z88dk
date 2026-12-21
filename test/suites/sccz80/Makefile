@@ -109,7 +109,9 @@ CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c g
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
-CFILES := $(filter-out castdec.c,$(CFILES))
+# genfloat.c is the folded-float comparison. It is linked -lm, --math32,
+# and --math16 -lm. vm1 has no math16 product.
+CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out typeof_ident.c novla.c,$(CFILES))
 endif
@@ -133,6 +135,11 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
+all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
+all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
+all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
+all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genfloat_math16.bin
+all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad
@@ -887,6 +894,64 @@ test_castdec.bin: $(SOURCES) castdec.c
 	$(runtest)
 	$(call compile,-O2 -lm,)
 	$(runtest)
+
+# Folded and runtime float comparisons stay int. -lm and --math32 are
+# math32. --math16 -lm adds the half-float library. vm1 has no math16_vm1.
+test_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile,,-lm)
+	$(runtest)
+
+test_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile,,--math32)
+	$(runtest)
+
+test_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile,,--math16 -lm)
+	$(runtest)
+
+test_8080_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,-lm)
+	$(runtest_8080)
+
+test_8080_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,--math32)
+	$(runtest_8080)
+
+test_8080_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,--math16 -lm)
+	$(runtest_8080)
+
+test_8085_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,-lm)
+	$(runtest_8085)
+
+test_8085_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,--math32)
+	$(runtest_8085)
+
+test_8085_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,--math16 -lm)
+	$(runtest_8085)
+
+test_gbz80_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,-lm)
+	$(runtest_gbz80)
+
+test_gbz80_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,--math32)
+	$(runtest_gbz80)
+
+test_gbz80_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,--math16 -lm)
+	$(runtest_gbz80)
+
+test_vm1_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_vm1,,-lm)
+	$(runtest_vm1)
+
+test_vm1_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_vm1,,--math32)
+	$(runtest_vm1)
 
 # The constant multiply budget: 127 and 511 are inlined instead of
 # calling the helper, so the same value checks run over that path too.

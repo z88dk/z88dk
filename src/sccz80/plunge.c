@@ -913,11 +913,16 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 }
             }
 
-            // Promote as necessary
+            /* A folded comparison is int. Arithmetic keeps the floating type.
+               The non-constant path below already stores an int result. */
             if ( kind_is_floating(lhs_val_type) || kind_is_floating(rhs_val_type) ) {
-                // This is a constant, so it will be pulled out as FLOAT16 as necessary
-                lval->val_type = KIND_DOUBLE;
-                lval->ltype = type_double;
+                if (operator_is_comparison(oper)) {
+                    lval->val_type = KIND_INT;
+                    lval->ltype = type_int;
+                } else {
+                    lval->val_type = KIND_DOUBLE;
+                    lval->ltype = type_double;
+                }
             }
             clearstage(before, 0);
             Zsp = savesp;
