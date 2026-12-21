@@ -502,6 +502,7 @@ enum optimisation {
         OPT_DOUBLE_CONST   = (1 << 8),
         OPT_CHAR_COMPARE   = (1 << 9),
         OPT_CONST_MUL      = (1 << 10),
+        OPT_SWITCH_BYTE    = (1 << 11),
 };
 
 enum maths_mode {

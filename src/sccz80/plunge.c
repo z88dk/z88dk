@@ -17,6 +17,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
     int droplab, endlab, hits, k;
     int all_const = 1;
     int const_result = opstr[0] == '&' ? 1 : 0;
+    int saved_uchar = c_uchar_cast;
 
     hits = 0;
     while (1) {
@@ -33,6 +34,9 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
         if (streq(line + lptr, opstr) == 2) {
             inbyte();
             inbyte();
+            /* A later &&/|| operand is tested, not truncated. 200+56 is
+               true as an int and false once the low byte is kept. */
+            c_uchar_cast = 0;
             if (hits == 0) {
                 hits = 1;
                 droplab = getlabel();
@@ -64,9 +68,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 lval->int_const_valid = 1;
                 lval->int_const_val = (uint64_t)const_result;
             }
+            c_uchar_cast = saved_uchar;
             return (0);
-        } else
+        } else {
+            c_uchar_cast = saved_uchar;
             return k;
+        }
     }
 }
 
@@ -1135,6 +1142,61 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     (*oper)(lval);
 }
 
+/* Unsigned char still in L, with no cast, port, far load, or bitfield
+   waiting to reinterpret it. */
+static int plain_uchar_byte(const LVALUE *v)
+{
+    if (!v || !v->ltype || v->is_const || v->ptr_type || v->cast_type)
+        return 0;
+    if (v->val_type != KIND_CHAR)
+        return 0;
+    if (v->flags & FARACC)
+        return 0;
+    if (v->ltype->bit_size)
+        return 0;
+    if (ispointer(v->ltype) || v->ltype->kind != KIND_CHAR || !v->ltype->isunsigned)
+        return 0;
+    if (v->symbol && (v->symbol->type == KIND_PORT8 || v->symbol->type == KIND_PORT16))
+        return 0;
+    return 1;
+}
+
+/* The cast operand ends at the recorded paren depth. A token between the
+   parens, or a postfix on them, is parsed before docast and can read H. */
+static int uchar_cast_closes(void)
+{
+    int depth;
+    int i;
+
+    if (!c_uchar_cast || call_nest != c_uchar_cast_call)
+        return 0;
+    depth = paren_nest;
+    if (depth <= c_uchar_cast_paren)
+        return 0;
+    i = lptr;
+    while (depth > c_uchar_cast_paren) {
+        while (line[i] == ' ' || line[i] == '\t')
+            i++;
+        if (line[i] != ')')
+            return 0;
+        depth--;
+        i++;
+        while (line[i] == ' ' || line[i] == '\t')
+            i++;
+        if (line[i] == '+' && line[i + 1] == '+')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '-')
+            return 0;
+        if (line[i] == '[' || line[i] == '(' || line[i] == '.')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '>')
+            return 0;
+        if (depth > c_uchar_cast_paren && line[i] != ')')
+            return 0;
+    }
+    return 1;
+}
+
 /*
  * binary plunge to lower level (for +/-)
  */
@@ -1144,6 +1206,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     char *before, *start, *before1, *start1;
     int oldsp = Zsp;
     int lhs_val_type, rhs_val_type;
+    int byte_add = 0;
     struct fold_types fold_types = {0};
 
     lhs_val_type = lval->val_type;
@@ -1326,8 +1389,18 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         }
         gen_push_primary(lval);
 
-        if (plnge1(heir, lval2))
+        if (plnge1(heir, lval2)) {
+            /* Decide before the load. The right-hand ld h,0 is the extend
+               this add can skip; the cast emits the one that remains. */
+            c_skipped_uchar_extend = 0;
+            if (oper == zadd && plain_uchar_byte(lval) && plain_uchar_byte(lval2)
+                && uchar_cast_closes())
+                c_skip_uchar_extend = 1;
             rvalue(lval2);
+            c_skip_uchar_extend = 0;
+            byte_add = c_skipped_uchar_extend;
+            c_skipped_uchar_extend = 0;
+        }
 
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
@@ -1468,7 +1541,14 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     } else if (lval2->is_const == 0) {
         /* right operand not constant */
         lval->is_const = 0;
-        (*oper)(lval);
+        if (byte_add) {
+            /* E and L hold the two unsigned bytes. H is the address byte
+               from the load. The unsigned-char cast clears it. */
+            ol("ld\ta,e");
+            ol("add\ta,l");
+            ol("ld\tl,a");
+        } else
+            (*oper)(lval);
     }
 
     

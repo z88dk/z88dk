@@ -732,6 +732,25 @@ static disc_spec philips_spec = {
 };
 
 
+// Luxor ABC80 - ABC800
+static disc_spec luxor_spec = {
+    .name = "Luxor",
+    .disk_mode = MFM250,
+    .sectors_per_track = 16,
+    .tracks = 80,
+    .sides = 2,
+    .sector_size = 256,
+    .gap3_length = 0x17,
+    .filler_byte = 0xe5,
+    .boottracks = 2,
+    .directory_entries = 128,
+    .extent_size = 4096,
+    .byte_size_extents = 1,
+    .first_sector_offset = 1,
+    .alternate_sides = 0
+};
+
+
 // Sharp MZ-800 Personal CP/M
 // a valid boot track on side 0 should have SKEW4,
 // ..on side 1 SKEW8, 16 tracks x 256 sectors
@@ -2498,6 +2517,7 @@ static struct formats {
     { "hc2000",    "ZX HC-2000 / CoBra",    &hc2000_spec, 0, NULL, 1 },
     { "lec80t",    "ZX LEC Betadisk 80T",   &zxlec_spec, 0, NULL, 1 },
     { "quorum",    "ZX Quorum,Profi,Hobb.", &quorum_spec, 0, NULL, 1 },
+    { "luxor",     "Luxor ABC-80/800",      &luxor_spec, 0, NULL, 1 },
     { "qc10",      "Epson QC-10, QX-10",    &qc10_spec, 0, NULL, 1 },
     { "qc10m1",    "Epson QC-10, QX-10",    &qc10m1_spec, 0, NULL, 1 },
     { "rainbow",   "DEC Rainbow/DECmate",   &rainbow_spec, 0, NULL, 1 },

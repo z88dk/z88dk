@@ -22,6 +22,14 @@ Assembler accept/reject last resort: `src/z80asm/dev/cpu/cpu_test_z80n_{ok,err}.
 Do **not** paste the full NextReg catalogue into context — open one register page
 or one `#define` when needed.
 
+## Stack top
+
+`push`, `call`, `rst`, an interrupt, and `push imm16` store the low byte at SP−2 and the high byte at SP−1, then set SP to SP−2. The address that was in SP is not written. The `push imm16` opcode encodes its immediate big-endian. The bytes on the stack follow the store above.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
+
 ---
 
 ## 1. Next-only opcodes (agent map)

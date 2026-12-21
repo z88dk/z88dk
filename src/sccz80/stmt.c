@@ -544,6 +544,28 @@ static int case_fits(Type *type, int64_t value)
         && value <= (int64_t)((UINT64_C(1) << (bits - 1)) - 1);
 }
 
+/* Int/short switches whose labels all fit in a byte use the char
+   compare chain under --opt-code-speed=switchbyte. The value is in
+   HL. Long, long long, cptr and char stay on their own emitters. */
+static int switch_byte_chain(Type *type, SW_TAB *base, int ncase)
+{
+    int i;
+
+    if ((c_speed_optimisation & OPT_SWITCH_BYTE) == 0)
+        return 0;
+    if (type == NULL || base == NULL)
+        return 0;
+    if (type->kind != KIND_INT && type->kind != KIND_SHORT)
+        return 0;
+    if (ncase < 1 || ncase > 8)
+        return 0;
+    for (i = 0; i < ncase; i++) {
+        if (base[i].value < 0 || base[i].value > 255)
+            return 0;
+    }
+    return 1;
+}
+
 /*
  * "switch" statement
  */
@@ -596,6 +618,9 @@ void doswitch(void)
         int def_stub = 0;
         int i;
         int saved_sp;
+        int byte_chain;
+        int miss;
+        Kind chain_kind;
 
         for (i = 0, p = swptr; i < ncase; i++, p++) {
             /* A case inside a statement __critical is diagnosed at the
@@ -605,13 +630,22 @@ void doswitch(void)
         if (swdefault && swdefault_sp != entry_sp && swdefault_crit == wq.crit)
             def_stub = getlabel();
 
+        byte_chain = switch_byte_chain(switch_type, swptr, ncase);
+        chain_kind = byte_chain ? KIND_CHAR : switch_type->kind;
+        if (swdefault)
+            miss = def_stub ? def_stub : swdefault;
+        else
+            miss = wq.exit;
+
         postlabel(endlab);
-        gen_switch_preamble(switch_type->kind);
+        if (byte_chain)
+            gen_switch_byte_guard(miss);
+        gen_switch_preamble(chain_kind);
         for (i = 0, p = swptr; i < ncase; i++, p++) {
-            gen_switch_case(switch_type->kind, p->value,
+            gen_switch_case(chain_kind, p->value,
                             stub[i] ? stub[i] : p->label);
         }
-        gen_switch_postamble(switch_type->kind);
+        gen_switch_postamble(chain_kind);
         if (swdefault)
             gen_jp_label(def_stub ? def_stub : swdefault, 1);
         else

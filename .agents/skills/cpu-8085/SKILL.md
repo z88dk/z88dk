@@ -51,7 +51,15 @@ When sources conflict on **flags**, trust **pastraiser** (8085-specific K and V)
         PC
 ```
 
-Memory via HL is written `(hl)` (Intel `M`). Stack grows downward; `push` stores high byte first at `sp-1`, low at `sp-2`.
+Memory via HL is written `(hl)` (Intel `M`).
+
+## Stack top
+
+`push`, `call`, `rst`, and an interrupt decrement SP before the store. The high byte is written at the old SP−1 and the low byte at the old SP−2. SP then holds the old SP−2. The address that was in SP is not a stack byte.
+
+Load SP with the first address that must stay untouched. That is the object directly above the stack: the vector table, the next section, or one past the last RAM byte. Do not subtract 2 from that address. Those two bytes are the first word `push` writes.
+
+An object at `0xFFE0` and an initial SP of `0xFFDE` leaves `0xFFDE` and `0xFFDF` empty. The first `push` writes `0xFFDC` and `0xFFDD`. The initial SP is `0xFFE0`. The first `push` fills `0xFFDE` and `0xFFDF` and leaves `0xFFE0` alone.
 
 ## Flag register (F)
 
@@ -552,6 +560,7 @@ Assembler must be **8085-aware** (these encodings are not Z80 prefixes).
 11. **`__CPU_INTEL__` is set for 8085.** 9-common `IF __CPU_INTEL__` takes the 8080-portable path and will not emit `rl de` / `sra hl`. Do not “fix” those files with `#if __CPU_8085__`. Fork into `7-8085/` and list the module first (`l/util/8085.lst`, `l/sccz80/8085.lst`). Existing forks: `l_lsl_dehl`, `l_asr_dehl`, `l_long_asr`, `l_small_atoul` / `htoul` / `otoul` / `utoa`, `l_gint1sp`…`l_gint8sp`. **New 8085-only code** does not `call l_gint*sp` — open-code `ld de,sp+*` / `ld hl,(de)`.
 12. **No `srl`, no `bit n,r`, no `ld bc,sp+*`, no `ld bc,(de)`.** `CB` is `rst v`. LDSI is **DE** only. Word through DE is HL. `inc`/`dec` on a pair are **±1 byte**, not ±element.
 13. **`ei` does not enable interrupts until the following instruction has completed.** `ei` / `ret` returns without an interrupt between them. An interrupt cannot land on the instruction after `ei`.
+14. **The initial SP is the first untouched address.** `push` writes the old SP−1 and the old SP−2. A top two bytes below the next object leaves those two bytes empty. See **Stack top**.
 
 ## Preference order (when writing 8085-only code)
 
