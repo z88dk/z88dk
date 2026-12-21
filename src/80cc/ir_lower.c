@@ -8668,8 +8668,8 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
         /* Restore the prologue saves (8080, 8085, VM1 and gbz80 pushed AF, BC, DE, HL; every other CPU also IX and
            IY). Return as sccz80 gen_interrupt_leave does: `__critical __interrupt` is ret on Rabbit/808x/gbz80,
            else retn; `__interrupt` is ret on 808x, else reti; `__interrupt(N)` is ei then that. Rabbit has no
-           retn and no ei. A critical handler ran ipset 3 in the prologue, so ipres restores that priority; a
-           bare critical handler returns with ret because reti would pop the priority as well. */
+           retn and no ei. A numbered handler restores the priority with ipres; a bare critical handler returns
+           with ret because reti would pop the priority as well. */
         if (!IS_808x() && !IS_GBZ80()) {
             emit(out, "pop\tiy");
             emit(out, "pop\tix");
@@ -8679,7 +8679,7 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
         emit(out, "pop\tbc");
         emit(out, "pop\taf");
         if (IS_RABBIT()) {
-            if ((f->flags & CRITICAL) || f->interrupt_irq >= 0)
+            if (f->interrupt_irq >= 0)
                 emit(out, "ipres");
             if ((f->flags & CRITICAL) && f->interrupt_irq < 0)
                 emit(out, "ret");
@@ -9028,13 +9028,10 @@ static void emit_prologue(FILE *out, Func *f)
     /* Register-save prologue: interrupt enter, critical enter, then frame
        push. Matching teardown in lower_ret. */
     if (f->is_interrupt) {
-        /* Rabbit has no ei. A bare interrupt restores priority with
-           ipres. A critical interrupt raises priority for the whole
-           handler; the epilogue's ipres matches this ipset 3. */
+        /* Rabbit has no ei. A bare interrupt restores priority with ipres. A critical interrupt keeps the
+           priority the hardware gave it, as sccz80's gen_interrupt_enter does. */
         if (IS_RABBIT()) {
-            if (f->flags & CRITICAL)
-                emit(out, "ipset\t3");
-            else if (f->interrupt_irq < 0)
+            if (!(f->flags & CRITICAL) && f->interrupt_irq < 0)
                 emit(out, "ipres");
         } else if (!(f->flags & CRITICAL) && f->interrupt_irq < 0)
             emit(out, "ei");

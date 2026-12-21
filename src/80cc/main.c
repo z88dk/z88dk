@@ -439,6 +439,9 @@ int main(int argc, char** argv)
 /*
  *      Abort compilation
  */
+/* The assembly file being written, so a fatal error can remove the partial output. */
+static char output_path[FILENAME_LEN + 1];
+
 void ccabort(void)
 {
     if (input != NULL) {
@@ -447,6 +450,8 @@ void ccabort(void)
         input = NULL;
     }
     closeout();
+    if (output_path[0])
+        remove(output_path);
     fprintf(stderr, "Compilation aborted\n");
     exit(1);
 }
@@ -460,6 +465,8 @@ void ccabort(void)
  */
 void parse(void)
 {
+    int storage;
+
     while (c_eof == 0) { /* do until no more input */
         /* `#asm` FIRST, before any keyword lookup. swallow() asks the
            tokeniser for a token, and the tokeniser treats a `#` at start of
@@ -492,6 +499,10 @@ void parse(void)
             dodeclare(LSTATIC);
         } else if (swallow(KW_TYPEDEF)) {
             dodeclare(TYPDEF);
+        } else if ((storage = scan_trailing_storage()) != 0) {
+            decl_strip_storage = 1;
+            dodeclare(storage);
+            decl_strip_storage = 0;
         } else if (dodeclare(STATIK)) {
             ;
         } else if ( swallow(KW_ADDRESSMOD)) {
@@ -560,6 +571,11 @@ void setup_sym(void)
        and conditional compilation upstream. */
     cpp_add_arg("-DZ80");
     cpp_add_arg("-DSMALL_C");
+    /* C11 6.10.8.3: no VLAs, _Atomic, _Complex or <threads.h>. */
+    cpp_add_arg("-D__STDC_NO_VLA__=1");
+    cpp_add_arg("-D__STDC_NO_ATOMICS__=1");
+    cpp_add_arg("-D__STDC_NO_COMPLEX__=1");
+    cpp_add_arg("-D__STDC_NO_THREADS__=1");
 
     addglb("asm", asm_function("asm"), 0, KIND_LONG, 0, LSTATIC);
     addglb("__asm__", asm_function("__asm__"), 0, KIND_LONG, 0, LSTATIC);
@@ -917,6 +933,8 @@ void openout(void)
             fprintf(stderr, "Cannot open output file: %s\n", line);
             exit(1);
         }
+        if (output)
+            snprintf(output_path, sizeof(output_path), "%s", c_output_file);
     } else {
         strcpy(Filenorig, filen2);
         changesuffix(filen2, sizeof(filen2), extension); /* Change appendix to .asm */
@@ -924,6 +942,8 @@ void openout(void)
             fprintf(stderr, "Cannot open output file: %s\n", line);
             exit(1);
         }
+        if (output)
+            snprintf(output_path, sizeof(output_path), "%s", filen2);
     }
     clear(); /* erase line */
 }

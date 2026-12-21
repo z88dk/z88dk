@@ -4373,8 +4373,10 @@ static void configure_compiler(void)
             add_option_to_compiler(xccarg);
         }
     } else if (strcmp(c_compiler_type,"sccz80") == 0 ) {
-        /* C11 6.10.8.3. 80cc and sdcc keep their own predefined macros. */
-        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1";
+        /* C11 6.10.8.3. sdcc keeps its own predefined macros. */
+        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1"
+                     " -D__STDC_NO_ATOMICS__=1 -D__STDC_NO_COMPLEX__=1"
+                     " -D__STDC_NO_THREADS__=1";
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__SCCZ80");
         BuildOptions(&linkargs, "-D__SCCZ80");
@@ -4421,7 +4423,10 @@ static void configure_compiler(void)
         c_compiler = c_sccz80_exe;
         compiler_style = outspecified_flag;
     } else if (strcmp(c_compiler_type,"80cc") == 0 ) {
-        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__80CC";
+        /* C11 6.10.8.3: 80cc has no VLAs, _Atomic, _Complex or <threads.h>. */
+        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__80CC"
+                     " -D__STDC_NO_VLA__=1 -D__STDC_NO_ATOMICS__=1"
+                     " -D__STDC_NO_COMPLEX__=1 -D__STDC_NO_THREADS__=1";
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__SCCZ80");
         BuildOptions(&linkargs, "-D__SCCZ80");
@@ -4509,8 +4514,10 @@ static void configure_compiler(void)
         }
         compiler_type = CC_MULTI;
         /* Same denial as -compiler=sccz80. Each multi variant preprocesses
-           from this set, so the 80cc variants see the macro too. */
-        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1";
+           from this set, so the 80cc variants see the macros too. */
+        preprocarg = " -DSCCZ80 -DSMALL_C -D__SCCZ80 -D__STDC_NO_VLA__=1"
+                     " -D__STDC_NO_ATOMICS__=1 -D__STDC_NO_COMPLEX__=1"
+                     " -D__STDC_NO_THREADS__=1";
         BuildOptions(&cpparg, preprocarg);
         BuildOptions(&asmargs, "-D__SCCZ80");
         BuildOptions(&linkargs, "-D__SCCZ80");

@@ -41,9 +41,8 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
 # generic.c is C11 _Generic plus the C2y type-name operand.
-# A comparison is int in sccz80. 80cc selects the default for
-# _Generic(c == c, int: 1, default: 0), so this file stays on sccz80.
-ifneq ($(COMPILER),sccz80)
+# generic.c is C11 _Generic plus the C2y type-name operand. sccz80 and 80cc both run it.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out generic.c,$(CFILES))
 endif
 # typeof.c is the typeof specifier. sdcc in this tree does not take it.
@@ -61,14 +60,14 @@ endif
 # constmod.c assigns to const objects. It is checked separately, not run.
 # cvrbad.c is rejected parameter-array syntax. It is checked separately, not run.
 # cvrkr.c is K&R bracket qualifiers. sccz80 and 80cc both run it.
-# parendecl.c is parentheses around a name. 80cc still treats that as a function.
+# parendecl.c is parentheses around a name. sccz80 and 80cc both run it.
 # ptrvolatile.c locks the comment for volatile after *. It has no main.
 # generic_bad.c is expected to fail. It is checked separately, not run.
 # typeof_bad.c is expected to fail. It is checked separately, not run.
 # inline_obj.c diagnoses inline on a non-function. It is not run.
 # declskip_*.c each fail with one diagnostic. They are not run.
 # callargs.c fills the argument table. sccz80 and 80cc both run it.
-# declspec.c is issue #2335. 80cc still rejects qualifier-before-storage.
+# declspec.c is issue #2335. sccz80 and 80cc both run it.
 # static_kr.c is implicit-int K&R. sccz80 and 80cc both run it.
 # selfstruct.c stays in CFILES, so the default z80 target runs it too.
 # critical_isr.c is an asm lock. It has no main.
@@ -83,32 +82,36 @@ endif
 # funcinit.c is an initialiser use of __func__. Initialisers do not see local statics.
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
 # namedbad.c is named break and continue diagnostics. It is checked separately, not run.
-# namedloop.c is N3355. 80cc stops at the name after break and continue.
+# namedloop.c is N3355. sccz80 and 80cc both run it. namedbad.c checks the sccz80 wording only.
 # hexbad.c is a 0x prefix with no hex digit. It is checked separately, not run.
 # typeof_ident.c locks typeof as an identifier and sizeof(typeof).
 # 80cc is a separate front end, so the file stays on sccz80.
-# paramsize.c is the parameter-scope bound. 80cc is a separate front end.
-# ncinitglob.c is a global non-pointer leaf, a GNU range, and the
-# zero-then-store order. 80cc rejects the global leaf and does not
-# zero the aggregate before the stores.
+# paramsize.c is the parameter-scope bound. sccz80 and 80cc both run it.
+# ncinitglob.c is the zero-then-store order, a global leaf and GNU ranges. sccz80 and 80cc
+# both run it; the order is sccz80's, which 80cc matches.
 # bracesptr.c is a braced pointer to a struct. sccz80 and 80cc both run it.
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
-# funcsize.c is sizeof(__func__). 80cc still types the name as char *.
-# funcname.c is the C99 __func__ array. 80cc still types the name as char *.
-# critical.c is the sccz80 stack-offset lock.
+# funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.
+# funcname.c is the C99 __func__ array. sccz80 and 80cc both run it.
+# critical.c is the __critical return suite. sccz80 and 80cc both run it.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
 CFILES := $(filter-out castdec.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out declspec.c critical.c parendecl.c namedloop.c typeof_ident.c ncinitglob.c funcsize.c funcname.c paramsize.c novla.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
+endif
+# sdcc is another front end. It takes none of these: named loops, GNU ranges, the sccz80 initialiser
+# order, prototype scope, the __func__ array, block typedef shadowing, a comparison of type int.
+ifeq ($(COMPILER),sdcc)
+CFILES := $(filter-out blocktypedef.c paramsize.c funcname.c generic.c genericcmp.c ncinitrange.c ncinitglob.c selfinit.c longinit.c namedloop.c declspec.c critical.c,$(CFILES))
 endif
 TARGET_Z80 := $(foreach test,$(CFILES:.c=),test_$(test).bin)
 
@@ -121,10 +124,10 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -156,7 +159,7 @@ test_declbad: declbad.c
 # Assignment to a const object, a const pointer, or a const pointee.
 .PHONY: test_constmod
 test_constmod: constmod.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmod.o > constmod.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmod.o > constmod.output 2>&1
 	grep -F "Attempt to modify const lvalue 'x'" constmod.output
 	grep -F "Attempt to modify const lvalue 'w'" constmod.output
 	grep -F "Attempt to modify const lvalue 'p'" constmod.output
@@ -169,7 +172,7 @@ test_constmod: constmod.c
 # const aggregate is not. The mutable counterparts live in constagg.c.
 .PHONY: test_constmem
 test_constmem: constmem.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmem.o > constmem.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmem.o > constmem.output 2>&1
 	test `grep -c -F "Attempt to modify const lvalue" constmem.output` -eq 10
 	grep -F "Attempt to modify const lvalue 's'" constmem.output
 	rm -f constmem.o constmem.output
@@ -179,7 +182,7 @@ test_constmem: constmem.c
 # The pointer member of a const aggregate cannot be reseated.
 .PHONY: test_constmem2
 test_constmem2: constmem2.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o constmem2.o > constmem2.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o constmem2.o > constmem2.output 2>&1
 	test `grep -c -F "Attempt to modify const lvalue" constmem2.output` -eq 2
 	rm -f constmem2.o constmem2.output
 
@@ -193,11 +196,18 @@ test_funcblock: funcblock.c
 # File-scope sizeof(__func__) does not use the previous function.
 .PHONY: test_funcafter
 test_funcafter: funcafter.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o funcafter.o > funcafter.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o funcafter.o > funcafter.output 2>&1
 	grep -F "Unknown symbol: __func__" funcafter.output
 	rm -f funcafter.o funcafter.output
 
 # An initialiser does not see __func__. Same lookup as any local static.
+# __func__ is const: a store into it is an error.
+.PHONY: test_funcconst
+test_funcconst: funcconst.c
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o funcconst.o > funcconst.output 2>&1
+	grep -F "Attempt to modify const lvalue" funcconst.output
+	rm -f funcconst.o funcconst.output
+
 .PHONY: test_funcinit
 test_funcinit: funcinit.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o funcinit.o > funcinit.output 2>&1
@@ -280,13 +290,16 @@ test_parambad: parambad.c
 
 # Each shape is one fatal error. No object, and no one-byte recovery.
 VLA_DENY_SRC = vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c
+# [*] in a prototype is valid C23, and a const integer object is a constant expression in C2y (N3833).
+# 80cc takes both; sccz80 does not.
+VLA_DENY_RUN = $(if $(filter 80cc,$(COMPILER)),$(filter-out vla_star.c vla_static_star.c vla_const.c,$(VLA_DENY_SRC)),$(VLA_DENY_SRC))
 .PHONY: test_vladeny
-test_vladeny: $(VLA_DENY_SRC)
+test_vladeny: $(VLA_DENY_RUN)
 	@set -e; \
-	for f in $(VLA_DENY_SRC); do \
+	for f in $(VLA_DENY_RUN); do \
 	  base=$${f%.c}; \
 	  rm -f $$base.o $$base.output; \
-	  if zcc +test -vn -c -compiler=sccz80 $$f -o $$base.o > $$base.output 2>&1; then \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f -o $$base.o > $$base.output 2>&1; then \
 	    echo "$$f compiled"; exit 1; \
 	  fi; \
 	  grep -F "variable length arrays and variably modified types are not supported" $$base.output; \
@@ -296,7 +309,7 @@ test_vladeny: $(VLA_DENY_SRC)
 	  rm -f $$base.o $$base.output; \
 	done; \
 	rm -f vla_local_direct.asm vla_local_direct.output; \
-	if z88dk-sccz80 -mz80 vla_local.c -o vla_local_direct.asm > vla_local_direct.output 2>&1; then \
+	if z88dk-$(COMPILER) -mz80 vla_local.c -o vla_local_direct.asm > vla_local_direct.output 2>&1; then \
 	  echo "direct vla_local compiled"; exit 1; \
 	fi; \
 	grep -F "variable length arrays and variably modified types are not supported" vla_local_direct.output; \
@@ -310,7 +323,7 @@ test_vladeny: $(VLA_DENY_SRC)
 test_badbound: badbound_float.c badbound_negative.c
 	@set -e; \
 	rm -f badbound_float.o badbound_float.output; \
-	if zcc +test -vn -c -compiler=sccz80 badbound_float.c -o badbound_float.o > badbound_float.output 2>&1; then \
+	if zcc +test -vn -c -compiler=$(COMPILER) badbound_float.c -o badbound_float.o > badbound_float.output 2>&1; then \
 	  echo "badbound_float.c compiled"; exit 1; \
 	fi; \
 	grep -F "Array bound is not an integer constant expression" badbound_float.output; \
@@ -319,7 +332,7 @@ test_badbound: badbound_float.c badbound_negative.c
 	if test -e badbound_float.o; then echo "badbound_float.c emitted an object"; exit 1; fi; \
 	rm -f badbound_float.o badbound_float.output; \
 	rm -f badbound_negative.o badbound_negative.output; \
-	if zcc +test -vn -c -compiler=sccz80 badbound_negative.c -o badbound_negative.o > badbound_negative.output 2>&1; then \
+	if zcc +test -vn -c -compiler=$(COMPILER) badbound_negative.c -o badbound_negative.o > badbound_negative.output 2>&1; then \
 	  echo "badbound_negative.c compiled"; exit 1; \
 	fi; \
 	grep -F "Negative Size Illegal" badbound_negative.output; \
@@ -328,32 +341,59 @@ test_badbound: badbound_float.c badbound_negative.c
 	if test -e badbound_negative.o; then echo "badbound_negative.c emitted an object"; exit 1; fi; \
 	rm -f badbound_negative.o badbound_negative.output
 
-# __STDC_NO_VLA__ is 1 for sccz80, zcc -compiler=sccz80, and -compiler=multi.
-# A direct 80cc compile does not define it.
+# __STDC_NO_VLA__, _ATOMICS__, _COMPLEX__ and _THREADS__ are 1 for sccz80, zcc -compiler=$(COMPILER),
+# -compiler=multi, zcc -compiler=80cc and a direct z88dk-80cc compile.
 .PHONY: test_novla_macro
 test_novla_macro: novla_if.c novla_80cc.c
-	zcc +test -vn -E -compiler=sccz80 novla_if.c -o novla_if.sccz80.i
+	zcc +test -vn -E -compiler=$(COMPILER) novla_if.c -o novla_if.sccz80.i
 	grep -F "novla_seen =  1" novla_if.sccz80.i
 	zcc +test -vn -E -compiler=multi novla_if.c -o novla_if.multi.i
 	grep -F "novla_seen =  1" novla_if.multi.i
-	z88dk-sccz80 -mz80 novla_if.c -o novla_if_direct.asm
+	z88dk-$(COMPILER) -mz80 novla_if.c -o novla_if_direct.asm
 	grep -F "._novla_seen" novla_if_direct.asm
 	grep -E "defw[[:space:]]+1" novla_if_direct.asm
 	zcc +test -vn -E -compiler=80cc novla_80cc.c -o novla_80cc.i
-	grep -F "int novla_absent;" novla_80cc.i
-	rm -f novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
+	grep -F "int novla_present;" novla_80cc.i
+	z88dk-80cc -mz80 novla_80cc.c -o novla_80cc_direct.asm
+	grep -F "_novla_present" novla_80cc_direct.asm
+	rm -f novla_80cc_direct.asm novla_if.sccz80.i novla_if.multi.i novla_if_direct.asm novla_80cc.i novla_if.c.i novla_80cc.c.i
+
+# An initialised enum object is writable data, not rodata, and a const enum object is const.
+.PHONY: test_enumobj
+test_enumobj: enumobj.c enumobj_bad.c
+	zcc +test -vn -S -compiler=$(COMPILER) enumobj.c -o enumobj.asm
+	awk '/SECTION/ { sec = $$2 } /^\._?(g_init|s_init|arr)/ { print sec, $$1 }' enumobj.asm > enumobj.sections
+	grep -c . enumobj.sections | grep -qx 3
+	grep -F rodata enumobj.sections && exit 1 || true
+	awk '/SECTION/ { sec = $$2 } /^\._?c_init/ { print sec }' enumobj.asm | grep -F rodata
+	-zcc +test -vn -c -compiler=$(COMPILER) enumobj_bad.c -o enumobj_bad.o > enumobj_bad.output 2>&1
+	test `grep -c -F "Attempt to modify const lvalue" enumobj_bad.output` -eq 2
+	rm -f enumobj.asm enumobj.sections enumobj_bad.o enumobj_bad.output
+
+# A specifier given twice, or after a typedef name, is an error. sccz80 takes `int int`.
+SPEC_BAD = "short short s;" "long long long l;" "unsigned unsigned u;" "short long s;" "typedef int word; word unsigned w;" $(if $(filter 80cc,$(COMPILER)),"int int i;")
+.PHONY: test_specbad
+test_specbad: specorder.c
+	@set -e; for s in $(SPEC_BAD); do \
+	  printf '%s\n' "$$s" > specbad_tmp.c; \
+	  if zcc +test -vn -c -compiler=$(COMPILER) specbad_tmp.c -o specbad_tmp.o > /dev/null 2>&1; then \
+	    echo "accepted: $$s"; rm -f specbad_tmp.c specbad_tmp.o; exit 1; \
+	  fi; \
+	done; \
+	rm -f specbad_tmp.c specbad_tmp.o
 
 # Four incomplete-array casts. A complete array and a compound literal stay out.
+# 80cc takes a compound literal, so arrcast_lit.c compiles there and only the missing diagnostic is checked.
 .PHONY: test_arrcast
 test_arrcast: arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c
-	-zcc +test -vn -c -compiler=sccz80 arrcast.c -o arrcast.o > arrcast.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast.c -o arrcast.o > arrcast.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast.output` -eq 9
-	-zcc +test -vn -c -compiler=sccz80 arrcast_lit.c -o arrcast_lit.o > arrcast_lit.output 2>&1
-	grep -F "Invalid expression" arrcast_lit.output
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_lit.c -o arrcast_lit.o > arrcast_lit.output 2>&1
+	$(if $(filter sccz80,$(COMPILER)),grep -F "Invalid expression" arrcast_lit.output)
 	grep -F "Cast to incomplete array type" arrcast_lit.output && exit 1 || true
-	-zcc +test -vn -c -compiler=sccz80 arrcast_call.c -o arrcast_call.o > arrcast_call.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_call.c -o arrcast_call.o > arrcast_call.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast_call.output` -eq 4
-	-zcc +test -vn -c -compiler=sccz80 arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast_auto.output` -eq 3
 	rm -f arrcast.o arrcast_lit.o arrcast_call.o arrcast_auto.o arrcast.output arrcast_lit.output arrcast_call.output arrcast_auto.output
 # A second definition of the same label is a fatal error.
@@ -460,7 +500,7 @@ test_declskip: declskip_str.c declskip_brace.c
 # Ticks does not loop an I/O port back to in. Lock the spelling in the asm.
 .PHONY: test_declspec_sfr
 test_declspec_sfr: declspec.c
-	zcc +test -vn -a -I../../framework -compiler=sccz80 declspec.c -o declspec_sfr.opt
+	zcc +test -vn -a -I../../framework -compiler=$(COMPILER) declspec.c -o declspec_sfr.opt
 	grep -F "defc	_io_port" declspec_sfr.opt
 	grep -F "in	a,(_io_port)" declspec_sfr.opt
 	grep -F "out	(_io_port),a" declspec_sfr.opt
@@ -484,41 +524,41 @@ test_declspec_sfr: declspec.c
 # add two ipset and three ipres.
 .PHONY: test_critical_isr
 test_critical_isr: critical_isr.c
-	zcc +test -vn -clib=8080 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=8080 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=8085 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=8085 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 0
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 3
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=vm1 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=vm1 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 4
 	grep -E '^	reti$$' critical_isr.asm && exit 1 || true
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=gbz80 -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=gbz80 -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	di$$' critical_isr.asm` -eq 1
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ret$$' critical_isr.asm` -eq 1
 	test `grep -c '^	reti$$' critical_isr.asm` -eq 3
 	grep -E '^	retn$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	ei$$' critical_isr.asm` -eq 3
 	test `grep -c '^	reti$$' critical_isr.asm` -eq 3
 	test `grep -c '^	retn$$' critical_isr.asm` -eq 1
 	grep -E '^	ret$$' critical_isr.asm && exit 1 || true
 	rm -f critical_isr.asm
-	zcc +test -vn -clib=rabbit -compiler=sccz80 -S $< -o critical_isr.asm
+	zcc +test -vn -clib=rabbit -compiler=$(COMPILER) -S $< -o critical_isr.asm
 	test `grep -c '^	ipset	3$$' critical_isr.asm` -eq 4
 	test `grep -c '^	ipres$$' critical_isr.asm` -eq 7
 	grep -F "reti" critical_isr.asm
@@ -546,30 +586,30 @@ test_critical_asm: critical.c
 # Flagless cpus: four statement enters, plus the function enter only.
 .PHONY: test_critical_leave
 test_critical_leave: critical_leave_asm.c
-	zcc +test -vn -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c 'l_push_di' $@.lst` -eq 6
 	test `grep -c 'l_pop_ei' $@.lst` -eq 9
 	test `grep -c '^	di$$' $@.lst` -eq 0
 	test `grep -c '^	ei$$' $@.lst` -eq 0
 	rm -f $@.lst
-	zcc +test -vn -clib=8085 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=8085 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c 'l_push_di' $@.lst` -eq 6
 	test `grep -c 'l_pop_ei' $@.lst` -eq 9
 	test `grep -c '^	di$$' $@.lst` -eq 0
 	rm -f $@.lst
-	zcc +test -vn -clib=8080 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=8080 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=vm1 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=vm1 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=gbz80 -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=gbz80 -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	di$$' $@.lst` -eq 5
 	test `grep -c '^	ei$$' $@.lst` -eq 7
 	rm -f $@.lst
-	zcc +test -vn -clib=rabbit -compiler=sccz80 -S $< -o $@.lst
+	zcc +test -vn -clib=rabbit -compiler=$(COMPILER) -S $< -o $@.lst
 	test `grep -c '^	ipset	3$$' $@.lst` -eq 5
 	test `grep -c '^	ipres$$' $@.lst` -eq 7
 	rm -f $@.lst

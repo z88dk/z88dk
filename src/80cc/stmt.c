@@ -117,10 +117,10 @@ static struct nodepair *statement_inner(void)
     int locstatic; /* have we had the static keyword */
     struct nodepair *pair = calloc(1,sizeof(*pair));
     Node   *node;
-    char    named[NAMESIZE];
+    char    named[LOOPNAMES];
 
     /* A label parsed just before names this statement if it is a loop or a switch (C2y named loops) */
-    strcpy(named, pending_loop_name);
+    snprintf(named, sizeof(named), "%s", pending_loop_name);
     pending_loop_name[0] = 0;
     loop_name_next[0] = 0;
     blanks();
@@ -141,6 +141,23 @@ static struct nodepair *statement_inner(void)
             lastst = st;
             pair->i = st;
             return pair;
+        }        if (swallow(KW_TYPEDEF)) {
+            dodeclare(TYPDEF);
+            lastst = st;
+            pair->i = st;
+            return pair;
+        }
+        {
+            int trailing = scan_trailing_storage();
+
+            if (trailing == TYPDEF || trailing == EXTERNAL) {   /* `const typedef int T;`, `const extern int g;` */
+                decl_strip_storage = 1;
+                dodeclare(trailing);
+                decl_strip_storage = 0;
+                lastst = st;
+                pair->i = st;
+                return pair;
+            }
         }
         /* Ignore the register and auto keywords! */
         swallow(KW_REGISTER);
@@ -148,8 +165,14 @@ static struct nodepair *statement_inner(void)
 
         /* Check to see if specified as static, and also for far and near */
         locstatic = swallow(KW_STATIC);
+        if ( !locstatic && scan_trailing_storage() == LSTATIC ) {
+            locstatic = 1;
+            decl_strip_storage = 1;
+        }
 
-        if ( (node = declare_local(locstatic)) != NULL ) {
+        node = declare_local(locstatic);
+        decl_strip_storage = 0;
+        if ( node != NULL ) {
             lastst = st;
             pair->i = st;
             pair->node = node;
@@ -315,8 +338,19 @@ static struct nodepair *statement_inner(void)
                     pending_loop_name[0] = 0;
                     st = STEXP;
                 } else {
-                    struct nodepair *rest = statement();
+                    struct nodepair *rest;
                     array *stmts = array_init(NULL);
+
+                    /* Labels stack: this one joins those already in front of the statement. */
+                    if (named[0]) {
+                        char own[LOOPNAMES];
+
+                        snprintf(own, sizeof(own), "%s", pending_loop_name);
+                        /* Each half is capped so the two together always fit. */
+                        snprintf(pending_loop_name, LOOPNAMES, "%.*s%.*s", LOOPNAMES / 2 - 1, named,
+                                 LOOPNAMES / 2 - 1, own[0] ? own + 1 : "|");
+                    }
+                    rest = statement();
 
                     array_add(stmts, pair->node);
                     if (rest->node)
@@ -807,6 +841,7 @@ Node *dodo(void)
 
     array_add(arr,ast_label(top, NULL));
     array_add(arr,body);
+    array_add(arr,ast_label(wq.loop, NULL));    /* continue re-tests the condition */
     array_add(arr,ast_conditional(pair->node, ast_jump(top, NULL), NULL));
     array_add(arr,ast_label(wq.exit, NULL));
 
@@ -1038,15 +1073,17 @@ Node *doreturn(char type)
 static int named_target(WHILE_TAB **out, int loop_only)
 {
     char sname[NAMESIZE];
+    char key[NAMESIZE + 2];
     WHILE_TAB *p;
 
     *out = NULL;
     if (!symname(sname))
         return 0;
     ext_check("named-loops", "c2y", loop_only ? "a named continue" : "a named break");
+    snprintf(key, sizeof(key), "|%s|", sname);
     for (p = wqptr; p > wqueue; ) {
         --p;
-        if (strcmp(p->name, sname) != 0)
+        if (strstr(p->name, key) == NULL)
             continue;
         if (loop_only && p->loop == 0)
             errorfmt("'%s' labels a switch, which `continue` cannot name", 0, sname);
@@ -1073,7 +1110,8 @@ Node *dobreak(void)
     sptr = locptr;
     while ( sptr != ptr->loop_symptr) {
         SYMBOL *ptr = sptr - 1;
-        array_add(arr, ast_undecl(ptr));
+        if ( ptr->storage != TYPDEF )
+            array_add(arr, ast_undecl(ptr));
         --sptr;
     }
     array_add(arr,ast_jump(ptr->exit, NULL));
@@ -1107,7 +1145,8 @@ Node *docont(void)
     sptr = locptr;
     while ( sptr != ptr->loop_symptr) {
         SYMBOL *ptr = sptr - 1;
-        array_add(arr, ast_undecl(ptr));
+        if ( ptr->storage != TYPDEF )
+            array_add(arr, ast_undecl(ptr));
         --sptr;
     }
 

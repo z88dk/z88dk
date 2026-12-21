@@ -1,5 +1,14 @@
-/* A direct 80cc compile does not define __STDC_NO_VLA__. */
-#ifdef __STDC_NO_VLA__
-#error 80cc must not define __STDC_NO_VLA__
+/* zcc -compiler=80cc defines the C11 6.10.8.3 feature-denial macros. */
+#if !defined(__STDC_NO_VLA__) || __STDC_NO_VLA__ != 1
+#error __STDC_NO_VLA__ must be 1
 #endif
-int novla_absent;
+#if !defined(__STDC_NO_ATOMICS__) || __STDC_NO_ATOMICS__ != 1
+#error __STDC_NO_ATOMICS__ must be 1
+#endif
+#if !defined(__STDC_NO_COMPLEX__) || __STDC_NO_COMPLEX__ != 1
+#error __STDC_NO_COMPLEX__ must be 1
+#endif
+#if !defined(__STDC_NO_THREADS__) || __STDC_NO_THREADS__ != 1
+#error __STDC_NO_THREADS__ must be 1
+#endif
+int novla_present;

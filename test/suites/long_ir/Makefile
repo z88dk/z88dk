@@ -2757,11 +2757,11 @@ constnamed_reject.ok: constnamed_reject.c
 	@zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=unrelated -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: turned off by an unrelated name"; exit 1; }
 	@zcc +test -vn -compiler=80cc -std=c2y -DT_IMPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: -std=c2y turns the implicit rule off"; exit 1; }
 	@out=$$(zcc +test -vn -compiler=80cc -std=c23 -DT_IMPLICIT -c $< -o constnamed_reject.o 2>&1) && { echo "constnamed: -std=c23 does not turn the implicit rule off"; exit 1; }; \
-	  echo "$$out" | grep -q 'Expecting constant expression' || { echo "constnamed: -std=c23 failed for another reason: $$out"; exit 1; }
+	  echo "$$out" | grep -q 'variable length arrays and variably modified types are not supported' || { echo "constnamed: -std=c23 failed for another reason: $$out"; exit 1; }
 	@zcc +test -vn -compiler=80cc -std=c23 -DT_EXPLICIT -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: -std=c23 broke an explicit constexpr"; exit 1; }
 	@for r in c2y all; do \
 	  out=$$(zcc +test -vn -compiler=80cc -DT_IMPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o 2>&1) && { echo "constnamed: --reject=$$r does not turn the implicit rule off"; exit 1; }; \
-	  echo "$$out" | grep -q 'Expecting constant expression' || { echo "constnamed: --reject=$$r failed for another reason: $$out"; exit 1; }; \
+	  echo "$$out" | grep -q 'variable length arrays and variably modified types are not supported' || { echo "constnamed: --reject=$$r failed for another reason: $$out"; exit 1; }; \
 	  zcc +test -vn -compiler=80cc -DT_EXPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: --reject=$$r broke an explicit constexpr"; exit 1; }; \
 	done
 	@rm -f constnamed_reject.o
@@ -2958,6 +2958,9 @@ all: krdef.ok
 
 $(call longir,truefalse,std fp 8080 gbz80 r4k ez80,-lm)
 $(call longir,u8type,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,enumfixed,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,longinit,std fp 8080 8085 gbz80 vm1 r4k z180 ez80 z80n r2ka kc160,-lm)
+$(call longir,selfinit,std fp 8080 8085 gbz80 vm1 r4k z180 ez80 z80n r2ka kc160,-lm)
 
 # C2y constraints: each file builds as it is, and its -DCASE=1 is rejected
 c2yconstraints.ok: blockstatic.c incompletelvalue.c

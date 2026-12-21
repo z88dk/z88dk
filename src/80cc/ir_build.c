@@ -58,6 +58,10 @@ typedef struct {
        build into; sret_param1 is this function's own hidden parameter. */
     int sret_dst1;
     int sret_param1;
+
+    /* The aggregate being initialised was block-zeroed first, so a leaf with no
+       initialiser, or a literal zero, needs no store. */
+    int init_prezeroed;
 } Builder;
 
 static BB *cur_bb(Builder *b)
@@ -1049,7 +1053,7 @@ static int new_local_vreg(Builder *b, SYMBOL *sym)
    Returns 0 ok, -1 hard error (already reported), -2 unsupported
    shape (caller emits the build_fail; the partially built IR is
    discarded with the function). */
-#define INIT_REGION_MAX_STORES 32
+#define INIT_REGION_MAX_STORES 128
 
 /* Store one bitfield's initialiser into its storage unit at base+unit_off.
    The struct region was zeroed first (caller), so this only has to OR in
@@ -1094,6 +1098,28 @@ static int init_bitfield(Builder *b, int base, int unit_off,
     st->src[0] = newv; st->mem.kind = IR_MEM_VREG;
     st->mem.base = base; st->mem.offset = unit_off; st->mem.elem = unit_k;
     return 0;
+}
+
+/* Upper bound on the stores init_typed_region emits for an object of type t. */
+static int init_store_estimate(Type *t)
+{
+    if (!t) return 1;
+    if (t->kind == KIND_ARRAY) {
+        int n = t->len > 0 ? t->len : 1;
+
+        return n * init_store_estimate(t->ptr);
+    }
+    if (t->kind == KIND_STRUCT) {
+        Type *tag = t->tag ? t->tag : t;
+        int   n = 0;
+
+        if (!tag->isstruct)
+            return ((int)t->size + 1) / 2 + 1;
+        for (int i = 0; tag->fields && i < (int)array_len(tag->fields); i++)
+            n += init_store_estimate(array_get_byindex(tag->fields, i));
+        return n > 0 ? n : 1;
+    }
+    return 1;
 }
 
 static int init_is_all_zero(const Node *init);
@@ -1220,6 +1246,9 @@ static int init_typed_region(Builder *b, int base, int off,
     int wide_acc = ((t->kind == KIND_DOUBLE || t->kind == KIND_FLOAT) && w >= 5)
                 || (t->kind == KIND_LONGLONG);
     if (w != 1 && w != 2 && w != 4 && !wide_acc) return -2;
+    if (b->init_prezeroed && !kind_is_floating(t->kind) && t->bit_size <= 0
+        && (init == NULL || (init->ast_type == AST_LITERAL && init->zval == 0)))
+        return 0;
     if (--(*budget) < 0) return -2;
     int val_v;
     if (init) {
@@ -6224,6 +6253,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             op->src[0] = src;
             return dst;
         }
+        /* `&"text"` and `&__func__`: the address of the array is the address of the literal. */
+        if (n->operand && n->operand->ast_type == AST_STR_LIT)
+            return build_expr(b, n->operand);
         return build_fail("cannot take the address of a non-lvalue — `&` needs "
                           "a variable, *ptr, array element or struct member, not "
                           "an expression/rvalue (operand ast_type=%d; e.g. `&&x` "
@@ -9181,9 +9213,27 @@ static int build_stmt(Builder *b, Node *n)
                     ms->imm = sz;
                     return 0;
                 }
+                /* A leaf that reads the object being initialised (`int a[2] = { a[1], 1 }`)
+                   sees it zeroed, the leaves then stored in list order: the same as sccz80.
+                   A list too long to store leaf by leaf is zeroed in one block, and only the
+                   leaves with a value are stored. IR_MEMSET lowers on every CPU: z80asm
+                   synthesises the djnz and ldir forms where the CPU has none. */
+                int too_long = init_store_estimate(n->sym->ctype) > INIT_REGION_MAX_STORES;
+                int self_ref = ast_reads_sym(n->declvar, n->sym);
+
+                b->init_prezeroed = 0;
+                if (self_ref || too_long) {
+                    int zc = new_temp_kind(b, KIND_INT);
+                    ir_emit_ld_imm(cur_bb(b), zc, 0);
+                    Op *ms = ir_op_emit(cur_bb(b), IR_MEMSET);
+                    ms->dst = -1; ms->src[0] = base; ms->src[1] = zc;
+                    ms->imm = sz;
+                    b->init_prezeroed = 1;
+                }
                 int budget = INIT_REGION_MAX_STORES;
                 int rc = init_typed_region(b, base, 0, n->sym->ctype,
                                            n->declvar, &budget);
+                b->init_prezeroed = 0;
                 if (rc == -1) return -1;
                 if (rc == -2)
                     return build_fail("AST_DECL aggregate init shape "

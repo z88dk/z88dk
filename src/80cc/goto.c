@@ -97,7 +97,7 @@ Node *dolabel(void)
                 ptr->type = KIND_PTR;
             }
             debug(DBG_GOTO, "Adding label %s\n", sname);
-            snprintf(pending_loop_name, NAMESIZE, "%s", sname);   /* names the loop that follows, if any */
+            snprintf(pending_loop_name, LOOPNAMES, "|%s|", sname);   /* names the loop that follows, if any */
             return ast_label(ptr->size, NULL);
         }
     }

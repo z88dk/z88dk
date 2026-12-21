@@ -102,6 +102,7 @@ static int const_object_value(LVALUE *lval, SYMBOL *ptr)
         return 0;
     }
     lval->symbol = NULL;
+    lval->const_obj = ptr;
     lval->ltype = ptr->ctype;
     lval->val_type = ptr->ctype->kind;
     lval->indirect_kind = KIND_NONE;
@@ -207,7 +208,8 @@ int primary(LVALUE* lval)
             }
             lval->node = ast_literal(lval->ltype, lval->const_val);
             return 0;
-        } else if ( strcmp(sname, "__func__") == 0 ) {
+        } else if ( strcmp(sname, "__func__") == 0 && currfn != NULL && ncmp > 0
+                    && findloc(sname) == NULL && findstc(sname) == NULL ) {
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;
@@ -219,12 +221,21 @@ int primary(LVALUE* lval)
             storeq(len + 1, (unsigned char *)fname, &offs);
             lval->const_val = offs;
             lval->is_const = 0;
-            lval->ltype = make_pointer(type_char);
+            /* C99 6.4.2.2: static const char __func__[] = "name"; sizeof and the element type are the array's */
+            Type *const_char = CALLOC(1, sizeof(*const_char));
+
+            *const_char = *type_char;
+            const_char->isconst = 1;
+            lval->ltype = make_array(const_char, (int32_t)len + 1);
             lval->ptr_type = KIND_CHAR;
-            lval->val_type = KIND_INT;
+            lval->val_type = KIND_PTR;
             lval->flags = FLAGS_NONE;
             lval->node = ast_str_lit(offs);
             return 0;
+        } else if ( strcmp(sname, "__func__") == 0 && findloc(sname) == NULL && findstc(sname) == NULL
+                    && findglb(sname) == NULL ) {
+            /* Not in a function body: there is no __func__ to name (C99 6.4.2.2). */
+            errorfmt("Unknown symbol: %s", 1, sname);
         } else if ((ptr = findloc(sname)) && !stc_shadows(sname, ptr->level)) {
             note_deprecated(ptr, sname);
             lval->offset = 0;
@@ -610,9 +621,12 @@ static int bool_step_rewrite(LVALUE *lval, int ast_type)
 
 void prestep(LVALUE* lval, int ast_type)
 {
-    if (heira(lval) == 0) {
+    if (heira(lval) == 0 && !const_object_lvalue(lval)) {
         needlval();
     } else {
+        diagnose_const_modify(lval);
+        if (lval->const_obj && lval->is_const)
+            return;
         if (bitfield_step_rewrite(lval, ast_type)) return;
         if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the pre-step uop and mark the symbol
@@ -629,9 +643,12 @@ void prestep(LVALUE* lval, int ast_type)
  */
 void poststep(int k, LVALUE* lval, int ast_type)
 {
-    if (k == 0) {
+    if (k == 0 && !const_object_lvalue(lval)) {
         needlval();
     } else {
+        diagnose_const_modify(lval);
+        if (lval->const_obj && lval->is_const)
+            return;
         if (bitfield_step_rewrite(lval, ast_type)) return;
         if (bool_step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the post-step uop and mark the symbol
@@ -651,10 +668,37 @@ void poststep(int k, LVALUE* lval, int ast_type)
 /* The walker emits the actual store from the OP_ASSIGN AST node;
    this hook exists for the const-write diagnostic + isassigned flag
    (used by the maybe-uninitialised warning in rvalue() below). */
+/* The qualifier lives on the type. Initialisers do not call store, so a
+   store here is an assignment. deref() clears the symbol, so *p and a[i] are
+   seen on ltype only; a member of a const aggregate carries const on its
+   type via qualify_member() in heirb(). */
+/* A const object with a known value reaches the assignment code as a
+   constant. Treat it as the lvalue it is so the store reports the const
+   write rather than "Must be lvalue". */
+int const_object_lvalue(LVALUE *lval)
+{
+    return lval->is_const && lval->const_obj && lval->ltype && lval->ltype->isconst;
+}
+
+void diagnose_const_modify(LVALUE *lval)
+{
+    const char *name = NULL;
+
+    if ( lval->ltype == NULL || lval->ltype->isconst == 0 )
+        return;
+    if ( lval->symbol && lval->symbol->name[0] )
+        name = lval->symbol->name;
+    else if ( lval->const_obj && lval->const_obj->name[0] )
+        name = lval->const_obj->name;
+    if ( name )
+        errorfmt("Attempt to modify const lvalue \'%s\'", 0, name);
+    else
+        errorfmt("Attempt to modify const lvalue", 0);
+}
+
 void store(LVALUE* lval)
 {
-    if ( lval->symbol && lval->symbol->isconst && lval->symbol->isassigned )
-        errorfmt("Attempt to modify const lvalue \'%s\'",0,lval->symbol->name);
+    diagnose_const_modify(lval);
     if ( lval->symbol )
         lval->symbol->isassigned = YES;
 }

@@ -11,6 +11,9 @@ static void emit_global_ast(SYMBOL *sym, Node *init);
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 /* `register` seen while parsing the current parameter's specifiers (it is otherwise swallowed) */
 static int decl_saw_register;
+/* Set while a declaration's storage class was found after a qualifier or type keyword
+   (`const static int x`, `int const static y`): parse_type() then skips it. */
+int decl_strip_storage;
 /* Set while parsing a type name (parse_expr_type): an unspecified array
    bound (`[*]`, C2y) is legal there at every dimension, so the
    "must specify a dimension" guard in parse_decl_array is bypassed. */
@@ -37,6 +40,13 @@ static namespace  *namespaces = NULL;
 
 static void parse_namespace(Type *type);
 
+/* C11 6.10.8.3: variable length arrays are optional. A present bound that is not an integer
+   constant expression is that feature, and any type derived from one is variably modified. */
+static void reject_vla(void)
+{
+    errorfmt("variable length arrays and variably modified types are not supported", 1);
+}
+
 static int32_t needsub(void)
 {
     double  val;
@@ -44,14 +54,16 @@ static int32_t needsub(void)
 
     if (cmatch(']'))
         return (0); /* null size */
-    if (constexpr(&val,&valtype, 1) == 0) {
+    if (constexpr(&val,&valtype, 0) == 0) {
+        reject_vla();
         val = 1;
+    } else if (kind_is_floating(valtype)) {
+        /* A floating constant is not an integer constant expression. */
+        errorfmt("Array bound is not an integer constant expression", 1);
     } else if (val < 0) {
-        errorfmt("Negative Size Illegal", 0);
+        errorfmt("Negative Size Illegal", 1);
         val = (-val);
     }
-    if (kind_is_floating(valtype))
-        warningfmt("unknown","Unexpected floating point encountered, taking int value");
     needchar(']'); /* force single dimension */
     return (val); /* and return size */
 }
@@ -278,7 +290,6 @@ Type *make_enum(const char *name)
     type->kind = KIND_INT; /// Erk
     type->size = 2;
     type->len = 1;
-    type->isconst = 1;
     strcpy(type->name, name);
     type->enum_tag = debug_enum_key(name);
 
@@ -357,6 +368,7 @@ static Type *parse_enum(Type *type)
             ptr->kind = underlying->kind;
             ptr->size = underlying->size;
             ptr->isunsigned = underlying->isunsigned;
+            ptr->isshort = underlying->isshort;
         }
         addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
@@ -686,6 +698,18 @@ static int chase_typedef(Type *type)
 
     blanks();
 
+    /* A typedef declared in a block hides the file's, innermost first. */
+    for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
+        if ( ptr->storage == TYPDEF && !ptr->out_of_scope && amatch(ptr->name) ) {
+            char wasconst = type->isconst;
+
+            *type = *ptr->ctype;
+            type->isconst |= wasconst;
+            if ( type->tag && type->size == -1 )
+                type->size = type->tag->size;
+            return 0;
+        }
+    }
     for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
         if (ptr->storage == TYPDEF && amatch(ptr->name)) {
             char wasconst = type->isconst;
@@ -722,10 +746,107 @@ static void parse_function_specifiers(void)
 }
 
 // Read the base type 
+static int more_on_this_line(void)
+{
+    int i;
+
+    for ( i = lptr; line[i]; i++ ) {
+        if ( line[i] != ' ' && line[i] != '\t' )
+            return 1;
+    }
+    return 0;
+}
+
+/* C 6.7: the storage class may follow a qualifier or a type keyword, `const static int x`.
+   Returns it when it is not the first token of the declaration, else 0 (the caller has
+   already read a leading one). The position is left where it was. */
+int scan_trailing_storage(void)
+{
+    int save = lptr, found = 0, first = 1, kw;
+
+    for ( ;; ) {
+        /* Stay on this line: reading on would refill line[], and lptr would index the wrong one. */
+        if ( !more_on_this_line() )
+            break;
+        kw = tk_peek_kw_at_lptr();
+        if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF ) {
+            if ( first )
+                break;
+            found = kw == KW_STATIC ? LSTATIC : kw == KW_EXTERN ? EXTERNAL : TYPDEF;
+            break;
+        }
+        if ( kw == KW_CONST || kw == KW_VOLATILE || kw == KW_RESTRICT || kw == KW_INLINE || kw == KW_NORETURN
+             || kw == KW_CONSTEXPR || kw == KW_SIGNED || kw == KW_UNSIGNED || kw == KW_CHAR || kw == KW_SHORT
+             || kw == KW_INT || kw == KW_LONG || kw == KW_FLOAT || kw == KW_DOUBLE || kw == KW_VOID || kw == KW_BOOL ) {
+            swallow(kw);
+            first = 0;
+            continue;
+        }
+        break;
+    }
+    lptr = save;
+    return found;
+}
+
+/* Step over a storage class found between the type keywords (see scan_trailing_storage). */
+static void skip_strayed_storage(void)
+{
+    while ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
+        ;
+}
+
+/* The base type specifiers parse_type() has already taken, so that a later one is not accepted twice. */
+struct spec_seen {
+    int sign;       /* signed or unsigned */
+    int has_int;
+    int has_short;
+    int longs;      /* how many `long` */
+};
+
+/* C 6.7.2: the type specifiers may come in any order, `int unsigned`, `long unsigned int`,
+   `char signed`, `short unsigned`, but each only once. The main parse takes the usual order; this
+   takes what is left of an integer type after it. A typedef name takes no further specifier. */
+static void absorb_trailing_specifiers(Type *type, struct spec_seen *seen)
+{
+    if ( type->kind != KIND_CHAR && type->kind != KIND_INT && type->kind != KIND_LONG
+         && type->kind != KIND_LONGLONG )
+        return;
+    if ( type->enum_tag || type->isbool )
+        return;
+    for ( ;; ) {
+        if ( !seen->sign && swallow(KW_UNSIGNED) ) {
+            type->isunsigned = 1;
+            seen->sign = 1;
+        } else if ( !seen->sign && swallow(KW_SIGNED) ) {
+            type->isunsigned = 0;
+            type->explicitly_signed = 1;
+            seen->sign = 1;
+        } else if ( type->kind != KIND_CHAR && !seen->has_int && swallow(KW_INT) ) {
+            seen->has_int = 1;
+        } else if ( type->kind == KIND_INT && !seen->has_short && seen->longs == 0 && swallow(KW_SHORT) ) {
+            type->isshort = 1;
+            seen->has_short = 1;
+        } else if ( type->kind == KIND_INT && !seen->has_short && seen->longs == 0 && swallow(KW_LONG) ) {
+            type->kind = KIND_LONG;
+            type->size = 4;
+            seen->longs = 1;
+        } else if ( type->kind == KIND_LONG && seen->longs == 1 && swallow(KW_LONG) ) {
+            type->kind = KIND_LONGLONG;
+            type->size = 8;
+            seen->longs = 2;
+        } else {
+            break;
+        }
+        skip_strayed_storage();
+    }
+}
+
 static Type *parse_type(void)
 {
     Type *type = CALLOC(1,sizeof(*type));
     int   typed = 0;
+    struct spec_seen seen = { 0, 0, 0, 0 };
+    int   from_typedef = 0;
 
 
     // Determine namespace
@@ -745,6 +866,8 @@ static Type *parse_type(void)
             type->isconst = 1;
         } else if (swallow(KW_VOLATILE)) {
             type->isvolatile = 1;
+        } else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) ) {
+            ;
         } else {
             break;
         }
@@ -773,13 +896,16 @@ static Type *parse_type(void)
         type->kind = KIND_INT;
         type->size = 2;
         typed = 1;
+        seen.sign = 1;
     } else if ( swallow(KW_UNSIGNED)) {
         type->isunsigned = 1;
         type->kind = KIND_INT;
         type->size = 2;
         typed = 1;
+        seen.sign = 1;
     }
 
+    skip_strayed_storage();
     int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
 
     if ( swallow(KW_CHAR))  {
@@ -788,17 +914,22 @@ static Type *parse_type(void)
         if ( type->explicitly_signed == 0 && c_default_unsigned ) {
             type->isunsigned = 1;
         }
-    } else if ( swallow(KW_INT) || swallow(KW_SHORT)) {
+    } else if ( (seen.has_int = swallow(KW_INT)) || swallow(KW_SHORT)) {
+        skip_strayed_storage();
         if ( swallow(KW_ACCUM)) {
             type->kind = KIND_ACCUM16;
             type->size = 2;
         } else {
-            swallow(KW_INT);
+            if ( !seen.has_int && swallow(KW_INT) )
+                seen.has_int = 1;
             type->kind = KIND_INT;
             type->size = 2;
             type->isshort = declared_short;
+            seen.has_short = declared_short;
         }
     } else if ( swallow(KW_LONG)) {
+        skip_strayed_storage();
+        seen.longs = 1;
         if ( swallow(KW_DOUBLE)) {
             /* long double is double: there is no wider float */
             type->kind = KIND_DOUBLE;
@@ -807,6 +938,7 @@ static Type *parse_type(void)
         } else if ( swallow(KW_LONG)) {
             type->kind = KIND_LONGLONG;
             type->size = 8;
+            seen.longs = 2;
         } else if ( swallow(KW_ACCUM)) {
             type->kind = KIND_ACCUM32;
             type->size = 4;
@@ -814,7 +946,8 @@ static Type *parse_type(void)
             type->kind = KIND_LONG;
             type->size = 4;
         }
-        swallow(KW_INT);
+        if ( swallow(KW_INT) )
+            seen.has_int = 1;
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
@@ -870,17 +1003,36 @@ static Type *parse_type(void)
     } else if ( tk_match_kind_at_lptr(TK_ELLIPSIS)) {
         type->kind = KIND_ELLIPSES;
     } else if ( swallow(KW_ENUM)) {
-        return parse_enum(type);
+        char  wasconst = type->isconst, wasvolatile = type->isvolatile;
+        Type *etype = parse_enum(type);
+
+        /* parse_enum() hands back the enum's one shared type; a qualified use is a copy of it. */
+        if ( etype && (wasconst || wasvolatile) ) {
+            Type *qual = CALLOC(1, sizeof(*qual));
+
+            *qual = *etype;
+            qual->isconst |= wasconst;
+            qual->isvolatile |= wasvolatile;
+            return qual;
+        }
+        return etype;
     } else if ( swallow(KW_STRUCT)) {
         return parse_struct(type, 1);
     } else if ( swallow(KW_UNION)) {
         return parse_struct(type, 0);
-    } else if ( chase_typedef(type) < 0 && typed == 0 ) {
-        FREENULL(type);
-        return NULL;
+    } else {
+        int chased = chase_typedef(type);
+
+        if ( chased < 0 && typed == 0 ) {
+            FREENULL(type);
+            return NULL;
+        }
+        from_typedef = chased == 0;
     }
 
     // Successful
+    if ( !from_typedef )
+        absorb_trailing_specifiers(type, &seen);
     parse_function_specifiers();        /* `void inline f(void)`: the specifiers may follow the type */
     return type;
 }
@@ -1557,11 +1709,32 @@ static void peek_const_object(SYMBOL *sym, Type *type, int implicit_ok)
     lptr = save;
 }
 
+/* C 6.2.1: a parameter is in scope for the declarators after it in the same list, so
+   `int f(int n, char buf[sizeof n])` is valid. Each list is its own level, so an inner
+   name can shadow an outer parameter. The entries are dropped at the end of the list. */
+int param_scope_depth;
+
+static void remember_parameter(Type *param)
+{
+    SYMBOL *sym;
+    int     saved;
+
+    if ( param->name[0] == '\0' || param->kind == KIND_ELLIPSES )
+        return;
+    saved = ncmp;
+    ncmp = saved + param_scope_depth;
+    sym = addloc(param->name, param, ID_VARIABLE, param->kind, 0);
+    ncmp = saved;
+    if ( sym )
+        sym->isassigned = 1;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
     Type *param;
     int   iskr = 0;
+    SYMBOL *scope_mark = locptr;
 
     needchar('(');
 
@@ -1594,6 +1767,7 @@ Type *parse_parameter_list(Type *return_type)
     func->return_type = return_type;
     func->parameters = array_init(NULL);        
     
+    param_scope_depth++;
     do {
         decl_saw_register = 0;
         param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
@@ -1647,8 +1821,11 @@ Type *parse_parameter_list(Type *return_type)
             snprintf(param->name, sizeof(param->name),"0__parameter_%d",(int)array_len(func->parameters));
             param->name[0] = 0;
         }
-        if ( check_existing_parameter(func, param) == 0 )            
+        if ( check_existing_parameter(func, param) == 0 ) {
             array_add(func->parameters, param);
+            /* Later parameters see this name. Popped with scope_mark. */
+            remember_parameter(param);
+        }
 
         if ( !rcmatch(','))  {
             if ( iskr && !rcmatch(')'))  {
@@ -1660,6 +1837,8 @@ Type *parse_parameter_list(Type *return_type)
         needchar(',');
     } while (1);
     needchar(')'); 
+    locptr = scope_mark;
+    param_scope_depth--;
     parse_trailing_modifiers(func);
 
     if ( iskr ) {
@@ -1734,10 +1913,37 @@ Type *parse_decl_tail(Type *base_type)
     return base_type;
 }
 
+static int is_typedef_name(const char *name)
+{
+    SYMBOL *ptr;
+
+    for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
+        if ( ptr->storage == TYPDEF && !ptr->out_of_scope && strcmp(ptr->name, name) == 0 )
+            return 1;
+    }
+    for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
+        if ( ptr->storage == TYPDEF && strcmp(ptr->name, name) == 0 )
+            return 1;
+    }
+    return 0;
+}
+
 Type *parse_decl(char name[], Type *base_type)
 {
     if ( rcmatch('(') ) {
         needchar('(');
+        /* C 6.7.6: a declarator may be parenthesised, `int (a)[3]` or `int (f)(int)`. A name that
+           is not a typedef, alone in the parentheses, is that name. */
+        if ( rcmatch('*') == 0 ) {
+            char pname[NAMESIZE];
+            int  save = lptr;
+
+            if ( symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
+                snprintf(name, NAMESIZE, "%s", pname);
+                return parse_decl_tail(base_type);
+            }
+            lptr = save;
+        }
         if ( rcmatch('*') == 0 ) { // Function parameters
             /* Check for argument list */
             Type *function_type = parse_decl_func(base_type);
@@ -1787,6 +1993,22 @@ Type *parse_decl(char name[], Type *base_type)
 
 /** \brief Parse an expression as used for a cast or a sizeof operation
  */
+/* An initialiser rewinds over a cast and parses it again, so one cast can
+   arrive here more than once. The parse position says it is the same cast. */
+void diagnose_incomplete_array_cast(Type *type)
+{
+    static int last_line = -1, last_lptr = -1;
+
+    /* '{' starts a compound literal, not a cast operand. */
+    if ( type && type->kind == KIND_ARRAY && type->len == -1 && !rcmatch('{') ) {
+        if ( lineno == last_line && lptr == last_lptr )
+            return;
+        last_line = lineno;
+        last_lptr = lptr;
+        errorfmt("Cast to incomplete array type", 0);
+    }
+}
+
 Type *parse_expr_type(void)
 {
     int save_in_type_name = decl_in_type_name;
@@ -2281,6 +2503,24 @@ Type *dodeclare(enum storage_type storage)
                 warningfmt("linkage-conflict", "'%s' declared extern here has external linkage, but the file declares it static", type->name);
         }
 
+        /* A typedef in a block names a type for the rest of the block only. It is a scope entry,
+           not an object: no frame space, no debug record. */
+        if ( storage == TYPDEF && infunc ) {
+            SYMBOL *tsym;
+
+            param_scope_depth++;
+            tsym = addloc(type->name, type, ID_VARIABLE, type->kind, 0);
+            param_scope_depth--;
+            if ( tsym ) {
+                tsym->storage = TYPDEF;
+                tsym->isassigned = 1;
+            }
+            if ( cmatch(';') )
+                return type;
+            needchar(',');
+            continue;
+        }
+
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
      
@@ -2498,8 +2738,17 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( base_type )
             *base_type = type;
             
-        while ( swallow(KW_CONST) )
-            ;       /* `int const const x`: repeating a qualifier is allowed (C99) */
+        /* `int const const x`: repeating a qualifier is allowed (C99). */
+        for ( ;; ) {
+            if ( swallow(KW_CONST) )
+                type->isconst = 1;
+            else if ( swallow(KW_VOLATILE) )
+                type->isvolatile = 1;
+            else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
+                ;
+            else
+                break;
+        }
         attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
@@ -2530,6 +2779,12 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( kind_is_floating(valtype) )
             warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
         type->value = dval;
+
+        /* Words after the address are the cell type, not the port name: `__sfr __at 0x12 unsigned long p;`.
+           The port keeps its 8 or 16 bit access; the type words are skipped, as sccz80 does. */
+        while ( swallow(KW_CONST) || swallow(KW_VOLATILE) || swallow(KW_UNSIGNED) || swallow(KW_SIGNED)
+                || swallow(KW_CHAR) || swallow(KW_SHORT) || swallow(KW_INT) || swallow(KW_LONG) )
+            ;
 
         if ( symname(type->name) == 0 ) 
             illname(type->name);
@@ -2682,7 +2937,10 @@ static void handle_kr_type_parameters(Type *func)
 {
     Type  *param;
     Type  *base_type = NULL;
+    SYMBOL *scope_mark = locptr;
 
+    /* A declaration sees the ones before it: `char buf[sizeof n];` after `int n;` */
+    param_scope_depth++;
     while ( !rcmatch('{')) {
         int    i;
         param = dodeclare2(&base_type, MODE_NONE);
@@ -2706,6 +2964,7 @@ static void handle_kr_type_parameters(Type *func)
             if ( strcmp( existing->name, param->name) == 0 ) {
                 // Found the argument
                 *existing = *param;
+                remember_parameter(existing);
                 break;
             }
         }
@@ -2719,6 +2978,8 @@ static void handle_kr_type_parameters(Type *func)
             base_type = NULL;
         }
     }
+    locptr = scope_mark;
+    param_scope_depth--;
 }
 
 void flags_describe(Type *type, int32_t flags, UT_string *output)

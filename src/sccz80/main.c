@@ -482,11 +482,17 @@ void setup_sym(void)
     /* C11 6.10.8.3. ucpp owns #if on a direct compile. #ifdef in
        --c1mode reads the symbol table, so the macro is recorded there too. */
     defmac("__STDC_NO_VLA__=1");
+    defmac("__STDC_NO_ATOMICS__=1");
+    defmac("__STDC_NO_COMPLEX__=1");
+    defmac("__STDC_NO_THREADS__=1");
     /* ucpp owns #ifdef on a direct compile. These macros are the ones
        this compiler predefines; user -D/-U are appended after them. */
     cpp_add_arg("-DZ80");
     cpp_add_arg("-DSMALL_C");
     cpp_add_arg("-D__STDC_NO_VLA__=1");
+    cpp_add_arg("-D__STDC_NO_ATOMICS__=1");
+    cpp_add_arg("-D__STDC_NO_COMPLEX__=1");
+    cpp_add_arg("-D__STDC_NO_THREADS__=1");
 
     addglb("asm", asm_function("asm"), 0, KIND_LONG, 0, LSTATIC);
     addglb("__asm__", asm_function("__asm__"), 0, KIND_LONG, 0, LSTATIC);

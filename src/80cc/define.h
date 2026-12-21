@@ -32,6 +32,9 @@
 #else
  #define NAMESIZE 127
 #endif
+/* Labels naming one loop or switch, as |a|b|: labels can stack (`a: b: for`). */
+#define LOOPNAMES       (NAMESIZE * 4)
+
 
 
 /*      Define the symbol table parameters      */
@@ -290,7 +293,7 @@ struct whiletab_s {
         int loop ;              /* label for top of loop */
         int exit ;              /* label at end of loop */
         SYMBOL *loop_symptr;    /* Symbol pointer at start of loop */
-        char name[NAMESIZE];    /* C2y named loop: the label in front of it, or empty */
+        char name[LOOPNAMES];   /* C2y named loop: the labels in front of it as |a|b|, or empty */
 } ;
 
 #define NUMGOTO         100
@@ -520,6 +523,7 @@ typedef struct lvalue_s LVALUE;
 
 struct lvalue_s {
         SYMBOL *symbol ;                /* symbol table address, or 0 for constant */
+        SYMBOL *const_obj;              /* const object folded to a constant, for the store diagnostic */
         Type   *ltype;
         Kind indirect_kind;             /* type of indirect object, 0 for static object */
         Kind ptr_type ;                 /* type of pointer or array, 0 for other idents */
