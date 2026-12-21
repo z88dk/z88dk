@@ -1,5 +1,6 @@
 /* A local of the same name hides a typedef. The typedef returns after
-   that local's block. A block typedef is sccz80 only. */
+   that local's block. A parameter does not hide it in the next
+   declaration. A block typedef is sccz80 only. */
 #include "test.h"
 
 typedef int T;
@@ -73,6 +74,47 @@ static void block_td(void)
 }
 #endif
 
+static int body_named(void)
+{
+    char T;
+
+    T = 3;
+    return T;
+}
+
+static int after_body(T x)
+{
+    return x;
+}
+
+static int param_old(char T)
+{
+    return sizeof(T) == 1 ? T + 40 : 0;
+}
+
+static T param_obj;
+
+static int param_new(T x);
+
+static int param_new(T x)
+{
+    return x;
+}
+
+static void body_then_type(void)
+{
+    Assert(body_named() == 3, "a body local named T stores");
+    Assert(after_body(5) == 5, "a typedef parameter follows a body local");
+}
+
+static void param_then_type(void)
+{
+    param_obj = 5;
+    Assert(param_old(5) == 45, "a parameter named T hides the typedef in its body");
+    Assert(param_new(5) == 5, "a later parameter sees the typedef");
+    Assert(param_obj == 5, "a later file-scope object sees the typedef");
+}
+
 int suite_tdshadow(void)
 {
     suite_setup("Typedef shadow");
@@ -86,6 +128,8 @@ int suite_tdshadow(void)
 #ifndef __80CC
     suite_add_test(block_td);
 #endif
+    suite_add_test(body_then_type);
+    suite_add_test(param_then_type);
     return suite_run();
 }
 

@@ -3693,6 +3693,12 @@ static void declfunc(Type *functype, enum storage_type storage)
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
     current_block = 0;
+    /* Body setup re-adds these parameters above STARTLOC, and the next
+       declarator — a prototype, or `T x` at file scope — is parsed before
+       the next body setup. Drop them so the name cannot hide a typedef.
+       The alias stack is the same lifetime as the locals. */
+    locptr = STARTLOC;
+    stc_reset();
 }
 
 
