@@ -555,17 +555,20 @@ fnptrbyte_veto.ok: $(SOURCES) fnptrbyte.c
 	rm -f $@.bin; touch $@
 all: fnptrbyte_veto.ok
 # A byte store to an __sfr port needs only A. Run the binary under a Lua OUT hook and compare the bytes that
-# reached the port with the expected list, on the CPUs that use `out (n),a`, with and without --opt-code-size.
-portstore_io.ok: $(SOURCES) portstore.c portstore_io.lua portstore.want
-	@for cfg in "-Cc-fomit-frame-pointer|-mz80" "-Cc-fframe-pointer|-mz80" "-clib=8080|-m8080" "-clib=8085|-m8085"; do \
-	  zargs=$${cfg%%|*}; margs=$${cfg#*|}; \
+# reached the port with the expected list: 8-bit port on z80, 8080, 8085, z180, eZ80 and gbz80, 16-bit (`__banked`)
+# port on the CPUs with out (c),a; each with and without --opt-code-size.
+portstore_io.ok: $(SOURCES) portstore.c portstore16.c portstore_io.lua portstore.want portstore16.want
+	@for cfg in "-Cc-fomit-frame-pointer|-mz80|8" "-Cc-fframe-pointer|-mz80|8" "-clib=8080|-m8080|8" "-clib=8085|-m8085|8" "-clib=z180|-mz180|8" "-clib=ez80_z80|-mez80_z80|8" "-clib=gbz80|-mgbz80|8" \
+	           "-Cc-fomit-frame-pointer|-mz80|16" "-Cc-fframe-pointer|-mz80|16" "-clib=z180|-mz180|16" "-clib=ez80_z80|-mez80_z80|16"; do \
+	  zargs=$${cfg%%|*}; rest=$${cfg#*|}; margs=$${rest%%|*}; bits=$${rest#*|}; \
+	  src=portstore.c; want=portstore.want; [ $$bits = 16 ] && { src=portstore16.c; want=portstore16.want; }; \
 	  for opt in "-O2" "-O2 --opt-code-size"; do \
 	    rm -f $@.bin $@.log; \
-	    zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) $$opt $$zargs -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $(SOURCES) portstore.c -o $@.bin -m >/dev/null 2>&1 \
-	      || { echo "$(RED) portstore ($$zargs $$opt): build failed $(RESET)"; exit 1; }; \
+	    zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) $$opt $$zargs -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $(SOURCES) $$src -o $@.bin -m >/dev/null 2>&1 \
+	      || { echo "$(RED) $$src ($$zargs $$opt): build failed $(RESET)"; exit 1; }; \
 	    PORTSTORE_IO_LOG=$@.log $(MACHINE) $$margs -lua portstore_io.lua -counter 80000000 $@.bin >/dev/null 2>&1; \
-	    cmp -s $@.log portstore.want \
-	      || { echo "$(RED)" `date +%H:%M:%S` " portstore ($$zargs $$opt): wrong bytes at the port $(RESET)"; exit 1; }; \
+	    cmp -s $@.log $$want \
+	      || { echo "$(RED)" `date +%H:%M:%S` " $$src ($$zargs $$opt): wrong bytes at the port $(RESET)"; exit 1; }; \
 	  done; \
 	done; \
 	rm -f $@.bin $@.log; touch $@

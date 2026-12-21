@@ -10125,10 +10125,9 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.kind      = IR_MEM_PORT;
                 o->mem.port      = pi;
                 o->mem.volatile_ = 1;
-                /* A byte port reads only the low byte, so a store of a widened byte takes the byte
-                   itself and the widening goes dead. */
-                if (o->kind == IR_ST_MEM && pi->kind == IR_PORT_KIND_8 && o->src[0] >= 0
-                    && !opt_disabled("port-byte-store")) {
+                /* A port carries one byte, so a store of a widened byte takes the byte itself and the
+                   widening goes dead. */
+                if (o->kind == IR_ST_MEM && o->src[0] >= 0 && !opt_disabled("port-byte-store")) {
                     int sv = o->src[0], ndef = 0;
                     const Op *wd = NULL;
                     for (int b2 = 0; b2 < f->n_bbs; b2++)
