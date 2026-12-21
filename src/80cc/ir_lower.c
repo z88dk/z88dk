@@ -13543,8 +13543,11 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                legitimately survives any boundary — validating it there forces
                pointless reloads (+224 B corpus when tried). A ranged home owns
                BC only inside its span, so its carry must be proven. */
+            /* A rematerialised home is the exception: its definition emits nothing, the register is loaded
+               at the first use, so a path that skipped that use never set BC. */
             int need_proof = (L.rs.bc >= 0 && L.rs.bc < f->n_vregs
-                              && (f->vregs[L.rs.bc].flags & IR_VREG_CALL_SPLIT));
+                              && ((f->vregs[L.rs.bc].flags & IR_VREG_CALL_SPLIT)
+                                  || vreg_is_remat(f, L.rs.bc)));
             if (need_proof
                 && !(bcarry == L.rs.bc && bb->live_in
                      && ir_bitset_get((const BitSet *)bb->live_in, bcarry)))

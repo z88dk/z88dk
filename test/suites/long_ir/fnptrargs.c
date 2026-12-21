@@ -48,10 +48,11 @@ static void test_widths(void)
     Assert(lf(3, uc) == 280L, "int and byte arguments");
 }
 
-static fint1 ta = twice, tb = plus1;
-
 static void test_target(void)
 {
+    /* Locals, so each is rematerialised: the address of `tb`'s function is loaded into BC at its first use,
+       on the false arm of the first conditional only, and the second conditional must not assume BC holds it. */
+    fint1 ta = twice, tb = plus1;
     int k;
 
     vsel = 1;
