@@ -7357,6 +7357,10 @@ static InstrEffects instr_effects(const char *line)
         memcpy(o0, ops, (size_t)(oi < 64 ? oi : 63));
     }
 
+    /* A Rabbit I/O prefix (`ioi ld (n),a`) only redirects the access: the effects are the prefixed
+       instruction's. */
+    if (!strcmp(m,"ioi") || !strcmp(m,"ioe")) return instr_effects(ops);
+
     /* ---- (A) whole-reg WRITE mask (was lra_line_writes) ---- */
     RegMask w = 0;
     /* The auto-step forms are PARENTHESISED — `ld a,(hl+)`. Matching bare
@@ -7364,7 +7368,7 @@ static InstrEffects instr_effects(const char *line)
        not: there HL is a source. */
     if (strstr(line,"(hl+)") || strstr(line,"(hl-)")) w |= IR_R_HL;  /* gbz80 auto-step */
     if (strstr(line,"(de+)") || strstr(line,"(de-)")) w |= IR_R_DE;
-    if (!strcmp(m,"ld"))                                 w |= lra_reg_of(o0);
+    if (!strcmp(m,"ld") || !strcmp(m,"ldh"))            w |= lra_reg_of(o0);
     else if (!strcmp(m,"add")||!strcmp(m,"adc")||!strcmp(m,"sbc")) w |= lra_reg_of(o0)|IR_R_F;
     else if (!strcmp(m,"sub")) w |= (!strcmp(o0,"hl") ? (IR_R_HL|IR_R_F) : (IR_R_A|IR_R_F));
     else if (!strcmp(m,"and")||!strcmp(m,"or")||!strcmp(m,"xor")) w |= IR_R_A|IR_R_F;
@@ -7405,10 +7409,19 @@ static InstrEffects instr_effects(const char *line)
     else if (!strcmp(m,"ldi")||!strcmp(m,"ldd")||!strcmp(m,"ldir")||!strcmp(m,"lddr"))
                                                          w |= IR_R_HL|IR_R_DE|IR_R_BC|IR_R_MEM|IR_R_F;
     else if (!strcmp(m,"scf")||!strcmp(m,"ccf"))         w |= IR_R_F;
-    /* Immediate-port I/O: `out (n),a` writes no register, `in a,(n)` writes A (flags untouched). Without
-       these an __sfr access read as an unknown line, which cancelled the hl-pin of any loop that does I/O. */
-    else if (!strcmp(m,"out") && !strcmp(o1,"a") && o0[0] == '(' && strcmp(o0,"(c)")) { /* no write */ }
-    else if (!strcmp(m,"in") && !strcmp(o0,"a") && o1[0] == '(' && strcmp(o1,"(c)"))    w |= IR_R_A;
+    /* Port I/O: an OUT writes no register, an IN writes its destination (and the flags for the (c) forms
+       and in0). Unmodelled, these read as "may write everything" and cancelled hl-pin in loops doing
+       port I/O. */
+    else if (!strcmp(m,"out") || !strcmp(m,"out0"))      { /* no register written */ }
+    else if (!strcmp(m,"in"))                            w |= lra_reg_of(o0) | (strcmp(o1,"(c)") ? 0 : IR_R_F);
+    else if (!strcmp(m,"in0"))                           w |= lra_reg_of(o0) | IR_R_F;
+    /* Rabbit: `bool hl` sets HL to 0 or 1; `ipset n` / `ipres` change the interrupt priority only. */
+    else if (!strcmp(m,"bool"))                          w |= lra_reg_of(o0) | IR_R_F;
+    else if (!strcmp(m,"ipset") || !strcmp(m,"ipres"))   { /* no register written */ }
+    /* Z80N: the barrel shifts write DE (flags untouched); swapnib writes A. */
+    else if (!strcmp(m,"bsla")||!strcmp(m,"bsra")||!strcmp(m,"bsrl")||!strcmp(m,"bsrf")||!strcmp(m,"brlc"))
+                                                         w |= IR_R_DE;
+    else if (!strcmp(m,"swapnib"))                       w |= IR_R_A;
     else if (!strcmp(m,"ret")||!strcmp(m,"jp")||!strcmp(m,"jr")||!strcmp(m,"nop")
           || !strcmp(m,"di")||!strcmp(m,"ei")||!strcmp(m,"halt")||!strcmp(m,"reti")
           || !strcmp(m,"retn")) { /* control/none */ }

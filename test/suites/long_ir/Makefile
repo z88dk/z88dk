@@ -581,6 +581,13 @@ portstore_asm.ok: portstore_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld l,a ld h,0 out \(_SERIAL\),a' && { echo "dead widening before out"; exit 1; } || true
 	@touch $@
 all: portstore_asm.ok
+# The same loop on gbz80 (ldh), whose store the effects model did not know either.
+portstore_gbz80_asm.asm: portstore.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -O2 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+portstore_gbz80_asm.ok: portstore_gbz80_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld a,\(bc\) ldh \(_SERIAL\),a inc bc [A-Za-z0-9_]+: ld a,c sub l ld a,b sbc a,h' || { echo "gbz80 port loop not in the short form"; exit 1; }
+	@touch $@
+all: portstore_gbz80_asm.ok
 tosbound_off.bin: $(SOURCES) tosbound.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-bound-cmp -Cc--opt-disable=hl-pin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
