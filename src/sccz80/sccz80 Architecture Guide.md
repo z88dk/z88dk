@@ -200,9 +200,10 @@ The reader discards `const`, `volatile`, `unsigned`, `signed`, `char`,
 declaration.
 
 `T = ...` is an error when `T` is a typedef. The diagnostic is
-`Typedef '%s' is not a variable`. The skip stops at a semicolon that is not
-inside quotes. A `}` that this skip did not open stays for the statement
-parser. A bare `T;` emits nothing.
+`Typedef '%s' is not a variable`. A local variable or a local static of
+that name hides the typedef, so `T = 5` assigns to the variable. The skip
+stops at a semicolon that is not inside quotes. A `}` that this skip did
+not open stays for the statement parser. A bare `T;` emits nothing.
 
 `dodeclare` uses the storage class from `DeclSpecs` when one was seen.
 `declare_local` is the same reader inside a block.

@@ -762,16 +762,42 @@ static int apply_typedef(Type *type, SYMBOL *ptr)
     return 0;
 }
 
+/* The next identifier, without consuming it. symname() would echo into
+   a copied call argument. */
+static int peek_ident(char *sname)
+{
+    int i = lptr;
+    int k = 0;
+
+    if (!alpha(line[i]))
+        return 0;
+    while (an(line[i]) && k < NAMESIZE - 1)
+        sname[k++] = line[i++];
+    sname[k] = 0;
+    if (an(line[i]))
+        return 0;
+    return 1;
+}
+
 static int chase_typedef(Type *type)
 {
     SYMBOL *ptr;
+    char sname[NAMESIZE];
 
     blanks();
 
-    /* The nearest block hides an outer typedef of the same name. */
-    for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
-        if (ptr->storage == TYPDEF && amatch(ptr->name))
-            return apply_typedef(type, ptr);
+    /* The nearest in-scope local of this name hides an outer typedef.
+       A block typedef is that local and still matches. */
+    if (peek_ident(sname)) {
+        for (ptr = locptr - 1; ptr >= STARTLOC; ptr--) {
+            if (strcmp(ptr->name, sname) != 0)
+                continue;
+            if (ptr->storage == TYPDEF && amatch(ptr->name))
+                return apply_typedef(type, ptr);
+            return -1;
+        }
+        if (findstc(sname))
+            return -1;
     }
     for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
         if (ptr->storage == TYPDEF && amatch(ptr->name))
