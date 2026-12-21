@@ -9213,28 +9213,19 @@ static int build_stmt(Builder *b, Node *n)
                 /* A leaf that reads the object being initialised (`int a[2] = { a[1], 1 }`)
                    sees it zeroed, the leaves then stored in list order: the same as sccz80.
                    A list too long to store leaf by leaf is zeroed in one block, and only the
-                   leaves with a value are stored. */
+                   leaves with a value are stored. IR_MEMSET lowers on every CPU: z80asm
+                   synthesises the djnz and ldir forms where the CPU has none. */
                 int too_long = init_store_estimate(n->sym->ctype) > INIT_REGION_MAX_STORES;
                 int self_ref = ast_reads_sym(n->declvar, n->sym);
-                int block_ok = sz <= 8 || ir_inline_block_ops_ok();
 
                 b->init_prezeroed = 0;
-                if ((self_ref || too_long) && block_ok) {
+                if (self_ref || too_long) {
                     int zc = new_temp_kind(b, KIND_INT);
                     ir_emit_ld_imm(cur_bb(b), zc, 0);
                     Op *ms = ir_op_emit(cur_bb(b), IR_MEMSET);
                     ms->dst = -1; ms->src[0] = base; ms->src[1] = zc;
                     ms->imm = sz;
                     b->init_prezeroed = 1;
-                } else if (self_ref) {
-                    int zbudget = INIT_REGION_MAX_STORES;
-                    int zrc = init_typed_region(b, base, 0, n->sym->ctype, NULL, &zbudget);
-
-                    if (zrc == -1) return -1;
-                    if (zrc == -2)
-                        return build_fail("AST_DECL self-referencing aggregate init too "
-                                          "large to zero first (sym=%s)", n->sym->name);
-                    b->init_prezeroed = 1;      /* the zero leaves need no second store */
                 }
                 int budget = INIT_REGION_MAX_STORES;
                 int rc = init_typed_region(b, base, 0, n->sym->ctype,
