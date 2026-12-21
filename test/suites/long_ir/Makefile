@@ -525,6 +525,16 @@ tosbound_asm.ok: tosbound_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'bb_[0-9]+: ld a,c sub l ld a,b sbc a,h' || { echo "no HL-resident bound compare"; exit 1; }
 	@touch $@
 all: tosbound_asm.ok
+$(call longir,hlpinflip,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The default build lowers the IX-frame form first, then the sp form. The sp form's loop compare must
+# read the bound from HL (hl-pin), not from pop hl; push hl.
+hlpinflip_asm.asm: hlpinflip.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+hlpinflip_asm.ok: hlpinflip_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'bb_[0-9]+: ld a,c sub l ld a,b sbc a,h' || { echo "no HL-resident bound compare"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
+	@touch $@
+all: hlpinflip_asm.ok
 tosbound_off.bin: $(SOURCES) tosbound.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-bound-cmp -Cc--opt-disable=hl-pin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }

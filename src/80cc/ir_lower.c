@@ -12095,6 +12095,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         ssr_off = 1;
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     /* [hl-pin] Something in the loop wrote HL, or the pinned compare was not the
@@ -12147,6 +12148,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
@@ -12203,6 +12205,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             if (rout != out) fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
@@ -12255,6 +12258,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         L.cur_frameless = frameless_ok(f);
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         if (rout != out) fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     /* [dead-slot-drop] A partly dead frame: the render proved some values never
@@ -12293,6 +12297,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         L.cur_frameless = frameless_ok(f);
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     if (!dsd_retry && rc == 0 && rout != out && dsd_ncand > 0
@@ -12320,6 +12325,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
