@@ -5299,6 +5299,25 @@ int ir_alloc_counter_e_home(Func *f)
     return pick;
 }
 
+/* A loop-carried accumulator: several defs, but the first sits in the entry
+   block ahead of every read there, so the half holds a defined value at every
+   read.  Reads in later blocks always follow the whole of bb0. */
+static int idxhalf_accum_shape(const Func *f, int v)
+{
+    if (opt_disabled("idxhalf-accum")) return 0;
+    const BB *b0 = &f->bbs[0];
+    int def0 = 0;
+    for (int j = 0; j < b0->n_ops; j++) {
+        const Op *o = &b0->ops[j];
+        int d[8], u[16];
+        int nu = ir_op_uses(o, u, 16);
+        for (int k = 0; k < nu; k++) if (u[k] == v) return def0;
+        int nd = ir_op_defs(o, d, 8);
+        for (int k = 0; k < nd; k++) if (d[k] == v) def0 = 1;
+    }
+    return def0;
+}
+
 static void assign_idxhalf_homes(Func *f)
 {
     if (c_framepointer_is_ix != -1) return;         /* SP MODE ONLY (see above) */
@@ -5381,6 +5400,31 @@ static void assign_idxhalf_homes(Func *f)
     for (int v = 0; v < nv; v++)
         if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
             first[v] = 0;                                   /* live from entry */
+    /* Accumulators: a value touched inside a loop and defined before it lives
+       to the loop's back-edge, so stretch its interval to the span's end. */
+    char *accum = calloc((size_t)nv, 1);
+    if (accum) {
+        for (int v = 0; v < nv; v++)
+            if (ndef[v] >= 2 && f->vregs[v].width == 1 && idxhalf_accum_shape(f, v))
+                accum[v] = 1;
+        int *bstart = malloc((size_t)(f->n_bbs + 1) * sizeof(int));
+        if (bstart) {
+            int gg = 0;
+            for (int b = 0; b < f->n_bbs; b++) { bstart[b] = gg; gg += f->bbs[b].n_ops; }
+            bstart[f->n_bbs] = gg;
+            for (int i = 0; i < f->n_bbs; i++)
+                for (int s2 = 0; s2 < ir_bb_n_succ(&f->bbs[i]); s2++) {
+                    int t = ir_bb_succ_at(&f->bbs[i], s2);
+                    if (t < 0 || t > i) continue;
+                    for (int v = 0; v < nv; v++) {
+                        if (!accum[v] || last[v] < bstart[t] || first[v] >= bstart[i + 1])
+                            continue;
+                        if (last[v] < bstart[i + 1] - 1) last[v] = bstart[i + 1] - 1;
+                    }
+                }
+            free(bstart);
+        }
+    }
     /* Greedily place the hottest eligible bytes; each into the first candidate
        half free over its interval (no overlapping vreg on the same half or on
        the whole pair). Multiple bytes can share a pair (IYL + IYH) or reuse a
@@ -5395,7 +5439,8 @@ static void assign_idxhalf_homes(Func *f)
                (and ndef counts only its in-body redefs, hiding this). Exclude. */
             if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
                 continue;
-            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v)))
+            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v))
+                && !(ndef[v] >= 2 && accum && accum[v]))
                 continue;                                      /* SSA dominance */
             if (wuse[v] < 8) continue;                         /* hot: ≥1 loop use */
             if (last[v] < 0) continue;                         /* dead */
@@ -5434,7 +5479,7 @@ static void assign_idxhalf_homes(Func *f)
             ndef[best] = 0;
         }
     }
-    free(ndef); free(wuse); free(ruse); free(first); free(last); free(bdep);
+    free(ndef); free(wuse); free(ruse); free(first); free(last); free(bdep); free(accum);
 }
 
 /* [IR_BYTEPACK_VERIFY] Inert sizing for the next byte-scratch step.  A

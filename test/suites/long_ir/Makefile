@@ -858,6 +858,7 @@ ivsrzx_off.bin: $(SOURCES) ivsrzx.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: ivsrzx_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,idxaccum,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,acclate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,acclate_gm,std fp,--genmath,acclate.c)
