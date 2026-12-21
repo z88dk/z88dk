@@ -554,6 +554,30 @@ fnptrbyte_veto.ok: $(SOURCES) fnptrbyte.c
 	done; \
 	rm -f $@.bin; touch $@
 all: fnptrbyte_veto.ok
+# A byte store to an __sfr port needs only A. Run the binary under a Lua OUT hook and compare the bytes that
+# reached the port with the expected list, on the CPUs that use `out (n),a`, with and without --opt-code-size.
+portstore_io.ok: $(SOURCES) portstore.c portstore_io.lua portstore.want
+	@for cfg in "-Cc-fomit-frame-pointer|-mz80" "-Cc-fframe-pointer|-mz80" "-clib=8080|-m8080" "-clib=8085|-m8085"; do \
+	  zargs=$${cfg%%|*}; margs=$${cfg#*|}; \
+	  for opt in "-O2" "-O2 --opt-code-size"; do \
+	    rm -f $@.bin $@.log; \
+	    zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) $$opt $$zargs -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $(SOURCES) portstore.c -o $@.bin -m >/dev/null 2>&1 \
+	      || { echo "$(RED) portstore ($$zargs $$opt): build failed $(RESET)"; exit 1; }; \
+	    PORTSTORE_IO_LOG=$@.log $(MACHINE) $$margs -lua portstore_io.lua -counter 80000000 $@.bin >/dev/null 2>&1; \
+	    cmp -s $@.log portstore.want \
+	      || { echo "$(RED)" `date +%H:%M:%S` " portstore ($$zargs $$opt): wrong bytes at the port $(RESET)"; exit 1; }; \
+	  done; \
+	done; \
+	rm -f $@.bin $@.log; touch $@
+all: portstore_io.ok
+# The loop of `kernel` is ld a,(bc); out; inc bc, and its compare reads the bound from HL (hl-pin).
+portstore_asm.asm: portstore.c
+	zcc +test -vn -compiler=80cc -O2 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+portstore_asm.ok: portstore_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld a,\(bc\) out \(_SERIAL\),a inc bc [A-Za-z0-9_]+: ld a,c sub l ld a,b sbc a,h' || { echo "port loop not in the short form"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld l,a ld h,0 out \(_SERIAL\),a' && { echo "dead widening before out"; exit 1; } || true
+	@touch $@
+all: portstore_asm.ok
 tosbound_off.bin: $(SOURCES) tosbound.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-bound-cmp -Cc--opt-disable=hl-pin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }

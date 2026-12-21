@@ -6223,6 +6223,15 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
     /* Port write. Must come before every fold below: those all assume the
        destination is memory, and a port is not addressable. */
     if (op->mem.kind == IR_MEM_PORT) {
+        /* `out (n),a` takes the byte in A: skip the word in HL and the copy back to A. */
+        if (op->src[0] >= 0 && op->mem.port->kind == IR_PORT_KIND_8
+            && !IS_RABBIT() && !IS_GBZ80() && c_cpu != CPU_Z180 && !IS_EZ80()
+            && !opt_disabled("port-byte-store")) {
+            if (f->vregs[op->src[0]].width == 1) load_byte_to_a(out, f, op->src[0]);
+            else load_byte_half_to_a(out, f, op->src[0], 0);
+            emit(out, "out\t(_%s),a", ir_sym_name(op->mem.sym));
+            return 0;
+        }
         if (op->src[0] < 0) {
             hl_about_to_change(-1);
             emit(out, "ld\thl,%d", (int)(op->imm & 0xffff));

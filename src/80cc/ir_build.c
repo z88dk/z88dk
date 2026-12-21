@@ -10125,6 +10125,21 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.kind      = IR_MEM_PORT;
                 o->mem.port      = pi;
                 o->mem.volatile_ = 1;
+                /* A byte port reads only the low byte, so a store of a widened byte takes the byte
+                   itself and the widening goes dead. */
+                if (o->kind == IR_ST_MEM && pi->kind == IR_PORT_KIND_8 && o->src[0] >= 0
+                    && !opt_disabled("port-byte-store")) {
+                    int sv = o->src[0], ndef = 0;
+                    const Op *wd = NULL;
+                    for (int b2 = 0; b2 < f->n_bbs; b2++)
+                        for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                            const Op *t = &f->bbs[b2].ops[j2];
+                            if (t->dst == sv) { ndef++; wd = t; }
+                        }
+                    if (ndef == 1 && wd && (wd->kind == IR_CONV_ZX || wd->kind == IR_CONV_SX)
+                        && wd->src[0] >= 0 && f->vregs[wd->src[0]].width == 1)
+                        o->src[0] = wd->src[0];
+                }
                 continue;
             }
             if ((o->kind == IR_LD_MEM || o->kind == IR_ST_MEM)

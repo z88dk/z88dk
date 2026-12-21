@@ -7405,6 +7405,10 @@ static InstrEffects instr_effects(const char *line)
     else if (!strcmp(m,"ldi")||!strcmp(m,"ldd")||!strcmp(m,"ldir")||!strcmp(m,"lddr"))
                                                          w |= IR_R_HL|IR_R_DE|IR_R_BC|IR_R_MEM|IR_R_F;
     else if (!strcmp(m,"scf")||!strcmp(m,"ccf"))         w |= IR_R_F;
+    /* Immediate-port I/O: `out (n),a` writes no register, `in a,(n)` writes A (flags untouched). Without
+       these an __sfr access read as an unknown line, which cancelled the hl-pin of any loop that does I/O. */
+    else if (!strcmp(m,"out") && !strcmp(o1,"a") && o0[0] == '(' && strcmp(o0,"(c)")) { /* no write */ }
+    else if (!strcmp(m,"in") && !strcmp(o0,"a") && o1[0] == '(' && strcmp(o1,"(c)"))    w |= IR_R_A;
     else if (!strcmp(m,"ret")||!strcmp(m,"jp")||!strcmp(m,"jr")||!strcmp(m,"nop")
           || !strcmp(m,"di")||!strcmp(m,"ei")||!strcmp(m,"halt")||!strcmp(m,"reti")
           || !strcmp(m,"retn")) { /* control/none */ }
