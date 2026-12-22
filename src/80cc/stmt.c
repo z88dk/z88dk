@@ -992,7 +992,7 @@ Node *docase(void)
     swnext->label = getlabel();
     constexpr(&value,&valtype, 1);
     if ( kind_is_decimal(valtype))
-        warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
+        errorfmt("Case label is not an integer constant", 1);
     if ( match("...") ) {
         /* GNU case range: `case 1 ... 5:` is a case for each value, all at one label. */
         double hi;
@@ -1002,6 +1002,8 @@ Node *docase(void)
 
         ext_check("case-ranges", "gnu", "a case range");
         constexpr(&hi, &hitype, 1);
+        if ( kind_is_decimal(hitype) )
+            errorfmt("Case label is not an integer constant", 1);
         top = (long)hi;
         if ( top < lo ) {
             errorfmt("Empty case range", 0);
