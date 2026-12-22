@@ -76,13 +76,20 @@ static void inttypes_macros(void)
     assertEqual(strcmp(buf, "-70000"), 0);
     sprintf(buf, "%" PRIx32, x32);
     assertEqual(strcmp(buf, "deadbeef"), 0);
-    sprintf(buf, "%" PRIdMAX, (intmax_t)42);
+#ifndef HAVE_PRINTF64
+    /* 8080 and gbz80 printf have no long-long conversion, so PRIdMAX is "ld". */
+    sprintf(buf, "%" PRIdMAX, (long)42);
     assertEqual(strcmp(buf, "42"), 0);
+#endif
     /* printf has no %i; PRIi* print through d */
     sprintf(buf, "%" PRIi16 "/%" PRIi32, (int16_t)-3, (int32_t)70000L);
     assertEqual(strcmp(buf, "-3/70000"), 0);
 #ifdef HAVE_PRINTF64
     /* 64-bit conversions: the sign is in the top byte, and x / X differ in case */
+    sprintf(buf, "%" PRIdMAX, (intmax_t)42);
+    assertEqual(strcmp(buf, "42"), 0);
+    sprintf(buf, "%" PRIdMAX, (intmax_t)-1099511627776LL);
+    assertEqual(strcmp(buf, "-1099511627776"), 0);
     sprintf(buf, "%" PRId64, (int64_t)200);
     assertEqual(strcmp(buf, "200"), 0);
     sprintf(buf, "%" PRId64, (int64_t)-200);

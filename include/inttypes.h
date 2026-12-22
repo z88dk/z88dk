@@ -1,9 +1,12 @@
 /*
  *  inttypes.h - format specifiers for the fixed-width types
  *
- *  Only the printf / scanf format macros are provided. intmax_t is a 32-bit
- *  long in the classic library, so PRIdMAX and friends are the long forms
- *  and imaxabs, imaxdiv, strtoimax and strtoumax do not exist.
+ *  Only the printf / scanf format macros are provided. intmax_t is
+ *  long long. PRIdMAX and friends are the long-long forms where printf
+ *  has that conversion. 8080 and gbz80 printf have no long-long
+ *  conversion, so those macros stay the long forms there. Classic scanf
+ *  has no long-long conversion, so the SCN*MAX macros stay the long forms.
+ *  imaxabs, imaxdiv, strtoimax and strtoumax do not exist.
  */
 
 #ifndef __INTTYPES_H__
@@ -39,8 +42,13 @@
 #define PRIiFAST16     "d"
 #define PRIiFAST32     "ld"
 
+#if !defined(__8080) && !defined(__GBZ80)
+#define PRIdMAX        "lld"
+#define PRIiMAX        "lld"
+#else
 #define PRIdMAX        "ld"
 #define PRIiMAX        "ld"
+#endif
 
 #define PRIdPTR        "d"
 #define PRIiPTR        "d"
@@ -93,10 +101,17 @@
 #define PRIXFAST16     "X"
 #define PRIXFAST32     "lX"
 
+#if !defined(__8080) && !defined(__GBZ80)
+#define PRIoMAX        "llo"
+#define PRIuMAX        "llu"
+#define PRIxMAX        "llx"
+#define PRIXMAX        "llX"
+#else
 #define PRIoMAX        "lo"
 #define PRIuMAX        "lu"
 #define PRIxMAX        "lx"
 #define PRIXMAX        "lX"
+#endif
 
 #define PRIoPTR        "o"
 #define PRIuPTR        "u"

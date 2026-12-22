@@ -9,7 +9,7 @@
 
 #ifndef _PTRDIFF_T
 #define _PTRDIFF_T
-typedef unsigned int ptrdiff_t;
+typedef int ptrdiff_t;
 #endif
 
 #ifndef _WCHAR_T
