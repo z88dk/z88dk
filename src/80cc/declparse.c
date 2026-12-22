@@ -2186,7 +2186,7 @@ Node *declare_local(int local_static)
                             cmatch(',');
                             needchar('}');
                         }
-                        if ( type->isbool && !expr_type->isbool )
+                        if ( type->isbool && pair->node )
                             pair->node = ast_to_bool(pair->node);
                         if ( const_object_eligible(type, 1) && pair->node ) {
                             Node *folded = ast_fold_constants(pair->node);
