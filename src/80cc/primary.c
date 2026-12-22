@@ -125,9 +125,11 @@ int primary(LVALUE* lval)
             k = heir1(lval);
             if (cmatch(',')) {
                 /* Comma operator: this expression's value is discarded
-                   but its side effects must be preserved. Collect the
-                   node into a chain; the final value (after the last
-                   comma) becomes the result. */
+                   but its side effects must be preserved. An lvalue
+                   operand is read here. The caller must not dereference
+                   the compound that holds it. */
+                if (k)
+                    rvalue(lval);
                 if (lval->node) {
                     if (comma_chain == NULL) comma_chain = array_init(NULL);
                     array_add(comma_chain, lval->node);
@@ -138,9 +140,19 @@ int primary(LVALUE* lval)
             break;
         }
         needchar(')');
-        if (comma_chain && lval->node) {
-            array_add(comma_chain, lval->node);
-            lval->node = ast_compound(comma_chain);
+        if (comma_chain) {
+            if (k)
+                rvalue(lval);
+            if (lval->node) {
+                array_add(comma_chain, lval->node);
+                lval->node = ast_compound(comma_chain);
+            }
+            /* The result is the last operand's value, already an rvalue.
+               Earlier operands can have side effects, so this is not a
+               constant expression. */
+            lval->indirect_kind = KIND_NONE;
+            lval->is_const = 0;
+            return 0;
         }
         //if ( k == 1 && lval->cast_type) docast(lval, lval);
         return k;
@@ -777,12 +789,15 @@ struct nodepair *test(int label, int parens)
                 array_add(comma_chain, lval.node);
                 lval.node = NULL;
             }
+            lval.is_const = 0;
         } else
             break;
     }
     if (comma_chain && lval.node) {
         array_add(comma_chain, lval.node);
         lval.node = ast_compound(comma_chain);
+        /* A comma is not a constant: the discarded operands still run. */
+        lval.is_const = 0;
     }
     if (parens)
         needchar(')');
