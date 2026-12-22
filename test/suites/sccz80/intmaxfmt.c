@@ -33,5 +33,23 @@ int main(void)
         if (sscanf("77", "%" SCNoMAX, &o) != 1 || o != 63) return 14;
         if (sscanf("42", "%" SCNuMAX, &u) != 1 || u != 42) return 15;
     }
+    /* %lld consumes all 8 argument bytes, including the high half that
+       these CPUs do not print. The next conversion must see its own
+       argument. 4294967301 is 2^32+5, so a missed skip reads 1. */
+    sprintf(buf, "A %lld %d", 5LL, 7);
+    if (strcmp(buf, "A 5 7") != 0) return 16;
+    sprintf(buf, "B %lld %s %x", -5LL, "z", 0x2a);
+    if (strcmp(buf, "B -5 z 2a") != 0) return 17;
+#if defined(__8080) || defined(__8085) || defined(__GBZ80) || defined(__GBZ80__) || defined(__VM1)
+    sprintf(buf, "%llu/%d", 4294967301ULL, 4);
+    if (strcmp(buf, "5/4") != 0) return 18;
+    sprintf(buf, "%lld/%d", -4294967297LL, 3);
+    if (strcmp(buf, "-1/3") != 0) return 19;
+#else
+    sprintf(buf, "%llu/%d", 4294967301ULL, 4);
+    if (strcmp(buf, "4294967301/4") != 0) return 18;
+    sprintf(buf, "%lld/%d", -4294967297LL, 3);
+    if (strcmp(buf, "-4294967297/3") != 0) return 19;
+#endif
     return 0;
 }

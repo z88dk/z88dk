@@ -24,6 +24,8 @@ PUBLIC __printf_res_long_flag
 PUBLIC __printf_get_width
 PUBLIC __printf_inc_buffer_length
 PUBLIC __printf_get_buffer_length
+PUBLIC __printf_mark_ll_skip
+PUBLIC __printf_consume_ll_high
 PUBLIC __printf_issccz80
 PUBLIC __printf_check_pad_right
 PUBLIC __printf_set_buffer_length
@@ -530,6 +532,70 @@ ENDIF
     ret
 
 
+
+; Remember that the current conversion is a long long, so the high
+; 4 argument bytes are skipped after the low half is read. The mark
+; lives in bit 7 of the buffer-length byte, which is still zero.
+; Preserves af, bc, de, hl.
+__printf_mark_ll_skip:
+    push    hl
+    push    de
+    push    af
+IF __CPU_GBZ80__
+    ld      hl,__printf_context
+    ld      a,(hl+)
+    ld      h,(hl)
+    ld      l,a
+ELSE
+    ld      hl,(__printf_context)
+ENDIF
+    ld      de,-10
+    add     hl,de
+    ld      a,(hl)
+    or      @10000000
+    ld      (hl),a
+    pop     af
+    pop     de
+    pop     hl
+    ret
+
+; If a long long was marked, step hl past the high 4 bytes and clear
+; the mark. a, b, d and e hold the value just read.
+; Preserves af, bc, de.
+__printf_consume_ll_high:
+    push    af
+    push    bc
+    push    de
+    push    hl
+IF __CPU_GBZ80__
+    ld      hl,__printf_context
+    ld      a,(hl+)
+    ld      h,(hl)
+    ld      l,a
+ELSE
+    ld      hl,(__printf_context)
+ENDIF
+    ld      de,-10
+    add     hl,de
+    ld      a,(hl)
+    and     @10000000
+    jr      z,consume_ll_high_keep
+    ld      a,(hl)
+    and     @01111111
+    ld      (hl),a
+    pop     hl
+    inc     hl
+    inc     hl
+    inc     hl
+    inc     hl
+    jr      consume_ll_high_out
+consume_ll_high_keep:
+    pop     hl
+consume_ll_high_out:
+    pop     de
+    pop     bc
+    pop     af
+    ret
 
 ; Get the length of the temporary buffer
 ; Exit: de = buffer length
