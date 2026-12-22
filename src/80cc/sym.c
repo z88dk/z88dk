@@ -243,11 +243,122 @@ SYMBOL *findstc(char* sname)
 }
 
 
+/* A derived name (st_<fn>_<var>, 00goto_<fn>_<label>) can be longer than
+   the symbol field. A name that already fits is stored as written.
+   A longer one is stored under a 126-character key: a prefix of the
+   full name, then 'x' and 16 hex digits of an FNV-1a-64 of the whole
+   string. The same full string always gets the same key. A candidate
+   that is already a symbol, or already the key of a different full
+   string, is skipped and the hash is mixed with a counter. Two
+   different strings therefore never share a stored name, and nothing
+   is cut down to a bare prefix. A direct identifier is still refused
+   at 127 characters before it reaches here. */
+typedef struct DerivedFull {
+    char *full;
+    char *key;
+    UT_hash_handle hh;
+} DerivedFull;
+
+typedef struct DerivedSlot {
+    char *key;
+    UT_hash_handle hh;
+} DerivedSlot;
+
+static DerivedFull *derived_by_full;
+static DerivedSlot *derived_by_key;
+
+static uint64_t derived_fnv1a(const char *s)
+{
+    uint64_t h = 14695981039346656037ull;
+
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+/* NAMESIZE-1 characters: keep, 'x', 16 hex digits. */
+static void derived_key_text(char *key, const char *full, uint64_t h)
+{
+    size_t keep = (size_t)NAMESIZE - 1 - 17;
+    size_t i;
+
+    memcpy(key, full, keep);
+    key[keep] = 'x';
+    for (i = 16; i > 0; i--) {
+        key[keep + i] = "0123456789abcdef"[h & 0xf];
+        h >>= 4;
+    }
+    key[NAMESIZE - 1] = 0;
+}
+
+/* True when this spelling is already a symbol or a reserved key.
+   Does not count as a use of the symbol. */
+static int derived_key_taken(const char *key)
+{
+    SYMBOL *ptr;
+    DerivedSlot *slot;
+
+    HASH_FIND_STR(symtab, key, ptr);
+    if (ptr)
+        return 1;
+    HASH_FIND_STR(derived_by_key, key, slot);
+    return slot != NULL;
+}
+
+static const char *sym_storage_name(const char *sname)
+{
+    DerivedFull *hit;
+    uint64_t h;
+    unsigned try;
+
+    if (sname == NULL || strlen(sname) < (size_t)NAMESIZE)
+        return sname;
+
+    HASH_FIND_STR(derived_by_full, sname, hit);
+    if (hit)
+        return hit->key;
+
+    h = derived_fnv1a(sname);
+    for (try = 0; try < 64; try++) {
+        char candidate[NAMESIZE];
+        char *fullcopy, *keycopy;
+        DerivedFull *full;
+        DerivedSlot *slot;
+        uint64_t mix = h + (uint64_t)try * 0x9E3779B97F4A7C15ull;
+
+        derived_key_text(candidate, sname, mix);
+        if (derived_key_taken(candidate))
+            continue;
+        fullcopy = STRDUP(sname);
+        keycopy = STRDUP(candidate);
+        full = fullcopy && keycopy ? CALLOC(1, sizeof(*full)) : NULL;
+        slot = full ? CALLOC(1, sizeof(*slot)) : NULL;
+        if (!slot) {
+            free(full);
+            free(fullcopy);
+            free(keycopy);
+            errorfmt("Out of memory", 1);
+            return sname;
+        }
+        full->full = fullcopy;
+        full->key = keycopy;
+        slot->key = keycopy;
+        HASH_ADD_KEYPTR(hh, derived_by_full, full->full, strlen(full->full), full);
+        HASH_ADD_KEYPTR(hh, derived_by_key, slot->key, strlen(slot->key), slot);
+        return keycopy;
+    }
+    errorfmt("a symbol name is too long", 1);
+    return sname;
+}
+
 SYMBOL* findglb(const char* sname)
 {
     SYMBOL *ptr;
+    const char *key = sym_storage_name(sname);
 
-    HASH_FIND_STR(symtab, sname, ptr);
+    HASH_FIND_STR(symtab, key, ptr);
     /* Every lookup counts as a use. A function is dropped only if its count is
        back to zero after the calls that were inlined are subtracted, so an
        over-count merely keeps a function (ADR 0144). */
@@ -307,6 +418,7 @@ SYMBOL* addglb(
     char* sname, Type *type, enum ident_type id, Kind kind,
     int value, enum storage_type storage)
 {
+    const char *key = sym_storage_name(sname);
     SYMBOL* ptr;
     if ((ptr = findglb(sname))) {
         /* an attribute on any declaration of a function holds for all of them */
@@ -340,7 +452,7 @@ SYMBOL* addglb(
         return (ptr);
     }
     ptr = CALLOC(1, sizeof(*ptr));
-    initialise_sym(ptr, sname, id, kind, storage);
+    initialise_sym(ptr, (char *)key, id, kind, storage);
     ptr->offset.i = value;
     ptr->ctype = type;
     if (type && (type->flags & PUREATTR)) ptr->pure_attr = 1;
@@ -395,10 +507,10 @@ static void initialise_sym(
     Kind kind,
     enum storage_type storage)
 {
-    /* A goto or a local static is stored under a derived name
-       (00goto_<fn>_<label>, st_<fn>_<name>). That name can be longer
-       than this field. A short copy would make two different long
-       names the same symbol, so the name is refused whole. */
+    /* Callers pass the storage key from sym_storage_name. A derived
+       name longer than this field has already been reduced there.
+       Anything that still does not fit is refused whole: a prefix
+       would make two different names one symbol. */
     {
         size_t room = sizeof(ptr->name);
         size_t n = strlen(sname);

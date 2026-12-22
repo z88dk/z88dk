@@ -2262,7 +2262,7 @@ Node *declare_local(int local_static)
                 sym->isassigned = 1;
                 sym->initialised = 1;
                 peek_const_object(sym, type, 1);
-                initials(namebuf, type, &init_node);
+                initials(sym->name, type, &init_node);
             } else {
                 sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
             }
@@ -2463,7 +2463,7 @@ static SYMBOL *declare_static_compound_literal(Type *type)
     }
     set_current_section("");             /* so the captured text names its own section */
     cap = outcapture_start();
-    initials(dropname, t, &init_node);
+    initials(sym->name, t, &init_node);
     text = outcapture_finish(cap, &len);
     gltptr = saved_gltptr;
     glblab = saved_glblab;
