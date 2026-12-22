@@ -31,6 +31,12 @@ TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test
 TARGET_RC2014 = test_rc2014_rshift_CODE.bin test_rc2014_lshift_CODE.bin test_rc2014_compare_CODE.bin test_rc2014_compare0_CODE.bin test_rc2014_compare_const_CODE.bin test_rc2014_compare_mconst_CODE.bin test_rc2014_compare_castconst_CODE.bin test_rc2014_mult_CODE.bin test_rc2014_division_CODE.bin test_rc2014_bitfields_CODE.bin test_rc2014_bitwise_CODE.bin test_rc2014_uminus_CODE.bin test_rc2014_loops_CODE.bin test_rc2014_selfstruct_CODE.bin
 TARGET_KC160 = test_kc160_bitfields.bin test_kc160_rshift.bin test_kc160_lshift.bin test_kc160_compare.bin test_kc160_compare0.bin test_kc160_compare_const.bin test_kc160_compare_mconst.bin test_kc160_compare_castconst.bin test_kc160_mult.bin test_kc160_division.bin test_kc160_bitwise.bin test_kc160_selfstruct.bin test_kc160_bytefast.bin
 
+# intmax format macros: 8-byte SCN*MAX and a PRIdMAX that prints a long-range value
+TARGET_8080 += test_8080_intmaxfmt.bin
+TARGET_8085 += test_8085_intmaxfmt.bin
+TARGET_VM1 += test_vm1_intmaxfmt.bin
+TARGET_GBZ80 += test_gbz80_intmaxfmt.bin
+
 
 CFILES = $(wildcard *.c)
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.

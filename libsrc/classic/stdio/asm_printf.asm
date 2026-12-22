@@ -11,6 +11,7 @@
 	EXTERN	__printf_context
 	EXTERN	__printf_res_long_flag
 	EXTERN	__printf_set_long_flag
+	EXTERN	__printf_issccz80
 
 
 ; Level 1 = %d, %i, %u, %ld, %lu, %c, %s
@@ -229,6 +230,19 @@ check_long_qualifier:
     jr      nz,no_long_qualifier
 IF __CPU_INTEL__ | __CPU_GBZ80__
     call    __printf_set_long_flag
+    ; A second l is a long long. sccz80's argument pointer addresses
+    ; the high half. Step to the low half and print that with the
+    ; long conversion. A value wider than a long is not printed in full.
+    ld      a,(hl)
+    cp      'l'
+    jr      nz,get_next_char
+    inc     hl
+    call    __printf_issccz80
+    jr      z,get_next_char
+    dec     de
+    dec     de
+    dec     de
+    dec     de
 ELSE
     set     6,(ix-4)
 ENDIF

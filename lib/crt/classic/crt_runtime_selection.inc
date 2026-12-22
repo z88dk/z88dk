@@ -191,6 +191,15 @@ ELSE
         ENDIF
 ENDIF
 
+; 8080, 8085, gbz80 and vm1 have no 64-bit number printer. %ll still
+; has to select the long converter: printf then prints the low 32 bits.
+IF (__CPU_INTEL__ || __CPU_GBZ80__) && DEFINED_CRT_printf_format_2
+	UNDEFINE temp_printf_ll
+	defc temp_printf_ll = CLIB_OPT_PRINTF
+	UNDEFINE CLIB_OPT_PRINTF
+	defc CLIB_OPT_PRINTF = temp_printf_ll | (CRT_printf_format_2 << 12)
+ENDIF
+
 IF DEFINED_CLIB_OPT_PRINTF_2
 	; User has specified the configuration level - force printf to be included
 	UNDEFINE NEED_printf

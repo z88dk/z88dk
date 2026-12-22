@@ -8,6 +8,7 @@
 
     EXTERN  __scanf_check_suppressed
     EXTERN  __scanf_check_long
+    EXTERN  __scanf_check_llflag
     EXTERN  __scanf_check_sign
     EXTERN  __scanf_increment_conversions
 
@@ -48,6 +49,31 @@ ENDIF
     ld      (hl),e
     inc     hl
     ld      (hl),d
+    ; %ll: four more bytes. A leading minus sign-extends; otherwise
+    ; zeros. The accumulator itself is only 32 bits.
+IF __CPU_INTEL__ | __CPU_GBZ80__
+    call    __scanf_check_llflag
+ELSE
+    bit     4,(ix-3)
+ENDIF
+    jr      z,scanf_getnumber_notlong
+IF __CPU_INTEL__ | __CPU_GBZ80__
+    call    __scanf_check_sign
+ELSE
+    bit     0,(ix-3)
+ENDIF
+    ld      a,0
+    jr      z,scanf_ll_extend
+    ld      a,255
+scanf_ll_extend:
+    inc     hl
+    ld      (hl),a
+    inc     hl
+    ld      (hl),a
+    inc     hl
+    ld      (hl),a
+    inc     hl
+    ld      (hl),a
 scanf_getnumber_notlong:
 IF __CPU_INTEL__ | __CPU_GBZ80__
     call    __scanf_increment_conversions

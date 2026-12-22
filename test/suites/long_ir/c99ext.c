@@ -58,7 +58,7 @@ static void longdouble(void)
     assertEqual(sizeof(long double), sizeof(double));
 }
 
-#if !defined(__8080) && !defined(__GBZ80)
+#if !defined(__8080) && !defined(__GBZ80) && !defined(__8085) && !defined(__VM1)
 /* the compiler picks the 64-bit printf conversions from the format strings */
 #define HAVE_PRINTF64 1
 #endif
@@ -76,11 +76,18 @@ static void inttypes_macros(void)
     assertEqual(strcmp(buf, "-70000"), 0);
     sprintf(buf, "%" PRIx32, x32);
     assertEqual(strcmp(buf, "deadbeef"), 0);
-#ifndef HAVE_PRINTF64
-    /* 8080 and gbz80 printf have no long-long conversion, so PRIdMAX is "ld". */
-    sprintf(buf, "%" PRIdMAX, (long)42);
-    assertEqual(strcmp(buf, "42"), 0);
-#endif
+    /* PRIdMAX matches intmax_t. The value fits in a long, so the
+     * 8080/8085/gbz80/vm1 low-half conversion prints it too. */
+    sprintf(buf, "%" PRIdMAX, (intmax_t)-123456789LL);
+    assertEqual(strcmp(buf, "-123456789"), 0);
+    {
+        intmax_t x = (intmax_t)0x1122334455667788LL;
+        uintmax_t u = (uintmax_t)0x1122334455667788ULL;
+        assertEqual(sscanf("-42", "%" SCNdMAX, &x), 1);
+        assertEqual(x == (intmax_t)-42, 1);
+        assertEqual(sscanf("42", "%" SCNuMAX, &u), 1);
+        assertEqual(u == (uintmax_t)42, 1);
+    }
     /* printf has no %i; PRIi* print through d */
     sprintf(buf, "%" PRIi16 "/%" PRIi32, (int16_t)-3, (int32_t)70000L);
     assertEqual(strcmp(buf, "-3/70000"), 0);
