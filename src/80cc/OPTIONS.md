@@ -171,6 +171,7 @@ exists (ADR 0010).
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
 | `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
 | `idx2-reuse` | the idx2 slot is a single whole-function owner instead of reusing it across non-overlapping live ranges |
+| `reject-resolve` | rejecting a word DE-home pick restores the pre-pick plan without re-checking its register overlaps, so a parameter homed in BC from entry and a loop counter homed in BC both stay resident and a store reads the pointer from the counter's BC (kc160 `idx2paramlate`) |
 | `idx2-call-ez80` | on ez80 in sp mode a value is not given an index home across calls |
 | `idx2-fp-calls` | in fp mode a function with calls gets no index home for a dereference-base parameter |
 | `idx2-fnptr` | a plain smallc-ABI function-pointer call blocks the index-register home (the pre-relaxation rule); fastcall/sc1 dispatch and far calls always block it |

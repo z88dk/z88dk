@@ -537,6 +537,7 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+$(call longir,idx2paramlate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # Every single-vreg alternative allocation of `kernel` must still compute the right answer.
 # IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
 # it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument

@@ -81,6 +81,7 @@ extern int c_reserve_iy;
    decided once slots are assigned (after ir_alloc), so the picker saves the
    pre-pick allocation here; the lowerer checks the region and, if none forms,
    restores this and re-slots — reverting the function to baseline. */
+static void resolve_overlapping_homes(Func *f);
 static int *word_home_prepick;
 static int hr_residency_window(const Func *f, int v, int *lo, int *hi);
 
@@ -228,6 +229,12 @@ void ir_alloc_word_home_reject(Func *f)
     f->word_home_vreg = -1;
     f->de_home_general = 0;
     f->de_home_is_ptr = 0;
+    /* The snapshot predates resolve_overlapping_homes, so the restore can bring
+       back two tenants of one register that the allocation had already told
+       apart: a parameter homed in BC from entry beside a loop counter that has
+       it for the loop. Resolve them again. */
+    if (!opt_disabled("reject-resolve"))
+        resolve_overlapping_homes(f);
     ir_assign_slots(f);
 }
 
