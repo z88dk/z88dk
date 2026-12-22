@@ -2680,6 +2680,19 @@ $(call longir,commalval,std fp 8080 8085 gbz80,-lm)
 $(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
 $(call longir,mainfold,std fp 8080 8085 gbz80)
 $(call longir,mainfall,std fp 8080 8085 gbz80)
+
+# z88dk-80cc's own preprocessor must see the same __STDC_VERSION__ as zcc.
+.PHONY: test_directstd
+all: test_directstd
+test_directstd: directstd.c
+	z88dk-80cc -mz80 -DEXPECT_STD=202311L directstd.c -o directstd_def.asm
+	z88dk-80cc -mz80 --std=c89 -DEXPECT_STD=199901L directstd.c -o directstd_c89.asm
+	z88dk-80cc -mz80 --std=c99 -DEXPECT_STD=199901L directstd.c -o directstd_c99.asm
+	z88dk-80cc -mz80 --std=c11 -DEXPECT_STD=201112L directstd.c -o directstd_c11.asm
+	z88dk-80cc -mz80 --std=c17 -DEXPECT_STD=201710L directstd.c -o directstd_c17.asm
+	z88dk-80cc -mz80 --std=c23 -DEXPECT_STD=202311L directstd.c -o directstd_c23.asm
+	z88dk-80cc -mz80 --std=c2y -DEXPECT_STD=202400L directstd.c -o directstd_c2y.asm
+	rm -f directstd_def.asm directstd_c89.asm directstd_c99.asm directstd_c11.asm directstd_c17.asm directstd_c23.asm directstd_c2y.asm
 $(call longir,inlinespec,std fp 8080 8085 gbz80,-lm)
 
 # The attribute spellings must compile to exactly the keyword spellings
