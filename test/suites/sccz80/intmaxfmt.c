@@ -20,5 +20,18 @@ int main(void)
     if (x != (intmax_t)-42) return 8;
     if (sscanf("42", "%" SCNuMAX, &u) != 1) return 9;
     if (u != (uintmax_t)42) return 10;
+    /* %d and %s in this file must not drop the %ll scanf handlers. */
+    {
+        int d = 0;
+        char word[8];
+        intmax_t o = 0;
+
+        if (sscanf("9", "%d", &d) != 1 || d != 9) return 11;
+        if (sscanf("hi", "%s", word) != 1 || strcmp(word, "hi") != 0) return 12;
+        u = 0;
+        if (sscanf("2a", "%" SCNxMAX, &u) != 1 || u != 0x2a) return 13;
+        if (sscanf("77", "%" SCNoMAX, &o) != 1 || o != 63) return 14;
+        if (sscanf("42", "%" SCNuMAX, &u) != 1 || u != 42) return 15;
+    }
     return 0;
 }

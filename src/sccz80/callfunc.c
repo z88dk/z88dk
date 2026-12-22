@@ -17,7 +17,7 @@
  */
 
 static int SetWatch(char* sym, int* isscanf);
-static int SetMiniFunc(unsigned char *arg, unsigned char *end, uint64_t *format_option_ptr);
+static int SetMiniFunc(unsigned char *arg, unsigned char *end, uint64_t *format_option_ptr, int isscanf);
 static Kind ForceArgs(Type *dest, Type *src, int isconst);
 
 
@@ -351,7 +351,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
                    last stored literal, so a truncated specifier cannot
                    read past the pool. */
                 if (off >= 0 && off < litptr)
-                    minifunc = SetMiniFunc(litq + off, litq + litptr, &format_option);
+                    minifunc = SetMiniFunc(litq + off, litq + litptr, &format_option, isscanf);
                 if (isscanf) {
                     scanf_format_option |= (uint32_t)format_option;
                 } else {
@@ -553,7 +553,7 @@ struct printf_format_s {
     { 0, 0, 0, 0, 0 }
 };
 
-static int SetMiniFunc(unsigned char *arg, unsigned char *end, uint64_t *format_option_ptr)
+static int SetMiniFunc(unsigned char *arg, unsigned char *end, uint64_t *format_option_ptr, int isscanf)
 {
     char c;
     int complex, islong;
@@ -607,9 +607,14 @@ static int SetMiniFunc(unsigned char *arg, unsigned char *end, uint64_t *format_
             if (fmt->fmt == *arg) {
                 if (complex < fmt->complex)
                     complex = fmt->complex;
-                if (islong == 2)
+                if (islong == 2) {
+                    /* Printf keeps %ll in the high word (CRT_printf_format_2).
+                       The scanf table is one 32-bit mask and selects the same
+                       handler as the short conversion, so that low bit stays. */
                     format_option |= (uint64_t)fmt->llval << 32;
-                else
+                    if (isscanf)
+                        format_option |= fmt->val;
+                } else
                     format_option |= islong ? fmt->lval : fmt->val;
                 if ( *arg == '[') {
                     while (arg < end && *arg && *arg != ']') arg++;

@@ -17,7 +17,7 @@
  */
 
 static int SetWatch(char* sym, int* isscanf);
-static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr);
+static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr, int isscanf);
 
 
 /*
@@ -129,7 +129,7 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
             uint64_t format_option = 0;
             if (ptr)
                 debug(DBG_ARG1, "Caughtarg!! %s", litq + (int)val + 1);
-            minifunc = SetMiniFunc(litq + (int)val + 1, &format_option);
+            minifunc = SetMiniFunc(litq + (int)val + 1, &format_option, isscanf);
             if (isscanf)
                 scanf_format_option |= (uint32_t)format_option;
             else
@@ -295,7 +295,7 @@ struct printf_format_s {
     { 0, 0, 0, 0, 0 }
 };
 
-static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr)
+static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr, int isscanf)
 {
     char c;
     int complex, islong;
@@ -343,9 +343,14 @@ static int SetMiniFunc(unsigned char* arg, uint64_t* format_option_ptr)
             if (fmt->fmt == *arg) {
                 if (complex < fmt->complex)
                     complex = fmt->complex;
-                if (islong == 2)
+                if (islong == 2) {
+                    /* Printf keeps %ll in the high word (CRT_printf_format_2).
+                       The scanf table is one 32-bit mask and selects the same
+                       handler as the short conversion, so that low bit stays. */
                     format_option |= (uint64_t)fmt->llval << 32;
-                else
+                    if (isscanf)
+                        format_option |= fmt->val;
+                } else
                     format_option |= islong ? fmt->lval : fmt->val;
                 if ( *arg == '[') {
                     while (*arg && *arg != ']') arg++;
