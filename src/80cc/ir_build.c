@@ -1047,13 +1047,17 @@ static int new_local_vreg(Builder *b, SYMBOL *sym)
    semantics: a partial initialiser zeroes the remainder, so `int a[4]
    = {9}` zeroes a[1..3]).
 
-   `*budget` caps the total stores (zero-fill of a big `= {0}` array
-   would explode the function — past the cap we bail with -2).
+   `*budget` counts the stores this walk emits. A big `= {0}` must not
+   become one store per leaf: once the leaf count passes
+   INIT_REGION_PREZERO the object is block-cleared first and a zero
+   leaf costs nothing. Explicit values still count, up to
+   INIT_REGION_MAX_STORES. Past that, -2.
 
    Returns 0 ok, -1 hard error (already reported), -2 unsupported
    shape (caller emits the build_fail; the partially built IR is
    discarded with the function). */
-#define INIT_REGION_MAX_STORES 128
+#define INIT_REGION_PREZERO    128
+#define INIT_REGION_MAX_STORES 1024
 
 /* Store one bitfield's initialiser into its storage unit at base+unit_off.
    The struct region was zeroed first (caller), so this only has to OR in
@@ -9215,10 +9219,12 @@ static int build_stmt(Builder *b, Node *n)
                 }
                 /* A leaf that reads the object being initialised (`int a[2] = { a[1], 1 }`)
                    sees it zeroed, the leaves then stored in list order: the same as sccz80.
-                   A list too long to store leaf by leaf is zeroed in one block, and only the
-                   leaves with a value are stored. IR_MEMSET lowers on every CPU: z80asm
-                   synthesises the djnz and ldir forms where the CPU has none. */
-                int too_long = init_store_estimate(n->sym->ctype) > INIT_REGION_MAX_STORES;
+                   A list past INIT_REGION_PREZERO is zeroed in one block, and only the
+                   leaves with a value are stored. The walk budget is larger than that
+                   threshold: the clear removed the implicit zeros, so a dense list of
+                   explicit values can still be stored. IR_MEMSET lowers on every CPU:
+                   z80asm synthesises the djnz and ldir forms where the CPU has none. */
+                int too_long = init_store_estimate(n->sym->ctype) > INIT_REGION_PREZERO;
                 int self_ref = ast_reads_sym(n->declvar, n->sym);
 
                 b->init_prezeroed = 0;
