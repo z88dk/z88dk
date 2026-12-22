@@ -354,18 +354,18 @@ static Type *call_ret_struct(const Node *n)
     return NULL;
 }
 
+/* Defined below. A comma arm has no type, so the conditional asks the
+   same helper that classifies a call argument. */
+static Type *node_struct_arg(Node *n);
+
 /* The struct type of a conditional whose arms are structs, or NULL. The conditional node carries no type of its own. */
 static Type *struct_ternary_type(const Node *n)
 {
     Type *t;
 
     if (!n || n->ast_type != AST_TERNARY || !n->then || !n->els) return NULL;
-    if (n->then->type && n->then->type->kind == KIND_STRUCT) return n->then->type;
-    if (n->els->type && n->els->type->kind == KIND_STRUCT) return n->els->type;
-    if ((t = call_ret_struct(n->then)) != NULL) return t;
-    if ((t = call_ret_struct(n->els)) != NULL) return t;
-    if ((t = struct_ternary_type(n->then)) != NULL) return t;
-    return struct_ternary_type(n->els);
+    if ((t = node_struct_arg((Node *)n->then)) != NULL) return t;
+    return node_struct_arg((Node *)n->els);
 }
 
 /* The struct type of an argument, or NULL. A comma has no type of its
