@@ -52,6 +52,11 @@ ENDIF
 IF !__CPU_INTEL__ && !__CPU_GBZ80__
     pop     ix
 ENDIF
+IF __CPU_GBZ80__
+    ; sdcc's gbz80 int result is DE. asm_scanf counted in HL.
+    ld      d,h
+    ld      e,l
+ENDIF
     ret
 
 
