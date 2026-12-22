@@ -53,6 +53,26 @@ static void test_struct_tail(void)
     Assert(n == 5 && y.a == 8 && y.b == 9, "a struct comma tail copies a global");
 }
 
+static int take_pair(struct Pair q)
+{
+    return q.a * 10 + q.b;
+}
+
+static void test_struct_arg(void)
+{
+    struct Pair x, *p;
+    int r;
+
+    x.a = 1;
+    x.b = 2;
+    n = 0;
+    r = take_pair((n = 3, x));
+    Assert(n == 3 && r == 12, "a struct comma argument copies x");
+    p = &x;
+    r = take_pair((n = 4, *p));
+    Assert(n == 4 && r == 12, "a struct comma argument copies *p");
+}
+
 static void test_condition(void)
 {
     int y = 0;
@@ -74,6 +94,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_lvalue_tail);
     suite_add_test(test_side_effect);
     suite_add_test(test_struct_tail);
+    suite_add_test(test_struct_arg);
     suite_add_test(test_condition);
     return suite_run();
 }

@@ -368,6 +368,34 @@ static Type *struct_ternary_type(const Node *n)
     return struct_ternary_type(n->els);
 }
 
+/* The struct type of an argument, or NULL. A comma has no type of its
+   own; the last operand is the object, and the parser presents it as a
+   deref. The call copies that object's size, not the comma node. */
+static Type *node_struct_arg(Node *n)
+{
+    Type *t;
+
+    if (!n) return NULL;
+    if (n->type && n->type->kind == KIND_STRUCT) return n->type;
+    if ((t = call_ret_struct(n)) != NULL) return t;
+    if ((t = struct_ternary_type(n)) != NULL) return t;
+    /* An offset-0 member is also a deref of the struct object, and its
+       type is the member. Only an aggregate, pointer, or untyped deref
+       is the object that a by-value parameter copies. */
+    if ((n->ast_type == OP_DEREF || n->ast_type == AST_DEREF)
+        && n->operand && n->operand->type
+        && n->operand->type->kind == KIND_STRUCT
+        && (!n->type || n->type->kind == KIND_STRUCT || ispointer(n->type)))
+        return n->operand->type;
+    if (n->ast_type == AST_COMPOUND_STMT && n->stmts) {
+        int n_stmts = (int)array_len(n->stmts);
+
+        if (n_stmts <= 0) return NULL;
+        return node_struct_arg(array_get_byindex(n->stmts, n_stmts - 1));
+    }
+    return NULL;
+}
+
 /* Address of a fresh anonymous aggregate in this frame: the result buffer of a
    struct-returning call that has no destination of its own (`f();`, `f().x`,
    `g(f())`). */
@@ -5520,7 +5548,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 for (int i = 0; i < n_args && all_ok; i++) {
                     Node *a = array_get_byindex(n->args, i);
                     int nvol = 0;
-                    if (!a || (a->type && a->type->kind == KIND_STRUCT) || struct_ternary_type(a)
+                    if (!a || node_struct_arg(a)
                         || !arg_pure_nonvolatile(a, &nvol))
                         all_ok = 0;
                     else {
@@ -5594,9 +5622,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                        struct decays to its address — push that 2-byte
                        pointer like any scalar (z88dk's lax by-reference
                        idiom, e.g. memcmp(struct,struct,n)). */
-                Type *a_sty = call_ret_struct(a);
-                if (!a_sty) a_sty = struct_ternary_type(a);
-                int arg_is_struct = a_sty || (a && a->type && a->type->kind == KIND_STRUCT);
+                Type *a_sty = node_struct_arg(a);
+                int arg_is_struct = a_sty != NULL;
                 Type *pt_i = call_param_type(n, n->sym->ctype, i);
                 int is_struct = arg_is_struct && pt_i && pt_i->kind == KIND_STRUCT;
                 if (is_struct) has_struct_arg = 1;
@@ -5669,7 +5696,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 /* Bytes this arg occupies on the caller stack: a struct's full
                    size (its vreg is just the 2-byte address), else the vreg
                    width. Drives the variadic count + caller cleanup. */
-                int struct_bytes = is_struct ? (a_sty ? a_sty->size : a->type->size) : 0;
+                int struct_bytes = is_struct ? a_sty->size : 0;
                 arg_pushed_bytes[i] = is_struct ? struct_bytes
                                                 : b->f->vregs[v].width;
                 if (b->cur_bb_id != push_bb) pushable = 0;
@@ -5879,7 +5906,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 Node *a = array_get_byindex(n->args, i);
                 /* Struct/union by value → its address (z88dk by-reference
                    aggregate ABI; same as the direct-call path above). */
-                int v = ((a && a->type && a->type->kind == KIND_STRUCT) || struct_ternary_type(a))
+                int v = node_struct_arg(a)
                       ? agg_lvalue_addr(b, a)
                       : build_expr(b, a);
                 if (v < 0) { free(args); return -1; }
