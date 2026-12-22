@@ -802,7 +802,7 @@ static Token* emit_token(
 }
 
 bool scan_source(Token** tokens, const SourceLine* lines) {
-    bool ok = true;
+    int start_errors = g_errors.count;
     const SourceLine* line = NULL;
     DL_FOREACH(lines, line) {
         bool saw_include = false;
@@ -843,7 +843,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     else {
                         if (line->next == NULL) {
                             error_at_line(start_line, "Block comment not ended");
-                            ok = false;
                             break;
                         }
                         else {
@@ -853,7 +852,7 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     }
                 }
 
-                if (ok) {
+                if (g_errors.count == start_errors) {
                     continue;
                 }
                 else {
@@ -872,7 +871,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     saw_include = false;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -885,7 +883,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = char_value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -930,7 +927,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -944,7 +940,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1030,7 +1025,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     saw_include = false;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1146,7 +1140,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1196,7 +1189,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1211,7 +1203,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     emit_token(tokens, TK_INT, line, p0, start, p)->value.int_value = value;
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1237,7 +1228,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
                     }
                 }
                 else {
-                    ok = false;
                     break;
                 }
                 continue;
@@ -1314,7 +1304,6 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
 
             // token not recognized
             error_at_line(line, "Invalid character '%c'", *p);
-            ok = false;
             break;
         }
 
@@ -1322,7 +1311,7 @@ bool scan_source(Token** tokens, const SourceLine* lines) {
         emit_token(tokens, TK_EOL, line, p0, p, p);
     }
 
-    return ok;
+    return g_errors.count == start_errors;
 }
 
 bool scan_text(Token** tokens, const char* text,

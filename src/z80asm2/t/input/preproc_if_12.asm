@@ -41,3 +41,31 @@
 #else
 	not reached
 #endif
+
+defc x1=0
+#if x1
+	not reached
+#else
+	ld a, 6
+#endif
+
+defc x2=1
+#if x2
+	ld a, 7
+#else
+	not reached
+#endif
+
+x3 equ 0
+#if x1
+	not reached
+#else
+	ld a, 8
+#endif
+
+x4 equ 1
+#if x2
+	ld a, 9
+#else
+	not reached
+#endif

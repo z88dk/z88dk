@@ -2296,6 +2296,8 @@ bool parse_source_file(const char* filename,
                        ConstSymbol* const_symbols,
                        FileEntry* includes,
                        Stmt** stmts) {
+    int start_errors = g_errors.count;
+
     // initialize output statements
     *stmts = NULL;
 
@@ -2317,5 +2319,5 @@ bool parse_source_file(const char* filename,
     }
 
     preproc_free(pp);
-    return g_errors.count == 0;
+    return g_errors.count == start_errors;
 }

@@ -22,17 +22,17 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    E00 = 0
-    E01 = 1
-    E02 = 1
-    E03 = 1
-    E04 = 0
-    E05 = 1
-    E06 = 1
-    E07 = 0
-    E08 = 0
-    E09 = 0
-    E10 = 0
-    E11 = 1
+    E00 = 0 (t//input/expr_logical.lst:1)
+    E01 = 1 (t//input/expr_logical.lst:2)
+    E02 = 1 (t//input/expr_logical.lst:3)
+    E03 = 1 (t//input/expr_logical.lst:4)
+    E04 = 0 (t//input/expr_logical.lst:5)
+    E05 = 1 (t//input/expr_logical.lst:6)
+    E06 = 1 (t//input/expr_logical.lst:7)
+    E07 = 0 (t//input/expr_logical.lst:8)
+    E08 = 0 (t//input/expr_logical.lst:9)
+    E09 = 0 (t//input/expr_logical.lst:10)
+    E10 = 0 (t//input/expr_logical.lst:11)
+    E11 = 1 (t//input/expr_logical.lst:12)
 Files:
   t//input/empty.asm

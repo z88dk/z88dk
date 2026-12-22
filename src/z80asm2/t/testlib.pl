@@ -61,7 +61,7 @@ sub check_text_file {
     my $diff = diff( \$exp_text, \$got_text, { STYLE => 'Unified' } );
     if ( $diff ne "" ) {
         diag $diff;
-        if ( $ENV{DEBUG} ) {
+        if ( $ENV{DEVELOPER} ) {
             system( "start \"\" WinMergeU.exe " . "$exp_file $got_file" );
         }
     }

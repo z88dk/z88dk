@@ -117,7 +117,6 @@ int main(int argc, char* argv[]) {
                                g_options.cpu_type, g_options.float_type,
                                g_options.const_symbols,
                                g_options.includes, &mod)) {
-                module_free(mod);
                 return EXIT_FAILURE;
             }
             module_dump(mod);

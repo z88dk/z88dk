@@ -130,6 +130,9 @@ typedef struct Preproc {
     // macros
     Macro* macros;
 
+    // constants from options and from DEFC/EQU
+    ConstSymbol* defcs;
+
     // nested IF stack for #if, #ifdef, #ifndef, #else, #elif, #endif
     IfFrame* if_stack;
     size_t if_stack_size;
@@ -137,7 +140,6 @@ typedef struct Preproc {
 
     // refer to the constants and includes from the command line options
     // weak pointer, do not free
-    ConstSymbol* const_symbols;
     FileEntry* includes;
 } Preproc;
 

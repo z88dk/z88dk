@@ -317,6 +317,11 @@ static void parse_define(const char* arg, const char* filename, int line_num) {
     // add will report error if symbol already exists
     const_symbols_add(&g_options.const_symbols, symbol_name, value, filename,
                       line_num);
+    if (g_options.verbose) {
+        printf("Define constant: %s = %s at %s:%d\n",
+               symbol_name, format_number(value),
+               filename, line_num);
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -415,7 +420,7 @@ bool parse_args(int argc, char* argv[]) {
     // search for -d and -v upfront
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-v") == 0 || strncmp(argv[i], "-d", 2) == 0) {
-            parse_option(argv[i], "<command line>", 0);
+            parse_option(argv[i], "<cmd-line>", 0);
         }
     }
 
@@ -439,7 +444,7 @@ bool parse_args(int argc, char* argv[]) {
         }
 
         if (!seen_dash_dash && argv[i][0] == '-') {
-            parse_option(argv[i], "<command line>", 0);
+            parse_option(argv[i], "<cmd-line>", 0);
         }
         else {
             FileEntry* stack = NULL;
@@ -468,7 +473,9 @@ void dump_args(void) {
         ConstSymbol* sym, * tmp;
         printf("  Constant symbols:\n");
         HASH_ITER(hh, g_options.const_symbols, sym, tmp) {
-            printf("    %s = %s\n", sym->name, format_number(sym->value));
+            printf("    %s = %s (%s:%d)\n",
+                   sym->name, format_number(sym->value),
+                   sym->filename, sym->line_num);
         }
     }
 

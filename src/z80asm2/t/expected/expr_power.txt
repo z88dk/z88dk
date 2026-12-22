@@ -16,11 +16,11 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    E00 = 8
-    E01 = 1
-    E02 = -8
-    E03 = 16
-    E04 = 512
-    E05 = 64
+    E00 = 8 (t//input/expr_power.lst:1)
+    E01 = 1 (t//input/expr_power.lst:2)
+    E02 = -8 (t//input/expr_power.lst:3)
+    E03 = 16 (t//input/expr_power.lst:4)
+    E04 = 512 (t//input/expr_power.lst:5)
+    E05 = 64 (t//input/expr_power.lst:6)
 Files:
   t//input/empty.asm

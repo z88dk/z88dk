@@ -18,10 +18,46 @@
 typedef uint8_t byte_t;
 
 //-----------------------------------------------------------------------------
+typedef enum {
+    SYMBOL_DECL_NONE,
+    SYMBOL_DECL_EXTERN,
+    SYMBOL_DECL_PUBLIC,
+    SYMBOL_DECL_GLOBAL,
+} SymbolDeclType;
+
+const char* symbol_decl_type_to_string(SymbolDeclType decl_type);
+
+//-----------------------------------------------------------------------------
+typedef struct SymbolDecl {
+    const char* name;               // symbol name, in string pool
+    SymbolDeclType decl_type;       // declaration type
+    const char* filename;           // source filename, in string pool
+    int line_num;                   // source line number
+    UT_hash_handle hh;              // makes this structure hashable
+} SymbolDecl;
+
+SymbolDecl* symbol_decl_new(const char* name, SymbolDeclType decl_type,
+                            const char* filename, int line_num);
+void symbol_decl_free(SymbolDecl* decl);
+void symbol_decl_dump(SymbolDecl* decl);
+
+void symbol_decls_free_all(SymbolDecl** head);
+void symbol_decls_dump_all(SymbolDecl** head);
+
+SymbolDecl* symbol_decls_lookup(SymbolDecl* const* head, const char* name);
+SymbolDecl* symbol_decls_add(SymbolDecl** head, const char* name,
+                             SymbolDeclType decl_type,
+                             const char* filename, int line_num);
+SymbolDecl* symbol_decls_replace(SymbolDecl** head, const char* name,
+                                 SymbolDeclType decl_type,
+                                 const char* filename, int line_num);
+
+//-----------------------------------------------------------------------------
 typedef struct Symbol {
     const char* name;               // symbol name, in string pool
     ObjSymbolType type;             // symbol type
     ObjSymbolScope scope;           // symbol scope
+    bool used;                      // symbol used in expressions
     int value;                      // symbol value
     Expr* expr;                     // expression for computed symbols
     const char* filename;           // source filename, in string pool
@@ -29,6 +65,8 @@ typedef struct Symbol {
     UT_hash_handle hh;              // makes this structure hashable
 } Symbol;
 
+Symbol* symbol_new(const char* name, ObjSymbolType type, ObjSymbolScope scope,
+                   const char* filename, int line_num);
 void symbol_free(Symbol* sym);
 void symbol_dump(const Symbol* sym);
 
@@ -98,6 +136,7 @@ typedef struct Module {
     const char* obj_filename;       // object file, in string pool
     Section* sections;              // linked list of sections
     Section* cur_section;           // current section
+    SymbolDecl* symbol_decls;       // hash table of symbol declarations
     Symbol* symbols;                // hash table of symbols
 } Module;
 

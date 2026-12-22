@@ -15,7 +15,7 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    A = 5
-    B = 2
+    A = 5 (t//input/expr_error_pow.lst:1)
+    B = 2 (t//input/expr_error_pow.lst:2)
 Files:
   t//input/empty.asm

@@ -18,13 +18,13 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    A = 5
-    B = 2
-    C = -3
-    E00 = 7
-    E01 = 7
-    E02 = -5
-    E03 = 1
-    E04 = 1
+    A = 5 (t//input/expr_symbols.lst:1)
+    B = 2 (t//input/expr_symbols.lst:2)
+    C = -3 (t//input/expr_symbols.lst:3)
+    E00 = 7 (t//input/expr_symbols.lst:4)
+    E01 = 7 (t//input/expr_symbols.lst:5)
+    E02 = -5 (t//input/expr_symbols.lst:6)
+    E03 = 1 (t//input/expr_symbols.lst:7)
+    E04 = 1 (t//input/expr_symbols.lst:8)
 Files:
   t//input/empty.asm

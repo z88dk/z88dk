@@ -74,15 +74,5 @@ typedef struct ExprEvalContext {
 } ExprEvalContext;
 
 bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result);
+bool expr_eval_tokens(const Token* tokens, ExprEvalContext* ctx, int* result);
 void expr_dump(const Expr* expr);
-
-//-----------------------------------------------------------------------------
-
-bool expr_tokens_is_const(const Token* tokens, Define* defines,
-                          int* result);
-bool expr_tokens_if_expr(const Token* tokens, Define* defines,
-                         int* result);
-bool expr_tokens_rept_expr(const Token* tokens, Define* defines,
-                           int* result);
-bool expr_define_is_const(const char* name, Define* defines,
-                          int* result);

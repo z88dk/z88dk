@@ -15,10 +15,10 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    E00 = 1
-    E01 = -1
-    E02 = 1
-    E03 = 0
-    E04 = 0
+    E00 = 1 (t//input/expr_unary.lst:1)
+    E01 = -1 (t//input/expr_unary.lst:2)
+    E02 = 1 (t//input/expr_unary.lst:3)
+    E03 = 0 (t//input/expr_unary.lst:4)
+    E04 = 0 (t//input/expr_unary.lst:5)
 Files:
   t//input/empty.asm

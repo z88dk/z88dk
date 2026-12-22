@@ -1,0 +1,11 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d6 t//input/asm_public_01.asm
+Add input file: t//input/asm_public_01.asm
+Assemble t//input/asm_public_01.asm to t//input/asm_public_01.o
+Module: asm_public_01
+    Source Filename: t//input/asm_public_01.asm
+    Object Filename: t//input/asm_public_01.o
+    Section: ""
+    SymbolDecl: name="x1", decl_type=PUBLIC, file=t//input/asm_public_01.asm:1
+    SymbolDecl: name="x2", decl_type=GLOBAL, file=t//input/asm_public_01.asm:6
+    SymbolDecl: name="x3", decl_type=PUBLIC, file=t//input/asm_public_01.asm:10

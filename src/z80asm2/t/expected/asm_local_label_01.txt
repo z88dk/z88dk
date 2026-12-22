@@ -1,0 +1,6 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d6 t//input/asm_local_label_01.asm
+Add input file: t//input/asm_local_label_01.asm
+Assemble t//input/asm_local_label_01.asm to t//input/asm_local_label_01.o
+t//input/asm_local_label_01.asm:1: error: Local label '@local1' defined before any global label
+t//input/asm_local_label_01.asm:6: error: Fully qualified local label 'xx@local3' not allowed

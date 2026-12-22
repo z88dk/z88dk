@@ -774,72 +774,71 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
             return false;
 
         case OP_IDENT: {
-            int value = 0;
-            if (ctx->const_symbols != NULL) {
-                ConstSymbol* symbol = const_symbols_lookup(&ctx->const_symbols,
-                                      node->value.symbol_name);
-                if (symbol == NULL) {
-                    if (ctx->undef_is_zero) {
-                        value = 0;
-                    }
-                    else {
-                        if (!ctx->probe_const) {
-                            error_at_filename(expr->filename, expr->line_num,
-                                              "Undefined symbol '%s'",
-                                              node->value.symbol_name);
-                        }
-                        xfree(stack);
-                        return false;
-                    }
-                }
-                else {
-                    value = symbol->value;
-                }
-            }
-            else if (ctx->defines != NULL) {
-                Define* define = preproc_define_lookup(&ctx->defines,
-                                                       node->value.symbol_name);
-                if (define == NULL) {
-                    if (ctx->undef_is_zero) {
-                        value = 0;
-                    }
-                    else {
-                        if (!ctx->probe_const) {
-                            error_at_filename(expr->filename, expr->line_num,
-                                              "Undefined symbol '%s'",
-                                              node->value.symbol_name);
-                        }
-                        xfree(stack);
-                        return false;
-                    }
-                }
-                else if (!expr_define_is_const(node->value.symbol_name,
-                                               ctx->defines, &value)) {
-                    if (!ctx->probe_const) {
-                        error_at_filename(expr->filename, expr->line_num,
-                                          "Constant expression expected '%s'",
-                                          node->value.symbol_name);
-                    }
-                    xfree(stack);
-                    return false;
-                }
-            }
-            else {
+            const char* name = node->value.symbol_name;
+
+            // search const symbols and defines
+            ConstSymbol* symbol = ctx->const_symbols != NULL ?
+                                  const_symbols_lookup(&ctx->const_symbols,
+                                          name) : NULL;
+            Define* define = ctx->defines != NULL ?
+                             preproc_define_lookup(&ctx->defines,
+                                                   name) : NULL;
+
+            // only one can be defined
+            xassert(!(symbol != NULL && define != NULL));
+
+            // not found
+            if (symbol == NULL && define == NULL) {
                 if (ctx->undef_is_zero) {
-                    value = 0;
+                    PUSH(0);
+                    continue;
                 }
                 else {
                     if (!ctx->probe_const) {
                         error_at_filename(expr->filename, expr->line_num,
                                           "Undefined symbol '%s'",
-                                          node->value.symbol_name);
+                                          name);
                     }
                     xfree(stack);
                     return false;
                 }
             }
 
-            PUSH(value);
+            // use symbol if defined
+            if (symbol != NULL) {
+                PUSH(symbol->value);
+                continue;
+            }
+
+            // use define if defined
+            if (define != NULL) {
+                // recursive call
+                if (define->probing) {
+                    xfree(stack);
+                    return false;
+                }
+
+                // recurse
+                int value = 0;
+                define->probing = true;
+                bool is_const = expr_eval_tokens(define->tokens, ctx, &value);
+                define->probing = false;
+                if (is_const) {
+                    PUSH(value);
+                    continue;
+                }
+                else {
+                    if (!ctx->probe_const) {
+                        error_at_filename(expr->filename, expr->line_num,
+                                          "symbol '%s' not constant", name);
+                    }
+                    xfree(stack);
+                    return false;
+                }
+            }
+
+            // not reached
+            xassert(0);
             break;
         }
         case OP_UNARY_MINUS:
@@ -1030,6 +1029,39 @@ bool expr_eval(const Expr* expr, ExprEvalContext* ctx, int* result) {
     return true;
 }
 
+bool expr_eval_tokens(const Token* tokens, ExprEvalContext* ctx, int* result) {
+    // parse the expression text an Expr
+    Expr* expr = expr_new();
+    const Token* p = tokens;
+    if (!expr_parse_tokens(expr, &p, true)) {
+        if (!ctx->probe_const) {
+            error_at_token(p, "Cannot parse '%s' in expression",
+                           p ? p->text : "end of line");
+        }
+        expr_free(expr);
+        return false;
+    }
+
+    // check if parse consumed all tokens
+    if (p != NULL && p->type != TK_EOL) {
+        if (!ctx->probe_const) {
+            error_at_token(p, "Extra text '%s' after expression", p->text);
+        }
+        expr_free(expr);
+        return false;
+    }
+
+    // probe the expression to see if it can be evaluated as a constant
+    if (!expr_eval(expr, ctx, result)) {
+        expr_free(expr);
+        return false;
+    }
+
+    // result is not the value of the expression
+    expr_free(expr);
+    return true;
+}
+
 void expr_dump(const Expr* expr) {
     if (expr == NULL || expr->text == NULL) {
         printf("<null>");
@@ -1037,108 +1069,4 @@ void expr_dump(const Expr* expr) {
     else {
         printf("%s", utstring_body(expr->text));
     }
-}
-
-bool expr_tokens_is_const(const Token* tokens, Define* defines, int* result) {
-    // parse the expression text of the define into an Expr
-    Expr* expr = expr_new();
-    const Token* p = tokens;
-    if (!expr_parse_tokens(expr, &p, true)) {
-        expr_free(expr);
-        return false;
-    }
-
-    // check if parse consumed all tokens
-    if (p != NULL && p->type != TK_EOL) {
-        expr_free(expr);
-        return false;
-    }
-
-    // probe the expression to see if it can be evaluated as a constant
-    ExprEvalContext ctx = { 0 };
-    ctx.probe_const = true;
-    ctx.defines = defines;
-    if (!expr_eval(expr, &ctx, result)) {
-        expr_free(expr);
-        return false;
-    }
-
-    expr_free(expr);
-    return true;
-}
-
-bool expr_tokens_if_expr(const Token* tokens, Define* defines, int* result) {
-    // parse the expression text of the IF argument into an Expr
-    Expr* expr = expr_new();
-    const Token* p = tokens;
-    if (!expr_parse_tokens(expr, &p, false)) {
-        // error already reported
-        expr_free(expr);
-        return false;
-    }
-
-    // check if parse consumed all tokens
-    if (p != NULL && p->type != TK_EOL) {
-        error_at_token(tokens, "Cannot parse '%s' in expression",
-                       p->text);
-        expr_free(expr);
-        return false;
-    }
-
-    // evaluate the expression
-    ExprEvalContext ctx = { 0 };
-    ctx.undef_is_zero = true;
-    ctx.defines = defines;
-    if (!expr_eval(expr, &ctx, result)) {
-        // error already reported
-        expr_free(expr);
-        return false;
-    }
-
-    expr_free(expr);
-    return true;
-}
-
-bool expr_tokens_rept_expr(const Token* tokens, Define* defines, int* result) {
-    // parse the expression text of the REPT argument into an Expr
-    Expr* expr = expr_new();
-    const Token* p = tokens;
-    if (!expr_parse_tokens(expr, &p, false)) {
-        // error already reported
-        expr_free(expr);
-        return false;
-    }
-
-    // check if parse consumed all tokens
-    if (p != NULL && p->type != TK_EOL) {
-        error_at_token(tokens, "Cannot parse '%s' in expression",
-                       p->text);
-        expr_free(expr);
-        return false;
-    }
-
-    // evaluate the expression
-    ExprEvalContext ctx = { 0 };
-    ctx.defines = defines;
-    if (!expr_eval(expr, &ctx, result)) {
-        // error already reported
-        expr_free(expr);
-        return false;
-    }
-
-    expr_free(expr);
-    return true;
-}
-
-bool expr_define_is_const(const char* name, Define* defines,
-                          int* result) {
-    Define* define = preproc_define_lookup(&defines, name);
-    if (define == NULL || define->probing) {
-        return false;
-    }
-
-    define->probing = true;
-    bool is_const = expr_tokens_is_const(define->tokens, defines, result);
-    define->probing = false;
-    return is_const;
 }

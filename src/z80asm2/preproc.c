@@ -285,10 +285,10 @@ Preproc* preproc_new(CpuType cpu_type, FloatType float_type,
     set_float_defines(pp, float_type, "<built-in>", 0);
 
     // copy weak pointers to const_symbols and includes from options
-    pp->const_symbols = const_symbols;
     pp->includes = includes;
 
-    // load symbols from options
+    // copy command line -D constants to defines, so that they are
+    // expanded as macros
     ConstSymbol* c_sym, *c_tmp;
     HASH_ITER(hh, const_symbols, c_sym, c_tmp) {
         // create new symbol
@@ -322,6 +322,7 @@ void preproc_free(Preproc* pp) {
     xfree(pp->if_stack);
     defines_free_all(&pp->defines);
     macros_free_all(&pp->macros);
+    const_symbols_free_all(&pp->defcs);
     xfree(pp);
 }
 
@@ -922,6 +923,61 @@ static bool collect_line(Preproc* pp, Token** line_tokens) {
 }
 
 //-----------------------------------------------------------------------------
+// Expressions
+//-----------------------------------------------------------------------------
+static bool pp_probe_expr(Preproc* pp, const Token* cursor, int* result) {
+    // probe the expression to see if it can be evaluated as a constant
+    ExprEvalContext ctx = { 0 };
+    ctx.probe_const = true;
+    ctx.defines = pp->defines;
+    ctx.const_symbols = pp->defcs;
+    return expr_eval_tokens(cursor, &ctx, result);
+}
+
+static bool pp_if_expr(Preproc* pp, const Token* cursor, int* result) {
+    // probe the IF expression to see if it can be evaluated as a constant
+    ExprEvalContext ctx = { 0 };
+    ctx.undef_is_zero = true;
+    ctx.defines = pp->defines;
+    ctx.const_symbols = pp->defcs;
+    return expr_eval_tokens(cursor, &ctx, result);
+}
+
+static bool pp_expr(Preproc* pp, const Token* cursor, int* result) {
+    // probe the IF expression to see if it can be evaluated as a constant
+    ExprEvalContext ctx = { 0 };
+    ctx.defines = pp->defines;
+    ctx.const_symbols = pp->defcs;
+    return expr_eval_tokens(cursor, &ctx, result);
+}
+
+static bool pp_define_is_const(Preproc* pp, const char* name, int* result) {
+    Define* define = preproc_define_lookup(&pp->defines, name);
+    if (define == NULL || define->probing) {
+        return false;
+    }
+
+    define->probing = true;
+    bool is_const = pp_probe_expr(pp, define->tokens, result);
+    define->probing = false;
+    return is_const;
+}
+
+static bool pp_is_defined(Preproc* pp, const char* name) {
+    ConstSymbol* symbol = const_symbols_lookup(&pp->defcs, name);
+    if (symbol != NULL) {
+        return true;
+    }
+
+    Define* define = preproc_define_lookup(&pp->defines, name);
+    if (define != NULL) {
+        return true;
+    }
+
+    return false;
+}
+
+//-----------------------------------------------------------------------------
 // Preproc directives processing
 //-----------------------------------------------------------------------------
 static bool process_include(Preproc* pp, Token** head) {
@@ -1158,7 +1214,7 @@ static bool rewrite_define_constant(Preproc* pp, Define* define,
     int line_num = (*head)->line_num;
 
     int value = 0;
-    if (expr_define_is_const(name, pp->defines, &value)) {
+    if (pp_define_is_const(pp, name, &value)) {
         tokens_free_all(&define->tokens);
         Token* value_token = xnew(Token);
         value_token->type = TK_INT;
@@ -1329,27 +1385,13 @@ static bool process_equ(Preproc* pp, Token** head) {
 
     // check if expression evaluates to a constant
     int value = 0;
-    if (!expr_tokens_is_const(p, pp->defines, &value)) {
+    if (!pp_probe_expr(pp, p, &value)) {
         return true;   // EQU passed to assembler for further processing
     }
 
-    // define the constant
-    Define* define = define_new(DEFINE_CONST, name_token->value.str_value,
-                                name_token->filename, name_token->line_num);
-
-    Token* value_token = xnew(Token);
-    value_token->type = TK_INT;
-    value_token->text = format_number(value);
-    value_token->value.int_value = value;
-    value_token->filename = name_token->filename;
-    value_token->line_num = name_token->line_num;
-    DL_APPEND(define->tokens, value_token);
-
     // add to pp->defines, check for redefinition
-    if (!preproc_define_add(&pp->defines, define)) {
-        // error already reported
-        return true;    // found EQU but error
-    }
+    const_symbols_add(&pp->defcs, name_token->value.str_value, value,
+                      name_token->filename, name_token->line_num);
 
     return true; // found EQU and defined constant
 }
@@ -1378,27 +1420,13 @@ static bool process_defc(Preproc* pp, Token** head) {
 
     // check if expression evaluates to a constant
     int value = 0;
-    if (!expr_tokens_is_const(p, pp->defines, &value)) {
+    if (!pp_probe_expr(pp, p, &value)) {
         return true;   // DEFC passed to assembler for further processing
     }
 
-    // define the constant
-    Define* define = define_new(DEFINE_CONST, name_token->value.str_value,
-                                name_token->filename, name_token->line_num);
-
-    Token* value_token = xnew(Token);
-    value_token->type = TK_INT;
-    value_token->text = format_number(value);
-    value_token->value.int_value = value;
-    value_token->filename = name_token->filename;
-    value_token->line_num = name_token->line_num;
-    DL_APPEND(define->tokens, value_token);
-
     // add to pp->defines, check for redefinition
-    if (!preproc_define_add(&pp->defines, define)) {
-        // error already reported
-        return true;    // found DEFC but error
-    }
+    const_symbols_add(&pp->defcs, name_token->value.str_value, value,
+                      name_token->filename, name_token->line_num);
 
     return true; // found DEFC and defined constant
 }
@@ -1419,7 +1447,7 @@ static bool process_if(Preproc* pp, Token** head) {
 
     // check if expression evaluates to a constant
     int value = 0;
-    if (!expr_tokens_if_expr(p, pp->defines, &value)) {
+    if (!pp_if_expr(pp, p, &value)) {
         // error already reported
         return true;    // found IF but error
     }
@@ -1468,8 +1496,7 @@ static bool process_ifdef(Preproc* pp, Token** head) {
     frame->line_num = (*head)->line_num;
     frame->parent_active =
         (pp->if_stack_size == 0) || pp->if_stack[pp->if_stack_size - 1].emitting;
-    frame->emitting = frame->parent_active &&
-                      (preproc_define_lookup(&pp->defines, name) != NULL);
+    frame->emitting = frame->parent_active && pp_is_defined(pp, name);
     frame->branch_taken = frame->emitting;
     frame->seen_else = false;
     pp->if_stack_size++;
@@ -1506,8 +1533,7 @@ static bool process_ifndef(Preproc* pp, Token** head) {
     frame->line_num = (*head)->line_num;
     frame->parent_active =
         (pp->if_stack_size == 0) || pp->if_stack[pp->if_stack_size - 1].emitting;
-    frame->emitting = frame->parent_active &&
-                      (preproc_define_lookup(&pp->defines, name) == NULL);
+    frame->emitting = frame->parent_active && !pp_is_defined(pp, name);
     frame->branch_taken = frame->emitting;
     frame->seen_else = false;
     pp->if_stack_size++;
@@ -1545,7 +1571,7 @@ static bool process_elseif(Preproc* pp, Token** head) {
 
     // check if expression evaluates to a constant
     int value = 0;
-    if (!expr_tokens_if_expr(p, pp->defines, &value)) {
+    if (!pp_if_expr(pp, p, &value)) {
         // error already reported
         return true;    // found ELSEIF but error
     }
@@ -1597,7 +1623,7 @@ static bool process_elseifdef(Preproc* pp, Token** head) {
     // update emitting state based on parent and branch taken
     frame->emitting = frame->parent_active &&
                       !frame->branch_taken &&
-                      (preproc_define_lookup(&pp->defines, name) != NULL);
+                      pp_is_defined(pp, name);
     frame->branch_taken |= frame->emitting;
 
     return true; // found ELSEIFDEF and processed it
@@ -1642,7 +1668,7 @@ static bool process_elseifndef(Preproc* pp, Token** head) {
     // update emitting state based on parent and branch taken
     frame->emitting = frame->parent_active &&
                       !frame->branch_taken &&
-                      (preproc_define_lookup(&pp->defines, name) == NULL);
+                      !pp_is_defined(pp, name);
     frame->branch_taken |= frame->emitting;
     return true; // found ELSEIFNDEF and processed it
 }
@@ -2278,7 +2304,7 @@ static bool process_defl(Preproc* pp, Token** head) {
     // try to parse the value tokens as an expression and evaluate it
     p = value_tokens;
     int result = 0;
-    if (!expr_tokens_is_const(p, pp->defines, &result)) {
+    if (!pp_probe_expr(pp, p, &result)) {
         // expression not constant, discard parse and store the tokens as is
     }
     else {
@@ -2371,7 +2397,7 @@ static bool process_rept(Preproc* pp, Token** head) {
 
     // check if expression evaluates to a constant
     int repeat_count = 0;
-    if (!expr_tokens_rept_expr(p, pp->defines, &repeat_count)) {
+    if (!pp_expr(pp, p, &repeat_count)) {
         // error already reported
         return true;    // found REPT but error
     }

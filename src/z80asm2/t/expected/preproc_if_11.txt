@@ -15,10 +15,10 @@ t//input/preproc_if_11.asm:10: error: ENDIF without matching IF
 t//input/preproc_if_11.asm:13: error: Multiple ELSE in the same IF block
 t//input/preproc_if_11.asm:17: error: Missing expression after ELSEIF
 t//input/preproc_if_11.asm:21: error: Missing expression after ELSEIF
-t//input/preproc_if_11.asm:23: error: Cannot parse 'x' in expression
+t//input/preproc_if_11.asm:23: error: Extra text 'x' after expression
 t//input/preproc_if_11.asm:24: error: ENDIF without matching IF
-t//input/preproc_if_11.asm:26: error: Cannot parse 'x' in expression
-t//input/preproc_if_11.asm:29: error: Cannot parse 'x' in expression
+t//input/preproc_if_11.asm:26: error: Extra text 'x' after expression
+t//input/preproc_if_11.asm:29: error: Extra text 'x' after expression
 t//input/preproc_if_11.asm:31: error: Unclosed IF-ENDIF block in file
 Define at <built-in>:0: __CPU_ZILOG__ = 1
 Define at <built-in>:0: __CPU_Z80__ = 1

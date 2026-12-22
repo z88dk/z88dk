@@ -18,9 +18,127 @@
 #include <stdio.h>
 #include <string.h>
 
+const char* symbol_decl_type_to_string(SymbolDeclType decl_type) {
+    static const char* decl_type_strings[] = {
+        [SYMBOL_DECL_NONE] = "NONE",
+        [SYMBOL_DECL_EXTERN] = "EXTERN",
+        [SYMBOL_DECL_PUBLIC] = "PUBLIC",
+        [SYMBOL_DECL_GLOBAL] = "GLOBAL"
+    };
+
+    return decl_type >= 0 &&
+           (size_t)decl_type < sizeof(decl_type_strings) / sizeof(decl_type_strings[0]) ?
+           decl_type_strings[decl_type] : "UNKNOWN";
+}
+
+//-----------------------------------------------------------------------------
+// Symbol declarations
+//-----------------------------------------------------------------------------
+SymbolDecl* symbol_decl_new(const char* name, SymbolDeclType decl_type,
+                            const char* filename, int line_num
+                           ) {
+    SymbolDecl* decl = xnew(SymbolDecl);
+    decl->name = spool_add(name);
+    decl->decl_type = decl_type;
+    decl->filename = spool_add(filename);
+    decl->line_num = line_num;
+    return decl;
+}
+
+void symbol_decl_free(SymbolDecl* decl) {
+    xfree(decl);
+}
+
+void symbol_decl_dump(SymbolDecl* decl) {
+    printf("    SymbolDecl: name=\"%s\", decl_type=%s, file=%s:%d\n",
+           decl->name,
+           symbol_decl_type_to_string(decl->decl_type),
+           decl->filename,
+           decl->line_num);
+}
+
+void symbol_decls_free_all(SymbolDecl** head) {
+    SymbolDecl* decl, * tmp;
+    HASH_ITER(hh, *head, decl, tmp) {
+        HASH_DEL(*head, decl);
+        symbol_decl_free(decl);
+    }
+}
+
+void symbol_decls_dump_all(SymbolDecl** head) {
+    SymbolDecl* decl, * tmp;
+    HASH_ITER(hh, *head, decl, tmp) {
+        symbol_decl_dump(decl);
+    }
+}
+
+SymbolDecl* symbol_decls_lookup(SymbolDecl* const* head, const char* name) {
+    SymbolDecl* decl;
+    HASH_FIND_STR(*head, name, decl);
+    return decl;
+}
+
+static SymbolDecl* symbol_decls_add_internal(SymbolDecl** head,
+        const char* name,
+        SymbolDeclType decl_type,
+        const char* filename, int line_num, bool replace
+                                            ) {
+    SymbolDecl* decl;
+    HASH_FIND_STR(*head, name, decl);  // decl: output pointer
+
+    if (decl != NULL) {
+        if (replace) {
+            decl->decl_type = decl_type;
+            decl->filename = spool_add(filename);
+            decl->line_num = line_num;
+        }
+        else if (decl->decl_type == decl_type) {
+            // same declaration type, ignore
+        }
+        else {
+            error_at_filename(filename, line_num,
+                              "Symbol '%s' already declared at %s:%d",
+                              name, decl->filename, decl->line_num);
+        }
+        return decl;
+    }
+
+    decl = symbol_decl_new(name, decl_type, filename, line_num);
+    HASH_ADD_STR(*head, name, decl);
+    return decl;
+}
+
+SymbolDecl* symbol_decls_add(SymbolDecl** head, const char* name,
+                             SymbolDeclType decl_type, const char* filename, int line_num
+                            ) {
+    return symbol_decls_add_internal(head, name, decl_type,
+                                     filename, line_num, false);
+}
+
+SymbolDecl* symbol_decls_replace(SymbolDecl** head, const char* name,
+                                 SymbolDeclType decl_type, const char* filename, int line_num
+                                ) {
+    return symbol_decls_add_internal(head, name, decl_type,
+                                     filename, line_num, true);
+}
+
 //-----------------------------------------------------------------------------
 // Symbols
 //-----------------------------------------------------------------------------
+Symbol* symbol_new(const char* name, ObjSymbolType type, ObjSymbolScope scope,
+                   const char* filename, int line_num
+                  ) {
+    Symbol* sym = xnew(Symbol);
+    sym->name = spool_add(name);
+    sym->type = type;
+    sym->scope = scope;
+    sym->filename = spool_add(filename);
+    sym->line_num = line_num;
+    sym->value = 0;
+    sym->expr = NULL;
+    return sym;
+}
+
 void symbol_free(Symbol* sym) {
     if (sym->expr) {
         expr_free(sym->expr);
@@ -90,14 +208,7 @@ static Symbol* symbols_add_internal(Symbol** head,
         return sym;
     }
 
-    sym = xnew(Symbol);
-    sym->name = spool_add(name);
-    sym->type = type;
-    sym->scope = scope;
-    sym->filename = spool_add(filename);
-    sym->line_num = line_num;
-    sym->value = 0;
-    sym->expr = NULL;
+    sym = symbol_new(name, type, scope, filename, line_num);
     HASH_ADD_STR(*head, name, sym);
     return sym;
 }
@@ -256,6 +367,7 @@ Module* module_new(const char* name,
 
 void module_free(Module* mod) {
     sections_free_all(&mod->sections);
+    symbol_decls_free_all(&mod->symbol_decls);
     symbols_free_all(&mod->symbols);
     xfree(mod);
 }
@@ -265,6 +377,7 @@ void module_dump(Module* mod) {
     printf("    Source Filename: %s\n", mod->src_filename);
     printf("    Object Filename: %s\n", mod->obj_filename);
     sections_dump_all(&mod->sections);
+    symbol_decls_dump_all(&mod->symbol_decls);
     symbols_dump_all(&mod->symbols);
 }
 
@@ -286,13 +399,265 @@ Section* module_get_section(Module* mod, const char* name) {
 }
 
 //-----------------------------------------------------------------------------
+// Analyze Statements
+//-----------------------------------------------------------------------------
+static bool resolve_local_labels(Module* mod, Stmt* stmts) {
+    (void)mod;
+    int start_errors = g_errors.count;
+
+    // empty string before first label
+    const char* last_label = spool_add("");
+
+    Stmt* stmt;
+    DL_FOREACH(stmts, stmt) {
+        switch (stmt->type) {
+        case STMT_LABEL: {
+            // check if local label
+            const char* at_pos = strchr(stmt->stmt.label, '@');
+
+            // no '@', so it's a global label
+            if (at_pos == NULL) {
+                last_label = stmt->stmt.label;  // update last label
+            }
+            // first label is local, error
+            else if (last_label[0] == '\0') {
+                error_at_filename(stmt->filename, stmt->line_num,
+                                  "Local label '%s' defined before any global label",
+                                  stmt->stmt.label);
+            }
+            // label does not start with '@', error
+            else if (at_pos != stmt->stmt.label) {
+                error_at_filename(stmt->filename, stmt->line_num,
+                                  "Fully qualified local label '%s' not allowed",
+                                  stmt->stmt.label);
+            }
+            // replace local label with last label
+            else {
+                const char* full_label = spool_printf("%s%s",
+                                                      last_label, stmt->stmt.label);
+                stmt->stmt.label = full_label;
+            }
+            break;
+        }
+
+        case STMT_DIRECTIVE: {
+            Directive* dir = stmt->stmt.dir;
+
+            // qualify local labels in directive expressions
+            Expr* expr;
+            DL_FOREACH(dir->exprs, expr) {
+                ExprNode* node;
+                DL_FOREACH(expr->rpn, node) {
+                    if (node->op == OP_IDENT) {
+                        if (node->value.symbol_name[0] == '@') {
+                            // qualify local label with last label
+                            const char* full_label = spool_printf("%s%s",
+                                                                  last_label, node->value.symbol_name);
+                            node->value.symbol_name = full_label;
+                        }
+                    }
+                }
+            }
+
+            DefBytes* db;
+            DL_FOREACH(dir->def_bytes, db) {
+                if (db->expr) {
+                    ExprNode* node;
+                    DL_FOREACH(db->expr->rpn, node) {
+                        if (node->op == OP_IDENT) {
+                            if (node->value.symbol_name[0] == '@') {
+                                // qualify local label with last label
+                                const char* full_label = spool_printf("%s%s",
+                                                                      last_label, node->value.symbol_name);
+                                node->value.symbol_name = full_label;
+                            }
+                        }
+                    }
+                }
+            }
+
+            DefgroupEntry* defgroup;
+            DL_FOREACH(dir->defgroup, defgroup) {
+                if (defgroup->expr) {
+                    ExprNode* node;
+                    DL_FOREACH(defgroup->expr->rpn, node) {
+                        if (node->op == OP_IDENT) {
+                            if (node->value.symbol_name[0] == '@') {
+                                // qualify local label with last label
+                                const char* full_label = spool_printf("%s%s",
+                                                                      last_label, node->value.symbol_name);
+                                node->value.symbol_name = full_label;
+                            }
+                        }
+                    }
+                }
+            }
+
+            DefvarsEntry* defvars;
+            DL_FOREACH(dir->defvars, defvars) {
+                if (defvars->count_expr) {
+                    ExprNode* node;
+                    DL_FOREACH(defvars->count_expr->rpn, node) {
+                        if (node->op == OP_IDENT) {
+                            if (node->value.symbol_name[0] == '@') {
+                                // qualify local label with last label
+                                const char* full_label = spool_printf("%s%s",
+                                                                      last_label, node->value.symbol_name);
+                                node->value.symbol_name = full_label;
+                            }
+                        }
+                    }
+                }
+            }
+            break;
+        }
+
+        case STMT_OPCODE: {
+            Opcode* opc = stmt->stmt.opc;
+            for (int i = 0; i < opc->num_operands; i++) {
+                Operand* operand = &opc->operands[i];
+                if (operand->expr != NULL) {
+                    ExprNode* node;
+                    DL_FOREACH(operand->expr->rpn, node) {
+                        if (node->op == OP_IDENT) {
+                            if (node->value.symbol_name[0] == '@') {
+                                // qualify local label with last label
+                                const char* full_label = spool_printf("%s%s",
+                                                                      last_label, node->value.symbol_name);
+                                node->value.symbol_name = full_label;
+                            }
+                        }
+                    }
+                }
+            }
+            break;
+        }
+
+        default:
+            xassert(false);  // unknown statement type
+        }
+    }
+
+    return g_errors.count == start_errors;
+}
+
+static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
+    Stmt* stmt;
+
+    int start_errors = g_errors.count;
+
+    // collect all defined symbols, to determine if GLOBAL are PUBLIC or EXTERN
+    SymbolDecl* defined_symbols = NULL;
+    DL_FOREACH(stmts, stmt) {
+        switch (stmt->type) {
+        case STMT_LABEL: {
+            const char* label = stmt->stmt.label;
+            SymbolDecl* decl = symbol_decls_lookup(&defined_symbols, label);
+            if (decl != NULL) {
+                error_at_filename(stmt->filename, stmt->line_num,
+                                  "Duplicate definition of '%s', previous definition at %s:%d",
+                                  label, decl->filename, decl->line_num);
+            }
+            else {
+                symbol_decls_add(&defined_symbols,
+                                 label,
+                                 SYMBOL_DECL_PUBLIC,  // will not be used, just to mark as defined
+                                 stmt->filename,
+                                 stmt->line_num);
+            }
+            break;
+        }
+
+        case STMT_DIRECTIVE: {
+            if (stmt->stmt.dir->directive == KW_DEFC) {
+                xassert(stmt->stmt.dir->names != NULL);
+                const char* name = stmt->stmt.dir->names->name;
+                SymbolDecl* decl = symbol_decls_lookup(&defined_symbols, name);
+                if (decl != NULL) {
+                    error_at_filename(stmt->filename, stmt->line_num,
+                                      "Duplicate definition of '%s', previous definition at %s:%d",
+                                      name, decl->filename, decl->line_num);
+                }
+                else {
+                    symbol_decls_add(&defined_symbols,
+                                     name,
+                                     SYMBOL_DECL_PUBLIC,  // will not be used, just to mark as defined
+                                     stmt->filename,
+                                     stmt->line_num);
+                }
+            }
+            break;
+        }
+
+        case STMT_OPCODE:
+            // nothing to do
+            break;
+
+        default:
+            xassert(0);
+        }
+    }
+
+    // collect EXTERN
+    DL_FOREACH(stmts, stmt) {
+        if (stmt->type == STMT_DIRECTIVE &&
+                stmt->stmt.dir->directive == KW_EXTERN
+           ) {
+            NameEntry* entry;
+            DL_FOREACH(stmt->stmt.dir->names, entry) {
+                symbol_decls_replace(&mod->symbol_decls,
+                                     entry->name,
+                                     SYMBOL_DECL_EXTERN,
+                                     stmt->filename,
+                                     stmt->line_num);
+            }
+        }
+    }
+
+    // collect PUBLIC, GLOBAL and overwrite previous EXTERN declarations
+    DL_FOREACH(stmts, stmt) {
+        if (stmt->type == STMT_DIRECTIVE &&
+                (stmt->stmt.dir->directive == KW_PUBLIC ||
+                 stmt->stmt.dir->directive == KW_GLOBAL)
+           ) {
+            NameEntry* entry;
+            DL_FOREACH(stmt->stmt.dir->names, entry) {
+                symbol_decls_replace(&mod->symbol_decls,
+                                     entry->name,
+                                     stmt->stmt.dir->directive == KW_PUBLIC ?
+                                     SYMBOL_DECL_PUBLIC : SYMBOL_DECL_GLOBAL,
+                                     stmt->filename,
+                                     stmt->line_num);
+            }
+        }
+    }
+
+    return g_errors.count == start_errors;
+}
+
+static bool analyze_statements(Module* mod, Stmt* stmts) {
+    if (!resolve_local_labels(mod, stmts)) {
+        return false;
+    }
+    if (!collect_symbol_decls(mod, stmts)) {
+        return false;
+    }
+
+    Stmt* stmt;
+    DL_FOREACH(stmts, stmt) {
+        // Analyze each statement here
+        // For now, just print the statement type
+    }
+    return true;
+}
+
+//-----------------------------------------------------------------------------
 // Driver
 //-----------------------------------------------------------------------------
 bool assemble_file(const char* src_filename, const char* obj_filename,
                    CpuType cpu_type, FloatType float_type,
                    ConstSymbol* const_symbols, FileEntry* includes,
-                   Module** module_out
-                  ) {
+                   Module** module_out) {
     if (g_options.verbose) {
         printf("Assemble %s to %s\n", src_filename, obj_filename);
     }
@@ -311,13 +676,16 @@ bool assemble_file(const char* src_filename, const char* obj_filename,
     const char* mod_name = file_basename(src_filename);
     Module* mod = module_new(mod_name, src_filename, obj_filename);
 
+    if (!analyze_statements(mod, stmts)) {
+        stmts_free_all(&stmts);
+        module_free(mod);
+        return false;
+    }
+
     stmts_free_all(&stmts);
     *module_out = mod;
     return true;
 }
-
-
-
 
 #if 0
 static bool compute_const_exprs(Module* mod) {
@@ -368,3 +736,4 @@ static bool compute_const_exprs(Module* mod) {
 }
 
 #endif
+

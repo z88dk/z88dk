@@ -13,6 +13,18 @@ t//input/preproc_if_02.asm:22:
 t//input/preproc_if_02.asm:26:  ld a, 4
 t//input/preproc_if_02.asm:30: 
 t//input/preproc_if_02.asm:34:  ld a, 5
+t//input/preproc_if_02.asm:44: 
+t//input/preproc_if_02.asm:45: defc x1=0
+t//input/preproc_if_02.asm:49:  ld a, 6
+t//input/preproc_if_02.asm:51: 
+t//input/preproc_if_02.asm:52: defc x2=1
+t//input/preproc_if_02.asm:54:  ld a, 7
+t//input/preproc_if_02.asm:58: 
+t//input/preproc_if_02.asm:59: x3 equ 0
+t//input/preproc_if_02.asm:63:  ld a, 8
+t//input/preproc_if_02.asm:65: 
+t//input/preproc_if_02.asm:66: x4 equ 1
+t//input/preproc_if_02.asm:68:  ld a, 9
 Define at <built-in>:0: __CPU_ZILOG__ = 1
 Define at <built-in>:0: __CPU_Z80__ = 1
 Define at <built-in>:0: __FLOAT_genmath__ = 1

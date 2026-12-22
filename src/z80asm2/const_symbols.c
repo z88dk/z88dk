@@ -31,11 +31,6 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
             elem->filename = spool_add(filename);
             elem->line_num = line_num;
             elem->value = value;
-
-            if (g_options.verbose) {
-                printf("Replace constant: %s = %s at %s:%d\n",
-                       name, format_number(value), filename, line_num);
-            }
         }
         else {
             error_at_filename(filename, line_num,
@@ -51,11 +46,6 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
     elem->line_num = line_num;
     elem->value = value;
     HASH_ADD_STR(*head, name, elem);
-
-    if (g_options.verbose) {
-        printf("Define constant: %s = %s at %s:%d\n",
-               name, format_number(value), filename, line_num);
-    }
 }
 
 void const_symbols_add(ConstSymbol** head, const char* name, int value,

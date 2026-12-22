@@ -1,0 +1,5 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d6 t//input/asm_duplicate_defs_01.asm
+Add input file: t//input/asm_duplicate_defs_01.asm
+Assemble t//input/asm_duplicate_defs_01.asm to t//input/asm_duplicate_defs_01.o
+t//input/asm_duplicate_defs_01.asm:8: error: Constant symbol 'x3' already defined at t//input/asm_duplicate_defs_01.asm:7

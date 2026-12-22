@@ -20,15 +20,15 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    E00 = 7
-    E01 = 9
-    E02 = 9
-    E03 = 10
-    E04 = 14
-    E05 = 14
-    E06 = 20
-    E07 = 20
-    E08 = 0
-    E09 = 0
+    E00 = 7 (t//input/expr_precedence.lst:1)
+    E01 = 9 (t//input/expr_precedence.lst:2)
+    E02 = 9 (t//input/expr_precedence.lst:3)
+    E03 = 10 (t//input/expr_precedence.lst:4)
+    E04 = 14 (t//input/expr_precedence.lst:5)
+    E05 = 14 (t//input/expr_precedence.lst:6)
+    E06 = 20 (t//input/expr_precedence.lst:7)
+    E07 = 20 (t//input/expr_precedence.lst:8)
+    E08 = 0 (t//input/expr_precedence.lst:9)
+    E09 = 0 (t//input/expr_precedence.lst:10)
 Files:
   t//input/empty.asm

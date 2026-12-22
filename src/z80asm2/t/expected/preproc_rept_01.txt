@@ -10,7 +10,7 @@ t//input/preproc_rept_01.asm:5: error: Assembler program counter ($) not constan
 t//input/preproc_rept_01.asm:6: error: ENDR without matching REPT
 t//input/preproc_rept_01.asm:7: error: Undefined symbol 'undefined'
 t//input/preproc_rept_01.asm:8: error: ENDR without matching REPT
-t//input/preproc_rept_01.asm:9: error: Cannot parse 'extra' in expression
+t//input/preproc_rept_01.asm:9: error: Extra text 'extra' after expression
 t//input/preproc_rept_01.asm:10: error: ENDR without matching REPT
 t//input/preproc_rept_01.asm:11: error: Unexpected end of file while collecting REPT body
 Define at <built-in>:0: __CPU_ZILOG__ = 1

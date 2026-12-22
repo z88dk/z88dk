@@ -18,13 +18,13 @@ Command line arguments:
   FLOAT type: genmath
   Dump level: 1
   Constant symbols:
-    E00 = 24
-    E01 = 17
-    E02 = 32
-    E03 = 7
-    E04 = 2
-    E05 = -2
-    E06 = 0
-    E07 = 0
+    E00 = 24 (t//input/expr_mixed.lst:1)
+    E01 = 17 (t//input/expr_mixed.lst:2)
+    E02 = 32 (t//input/expr_mixed.lst:3)
+    E03 = 7 (t//input/expr_mixed.lst:4)
+    E04 = 2 (t//input/expr_mixed.lst:5)
+    E05 = -2 (t//input/expr_mixed.lst:6)
+    E06 = 0 (t//input/expr_mixed.lst:7)
+    E07 = 0 (t//input/expr_mixed.lst:8)
 Files:
   t//input/empty.asm
