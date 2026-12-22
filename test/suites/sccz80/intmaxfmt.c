@@ -51,5 +51,47 @@ int main(void)
     sprintf(buf, "%lld/%d", -4294967297LL, 3);
     if (strcmp(buf, "-4294967297/3") != 0) return 19;
 #endif
+    /* -0 must store zero. A minus fills 0xff only when the 32-bit
+       result is not zero, for both signed and unsigned conversions.
+       %llx reads hex, so its wide values are hex strings. */
+    {
+        intmax_t s;
+        uintmax_t u, bits;
+
+        if (sscanf("-0", "%lld", &s) != 1 || s != 0) return 20;
+        if (sscanf("-0", "%llu", &u) != 1 || u != 0) return 21;
+        if (sscanf("0", "%lld", &s) != 1 || s != 0) return 22;
+        if (sscanf("+0", "%lld", &s) != 1 || s != 0) return 23;
+        if (sscanf("7", "%lld", &s) != 1 || s != 7) return 24;
+        if (sscanf("-5", "%lld", &s) != 1 || s != (intmax_t)-5) return 25;
+        if (sscanf("+5", "%lld", &s) != 1 || s != 5) return 26;
+        if (sscanf("2147483648", "%lld", &s) != 1 || s != (intmax_t)2147483648LL) return 27;
+        if (sscanf("4294967295", "%lld", &s) != 1 || s != (intmax_t)4294967295LL) return 28;
+        if (sscanf("-2147483648", "%lld", &s) != 1) return 29;
+        memcpy(&bits, &s, sizeof bits);
+        if (bits != 0xffffffff80000000ULL) return 30;
+        if (sscanf("-4294967295", "%lld", &s) != 1) return 31;
+        memcpy(&bits, &s, sizeof bits);
+        if (bits != 0xffffffff00000001ULL) return 32;
+        /* A magnitude of 2^32 does not fit in the 32-bit accumulator.
+           -4294967295 is the widest negative value that does. */
+        if (sscanf("-5", "%llu", &u) != 1 || u != 0xfffffffffffffffbULL) return 35;
+        if (sscanf("-0", "%lli", &s) != 1 || s != 0) return 36;
+        if (sscanf("-5", "%lli", &s) != 1 || s != (intmax_t)-5) return 37;
+        if (sscanf("7", "%llu", &u) != 1 || u != 7) return 38;
+        if (sscanf("+0", "%llu", &u) != 1 || u != 0) return 39;
+        if (sscanf("2147483648", "%llu", &u) != 1 || u != 2147483648ULL) return 40;
+        if (sscanf("4294967295", "%llu", &u) != 1 || u != 4294967295ULL) return 41;
+        if (sscanf("-2147483648", "%llu", &u) != 1 || u != 0xffffffff80000000ULL) return 42;
+        if (sscanf("-4294967295", "%llu", &u) != 1 || u != 0xffffffff00000001ULL) return 43;
+        if (sscanf("7", "%llx", &u) != 1 || u != 7) return 44;
+        if (sscanf("-5", "%llx", &u) != 1 || u != 0xfffffffffffffffbULL) return 45;
+        if (sscanf("-0", "%llx", &u) != 1 || u != 0) return 46;
+        if (sscanf("0", "%llx", &u) != 1 || u != 0) return 47;
+        if (sscanf("+0", "%llx", &u) != 1 || u != 0) return 48;
+        if (sscanf("7fffffff", "%llx", &u) != 1 || u != 0x7fffffffULL) return 49;
+        if (sscanf("80000000", "%llx", &u) != 1 || u != 0x80000000ULL) return 50;
+        if (sscanf("ffffffff", "%llx", &u) != 1 || u != 0xffffffffULL) return 51;
+    }
     return 0;
 }

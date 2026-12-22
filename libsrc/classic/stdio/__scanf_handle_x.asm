@@ -58,6 +58,26 @@ ELSE
     bit     1,(ix-3)
 ENDIF
     jp      z,scanf_loop
+    ; The flag check returns its result in a.
+    xor     a
+    inc     de
+    ld      (de),a
+    inc     de
+    ld      (de),a
+    ; %ll stores eight bytes. A lone 0 is zero in the high half too,
+    ; including when a minus was present (-0).
+IF __CPU_INTEL__ | __CPU_GBZ80__
+    EXTERN  __scanf_check_llflag
+    call    __scanf_check_llflag
+ELSE
+    bit     4,(ix-3)
+ENDIF
+    jp      z,scanf_loop
+    xor     a
+    inc     de
+    ld      (de),a
+    inc     de
+    ld      (de),a
     inc     de
     ld      (de),a
     inc     de
