@@ -611,6 +611,24 @@ divbytecompound_asm.ok: divbytecompound_asm.asm divbytecompound_off.asm
 	@grep -qE 'call[[:space:]]+l_div_u' divbytecompound_fns_off.txt || { echo "disable switch ignored"; exit 1; }
 	@touch $@
 all: divbytecompound_asm.ok
+$(call longir,tailforward,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# A call that hands on the function's own trailing parameters is a jump (no call, no pushes, no pops);
+# a swapped, changed or constant argument or a converted result stays a call, and
+# --opt-disable=tail-forward brings every call back.
+tailforward_asm.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_fp.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_off.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=tail-forward -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_asm.ok: tailforward_asm.asm tailforward_fp.asm tailforward_off.asm
+	@for v in asm fp off; do awk '/^\._tf_[a-z0-9_]+$$/ {p=1; next} /^\._/ {p=0} p' tailforward_$$v.asm > tailforward_tf_$$v.txt; awk '/^\._tn_[a-z0-9_]+$$/ {p=1; next} /^\._/ {p=0} p' tailforward_$$v.asm > tailforward_tn_$$v.txt; done
+	@test -s tailforward_tf_asm.txt && test -s tailforward_tn_asm.txt || { echo "no tf_ or tn_ functions found"; exit 1; }
+	@for v in asm fp; do grep -qE '^[[:space:]]+call[[:space:]]' tailforward_tf_$$v.txt && { echo "the $$v build still calls from a forwarding function"; exit 1; } || true; grep -qE '^[[:space:]]+jp[[:space:]]+_ts_add3' tailforward_tf_$$v.txt || { echo "no jp to the callee in the $$v build"; exit 1; }; done
+	@for v in asm fp off; do grep -qE '^[[:space:]]+call[[:space:]]+_ts_' tailforward_tn_$$v.txt || { echo "the $$v build does not call from a non-forwarding function"; exit 1; }; done
+	@grep -qE '^[[:space:]]+call[[:space:]]+_ts_add3' tailforward_tf_off.txt 2>/dev/null || grep -qE '^[[:space:]]+call[[:space:]]+_ts_add3' tailforward_tf_off.txt || { echo "--opt-disable=tail-forward did not bring the calls back"; exit 1; }
+	@touch $@
+all: tailforward_asm.ok
 # Every single-vreg alternative allocation of `kernel` must still compute the right answer.
 # IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
 # it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument

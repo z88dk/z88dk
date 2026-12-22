@@ -25,6 +25,8 @@ static int gen_call(FILE *out, Func *f, const Op *op)
         fputs("ir_lower: IR_CALL with NULL CallInfo\n", stderr);
         return -1;
     }
+    /* [tail-forward] Nothing to emit: the IR_RET that follows jumps to the target. */
+    if (ci->tail) return 0;
     int is_indirect = (ci->target == NULL);
     if (is_indirect && ci->fnptr_vreg < 0) {
         fputs("ir_lower: indirect IR_CALL missing fnptr_vreg\n",

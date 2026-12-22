@@ -8579,6 +8579,16 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
     lower_cur_op   = op;
     int width = 0;
     int is_acc = 0;
+    /* [tail-forward] The op before this return is a call that became a jump: tear the frame
+       down as for any return, but nothing rides in HL/DE across it, and finish with `jp`. */
+    const CallInfo *tail_ci = NULL;
+    if (cur_bb && cur_op_idx > 0) {
+        int k = cur_op_idx - 1;
+        while (k > 0 && cur_bb->ops[k].kind == IR_NOP) k--;
+        if (cur_bb->ops[k].kind == IR_CALL && cur_bb->ops[k].call && cur_bb->ops[k].call->tail)
+            tail_ci = cur_bb->ops[k].call;
+    }
+    if (tail_ci) is_acc = 1;
     if (op->src[0] >= 0) {
         width = f->vregs[op->src[0]].width;
         if (width > 4) {
@@ -8836,6 +8846,11 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
             emit(out, "ld\ta,l");          /* 1-byte return -> A */
         else
             emit_ex_de_hl(out);        /* 2B -> DE; 4B native DEHL -> sc1 HLDE */
+    }
+    if (tail_ci) {
+        emit(out, "jp\t%s%s", ir_sym_prefix(tail_ci->target),
+             tail_ci->target_name ? tail_ci->target_name : ir_sym_name(tail_ci->target));
+        return 0;
     }
     emit(out, "ret");
     return 0;
@@ -10994,6 +11009,11 @@ static int ir_lower_func_body(FILE *out, Func *f)
             if (n == 0 && bb->n_ops > 0) n = 1;   /* bb->ops[0] is still a NOP */
             bb->n_ops = n;
         }
+
+    /* [tail-forward] A call that hands on this function's own trailing arguments
+       becomes a jump (ir_opt_tail_forward). After the NOPs are gone, so the call
+       is the op before the return. */
+    (void)ir_opt_tail_forward(f);
 
     /* [hcall-const-hl] `x = ...; K = const; helper(x, K)`: move the constant load
        up, so x's one reader is the next op and x rides HL into the call instead
