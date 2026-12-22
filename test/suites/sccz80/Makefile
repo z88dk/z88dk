@@ -120,7 +120,7 @@ endif
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c ucnchar.c fnptrfast.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -435,12 +435,20 @@ test_ucnchar: ucnchar.c
 	rm -f ucnchar.o ucnchar.output
 
 .PHONY: test_sizeofinc
-test_sizeofinc: sizeofarr.c sizeofinc.c
+test_sizeofinc: sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c
 	-zcc +test -vn -c -compiler=$(COMPILER) sizeofarr.c -o sizeofarr.o > sizeofarr.output 2>&1
 	grep -F "sizeof of incomplete type" sizeofarr.output
 	-zcc +test -vn -c -compiler=$(COMPILER) sizeofinc.c -o sizeofinc.o > sizeofinc.output 2>&1
 	grep -F "sizeof of incomplete type" sizeofinc.output
-	rm -f sizeofarr.o sizeofarr.output sizeofinc.o sizeofinc.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_inc.c -o sizeofstar_inc.o > sizeofstar_inc.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_inc.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_paren.c -o sizeofstar_paren.o > sizeofstar_paren.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_paren.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_arr.c -o sizeofstar_arr.o > sizeofstar_arr.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_arr.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_pexpr.c -o sizeofstar_pexpr.o > sizeofstar_pexpr.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_pexpr.output
+	rm -f sizeofarr.o sizeofarr.output sizeofinc.o sizeofinc.output sizeofstar_inc.o sizeofstar_inc.output sizeofstar_paren.o sizeofstar_paren.output sizeofstar_arr.o sizeofstar_arr.output sizeofstar_pexpr.o sizeofstar_pexpr.output
 
 .PHONY: test_casefloat
 test_casefloat: casefloat.c

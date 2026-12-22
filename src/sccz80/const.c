@@ -1287,6 +1287,10 @@ static void size_of_expression(LVALUE *lval)
         lval->const_val = type_int->size;
     else
         lval->const_val = ev.ltype->size;
+    /* sizeof(*(p)) is an expression. A negative size is an incomplete
+       pointee. A function's size is 0, so this does not reject one. */
+    if (lval->const_val < 0)
+        errorfmt("sizeof of incomplete type", 1);
 }
 
 /* Perform a sizeof (works on variables as well */
@@ -1298,6 +1302,7 @@ void size_of(LVALUE* lval)
     SYMBOL *ptr;
     int          deref = 0;
     int     brackets = 0;
+    int      applied = 0;
 
     if ( rcmatch('(')) {
         brackets = 1;
@@ -1409,6 +1414,7 @@ void size_of(LVALUE* lval)
                     }
                 }
                 while ( deref && type ) {
+                    applied = 1;
                     lval->const_val = type->size;
                     type = type->ptr;  
                     if ( type ) {
@@ -1416,6 +1422,11 @@ void size_of(LVALUE* lval)
                     } 
                     deref--;                         
                 }
+                /* sizeof *p and sizeof(*p) take this path. The pointer's
+                   own size is checked above, before the dereference, so
+                   the incomplete pointee has to be checked here. */
+                if ( applied && lval->const_val < 0 )
+                    errorfmt("sizeof of incomplete type", 1);
             } else {
                 lval->const_val = 2;
             }
