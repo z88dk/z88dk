@@ -2680,6 +2680,7 @@ $(call longir,commalval,std fp 8080 8085 gbz80,-lm)
 $(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
 $(call longir,mainfold,std fp 8080 8085 gbz80)
 $(call longir,loopstack,std fp 8080 8085 gbz80)
+$(call longir,symlong,std)
 $(call longir,mainfall,std fp 8080 8085 gbz80)
 $(call longir,funcforge,std fp 8080 8085 gbz80)
 $(call longir,storlate,std fp 8080 8085 gbz80)
@@ -2811,6 +2812,17 @@ storlate_bad.ok: storlate_bad.c
 	  echo "$$out" | grep -q -e "more than one storage class" -e "block-scope extern" || { echo "storlate_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
 	done
 	@rm -f storlate_bad.o
+	@touch $@
+
+# A derived symbol name that does not fit the field is an error.
+all: symlong_bad.ok
+symlong_bad.ok: symlong_bad.c
+	@for n in 0 1; do \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c $< -o symlong_bad.o 2>&1) && { echo "symlong_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symlong_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	  if echo "$$out" | grep -q "buffer overflow"; then echo "symlong_bad CASE $$n overflowed: $$out"; exit 1; fi; \
+	done
+	@rm -f symlong_bad.o
 	@touch $@
 
 all: desigubits.ok

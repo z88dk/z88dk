@@ -395,7 +395,20 @@ static void initialise_sym(
     Kind kind,
     enum storage_type storage)
 {
-    strcpy(ptr->name, sname);
+    /* A goto or a local static is stored under a derived name
+       (00goto_<fn>_<label>, st_<fn>_<name>). That name can be longer
+       than this field. A short copy would make two different long
+       names the same symbol, so the name is refused whole. */
+    {
+        size_t room = sizeof(ptr->name);
+        size_t n = strlen(sname);
+
+        if (n >= room) {
+            errorfmt("a symbol name is too long", 1);
+            return;
+        }
+        memcpy(ptr->name, sname, n + 1);
+    }
     ptr->ident = id;
     ptr->type = kind;
     ptr->storage = storage;
