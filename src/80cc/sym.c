@@ -251,8 +251,10 @@ SYMBOL *findstc(char* sname)
    that is already a symbol, or already the key of a different full
    string, is skipped and the hash is mixed with a counter. Two
    different strings therefore never share a stored name, and nothing
-   is cut down to a bare prefix. A direct identifier is still refused
-   at 127 characters before it reaches here. */
+   is cut down to a bare prefix. A later direct identifier that spells
+   a key already reserved for a different string is an error, not an
+   alias. A direct identifier is still refused at 127 characters
+   before it reaches here. */
 typedef struct DerivedFull {
     char *full;
     char *key;
@@ -353,10 +355,29 @@ static const char *sym_storage_name(const char *sname)
     return sname;
 }
 
+/* A direct identifier that is already the key of some other full string. */
+static int derived_name_blocked(const char *sname)
+{
+    DerivedFull *f;
+
+    if (!sname || strlen(sname) >= (size_t)NAMESIZE)
+        return 0;
+    for (f = derived_by_full; f != NULL; f = f->hh.next)
+        if (strcmp(f->key, sname) == 0 && strcmp(f->full, sname) != 0)
+            return 1;
+    return 0;
+}
+
 SYMBOL* findglb(const char* sname)
 {
     SYMBOL *ptr;
-    const char *key = sym_storage_name(sname);
+    const char *key;
+
+    if (derived_name_blocked(sname)) {
+        errorfmt("a symbol name collides with a derived name", 1);
+        return NULL;
+    }
+    key = sym_storage_name(sname);
 
     HASH_FIND_STR(symtab, key, ptr);
     /* Every lookup counts as a use. A function is dropped only if its count is

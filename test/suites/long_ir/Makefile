@@ -2859,6 +2859,14 @@ caststor_bad.ok: caststor_bad.c
 	@rm -f caststor_bad.o
 	@touch $@
 
+# A direct identifier that spells a reserved derived key is not that static.
+all: derivedkey_bad.ok
+derivedkey_bad.ok: derivedkey_bad.c
+	@out=$$(zcc +test -vn -compiler=80cc -c $< -o derivedkey_bad.o 2>&1) && { echo "derivedkey_bad compiles but must not"; exit 1; }; \
+	echo "$$out" | grep -q "a symbol name collides with a derived name" || { echo "derivedkey_bad missing diagnostic: $$out"; exit 1; }
+	@rm -f derivedkey_bad.o
+	@touch $@
+
 all: desigubits.ok
 desigubits.ok: desigubits.c
 	@out=$$(zcc +test -vn -compiler=80cc -c $< -o desigubits.o 2>&1) && { echo "desigubits compiles but must not"; exit 1; }; \
