@@ -160,6 +160,7 @@
 	%2c	hl
 	ld	(de),hl
 
+%check 0 <= %2 <= 255
 	ld	de,sp+%1
 	ld	hl,(de)
 	ex	de,hl
@@ -729,6 +730,7 @@
 	%2c	hl
 	ld	(de),hl	;l_pint
 
+%check 0 <= %1 <= 255
 	ld	hl,%1	;const
 	add	hl,sp
 	ld	de,%2	;const

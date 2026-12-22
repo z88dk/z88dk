@@ -692,11 +692,44 @@ Type *parse_struct(Type *type, char isstruct)
     return type;
 }
 
+/* The next identifier, without consuming it. */
+static int peek_ident(char *sname)
+{
+    int pos;
+    Token *tok;
+
+    blanks();
+    pos = tk_current_line_start(current_tokeniser) + lptr;
+    tk_align_to_buf_pos(current_tokeniser, pos);
+    tok = tk_peek(current_tokeniser, 0);
+    if (tok == NULL || tok->kind != TK_IDENT || tok->text == NULL)
+        return 0;
+    if (strlen(tok->text) >= NAMESIZE)
+        return 0;
+    strcpy(sname, tok->text);
+    return 1;
+}
+
 static int chase_typedef(Type *type)
 {
     SYMBOL *ptr;
+    char sname[NAMESIZE];
 
     blanks();
+
+    /* A local that is not a typedef hides every typedef of that name.
+       An in-scope block typedef is that local and still matches.
+       A local static deeper than the local does the same hide. */
+    if (peek_ident(sname)) {
+        SYMBOL *loc = findloc(sname);
+
+        if (loc && stc_shadows(sname, loc->level))
+            return -1;
+        if (loc && loc->storage != TYPDEF)
+            return -1;
+        if (loc == NULL && stc_shadows(sname, -1))
+            return -1;
+    }
 
     /* A typedef declared in a block hides the file's, innermost first. */
     for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
@@ -3660,6 +3693,12 @@ static void declfunc(Type *functype, enum storage_type storage)
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
     current_block = 0;
+    /* Body setup re-adds these parameters above STARTLOC, and the next
+       declarator — a prototype, or `T x` at file scope — is parsed before
+       the next body setup. Drop them so the name cannot hide a typedef.
+       The alias stack is the same lifetime as the locals. */
+    locptr = STARTLOC;
+    stc_reset();
 }
 
 

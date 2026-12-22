@@ -29,6 +29,7 @@ static char name[] = "x";
 static int fn(void) { return 3; }
 static struct S s;
 static union U u;
+static float gf;
 
 static void test_generic(void)
 {
@@ -64,6 +65,21 @@ static void test_generic(void)
     Assert(KIND(&s) == 15, "pointer to struct");
     Assert(KIND(1.5) == 0, "no match: default");
     Assert(_Generic(c == c, int: 1, default: 0) == 1, "a comparison is int");
+    Assert(_Generic(1.0 < 2.0, int: 1, default: 0) == 1, "a folded float < is int");
+    Assert(_Generic(1.0 > 2.0, int: 1, default: 0) == 1, "a folded float > is int");
+    Assert(_Generic(1.0 <= 2.0, int: 1, default: 0) == 1, "a folded float <= is int");
+    Assert(_Generic(1.0 >= 2.0, int: 1, default: 0) == 1, "a folded float >= is int");
+    Assert(_Generic(1.0 == 1.0, int: 1, default: 0) == 1, "a folded float == is int");
+    Assert(_Generic(1.0 != 2.0, int: 1, default: 0) == 1, "a folded float != is int");
+    Assert(sizeof(1.0 < 2.0) == sizeof(int), "sizeof a folded float comparison");
+    Assert(_Generic(gf < gf, int: 1, default: 0) == 1, "an unfolded float < is int");
+    Assert(_Generic(gf > gf, int: 1, default: 0) == 1, "an unfolded float > is int");
+    Assert(_Generic(gf <= gf, int: 1, default: 0) == 1, "an unfolded float <= is int");
+    Assert(_Generic(gf >= gf, int: 1, default: 0) == 1, "an unfolded float >= is int");
+    Assert(_Generic(gf == gf, int: 1, default: 0) == 1, "an unfolded float == is int");
+    Assert(_Generic(gf != gf, int: 1, default: 0) == 1, "an unfolded float != is int");
+    Assert(sizeof(gf < gf) == sizeof(int), "sizeof an unfolded float comparison");
+    Assert(!(1.0 > 2.0) && (1.0 < 2.0) && (1.0 == 1.0) && (1.0 != 2.0), "folded float comparisons keep their value");
     Assert(_Generic(c + c, int: 1, char: 2, default: 0) == 1, "char arithmetic is int");
 
     /* lvalue conversion: qualifiers dropped, arrays and functions decay */

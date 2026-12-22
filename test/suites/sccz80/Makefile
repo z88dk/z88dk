@@ -10,8 +10,21 @@ OPT_CODE_SPEED := $(if $(filter sccz80,$(COMPILER)),-Cc--opt-code-speed=all)
 TARGET_Z80N = test_z80n_rshift.bin test_z80n_lshift.bin test_z80n_selfstruct.bin test_z80n_bytefast.bin
 TARGET_8080 = test_8080_bitfields.bin test_8080_rshift.bin test_8080_lshift.bin test_8080_compare.bin test_8080_compare0.bin test_8080_compare_const.bin test_8080_compare_mconst.bin test_8080_compare_castconst.bin test_8080_signcmp.bin test_8080_ptrinc.bin test_8080_mult.bin test_8080_division.bin test_8080_bitwise.bin test_8080_selfstruct.bin test_8080_decrement.bin test_8080_switch64.bin test_8080_switchbyte.bin test_8080_castadd.bin test_8080_callee2.bin test_8080_constlit.bin test_8080_castnest.bin test_8080_divzero.bin test_8080_conv.bin test_8080_fastcall_callee.bin test_8080_widen_llong.bin test_8080_bytefast.bin
 TARGET_8085 = test_8085_bitfields.bin test_8085_rshift.bin test_8085_lshift.bin test_8085_compare.bin test_8085_compare0.bin test_8085_compare_const.bin test_8085_compare_mconst.bin test_8085_compare_castconst.bin test_8085_signcmp.bin test_8085_ptrinc.bin test_8085_mult.bin test_8085_division.bin test_8085_bitwise.bin test_8085_selfstruct.bin test_8085_decrement.bin test_8085_switch64.bin test_8085_switchbyte.bin test_8085_castadd.bin test_8085_callee2.bin test_8085_constlit.bin test_8085_castnest.bin test_8085_divzero.bin test_8085_conv.bin test_8085_fastcall_callee.bin test_8085_widen_llong.bin test_8085_bytefast.bin
+# longinit.c is the 8085 LDSI offset lock. The z80 wildcard runs it on
+# sccz80 and 80cc. The extra 8085 binary is sccz80: the guard is in the
+# sccz80 copt rules.
+ifeq ($(COMPILER),sccz80)
+TARGET_8085 += test_8085_longinit.bin
+endif
 TARGET_VM1 = test_vm1_bitfields.bin test_vm1_rshift.bin test_vm1_lshift.bin test_vm1_compare.bin test_vm1_compare0.bin test_vm1_compare_const.bin test_vm1_compare_mconst.bin test_vm1_compare_castconst.bin test_vm1_signcmp.bin test_vm1_ptrinc.bin test_vm1_mult.bin test_vm1_division.bin test_vm1_bitwise.bin test_vm1_selfstruct.bin test_vm1_decrement.bin test_vm1_switch64.bin test_vm1_callee2.bin test_vm1_constlit.bin test_vm1_castnest.bin test_vm1_divzero.bin test_vm1_conv.bin test_vm1_fastcall_callee.bin test_vm1_widen_llong.bin test_vm1_bytefast.bin
 TARGET_GBZ80 = test_gbz80_rshift.bin test_gbz80_lshift.bin test_gbz80_compare.bin test_gbz80_compare0.bin test_gbz80_compare_const.bin test_gbz80_compare_mconst.bin test_gbz80_compare_castconst.bin test_gbz80_signcmp.bin test_gbz80_ptrinc.bin test_gbz80_mult.bin test_gbz80_division.bin test_gbz80_bitfields.bin test_gbz80_bitwise.bin test_gbz80_uminus.bin test_gbz80_loops.bin test_gbz80_selfstruct.bin test_gbz80_decrement.bin test_gbz80_switch64.bin test_gbz80_switchbyte.bin test_gbz80_castadd.bin test_gbz80_callee2.bin test_gbz80_constlit.bin test_gbz80_castnest.bin test_gbz80_divzero.bin test_gbz80_conv.bin test_gbz80_fastcall_callee.bin test_gbz80_widen_llong.bin test_gbz80_bytefast.bin
+# enumfixed.c is a fixed underlying type. The = lines above replace an earlier +=.
+ifeq ($(COMPILER),sccz80)
+TARGET_8080 += test_8080_enumfixed.bin
+TARGET_8085 += test_8085_enumfixed.bin
+TARGET_VM1 += test_vm1_enumfixed.bin
+TARGET_GBZ80 += test_gbz80_enumfixed.bin
+endif
 TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
 TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
 TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test_r6k_compare.bin test_r6k_compare0.bin test_r6k_compare_const.bin test_r6k_compare_mconst.bin test_r6k_compare_castconst.bin test_r6k_mult.bin test_r6k_division.bin test_r6k_bitwise.bin test_r6k_selfstruct.bin test_r6k_bytefast.bin
@@ -93,6 +106,10 @@ endif
 # bracesptr_local.c pins the function-static diagnostic. It is not run.
 # funcsize.c is sizeof(__func__). sccz80 and 80cc both run it.
 # funcname.c is the C99 __func__ array. sccz80 and 80cc both run it.
+# longinit.c is a long runtime initialiser. sccz80 and 80cc both run it.
+# The 8085 binary above is the LDSI offset lock, sccz80 only.
+# enumfixed.c is a fixed underlying type. This suite runs it on sccz80.
+# 80cc's fixed-enum lock is test/suites/long_ir/enumfixed.c.
 # critical.c is the __critical return suite. sccz80 and 80cc both run it.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
@@ -101,9 +118,11 @@ CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c g
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
-CFILES := $(filter-out castdec.c,$(CFILES))
+# genfloat.c is the folded-float comparison. It is linked -lm, --math32,
+# and --math16 -lm. vm1 has no math16 product.
+CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
@@ -125,6 +144,11 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
+all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
+all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
+all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
+all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genfloat_math16.bin
+all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
 all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad
@@ -879,6 +903,64 @@ test_castdec.bin: $(SOURCES) castdec.c
 	$(runtest)
 	$(call compile,-O2 -lm,)
 	$(runtest)
+
+# Folded and runtime float comparisons stay int. -lm and --math32 are
+# math32. --math16 -lm adds the half-float library. vm1 has no math16_vm1.
+test_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile,,-lm)
+	$(runtest)
+
+test_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile,,--math32)
+	$(runtest)
+
+test_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile,,--math16 -lm)
+	$(runtest)
+
+test_8080_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,-lm)
+	$(runtest_8080)
+
+test_8080_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,--math32)
+	$(runtest_8080)
+
+test_8080_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_8080,,--math16 -lm)
+	$(runtest_8080)
+
+test_8085_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,-lm)
+	$(runtest_8085)
+
+test_8085_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,--math32)
+	$(runtest_8085)
+
+test_8085_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_8085,,--math16 -lm)
+	$(runtest_8085)
+
+test_gbz80_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,-lm)
+	$(runtest_gbz80)
+
+test_gbz80_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,--math32)
+	$(runtest_gbz80)
+
+test_gbz80_genfloat_math16.bin: $(SOURCES) genfloat.c
+	$(call compile_gbz80,,--math16 -lm)
+	$(runtest_gbz80)
+
+test_vm1_genfloat_lm.bin: $(SOURCES) genfloat.c
+	$(call compile_vm1,,-lm)
+	$(runtest_vm1)
+
+test_vm1_genfloat_math32.bin: $(SOURCES) genfloat.c
+	$(call compile_vm1,,--math32)
+	$(runtest_vm1)
 
 # The constant multiply budget: 127 and 511 are inlined instead of
 # calling the helper, so the same value checks run over that path too.
