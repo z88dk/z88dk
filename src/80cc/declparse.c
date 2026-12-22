@@ -23,6 +23,10 @@ static int decl_late_seen;
 static int decl_late_storage;
 static int decl_strip_budget;
 static int decl_leading_storage;
+/* Storage class that applies to every name of this declarator list.
+   0 means none. A late typedef or extern is not repeated on the next
+   name, and the comma between names is left for the list loop. */
+static int decl_list_storage;
 /* Set while parsing a type name (parse_expr_type): an unspecified array
    bound (`[*]`, C2y) is legal there at every dimension, so the
    "must specify a dimension" guard in parse_decl_array is bypassed. */
@@ -2171,16 +2175,21 @@ Node *declare_local(int local_static)
     decl_late_seen = 0;
     decl_strip_budget = decl_strip_storage ? 1 : 0;
     decl_leading_storage = local_static;
+    decl_list_storage = 0;
 
     do {
         type = dodeclare2(&base_type, MODE_NONE);
-        if ( decl_late_seen ) {
-            int late = decl_late_storage;
+        if ( decl_late_seen || decl_list_storage ) {
+            int late = decl_late_seen ? decl_late_storage : decl_list_storage;
+            int fresh = decl_late_seen;
 
             decl_late_seen = 0;
-            if ( decl_leading_storage )
-                errorfmt("more than one storage class in this declaration", 0);
-            decl_leading_storage = 1;
+            if ( fresh ) {
+                if ( decl_leading_storage )
+                    errorfmt("more than one storage class in this declaration", 0);
+                decl_leading_storage = 1;
+                decl_list_storage = late;
+            }
             if ( late == LSTATIC ) {
                 local_static = 1;
             } else if ( late == TYPDEF && type != NULL && type->name[0] ) {
@@ -2197,18 +2206,19 @@ Node *declare_local(int local_static)
                     decl_allow_late_storage = 0;
                     return ast_compound(arr);
                 }
-                needchar(',');
+                /* The comma stays for the do-while test. continue would
+                   skip that test if the comma were already consumed. */
                 continue;
             } else if ( late == EXTERNAL && type != NULL && type->name[0] ) {
                 sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, EXTERNAL);
                 sym->isassigned = 1;
                 if ( cmatch('=') )
                     errorfmt("a block-scope extern cannot have an initialiser", 0);
+                array_add(arr, ast_decl(sym, NULL));
                 if ( cmatch(';') ) {
                     decl_allow_late_storage = 0;
-                    return ast_decl(sym, NULL);
+                    return array_len(arr) == 1 ? array_get_byindex(arr, 0) : ast_compound(arr);
                 }
-                needchar(',');
                 continue;
             }
         }
