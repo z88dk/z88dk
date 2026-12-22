@@ -317,7 +317,7 @@ void print_token(struct lexer_state *ls, struct token *t, long uz_line)
 			TOKEN_LIST_MEMG);
 		return;
 	}
-	if (!S_TOKEN(t->type)) x = operators_name[t->type];
+	if (!S_TOKEN(t->type)) x = output_token_name(t);
 	for (; *x; x ++) put_char(ls, *x);
 }
 
@@ -343,7 +343,7 @@ static void print_token_nailed(struct lexer_state *ls, struct token *t,
         if ( line_offs) ls->line++;
 		return;
 	}
-	if (!S_TOKEN(t->type)) x = operators_name[t->type];
+	if (!S_TOKEN(t->type)) x = output_token_name(t);
 	for (; *x; x ++) put_char(ls, *x);
     if ( line_offs) ls->line++;
 }

@@ -958,9 +958,11 @@ static inline int read_token(struct lexer_state *ls)
 					&& (ls->flags & DISCARD_COMMENTS))) {
 					outc = 0;
 				} else if (z == S_LCHAR || z == S_SLASH
+					|| z == S_LT || z == S_COLON || z == S_PCT
 					|| (z == S_SHARP && ls->ltwnl)
-					|| (z == S_PCT && ls->ltwnl)
 					|| (z == S_BACKSLASH)) {
+					/* Hold '<' ':' '%' so <: :> <% %> can be
+					   written as the bracket they name. */
 					outc = c;
 				} else if (z == S_PCT2 && ls->ltwnl) {
 					outc = -1;
@@ -969,22 +971,35 @@ static inline int read_token(struct lexer_state *ls)
 					   not be a %:%: */
 					outc = -2;
 				} else {
-					if (outc < 0) {
+					int tok = ttSTO(nstat) ? noMOD(nstat) : 0;
+
+					if (tok == DIG_LBRK || tok == DIG_RBRK
+						|| tok == DIG_LBRA || tok == DIG_RBRA) {
+						put_char(ls, tok == DIG_LBRK ? '['
+							: tok == DIG_RBRK ? ']'
+							: tok == DIG_LBRA ? '{' : '}');
+						outc = 0;
+					} else if (outc < 0) {
 						put_char(ls, '%');
 						put_char(ls, ':');
 						if (outc == -2)
 							put_char(ls, '%');
 						outc = 0;
-					} else if (outc) {
-						put_char(ls, outc);
-						outc = 0;
+						put_char(ls, c);
+					} else {
+						if (outc) {
+							put_char(ls, outc);
+							outc = 0;
+						}
+						put_char(ls, c);
 					}
-					put_char(ls, c);
 				}
 			}
-		} else if (outc == '/' && !(ls->flags & LEXER)
-			&& ls->condcomp) {
-			/* this is a hack: we need to dump a pending slash */
+		} else if ((outc == '/' || outc == '<' || outc == ':' || outc == '%')
+			&& !(ls->flags & LEXER) && ls->condcomp) {
+			/* The next character starts another token. A held '#'
+			   or '\\' stays unflushed: a directive consumes the
+			   sharp, and a backslash is emitted on its own. */
 			put_char(ls, outc);
 			outc = 0;
 		}
@@ -1030,8 +1045,7 @@ int next_token(struct lexer_state *ls)
 	if (ls->flags & READ_AGAIN) {
 		ls->flags &= ~READ_AGAIN;
 		if (!(ls->flags & LEXER)) {
-			char *c = S_TOKEN(ls->ctok->type) ?
-				ls->ctok->name : token_name(ls->ctok);
+			char *c = output_token_name(ls->ctok);
 			if (ls->ctok->type == OPT_NONE) {
 				ls->ctok->type = NONE;
 #ifdef SEMPER_FIDELIS
