@@ -1246,6 +1246,8 @@ void size_of(LVALUE* lval)
             lval->is_const = 1;            
             errorfmt("Cannot dereference far enough, assuming size of 2",1);
         } else {
+            if ( type->size < 0 )
+                errorfmt("sizeof of incomplete type", 1);
             lval->const_val = type->size;
         }
     } else if (cmatch('"')) { /* Check size of string */
@@ -1270,6 +1272,8 @@ void size_of(LVALUE* lval)
         Type *type;
         if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
             type = ptr->ctype;
+            if ( type->kind != KIND_FUNC && ptr->ident != ID_MACRO && type->size < 0 )
+                errorfmt("sizeof of incomplete type", 1);
             lval->const_val = type->size;
             
             if (type->kind != KIND_FUNC && ptr->ident != ID_MACRO) {
