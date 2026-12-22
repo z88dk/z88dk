@@ -1264,11 +1264,29 @@ int callstk(Type *type, int n, int isfarptr, int last_argument_size)
             ret -= 4;
         }
 
-        /* Discarding a stack word. Not through AF on the KR580VM1: POP PSW
-           loads MF, the data-bank select, so the bank would follow whatever
-           happened to be on the stack. */
+        /* The address is on the stack and the argument is in HL or DEHL.
+           Z80 push/pop af keeps every bit, so the address can travel in AF.
+           8080, 8085 and gbz80 force unused flag bits, so that round trip
+           changes the address. The VM1 also keeps the data-bank select in
+           the flags. BC is not an argument register: pop the address into
+           BC and call a stub that jumps through it. The call instruction
+           pushes the return address. A long-long return still uses AF,
+           because that path needs BC for the hidden pointer. */
+        if ( (IS_808x() || IS_GBZ80()) && type->return_type->kind != KIND_LONGLONG ) {
+            int tramp = getlabel();
+
+            ot("jp\t"); printlabel(label); nl();
+            postlabel(tramp);
+            ol("push\tbc");
+            ol("ret");
+            postlabel(label);
+            ol("pop\tbc");
+            ot("call\t"); printlabel(tramp); nl();
+            Zsp += 2;
+            return ret;
+        }
         if (CPU_POP_AF_IS_SAFE()) {
-            ol("pop\taf");  // TODO: 8080/gbz80 doesn't work here
+            ol("pop\taf");
         } else {
             ol("inc\tsp");
             ol("inc\tsp");
