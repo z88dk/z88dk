@@ -1064,29 +1064,35 @@ static int init_inner(Type *type, int dump, Node **out_node)
             }
             return type->size;
         }
-        /* A constant at the end of a line makes expression() read the next
-           line to see that no operator follows. That replaces line[], so the
-           saved column is not a position on it any more: restoring it skips
-           a '}' that starts the new line. Fold the constant (so `-2` and
-           `1 + 2` count, not only a bare literal) and keep that value.
-           An address is not a literal, so it is not stored as an integer. */
-        if ( save_line != lineno && con && pair && pair->node ) {
-            Node *folded = ast_fold_constants(pair->node);
-            int   dest_ptr = type->kind == KIND_PTR || type->kind == KIND_CPTR;
+        /* expression() reads the next line to see that no operator
+           follows. line[] is then that next line, and the saved column
+           is not a position on it. A numeric literal is stored below.
+           A ternary, &&, ||, comma, or &name is kept as the node:
+           reparsing would read '}' and store zero. An address literal's
+           integer value is 0, so it must not take that numeric store. */
+        if ( save_line != lineno ) {
+            Node *folded = (pair && pair->node) ? ast_fold_constants(pair->node) : NULL;
             int   lit_ptr = folded && folded->type
                 && (folded->type->kind == KIND_PTR || folded->type->kind == KIND_CPTR
                     || folded->type->kind == KIND_ARRAY);
 
-            if ( folded && folded->ast_type == AST_LITERAL && !(lit_ptr && !dest_ptr) ) {
+            if ( folded && folded->ast_type == AST_LITERAL && !lit_ptr ) {
                 zvalue = folded->zval;
                 exact_value = folded->zval;
                 value = (double)folded->zval;
                 ivalue = node_int_bits(folded);
                 goto constdecl;
             }
+            if ( pair && pair->node ) {
+                *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
+                if ( dump && type->size > 0 ) {
+                    defstorage(); outdec(type->size); nl();
+                }
+                return type->size;
+            }
+            errorfmt("Cannot evaluate initialiser", 1);
         }
-        if ( save_line == lineno )
-            lptr = save;
+        lptr = save;
     }
 
     skip_cast_before_string();
