@@ -2,4 +2,8 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 % z88dk-z80asm2 -d6 t//input/asm_duplicate_defs_01.asm
 Add input file: t//input/asm_duplicate_defs_01.asm
 Assemble t//input/asm_duplicate_defs_01.asm to t//input/asm_duplicate_defs_01.o
-t//input/asm_duplicate_defs_01.asm:8: error: Constant symbol 'x3' already defined at t//input/asm_duplicate_defs_01.asm:7
+t//input/asm_duplicate_defs_01.asm:2: error: Symbol 'x1' already defined at t//input/asm_duplicate_defs_01.asm:1
+t//input/asm_duplicate_defs_01.asm:5: error: Symbol 'x2' already defined at t//input/asm_duplicate_defs_01.asm:4
+t//input/asm_duplicate_defs_01.asm:8: error: Symbol 'x3' already defined at t//input/asm_duplicate_defs_01.asm:7
+t//input/asm_duplicate_defs_01.asm:11: error: Symbol 'x4' already defined at t//input/asm_duplicate_defs_01.asm:10
+t//input/asm_duplicate_defs_01.asm:14: error: Symbol 'x5' already defined at t//input/asm_duplicate_defs_01.asm:13

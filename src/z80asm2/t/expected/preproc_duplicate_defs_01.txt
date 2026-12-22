@@ -1,0 +1,20 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d4 t//input/preproc_duplicate_defs_01.asm
+Add input file: t//input/preproc_duplicate_defs_01.asm
+Preprocess source file: t//input/preproc_duplicate_defs_01.asm
+t//input/preproc_duplicate_defs_01.asm:1: DEFC x1=1
+t//input/preproc_duplicate_defs_01.asm:2: error: Symbol 'x1' already defined at t//input/preproc_duplicate_defs_01.asm:1
+t//input/preproc_duplicate_defs_01.asm:3: 
+t//input/preproc_duplicate_defs_01.asm:4: defc x2=2
+t//input/preproc_duplicate_defs_01.asm:5: error: Symbol 'x2' already defined at t//input/preproc_duplicate_defs_01.asm:4
+t//input/preproc_duplicate_defs_01.asm:5: defc x2=2
+t//input/preproc_duplicate_defs_01.asm:6: 
+t//input/preproc_duplicate_defs_01.asm:9: error: Macro 'x3' already defined at t//input/preproc_duplicate_defs_01.asm:7
+t//input/preproc_duplicate_defs_01.asm:10: error: ENDM without matching MACRO
+Define at <built-in>:0: __CPU_ZILOG__ = 1
+Define at <built-in>:0: __CPU_Z80__ = 1
+Define at <built-in>:0: __FLOAT_genmath__ = 1
+Define at t//input/preproc_duplicate_defs_01.asm:1: x1 = 1
+Macro at t//input/preproc_duplicate_defs_01.asm:7: x3:
+(null)
+ENDM

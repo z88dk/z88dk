@@ -7,9 +7,9 @@ Add input file: t//input/preproc_define_11.asm
 Preprocess source file: t//input/preproc_define_11.asm
 t//input/preproc_define_11.asm:1: error: Expected identifier after DEFINE
 t//input/preproc_define_11.asm:2: DEFC X=1
-t//input/preproc_define_11.asm:3: error: Redefinition of symbol 'X'
+t//input/preproc_define_11.asm:3: error: Symbol 'X' already defined at t//input/preproc_define_11.asm:2
 t//input/preproc_define_11.asm:4: DEFC Y=1
-t//input/preproc_define_11.asm:5: error: Redefinition of symbol 'Y'
+t//input/preproc_define_11.asm:5: error: Symbol 'Y' already defined at t//input/preproc_define_11.asm:4
 t//input/preproc_define_11.asm:6: error: Expected identifier in macro argument list
 t//input/preproc_define_11.asm:7: error: Expected identifier in macro argument list
 t//input/preproc_define_11.asm:8: error: Expected identifier in macro argument list

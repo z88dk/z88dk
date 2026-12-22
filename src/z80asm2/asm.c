@@ -78,11 +78,11 @@ SymbolDecl* symbol_decls_lookup(SymbolDecl* const* head, const char* name) {
     return decl;
 }
 
-static SymbolDecl* symbol_decls_add_internal(SymbolDecl** head,
+static SymbolDecl* symbol_decls_add_impl(SymbolDecl** head,
         const char* name,
         SymbolDeclType decl_type,
         const char* filename, int line_num, bool replace
-                                            ) {
+                                        ) {
     SymbolDecl* decl;
     HASH_FIND_STR(*head, name, decl);  // decl: output pointer
 
@@ -111,15 +111,15 @@ static SymbolDecl* symbol_decls_add_internal(SymbolDecl** head,
 SymbolDecl* symbol_decls_add(SymbolDecl** head, const char* name,
                              SymbolDeclType decl_type, const char* filename, int line_num
                             ) {
-    return symbol_decls_add_internal(head, name, decl_type,
-                                     filename, line_num, false);
+    return symbol_decls_add_impl(head, name, decl_type,
+                                 filename, line_num, false);
 }
 
 SymbolDecl* symbol_decls_replace(SymbolDecl** head, const char* name,
                                  SymbolDeclType decl_type, const char* filename, int line_num
                                 ) {
-    return symbol_decls_add_internal(head, name, decl_type,
-                                     filename, line_num, true);
+    return symbol_decls_add_impl(head, name, decl_type,
+                                 filename, line_num, true);
 }
 
 //-----------------------------------------------------------------------------
@@ -179,12 +179,12 @@ Symbol* symbols_lookup(Symbol* const* head, const char* name) {
     return sym;
 }
 
-static Symbol* symbols_add_internal(Symbol** head,
-                                    const char* name,
-                                    ObjSymbolType type, ObjSymbolScope scope,
-                                    const char* filename, int line_num,
-                                    bool replace
-                                   ) {
+static Symbol* symbols_add_impl(Symbol** head,
+                                const char* name,
+                                ObjSymbolType type, ObjSymbolScope scope,
+                                const char* filename, int line_num,
+                                bool replace
+                               ) {
     Symbol* sym;
     HASH_FIND_STR(*head, name, sym);  // sym: output pointer
 
@@ -217,14 +217,14 @@ Symbol* symbols_add(Symbol** head, const char* name,
                     ObjSymbolType type, ObjSymbolScope scope,
                     const char* filename, int line_num
                    ) {
-    return symbols_add_internal(head, name, type, scope, filename, line_num, false);
+    return symbols_add_impl(head, name, type, scope, filename, line_num, false);
 }
 
 Symbol* symbols_replace(Symbol** head, const char* name,
                         ObjSymbolType type, ObjSymbolScope scope,
                         const char* filename, int line_num
                        ) {
-    return symbols_add_internal(head, name, type, scope, filename, line_num, true);
+    return symbols_add_impl(head, name, type, scope, filename, line_num, true);
 }
 
 //-----------------------------------------------------------------------------
@@ -541,25 +541,22 @@ static bool resolve_local_labels(Module* mod, Stmt* stmts) {
     return g_errors.count == start_errors;
 }
 
-static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
-    Stmt* stmt;
-
+static bool collect_defined_symbols(Stmt* stmts, SymbolDecl** out_symbols) {
     int start_errors = g_errors.count;
-
-    // collect all defined symbols, to determine if GLOBAL are PUBLIC or EXTERN
-    SymbolDecl* defined_symbols = NULL;
+    Stmt* stmt;
+    *out_symbols = NULL;
     DL_FOREACH(stmts, stmt) {
         switch (stmt->type) {
         case STMT_LABEL: {
             const char* label = stmt->stmt.label;
-            SymbolDecl* decl = symbol_decls_lookup(&defined_symbols, label);
+            SymbolDecl* decl = symbol_decls_lookup(out_symbols, label);
             if (decl != NULL) {
                 error_at_filename(stmt->filename, stmt->line_num,
-                                  "Duplicate definition of '%s', previous definition at %s:%d",
+                                  "Symbol '%s' already defined at %s:%d",
                                   label, decl->filename, decl->line_num);
             }
             else {
-                symbol_decls_add(&defined_symbols,
+                symbol_decls_add(out_symbols,
                                  label,
                                  SYMBOL_DECL_PUBLIC,  // will not be used, just to mark as defined
                                  stmt->filename,
@@ -572,14 +569,14 @@ static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
             if (stmt->stmt.dir->directive == KW_DEFC) {
                 xassert(stmt->stmt.dir->names != NULL);
                 const char* name = stmt->stmt.dir->names->name;
-                SymbolDecl* decl = symbol_decls_lookup(&defined_symbols, name);
+                SymbolDecl* decl = symbol_decls_lookup(out_symbols, name);
                 if (decl != NULL) {
                     error_at_filename(stmt->filename, stmt->line_num,
-                                      "Duplicate definition of '%s', previous definition at %s:%d",
+                                      "Symbol '%s' already defined at %s:%d",
                                       name, decl->filename, decl->line_num);
                 }
                 else {
-                    symbol_decls_add(&defined_symbols,
+                    symbol_decls_add(out_symbols,
                                      name,
                                      SYMBOL_DECL_PUBLIC,  // will not be used, just to mark as defined
                                      stmt->filename,
@@ -597,40 +594,136 @@ static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
             xassert(0);
         }
     }
+    return g_errors.count == start_errors;
+}
 
-    // collect EXTERN
+static bool collect_declared_symbols(Stmt* stmts, Keyword directive,
+                                     SymbolDecl** out_symbols
+                                    ) {
+    int start_errors = g_errors.count;
+    Stmt* stmt;
+    *out_symbols = NULL;
     DL_FOREACH(stmts, stmt) {
-        if (stmt->type == STMT_DIRECTIVE &&
-                stmt->stmt.dir->directive == KW_EXTERN
-           ) {
-            NameEntry* entry;
-            DL_FOREACH(stmt->stmt.dir->names, entry) {
-                symbol_decls_replace(&mod->symbol_decls,
+        if (stmt->type == STMT_DIRECTIVE) {
+            Directive* dir = stmt->stmt.dir;
+            if (dir->directive == directive) {
+                NameEntry* entry;
+                DL_FOREACH(dir->names, entry) {
+                    SymbolDeclType decl_type =
+                        dir->directive == KW_EXTERN ? SYMBOL_DECL_EXTERN :
+                        dir->directive == KW_PUBLIC ? SYMBOL_DECL_PUBLIC :
+                        SYMBOL_DECL_GLOBAL;  // KW_GLOBAL
+                    symbol_decls_add(out_symbols,
                                      entry->name,
-                                     SYMBOL_DECL_EXTERN,
+                                     decl_type,
                                      stmt->filename,
                                      stmt->line_num);
+                }
             }
         }
     }
+    return g_errors.count == start_errors;
+}
 
-    // collect PUBLIC, GLOBAL and overwrite previous EXTERN declarations
-    DL_FOREACH(stmts, stmt) {
-        if (stmt->type == STMT_DIRECTIVE &&
-                (stmt->stmt.dir->directive == KW_PUBLIC ||
-                 stmt->stmt.dir->directive == KW_GLOBAL)
-           ) {
-            NameEntry* entry;
-            DL_FOREACH(stmt->stmt.dir->names, entry) {
-                symbol_decls_replace(&mod->symbol_decls,
-                                     entry->name,
-                                     stmt->stmt.dir->directive == KW_PUBLIC ?
-                                     SYMBOL_DECL_PUBLIC : SYMBOL_DECL_GLOBAL,
-                                     stmt->filename,
-                                     stmt->line_num);
-            }
+static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
+    int start_errors = g_errors.count;
+
+    // collect all defined symbols, to determine if GLOBAL are PUBLIC or EXTERN
+    SymbolDecl* defined_symbols = NULL;
+    if (!collect_defined_symbols(stmts, &defined_symbols)) {
+        symbol_decls_free_all(&defined_symbols);
+        return false;
+    }
+
+    // collect all declared symbols (EXTERN, PUBLIC, GLOBAL)
+    SymbolDecl* extern_symbols = NULL;
+    if (!collect_declared_symbols(stmts, KW_EXTERN, &extern_symbols)) {
+        symbol_decls_free_all(&defined_symbols);
+        symbol_decls_free_all(&extern_symbols);
+        return false;
+    }
+
+    SymbolDecl* public_symbols = NULL;
+    if (!collect_declared_symbols(stmts, KW_PUBLIC, &public_symbols)) {
+        symbol_decls_free_all(&defined_symbols);
+        symbol_decls_free_all(&extern_symbols);
+        symbol_decls_free_all(&public_symbols);
+        return false;
+    }
+
+    SymbolDecl* global_symbols = NULL;
+    if (!collect_declared_symbols(stmts, KW_GLOBAL, &global_symbols)) {
+        symbol_decls_free_all(&defined_symbols);
+        symbol_decls_free_all(&extern_symbols);
+        symbol_decls_free_all(&public_symbols);
+        symbol_decls_free_all(&global_symbols);
+        return false;
+    }
+
+    // GLOBAL symbols that are also defined are PUBLIC, otherwise they are EXTERN
+    SymbolDecl* global_decl, * tmp;
+    HASH_ITER(hh, global_symbols, global_decl, tmp) {
+        SymbolDecl* defined_decl = symbol_decls_lookup(&defined_symbols,
+                                   global_decl->name);
+        if (defined_decl != NULL) {
+            // GLOBAL symbol is also defined, so it's PUBLIC
+            symbol_decls_add(&public_symbols,
+                             global_decl->name,
+                             SYMBOL_DECL_PUBLIC,
+                             global_decl->filename,
+                             global_decl->line_num);
+        }
+        else {
+            // GLOBAL symbol is not defined, so it's EXTERN
+            symbol_decls_add(&extern_symbols,
+                             global_decl->name,
+                             SYMBOL_DECL_EXTERN,
+                             global_decl->filename,
+                             global_decl->line_num);
         }
     }
+    symbol_decls_free_all(&global_symbols);
+
+    // EXTERN symbols that are defined are ignored, otherwise they are added
+    // to the module's symbol declarations
+    SymbolDecl* extern_decl;
+    HASH_ITER(hh, extern_symbols, extern_decl, tmp) {
+        SymbolDecl* defined_decl = symbol_decls_lookup(&defined_symbols,
+                                   extern_decl->name);
+        if (defined_decl == NULL) {
+            // EXTERN symbol is not defined, so add it to the module's symbol declarations
+            symbol_decls_add(&mod->symbol_decls,
+                             extern_decl->name,
+                             SYMBOL_DECL_EXTERN,
+                             extern_decl->filename,
+                             extern_decl->line_num);
+        }
+    }
+    symbol_decls_free_all(&extern_symbols);
+
+    // PUBLIC symbols that are defined are added to the module's symbol
+    // declarations, not defined is an error
+    SymbolDecl* public_decl;
+    HASH_ITER(hh, public_symbols, public_decl, tmp) {
+        SymbolDecl* defined_decl = symbol_decls_lookup(&defined_symbols,
+                                   public_decl->name);
+        if (defined_decl != NULL) {
+            // PUBLIC symbol is defined, so add it to the module's symbol declarations
+            symbol_decls_add(&mod->symbol_decls,
+                             public_decl->name,
+                             SYMBOL_DECL_PUBLIC,
+                             public_decl->filename,
+                             public_decl->line_num);
+        }
+        else {
+            // PUBLIC symbol is not defined, so it's an error
+            error_at_filename(public_decl->filename, public_decl->line_num,
+                              "PUBLIC symbol '%s' is not defined",
+                              public_decl->name);
+        }
+    }
+    symbol_decls_free_all(&public_symbols);
+    symbol_decls_free_all(&defined_symbols);
 
     return g_errors.count == start_errors;
 }

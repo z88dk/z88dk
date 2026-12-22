@@ -3,10 +3,10 @@ Z80 Macro Assembler 00000-hhhhhhhh-00000000
 Add input file: t//input/preproc_macro_01.asm
 Preprocess source file: t//input/preproc_macro_01.asm
 t//input/preproc_macro_01.asm:1: error: Expected identifier after MACRO
-t//input/preproc_macro_01.asm:5: error: Redefinition of macro 'X'
+t//input/preproc_macro_01.asm:5: error: Macro 'X' already defined at t//input/preproc_macro_01.asm:2
 t//input/preproc_macro_01.asm:6:  ld a, 2
 t//input/preproc_macro_01.asm:7: error: ENDM without matching MACRO
-t//input/preproc_macro_01.asm:11: error: Redefinition of macro 'Y'
+t//input/preproc_macro_01.asm:11: error: Macro 'Y' already defined at t//input/preproc_macro_01.asm:8
 t//input/preproc_macro_01.asm:12:  ld a, 4
 t//input/preproc_macro_01.asm:13: error: ENDM without matching MACRO
 t//input/preproc_macro_01.asm:14: error: Expected ')' to close macro argument list

@@ -337,14 +337,13 @@ void preproc_pop(Preproc* pp) {
     tokens_free_all(&entry->tokens);
 }
 
-// Takes ownership of define, including when redefinition is rejected.
 bool preproc_define_add(Define** defines, Define* define) {
     Define* existing;
     HASH_FIND_STR(*defines, define->name, existing);
     if (existing) {
         error_at_filename(define->filename, define->line_num,
-                          "Redefinition of symbol '%s'", define->name);
-        define_free(define);
+                          "Symbol '%s' already defined at %s:%d",
+                          define->name, existing->filename, existing->line_num);
         return false;
     }
 
@@ -363,8 +362,8 @@ bool preproc_macro_add(Macro** macros, Macro* macro) {
     HASH_FIND_STR(*macros, macro->name, existing);
     if (existing) {
         error_at_filename(macro->filename, macro->line_num,
-                          "Redefinition of macro '%s'", macro->name);
-        macro_free(macro);
+                          "Macro '%s' already defined at %s:%d",
+                          macro->name, existing->filename, existing->line_num);
         return false;
     }
 
@@ -1291,6 +1290,7 @@ static bool process_define(Preproc* pp, Token** head, bool* modified_line) {
 
     collect_define_body(define, p, (*head)->filename, (*head)->line_num);
     if (!preproc_define_add(&pp->defines, define)) {
+        define_free(define);
         return true;
     }
 
@@ -1947,6 +1947,7 @@ static bool process_macro_definition(Preproc* pp, Token** head) {
         return true;
     }
     if (!preproc_macro_add(&pp->macros, macro)) {
+        macro_free(macro);
         return true;
     }
     collect_macro_body(pp, macro);
@@ -2326,6 +2327,7 @@ static bool process_defl(Preproc* pp, Token** head) {
         if (!preproc_define_add(&pp->defines, define)) {
             // error already reported
             tokens_free_all(&value_tokens);
+            define_free(define);
             return true;    // found DEFL but error
         }
     }

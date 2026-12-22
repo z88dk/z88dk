@@ -152,11 +152,9 @@ bool preproc_push_macro(Preproc* preproc, const char* macro_name,
                         const Token* tokens);
 void preproc_pop(Preproc* preproc);
 
-// Takes ownership of define, including when redefinition is rejected.
 bool preproc_define_add(Define** defines, Define* define);
 Define* preproc_define_lookup(Define** defines, const char* name);
 
-// Takes ownership of macro, including when redefinition is rejected.
 bool preproc_macro_add(Macro** macros, Macro* macro);
 Macro* preproc_macro_lookup(Macro** macros, const char* name);
 

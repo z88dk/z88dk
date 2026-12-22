@@ -18,11 +18,11 @@ void const_symbols_free_all(ConstSymbol** head) {
     }
 }
 
-static void const_symbols_add_internal(ConstSymbol** head, const char* name,
-                                       int value,
-                                       const char* filename, int line_num,
-                                       bool replace
-                                      ) {
+static void const_symbols_add_impl(ConstSymbol** head, const char* name,
+                                   int value,
+                                   const char* filename, int line_num,
+                                   bool replace
+                                  ) {
     ConstSymbol* elem;
     HASH_FIND_STR(*head, name, elem);  // elem: output pointer
 
@@ -34,7 +34,7 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
         }
         else {
             error_at_filename(filename, line_num,
-                              "Constant symbol '%s' already defined at %s:%d",
+                              "Symbol '%s' already defined at %s:%d",
                               name, elem->filename, elem->line_num);
         }
         return;
@@ -51,13 +51,13 @@ static void const_symbols_add_internal(ConstSymbol** head, const char* name,
 void const_symbols_add(ConstSymbol** head, const char* name, int value,
                        const char* filename, int line_num
                       ) {
-    const_symbols_add_internal(head, name, value, filename, line_num, false);
+    const_symbols_add_impl(head, name, value, filename, line_num, false);
 }
 
 void const_symbols_replace(ConstSymbol** head, const char* name, int value,
                            const char* filename, int line_num
                           ) {
-    const_symbols_add_internal(head, name, value, filename, line_num, true);
+    const_symbols_add_impl(head, name, value, filename, line_num, true);
 }
 
 ConstSymbol* const_symbols_lookup(ConstSymbol* const* head,
