@@ -405,6 +405,15 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
             gen_call(va_arg_count, funcname, ptr);
         }
     } else {
+        /* A zero-argument call never enters the loop that saves the
+           function address. Push the copy in HL so callstk pops that
+           copy. The local, parameter, or global that holds the pointer
+           stays put, and a long-long return lays __i64_acc in the same
+           slot the one-argument path uses. */
+        if (function_pointer_call && argnumber == 0
+            && fnptr_type->kind != KIND_CPTR
+            && (functype->flags & FASTCALL))
+            zpush();
         nargs += callstk(functype, nargs, fnptr_type->kind == KIND_CPTR, last_argument_size);
     }
     if ( functype->return_type->kind == KIND_LONGLONG) {
