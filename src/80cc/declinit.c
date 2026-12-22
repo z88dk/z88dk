@@ -1051,6 +1051,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
     if ( init_nonconst && out_node && !rcmatch('"') && !rcmatch('}') && !rcmatch('{')
          && type->kind != KIND_ARRAY && type->kind != KIND_STRUCT ) {
         int              save = lptr;
+        int              save_line = lineno;
         int              con;
         zdouble          zv;
         Type            *et;
@@ -1063,7 +1064,29 @@ static int init_inner(Type *type, int dump, Node **out_node)
             }
             return type->size;
         }
-        lptr = save;
+        /* A constant at the end of a line makes expression() read the next
+           line to see that no operator follows. That replaces line[], so the
+           saved column is not a position on it any more: restoring it skips
+           a '}' that starts the new line. Fold the constant (so `-2` and
+           `1 + 2` count, not only a bare literal) and keep that value.
+           An address is not a literal, so it is not stored as an integer. */
+        if ( save_line != lineno && con && pair && pair->node ) {
+            Node *folded = ast_fold_constants(pair->node);
+            int   dest_ptr = type->kind == KIND_PTR || type->kind == KIND_CPTR;
+            int   lit_ptr = folded && folded->type
+                && (folded->type->kind == KIND_PTR || folded->type->kind == KIND_CPTR
+                    || folded->type->kind == KIND_ARRAY);
+
+            if ( folded && folded->ast_type == AST_LITERAL && !(lit_ptr && !dest_ptr) ) {
+                zvalue = folded->zval;
+                exact_value = folded->zval;
+                value = (double)folded->zval;
+                ivalue = node_int_bits(folded);
+                goto constdecl;
+            }
+        }
+        if ( save_line == lineno )
+            lptr = save;
     }
 
     skip_cast_before_string();
