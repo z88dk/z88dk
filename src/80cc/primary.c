@@ -198,7 +198,7 @@ int primary(LVALUE* lval)
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);
             return (0);
-        } else if ( strcmp(sname, "_Generic") == 0 ) {
+        } else if ( strcmp(sname, "_Generic") == 0 && rcmatch('(') ) {
             return generic_selection(lval);
         } else if ( (strcmp(sname, "_Static_assert") == 0 || (c_c23 && strcmp(sname, "static_assert") == 0))
                     && !findloc(sname) && !findstc(sname) && !findglb(sname) ) {

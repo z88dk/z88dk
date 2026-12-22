@@ -1053,9 +1053,11 @@ static Type *parse_type(void)
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
-    } else if ( tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL ) {
-        /* typeof(type-name) or typeof(expression): the expression is parsed
-           for its type and not evaluated */
+    } else if ( (tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL)
+                && tk_peek(current_tokeniser, 1) && tk_peek(current_tokeniser, 1)->kind == TK_LPAREN ) {
+        /* typeof(type-name) or typeof(expression). Without '(', the name is an
+           ordinary identifier (a variable or a typedef), which file scope already
+           accepted. */
         int    unqual = tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL;
         char   wasconst = type->isconst, wasvolatile = type->isvolatile;
         Type  *of;
