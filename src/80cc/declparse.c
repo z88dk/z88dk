@@ -1898,6 +1898,17 @@ Type *parse_parameter_list(Type *return_type)
             decl_allow_late_storage = saved_late;
         }
 
+        if ( param == NULL && decl_in_type_name ) {
+            /* `sizeof(char (*)(static))` is a type name. A storage class
+               is not an identifier in that parameter list. */
+            int kw = tk_peek_kw_at_lptr();
+
+            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_REGISTER || kw == KW_AUTO )
+                errorfmt("a storage class is not permitted in a type name", 1);
+            errorfmt("a type is required for a parameter in a type name", 1);
+        }
+
         if ( param == NULL ) {
             // KR Fake an argument
             if ( !iskr ) {

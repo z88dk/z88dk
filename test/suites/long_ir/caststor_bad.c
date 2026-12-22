@@ -17,6 +17,8 @@ int main(void) { return (int (static))1; }
 int main(void) { return (int (extern))4; }
 #elif CASE == 8
 int main(void) { return sizeof(int (typedef)); }
+#elif CASE == 9
+int main(void) { return (int)sizeof(char (*)(static)); }
 #else
 #error bad CASE
 #endif
