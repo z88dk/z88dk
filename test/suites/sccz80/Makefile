@@ -151,7 +151,7 @@ all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genflo
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad test_casefloat test_sizeofinc test_ucnchar
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad test_casefloat test_sizeofinc test_ucnchar test_desigoverlap
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -517,15 +517,15 @@ test_static_kr_linkage: static_kr.c
 # A second partial designator, and an overlapping union bitfield, are fatal.
 .PHONY: test_desigoverlap
 test_desigoverlap: desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c
-	-zcc +test -vn -c -compiler=sccz80 desig_chain.c -o desig_chain.o > desig_chain.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_chain.c -o desig_chain.o > desig_chain.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_chain.output
-	-zcc +test -vn -c -compiler=sccz80 desig_mix.c -o desig_mix.o > desig_mix.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_mix.c -o desig_mix.o > desig_mix.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_mix.output
-	-zcc +test -vn -c -compiler=sccz80 desig_anon.c -o desig_anon.o > desig_anon.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_anon.c -o desig_anon.o > desig_anon.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_anon.output
-	-zcc +test -vn -c -compiler=sccz80 desig_arr.c -o desig_arr.o > desig_arr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_arr.c -o desig_arr.o > desig_arr.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_arr.output
-	-zcc +test -vn -c -compiler=sccz80 desig_ubits.c -o desig_ubits.o > desig_ubits.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_ubits.c -o desig_ubits.o > desig_ubits.output 2>&1
 	grep -F "Overlapping bitfield designators are not supported" desig_ubits.output
 	rm -f desig_chain.o desig_mix.o desig_anon.o desig_arr.o desig_ubits.o \
 		desig_chain.output desig_mix.output desig_anon.output desig_arr.output desig_ubits.output

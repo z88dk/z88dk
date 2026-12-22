@@ -285,6 +285,7 @@ typedef struct {
     int     idx;
     size_t  start, end;
     Node   *node;
+    int     chain;   /* .a.b or [i].f: only part of this element */
 } ElemRec;
 
 typedef struct {
@@ -292,8 +293,17 @@ typedef struct {
     int      n, cap;
 } ElemRecs;
 
-static void recs_add(ElemRecs *rs, int idx, size_t start, size_t end, Node *node)
+static void recs_add(ElemRecs *rs, int idx, size_t start, size_t end, Node *node, int chain)
 {
+    int i;
+
+    /* A chain records only part of the element. A second record for that
+       element would replace the part already stored. Reject it. A full
+       element may still override another full element. */
+    for (i = 0; i < rs->n; i++) {
+        if (rs->r[i].idx == idx && (rs->r[i].chain || chain))
+            errorfmt("Partial designated initialisers for the same member are not supported", 1);
+    }
     if (rs->n == rs->cap) {
         rs->cap = rs->cap ? rs->cap * 2 : 8;
         rs->r = realloc(rs->r, rs->cap * sizeof(ElemRec));
@@ -302,6 +312,7 @@ static void recs_add(ElemRecs *rs, int idx, size_t start, size_t end, Node *node
     rs->r[rs->n].start = start;
     rs->r[rs->n].end = end;
     rs->r[rs->n].node = node;
+    rs->r[rs->n].chain = chain;
     rs->n++;
 }
 
@@ -630,7 +641,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
                 array_add(*out_list, elem);
             }
         }
-        recs_add(&recs, i, rec_start, outcapture_len(cap), last_added(out_list, alen_before));
+        recs_add(&recs, i, rec_start, outcapture_len(cap), last_added(out_list, alen_before), chain);
         if ( slot )
             slot[i] = last_added(out_list, alen_before);
         nelem++;
@@ -894,7 +905,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
             cur++;
         }
         for ( int k = lo; k <= hi; k++ )
-            recs_add(&recs, k, rec_start, outcapture_len(cap), last_added(out_list, alen_before));
+            recs_add(&recs, k, rec_start, outcapture_len(cap), last_added(out_list, alen_before), chain);
         if ( hi > lo )
             cur = hi + 1;
         if ( cur > maxcur )
