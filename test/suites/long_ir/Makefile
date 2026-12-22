@@ -538,6 +538,39 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@touch $@
 all: hlpinflip_asm.ok
 $(call longir,idx2paramlate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same test built with --opt-code-speed, which lets the count take the index register.
+$(call longir,idx2paramlate_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,idx2paramlate.c)
+# A parameter first read after the loops no longer holds IY from entry, so the count compared inside
+# the loop takes the register (`sub ixl`). That costs bytes, so it is off by default and under
+# --opt-code-size, and --opt-disable=idx2-param-late turns it off even with --opt-code-speed.
+idx2paramlate_def.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_spd.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_siz.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_dis.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -Cc--opt-disable=idx2-param-late -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_asm.ok: idx2paramlate_def.asm idx2paramlate_spd.asm idx2paramlate_siz.asm idx2paramlate_dis.asm
+	@tr -s '\t\n ' ' ' < idx2paramlate_spd.asm | grep -qE 'ld a,c sub ixl ld a,b sbc a,ixh' || { echo "count not compared from a register with --opt-code-speed"; exit 1; }
+	@tr -s '\t\n ' ' ' < idx2paramlate_def.asm | grep -qE 'sub ixl' && { echo "taken by default"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < idx2paramlate_siz.asm | grep -qE 'sub ixl' && { echo "taken under --opt-code-size"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < idx2paramlate_dis.asm | grep -qE 'sub ixl' && { echo "disable switch ignored"; exit 1; } || true
+	@touch $@
+all: idx2paramlate_asm.ok
+$(call longir,stridestore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The constant store's address rides HL (no register home for it), so the stride keeps BC: the loop
+# steps with `add iy,bc` and does not reload the stride with `pop de; push de`.
+stridestore_asm.asm: stridestore.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+stridestore_off.asm: stridestore.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=st-imm-hl-carry -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+stridestore_asm.ok: stridestore_asm.asm stridestore_off.asm
+	@tr -s '\t\n ' ' ' < stridestore_asm.asm | grep -qE 'add iy,bc' || { echo "stride not in BC"; exit 1; }
+	@tr -s '\t\n ' ' ' < stridestore_asm.asm | grep -qE 'pop de push de' && { echo "stride reloaded from the stack"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < stridestore_off.asm | grep -qE 'pop de push de' || { echo "disable switch ignored"; exit 1; }
+	@touch $@
+all: stridestore_asm.ok
 # Every single-vreg alternative allocation of `kernel` must still compute the right answer.
 # IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
 # it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument

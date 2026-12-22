@@ -101,6 +101,7 @@ int c_framepointer_is_ix;
 int c_opt_jr_uncond;     /* --opt-jr-uncond: relax unconditional jp to jr on every CPU with jr */
 int c_fn_local_statics;  /* the function being parsed declared a local static */
 int c_opt_code_size;     /* --opt-code-size: prefer shorter helper calls to inline sequences */
+int c_opt_code_speed_all; /* --opt-code-speed[=all]: expand inline what costs bytes (x / 10) */
 
 /* Platform-reserved index registers: when set, the compiler must not use that
    index register for ANY residency (idx2/idx3/exx-adjacent/LRA-IY homes).

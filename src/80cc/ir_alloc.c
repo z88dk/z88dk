@@ -366,6 +366,15 @@ static int op_dst_spill_is_dead(const Func *f, const BB *bb, int op_idx)
                      && use->mem.post_step == 0
                      && use->src[0] != op->dst
                      && use->src[1] != op->dst)
+                 /* [st-imm-hl-carry] A constant stored through the computed
+                    pointer: the folded-immediate store loads only the address
+                    (load_to_hl, cache-aware), no value first, so HL survives. */
+                 || (use->kind == IR_ST_MEM
+                     && use->mem.kind == IR_MEM_VREG
+                     && use->mem.base == op->dst
+                     && use->src[0] < 0
+                     && use->mem.post_step == 0
+                     && !opt_disabled("st-imm-hl-carry"))
                  || ir_hl_arg_const(f, use, op->dst) >= 0
                  /* zero-arg near indirect call: target still in HL */
                  || (use->kind == IR_CALL && use->call
@@ -2776,6 +2785,48 @@ static int counter_yields_bc_to_index(const Func *f, const Cand *pool, int n, in
     return 0;
 }
 
+/* Does v have any def or use inside a loop block? */
+static int vreg_has_loop_ref(const Func *f, int v, const int *bb_loop_depth)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (!bb_loop_depth || bb_loop_depth[b] <= 0) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst == v) return 1;
+            int u[16], nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++) if (u[k] == v) return 1;
+        }
+    }
+    return 0;
+}
+
+/* [idx2-param-late] A parameter is loaded into the idx2 home in the prologue, so
+   it must be the first occupant and holds the register from entry to its last
+   use. When its first use comes after a loop it never touches, a candidate used
+   inside that loop is shut out for no gain to the parameter: frame-array keeps
+   `dst`, read once after the loops, in IY while the loop compares `n` against a
+   frame slot every trip. Static weights price a loop trip at 4 against 1 for
+   straight-line code, which undervalues the loop. Decline the parameter then,
+   but only on request (--opt-code-speed): the parameter's later uses reload it
+   from its slot and cost more bytes than the loop saves (frame-array +29 bytes
+   for -10.8% ticks). --opt-code-size wins over --opt-code-speed. */
+static int idx2_param_blocks_loop(const Func *f, const Cand *pool, int n,
+                                  const Cand *c, const long *idx_ben,
+                                  const int *bb_loop_depth)
+{
+    if (!c_opt_code_speed_all || c_opt_code_size || opt_disabled("idx2-param-late")) return 0;
+    if (vreg_has_loop_ref(f, c->vreg, bb_loop_depth)) return 0;
+    for (int k = 0; k < n; k++) {
+        const Cand *w = &pool[k];
+        if (w->vreg == c->vreg || !(w->allowed & RC_IDX2)) continue;
+        if (f->vreg_to_phys[w->vreg] != IR_PR_SPILL) continue;
+        if (w->hi >= c->lo) continue;                  /* window not shut out */
+        if (idx_ben && idx_ben[w->vreg] <= 0) continue;
+        if (vreg_has_loop_ref(f, w->vreg, bb_loop_depth)) return 1;
+    }
+    return 0;
+}
+
 /* idx_ben (opt-in IR_GRAPH_ALLOC, else NULL): grounded benefit of an index home per
    vreg. When present, an index (idx2/idx3) assignment is REJECTED for a vreg whose
    idx_ben ≤ 0 — a read-only value on a cheap-slot target where `push ix;pop hl`
@@ -2871,6 +2922,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                for filling the home. This asks about THIS home rather than about
                the CPU — the general setup term is still missing. adr/0066. */
             if ((c->flags & CF_IDX2_PARAM) && f->idx2_reg == IR_PR_HL_ALT)
+                continue;
+            if ((c->flags & CF_IDX2_PARAM)
+                && idx2_param_blocks_loop(f, pool, n, c, idx_ben, bb_loop_depth))
                 continue;
             if (c->flags & CF_IDX2_PARAM) {
                 int counter_waiting = 0;

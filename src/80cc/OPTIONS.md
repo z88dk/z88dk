@@ -171,7 +171,9 @@ exists (ADR 0010).
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
 | `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
 | `idx2-reuse` | the idx2 slot is a single whole-function owner instead of reusing it across non-overlapping live ranges |
+| `idx2-param-late` | with `--opt-code-speed`, a parameter first read after a loop it never touches no longer keeps the idx2 home from entry (a parameter is loaded in the prologue, so it must be the first occupant), which shut out a value the loop reads every trip. The parameter's later reads then reload it from its slot: optshape `frame-array` -10.8% ticks for +29 bytes. Off by default and under `--opt-code-size` |
 | `reject-resolve` | rejecting a word DE-home pick restores the pre-pick plan without re-checking its register overlaps, so a parameter homed in BC from entry and a loop counter homed in BC both stay resident and a store reads the pointer from the counter's BC (kc160 `idx2paramlate`) |
+| `st-imm-hl-carry` | a pointer computed by one op and used as the base of the very next constant store (`dst[k] = 0`) gets a frame slot or a BC home instead of riding HL into the store, and so can take BC from a loop-invariant value (optshape `stride-store` -13% ticks) |
 | `idx2-call-ez80` | on ez80 in sp mode a value is not given an index home across calls |
 | `idx2-fp-calls` | in fp mode a function with calls gets no index home for a dereference-base parameter |
 | `idx2-fnptr` | a plain smallc-ABI function-pointer call blocks the index-register home (the pre-relaxation rule); fastcall/sc1 dispatch and far calls always block it |

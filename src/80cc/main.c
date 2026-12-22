@@ -188,7 +188,7 @@ static option  sccz80_opts[] = {
 
     { 0, "", OPT_HEADER, "Optimisation options", NULL, NULL, 0 },
     { 0, "opt-disable", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Disable named optimisations (comma-separated). `all` disables every one; pattern:<name> disables one IR pattern-matcher entry. Every name is listed and described in src/80cc/OPTIONS.md; the same registry is reachable as IR_OFF=<list> in the environment, which is how the corpus scans measure it. Useful for bisecting miscompiles.", NULL, opt_disable, 0 },
-    { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "(inert) Accepted for --math16 alias / sccz80-family CLI compatibility; no effect in the IR back end", NULL, opt_code_speed_inert, 0 },
+    { 0, "opt-code-speed", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "Bare --opt-code-speed (=all) expands x / 10 inline instead of calling the divide helper; other values are accepted and ignored", NULL, opt_code_speed_inert, 0 },
     { 0, "opt-code-size", OPT_BOOL|OPT_DOUBLE_DASH, "Prefer shorter library-helper calls to longer inline sequences (slower)", &c_opt_code_size, NULL, 0 },
     { 0, "opt-jr-uncond", OPT_BOOL|OPT_DOUBLE_DASH, "Relax unconditional jp to jr on every CPU that has jr (smaller, slower on z80/z80n); implied by --opt-code-size", &c_opt_jr_uncond, NULL, 0 },
 
@@ -1075,13 +1075,14 @@ static const struct { const char *name; uint32_t bit; } opt_disable_names[] = {
 
 /* --opt-code-speed is an sccz80/sdcc speed-optimisation knob. zcc forwards it to
    the shared sccz80-family arg channel (e.g. --math16 expands to
-   --opt-code-speed=inlineints), so 80cc must ACCEPT it — but the IR back end does
-   not act on it (only the retired AST codegen consulted c_speed_optimisation).
-   Parse and ignore. */
+   --opt-code-speed=inlineints), so 80cc must ACCEPT it. Only the value `all`, which
+   a bare --opt-code-speed carries, asks for the expansions that cost bytes
+   (x / 10 inline); any other value, such as the inlineints a --math16 alias sends,
+   is parsed and ignored. */
 static void opt_code_speed_inert(option *arg, char *val)
 {
     (void)arg;
-    (void)val;
+    if (val && strstr(val, "all")) c_opt_code_speed_all = 1;
 }
 
 /* Named IR/lowering optimisation gates disabled via --opt-disable=<name>.
