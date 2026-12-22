@@ -2190,26 +2190,50 @@ static int literal_truthy(Node *n)
     return -1;
 }
 
-/* True if `n` ends control flow at the top level — return, goto, or a
-   compound whose last statement does. Used to drop subsequent dead
-   siblings. */
-static int unconditionally_exits(Node *n)
+/* True if control never falls out of `n`. A compound counts when its
+   last live statement does: a nulled tail (code already dropped after
+   an earlier return) does not hide that return. A constant if counts
+   when the taken arm does. Both arms of an if count together. */
+int ast_stmt_exits(Node *n)
 {
+    Node *c;
+    int t;
+
     if (!n) return 0;
     switch (n->ast_type) {
     case AST_RETURN:
     case AST_JUMP:
         return 1;
     case AST_CRITICAL:
-        return unconditionally_exits(n->operand);
+        return ast_stmt_exits(n->operand);
     case AST_COMPOUND_STMT: {
         int len = (int)array_len(n->stmts);
-        if (len == 0) return 0;
-        return unconditionally_exits(array_get_byindex(n->stmts, len - 1));
+        int i;
+
+        for (i = len - 1; i >= 0; i--) {
+            Node *s = array_get_byindex(n->stmts, i);
+            if (s) return ast_stmt_exits(s);
+        }
+        return 0;
     }
+    case AST_IF:
+    case AST_TERNARY:
+        c = n->cond;
+        while (c && c->ast_type == OP_DEREF) c = c->operand;
+        t = literal_truthy(c);
+        if (t == 1) return ast_stmt_exits(n->then);
+        if (t == 0) return n->els ? ast_stmt_exits(n->els) : 0;
+        if (n->els && ast_stmt_exits(n->then) && ast_stmt_exits(n->els))
+            return 1;
+        return 0;
     default:
         return 0;
     }
+}
+
+static int unconditionally_exits(Node *n)
+{
+    return ast_stmt_exits(n);
 }
 
 static void dc_visit(const AstSlot *slot, void *ctx)

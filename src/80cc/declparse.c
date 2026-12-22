@@ -3634,11 +3634,14 @@ static void declfunc(Type *functype, enum storage_type storage)
     struct nodepair *pair;
     {
         pair = statement();
-        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. A trailing `return 0;` is
-           dead code when the body already returns on every path. */
+        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. Do not
+           append that return when every path already leaves, including a
+           constant condition. Folded conditions are dropped later: a
+           return that becomes unconditional nulls the trailing return. */
         if (pair && pair->node && strcmp(functype->name, "main") == 0
             && functype->return_type && functype->return_type->kind == KIND_INT
-            && (functype->flags & (NAKED | NORETURN)) == 0) {
+            && (functype->flags & (NAKED | NORETURN)) == 0
+            && !ast_stmt_exits(pair->node)) {
             array *body = array_init(NULL);
             array_add(body, pair->node);
             array_add(body, ast_return(ast_literal_int(functype->return_type, 0), functype->return_type));

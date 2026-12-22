@@ -2678,6 +2678,8 @@ $(call longir,structternary,std fp 8080 8085 gbz80,-lm)
 $(call longir,commasubscript,std fp 8080 8085 gbz80,-lm)
 $(call longir,commalval,std fp 8080 8085 gbz80,-lm)
 $(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
+$(call longir,mainfold,std fp 8080 8085 gbz80)
+$(call longir,mainfall,std fp 8080 8085 gbz80)
 $(call longir,inlinespec,std fp 8080 8085 gbz80,-lm)
 
 # The attribute spellings must compile to exactly the keyword spellings

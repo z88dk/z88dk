@@ -275,6 +275,7 @@ extern Node    *ast_strength_reduce(Node *node);
 extern Node    *ast_compoundify_assign(Node *node);
 extern Node    *ast_const_propagate(Node *node);
 extern Node    *ast_dead_code(Node *node);
+extern int      ast_stmt_exits(Node *node);
 extern Node    *ast_thread_jumps(Node *node);
 extern Node    *ast_cse(Node *node);
 extern Node    *ast_cse_synthesize(Node *node);
