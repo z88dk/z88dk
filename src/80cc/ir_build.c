@@ -3791,6 +3791,17 @@ static int build_compound_muldiv(Builder *b, Node *n)
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = rhs_v; args[1] = lhs_v;
+        if (unsigned_op && elem_w == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* `x /= K` / `x %= K` with a byte divisor: the same l_divu_16_16x8 the
+               plain `x / K` takes (HL = dividend, E = divisor). Not kc160: its
+               helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = lhs_v;
+            args[1] = rhs_v;
+        }
         if (n->ast_type == OP_AMOD) ret_in_de = 1;
     }
 

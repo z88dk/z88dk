@@ -596,6 +596,21 @@ udivconst_asm.ok: udivconst_asm.asm udivconst_speed.asm udivconst_size.asm udivc
 	@for v in asm size off math16; do grep -qE 'call[[:space:]]+l_div[us]_by_' udivconst_fns_$$v.txt && { echo "the $$v build calls a constant-divide routine"; exit 1; } || true; grep -qE 'call[[:space:]]+l_div' udivconst_fns_$$v.txt || { echo "no divide helper call in the $$v build"; exit 1; }; done
 	@touch $@
 all: udivconst_asm.ok
+$(call longir,divbytecompound,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# `x /= K` takes the byte-divisor helper the plain `x / K` uses (not on kc160, 808x or gbz80, whose
+# helpers differ): no call to the generic l_div_u from the compound functions.
+divbytecompound_asm.asm: divbytecompound.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divbytecompound_off.asm: divbytecompound.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=div-byte-const -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divbytecompound_asm.ok: divbytecompound_asm.asm divbytecompound_off.asm
+	@awk '/^\._[dm](3|7|100|255)$$/ {p=1; next} /^\._/ {p=0} p' divbytecompound_asm.asm > divbytecompound_fns.txt
+	@awk '/^\._[dm](3|7|100|255)$$/ {p=1; next} /^\._/ {p=0} p' divbytecompound_off.asm > divbytecompound_fns_off.txt
+	@grep -qE 'call[[:space:]]+l_divu_16_16x8' divbytecompound_fns.txt || { echo "no byte-divisor helper call"; exit 1; }
+	@grep -qE 'call[[:space:]]+l_div_u' divbytecompound_fns.txt && { echo "generic l_div_u called"; exit 1; } || true
+	@grep -qE 'call[[:space:]]+l_div_u' divbytecompound_fns_off.txt || { echo "disable switch ignored"; exit 1; }
+	@touch $@
+all: divbytecompound_asm.ok
 # Every single-vreg alternative allocation of `kernel` must still compute the right answer.
 # IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
 # it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument
