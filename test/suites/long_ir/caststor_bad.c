@@ -19,6 +19,10 @@ int main(void) { return (int (extern))4; }
 int main(void) { return sizeof(int (typedef)); }
 #elif CASE == 9
 int main(void) { return (int)sizeof(char (*)(static)); }
+#elif CASE == 10
+int main(void) { return (int)sizeof(char (*)(register)); }
+#elif CASE == 11
+int main(void) { return (int)sizeof(char (*)(auto)); }
 #else
 #error bad CASE
 #endif

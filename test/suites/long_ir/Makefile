@@ -2851,7 +2851,7 @@ symbound_bad.ok: symbound_bad.c symbound_tua.c symbound_tub.c
 # A storage class is not a declarator name inside a cast or sizeof.
 all: caststor_bad.ok
 caststor_bad.ok: caststor_bad.c
-	@for n in 0 1 2 3 4 5 6 7 8 9; do \
+	@for n in 0 1 2 3 4 5 6 7 8 9 10 11; do \
 	  rm -f caststor_bad.o; \
 	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c caststor_bad.c -o caststor_bad.o 2>&1) && { echo "caststor_bad CASE $$n compiles but must not"; exit 1; }; \
 	  echo "$$out" | grep -q "a storage class is not permitted in a type name" || { echo "caststor_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \

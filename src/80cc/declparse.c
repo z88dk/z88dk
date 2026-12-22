@@ -1889,6 +1889,16 @@ Type *parse_parameter_list(Type *return_type)
     param_scope_depth++;
     do {
         decl_saw_register = 0;
+        if ( decl_in_type_name ) {
+            /* `register` and `auto` are swallowed as specifiers, so a
+               peek after a failed declaration would see the closing
+               parenthesis. Reject them while they are still the next token. */
+            int kw = tk_peek_kw_at_lptr();
+
+            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_REGISTER || kw == KW_AUTO )
+                errorfmt("a storage class is not permitted in a type name", 1);
+        }
         {
             int saved_late = decl_allow_late_storage;
 
