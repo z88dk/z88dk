@@ -1,4 +1,5 @@
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/l_asr_u
+${NEWLIB_ROOT}l/sccz80/4-r2ka/l_divu_by_10
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/l_mult
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/banked_call
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/far/__far_start

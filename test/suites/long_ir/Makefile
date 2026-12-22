@@ -571,6 +571,31 @@ stridestore_asm.ok: stridestore_asm.asm stridestore_off.asm
 	@tr -s '\t\n ' ' ' < stridestore_off.asm | grep -qE 'pop de push de' || { echo "disable switch ignored"; exit 1; }
 	@touch $@
 all: stridestore_asm.ok
+$(call longir,udivconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same test built with --opt-code-speed, which expands x / 10 and x % 10 inline on the Z80 family.
+$(call longir,udivconst_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,udivconst.c)
+# x / K and x % K for K = 3, 7, 10 on a 16-bit value call the generic divide helper by default.
+# --opt-code-speed calls the l_divu_by_K / l_divs_by_K library routines instead; --opt-code-size and
+# --opt-disable=udiv-const keep the generic helper even then, and the --math16 alias does not ask.
+udivconst_asm.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_speed.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_size.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_off.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -Cc--opt-disable=udiv-const -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_math16.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --math16 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+UDIV_FNS = /^\._(ud|um|sd|sm)(3|7|10)$$/
+udivconst_asm.ok: udivconst_asm.asm udivconst_speed.asm udivconst_size.asm udivconst_off.asm udivconst_math16.asm
+	@for v in asm speed size off math16; do awk '$(UDIV_FNS) {p=1; next} /^\._/ {p=0} p' udivconst_$$v.asm > udivconst_fns_$$v.txt; done
+	@test -s udivconst_fns_speed.txt || { echo "no ud/um/sd/sm functions found"; exit 1; }
+	@for k in 3 7 10; do grep -qE "call[[:space:]]+l_divu_by_$$k\$$" udivconst_fns_speed.txt || { echo "no l_divu_by_$$k call with --opt-code-speed"; exit 1; }; grep -qE "call[[:space:]]+l_divs_by_$$k\$$" udivconst_fns_speed.txt || { echo "no l_divs_by_$$k call with --opt-code-speed"; exit 1; }; done
+	@grep -qE 'call[[:space:]]+(l_divu_16_16x8|l_div_u|l_div)$$' udivconst_fns_speed.txt && { echo "a generic divide helper is still called with --opt-code-speed"; exit 1; } || true
+	@for v in asm size off math16; do grep -qE 'call[[:space:]]+l_div[us]_by_' udivconst_fns_$$v.txt && { echo "the $$v build calls a constant-divide routine"; exit 1; } || true; grep -qE 'call[[:space:]]+l_div' udivconst_fns_$$v.txt || { echo "no divide helper call in the $$v build"; exit 1; }; done
+	@touch $@
+all: udivconst_asm.ok
 # Every single-vreg alternative allocation of `kernel` must still compute the right answer.
 # IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
 # it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument

@@ -7295,6 +7295,14 @@ struct HwState {
 };
 static struct HwState hw = { -1, -1, 0, NULL, NULL, 0 };
 
+/* [udiv-const] The library routines for a constant divisor, l_divu_by_K / l_divs_by_K (see
+   ir_build.c build_udiv_const16). They work in AF, DE and HL only: BC, IX, IY and the alternate
+   registers survive the call, which the generic helpers cannot promise. */
+static int libdiv_helper(const char *name)
+{
+    return name && (!strncmp(name, "l_divu_by_", 10) || !strncmp(name, "l_divs_by_", 10));
+}
+
 #include "ir_lower_regcache.inc.c"
 #include "ir_lower_analysis.inc.c"
 #include "ir_lower_ops.inc.c"
@@ -7585,6 +7593,9 @@ RegMask op_clobbers(const Func *f, const Op *op)
     case IR_NOP: case IR_BR: case IR_PHI:
         return 0;
     case IR_HCALL:
+        /* The constant-divide library routines work in HL, DE and A only. */
+        if (op->hcall && libdiv_helper(op->hcall->name))
+            return IR_R_HL | IR_R_DE | IR_R_A | IR_R_F;
         /* Helper clobber table (PRESERVE_REGS Track B): the audited integer
            word/byte arithmetic helpers touch neither the index registers nor
            the alt bank (verified against libsrc/l asm), so they PRESERVE IX/IY/

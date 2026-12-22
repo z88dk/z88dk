@@ -134,6 +134,12 @@
 	EXTERN	l_div		;Integer signed / hl=de/hl, de=de%hl
 	EXTERN	l_div_u		;Integer unsigned /
 	EXTERN	l_divu_16_16x8	;hl = hl / e, de = hl % e (constant byte divisor)
+	EXTERN	l_divu_by_3	;hl = hl / 3, de = hl % 3 (--opt-code-speed)
+	EXTERN	l_divs_by_3	;hl = hl / 3, de = hl % 3 (--opt-code-speed)
+	EXTERN	l_divu_by_7	;hl = hl / 7, de = hl % 7 (--opt-code-speed)
+	EXTERN	l_divs_by_7	;hl = hl / 7, de = hl % 7 (--opt-code-speed)
+	EXTERN	l_divu_by_10	;hl = hl / 10, de = hl % 10 (--opt-code-speed)
+	EXTERN	l_divs_by_10	;hl = hl / 10, de = hl % 10 (--opt-code-speed)
 	EXTERN	l_mod		;Integer % (for gbz80) hl=de%hl
 	EXTERN	l_mod_u		;Integer unsigned % (for gbz80)
 

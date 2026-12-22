@@ -6,6 +6,12 @@ ${NEWLIB_ROOT}l/sccz80/5-z80/l_cm_bc
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_cm_de
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_div
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_div_u
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divs_by_10
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divs_by_3
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divs_by_7
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divu_by_10
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divu_by_3
+${NEWLIB_ROOT}l/sccz80/5-z80/l_divu_by_7
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_eq
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_jpix
 ${NEWLIB_ROOT}l/sccz80/5-z80/l_jpiy

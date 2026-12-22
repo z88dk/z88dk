@@ -1708,6 +1708,8 @@ static int gen_hcall(FILE *out, Func *f, const Op *op)
         if (bc_plain_tenant(f, i)) { hc_bc_saved = 1; break; }
     }
     if (hc_bc_saved && !bc_tenant_live_here(f)) hc_bc_saved = 0;   /* [bc-save-live] */
+    int bc_clean = libdiv_helper(hi->name);   /* the routine itself leaves BC alone */
+    if (bc_clean) hc_bc_saved = 0;
     int rotated_staged = 0;
     int rotate_inline = 0, rotate_dpp = 0;
     if (hc_bc_saved && n_stacked == 1 && hi->args[0] >= 0
@@ -1847,7 +1849,7 @@ static int gen_hcall(FILE *out, Func *f, const Op *op)
         clob_call_bc_restored = 1;
     }
     invalidate_hl_cache();
-    if (!hc_bc_saved)
+    if (!hc_bc_saved && !bc_clean)
         invalidate_bc_cache();
     if (hi->ret_in_de) {
         emit(out, "ex\tde,hl");

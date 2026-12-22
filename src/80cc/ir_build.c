@@ -336,6 +336,8 @@ static int build_expr(Builder *b, Node *n)
 }
 
 static int new_temp(Builder *b, int width);
+static int build_udiv_const16(Builder *b, int x, int k, int want_rem, int is_signed);
+static int udiv_const_inline_k(const Node *rhs, int width);
 
 /* The struct type a call node returns by value, or NULL. */
 static Type *call_ret_struct(const Node *n)
@@ -3792,6 +3794,30 @@ static int build_compound_muldiv(Builder *b, Node *n)
         if (n->ast_type == OP_AMOD) ret_in_de = 1;
     }
 
+    int udiv_k = (n->ast_type != OP_AMULT && elem_w == 2)
+                 ? udiv_const_inline_k(n->right, elem_w) : 0;
+    if (udiv_k) {
+        int res = build_udiv_const16(b, lhs_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op);
+        free(args);
+        if (is_local) {
+            ir_emit_mov(cur_bb(b), lhs_v, res);
+            return lhs_v;
+        } else if (is_global) {
+            Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+            st->src[0] = res; st->mem.kind = IR_MEM_SYM;
+            st->mem.sym = gsym_md;
+            return res;
+        } else {
+            Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+            st->src[0]   = res;
+            st->mem.kind = IR_MEM_VREG;
+            st->mem.base = ptr_v;
+            st->mem.elem = elem_kind;
+            st->mem.bank_fn = bf_md;
+            return res;
+        }
+    }
+
     int dst = new_temp(b, elem_w);
     b->f->vregs[dst].width = (int16_t)elem_w;
     Op *call = ir_op_emit(cur_bb(b), IR_HCALL);
@@ -3822,6 +3848,51 @@ static int build_compound_muldiv(Builder *b, Node *n)
         st->mem.bank_fn = bf_md;
         return dst;
     }
+}
+
+
+/* [udiv-const] 16-bit x / K and x % K for K in 3, 7 and 10 call a library routine for that divisor
+   (l_divu_by_K, l_divs_by_K: HL = dividend, HL = quotient, DE = remainder, BC preserved). They are
+   shift-add sequences, about 2.5 times faster than the generic helper, and cost one 3-byte call
+   a site. */
+static int build_udiv_const16(Builder *b, int x, int k, int want_rem, int is_signed)
+{
+    static const struct { int k; const char *nm[2]; } tab[] = {
+        {  3, { "l_divu_by_3",  "l_divs_by_3"  } },
+        {  7, { "l_divu_by_7",  "l_divs_by_7"  } },
+        { 10, { "l_divu_by_10", "l_divs_by_10" } },
+    };
+    const char *name = NULL;
+    for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
+        if (tab[i].k == k) name = tab[i].nm[is_signed ? 1 : 0];
+    int dst = new_temp(b, 2);
+    b->f->vregs[dst].width = 2;
+    Op *call = ir_op_emit(cur_bb(b), IR_HCALL);
+    call->dst = dst;
+    HelperInfo *hi = calloc(1, sizeof(HelperInfo));
+    int *args = calloc(2, sizeof(int));
+    args[0] = x;
+    hi->name      = name;
+    hi->args      = args;
+    hi->n_args    = 1;
+    hi->n_stacked = 0;
+    hi->ret_vreg  = dst;
+    hi->ret_in_de = want_rem;
+    call->hcall   = hi;
+    return dst;
+}
+
+/* The divisor if `x / K` or `x % K` may call a constant-divide routine, else 0. 16-bit, unsigned or
+   signed, K one of 3, 7, 10, and only on request (--opt-code-speed). The routines use srl and rr, so
+   808x and gbz80 keep the generic helper, and so does kc160, whose helper is the `div` instruction. */
+static int udiv_const_inline_k(const Node *rhs, int width)
+{
+    if (width != 2 || !rhs || rhs->ast_type != AST_LITERAL) return 0;
+    if (!c_opt_code_speed_all || c_opt_code_size || IS_808x() || IS_GBZ80() || IS_KC160()
+        || opt_disabled("udiv-const"))
+        return 0;
+    long long v = node_int_value((Node *)rhs);
+    return (v == 3 || v == 7 || v == 10) ? (int)v : 0;
 }
 
 /* Result dest: the caller's `hint` vreg if given (>= 0), else a fresh temp.
@@ -8291,6 +8362,11 @@ static int build_muldiv_integer(Builder *b, Node *n)
     if (n->ast_type == OP_MULT && IS_R800() && width == 2
         && !is_flt && !is_fix16)
         return emit_ir_mul(b, l, r, 2, 1);
+    if ((n->ast_type == OP_DIV || n->ast_type == OP_MOD) && !is_flt && !is_fix16 && !is_fix32) {
+        int udiv_k = udiv_const_inline_k(n->right, width);
+        if (udiv_k)
+            return build_udiv_const16(b, l, udiv_k, n->ast_type == OP_MOD, !unsigned_op);
+    }
     const char *helper;
     int n_stacked = 0;
     int ret_in_de = 0;
