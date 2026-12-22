@@ -358,12 +358,17 @@ static const Op *long_mem_of(const Func *f, int v)
 static const Op *word_mem_of(const Func *f, int v)
 { return hc_lookup(f, g_hc.word_mem, v); }
 
-/* Format the global operand of a byte-remat load into buf as `_sym[+off]`. */
+/* Format the global operand of a byte-remat load into buf as `_sym[+off]`.
+   A short buffer must not keep a prefix: the assembler would bind another name. */
 static void byte_remat_symstr(char *buf, size_t n, const Op *o)
 {
     const char *pfx = ir_sym_prefix(o->mem.sym), *nm = ir_sym_name(o->mem.sym);
-    if (o->mem.offset) snprintf(buf, n, "%s%s+%d", pfx, nm, o->mem.offset);
-    else               snprintf(buf, n, "%s%s", pfx, nm);
+    int w = o->mem.offset ? snprintf(buf, n, "%s%s+%d", pfx, nm, o->mem.offset)
+                          : snprintf(buf, n, "%s%s", pfx, nm);
+    if (w < 0 || (size_t)w >= n) {
+        errorfmt("a symbol name is too long", 1);
+        buf[0] = 0;
+    }
 }
 
 /* Materialise a byte-remat source in A. Global byte loads re-issue the
@@ -14883,7 +14888,7 @@ static void emit_byte_remat_to_a(FILE *out, const Op *o)
     if (o->kind == IR_LD_IMM) {
         emit(out, "ld\ta,%d", (int)(o->imm & 0xff));
     } else {
-        char s[80];
+        char s[SYMREF_BUFSZ];
         byte_remat_symstr(s, sizeof s, o);
         /* A read-modify-write of this global: go through HL, which the store
            back then reuses. */

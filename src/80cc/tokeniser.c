@@ -342,36 +342,46 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
 {
     char buf[TK_NAME_MAX + 1];
     int len = 0;
+    int too_long = 0;
     buf[len++] = (char)first;
     int c, non_ascii = (first >= 0x80);
     while ((c = tk_getc(t)) >= 0 && is_ident_cont(c)) {
         if (c >= 0x80) non_ascii = 1;
-        if (len < TK_NAME_MAX) buf[len++] = (char)c;
+        /* NAMESIZE includes the NUL. Keeping a prefix would make two
+           names that share those characters one symbol. */
+        if (len < NAMESIZE - 1)
+            buf[len++] = (char)c;
+        else
+            too_long = 1;
     }
-    if (non_ascii) ext_check("utf8-identifiers", "c23", "a non-ASCII identifier");
     if (c >= 0) tk_ungetc(t, c);
     buf[len] = 0;
+    if (too_long)
+        errorfmt("a symbol name is too long", 1);
+    if (non_ascii) ext_check("utf8-identifiers", "c23", "a non-ASCII identifier");
     if (non_ascii) {
         /* The assembler takes ASCII names only, so each byte from 0x80 up becomes _xHH.
            Every later stage, and the other modules of the program, see the same name. */
         static const char hex[] = "0123456789ABCDEF";
         char mang[TK_NAME_MAX + 1];
-        int  m = 0, i;
+        int  m = 0, i, fit = 1;
 
         for (i = 0; i < len; i++) {
             unsigned char b = (unsigned char)buf[i];
 
             if (b >= 0x80) {
-                if (m + 4 > TK_NAME_MAX) break;
+                if (m + 4 > NAMESIZE - 1) { fit = 0; break; }
                 mang[m++] = '_';
                 mang[m++] = 'x';
                 mang[m++] = hex[b >> 4];
                 mang[m++] = hex[b & 15];
             } else {
-                if (m + 1 > TK_NAME_MAX) break;
+                if (m + 1 > NAMESIZE - 1) { fit = 0; break; }
                 mang[m++] = (char)b;
             }
         }
+        if (!fit)
+            errorfmt("a symbol name is too long", 1);
         mang[m] = 0;
         memcpy(buf, mang, (size_t)m + 1);
         len = m;

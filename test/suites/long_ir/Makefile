@@ -2680,7 +2680,8 @@ $(call longir,commalval,std fp 8080 8085 gbz80,-lm)
 $(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
 $(call longir,mainfold,std fp 8080 8085 gbz80)
 $(call longir,loopstack,std fp 8080 8085 gbz80)
-$(call longir,symlong,std)
+$(call longir,symlong,std gbz80)
+$(call longir,symbound,std 8080 8085 gbz80)
 $(call longir,mainfall,std fp 8080 8085 gbz80)
 $(call longir,funcforge,std fp 8080 8085 gbz80)
 $(call longir,storlate,std fp 8080 8085 gbz80)
@@ -2823,6 +2824,26 @@ symlong_bad.ok: symlong_bad.c
 	  if echo "$$out" | grep -q "buffer overflow"; then echo "symlong_bad CASE $$n overflowed: $$out"; exit 1; fi; \
 	done
 	@rm -f symlong_bad.o
+	@touch $@
+
+# A direct identifier past the symbol field is an error. Two names that
+# share a 126-character prefix must not become one symbol, in one file
+# or across two.
+all: symbound_bad.ok
+symbound_bad.ok: symbound_bad.c symbound_tua.c symbound_tub.c
+	@for n in 0 1 2 3; do \
+	  rm -f symbound_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c symbound_bad.c -o symbound_bad.o 2>&1) && { echo "symbound_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	  if echo "$$out" | grep -q "buffer overflow"; then echo "symbound_bad CASE $$n overflowed: $$out"; exit 1; fi; \
+	done
+	@rm -f symbound_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -clib=gbz80 -DCASE=0 -c symbound_bad.c -o symbound_bad.o 2>&1) && { echo "symbound_bad gbz80 compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound_bad gbz80 missing diagnostic: $$out"; exit 1; }
+	@rm -f symbound_tu.bin symbound_tua.o symbound_tub.o; \
+	  out=$$(zcc +test -vn -compiler=80cc symbound_tua.c symbound_tub.c -o symbound_tu.bin -m 2>&1) && { echo "symbound two-TU linked"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound two-TU missing diagnostic: $$out"; exit 1; }
+	@rm -f symbound_bad.o symbound_tu.bin symbound_tua.o symbound_tub.o symbound_tu.map
 	@touch $@
 
 all: desigubits.ok
