@@ -2679,6 +2679,7 @@ $(call longir,commasubscript,std fp 8080 8085 gbz80,-lm)
 $(call longir,commalval,std fp 8080 8085 gbz80,-lm)
 $(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
 $(call longir,mainfold,std fp 8080 8085 gbz80)
+$(call longir,loopstack,std fp 8080 8085 gbz80)
 $(call longir,mainfall,std fp 8080 8085 gbz80)
 
 # z88dk-80cc's own preprocessor must see the same __STDC_VERSION__ as zcc.
