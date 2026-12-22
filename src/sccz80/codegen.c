@@ -1270,9 +1270,11 @@ int callstk(Type *type, int n, int isfarptr, int last_argument_size)
            changes the address. The VM1 also keeps the data-bank select in
            the flags. BC is not an argument register: pop the address into
            BC and call a stub that jumps through it. The call instruction
-           pushes the return address. A long-long return still uses AF,
-           because that path needs BC for the hidden pointer. */
-        if ( (IS_808x() || IS_GBZ80()) && type->return_type->kind != KIND_LONGLONG ) {
+           pushes the return address. A long-long return also leaves the
+           hidden __i64_acc pointer in the address slot. DEHL stays the
+           argument. gbz80 has no ex (sp),hl, and the open-coded swap
+           clobbers BC, so that CPU copies the slot by hand. */
+        if ( IS_808x() || IS_GBZ80() ) {
             int tramp = getlabel();
 
             ot("jp\t"); printlabel(label); nl();
@@ -1280,9 +1282,44 @@ int callstk(Type *type, int n, int isfarptr, int last_argument_size)
             ol("push\tbc");
             ol("ret");
             postlabel(label);
-            ol("pop\tbc");
+            if ( type->return_type->kind == KIND_LONGLONG ) {
+                if ( IS_GBZ80() ) {
+                    push("hl");
+                    ol("ld\thl,__i64_acc");
+                    push("hl");
+                    ol("ld\thl,sp+4");
+                    ol("ld\ta,(hl)");
+                    ol("ld\tc,a");
+                    ol("inc\thl");
+                    ol("ld\ta,(hl)");
+                    ol("ld\tb,a");
+                    ol("ld\thl,sp+0");
+                    ol("ld\ta,(hl)");
+                    ol("ld\thl,sp+4");
+                    ol("ld\t(hl),a");
+                    ol("ld\thl,sp+1");
+                    ol("ld\ta,(hl)");
+                    ol("ld\thl,sp+5");
+                    ol("ld\t(hl),a");
+                    ol("ld\thl,sp+2");
+                    ol("ld\ta,(hl)");
+                    ol("inc\thl");
+                    ol("ld\th,(hl)");
+                    ol("ld\tl,a");
+                    ol("add\tsp,4");
+                    Zsp += 4;
+                } else {
+                    ol("pop\tbc");
+                    push("hl");
+                    ol("ld\thl,__i64_acc");
+                    ol("ex\t(sp),hl");
+                    Zsp += 2;
+                }
+            } else {
+                ol("pop\tbc");
+                Zsp += 2;
+            }
             ot("call\t"); printlabel(tramp); nl();
-            Zsp += 2;
             return ret;
         }
         if (CPU_POP_AF_IS_SAFE()) {
