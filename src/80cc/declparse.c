@@ -860,7 +860,10 @@ static int swallow_one_storage(void)
     else
         return 0;
     if ( decl_strip_budget > 0 ) {
+        /* The same-line scan already counted this class. It is the
+           declaration's storage class, so a later one is a second class. */
         decl_strip_budget--;
+        decl_leading_storage = 1;
         return 1;
     }
     if ( decl_late_seen || decl_leading_storage )
@@ -2167,7 +2170,7 @@ Node *declare_local(int local_static)
     decl_allow_late_storage = 1;
     decl_late_seen = 0;
     decl_strip_budget = decl_strip_storage ? 1 : 0;
-    decl_leading_storage = local_static && !decl_strip_storage;
+    decl_leading_storage = local_static;
 
     do {
         type = dodeclare2(&base_type, MODE_NONE);
@@ -2772,6 +2775,14 @@ Type *dodeclare(enum storage_type storage)
             return type;
         }
 
+        /* `int extern x = 1` in a block is parsed here, not in
+           declare_local: the same-line scan hands it to dodeclare. */
+        if ( infunc && storage == EXTERNAL ) {
+            errorfmt("a block-scope extern cannot have an initialiser", 0);
+            decl_allow_late_storage = 0;
+            junk();
+            return type;
+        }
         needchar('=');
         sym->initialised = 1;
         /* Peek the initialiser: a constant integer makes the object usable in constant expressions (array sizes,

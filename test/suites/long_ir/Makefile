@@ -2802,6 +2802,17 @@ parserdiag.ok: parserdiag.c
 	@rm -f parserdiag.o
 	@touch $@
 
+# A second storage class after a same-line trailing class, and a
+# same-line block extern with an initialiser, are errors.
+all: storlate_bad.ok
+storlate_bad.ok: storlate_bad.c
+	@for n in 0 1 2 3 4 5; do \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c $< -o storlate_bad.o 2>&1) && { echo "storlate_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q -e "more than one storage class" -e "block-scope extern" || { echo "storlate_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f storlate_bad.o
+	@touch $@
+
 all: desigubits.ok
 desigubits.ok: desigubits.c
 	@out=$$(zcc +test -vn -compiler=80cc -c $< -o desigubits.o 2>&1) && { echo "desigubits compiles but must not"; exit 1; }; \
