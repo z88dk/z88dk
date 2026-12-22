@@ -338,6 +338,12 @@ static uint64_t parse_format_string(const char *start, const char *end, CONVSPEC
                     break;
                 default:
                     format_option |= (uint64_t)(fmt->llval) << 32;
+                    /* Printf keeps %ll in the high word. Scanf's mask is
+                       32 bits and selects the same handler as %d/%i/...,
+                       so the low bit has to stay or a file that only
+                       uses %lld links an empty converter table. */
+                    if (specifiers == scanf_formats)
+                        format_option |= fmt->val;
                     break;
                 }
                 break;
@@ -682,6 +688,11 @@ int main(void)
 
     /* %lld: llval shifted to upper 32 bits; now preserved in uint64_t */
     check("%lld", SFL("\"%lld\""), 0x100000000);
+    /* scanf %ll must also set the low bit that links the handler */
+    check("scanf %lld", SFLSC("\"%lld\""), 0x100000001ULL);
+    check("scanf %lli", SFLSC("\"%lli\""), 0x4000000040ULL);
+    check("scanf %llx", SFLSC("\"%llx\""), 0x400000004ULL);
+    check("scanf %llu", SFLSC("\"%llu\""), 0x200000002ULL);
     check("%#llx", SFL("\"%#llx\""), 0x440000000);
     check("%llB", SFL("\"%llB\""), 0x10000000000);
 
@@ -720,6 +731,10 @@ int main(void)
     check("slf scanf %d",  auto_scanf_mask, 0x01);
     SLF("sscanf(s, \"%s\", buf);");
     check("slf sscanf %s", auto_scanf_mask, 0x200);
+    SLF("sscanf(s, \"%lld\", &x);");
+    check("slf sscanf %lld", auto_scanf_mask, 0x100000001ULL);
+    SLF("sscanf(s, \"%lli\", &x);");
+    check("slf sscanf %lli", auto_scanf_mask, 0x4000000040ULL);
 
     SLF("myprintf(\"%d\", x);");           /* unknown function — no effect */
     check("slf unknown fn", auto_printf_mask, 0x00);
