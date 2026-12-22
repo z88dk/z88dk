@@ -92,6 +92,40 @@ SYMBOL *find_const_object(const char *name)
     return ptr && ptr->constexpr_valid ? ptr : NULL;
 }
 
+/* findstc("__func__") also hits a file-scope object named st_<fn>___func__.
+   That object is the predefined identifier only when it is a const char
+   array of the function name. Any other shape is a different object.
+   An in-scope local static of this name is the user's declaration.
+   A file-scope object of exactly this shape is still adopted: the derived
+   static name cannot tell it apart from the predefined identifier. */
+static int func_predef_shape(SYMBOL *sym)
+{
+    char   fname[NAMESIZE * 2];
+    Type  *arr;
+    Type  *elem;
+    size_t len;
+
+    if (sym == NULL || sym->ctype == NULL || currfn == NULL)
+        return 0;
+    arr = sym->ctype;
+    elem = arr->ptr;
+    if (arr->kind != KIND_ARRAY || elem == NULL)
+        return 0;
+    if (elem->kind != KIND_CHAR || !elem->isconst || elem->isunsigned || elem->isbool)
+        return 0;
+    tk_demangle_ident(currfn->name, fname, sizeof fname);
+    len = strlen(fname);
+    return arr->len == (int)len + 1;
+}
+
+/* 1 when an existing symbol should be used instead of the predefined array. */
+static int func_predef_adopted(char *sname)
+{
+    if (stc_named(sname))
+        return 1;
+    return func_predef_shape(findstc(sname));
+}
+
 /* Make lval the value of a constant integer object. Returns 0 when the object has to stay an object. */
 static int const_object_value(LVALUE *lval, SYMBOL *ptr)
 {
@@ -221,7 +255,7 @@ int primary(LVALUE* lval)
             lval->node = ast_literal(lval->ltype, lval->const_val);
             return 0;
         } else if ( strcmp(sname, "__func__") == 0 && currfn != NULL && ncmp > 0
-                    && findloc(sname) == NULL && findstc(sname) == NULL ) {
+                    && findloc(sname) == NULL && !func_predef_adopted(sname) ) {
             /* Append currfn->name (with trailing \0) to the literal
                queue; the IR emits the reference from the AST_STR_LIT node. */
             int32_t offs;

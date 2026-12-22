@@ -218,6 +218,15 @@ int stc_shadows(const char *sname, int level)
     return 0;
 }
 
+/* 1 when an in-scope local static was declared under this source name. */
+int stc_named(const char *sname)
+{
+    for (int i = n_stc_alias - 1; i >= 0; i--)
+        if (!stc_alias[i].out_of_scope && strcmp(stc_alias[i].name, sname) == 0)
+            return 1;
+    return 0;
+}
+
 SYMBOL *findstc(char* sname)
 {
     char sname2[3 * NAMESIZE]; /* Should be enuff! */

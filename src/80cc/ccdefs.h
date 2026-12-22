@@ -372,6 +372,7 @@ extern SYMBOL  *findstc(char *sname);
 extern void     stc_declare(const char *sname, SYMBOL *sym);
 extern void     stc_reset(void);
 extern int      stc_shadows(const char *sname, int level);
+extern int      stc_named(const char *sname);
 extern SYMBOL  *find_const_object(const char *name);
 extern int      primary_keep_object;
 extern SYMBOL  *findglb(const char *sname);
