@@ -2110,7 +2110,18 @@ Type *parse_decl(char name[], Type *base_type)
         return parse_decl(name, ptr);
     }
 
-    if ( symname(name) ) {
+    if ( decl_in_type_name ) {
+        /* symname() accepts a keyword, so a storage class here would be
+           taken as the declarator name and `(int static)1` would compile.
+           A storage class belongs before the type of a compound literal. */
+        int kw = tk_peek_kw_at_lptr();
+
+        if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+             || kw == KW_REGISTER || kw == KW_AUTO ) {
+            errorfmt("a storage class is not permitted in a type name", 1);
+            swallow(kw);
+        }
+    } else if ( symname(name) ) {
         // TODO, if we're casting then we shouldn't have a name
     } 
     

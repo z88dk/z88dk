@@ -2683,6 +2683,7 @@ $(call longir,loopstack,std fp 8080 8085 gbz80)
 $(call longir,symlong,std gbz80)
 $(call longir,symbound,std 8080 8085 gbz80)
 $(call longir,derivedname,std 8080 8085 gbz80)
+$(call longir,caststor,std 8080 8085 gbz80)
 $(call longir,mainfall,std fp 8080 8085 gbz80)
 $(call longir,funcforge,std fp 8080 8085 gbz80)
 $(call longir,storlate,std fp 8080 8085 gbz80)
@@ -2845,6 +2846,17 @@ symbound_bad.ok: symbound_bad.c symbound_tua.c symbound_tub.c
 	  out=$$(zcc +test -vn -compiler=80cc symbound_tua.c symbound_tub.c -o symbound_tu.bin -m 2>&1) && { echo "symbound two-TU linked"; exit 1; }; \
 	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound two-TU missing diagnostic: $$out"; exit 1; }
 	@rm -f symbound_bad.o symbound_tu.bin symbound_tua.o symbound_tub.o symbound_tu.map
+	@touch $@
+
+# A storage class is not a declarator name inside a cast or sizeof.
+all: caststor_bad.ok
+caststor_bad.ok: caststor_bad.c
+	@for n in 0 1 2 3 4 5; do \
+	  rm -f caststor_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c caststor_bad.c -o caststor_bad.o 2>&1) && { echo "caststor_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a storage class is not permitted in a type name" || { echo "caststor_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f caststor_bad.o
 	@touch $@
 
 all: desigubits.ok
