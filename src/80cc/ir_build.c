@@ -2829,7 +2829,27 @@ static int agg_lvalue_addr(Builder *b, Node *node)
     if (node->ast_type == OP_DEREF || node->ast_type == AST_DEREF) {
         if (node->type && ispointer(node->type))
             return build_expr(b, node);
+        /* A named object keeps the address-taken mark. A folded address
+           expression is already a value, so it is evaluated as one. */
+        if (node->operand && (node->operand->ast_type == AST_LOCAL_VAR
+                              || node->operand->ast_type == AST_GLOBAL_VAR))
+            return agg_lvalue_addr(b, node->operand);
         return build_expr(b, node->operand);
+    }
+    /* `(e1, e2)` of an aggregate: the earlier operands run, and the last
+       one is the object that is copied. The parser wraps that chain in
+       a compound and turns the last operand into a deref of the object. */
+    if (node->ast_type == AST_COMPOUND_STMT && node->stmts) {
+        int n_stmts = (int)array_len(node->stmts);
+        int i;
+
+        if (n_stmts <= 0)
+            return build_fail("aggregate address of empty comma");
+        for (i = 0; i < n_stmts - 1; i++) {
+            if (build_expr(b, array_get_byindex(node->stmts, i)) < 0)
+                return -1;
+        }
+        return agg_lvalue_addr(b, array_get_byindex(node->stmts, n_stmts - 1));
     }
     /* `&arr[i]` / `&s.m` fold to an additive address expression that already
        computes the address. */
