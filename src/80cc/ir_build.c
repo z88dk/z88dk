@@ -396,6 +396,26 @@ static Type *node_struct_arg(Node *n)
     return NULL;
 }
 
+/* True when taking the address would open a new block. A conditional
+   does, and so does a comma whose operand is a conditional. That address
+   has to be ready before the call's pushes, which share one block. */
+static int node_spans_blocks(Node *n)
+{
+    int i, n_stmts;
+
+    if (!n) return 0;
+    if (n->ast_type == AST_TERNARY) return 1;
+    if ((n->ast_type == OP_DEREF || n->ast_type == AST_DEREF) && n->operand)
+        return node_spans_blocks(n->operand);
+    if (n->ast_type == AST_COMPOUND_STMT && n->stmts) {
+        n_stmts = (int)array_len(n->stmts);
+        for (i = 0; i < n_stmts; i++)
+            if (node_spans_blocks(array_get_byindex(n->stmts, i)))
+                return 1;
+    }
+    return 0;
+}
+
 /* Address of a fresh anonymous aggregate in this frame: the result buffer of a
    struct-returning call that has no destination of its own (`f();`, `f().x`,
    `g(f())`). */
@@ -5592,7 +5612,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             for (int i = 0; i < n_args && i < 64; i++) {
                 Node *a = array_get_byindex(n->args, i);
                 pre_agg[i] = -1;
-                if (struct_ternary_type(a)) {
+                if (node_struct_arg(a) && node_spans_blocks(a)) {
                     pre_agg[i] = agg_lvalue_addr(b, a);
                     if (pre_agg[i] < 0) { free(args); free(arg_pushed_bytes); return -1; }
                 }

@@ -95,6 +95,11 @@ static void test_struct_cond_arg(void)
     c = 1;
     r = take_pair(c ? (n = 3, x) : y);
     Assert(n == 3 && r == 12, "one comma arm of a conditional still copies");
+    r = take_pair((0, c ? x : y));
+    Assert(r == 12, "a comma around a struct conditional copies x");
+    c = 0;
+    r = take_pair((0, c ? (0, x) : (0, y)));
+    Assert(r == 34, "a comma around comma arms copies y");
 }
 
 static void test_condition(void)
