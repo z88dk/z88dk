@@ -2064,6 +2064,19 @@ Type *parse_decl(char name[], Type *base_type)
             char pname[NAMESIZE];
             int  save = lptr;
 
+            /* `(int (static))` is still a type name. symname() would
+               take the keyword as the declarator. */
+            if ( decl_in_type_name ) {
+                int kw = tk_peek_kw_at_lptr();
+
+                if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                     || kw == KW_REGISTER || kw == KW_AUTO ) {
+                    errorfmt("a storage class is not permitted in a type name", 1);
+                    swallow(kw);
+                    cmatch(')');
+                    return parse_decl_tail(base_type);
+                }
+            }
             if ( symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
                 snprintf(name, NAMESIZE, "%s", pname);
                 return parse_decl_tail(base_type);
