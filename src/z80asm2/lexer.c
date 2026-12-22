@@ -231,41 +231,6 @@ const char* tokens_to_string(const Token* head) {
                 utstring_printf(str, "$");
                 break;
 
-            case TK_PLUS:
-            case TK_MINUS:
-            case TK_MULTIPLY:
-            case TK_DIVIDE:
-            case TK_POWER:
-            case TK_BITWISE_AND:
-            case TK_BITWISE_OR:
-            case TK_BITWISE_XOR:
-            case TK_BITWISE_NOT:
-            case TK_LEFT_SHIFT:
-            case TK_RIGHT_SHIFT:
-            case TK_LOGICAL_AND:
-            case TK_LOGICAL_OR:
-            case TK_LOGICAL_XOR:
-            case TK_LOGICAL_NOT:
-            case TK_EQUAL:
-            case TK_NOT_EQUAL:
-            case TK_LESS_THAN:
-            case TK_LESS_THAN_EQUAL:
-            case TK_GREATER_THAN:
-            case TK_GREATER_THAN_EQUAL:
-            case TK_LEFT_PAREN:
-            case TK_RIGHT_PAREN:
-            case TK_LEFT_BRACKET:
-            case TK_RIGHT_BRACKET:
-            case TK_LEFT_BRACE:
-            case TK_RIGHT_BRACE:
-            case TK_COMMA:
-            case TK_COLON:
-            case TK_DOT:
-            case TK_QUESTION:
-            case TK_HASH:
-            case TK_DOUBLE_HASH:
-            case TK_DOLLAR:
-            case TK_BACKSLASH:
             default:
                 if (ascii_isalnum(last_char) || last_char == '_') {
                     if (p->text && p->text[0] != '\0' &&

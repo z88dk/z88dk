@@ -1,0 +1,16 @@
+Z80 Macro Assembler 00000-hhhhhhhh-00000000
+% z88dk-z80asm2 -d6 t//input/asm_label_01.asm
+Add input file: t//input/asm_label_01.asm
+Assemble t//input/asm_label_01.asm to t//input/asm_label_01.o
+Module: asm_label_01
+    Source Filename: t//input/asm_label_01.asm
+    Object Filename: t//input/asm_label_01.o
+    Section: ""
+    Instr: offset=0, size=0, bytes=, label=l1, file=t//input/asm_label_01.asm:2
+    Instr: offset=0, size=0, bytes=, label=l3, file=t//input/asm_label_01.asm:8
+    SymbolDecl: name="l2", decl_type=EXTERN, file=t//input/asm_label_01.asm:4
+    SymbolDecl: name="l4", decl_type=EXTERN, file=t//input/asm_label_01.asm:10
+    SymbolDecl: name="l1", decl_type=PUBLIC, file=t//input/asm_label_01.asm:1
+    SymbolDecl: name="l3", decl_type=PUBLIC, file=t//input/asm_label_01.asm:7
+    Symbol: name="l1", type=TYPE_ADDRESS, scope=SCOPE_PUBLIC, value=0, expr=<null>, file=t//input/asm_label_01.asm:2
+    Symbol: name="l3", type=TYPE_ADDRESS, scope=SCOPE_PUBLIC, value=0, expr=<null>, file=t//input/asm_label_01.asm:8

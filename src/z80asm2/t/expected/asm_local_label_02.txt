@@ -6,3 +6,15 @@ Module: asm_local_label_02
     Source Filename: t//input/asm_local_label_02.asm
     Object Filename: t//input/asm_local_label_02.o
     Section: ""
+    Instr: offset=0, size=0, bytes=, label=global1, file=t//input/asm_local_label_02.asm:1
+    Instr: offset=0, size=0, bytes=, label=global1@local1, file=t//input/asm_local_label_02.asm:2
+    Instr: offset=0, size=0, bytes=, label=global1@local2, file=t//input/asm_local_label_02.asm:4
+    Instr: offset=0, size=0, bytes=, label=global2, file=t//input/asm_local_label_02.asm:6
+    Instr: offset=0, size=0, bytes=, label=global2@local1, file=t//input/asm_local_label_02.asm:8
+    Instr: offset=0, size=0, bytes=, label=global2@local2, file=t//input/asm_local_label_02.asm:11
+    Symbol: name="global1", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:1
+    Symbol: name="global1@local1", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:2
+    Symbol: name="global1@local2", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:4
+    Symbol: name="global2", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:6
+    Symbol: name="global2@local1", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:8
+    Symbol: name="global2@local2", type=TYPE_ADDRESS, scope=SCOPE_LOCAL, value=0, expr=<null>, file=t//input/asm_local_label_02.asm:11

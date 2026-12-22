@@ -102,6 +102,8 @@ typedef struct Instr {
     byte_t* data;                   // bytes of this instruction
     int size;                       // size of this instruction in bytes
     Patch* patches;                 // linked list of patches
+    // weak reference to symbol in module's symbols
+    Symbol* label;                  // label for this instruction, if any,
     const char* filename;           // source filename, in string pool
     int line_num;                   // source line number
     struct Instr* next, * prev;     // linked list of instructions

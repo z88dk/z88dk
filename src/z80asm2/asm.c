@@ -295,6 +295,7 @@ void instr_dump(Instr* instr) {
         }
         printf("%02x", instr->data[i]);
     }
+    printf(", label=%s", instr->label ? instr->label->name : "NULL");
     printf(", file=%s:%d\n", instr->filename, instr->line_num);
     patches_dump_all(&instr->patches);
 }
@@ -728,6 +729,142 @@ static bool collect_symbol_decls(Module* mod, Stmt* stmts) {
     return g_errors.count == start_errors;
 }
 
+static bool assemble_label(Module* mod, const char* label,
+                           const char* filename, int line_num
+                          ) {
+    // check if symbol already exists
+    Symbol* sym = symbols_lookup(&mod->symbols, label);
+    if (sym != NULL) {
+        error_at_filename(filename, line_num,
+                          "Symbol '%s' already defined at %s:%d",
+                          label, sym->filename, sym->line_num);
+        return false;
+    }
+
+    // check if declared PUBLIC
+    SymbolDecl* decl = symbol_decls_lookup(&mod->symbol_decls, label);
+    ObjSymbolScope scope = SCOPE_LOCAL;
+    if (decl != NULL && decl->decl_type == SYMBOL_DECL_PUBLIC) {
+        scope = SCOPE_PUBLIC;
+    }
+
+    // compute offset of label in current section
+    int offset = 0;
+    if (mod->cur_section->instrs) {
+        Instr* last_instr = mod->cur_section->instrs->prev;
+        offset = last_instr->offset + last_instr->size;
+    }
+
+    // add symbol to module's symbols
+    Symbol* symbol = symbols_add(&mod->symbols, label,
+                                 TYPE_ADDRESS, scope,
+                                 filename, line_num);
+    symbol->value = offset;
+
+    // add instruction with label to current section
+    Instr* instr = instr_new(offset, NULL, 0, filename, line_num);
+    instr->label = symbol;
+
+    DL_APPEND(mod->cur_section->instrs, instr);
+
+    return true;
+}
+
+static bool assemble_directive(Module* mod, Directive* dir,
+                               const char* filename, int line_num
+                              ) {
+    (void)mod;
+    (void)dir;
+    (void)filename;
+    (void)line_num;
+    /*
+    switch (dir->directive) {
+    case KW_DEFC:
+        return assemble_defc(mod, dir, filename, line_num);
+    case KW_DEFB:
+        return assemble_defb(mod, dir, filename, line_num);
+    case KW_DEFW:
+        return assemble_defw(mod, dir, filename, line_num);
+    case KW_DEFQ:
+        return assemble_defq(mod, dir, filename, line_num);
+    case KW_DEFS:
+        return assemble_defs(mod, dir, filename, line_num);
+    case KW_DEFGROUP:
+        return assemble_defgroup(mod, dir, filename, line_num);
+    case KW_DEFVARS:
+        return assemble_defvars(mod, dir, filename, line_num);
+    default:
+        error_at_filename(filename, line_num,
+            "Directive '%s' not implemented",
+            keyword_to_string(dir->directive));
+        return false;
+    }
+    */
+    return false;
+}
+
+static bool assemble_opcode(Module* mod, Opcode* opc,
+                            const char* filename, int line_num
+                           ) {
+    (void)mod;
+    (void)opc;
+    (void)filename;
+    (void)line_num;
+    /*
+    switch (opc->opcode) {
+    case KW_NOP:
+        return assemble_nop(mod, opc, filename, line_num);
+    case KW_LD:
+        return assemble_ld(mod, opc, filename, line_num);
+    case KW_INC:
+        return assemble_inc(mod, opc, filename, line_num);
+    case KW_DEC:
+        return assemble_dec(mod, opc, filename, line_num);
+    case KW_JP:
+        return assemble_jp(mod, opc, filename, line_num);
+    case KW_JR:
+        return assemble_jr(mod, opc, filename, line_num);
+    case KW_CALL:
+        return assemble_call(mod, opc, filename, line_num);
+    case KW_RET:
+        return assemble_ret(mod, opc, filename, line_num);
+    default:
+        error_at_filename(filename, line_num,
+            "Opcode '%s' not implemented",
+            keyword_to_string(opc->opcode));
+        return false;
+    }
+    */
+    return false;
+}
+
+static bool assemble_module(Module* mod, Stmt* stmts) {
+    int start_errors = g_errors.count;
+    Stmt* stmt;
+    DL_FOREACH(stmts, stmt) {
+        switch (stmt->type) {
+        case STMT_LABEL:
+            // ignore return to parse whole file
+            (void)assemble_label(mod, stmt->stmt.label,
+                                 stmt->filename, stmt->line_num);
+            break;
+        case STMT_DIRECTIVE:
+            // ignore return to parse whole file
+            (void)assemble_directive(mod, stmt->stmt.dir,
+                                     stmt->filename, stmt->line_num);
+            break;
+        case STMT_OPCODE:
+            // ignore return to parse whole file
+            (void)assemble_opcode(mod, stmt->stmt.opc,
+                                  stmt->filename, stmt->line_num);
+            break;
+        default:
+            xassert(0);
+        }
+    }
+    return g_errors.count == start_errors;
+}
+
 static bool analyze_statements(Module* mod, Stmt* stmts) {
     if (!resolve_local_labels(mod, stmts)) {
         return false;
@@ -735,11 +872,8 @@ static bool analyze_statements(Module* mod, Stmt* stmts) {
     if (!collect_symbol_decls(mod, stmts)) {
         return false;
     }
-
-    Stmt* stmt;
-    DL_FOREACH(stmts, stmt) {
-        // Analyze each statement here
-        // For now, just print the statement type
+    if (!assemble_module(mod, stmts)) {
+        return false;
     }
     return true;
 }

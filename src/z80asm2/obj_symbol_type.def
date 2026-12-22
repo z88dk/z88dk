@@ -5,7 +5,7 @@
 //-----------------------------------------------------------------------------
 
 // id, name
-X(0, TYPE_UNDEF)                // end marker
-X(1, TYPE_CONSTANT)             // constant symbol
-X(2, TYPE_ADDRESS_RELATIVE)     // offset to base address
-X(3, TYPE_COMPUTED)             // computed at link time with defined expression
+X(0, TYPE_UNDEF)        // end marker
+X(1, TYPE_CONSTANT)     // constant symbol
+X(2, TYPE_ADDRESS)      // offset to base address
+X(3, TYPE_COMPUTED)     // computed at link time with defined expression
