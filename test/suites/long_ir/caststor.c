@@ -22,5 +22,7 @@ int main(void)
     if (sizeof(int[3]) != 6) return 6;
     if (param_bound(v) != 5) return 7;
     if (sizeof(char (*)(int)) != 2) return 8;
+    if (sizeof(char (*)(register int)) != 2) return 9;
+    if (sizeof(char (*)(int register)) != 2) return 10;
     return 0;
 }

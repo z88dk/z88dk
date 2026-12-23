@@ -1890,13 +1890,15 @@ Type *parse_parameter_list(Type *return_type)
     do {
         decl_saw_register = 0;
         if ( decl_in_type_name ) {
-            /* `register` and `auto` are swallowed as specifiers, so a
-               peek after a failed declaration would see the closing
-               parenthesis. Reject them while they are still the next token. */
+            /* `auto` is swallowed as a specifier, so a peek after a
+               failed declaration would see the closing parenthesis.
+               Reject it while it is still the next token. `register`
+               is swallowed too, and decl_saw_register records a bare
+               `(register)`. `register int` is a real parameter. */
             int kw = tk_peek_kw_at_lptr();
 
             if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
-                 || kw == KW_REGISTER || kw == KW_AUTO )
+                 || kw == KW_AUTO )
                 errorfmt("a storage class is not permitted in a type name", 1);
         }
         {
@@ -1910,10 +1912,12 @@ Type *parse_parameter_list(Type *return_type)
 
         if ( param == NULL && decl_in_type_name ) {
             /* `sizeof(char (*)(static))` is a type name. A storage class
-               is not an identifier in that parameter list. */
+               is not an identifier in that parameter list. `register`
+               has already been swallowed; decl_saw_register is that case. */
             int kw = tk_peek_kw_at_lptr();
 
-            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+            if ( decl_saw_register
+                 || kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
                  || kw == KW_REGISTER || kw == KW_AUTO )
                 errorfmt("a storage class is not permitted in a type name", 1);
             errorfmt("a type is required for a parameter in a type name", 1);
@@ -2156,8 +2160,13 @@ Type *parse_decl(char name[], Type *base_type)
         name[0] = 0;
         kw = tk_peek_kw_at_lptr();
 
-        if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
-             || kw == KW_REGISTER || kw == KW_AUTO ) {
+        if ( kw == KW_REGISTER && param_scope_depth > 0 ) {
+            /* `sizeof(char (*)(int register))`: register is the
+               parameter's storage class, not a declarator name. */
+            decl_saw_register = 1;
+            swallow(KW_REGISTER);
+        } else if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                    || kw == KW_REGISTER || kw == KW_AUTO ) {
             errorfmt("a storage class is not permitted in a type name", 1);
             swallow(kw);
         }
