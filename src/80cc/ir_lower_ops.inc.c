@@ -6929,6 +6929,13 @@ static void publish_bytewise_long_dst(int dst, int dst_dead)
     }
 }
 
+/* A four-byte value may have no frame slot (wide-mem, a dropped dead slot): the
+   byte-wise slot forms cannot name it. */
+static int wide_slotless(const Func *f, int v)
+{
+    return v >= 0 && (f->vregs[v].flags & (IR_VREG_NO_SLOT | IR_VREG_SLOT_UNUSED)) != 0;
+}
+
 /* FP-mode byte-direct long op for a COMMUTATIVE ALU (ADD / AND / OR / XOR):
    one src comes from the DEHL cache (BC=low, DE=high — or HL=low when the
    producer advertised rs.hl), the other from (ix+d); walk the 4 bytes through
@@ -6948,6 +6955,9 @@ static int try_fp_bytewise_commutative(FILE *out, const Func *f, const Op *op,
         from_slot = op->src[1];
     }
     if (from_slot < 0) return 0;
+    if (wide_slotless(f, from_slot) || (from_dehl < 0 && wide_slotless(f, op->src[0]))
+        || (!L.la.cur_dst_dead && wide_slotless(f, op->dst)))
+        return 0;
     int s1 = slot_ix_off(f, from_slot);
     int s0 = (from_dehl < 0) ? slot_ix_off(f, op->src[0]) : 0;
     int dd = L.la.cur_dst_dead ? 0 : slot_ix_off(f, op->dst);
@@ -8380,7 +8390,9 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                        && !dehl_has(op->src[1])) {
                 from_slot = op->src[1];
             }
-            if (from_slot >= 0) {
+            if (from_slot >= 0 && !wide_slotless(f, from_slot)
+                && !(from_dehl < 0 && wide_slotless(f, op->src[0]))
+                && !(!L.la.cur_dst_dead && wide_slotless(f, op->dst))) {
                 /* Walking offset of the (ix+d) operand: that's
                    always the slot src — subtrahend, or the minuend
                    when `swap`. */

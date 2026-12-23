@@ -913,7 +913,7 @@ bborder_off.bin: $(SOURCES) bborder.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bborder_off.bin
 $(call longir,ptrlong,std fp 8080 gbz80 r4k ez80,-lm)
-$(call longir,truncpush,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,truncpush,std fp 8080 gbz80 r4k ez80 kc160 kc160_fp,-lm)
 # A 16-bit index needs no 32x32 multiply: pick() has none.
 all: truncpush_asm.ok
 truncpush_asm.asm: truncpush.c
