@@ -475,6 +475,12 @@ $(call longir,structret,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,structret,gbz80 8080 8085,-lm)
 $(call longir,inline,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,inline,gbz80 8080 8085,-lm)
+inline_asm.asm: inline.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+inline_asm.ok: inline_asm.asm
+	@if grep -qE 'call[[:space:]]+_arr_' $<; then echo "array argument: call not inlined"; exit 1; fi
+	@touch $@
+all: inline_asm.ok
 $(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,homedemote,gbz80 8080 8085,-lm)
 $(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
