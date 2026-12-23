@@ -250,6 +250,13 @@ Size across the corpus before implementing.
   evidence alone; the capture-gap finding predates this session and stands
   on its own measurement.
 
+## Parked
+
+- **Render size estimate (ADR 0189).** `rearb_line_bytes` missizes up to 28% of
+  instructions (r4k) and `dead-slot-drop`'s saving is added back before renders are
+  compared. Both are fixed on branch `80cc-frame-access` (`a33b321d74`), unmerged:
+  the gains are mostly which render wins. Read the ADR before touching a render pick.
+
 ## Recently closed (ADR has the detail)
 
 - **Signed constants sign-extend on conversion (ADR 0121).** An unsuffixed

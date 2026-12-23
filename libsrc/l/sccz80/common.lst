@@ -80,6 +80,7 @@ ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_gt
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_bool
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_case
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_com
+${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_clrlsb
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_declong
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/htonl
 ${NEWLIB_ROOT}l/sccz80/9-common/i32/l_inclong

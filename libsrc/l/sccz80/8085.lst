@@ -28,6 +28,7 @@ ${NEWLIB_ROOT}l/sccz80/7-8085/l_ule
 ${NEWLIB_ROOT}l/sccz80/7-8085/l_ult
 ${NEWLIB_ROOT}l/sccz80/7-8085/i32/l_long_add
 ${NEWLIB_ROOT}l/sccz80/7-8085/i32/l_long_and
+${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_clrlsb
 ${NEWLIB_ROOT}l/sccz80/7-8085/i32/l_long_asl
 ${NEWLIB_ROOT}l/sccz80/7-8085/i32/l_long_asr
 ${NEWLIB_ROOT}l/sccz80/7-8085/i32/l_long_cmp

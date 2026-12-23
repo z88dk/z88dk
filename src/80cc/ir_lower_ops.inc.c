@@ -6360,7 +6360,9 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
         /* Wide double store: dload(src)→FA, address into HL, dstore. */
         if (*wide_acc_cell(f, op->src[0]) != op->src[0]) {
             emit_acc_slot_addr(out, f, op->src[0], 0);
-            emit(out, "call\t%s", acc_prim(f, op->src[0], "load"));
+            /* HL no longer holds what it did: it may have held the store's
+               address, which would then not be reloaded. */
+            emit_c(out, CLOB_HL, "call\t%s", acc_prim(f, op->src[0], "load"));
         }
         if (op->mem.kind == IR_MEM_SYM) {
             if (op->mem.offset)
@@ -6690,7 +6692,11 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             }
         } else if (src_w == 4) {
             int small_off = (op->mem.offset >= -3 && op->mem.offset <= 3);
+            /* a value read in place (wide-mem) or with a dropped slot has
+               no slot to copy from */
             int src_slotted = f->vreg_to_phys
+                && !(f->vregs[op->src[0]].flags
+                     & (IR_VREG_NO_SLOT | IR_VREG_SLOT_UNUSED))
                 && (ir_home_at(f, op->src[0]) == IR_PR_SPILL
                     || (f->vregs[op->src[0]].flags & IR_VREG_PARAM));
             if (dehl_has(op->src[0]) && small_off

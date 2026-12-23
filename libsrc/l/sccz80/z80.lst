@@ -31,6 +31,7 @@ ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_xor
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_mult
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_mult_u
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_and
+${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_clrlsb
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_eq
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_cmp
 ${NEWLIB_ROOT}l/sccz80/5-z80/i32/l_long_aslo
@@ -46,6 +47,7 @@ ${NEWLIB_ROOT}l/sccz80/5-z80/f48/dpush3
 ${NEWLIB_ROOT}l/sccz80/5-z80/f48/dstore
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_div
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_asr_u
+${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_clrlsb
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_dec
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_xor
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_ugt

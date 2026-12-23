@@ -51,6 +51,7 @@ ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_add
 ${NEWLIB_ROOT}l/sccz80/8-gbz80/i64/l_i64_and
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_case
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_com
+${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_clrlsb
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_dec
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_eq0
 ${NEWLIB_ROOT}l/sccz80/5-z80/i64/l_i64_eq

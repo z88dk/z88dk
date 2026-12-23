@@ -1270,6 +1270,24 @@ static int attr_name_eq(const char *name, const char *want)
     return strcmp(name, want) == 0;
 }
 
+/* Is attribute `name` the modifier `want`, as it stands or with the z88dk_ prefix
+   (`__attribute__((z88dk_callee))`, as llvm-z80 and <sys/compiler.h> write it)? */
+static int attr_modifier_eq(const char *name, const char *want)
+{
+    char bare[NAMESIZE];
+    size_t n = strlen(name);
+
+    if (attr_name_eq(name, want)) return 1;
+    if (n > 4 && strncmp(name, "__", 2) == 0 && strcmp(name + n - 2, "__") == 0) {
+        name += 2;
+        n -= 4;
+    }
+    if (n <= 6 || n - 6 >= sizeof bare || strncmp(name, "z88dk_", 6) != 0) return 0;
+    memcpy(bare, name + 6, n - 6);
+    bare[n - 6] = 0;
+    return strcmp(bare, want) == 0;
+}
+
 /* Optional ("text") argument of nodiscard / deprecated. Returns a copy of the
    text, or NULL if there is none. Anything else in the parentheses is skipped. */
 static char *attr_message_arg(void)
@@ -1316,7 +1334,7 @@ static void parse_one_attribute(Type *bag, int gnu)
         int g = (ns[0] == 0 && gnu) || strcmp(ns, "gnu") == 0 || strcmp(ns, "__gnu__") == 0;
         if (z || g) {
             for (i = 0; attr_modifiers[i].name; i++) {
-                if (attr_name_eq(name, attr_modifiers[i].name)) {
+                if (attr_modifier_eq(name, attr_modifiers[i].name)) {
                     kw = attr_modifiers[i].kw;
                     break;
                 }
@@ -2059,7 +2077,14 @@ Type *parse_decl_func(Type *base_type)
     /* A struct (or union) return is kept as such: the caller passes a hidden
        result-buffer pointer, like long long does. */
 
-    return parse_parameter_list(base_type);
+    /* Each parameter is a declaration with attributes of its own, and
+       dodeclare2 clears the pending set when it finishes one. Keep the
+       function's: `static __attribute__((naked)) void f(void)`. */
+    AttrBag mine = pending_attrs;
+    attr_clear_pending();
+    Type *func = parse_parameter_list(base_type);
+    pending_attrs = mine;
+    return func;
 }
 
 

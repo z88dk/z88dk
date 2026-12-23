@@ -1123,6 +1123,52 @@ licmcall_off.bin: $(SOURCES) licmcall.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: licmcall_off.bin
 $(call longir,aliaspick,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,i64step,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Every unit step is a helper step: no 64-bit add or subtract is left.
+i64step_asm.asm: i64step.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+i64step_asm.ok: i64step_asm.asm
+	@sed -n '/^\._add1/,/^\._popcount:/p;/^\._popcount/,/^\._test_i64step/p' $< | grep -qE 'call	l_i64_sub$$' && { echo "unit step left as a subtract"; exit 1; } || true
+	@grep -q 'l_i64_dec' $< && grep -q 'l_i64_inc' $< || { echo "no helper step"; exit 1; }
+	@sed -n '/^\._sub1$$/,/C_LINE/p' $< | grep -q 'l_i64_dec' || { echo "x - 1 not a decrement"; exit 1; }
+	@touch $@
+all: i64step_asm.ok
+$(call longir,i64clrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Each matched form calls the helper; the unmatched ones keep the AND.
+i64clrlsb_asm.asm: i64clrlsb.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+i64clrlsb_asm.ok: i64clrlsb_asm.asm
+	@sed -n '/^\._right$$/,/^\._test_i64clrlsb$$/p' $< | grep -c 'call	l_i64_clrlsb$$' | grep -qx 9 || { echo "wrong number of clrlsb calls"; exit 1; }
+	@for f in right left addm1 deref glob ispow2 popcount sclr; do sed -n "/^\._$$f$$/,/C_LINE/p" $< | grep -q 'l_i64_and' && { echo "$$f not matched"; exit 1; }; done; true
+	@touch $@
+all: i64clrlsb_asm.ok
+$(call longir,widestore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same with a 4-byte MBF double, whose in-place global read took another store path.
+widestore_mbf.bin: $(SOURCES) widestore.c
+	$(call compile,-Cc-fomit-frame-pointer --math-mbf32)
+	$(runtest)
+all: widestore_mbf.bin
+$(call longir,attrpos,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The attributes act: the calls stay, the naked body has one ret, and both warnings are given.
+attrpos_asm.asm: attrpos.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ 2> attrpos_asm.log $(ASM_LF)
+attrpos_asm.ok: attrpos_asm.asm
+	@for f in after_static after_type with_params; do grep -qE "(call|jp)	_$$f$$" $< || { echo "noinline lost on $$f"; exit 1; }; done
+	@test `sed -n '/^\._bare$$/,/C_LINE/p' $< | grep -cE '^	ret$$'` -eq 1 || { echo "naked lost"; exit 1; }
+	@grep -qE '^; Function by_callee flags .* __z88dk_callee' $< && grep -qE '^; Function by_callee_static flags .* __z88dk_callee' $< || { echo "z88dk_callee lost"; exit 1; }
+	@grep -qE '^; Function by_fastcall flags .* __z88dk_fastcall' $< || { echo "z88dk_fastcall lost"; exit 1; }
+	@grep -q "'old_one' is deprecated" attrpos_asm.log && grep -q "'must_use', declared nodiscard" attrpos_asm.log || { echo "warning lost"; exit 1; }
+	@touch $@
+all: attrpos_asm.ok
+$(call longir,longclrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Each matched form calls the helper; the unmatched ones keep the AND.
+longclrlsb_asm.asm: longclrlsb.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+longclrlsb_asm.ok: longclrlsb_asm.asm
+	@sed -n '/^\._right$$/,/^\._test_longclrlsb$$/p' $< | grep -c 'call	l_long_clrlsb$$' | grep -qx 9 || { echo "wrong number of clrlsb calls"; exit 1; }
+	@for f in right left addm1 deref glob ispow2 popcount sclr; do sed -n "/^\._$$f$$/,/C_LINE/p" $< | grep -qE 'call	l_long_and|and	\\(|and	a,\\(ix' && { echo "$$f not matched"; exit 1; }; done; true
+	@touch $@
+all: longclrlsb_asm.ok
 $(call longir,pureattr,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # hoist_*: the call is made outside the loop; keep_*: it stays; drop_unused: it is not made.
 pureattr_asm.asm: pureattr.c

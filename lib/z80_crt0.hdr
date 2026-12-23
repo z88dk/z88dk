@@ -170,6 +170,7 @@
 	EXTERN	l_long_bool
 	EXTERN	l_long_cmp
 	EXTERN	l_long_com
+	EXTERN	l_long_clrlsb
 	EXTERN	l_long_eq
 	EXTERN	l_long_ge
 	EXTERN	l_long_gt
@@ -424,6 +425,7 @@
 	EXTERN	l_i64_aslo
 	EXTERN	l_i64_inc
 	EXTERN	l_i64_dec
+	EXTERN	l_i64_clrlsb
 	EXTERN	l_i64_eq0
 	EXTERN	l_i64_eq
 	EXTERN	l_i64_ne
