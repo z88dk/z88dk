@@ -2859,6 +2859,17 @@ caststor_bad.ok: caststor_bad.c
 	@rm -f caststor_bad.o
 	@touch $@
 
+# A storage class is not a parameter name in a declaration.
+all: parmstor_bad.ok
+parmstor_bad.ok: parmstor_bad.c
+	@for n in 0 1 2 3 4 5 6 7 8 9; do \
+	  rm -f parmstor_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c parmstor_bad.c -o parmstor_bad.o 2>&1) && { echo "parmstor_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a storage class is not permitted in a type name" || { echo "parmstor_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f parmstor_bad.o
+	@touch $@
+
 # A direct identifier that spells a reserved derived key is not that static.
 all: derivedkey_bad.ok
 derivedkey_bad.ok: derivedkey_bad.c

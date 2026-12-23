@@ -1924,6 +1924,15 @@ Type *parse_parameter_list(Type *return_type)
         }
 
         if ( param == NULL ) {
+            int kw = tk_peek_kw_at_lptr();
+
+            /* `int f(static)` is not an identifier list. symname()
+               would take the keyword as the parameter name. */
+            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_AUTO ) {
+                errorfmt("a storage class is not permitted in a type name", 1);
+                swallow(kw);
+            }
             // KR Fake an argument
             if ( !iskr ) {
                 ext_check("kr-definition", "removed-in-c23", "a K&R-style function definition");
@@ -2089,13 +2098,15 @@ Type *parse_decl(char name[], Type *base_type)
             char pname[NAMESIZE];
             int  save = lptr;
 
-            /* `(int (static))` is still a type name. symname() would
-               take the keyword as the declarator. */
-            if ( decl_in_type_name ) {
+            /* `(int (static))` is still a type name, and `int f(int (static))`
+               is still a declaration. symname() would take the keyword
+               as the declarator. */
+            if ( decl_in_type_name || param_scope_depth > 0 ) {
                 int kw = tk_peek_kw_at_lptr();
 
                 if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
-                     || kw == KW_REGISTER || kw == KW_AUTO ) {
+                     || kw == KW_AUTO
+                     || (kw == KW_REGISTER && decl_in_type_name) ) {
                     errorfmt("a storage class is not permitted in a type name", 1);
                     swallow(kw);
                     cmatch(')');
@@ -2170,6 +2181,19 @@ Type *parse_decl(char name[], Type *base_type)
             errorfmt("a storage class is not permitted in a type name", 1);
             swallow(kw);
         }
+    } else if ( param_scope_depth > 0
+                && (tk_peek_kw_at_lptr() == KW_STATIC
+                    || tk_peek_kw_at_lptr() == KW_EXTERN
+                    || tk_peek_kw_at_lptr() == KW_TYPEDEF
+                    || tk_peek_kw_at_lptr() == KW_AUTO) ) {
+        /* `int f(int static)` would take the keyword as the name. */
+        errorfmt("a storage class is not permitted in a type name", 1);
+        swallow(tk_peek_kw_at_lptr());
+    } else if ( param_scope_depth > 0 && tk_peek_kw_at_lptr() == KW_REGISTER ) {
+        /* `int f(int register x)`: register is storage, then the name. */
+        decl_saw_register = 1;
+        swallow(KW_REGISTER);
+        symname(name);
     } else if ( symname(name) ) {
         // TODO, if we're casting then we shouldn't have a name
     } 
