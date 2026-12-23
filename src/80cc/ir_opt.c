@@ -3793,6 +3793,13 @@ int ir_opt_lea_offset(Func *f)
             int s0 = o->src[0];
             if (s0 < 0 || s0 >= nv || ndefs[s0] != 1) continue;
             Op *d = defmap[s0];
+            /* look through copies: an inlined pointer parameter is one, and
+               copy propagation has not run yet */
+            for (int hop = 0; hop < 8 && d && d->kind == IR_MOV
+                              && !opt_disabled("lea-ofs-copy"); hop++) {
+                int c = d->src[0];
+                d = (c >= 0 && c < nv && ndefs[c] == 1) ? defmap[c] : NULL;
+            }
             if (!d || d->kind != IR_LEA || d->src[0] < 0) continue;
             /* The base LEA keeps its own def — it may have other uses, and DCE
                drops it when this was the only one. */
