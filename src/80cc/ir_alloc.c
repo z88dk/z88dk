@@ -22,6 +22,7 @@
 
 #include "ccdefs.h"     /* FASTCALL flag bit (sets DEFINE_H for ir.h) */
 #include "ir_alloc.h"
+extern char Filename[];
 #include "ir_analysis.h"
 #include "ir_lower.h"   /* ir_assign_slots — the revert re-slots */
 
@@ -80,6 +81,7 @@ extern int c_reserve_iy;
    decided once slots are assigned (after ir_alloc), so the picker saves the
    pre-pick allocation here; the lowerer checks the region and, if none forms,
    restores this and re-slots — reverting the function to baseline. */
+static void resolve_overlapping_homes(Func *f);
 static int *word_home_prepick;
 static int hr_residency_window(const Func *f, int v, int *lo, int *hi);
 
@@ -227,6 +229,12 @@ void ir_alloc_word_home_reject(Func *f)
     f->word_home_vreg = -1;
     f->de_home_general = 0;
     f->de_home_is_ptr = 0;
+    /* The snapshot predates resolve_overlapping_homes, so the restore can bring
+       back two tenants of one register that the allocation had already told
+       apart: a parameter homed in BC from entry beside a loop counter that has
+       it for the loop. Resolve them again. */
+    if (!opt_disabled("reject-resolve"))
+        resolve_overlapping_homes(f);
     ir_assign_slots(f);
 }
 
@@ -358,6 +366,15 @@ static int op_dst_spill_is_dead(const Func *f, const BB *bb, int op_idx)
                      && use->mem.post_step == 0
                      && use->src[0] != op->dst
                      && use->src[1] != op->dst)
+                 /* [st-imm-hl-carry] A constant stored through the computed
+                    pointer: the folded-immediate store loads only the address
+                    (load_to_hl, cache-aware), no value first, so HL survives. */
+                 || (use->kind == IR_ST_MEM
+                     && use->mem.kind == IR_MEM_VREG
+                     && use->mem.base == op->dst
+                     && use->src[0] < 0
+                     && use->mem.post_step == 0
+                     && !opt_disabled("st-imm-hl-carry"))
                  || ir_hl_arg_const(f, use, op->dst) >= 0
                  /* zero-arg near indirect call: target still in HL */
                  || (use->kind == IR_CALL && use->call
@@ -699,8 +716,37 @@ void ir_alloc_veto_add(int v)
         alloc_veto[alloc_nveto++] = v;
 }
 
+/* Experiment hooks (IR_X_VETO / IR_X_NOIDX = "file.c:3,5;other.c:4"): for the function `kernel` in a
+   named file, bar the listed vregs from any register home / from an index-half home. Used to
+   generate alternative allocations when comparing the tick estimate with measured ticks. */
+static unsigned long long exp_veto_mask, exp_noidx_mask;
+static unsigned long long exp_parse(const char *env, const Func *f)
+{
+    unsigned long long m = 0;
+    const char *e = getenv(env);
+    if (!e || !f || !f->fn || strcmp(ir_sym_name(f->fn), "kernel") != 0) return 0;
+    const char *base = strrchr(Filename, '/'); base = base ? base + 1 : Filename;
+    if (*base == '"') base++;
+    size_t bl = strlen(base);
+    while (bl && (base[bl - 1] == '"' || base[bl - 1] == '\'')) bl--;
+    for (const char *p = e; *p; ) {
+        const char *colon = strchr(p, ':'); if (!colon) break;
+        const char *end = strchr(colon, ';'); if (!end) end = colon + strlen(colon);
+        if ((size_t)(colon - p) == bl && !strncmp(p, base, bl))
+            for (const char *q = colon + 1; q < end; ) {
+                int v = atoi(q); if (v >= 0 && v < 64) m |= 1ULL << v;
+                while (q < end && *q != ',') q++;
+                if (q < end) q++;
+            }
+        p = *end ? end + 1 : end;
+    }
+    return m;
+}
+static int exp_vetoed(int v) { return v >= 0 && v < 64 && (exp_veto_mask >> v & 1); }
+
 static int alloc_vetoed(int v)
 {
+    if (exp_vetoed(v)) return 1;
     for (int i = 0; i < alloc_nveto; i++) if (alloc_veto[i] == v) return 1;
     return 0;
 }
@@ -2739,6 +2785,48 @@ static int counter_yields_bc_to_index(const Func *f, const Cand *pool, int n, in
     return 0;
 }
 
+/* Does v have any def or use inside a loop block? */
+static int vreg_has_loop_ref(const Func *f, int v, const int *bb_loop_depth)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (!bb_loop_depth || bb_loop_depth[b] <= 0) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst == v) return 1;
+            int u[16], nu = ir_op_uses(o, u, 16);
+            for (int k = 0; k < nu; k++) if (u[k] == v) return 1;
+        }
+    }
+    return 0;
+}
+
+/* [idx2-param-late] A parameter is loaded into the idx2 home in the prologue, so
+   it must be the first occupant and holds the register from entry to its last
+   use. When its first use comes after a loop it never touches, a candidate used
+   inside that loop is shut out for no gain to the parameter: frame-array keeps
+   `dst`, read once after the loops, in IY while the loop compares `n` against a
+   frame slot every trip. Static weights price a loop trip at 4 against 1 for
+   straight-line code, which undervalues the loop. Decline the parameter then,
+   but only on request (--opt-code-speed): the parameter's later uses reload it
+   from its slot and cost more bytes than the loop saves (frame-array +29 bytes
+   for -10.8% ticks). --opt-code-size wins over --opt-code-speed. */
+static int idx2_param_blocks_loop(const Func *f, const Cand *pool, int n,
+                                  const Cand *c, const long *idx_ben,
+                                  const int *bb_loop_depth)
+{
+    if (!c_opt_code_speed_all || c_opt_code_size || opt_disabled("idx2-param-late")) return 0;
+    if (vreg_has_loop_ref(f, c->vreg, bb_loop_depth)) return 0;
+    for (int k = 0; k < n; k++) {
+        const Cand *w = &pool[k];
+        if (w->vreg == c->vreg || !(w->allowed & RC_IDX2)) continue;
+        if (f->vreg_to_phys[w->vreg] != IR_PR_SPILL) continue;
+        if (w->hi >= c->lo) continue;                  /* window not shut out */
+        if (idx_ben && idx_ben[w->vreg] <= 0) continue;
+        if (vreg_has_loop_ref(f, w->vreg, bb_loop_depth)) return 1;
+    }
+    return 0;
+}
+
 /* idx_ben (opt-in IR_GRAPH_ALLOC, else NULL): grounded benefit of an index home per
    vreg. When present, an index (idx2/idx3) assignment is REJECTED for a vreg whose
    idx_ben ≤ 0 — a read-only value on a cheap-slot target where `push ix;pop hl`
@@ -2834,6 +2922,9 @@ static void unified_arbitrate(Func *f, Cand *pool, int n, const long *idx_ben,
                for filling the home. This asks about THIS home rather than about
                the CPU — the general setup term is still missing. adr/0066. */
             if ((c->flags & CF_IDX2_PARAM) && f->idx2_reg == IR_PR_HL_ALT)
+                continue;
+            if ((c->flags & CF_IDX2_PARAM)
+                && idx2_param_blocks_loop(f, pool, n, c, idx_ben, bb_loop_depth))
                 continue;
             if (c->flags & CF_IDX2_PARAM) {
                 int counter_waiting = 0;
@@ -5299,6 +5390,25 @@ int ir_alloc_counter_e_home(Func *f)
     return pick;
 }
 
+/* A loop-carried accumulator: several defs, but the first sits in the entry
+   block ahead of every read there, so the half holds a defined value at every
+   read.  Reads in later blocks always follow the whole of bb0. */
+static int idxhalf_accum_shape(const Func *f, int v)
+{
+    if (opt_disabled("idxhalf-accum")) return 0;
+    const BB *b0 = &f->bbs[0];
+    int def0 = 0;
+    for (int j = 0; j < b0->n_ops; j++) {
+        const Op *o = &b0->ops[j];
+        int d[8], u[16];
+        int nu = ir_op_uses(o, u, 16);
+        for (int k = 0; k < nu; k++) if (u[k] == v) return def0;
+        int nd = ir_op_defs(o, d, 8);
+        for (int k = 0; k < nd; k++) if (d[k] == v) def0 = 1;
+    }
+    return def0;
+}
+
 static void assign_idxhalf_homes(Func *f)
 {
     if (c_framepointer_is_ix != -1) return;         /* SP MODE ONLY (see above) */
@@ -5381,6 +5491,31 @@ static void assign_idxhalf_homes(Func *f)
     for (int v = 0; v < nv; v++)
         if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
             first[v] = 0;                                   /* live from entry */
+    /* Accumulators: a value touched inside a loop and defined before it lives
+       to the loop's back-edge, so stretch its interval to the span's end. */
+    char *accum = calloc((size_t)nv, 1);
+    if (accum) {
+        for (int v = 0; v < nv; v++)
+            if (ndef[v] >= 2 && f->vregs[v].width == 1 && idxhalf_accum_shape(f, v))
+                accum[v] = 1;
+        int *bstart = malloc((size_t)(f->n_bbs + 1) * sizeof(int));
+        if (bstart) {
+            int gg = 0;
+            for (int b = 0; b < f->n_bbs; b++) { bstart[b] = gg; gg += f->bbs[b].n_ops; }
+            bstart[f->n_bbs] = gg;
+            for (int i = 0; i < f->n_bbs; i++)
+                for (int s2 = 0; s2 < ir_bb_n_succ(&f->bbs[i]); s2++) {
+                    int t = ir_bb_succ_at(&f->bbs[i], s2);
+                    if (t < 0 || t > i) continue;
+                    for (int v = 0; v < nv; v++) {
+                        if (!accum[v] || last[v] < bstart[t] || first[v] >= bstart[i + 1])
+                            continue;
+                        if (last[v] < bstart[i + 1] - 1) last[v] = bstart[i + 1] - 1;
+                    }
+                }
+            free(bstart);
+        }
+    }
     /* Greedily place the hottest eligible bytes; each into the first candidate
        half free over its interval (no overlapping vreg on the same half or on
        the whole pair). Multiple bytes can share a pair (IYL + IYH) or reuse a
@@ -5390,12 +5525,14 @@ static void assign_idxhalf_homes(Func *f)
         for (int v = 0; v < nv; v++) {
             if (f->vreg_to_phys[v] != IR_PR_SPILL) continue;   /* additive only */
             if (f->vregs[v].width != 1) continue;
+            if (exp_vetoed(v) || (v < 64 && (exp_noidx_mask >> v & 1))) continue;
             /* PARAMs are live-in from the caller with NO def op that writes the
                half — the incoming value would never reach a slotless index home
                (and ndef counts only its in-body redefs, hiding this). Exclude. */
             if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE))
                 continue;
-            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v)))
+            if (ndef[v] != 1 && !(ndef[v] == 2 && idxhalf_counter_shape(f, v))
+                && !(ndef[v] >= 2 && accum && accum[v]))
                 continue;                                      /* SSA dominance */
             if (wuse[v] < 8) continue;                         /* hot: ≥1 loop use */
             if (last[v] < 0) continue;                         /* dead */
@@ -5434,7 +5571,7 @@ static void assign_idxhalf_homes(Func *f)
             ndef[best] = 0;
         }
     }
-    free(ndef); free(wuse); free(ruse); free(first); free(last); free(bdep);
+    free(ndef); free(wuse); free(ruse); free(first); free(last); free(bdep); free(accum);
 }
 
 /* [IR_BYTEPACK_VERIFY] Inert sizing for the next byte-scratch step.  A
@@ -5931,6 +6068,8 @@ static void resolve_overlapping_homes(Func *f)
 void ir_alloc(Func *f)
 {
     if (!f) return;
+    exp_veto_mask = exp_parse("IR_X_VETO", f);
+    exp_noidx_mask = exp_parse("IR_X_NOIDX", f);
     /* Re-entrant calls (the CD-counter narrowing retry) must not inherit a
        previous pass's DE-home pick or its pre-pick snapshot. */
     ir_alloc_word_home_done();

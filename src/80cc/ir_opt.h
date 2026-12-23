@@ -285,6 +285,12 @@ int ir_opt_reduce_coalesce(Func *f);
    of calls cleaned. */
 int ir_opt_drop_dead_ret(Func *f);
 
+/* [tail-forward] A call in tail position whose arguments are the function's own
+   trailing parameters, in order and unmodified, becomes a jump: the incoming
+   argument words are already the callee's, and the caller pops them once. See
+   ir_opt.c. Returns the number of calls turned into jumps. */
+int ir_opt_tail_forward(Func *f);
+
 /* RPN-style stack preservation for long DEHL.
  *
  * For each BB, find a width-4 vreg whose def is followed by

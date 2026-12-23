@@ -525,6 +525,162 @@ tosbound_asm.ok: tosbound_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'bb_[0-9]+: ld a,c sub l ld a,b sbc a,h' || { echo "no HL-resident bound compare"; exit 1; }
 	@touch $@
 all: tosbound_asm.ok
+$(call longir,hlpinflip,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,fnptrbyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,fnptrargs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The default build lowers the IX-frame form first, then the sp form. The sp form's loop compare must
+# read the bound from HL (hl-pin), not from pop hl; push hl.
+hlpinflip_asm.asm: hlpinflip.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+hlpinflip_asm.ok: hlpinflip_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'bb_[0-9]+: ld a,c sub l ld a,b sbc a,h' || { echo "no HL-resident bound compare"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
+	@touch $@
+all: hlpinflip_asm.ok
+$(call longir,idx2paramlate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same test built with --opt-code-speed, which lets the count take the index register.
+$(call longir,idx2paramlate_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,idx2paramlate.c)
+# A parameter first read after the loops no longer holds IY from entry, so the count compared inside
+# the loop takes the register (`sub ixl`). That costs bytes, so it is off by default and under
+# --opt-code-size, and --opt-disable=idx2-param-late turns it off even with --opt-code-speed.
+idx2paramlate_def.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_spd.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_siz.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_dis.asm: idx2paramlate.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -Cc--opt-disable=idx2-param-late -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+idx2paramlate_asm.ok: idx2paramlate_def.asm idx2paramlate_spd.asm idx2paramlate_siz.asm idx2paramlate_dis.asm
+	@tr -s '\t\n ' ' ' < idx2paramlate_spd.asm | grep -qE 'ld a,c sub ixl ld a,b sbc a,ixh' || { echo "count not compared from a register with --opt-code-speed"; exit 1; }
+	@tr -s '\t\n ' ' ' < idx2paramlate_def.asm | grep -qE 'sub ixl' && { echo "taken by default"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < idx2paramlate_siz.asm | grep -qE 'sub ixl' && { echo "taken under --opt-code-size"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < idx2paramlate_dis.asm | grep -qE 'sub ixl' && { echo "disable switch ignored"; exit 1; } || true
+	@touch $@
+all: idx2paramlate_asm.ok
+$(call longir,stridestore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The constant store's address rides HL (no register home for it), so the stride keeps BC: the loop
+# steps with `add iy,bc` and does not reload the stride with `pop de; push de`.
+stridestore_asm.asm: stridestore.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+stridestore_off.asm: stridestore.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=st-imm-hl-carry -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+stridestore_asm.ok: stridestore_asm.asm stridestore_off.asm
+	@tr -s '\t\n ' ' ' < stridestore_asm.asm | grep -qE 'add iy,bc' || { echo "stride not in BC"; exit 1; }
+	@tr -s '\t\n ' ' ' < stridestore_asm.asm | grep -qE 'pop de push de' && { echo "stride reloaded from the stack"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < stridestore_off.asm | grep -qE 'pop de push de' || { echo "disable switch ignored"; exit 1; }
+	@touch $@
+all: stridestore_asm.ok
+$(call longir,udivconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same test built with --opt-code-speed, which expands x / 10 and x % 10 inline on the Z80 family.
+$(call longir,udivconst_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,udivconst.c)
+# x / K and x % K for K = 3, 7, 10 on a 16-bit value call the generic divide helper by default.
+# --opt-code-speed calls the l_divu_by_K / l_divs_by_K library routines instead; --opt-code-size and
+# --opt-disable=udiv-const keep the generic helper even then, and the --math16 alias does not ask.
+udivconst_asm.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_speed.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_size.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed --opt-code-size -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_off.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --opt-code-speed -Cc--opt-disable=udiv-const -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+udivconst_math16.asm: udivconst.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer --math16 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+UDIV_FNS = /^\._(ud|um|sd|sm)(3|7|10)$$/
+udivconst_asm.ok: udivconst_asm.asm udivconst_speed.asm udivconst_size.asm udivconst_off.asm udivconst_math16.asm
+	@for v in asm speed size off math16; do awk '$(UDIV_FNS) {p=1; next} /^\._/ {p=0} p' udivconst_$$v.asm > udivconst_fns_$$v.txt; done
+	@test -s udivconst_fns_speed.txt || { echo "no ud/um/sd/sm functions found"; exit 1; }
+	@for k in 3 7 10; do grep -qE "call[[:space:]]+l_divu_by_$$k\$$" udivconst_fns_speed.txt || { echo "no l_divu_by_$$k call with --opt-code-speed"; exit 1; }; grep -qE "call[[:space:]]+l_divs_by_$$k\$$" udivconst_fns_speed.txt || { echo "no l_divs_by_$$k call with --opt-code-speed"; exit 1; }; done
+	@grep -qE 'call[[:space:]]+(l_divu_16_16x8|l_div_u|l_div)$$' udivconst_fns_speed.txt && { echo "a generic divide helper is still called with --opt-code-speed"; exit 1; } || true
+	@for v in asm size off math16; do grep -qE 'call[[:space:]]+l_div[us]_by_' udivconst_fns_$$v.txt && { echo "the $$v build calls a constant-divide routine"; exit 1; } || true; grep -qE 'call[[:space:]]+l_div' udivconst_fns_$$v.txt || { echo "no divide helper call in the $$v build"; exit 1; }; done
+	@touch $@
+all: udivconst_asm.ok
+$(call longir,divbytecompound,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# `x /= K` takes the byte-divisor helper the plain `x / K` uses (not on kc160, 808x or gbz80, whose
+# helpers differ): no call to the generic l_div_u from the compound functions.
+divbytecompound_asm.asm: divbytecompound.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divbytecompound_off.asm: divbytecompound.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=div-byte-const -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divbytecompound_asm.ok: divbytecompound_asm.asm divbytecompound_off.asm
+	@awk '/^\._[dm](3|7|100|255)$$/ {p=1; next} /^\._/ {p=0} p' divbytecompound_asm.asm > divbytecompound_fns.txt
+	@awk '/^\._[dm](3|7|100|255)$$/ {p=1; next} /^\._/ {p=0} p' divbytecompound_off.asm > divbytecompound_fns_off.txt
+	@grep -qE 'call[[:space:]]+l_divu_16_16x8' divbytecompound_fns.txt || { echo "no byte-divisor helper call"; exit 1; }
+	@grep -qE 'call[[:space:]]+l_div_u' divbytecompound_fns.txt && { echo "generic l_div_u called"; exit 1; } || true
+	@grep -qE 'call[[:space:]]+l_div_u' divbytecompound_fns_off.txt || { echo "disable switch ignored"; exit 1; }
+	@touch $@
+all: divbytecompound_asm.ok
+$(call longir,tailforward,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# A call that hands on the function's own trailing parameters is a jump (no call, no pushes, no pops);
+# a swapped, changed or constant argument or a converted result stays a call, and
+# --opt-disable=tail-forward brings every call back.
+tailforward_asm.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_fp.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fframe-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_off.asm: tailforward.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -Cc--opt-disable=tail-forward -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tailforward_asm.ok: tailforward_asm.asm tailforward_fp.asm tailforward_off.asm
+	@for v in asm fp off; do awk '/^\._tf_[a-z0-9_]+$$/ {p=1; next} /^\._/ {p=0} p' tailforward_$$v.asm > tailforward_tf_$$v.txt; awk '/^\._tn_[a-z0-9_]+$$/ {p=1; next} /^\._/ {p=0} p' tailforward_$$v.asm > tailforward_tn_$$v.txt; done
+	@test -s tailforward_tf_asm.txt && test -s tailforward_tn_asm.txt || { echo "no tf_ or tn_ functions found"; exit 1; }
+	@for v in asm fp; do grep -qE '^[[:space:]]+call[[:space:]]' tailforward_tf_$$v.txt && { echo "the $$v build still calls from a forwarding function"; exit 1; } || true; grep -qE '^[[:space:]]+jp[[:space:]]+_ts_add3' tailforward_tf_$$v.txt || { echo "no jp to the callee in the $$v build"; exit 1; }; done
+	@for v in asm fp off; do grep -qE '^[[:space:]]+call[[:space:]]+_ts_' tailforward_tn_$$v.txt || { echo "the $$v build does not call from a non-forwarding function"; exit 1; }; done
+	@grep -qE '^[[:space:]]+call[[:space:]]+_ts_add3' tailforward_tf_off.txt 2>/dev/null || grep -qE '^[[:space:]]+call[[:space:]]+_ts_add3' tailforward_tf_off.txt || { echo "--opt-disable=tail-forward did not bring the calls back"; exit 1; }
+	@touch $@
+all: tailforward_asm.ok
+# Every single-vreg alternative allocation of `kernel` must still compute the right answer.
+# IR_X_VETO=file.c:N keeps vreg N of `kernel` out of any register home, so the allocator re-plans around
+# it. With the loop pointer pushed out of BC the call target took BC, and the stacked byte argument
+# overwrote HL while the tracker still believed HL held the target: `call l_jphl` jumped to the byte.
+# -counter turns a hang into a failure.
+fnptrbyte_veto.ok: $(SOURCES) fnptrbyte.c
+	@for cfg in "-Cc-fomit-frame-pointer|" "-Cc-fframe-pointer|" "-clib=8080|-m8080" "-clib=gbz80|-mgbz80"; do \
+	  zargs=$${cfg%%|*}; margs=$${cfg#*|}; \
+	  for v in $$(seq 0 15); do \
+	    rm -f $@.bin; \
+	    IR_X_VETO=fnptrbyte.c:$$v zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -O2 $$zargs -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@.bin -m >/dev/null 2>&1 \
+	      || { echo "$(RED) fnptrbyte veto $$v ($$zargs): build failed $(RESET)"; exit 1; }; \
+	    $(MACHINE) $$margs -counter 80000000 $@.bin 2>&1 | grep -q "passed, 0 failed" \
+	      || { echo "$(RED)" `date +%H:%M:%S` " fnptrbyte veto $$v ($$zargs): wrong result or hang $(RESET)"; exit 1; }; \
+	  done; \
+	done; \
+	rm -f $@.bin; touch $@
+all: fnptrbyte_veto.ok
+# A byte store to an __sfr port needs only A. Run the binary under a Lua OUT hook and compare the bytes that
+# reached the port with the expected list: 8-bit port on z80, 8080, 8085, z180, eZ80 and gbz80, 16-bit (`__banked`)
+# port on the CPUs with out (c),a; each with and without --opt-code-size.
+portstore_io.ok: $(SOURCES) portstore.c portstore16.c portstore_io.lua portstore.want portstore16.want
+	@for cfg in "-Cc-fomit-frame-pointer|-mz80|8" "-Cc-fframe-pointer|-mz80|8" "-clib=8080|-m8080|8" "-clib=8085|-m8085|8" "-clib=z180|-mz180|8" "-clib=ez80_z80|-mez80_z80|8" "-clib=gbz80|-mgbz80|8" \
+	           "-Cc-fomit-frame-pointer|-mz80|16" "-Cc-fframe-pointer|-mz80|16" "-clib=z180|-mz180|16" "-clib=ez80_z80|-mez80_z80|16"; do \
+	  zargs=$${cfg%%|*}; rest=$${cfg#*|}; margs=$${rest%%|*}; bits=$${rest#*|}; \
+	  src=portstore.c; want=portstore.want; [ $$bits = 16 ] && { src=portstore16.c; want=portstore16.want; }; \
+	  for opt in "-O2" "-O2 --opt-code-size"; do \
+	    rm -f $@.bin $@.log; \
+	    zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) $$opt $$zargs -lm -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $(SOURCES) $$src -o $@.bin -m >/dev/null 2>&1 \
+	      || { echo "$(RED) $$src ($$zargs $$opt): build failed $(RESET)"; exit 1; }; \
+	    PORTSTORE_IO_LOG=$@.log $(MACHINE) $$margs -lua portstore_io.lua -counter 80000000 $@.bin >/dev/null 2>&1; \
+	    cmp -s $@.log $$want \
+	      || { echo "$(RED)" `date +%H:%M:%S` " $$src ($$zargs $$opt): wrong bytes at the port $(RESET)"; exit 1; }; \
+	  done; \
+	done; \
+	rm -f $@.bin $@.log; touch $@
+all: portstore_io.ok
+# The loop of `kernel` is ld a,(bc); out; inc bc, and its compare reads the bound from HL (hl-pin).
+portstore_asm.asm: portstore.c
+	zcc +test -vn -compiler=80cc -O2 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+portstore_asm.ok: portstore_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld a,\(bc\) out \(_SERIAL\),a inc bc [A-Za-z0-9_]+: ld a,c sub l ld a,b sbc a,h' || { echo "port loop not in the short form"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld l,a ld h,0 out \(_SERIAL\),a' && { echo "dead widening before out"; exit 1; } || true
+	@touch $@
+all: portstore_asm.ok
+# The same loop on gbz80 (ldh), whose store the effects model did not know either.
+portstore_gbz80_asm.asm: portstore.c
+	zcc +test -vn -compiler=80cc -clib=gbz80 -O2 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+portstore_gbz80_asm.ok: portstore_gbz80_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld a,\(bc\) ldh \(_SERIAL\),a inc bc [A-Za-z0-9_]+: ld a,c sub l ld a,b sbc a,h' || { echo "gbz80 port loop not in the short form"; exit 1; }
+	@touch $@
+all: portstore_gbz80_asm.ok
 tosbound_off.bin: $(SOURCES) tosbound.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc--opt-disable=tos-bound-cmp -Cc--opt-disable=hl-pin -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
@@ -858,6 +1014,7 @@ ivsrzx_off.bin: $(SOURCES) ivsrzx.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: ivsrzx_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,idxaccum,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,acclate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,acclate_gm,std fp,--genmath,acclate.c)

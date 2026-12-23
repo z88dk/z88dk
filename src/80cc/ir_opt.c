@@ -8653,6 +8653,124 @@ int ir_opt_drop_dead_ret(Func *f)
     return changed;
 }
 
+/* ---- Tail-call forwarding -------------------------------------------
+   [tail-forward] With the smallc convention the caller pushes its arguments left to
+   right, calls, and pops them afterwards; the callee never pops. So at entry
+   the stack is `ret, last param, ..., first param`. A function whose final act
+   is a call whose arguments are exactly its own last n parameters, in order and
+   unmodified, already has the callee's arguments in place: the call can be a
+   jump. Our own return address becomes the callee's, the callee returns
+   straight to our caller, and our caller pops the one set of arguments it
+   pushed. Any extra, deeper parameters just stay as padding.
+
+   It needs every one of these, else the call stays:
+     - this function and the target both use the plain smallc convention
+       (not callee-pops, fastcall, sdcc, banked or shortcall), the target is
+       direct and not variadic, and this function is not variadic (its top slots
+       would be the variadic extras);
+     - the call is the op before the return, which returns its result or nothing;
+     - the arguments are parameter vregs that are never written or address-taken,
+       so the incoming slots still hold them;
+     - not an interrupt, naked or critical function, no setjmp, no hidden
+       long-long result pointer, and no debug frame.
+   The pushes are dropped and the call marked; the return then emits the usual
+   epilogue followed by `jp target`. */
+int ir_opt_tail_forward(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || f->n_vregs <= 0 || opt_disabled("tail-forward")) return 0;
+    if (c_debug_entry_points) return 0;
+    const uint32_t not_plain = FASTCALL | CALLEE | SDCCDECL | SDCCCALL1 | FASTCALL1
+                             | CRITICAL | NAKED | INTERRUPT | BANKED | SHORTCALL
+                             | SHORTCALL_HL | HL_CALL;
+    if (!(f->flags & SMALLC) || (f->flags & not_plain) || f->abi != IR_ABI_SMALLC) return 0;
+    if (f->is_interrupt || f->is_naked || f->is_critical || f->has_setjmp
+        || f->returns_longlong || f->params_offset || f->uses_acc)
+        return 0;
+    if (f->fn && f->fn->ctype && f->fn->ctype->funcattrs.hasva) return 0;
+
+    /* The pushed parameters, in push order. */
+    int *P = calloc((size_t)f->n_vregs, sizeof(int));
+    char *written = calloc((size_t)f->n_vregs, 1);
+    if (!P || !written) { free(P); free(written); return 0; }
+    int m = 0;
+    for (int v = 0; v < f->n_vregs; v++)
+        if ((f->vregs[v].flags & IR_VREG_PARAM) && !ir_is_reg_arg(f, v)) P[m++] = v;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
+            for (int k = 0; k < nd; k++)
+                if (d[k] >= 0 && d[k] < f->n_vregs) written[d[k]] = 1;
+        }
+
+    int changed = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        BB *bb = &f->bbs[b];
+        int r = bb->n_ops - 1;
+        if (r < 1 || bb->ops[r].kind != IR_RET) continue;
+        Op *ret = &bb->ops[r];
+        int c = r - 1;
+        while (c >= 0 && bb->ops[c].kind == IR_NOP) c--;
+        if (c < 0 || bb->ops[c].kind != IR_CALL || !bb->ops[c].call) continue;
+        Op *call = &bb->ops[c];
+        CallInfo *ci = call->call;
+        if (ci->tail) continue;
+
+        /* the call and its result */
+        if (!ci->target || ci->fnptr_vreg >= 0 || ci->abi != IR_ABI_SMALLC) continue;
+        if (ci->flags & not_plain) continue;
+        if (ci->is_variadic || ci->ret_longlong || ci->returns_twice || ci->is_critical
+            || ci->far_fnptr)
+            continue;
+        if (ret->src[0] >= 0 && ret->src[0] != ci->ret_vreg) continue;
+        if (ret->src[0] >= 0 && ci->ret_vreg < 0) continue;
+
+        /* the arguments are this function's last n parameters, untouched */
+        int n = ci->n_args;
+        if (n < 0 || n > m) continue;
+        int ok = 1;
+        for (int i = 0; i < n && ok; i++) {
+            int a = ci->args[i];
+            if (a != P[m - n + i]) { ok = 0; break; }
+            if (written[a] || (f->vregs[a].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)))
+                ok = 0;
+            /* a struct passed by value pushes more than its vreg's width */
+            if (ci->arg_pushed_bytes && ci->arg_pushed_bytes[i] != f->vregs[a].width)
+                ok = 0;
+        }
+        if (!ok) continue;
+
+        /* the pushes just before the call, if the arguments were pre-pushed */
+        int first_push = c;
+        if (ci->pre_pushed > 0) {
+            int k = c - 1, seen = 0;
+            while (k >= 0 && seen < n) {
+                if (bb->ops[k].kind == IR_NOP) { k--; continue; }
+                if (bb->ops[k].kind != IR_PUSH_ARG
+                    || bb->ops[k].src[0] != ci->args[n - 1 - seen]) break;
+                seen++; first_push = k; k--;
+            }
+            if (seen != n || ci->pre_pushed != n) continue;
+        }
+
+        /* commit: drop the pushes, forget the arguments and the result */
+        for (int k = first_push; k < c; k++)
+            if (bb->ops[k].kind == IR_PUSH_ARG) {
+                bb->ops[k].kind = IR_NOP;
+                bb->ops[k].src[0] = bb->ops[k].src[1] = -1;
+            }
+        ci->n_args = 0;
+        ci->pre_pushed = 0;
+        ci->ret_vreg = -1;
+        ci->tail = 1;
+        call->dst = -1;
+        ret->src[0] = -1;
+        changed++;
+    }
+    free(P);
+    free(written);
+    return changed;
+}
+
 /* ---- Insert IR_PUSH/POP_DEHL_LONG for long vregs that live across
    DEHL-clobbering ops ---------------------------------------------
 

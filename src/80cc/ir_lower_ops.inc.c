@@ -2411,6 +2411,24 @@ static int bc_tenant_live_here(const Func *f)
     return 0;
 }
 
+/* A value homed in BC, B or C (packed or split ones too) that is live across the op being lowered. A
+   16-bit port write loads BC with the port address, so such a value must be saved around it. Anything
+   unknown answers yes. */
+static int bc_any_home_live_across_here(const Func *f)
+{
+    if (!f || !f->vreg_to_phys || !cur_bb) return 1;
+    int g = bc_op_global_index(f, cur_bb, cur_op_idx);
+    if (g < 0) return 1;
+    for (int v = 0; v < f->n_vregs; v++) {
+        int p = ir_home_assigned(f, v);
+        if (p != IR_PR_BC && p != IR_PR_C && p != IR_PR_B) continue;
+        const LiveRange *lr = ir_live_range(f, v);
+        if (!lr || lr->start < 0) return 1;
+        if (lr->start < g && lr->end > g) return 1;
+    }
+    return 0;
+}
+
 /* For the pre-pushed variant, where the save is emitted at the call's FIRST arg
    push rather than at the call. Liveness AT that push is not the question — a
    tenant can be defined between the push and the call and still need preserving,
@@ -6223,16 +6241,45 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
     /* Port write. Must come before every fold below: those all assume the
        destination is memory, and a port is not addressable. */
     if (op->mem.kind == IR_MEM_PORT) {
+        /* Every port carries one byte (a `__banked` port only has a 16-bit address), so the value goes in
+           A: skip the word in HL and the copy back to A. */
+        if (op->src[0] >= 0 && !opt_disabled("port-byte-store")) {
+            const char *ps = ir_sym_name(op->mem.sym);
+            if (f->vregs[op->src[0]].width == 1) load_byte_to_a(out, f, op->src[0]);
+            else load_byte_half_to_a(out, f, op->src[0], 0);
+            if (IS_RABBIT()) {
+                emit(out, "%s\tld\t(_%s),a", rabbit_io_prefix(op), ps);
+                if (c_cpu == CPU_R2KA) emit(out, "nop");
+            } else if (IS_GBZ80()) {
+                emit(out, "ldh\t(_%s),a", ps);
+            } else if (op->mem.port->kind == IR_PORT_KIND_8) {
+                if (c_cpu == CPU_Z180 || IS_EZ80()) emit(out, "out0\t(_%s),a", ps);
+                else                                emit(out, "out\t(_%s),a", ps);
+            } else {
+                /* The address goes in BC: keep a value homed there. */
+                int bcs = bc_any_home_live_across_here(f);
+                if (bcs) emit(out, "push\tbc");
+                emit(out, "ld\tbc,_%s", ps);
+                emit(out, "out\t(c),a");
+                if (bcs) emit(out, "pop\tbc");
+                else     invalidate_bc_cache();
+            }
+            return 0;
+        }
         if (op->src[0] < 0) {
             hl_about_to_change(-1);
             emit(out, "ld\thl,%d", (int)(op->imm & 0xffff));
         } else {
             load_to_hl(out, f, op->src[0]);
         }
-        gen_port_out(out, op);
-        if (op->mem.port->kind == IR_PORT_KIND_16
-            && !IS_RABBIT() && !IS_GBZ80())
-            invalidate_bc_cache();       /* the 16-bit form loaded BC */
+        {
+            int w16 = op->mem.port->kind == IR_PORT_KIND_16 && !IS_RABBIT() && !IS_GBZ80();
+            int bcs = w16 && bc_any_home_live_across_here(f);
+            if (bcs) emit(out, "push\tbc");
+            gen_port_out(out, op);
+            if (bcs) emit(out, "pop\tbc");
+            else if (w16) invalidate_bc_cache();   /* the 16-bit form loaded BC */
+        }
         return 0;
     }
     /* Store through a base that is a rematerialisable symbol-address constant

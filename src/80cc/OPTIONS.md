@@ -87,6 +87,12 @@ exists (ADR 0010).
 | `symidx-mem-late` | keep a displaced indexed-global load instead of folding the displacement into the symbol address |
 | `reassoc` | no reassociation of word-resident expressions |
 | `word-resident` | no word-residency proposals at all (gates `reassoc` and `reduce-coalesce` too) |
+| `gbz80-countdown` | on gbz80 a reversed-loop counter is narrowed to a byte slot straight away instead of staying a word that can bid for BC |
+| `long-push-mask-test` | `if (x & MASK)` on a long is pushed like any other long consumer; by default that shape is left unpushed, because the lowerer fuses the test with the branch and reads the byte from the value's frame slot |
+| `shl-cxor` | `if (x & TOP) d = (x << 1) ^ K; else d = x << 1;` is not fused into one shift-and-conditional-xor op (`IR_SHL_CXOR`); the two arms stay |
+| `shl-cxor-expr` | the same fusion is not applied to the expression forms of the step (`ir_opt_shl_cxor_expr`); also off with `shl-cxor` |
+| `shl-cxor-inplace` | the fusion does not accept arms that already update `x` in place (shifted value and result both `x`) |
+| `shl-inplace` | `t = s << k; s = t OP imm` is not rewritten as `s <<= k; s OP= imm` when `t` has no other use |
 
 ## IR builder (`ir_build.c`)
 
@@ -95,6 +101,11 @@ exists (ADR 0010).
 | `f32-rhs-last` | a pure, non-volatile RHS of a register-float `-=` or `/=` is built after the lvalue read |
 | `acc-f2int-store` | a double stored to an integer of two bytes or less is converted to a long and then truncated, not converted straight to an int |
 | `noreturn` | a call to a `[[noreturn]]` function no longer ends its block, so the code after it is kept and the call is followed by the usual cleanup |
+| `fnptr-prepush` | an indirect call through a plain smallc, stdc or callee pointer builds all its arguments, then the target, and pushes the arguments at the call, so the target is parked while HL builds them; a signed `char` argument is zero-extended instead of sign-extended |
+| `port-byte-store` | a store to an `__sfr` port keeps its widened value and goes through HL (`ld a,l` then the store) on every CPU, instead of loading the byte into A |
+| `bool-mul` | a value known to be 0 or 1 times a constant `C` is built as the shift-and-add chain for `C`, not as `(-v) & C` |
+| `hint-width` | a destination hint narrower than the expression's result is used as its home, so a 16-bit local written by a 32-bit expression is relabelled as 4 bytes (a miscompile; for bisecting only) |
+| `inline-opt-cost` | an inline candidate whose raw op count is over the limit is judged on that count, not re-costed on its optimised body (done only when the raw count is within four times the limit) |
 
 ## Allocation (`ir_alloc.c`)
 
@@ -160,10 +171,17 @@ exists (ADR 0010).
 | `de-rearb` | a word DE-home pick the render rejects is reverted to the allocator's snapshot only; the function is not lowered again without a DE-class home |
 | `rearb-ticks` | the render without the rejected DE home is kept only when it is smaller, not also when its estimated T-states are much lower and it is not much larger |
 | `idx2-reuse` | the idx2 slot is a single whole-function owner instead of reusing it across non-overlapping live ranges |
+| `idx2-param-late` | with `--opt-code-speed`, a parameter first read after a loop it never touches no longer keeps the idx2 home from entry (a parameter is loaded in the prologue, so it must be the first occupant), which shut out a value the loop reads every trip. The parameter's later reads then reload it from its slot: optshape `frame-array` -10.8% ticks for +29 bytes. Off by default and under `--opt-code-size` |
+| `reject-resolve` | rejecting a word DE-home pick restores the pre-pick plan without re-checking its register overlaps, so a parameter homed in BC from entry and a loop counter homed in BC both stay resident and a store reads the pointer from the counter's BC (kc160 `idx2paramlate`) |
+| `st-imm-hl-carry` | a pointer computed by one op and used as the base of the very next constant store (`dst[k] = 0`) gets a frame slot or a BC home instead of riding HL into the store, and so can take BC from a loop-invariant value (optshape `stride-store` -13% ticks) |
+| `udiv-const` | with `--opt-code-speed`, a 16-bit `x / K` or `x % K` for K = 3, 7 or 10, unsigned or signed, calls the library routine `l_divu_by_K` / `l_divs_by_K` instead of the generic divide helper: shift-add sequences in HL, DE and A (BC preserved), about 2.5 times faster (a Rabbit uses one `mul` for 10). One 3-byte call a site, plus the routine (about 65 bytes) once if used. Off by default, under `--opt-code-size`, and on kc160 (its helper is the `div` instruction), 808x and gbz80. This switch turns the call off even with `--opt-code-speed` |
+| `tail-forward` | a call in tail position whose arguments are the function's own trailing parameters, in order and never written or address-taken, jumps to the target after the normal frame teardown instead of re-pushing the arguments, calling and returning (`return memcpy(d, s, n)` from a function taking `(d, s, n)` is 3 bytes: `jp memcpy`). Smallc caller-pops convention only, direct non-variadic targets; not for callee-pops, fastcall, sdcc, banked, interrupt, critical or `-debug` functions |
 | `idx2-call-ez80` | on ez80 in sp mode a value is not given an index home across calls |
 | `idx2-fp-calls` | in fp mode a function with calls gets no index home for a dereference-base parameter |
 | `idx2-fnptr` | a plain smallc-ABI function-pointer call blocks the index-register home (the pre-relaxation rule); fastcall/sc1 dispatch and far calls always block it |
 | `idx-long` | a function holding a 32-bit value, or a BC-staged offset add, gets no index-register home at all |
+| `idxhalf-accum` | a loop-carried byte accumulator (first def in the entry block, updated in the loop) gets no index-half home; only single-def bytes and counters do (sp mode, z80/z80n/ez80/r800) |
+| `cd-counter-ehome` | a reversed-loop counter that won no register is not given E (the low byte of DE) as a byte home where nothing else in the loop uses DE |
 | `yield-total` | a compared counter yields BC to a deref base for the index register even when the two homes are worth less together |
 | `ez80-hl-ihl` | on ez80 a word read through HL is the byte pair through A, not `ld hl,(hl)` |
 | `ez80-long-ihl` | an ez80 four-byte load through HL reads the high word with the byte walk instead of `ld hl,(hl)` |
@@ -295,7 +313,8 @@ exists (ADR 0010).
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
 | `tos-bound-cmp` | a `ptr < end` loop test whose `end` is the top word of the stack reads it with `pop hl; push hl` and subtracts through HL, not through an address walk: 12 T and 3 bytes less per iteration |
 | `hl-pin` | a `ptr < end` loop whose bound is spilled and which nothing else writes HL in loads the bound into HL once, in the preheader, and tests with `sub l / sbc a,h`; a write to HL found while lowering, or an unused pin, re-lowers the function without it (ADR 0146) |
-| `div-byte-const` | unsigned 16-bit `/` and `%` by a constant 2..255 call `l_divu_16_16x8` (HL = dividend, E = divisor) instead of `l_div_u`, skipping its zero test and width dispatch; not on 8080/8085/vm1/gbz80 (no such helper) or kc160 (its helper has an 8-bit quotient) |
+| `hlpin-reset` | a violation found in one render attempt vetoes `hl-pin` for the rest of the function; the other retries (dead store, dead frame, home demote) no longer clear the veto |
+| `div-byte-const` | unsigned 16-bit `/` and `%` by a constant 2..255 call `l_divu_16_16x8` (HL = dividend, E = divisor) instead of `l_div_u`, skipping its zero test and width dispatch; not on 8080/8085/vm1/gbz80 (no such helper) or kc160 (its helper has an 8-bit quotient) (and the compound `/=` and `%=`, which used to call `l_div_u`) |
 | `long-shift-inline` | plain 8080, speed mode: inside a loop, a constant long shift whose residual is 1..3 (left) or 1..2 (right) bits is done through A instead of calling `l_lsl_dehl` / `l_lsr_dehl`; outside loops it stays a call, since one-off shifts cost more bytes than they save (md5) (the 8085 already had its own `rl de` form) |
 | `inline-single-addr` | a `static` function called once is inlined whatever its size when the call passes the address of a global (`&g`, or a global array) for a pointer parameter the body uses at least 6 times and never moves (ADR 0149); every other large single-call function keeps the cost-12 limit |
 | `cd-counter-idxhalf` | a reversed-loop counter that did not win a register is narrowed to a byte before the index-half pass, so IXL/IXH/IYL/IYH can hold it (sp mode, z80/z80n/ez80/r800; ADR 0150) |
@@ -372,7 +391,6 @@ exists (ADR 0010).
 | `countdown-fp` | with an IX frame, a reversed-loop counter that won BC keeps it even when the function needs the frame for other values, instead of narrowing to a byte slot |
 | `countdown-b` | a reversed-loop counter in BC that only sees `ld K`, `dec` and the latch test stays a BC word instead of living in B for `djnz` |
 | `sink-trunc` | a word-to-byte truncation is not moved down next to the byte store that reads it, so the byte lives across the address arithmetic |
-| `ivsr-suppress-lea` | a stepped pointer is made for a local array addressed from the frame, instead of rebuilding the address from sp (ez80 sp always keeps it) |
 | `ivsr-share` | two derived induction addresses with the same base, index, scale and step each get their own stepped pointer |
 | `trunc-store-bc` | a byte store of a word held in BC loads the byte through A and E instead of storing `c` straight through HL |
 | `self-ops` | no block-local value-equivalence folds (`1*x`, `(x+y)-y`, `x&~x`, `x^x`, `0 op x`) |
@@ -460,6 +478,23 @@ exists (ADR 0010).
 | `home-dst-live` | a value homed in BC or DE is not always written back to its home, so a later op that reads the home register can see a stale value |
 | `jr-back-cond` | a conditional branch back to a loop head is relaxed like any other, instead of being priced as an unconditional jump (`jr cc` taken is 12 T against `jp cc`'s 10 T on z80/z80n) |
 | `nop-drop` | the `IR_NOP`s the passes leave behind are kept, so a NOP between a def and its reader sends the value through a slot |
+| `bc-hibyte` | the xor of a zero-extended, shifted byte into the high byte of a word is not fused into `xor h; ld h,a`; the byte is built in a register pair and xored as two bytes (`hl-hibyte` has the same effect) |
+| `hl-hibyte` | as `bc-hibyte`: either name turns the fused high-byte xor off |
+| `bc-hl-region` | a word homed in BC that a loop processes in HL gets no HL region, and with it no counter-in-B form |
+| `bc-hl-djnz` | the HL region's counter does not live in B (`ld hl,bc; ld b,K; ... dec b; jp nz`, relaxed to `djnz`); it is stepped in E as `dec e; jr nz` |
+| `bc-inplace` | a word homed in BC for the whole function is not shifted or bit-operated in place on C/B; it goes through HL |
+| `de-home-read` | a read of a word whose DE home is resident does not take DE; it falls through to the ordinary load, which reads the slot (stale inside the region; for bisecting only) |
+| `dehl-region` | a loop that keeps a long in DE:HL is not given a DE:HL region (the long is entered and left through its slot or the stack) |
+| `dehl-region-808x` | the DE:HL region is not used on the 808x CPUs |
+| `dehl-cnt-b` | a loop counter the base rule rejects may not live in B for a DE:HL region |
+| `ehome-exit-dead` | a byte E home that no edge out of its region reads again still has its slot written back; by default the slot stays unwritten |
+| `home-step-z` | `inc`/`dec` of a byte home does not record that Z reflects the stepped byte, so a zero test straight after it reloads the byte (`ld a,r; or a`) |
+| `idx-copy-halves` | on z80 and z80n a copy of an index register into DE or BC is `push iy; pop de` (25 T) instead of the two half-register loads (16 T, one byte longer) |
+| `postpp-keep-hl` | a post-incremented loop-carried pointer is stored with the store that swaps the value into DE (trailing `ex de,hl`), not the one that keeps HL |
+| `poststep-test` | `while (n--)` on a word in its frame slot is not fused into one step-and-zero-test (low byte tested first); it loads, steps, stores and tests through HL |
+| `rdel-shift` | on the 8085 a 32-bit left-shift step rotates the high word with the single `rl de` (RDEL) instruction; off, it uses the byte rotates |
+| `shl-cxor-bc` | a word homed in BC that takes the fused shift-and-conditional-xor is shifted in HL, not in place with `sla c; rl b` (16 T against 27 T) |
+| `shl-cxor-tos` | a long at the top of the stack rewritten in place by the shift-xor is peeked (pop, pop, push, push) and stored, not popped and pushed back |
 
 ## Text layer (ADR 0013, ADR 0025)
 

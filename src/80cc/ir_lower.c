@@ -607,6 +607,12 @@ static int  hlde_belief_droppable(int v)
     const Func *f = cur_lazy_func;
     if (!f || v < 0) return 0;
     if (f->vreg_spill_slot && f->vreg_spill_slot[v] >= 0) return 1;
+    /* A value homed in BC or an index register is only copied into HL/DE (`ld bc,hl` after the load), so
+       the belief is a cache of that home and recoverable from it. Keeping it past an HL write made a
+       stacked byte argument's `ld l,a` leave the call target believed to be in HL. */
+    if (f->vreg_to_phys
+        && (f->vreg_to_phys[v] == IR_PR_BC || f->vreg_to_phys[v] == IR_PR_IX || f->vreg_to_phys[v] == IR_PR_IY))
+        return 1;
     /* An IN-PLACE PARAM is recoverable too: its memory home is the caller's frame, reached by slot_off()
        via param_caller_off, though vreg_spill_slot is -1 for it. Missing them kept gen_st_mem's DE-direct
        path off for `p->field = param` (the store went through HL, evicted the base and paid a park).
@@ -7289,6 +7295,14 @@ struct HwState {
 };
 static struct HwState hw = { -1, -1, 0, NULL, NULL, 0 };
 
+/* [udiv-const] The library routines for a constant divisor, l_divu_by_K / l_divs_by_K (see
+   ir_build.c build_udiv_const16). They work in AF, DE and HL only: BC, IX, IY and the alternate
+   registers survive the call, which the generic helpers cannot promise. */
+static int libdiv_helper(const char *name)
+{
+    return name && (!strncmp(name, "l_divu_by_", 10) || !strncmp(name, "l_divs_by_", 10));
+}
+
 #include "ir_lower_regcache.inc.c"
 #include "ir_lower_analysis.inc.c"
 #include "ir_lower_ops.inc.c"
@@ -7351,6 +7365,10 @@ static InstrEffects instr_effects(const char *line)
         memcpy(o0, ops, (size_t)(oi < 64 ? oi : 63));
     }
 
+    /* A Rabbit I/O prefix (`ioi ld (n),a`) only redirects the access: the effects are the prefixed
+       instruction's. */
+    if (!strcmp(m,"ioi") || !strcmp(m,"ioe")) return instr_effects(ops);
+
     /* ---- (A) whole-reg WRITE mask (was lra_line_writes) ---- */
     RegMask w = 0;
     /* The auto-step forms are PARENTHESISED — `ld a,(hl+)`. Matching bare
@@ -7358,7 +7376,7 @@ static InstrEffects instr_effects(const char *line)
        not: there HL is a source. */
     if (strstr(line,"(hl+)") || strstr(line,"(hl-)")) w |= IR_R_HL;  /* gbz80 auto-step */
     if (strstr(line,"(de+)") || strstr(line,"(de-)")) w |= IR_R_DE;
-    if (!strcmp(m,"ld"))                                 w |= lra_reg_of(o0);
+    if (!strcmp(m,"ld") || !strcmp(m,"ldh"))            w |= lra_reg_of(o0);
     else if (!strcmp(m,"add")||!strcmp(m,"adc")||!strcmp(m,"sbc")) w |= lra_reg_of(o0)|IR_R_F;
     else if (!strcmp(m,"sub")) w |= (!strcmp(o0,"hl") ? (IR_R_HL|IR_R_F) : (IR_R_A|IR_R_F));
     else if (!strcmp(m,"and")||!strcmp(m,"or")||!strcmp(m,"xor")) w |= IR_R_A|IR_R_F;
@@ -7399,6 +7417,19 @@ static InstrEffects instr_effects(const char *line)
     else if (!strcmp(m,"ldi")||!strcmp(m,"ldd")||!strcmp(m,"ldir")||!strcmp(m,"lddr"))
                                                          w |= IR_R_HL|IR_R_DE|IR_R_BC|IR_R_MEM|IR_R_F;
     else if (!strcmp(m,"scf")||!strcmp(m,"ccf"))         w |= IR_R_F;
+    /* Port I/O: an OUT writes no register, an IN writes its destination (and the flags for the (c) forms
+       and in0). Unmodelled, these read as "may write everything" and cancelled hl-pin in loops doing
+       port I/O. */
+    else if (!strcmp(m,"out") || !strcmp(m,"out0"))      { /* no register written */ }
+    else if (!strcmp(m,"in"))                            w |= lra_reg_of(o0) | (strcmp(o1,"(c)") ? 0 : IR_R_F);
+    else if (!strcmp(m,"in0"))                           w |= lra_reg_of(o0) | IR_R_F;
+    /* Rabbit: `bool hl` sets HL to 0 or 1; `ipset n` / `ipres` change the interrupt priority only. */
+    else if (!strcmp(m,"bool"))                          w |= lra_reg_of(o0) | IR_R_F;
+    else if (!strcmp(m,"ipset") || !strcmp(m,"ipres"))   { /* no register written */ }
+    /* Z80N: the barrel shifts write DE (flags untouched); swapnib writes A. */
+    else if (!strcmp(m,"bsla")||!strcmp(m,"bsra")||!strcmp(m,"bsrl")||!strcmp(m,"bsrf")||!strcmp(m,"brlc"))
+                                                         w |= IR_R_DE;
+    else if (!strcmp(m,"swapnib"))                       w |= IR_R_A;
     else if (!strcmp(m,"ret")||!strcmp(m,"jp")||!strcmp(m,"jr")||!strcmp(m,"nop")
           || !strcmp(m,"di")||!strcmp(m,"ei")||!strcmp(m,"halt")||!strcmp(m,"reti")
           || !strcmp(m,"retn")) { /* control/none */ }
@@ -7562,6 +7593,9 @@ RegMask op_clobbers(const Func *f, const Op *op)
     case IR_NOP: case IR_BR: case IR_PHI:
         return 0;
     case IR_HCALL:
+        /* The constant-divide library routines work in HL, DE and A only. */
+        if (op->hcall && libdiv_helper(op->hcall->name))
+            return IR_R_HL | IR_R_DE | IR_R_A | IR_R_F;
         /* Helper clobber table (PRESERVE_REGS Track B): the audited integer
            word/byte arithmetic helpers touch neither the index registers nor
            the alt bank (verified against libsrc/l asm), so they PRESERVE IX/IY/
@@ -8545,6 +8579,16 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
     lower_cur_op   = op;
     int width = 0;
     int is_acc = 0;
+    /* [tail-forward] The op before this return is a call that became a jump: tear the frame
+       down as for any return, but nothing rides in HL/DE across it, and finish with `jp`. */
+    const CallInfo *tail_ci = NULL;
+    if (cur_bb && cur_op_idx > 0) {
+        int k = cur_op_idx - 1;
+        while (k > 0 && cur_bb->ops[k].kind == IR_NOP) k--;
+        if (cur_bb->ops[k].kind == IR_CALL && cur_bb->ops[k].call && cur_bb->ops[k].call->tail)
+            tail_ci = cur_bb->ops[k].call;
+    }
+    if (tail_ci) is_acc = 1;
     if (op->src[0] >= 0) {
         width = f->vregs[op->src[0]].width;
         if (width > 4) {
@@ -8802,6 +8846,11 @@ static int lower_ret(FILE *out, Func *f, const Op *op)
             emit(out, "ld\ta,l");          /* 1-byte return -> A */
         else
             emit_ex_de_hl(out);        /* 2B -> DE; 4B native DEHL -> sc1 HLDE */
+    }
+    if (tail_ci) {
+        emit(out, "jp\t%s%s", ir_sym_prefix(tail_ci->target),
+             tail_ci->target_name ? tail_ci->target_name : ir_sym_name(tail_ci->target));
+        return 0;
     }
     emit(out, "ret");
     return 0;
@@ -10961,6 +11010,11 @@ static int ir_lower_func_body(FILE *out, Func *f)
             bb->n_ops = n;
         }
 
+    /* [tail-forward] A call that hands on this function's own trailing arguments
+       becomes a jump (ir_opt_tail_forward). After the NOPs are gone, so the call
+       is the op before the return. */
+    (void)ir_opt_tail_forward(f);
+
     /* [hcall-const-hl] `x = ...; K = const; helper(x, K)`: move the constant load
        up, so x's one reader is the next op and x rides HL into the call instead
        of a slot. It goes above the chain of ops that each feed the next, so it
@@ -12095,6 +12149,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         ssr_off = 1;
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     /* [hl-pin] Something in the loop wrote HL, or the pinned compare was not the
@@ -12147,6 +12202,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
@@ -12203,6 +12259,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             if (rout != out) fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
@@ -12255,6 +12312,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         L.cur_frameless = frameless_ok(f);
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         if (rout != out) fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     /* [dead-slot-drop] A partly dead frame: the render proved some values never
@@ -12293,6 +12351,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         L.cur_frameless = frameless_ok(f);
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
         goto deadframe_retry;
     }
     if (!dsd_retry && rc == 0 && rout != out && dsd_ncand > 0
@@ -12320,6 +12379,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.cur_frameless = frameless_ok(f);
             free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
             fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
     }
@@ -13514,8 +13574,11 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                legitimately survives any boundary — validating it there forces
                pointless reloads (+224 B corpus when tried). A ranged home owns
                BC only inside its span, so its carry must be proven. */
+            /* A rematerialised home is the exception: its definition emits nothing, the register is loaded
+               at the first use, so a path that skipped that use never set BC. */
             int need_proof = (L.rs.bc >= 0 && L.rs.bc < f->n_vregs
-                              && (f->vregs[L.rs.bc].flags & IR_VREG_CALL_SPLIT));
+                              && ((f->vregs[L.rs.bc].flags & IR_VREG_CALL_SPLIT)
+                                  || vreg_is_remat(f, L.rs.bc)));
             if (need_proof
                 && !(bcarry == L.rs.bc && bb->live_in
                      && ir_bitset_get((const BitSet *)bb->live_in, bcarry)))

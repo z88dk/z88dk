@@ -545,6 +545,10 @@ typedef struct {
                                emits the cleanup pops). 0 = legacy slot
                                path. */
     int      noreturn;      /* callee is [[noreturn]]: no cleanup after the call */
+    int      tail;          /* ir_opt_tail_forward: the call is the function's own
+                               trailing arguments handed on unchanged. It emits
+                               nothing; the IR_RET after it tears the frame down
+                               and jumps to the target instead of returning. */
     RegMask  clobbers;      /* derived from target attrs + ABI */
     RegMask  preserved;     /* __preserves_regs(...): register PAIRS the callee
                                guarantees to preserve (BC/DE/HL/A/IX/IY).

@@ -336,6 +336,8 @@ static int build_expr(Builder *b, Node *n)
 }
 
 static int new_temp(Builder *b, int width);
+static int build_udiv_const16(Builder *b, int x, int k, int want_rem, int is_signed);
+static int udiv_const_inline_k(const Node *rhs, int width);
 
 /* The struct type a call node returns by value, or NULL. */
 static Type *call_ret_struct(const Node *n)
@@ -3789,7 +3791,42 @@ static int build_compound_muldiv(Builder *b, Node *n)
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
         args[0] = rhs_v; args[1] = lhs_v;
+        if (unsigned_op && elem_w == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+            && !opt_disabled("div-byte-const") && n->right
+            && n->right->ast_type == AST_LITERAL
+            && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
+            /* `x /= K` / `x %= K` with a byte divisor: the same l_divu_16_16x8 the
+               plain `x / K` takes (HL = dividend, E = divisor). Not kc160: its
+               helper is the `div hl,a` instruction, 8-bit quotient only. */
+            helper = "l_divu_16_16x8";
+            args[0] = lhs_v;
+            args[1] = rhs_v;
+        }
         if (n->ast_type == OP_AMOD) ret_in_de = 1;
+    }
+
+    int udiv_k = (n->ast_type != OP_AMULT && elem_w == 2)
+                 ? udiv_const_inline_k(n->right, elem_w) : 0;
+    if (udiv_k) {
+        int res = build_udiv_const16(b, lhs_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op);
+        free(args);
+        if (is_local) {
+            ir_emit_mov(cur_bb(b), lhs_v, res);
+            return lhs_v;
+        } else if (is_global) {
+            Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+            st->src[0] = res; st->mem.kind = IR_MEM_SYM;
+            st->mem.sym = gsym_md;
+            return res;
+        } else {
+            Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+            st->src[0]   = res;
+            st->mem.kind = IR_MEM_VREG;
+            st->mem.base = ptr_v;
+            st->mem.elem = elem_kind;
+            st->mem.bank_fn = bf_md;
+            return res;
+        }
     }
 
     int dst = new_temp(b, elem_w);
@@ -3822,6 +3859,51 @@ static int build_compound_muldiv(Builder *b, Node *n)
         st->mem.bank_fn = bf_md;
         return dst;
     }
+}
+
+
+/* [udiv-const] 16-bit x / K and x % K for K in 3, 7 and 10 call a library routine for that divisor
+   (l_divu_by_K, l_divs_by_K: HL = dividend, HL = quotient, DE = remainder, BC preserved). They are
+   shift-add sequences, about 2.5 times faster than the generic helper, and cost one 3-byte call
+   a site. */
+static int build_udiv_const16(Builder *b, int x, int k, int want_rem, int is_signed)
+{
+    static const struct { int k; const char *nm[2]; } tab[] = {
+        {  3, { "l_divu_by_3",  "l_divs_by_3"  } },
+        {  7, { "l_divu_by_7",  "l_divs_by_7"  } },
+        { 10, { "l_divu_by_10", "l_divs_by_10" } },
+    };
+    const char *name = NULL;
+    for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
+        if (tab[i].k == k) name = tab[i].nm[is_signed ? 1 : 0];
+    int dst = new_temp(b, 2);
+    b->f->vregs[dst].width = 2;
+    Op *call = ir_op_emit(cur_bb(b), IR_HCALL);
+    call->dst = dst;
+    HelperInfo *hi = calloc(1, sizeof(HelperInfo));
+    int *args = calloc(2, sizeof(int));
+    args[0] = x;
+    hi->name      = name;
+    hi->args      = args;
+    hi->n_args    = 1;
+    hi->n_stacked = 0;
+    hi->ret_vreg  = dst;
+    hi->ret_in_de = want_rem;
+    call->hcall   = hi;
+    return dst;
+}
+
+/* The divisor if `x / K` or `x % K` may call a constant-divide routine, else 0. 16-bit, unsigned or
+   signed, K one of 3, 7, 10, and only on request (--opt-code-speed). The routines use srl and rr, so
+   808x and gbz80 keep the generic helper, and so does kc160, whose helper is the `div` instruction. */
+static int udiv_const_inline_k(const Node *rhs, int width)
+{
+    if (width != 2 || !rhs || rhs->ast_type != AST_LITERAL) return 0;
+    if (!c_opt_code_speed_all || c_opt_code_size || IS_808x() || IS_GBZ80() || IS_KC160()
+        || opt_disabled("udiv-const"))
+        return 0;
+    long long v = node_int_value((Node *)rhs);
+    return (v == 3 || v == 7 || v == 10) ? (int)v : 0;
 }
 
 /* Result dest: the caller's `hint` vreg if given (>= 0), else a fresh temp.
@@ -5849,7 +5931,78 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            (covers idx2-off, reserved-index targets, 808x and gbz80). */
         int n_args = n->args ? (int)array_len(n->args) : 0;
         int *args = NULL;
-        if (n_args > 0) {
+        /* [fnptr-prepush] As on the direct-call path, push each argument right after its producer and
+           compute the call target last: the target then goes straight into HL and the call, instead of
+           being parked while the arguments are pushed. Plain smallc / stdc / callee calls only; anything
+           that leaves the block, or any other shape, keeps the legacy path (the pushes become NOPs). */
+        int fp_prepush = 0, pre_pushed = 0, fp_push_bb = -1, fp_push_ops[64], fp_n_push_ops = 0;
+        if (n_args > 0 && n_args <= 64 && !opt_disabled("fnptr-prepush")
+            && !(flags & (FASTCALL | FASTCALL1 | SDCCCALL1 | SDCCDECL))
+            && !(fntype && fntype->funcattrs.hasva)
+            && !node_is_far_ptr(n->callee)
+            && !(fntype && fntype->return_type
+                 && (fntype->return_type->kind == KIND_STRUCT
+                     || fntype->return_type->kind == KIND_LONGLONG))) {
+            fp_prepush = 1;
+            for (int i = 0; i < n_args && fp_prepush; i++) {
+                Node *a = array_get_byindex(n->args, i);
+                if (!a || (a->type && a->type->kind == KIND_STRUCT) || call_ret_struct(a)
+                    || struct_ternary_type(a))
+                    fp_prepush = 0;
+            }
+        }
+        if (fp_prepush) {
+            int is_stdc = !(flags & SMALLC) && !(flags & CALLEE);
+            args = calloc(n_args, sizeof(int));
+            fp_push_bb = b->cur_bb_id;
+            int pushable = 1;
+            for (int k = 0; k < n_args; k++) {
+                int i = is_stdc ? n_args - 1 - k : k;
+                Node *a = array_get_byindex(n->args, i);
+                int v = build_expr(b, a);
+                if (v < 0) { free(args); return -1; }
+                Type *pt_i = call_param_type(n, fntype, i);
+                if (fntype && fntype->parameters)
+                    v = widen_arg_to_param(b, v, a, pt_i);
+                /* A signed char argument to an int parameter is promoted by sign. */
+                if (b->f->vregs[v].width == 1 && a && a->type && kind_is_integer((Kind)a->type->kind)
+                    && !a->type->isunsigned && !opt_disabled("sx-arg")
+                    && (!pt_i || pt_i->kind == KIND_ELLIPSES
+                        || (kind_is_integer(pt_i->kind) && type_width(pt_i) >= 2))) {
+                    int wt = new_temp_kind(b, KIND_INT);
+                    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_SX);
+                    cv->dst = wt; cv->src[0] = v; v = wt;
+                }
+                int widened_byte = 0;
+                if (b->f->vregs[v].width == 1 && !opt_disabled("arg-widen")) {
+                    int wt = new_temp_kind(b, KIND_INT);
+                    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_ZX);
+                    cv->dst = wt; cv->src[0] = v; v = wt;
+                    widened_byte = 1;
+                }
+                args[i] = v;
+                if (b->cur_bb_id != fp_push_bb) pushable = 0;
+                int w = b->f->vregs[v].width;
+                if (pushable && (w == 2 || w == 4) && fp_n_push_ops < 64) {
+                    Op *p = ir_op_emit(cur_bb(b), IR_PUSH_ARG);
+                    p->src[0] = v;
+                    p->src[1] = -1;
+                    p->from_byte = widened_byte;
+                    p->hi_dc = (pt_i && pt_i->kind == KIND_CHAR && !opt_disabled("arg-hi-dc"));
+                    p->imm = (fp_n_push_ops == 0) ? 1 : 0;   /* the first push saves BC */
+                    fp_push_ops[fp_n_push_ops++] = cur_bb(b)->n_ops - 1;
+                } else {
+                    pushable = 0;
+                }
+            }
+            if (pushable && fp_n_push_ops == n_args) pre_pushed = n_args;
+            if (!pre_pushed) {
+                BB *pbb = &b->f->bbs[fp_push_bb];
+                for (int k = 0; k < fp_n_push_ops; k++) pbb->ops[fp_push_ops[k]].kind = IR_NOP;
+                fp_n_push_ops = 0;
+            }
+        }
+        if (n_args > 0 && !fp_prepush) {
             args = calloc(n_args, sizeof(int));
             for (int i = 0; i < n_args; i++) {
                 Node *a = array_get_byindex(n->args, i);
@@ -5884,6 +6037,12 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            still live at call-emit time (it'll get loaded into HL). */
         int fnptr_v = build_expr(b, n->callee);
         if (fnptr_v < 0) { free(args); return -1; }
+        /* The target's own code must not have left the block the pushes live in. */
+        if (pre_pushed && b->cur_bb_id != fp_push_bb) {
+            BB *pbb = &b->f->bbs[fp_push_bb];
+            for (int k = 0; k < fp_n_push_ops; k++) pbb->ops[fp_push_ops[k]].kind = IR_NOP;
+            pre_pushed = 0;
+        }
         int ret_w = 2;
         if (fntype && fntype->return_type
             && fntype->return_type->kind != KIND_STRUCT) {
@@ -5900,6 +6059,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         ci->ret_longlong = ret_ll;
         ci->target     = NULL;       /* indirect */
         ci->fnptr_vreg = fnptr_v;
+        ci->pre_pushed = pre_pushed;
         /* __far function pointer: dispatch via the banking trampoline
            (l_farcall) rather than the near l_jphl, which would drop the
            bank and only do a near `jp (hl)`. */
@@ -8213,6 +8373,11 @@ static int build_muldiv_integer(Builder *b, Node *n)
     if (n->ast_type == OP_MULT && IS_R800() && width == 2
         && !is_flt && !is_fix16)
         return emit_ir_mul(b, l, r, 2, 1);
+    if ((n->ast_type == OP_DIV || n->ast_type == OP_MOD) && !is_flt && !is_fix16 && !is_fix32) {
+        int udiv_k = udiv_const_inline_k(n->right, width);
+        if (udiv_k)
+            return build_udiv_const16(b, l, udiv_k, n->ast_type == OP_MOD, !unsigned_op);
+    }
     const char *helper;
     int n_stacked = 0;
     int ret_in_de = 0;
@@ -10125,6 +10290,18 @@ static int ir_generate_code_impl(Node *body, SYMBOL *fn)
                 o->mem.kind      = IR_MEM_PORT;
                 o->mem.port      = pi;
                 o->mem.volatile_ = 1;
+                /* A port carries one byte, so a store of a widened byte takes the byte itself and the
+                   widening goes dead. Only when the widening is the op just before the store: further
+                   back, the source may have changed since (`t = c; c++; port = t`). */
+                if (o->kind == IR_ST_MEM && o->src[0] >= 0 && !opt_disabled("port-byte-store")) {
+                    int pj = vj - 1;
+                    while (pj >= 0 && f->bbs[vb].ops[pj].kind == IR_NOP) pj--;
+                    const Op *wd = pj >= 0 ? &f->bbs[vb].ops[pj] : NULL;
+                    if (wd && wd->dst == o->src[0]
+                        && (wd->kind == IR_CONV_ZX || wd->kind == IR_CONV_SX)
+                        && wd->src[0] >= 0 && f->vregs[wd->src[0]].width == 1)
+                        o->src[0] = wd->src[0];
+                }
                 continue;
             }
             if ((o->kind == IR_LD_MEM || o->kind == IR_ST_MEM)
