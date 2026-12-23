@@ -568,6 +568,10 @@ void putstk(LVALUE *lval)
         int bit_offset = lval->ltype->bit_offset;
         int doinc = 0;
 
+        /* A _Bool bit is 1 for any nonzero value, before the shift. */
+        if (lval->ltype->isbool)
+            gen_conv_to_bool_int();
+
         if ( bit_offset >= 8 ) {
             bit_offset -= 8;
             doinc = 1;
