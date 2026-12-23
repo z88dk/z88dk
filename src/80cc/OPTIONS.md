@@ -313,8 +313,8 @@ exists (ADR 0010).
 | `licm-call` | a call to a pure function whose arguments do not change in a loop that has no store or impure call, and that is made on every path out of the loop (or on every trip, once the test of a loop that tests at the top has passed, when it is made behind a copy of that test), is made once before the loop; the callee reads only memory nothing else changes meanwhile, so a flag polled through a function must be `volatile` (ADR 0171) |
 | `countdown` | a loop index read only by its exit test, starting at 0 and stepping by 1, counts a copy of the bound down to zero (ADR 0145) |
 | `dead-loop` | a loop that computes nothing and whose values are dead is removed, including delay loops over locals (ADR 0145) |
-| `loop-blockop` | a constant-count byte copy or fill loop (`for (i = 0; i < N; i++) d[i] = s[i];`) becomes `IR_MEMCPY` / `IR_MEMSET` (ADR 0189) |
-| `lftr-pick` | a function whose loop test was turned into an end-pointer compare is also lowered without that, and the cheaper by estimate is kept: an end pointer that gets no register can cost more than counting down (ADR 0190) |
+| `loop-blockop` | a constant-count byte copy or fill loop (`for (i = 0; i < N; i++) d[i] = s[i];`) becomes `IR_MEMCPY` / `IR_MEMSET` (ADR 0190) |
+| `lftr-pick` | a function whose loop test was turned into an end-pointer compare is also lowered without that, and the cheaper by estimate is kept: an end pointer that gets no register can cost more than counting down (ADR 0191) |
 | `tos-swap` | `t = b; b = a` with `b` the word at the top of the stack is `pop` and `push` (ADR 0145) |
 | `tos-pair` | `t = b; b = a; a += t` on the top two stack words is `pop hl; pop de; push hl; add hl,de; push hl`; off with `tos-swap` too (ADR 0145) |
 | `tos-bound-cmp` | a `ptr < end` loop test whose `end` is the top word of the stack reads it with `pop hl; push hl` and subtracts through HL, not through an address walk: 12 T and 3 bytes less per iteration |
