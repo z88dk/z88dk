@@ -93,6 +93,139 @@ static int gate(int v)
     return v;
 }
 
+/* The condition is a parameter, so it is not folded to a constant.
+ * A literal left operand would make the right operand always run.
+ */
+static int escape_and(int c)
+{
+    int k = 7;
+    int *p;
+    int d = (c && ((p = &k), (*p = 3), 1));
+
+    (void)d;
+    return k;
+}
+
+static int escape_or(int c)
+{
+    int k = 7;
+    int *p;
+    int d = (c || ((p = &k), (*p = 3), 0));
+
+    (void)d;
+    return k;
+}
+
+static int escape_and_call(int c)
+{
+    int k = 7;
+    int *p;
+    int d = (c && ((p = &k), gate(1), (*p = 4), 1));
+
+    (void)d;
+    return k;
+}
+
+static int escape_compound(int c)
+{
+    int k = 7;
+    int *p;
+    int d = (c && ((p = &k), (*p += 3), 1));
+
+    (void)d;
+    return k;
+}
+
+static int escape_inc(int c)
+{
+    int k = 7;
+    int *p;
+    int d = (c && ((p = &k), (*p)++, 1));
+
+    (void)d;
+    return k;
+}
+
+static int escape_nested(int c)
+{
+    int k = 7;
+    int *p;
+    int **pp;
+    int d = (c && ((pp = &p), (*pp = &k), (**pp = 3), 1));
+
+    (void)d;
+    return k;
+}
+
+static int direct_and(int c)
+{
+    int k = 7;
+    int d = (c && (k = 3));
+
+    return k * 10 + d;
+}
+
+static int direct_or(int c)
+{
+    int k = 7;
+    int d = (c || (k = 3));
+
+    return k * 10 + d;
+}
+
+static int direct_compound(int c)
+{
+    int k = 7;
+    int d = (c && (k += 3));
+
+    (void)d;
+    return k;
+}
+
+static int direct_inc(int c)
+{
+    int k = 7;
+    int d = (c && (k++));
+
+    (void)d;
+    return k;
+}
+
+static int direct_left(int c)
+{
+    int k = 1;
+    int d = ((k = 3) && (c ? (k = 4) : 0));
+
+    (void)d;
+    return k;
+}
+
+static void test_indirect_escape(void)
+{
+    Assert(escape_and(1) == 3, "a taken and stores through a pointer");
+    Assert(escape_and(0) == 7, "a skipped and leaves the pointed-to local");
+    Assert(escape_or(0) == 3, "a taken or stores through a pointer");
+    Assert(escape_or(1) == 7, "a skipped or leaves the pointed-to local");
+    Assert(escape_and_call(1) == 4, "a call-gated and stores through a pointer");
+    Assert(escape_and_call(0) == 7, "a false call skips the indirect store");
+    Assert(escape_compound(1) == 10, "a taken and adds through a pointer");
+    Assert(escape_compound(0) == 7, "a skipped and leaves the added pointee");
+    Assert(escape_inc(1) == 8, "a taken and steps through a pointer");
+    Assert(escape_inc(0) == 7, "a skipped and leaves the stepped pointee");
+    Assert(escape_nested(1) == 3, "a nested pointer in a taken and stores");
+    Assert(escape_nested(0) == 7, "a nested pointer in a skipped and leaves the local");
+    Assert(direct_and(1) == 31, "an unknown and stores into the local");
+    Assert(direct_and(0) == 70, "an unknown and skips the store");
+    Assert(direct_or(1) == 71, "an unknown or skips the store");
+    Assert(direct_or(0) == 31, "an unknown or stores into the local");
+    Assert(direct_compound(1) == 10, "an unknown and adds to the local");
+    Assert(direct_compound(0) == 7, "an unknown and skips the add");
+    Assert(direct_inc(1) == 8, "an unknown and steps the local");
+    Assert(direct_inc(0) == 7, "an unknown and skips the step");
+    Assert(direct_left(1) == 4, "the right of and stores when the condition runs");
+    Assert(direct_left(0) == 3, "a false arm leaves the stored local");
+}
+
 static void test_struct_arg(void)
 {
     struct Pair x, *p;
@@ -178,6 +311,7 @@ int main(int argc, char *argv[])
     suite_setup("comma lvalue tail");
     suite_add_test(test_lvalue_tail);
     suite_add_test(test_side_effect);
+    suite_add_test(test_indirect_escape);
     suite_add_test(test_struct_tail);
     suite_add_test(test_struct_arg);
     suite_add_test(test_struct_cond_arg);

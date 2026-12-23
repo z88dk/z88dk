@@ -6562,7 +6562,9 @@ static int prop_literal_truth(const Node *n, int *truth)
 
 /* `runs` is 1 (always), 0 (never), or -1 (maybe). A maybe-run tree is
    walked on a copy so its stores do not become the value of a skipped
-   path, and those stores then kill the outer value. */
+   path. Direct stores then kill the outer value. An indirect store
+   only updates the copy, so escaped locals are dropped from the outer
+   env after the walk: `&local` is registered during that walk. */
 static void prop_walk_side(Node **slot, prop_env *env, int *had, int runs)
 {
     prop_env copy;
@@ -6575,7 +6577,10 @@ static void prop_walk_side(Node **slot, prop_env *env, int *had, int runs)
     prop_env_clone(&copy, env);
     *slot = prop_walk(*slot, &copy, had);
     prop_env_free(&copy);
-    if (runs < 0) prop_kill_writes(*slot, env);
+    if (runs < 0) {
+        prop_kill_writes(*slot, env);
+        prop_env_invalidate_escaped(env);
+    }
 }
 
 /* Detect things that would invalidate the whole env if seen anywhere
