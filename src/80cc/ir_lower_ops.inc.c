@@ -6692,7 +6692,11 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
             }
         } else if (src_w == 4) {
             int small_off = (op->mem.offset >= -3 && op->mem.offset <= 3);
+            /* a value read in place (wide-mem) or with a dropped slot has
+               no slot to copy from */
             int src_slotted = f->vreg_to_phys
+                && !(f->vregs[op->src[0]].flags
+                     & (IR_VREG_NO_SLOT | IR_VREG_SLOT_UNUSED))
                 && (ir_home_at(f, op->src[0]) == IR_PR_SPILL
                     || (f->vregs[op->src[0]].flags & IR_VREG_PARAM));
             if (dehl_has(op->src[0]) && small_off

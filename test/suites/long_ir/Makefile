@@ -1142,6 +1142,12 @@ i64clrlsb_asm.ok: i64clrlsb_asm.asm
 	@for f in right left addm1 deref glob ispow2 popcount sclr; do sed -n "/^\._$$f$$/,/C_LINE/p" $< | grep -q 'l_i64_and' && { echo "$$f not matched"; exit 1; }; done; true
 	@touch $@
 all: i64clrlsb_asm.ok
+$(call longir,widestore,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The same with a 4-byte MBF double, whose in-place global read took another store path.
+widestore_mbf.bin: $(SOURCES) widestore.c
+	$(call compile,-Cc-fomit-frame-pointer --math-mbf32)
+	$(runtest)
+all: widestore_mbf.bin
 $(call longir,longclrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # Each matched form calls the helper; the unmatched ones keep the AND.
 longclrlsb_asm.asm: longclrlsb.c
