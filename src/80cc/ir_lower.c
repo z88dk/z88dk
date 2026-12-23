@@ -12921,6 +12921,21 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
    only when it is clearly smaller. Both candidates have been through the same stages: judging the
    alias render before DE re-arbitration threw away renders that the stage would have made the
    smaller (vm_run's pc*2 moves into IY). */
+/* Does any instruction of the render name `reg`? */
+static int render_uses(FILE *fp, const char *reg)
+{
+    char ln[1024];
+    int used = 0;
+    rewind(fp);
+    while (!used && fgets(ln, sizeof ln, fp)) {
+        if (ln[0] != '\t') continue;
+        ln[strcspn(ln, ";")] = 0;
+        const char *ops = strchr(ln + 1, '\t');
+        used = ops && strstr(ops, reg) != NULL;
+    }
+    return used;
+}
+
 int ir_lower_func(FILE *out, Func *f)
 {
     if (!f || f->is_naked
@@ -12965,7 +12980,11 @@ int ir_lower_func(FILE *out, Func *f)
         ir_lftr_veto = 0;
         long with = rcl == 0 ? slot0_ticks(ba, f) : 0;
         long without = rcl == 0 ? slot0_ticks(bl, pl) : 0;
-        if (rcl == 0 && without > 0 && without < with) {
+        /* A render that gives up IY must win by a margin: the estimate does not
+           know how often a loop or a case runs, so a near tie does not pay for
+           the reloads. */
+        int pct = rcl == 0 && render_uses(ba, "iy") && !render_uses(bl, "iy") ? 97 : 100;
+        if (rcl == 0 && without > 0 && without * 100 < with * pct) {
             chosen = bl;
             f->frame_size = pl->frame_size;
             if (pl->n_vregs == f->n_vregs && pl->vreg_spill_slot && f->vreg_spill_slot)

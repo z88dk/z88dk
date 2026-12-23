@@ -9,7 +9,9 @@ before register allocation, so it cannot know which it will be.
 ## Decision
 
 When LFTR fired in a function, `ir_lower_func` lowers a second clone with it vetoed and keeps
-that one if its tick estimate is lower, as `cse-alias-pick` does. Without LFTR, `countdown`
+that one if its tick estimate is lower. Where it gives up IY, it must be at least 3 % lower
+(ADR 0189: a near tie says nothing). interpbench's `vm_run` estimated 62,872 against 62,910,
+lost IY and ran 2.3 % slower. A 3 % margin on every pick was tried: it lost more than it saved. Without LFTR, `countdown`
 gets the loop where the index is otherwise unused.
 
 The estimate weights a loop by the trip count on the block at its head. `countdown` leaves
