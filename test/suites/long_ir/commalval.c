@@ -9,6 +9,8 @@ static int n;
 struct Pair { int a; int b; };
 static struct Pair gpair;
 
+static int gate(int v);
+
 static void test_lvalue_tail(void)
 {
     int y;
@@ -29,6 +31,34 @@ static void test_side_effect(void)
     n = 1;
     y = (n = 4, 9);
     Assert(y == 9 && n == 4, "a constant tail keeps the assignment");
+    {
+        int k = 7;
+        int c = 1;
+
+        y = (c && (k = 3));
+        Assert(k == 3 && y == 1, "a taken and stores into the local");
+        k = 7;
+        c = 0;
+        y = (c && (k = 3));
+        Assert(k == 7 && y == 0, "a skipped and leaves the local");
+        k = 7;
+        c = 0;
+        y = (c || (k = 3));
+        Assert(k == 3 && y == 1, "a taken or stores into the local");
+        k = 7;
+        c = 1;
+        y = (c || (k = 3));
+        Assert(k == 7 && y == 1, "a skipped or leaves the local");
+        k = 7;
+        y = (gate(1) && (k = 3));
+        Assert(k == 3 && y == 1, "a call-gated and stores into the local");
+        k = 7;
+        y = (gate(0) && (k = 3));
+        Assert(k == 7 && y == 0, "a false call skips the store");
+        k = 7;
+        y = ((k = 3) && k);
+        Assert(k == 3 && y == 1, "the right of and sees the store");
+    }
 }
 
 static void test_struct_tail(void)
@@ -56,6 +86,11 @@ static void test_struct_tail(void)
 static int take_pair(struct Pair q)
 {
     return q.a * 10 + q.b;
+}
+
+static int gate(int v)
+{
+    return v;
 }
 
 static void test_struct_arg(void)
@@ -100,6 +135,27 @@ static void test_struct_cond_arg(void)
     c = 0;
     r = take_pair((0, c ? (0, x) : (0, y)));
     Assert(r == 34, "a comma around comma arms copies y");
+    {
+        int k = 7;
+
+        c = 1;
+        r = take_pair((c && (k = 3), x));
+        Assert(k == 3 && r == 12, "a short-circuit comma operand still copies x");
+        k = 7;
+        c = 0;
+        r = take_pair((c || (k = 3), y));
+        Assert(k == 3 && r == 34, "an or operand of a struct comma still copies y");
+        c = 1;
+        k = 7;
+        r = take_pair((c || (k = 3), x));
+        Assert(k == 7 && r == 12, "a taken or skips the assignment and copies x");
+        k = 7;
+        r = take_pair((gate(1) && (k = 3), x));
+        Assert(k == 3 && r == 12, "a call-gated and in a struct comma stores");
+        k = 7;
+        r = take_pair((gate(0) || (k = 3), y));
+        Assert(k == 3 && r == 34, "a call-gated or in a struct comma stores");
+    }
 }
 
 static void test_condition(void)

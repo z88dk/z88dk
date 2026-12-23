@@ -397,23 +397,44 @@ static Type *node_struct_arg(Node *n)
 }
 
 /* True when taking the address would open a new block. A conditional
-   does, and so does a comma whose operand is a conditional. That address
-   has to be ready before the call's pushes, which share one block. */
+   or a short-circuit operator does, including inside a comma, a call,
+   or a deref. That address has to be ready before the call's pushes,
+   which share one block. The node fields are a union, so each kind
+   walks only its own members. */
 static int node_spans_blocks(Node *n)
 {
-    int i, n_stmts;
+    int i, n_items;
 
     if (!n) return 0;
-    if (n->ast_type == AST_TERNARY) return 1;
-    if ((n->ast_type == OP_DEREF || n->ast_type == AST_DEREF) && n->operand)
-        return node_spans_blocks(n->operand);
-    if (n->ast_type == AST_COMPOUND_STMT && n->stmts) {
-        n_stmts = (int)array_len(n->stmts);
-        for (i = 0; i < n_stmts; i++)
+    switch (n->ast_type) {
+    case AST_TERNARY: case OP_OROR: case OP_ANDAND:
+    case AST_IF: case AST_SWITCH: case AST_LOOP_COUNTDOWN:
+        return 1;
+    case AST_COMPOUND_STMT:
+        if (!n->stmts) return 0;
+        n_items = (int)array_len(n->stmts);
+        for (i = 0; i < n_items; i++)
             if (node_spans_blocks(array_get_byindex(n->stmts, i)))
                 return 1;
+        return 0;
+    case AST_FUNC_CALL:
+        if (!n->args) return 0;
+        n_items = (int)array_len(n->args);
+        for (i = 0; i < n_items; i++)
+            if (node_spans_blocks(array_get_byindex(n->args, i)))
+                return 1;
+        return 0;
+    case AST_FUNCPTR_CALL:
+        if (node_spans_blocks(n->callee)) return 1;
+        if (!n->args) return 0;
+        n_items = (int)array_len(n->args);
+        for (i = 0; i < n_items; i++)
+            if (node_spans_blocks(array_get_byindex(n->args, i)))
+                return 1;
+        return 0;
+    default:
+        return arg_has_control_flow(n);
     }
-    return 0;
 }
 
 /* Address of a fresh anonymous aggregate in this frame: the result buffer of a
