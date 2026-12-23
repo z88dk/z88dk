@@ -24,6 +24,7 @@ struct fcb *getfcb(void)
 			fcb->record_nr = 0;
             fcb->cached_record = 0xffffffff;
             fcb->rnr_dirty = 0;
+            fcb->dirty = 0;
             return fcb;
         }
     }

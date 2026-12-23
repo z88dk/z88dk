@@ -28,37 +28,41 @@ int open(char *name, int flags, mode_t mode)
     struct fcb *fc;
     unsigned char uid,pad;
     int   fd;
+    int   isdev;
+    int   existed = 0;
 
     if ( ( fc = getfcb() ) == NULL ) {
         return -1;
     }
 
-    if ( setfcb(fc,name) == 0 ) {  /* We had a real file, not a device */
-        if ( (flags & O_RDONLY) && bdos(CPM_VERS,0) >= 0x30 )
-            fc->name[5] |= 0x80;    /* read only mode */
+    isdev = setfcb(fc,name) != 0;
+    if ( !isdev ) {  /* We had a real file, not a device */
+        if ( (flags & 3) == O_RDONLY && bdos(CPM_VERS,0) >= 0x30 )
+            fc->name[5] |= 0x80;    /* F6' */
 
         uid = swapuid(fc->uid);
 
         if (flags & O_TRUNC)
-            remove(name);
+            existed = (remove(name) == 0);
 
         if ( bdos(CPM_OPN,fc) == -1 ) {
             clearfcb(fc);
-            if ( (flags & O_CREAT))  { /* If returned error and writer then create */
+            if ( (flags & O_CREAT) || existed ) { /* If returned error and writer then create */
                 fd = creat(name,0);
                 swapuid(uid);
                 if ( fd == -1 )
                     return -1;
                 fc = (struct fcb *)fd;
-                fc->use = (flags + 1 ) & 0xff;
-                return fc;
+            } else {
+                swapuid(uid);
+                return -1;   /* An error */
             }
+        } else {
             swapuid(uid);
-            return -1;   /* An error */
         }
-
-        swapuid(uid);
         fc->use = (flags + 1 ) & 0xff;
+    } else {
+        fc->uid = getuid();
     }
 
     /* we keep an extra byte in the FCB struct to support random access,
@@ -66,10 +70,9 @@ int open(char *name, int flags, mode_t mode)
 
     fc->mode = mode & _IOTEXT;
 
-    fd =  (fc - &_fcb[0]);
-    if (flags & O_APPEND) {
+    if ( !isdev && (flags & O_APPEND) ) {
         fc->use=U_RDWR;
-        lseek(fd,0L,SEEK_END);
+        lseek((int)fc,0L,SEEK_END);
     }
     return (int)fc;
 }
