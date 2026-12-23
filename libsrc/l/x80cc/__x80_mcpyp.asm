@@ -12,7 +12,7 @@ PUBLIC __x80_mcpyp_odd
 ; exit  : -
 ; uses  : af, bc, de, hl
 
-IF __CPU_Z80__ | __CPU_Z180__ | __CPU_Z80N__ | __CPU_EZ80__
+IF !__CPU_INTEL__ & !__CPU_GBZ80__
 
 __x80_mcpyp_even:
    ld a,c
