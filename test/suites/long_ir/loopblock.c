@@ -5,14 +5,14 @@
 #include <string.h>
 
 static unsigned char tab[8][4];
-static unsigned char src[400], dst[400];
+static unsigned char src[600], dst[600];
 unsigned char *gp;
 volatile unsigned char vdst[8];
 
 static void reset(void)
 {
     int i;
-    for (i = 0; i < 400; i++) { src[i] = (unsigned char)(i * 7 + 1); dst[i] = 0xAA; }
+    for (i = 0; i < 600; i++) { src[i] = (unsigned char)(i * 7 + 1); dst[i] = 0xAA; }
 }
 
 __attribute__((noinline)) int blk_row(unsigned idx, const unsigned char *k)
@@ -35,6 +35,17 @@ __attribute__((noinline)) void blk_fill(unsigned char *d, unsigned char v)
 {
     int i;
     for (i = 0; i < 300; i++) d[i] = v;
+}
+/* exact multiple of 256: the low count byte is 0 */
+__attribute__((noinline)) void blk_copy512(unsigned char *d, const unsigned char *s)
+{
+    int i;
+    for (i = 0; i < 512; i++) d[i] = s[i];
+}
+__attribute__((noinline)) void blk_copy256(unsigned char *d, const unsigned char *s)
+{
+    int i;
+    for (i = 0; i < 256; i++) d[i] = s[i];
 }
 __attribute__((noinline)) void blk_zero(unsigned char *d)
 {
@@ -88,6 +99,12 @@ static void test_copy(void)
     Assert(tab[2][3] == 0 && tab[4][0] == 0, "neighbours untouched");
     blk_copy(dst, src);
     Assert(memcmp(dst, src, 300) == 0 && dst[300] == 0xAA, "300 byte copy");
+    reset();
+    blk_copy256(dst, src);
+    Assert(memcmp(dst, src, 256) == 0 && dst[256] == 0xAA, "256 byte copy");
+    reset();
+    blk_copy512(dst, src);
+    Assert(memcmp(dst, src, 512) == 0 && dst[512] == 0xAA, "512 byte copy");
     reset();
     blk_copy2(dst, src);
     Assert(dst[0] == src[0] && dst[1] == src[1] && dst[2] == 0xAA, "2 byte copy");

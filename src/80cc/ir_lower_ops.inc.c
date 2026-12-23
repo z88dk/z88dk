@@ -1431,6 +1431,24 @@ static int gen_bswap(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* 8080 family and gbz80 have no `ldir` (z80asm makes it a library call), so
+   count the bytes inline: C alone up to 256, else C inside B. `body` is one
+   byte's work. BC is clobbered; the caller saves a tenant. */
+static void emit_counted_loop(FILE *out, int n, const char *const *body, int n_body)
+{
+    int lbl = L.cmp_label_counter++;
+    if (n <= 256) emit(out, "ld\tc,%d", n & 0xff);
+    else emit(out, "ld\tbc,%d", (((n + 255) >> 8) << 8) | (n & 0xff));
+    fprintf(out, "L_f%d_block_loop_%d:\n", L.func_emit_idx, lbl);
+    for (int i = 0; i < n_body; i++) emit(out, "%s", body[i]);
+    emit(out, "dec\tc");
+    emit(out, "jr\tnz,L_f%d_block_loop_%d", L.func_emit_idx, lbl);
+    if (n > 256) {
+        emit(out, "dec\tb");
+        emit(out, "jr\tnz,L_f%d_block_loop_%d", L.func_emit_idx, lbl);
+    }
+}
+
 /* Inlined const-count memset (IR_MEMSET): src[0] = dst pointer,
    src[1] = fill byte value, imm = count (>0). Loads the fill byte
    into E (load_to_de leaves the low byte there) and the dst pointer into
@@ -1469,7 +1487,10 @@ static int gen_memset(FILE *out, Func *f, const Op *op)
     int bc_live = (L.rs.bc >= 0);
     int save_bc = L.rs.bc;
     if (bc_live) emit(out, "push\tbc");
-    if (n < 256) {
+    if (IS_808x() || IS_GBZ80()) {
+        static const char *const body[] = { "ld\t(hl+),e" };
+        emit_counted_loop(out, n, body, 1);
+    } else if (n < 256) {
         int lbl = L.cmp_label_counter++;
         emit(out, "ld\tb,%d", n);
         fprintf(out, "L_f%d_memset_loop_%d:\n", L.func_emit_idx, lbl);
@@ -1530,8 +1551,13 @@ static void emit_block_copy(FILE *out, Func *f, int n)
     int bc_live  = (L.rs.bc >= 0);
     int save_bc  = L.rs.bc;
     if (bc_live) emit(out, "push\tbc");
-    emit(out, "ld\tbc,%d", n);
-    emit(out, "ldir");
+    if (IS_808x() || IS_GBZ80()) {
+        static const char *const body[] = { "ld\ta,(hl+)", "ld\t(de+),a" };
+        emit_counted_loop(out, n, body, 2);
+    } else {
+        emit(out, "ld\tbc,%d", n);
+        emit(out, "ldir");
+    }
     if (bc_live) emit(out, "pop\tbc");
     invalidate_hl_cache();
     if (bc_live) L.rs.bc = save_bc;

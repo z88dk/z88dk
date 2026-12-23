@@ -2830,8 +2830,6 @@ static int blockop_loop(Func *f, const char *reach, int h, int ph)
     if (!st || !step) goto done;
     int val = st->src[0];
     if (ld ? val != ld->dst : !INVARIANT(val)) goto done;
-    /* 808x and gbz80 have no block ops: keep their loop unless it unrolls. */
-    if ((IS_808x() || IS_GBZ80()) && n > (ld ? 3 : 8)) goto done;
     int dst = at_base[AT_OF(st->mem.base)];
 
     Op blk = *st;
