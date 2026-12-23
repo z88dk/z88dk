@@ -1130,9 +1130,27 @@ i64step_asm.asm: i64step.c
 i64step_asm.ok: i64step_asm.asm
 	@sed -n '/^\._add1/,/^\._popcount:/p;/^\._popcount/,/^\._test_i64step/p' $< | grep -qE 'call	l_i64_sub$$' && { echo "unit step left as a subtract"; exit 1; } || true
 	@grep -q 'l_i64_dec' $< && grep -q 'l_i64_inc' $< || { echo "no helper step"; exit 1; }
-	@sed -n '/^\._popcount/,/^\._test_i64step/p' $< | grep -q 'l_i64_dec' || { echo "u - 1 not a decrement"; exit 1; }
+	@sed -n '/^\._sub1$$/,/C_LINE/p' $< | grep -q 'l_i64_dec' || { echo "x - 1 not a decrement"; exit 1; }
 	@touch $@
 all: i64step_asm.ok
+$(call longir,i64clrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Each matched form calls the helper; the unmatched ones keep the AND.
+i64clrlsb_asm.asm: i64clrlsb.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+i64clrlsb_asm.ok: i64clrlsb_asm.asm
+	@sed -n '/^\._right$$/,/^\._test_i64clrlsb$$/p' $< | grep -c 'call	l_i64_clrlsb$$' | grep -qx 9 || { echo "wrong number of clrlsb calls"; exit 1; }
+	@for f in right left addm1 deref glob ispow2 popcount sclr; do sed -n "/^\._$$f$$/,/C_LINE/p" $< | grep -q 'l_i64_and' && { echo "$$f not matched"; exit 1; }; done; true
+	@touch $@
+all: i64clrlsb_asm.ok
+$(call longir,longclrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Each matched form calls the helper; the unmatched ones keep the AND.
+longclrlsb_asm.asm: longclrlsb.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+longclrlsb_asm.ok: longclrlsb_asm.asm
+	@sed -n '/^\._right$$/,/^\._test_longclrlsb$$/p' $< | grep -c 'call	l_long_clrlsb$$' | grep -qx 9 || { echo "wrong number of clrlsb calls"; exit 1; }
+	@for f in right left addm1 deref glob ispow2 popcount sclr; do sed -n "/^\._$$f$$/,/C_LINE/p" $< | grep -qE 'call	l_long_and|and	\\(|and	a,\\(ix' && { echo "$$f not matched"; exit 1; }; done; true
+	@touch $@
+all: longclrlsb_asm.ok
 $(call longir,pureattr,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # hoist_*: the call is made outside the loop; keep_*: it stays; drop_unused: it is not made.
 pureattr_asm.asm: pureattr.c

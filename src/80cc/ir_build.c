@@ -1616,10 +1616,54 @@ static int i64_unit_step(const char *stem, Node *rhs)
 
 static int emit_acc_int_unary(Builder *b, int src_v, const char *name);
 
+/* Are `a` and `b` the same expression, giving the same value wherever both are
+   evaluated? Only for trees with no side effects and no volatile access. */
+static int same_value_expr(Node *a, Node *b)
+{
+    if (!a || !b || a->ast_type != b->ast_type) return 0;
+    if (a->type && b->type
+        && (a->type->kind != b->type->kind || a->type->isunsigned != b->type->isunsigned))
+        return 0;
+    switch (a->ast_type) {
+    case AST_LITERAL:
+        return a->zval == b->zval && a->int_literal == b->int_literal
+            && (!a->int_literal || node_int_bits(a) == node_int_bits(b));
+    case AST_LOCAL_VAR: case AST_GLOBAL_VAR:
+        return a->sym == b->sym;
+    case OP_NEG: case OP_COMP: case OP_CAST:
+    case OP_DEREF: case AST_DEREF:
+        return same_value_expr(a->operand, b->operand);
+    case OP_ADD: case OP_SUB: case OP_MULT:
+    case OP_AND: case OP_OR: case OP_XOR:
+    case OP_SSHR: case OP_SSHL: case OP_USHR: case OP_USHL:
+        return same_value_expr(a->left, b->left) && same_value_expr(a->right, b->right);
+    default:
+        return 0;
+    }
+}
+
+/* Is `dec` x - 1 (or x + -1) for the same plain value as `x`? Then `x & dec` clears
+   the lowest set bit of x. */
+static int is_value_less_one(Node *x, Node *dec)
+{
+    int nvol = 0;
+    if (!x || !dec || (dec->ast_type != OP_SUB && dec->ast_type != OP_ADD)
+        || opt_disabled("clrlsb"))
+        return 0;
+    if (i64_unit_step(dec->ast_type == OP_SUB ? "sub" : "add", dec->right) != -1)
+        return 0;
+    return arg_pure_nonvolatile(x, &nvol) && !nvol && same_value_expr(x, dec->left);
+}
+
+/* step_or values for emit_acc_int_binop_or_step, beside the +1 / -1 steps. */
+#define I64_CLEAR_LOW_BIT 2
+
 /* `v stem rv` as i64, or `v` stepped by one when `step` is non-zero. */
 static int emit_acc_int_binop_or_step(Builder *b, const char *stem, int v,
                                       int rv, int is_unsigned, int step)
 {
+    if (step == I64_CLEAR_LOW_BIT)
+        return emit_acc_int_unary(b, v, "l_i64_clrlsb");
     if (step)
         return emit_acc_int_unary(b, v, step > 0 ? "l_i64_inc" : "l_i64_dec");
     return emit_acc_int_binop(b, stem, v, rv, is_unsigned);
@@ -2818,6 +2862,8 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
     int64_t count_imm = count_is_imm ? node_int_value(cn) : 0;
     int rv = -1;
     int step = is_shift ? 0 : i64_unit_step(stem, n->right);
+    if (!is_shift && !strcmp(stem, "and") && is_value_less_one(n->left, n->right))
+        step = I64_CLEAR_LOW_BIT;
     if (!count_is_imm && !step) {
         rv = build_expr(b, n->right);
         if (rv < 0) return -1;
@@ -3366,6 +3412,16 @@ static int build_binop_i64(Builder *b, Node *n)
         if (is_uns < 0)
             is_uns = (lvt && lvt->isunsigned) || (rvt && rvt->isunsigned);
     }
+    if (stem && !strcmp(stem, "and")) {
+        Node *x = is_value_less_one(n->left, n->right) ? n->left
+                : is_value_less_one(n->right, n->left) ? n->right : NULL;
+        if (x) {
+            int v = build_expr(b, x);
+            if (v >= 0) v = promote_to_acc_int(b, v, x->type && x->type->isunsigned);
+            if (v < 0) return -1;
+            return emit_acc_int_binop_or_step(b, stem, v, -1, is_uns, I64_CLEAR_LOW_BIT);
+        }
+    }
     int l = build_expr(b, n->left);
     if (l < 0) return -1;
     int is_shift = stem && (!strcmp(stem, "shl") || !strcmp(stem, "shr"));
@@ -3597,6 +3653,9 @@ static int build_muldiv_float(Builder *b, Node *n, int *handled)
    combine in place with op k, store back. */
 static int build_compound_int(Builder *b, Node *n, OpKind k)
 {
+    /* `x &= x - 1` on a long: the helper, with no decrement and AND. */
+    int clr = k == IR_AND && n->left && n->left->type
+              && n->left->type->kind == KIND_LONG && is_value_less_one(n->left, n->right);
     /* Arithmetic-vs-logical `>>=`: signed LHS → arithmetic (IR_SHR_ARITH),
        mirrored from the expression path. Stamped onto every IR_SHR this
        function emits (const + variable forms). */
@@ -3666,6 +3725,8 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
             tr->dst = lhs_v; tr->src[0] = tmp;
             return lhs_v;
         }
+        if (clr && b->f->vregs[lhs_v].width == 4)
+            return hcall1(b, "l_long_clrlsb", lhs_v, lhs_v);
         /* Literal-RHS fold (mirror of binop). */
         if (n->right && n->right->ast_type == AST_LITERAL) {
             Op *op = ir_op_emit(cur_bb(b), k);
@@ -3722,7 +3783,9 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
         ld_g->mem.sym = gsym;
         int dst_g = new_temp(b, gv_w);
         b->f->vregs[dst_g].width = (int16_t)gv_w;
-        if (n->right && n->right->ast_type == AST_LITERAL) {
+        if (clr && gv_w == 4) {
+            hcall1(b, "l_long_clrlsb", loaded_g, dst_g);
+        } else if (n->right && n->right->ast_type == AST_LITERAL) {
             Op *op = ir_op_emit(cur_bb(b), k);
             op->dst = dst_g; op->src[0] = loaded_g;
                 op->src[1] = -1; op->imm = node_int_value(n->right) | shr_arith_bit;
@@ -3785,7 +3848,9 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
     ld->mem.bank_fn = bf;
     int dst = new_temp(b, elem_w);
     b->f->vregs[dst].width = elem_w;
-    if (n->right && n->right->ast_type == AST_LITERAL) {
+    if (clr && elem_w == 4) {
+        hcall1(b, "l_long_clrlsb", loaded, dst);
+    } else if (n->right && n->right->ast_type == AST_LITERAL) {
         Op *op = ir_op_emit(cur_bb(b), k);
         op->dst    = dst;
         op->src[0] = loaded;
@@ -8744,6 +8809,23 @@ static int build_binop_integer(Builder *b, Node *n, OpKind k, int hint)
         return dst;
     }
 
+    if (k == IR_AND && n->type && n->type->kind == KIND_LONG) {
+        Node *x = is_value_less_one(n->left, n->right) ? n->left
+                : is_value_less_one(n->right, n->left) ? n->right : NULL;
+        if (x) {
+            int v = build_expr(b, x);
+            if (v < 0) return -1;
+            if (b->f->vregs[v].width != 4) {
+                int t = new_temp_kind(b, KIND_LONG);
+                Op *cv = ir_op_emit(cur_bb(b),
+                                    x->type && x->type->isunsigned ? IR_CONV_ZX : IR_CONV_SX);
+                cv->dst = t; cv->src[0] = v; v = t;
+            }
+            int dst = get_dest_vreg(b, hint, 4);
+            b->f->vregs[dst].width = 4;
+            return hcall1(b, "l_long_clrlsb", v, dst);
+        }
+    }
     int l = build_expr(b, lhs);
     if (l < 0) return -1;
     int width = b->f->vregs[l].width;

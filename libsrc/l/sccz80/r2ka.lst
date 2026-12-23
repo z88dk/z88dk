@@ -9,6 +9,7 @@ ${NEWLIB_ROOT}l/sccz80/4-r2ka/far/l_far_mapaddr
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_asr_uo
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_asl
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_and
+${NEWLIB_ROOT}l/sccz80/9-common/i32/l_long_clrlsb
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_aslo
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_or
 ${NEWLIB_ROOT}l/sccz80/4-r2ka/i32/l_long_asr_u
