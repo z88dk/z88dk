@@ -36,8 +36,8 @@ int open(char *name, int flags, mode_t mode)
 
     isdev = setfcb(fc,name) != 0;
     if ( !isdev ) {  /* We had a real file, not a device */
-        if ( (flags & O_RDONLY) && bdos(CPM_VERS,0) >= 0x30 )
-            fc->name[5] |= 0x80;    /* read only mode */
+        if ( (flags & 3) == O_RDONLY && bdos(CPM_VERS,0) >= 0x30 )
+            fc->name[5] |= 0x80;    /* F6' */
 
         uid = swapuid(fc->uid);
 
