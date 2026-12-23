@@ -555,6 +555,7 @@ framememb_asm.ok: framememb_asm.asm
 	@tr -s '\t\n ' ' ' < $< | sed -n 's/.*\._kernel\(.*\)SECTION.*/\1/p' | grep -qE 'add hl,sp (ld \(hl\),|dec \(hl\)|inc \(hl\))' && { echo "member reached through a formed address"; exit 1; } || true
 	@touch $@
 all: framememb_asm.ok
+$(call longir,tosdehome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # The default build lowers the IX-frame form first, then the sp form. The sp form's loop compare must
 # read the bound from HL (hl-pin), not from pop hl; push hl.
 hlpinflip_asm.asm: hlpinflip.c
