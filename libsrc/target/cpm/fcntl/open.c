@@ -61,6 +61,8 @@ int open(char *name, int flags, mode_t mode)
             swapuid(uid);
         }
         fc->use = (flags + 1 ) & 0xff;
+    } else {
+        fc->uid = getuid();
     }
 
     /* we keep an extra byte in the FCB struct to support random access,
