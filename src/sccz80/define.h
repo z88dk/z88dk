@@ -110,6 +110,7 @@ struct type_s {
     char      isfar;  // Valid for pointers/array
     char      isvolatile;
     char      isshort;    /* declared short: same width as int, distinct for _Generic */
+    char      isbool;     /* _Bool: KIND_CHAR, size 1, unsigned; a store becomes 0 or 1 */
     char      name[NAMESIZE];
     char     *namespace; // Which namespace is this object in
 
@@ -148,7 +149,7 @@ struct type_s {
     UT_hash_handle hh;
 };
 
-extern Type *type_void, *type_carry, *type_char, *type_uchar, *type_int, *type_uint, *type_long, *type_ulong, *type_double, *type_float16, *type_longlong, *type_ulonglong;
+extern Type *type_void, *type_carry, *type_char, *type_uchar, *type_bool, *type_int, *type_uint, *type_long, *type_ulong, *type_double, *type_float16, *type_longlong, *type_ulonglong;
 extern Type *type_accum16, *type_accum32;
 extern Type *type_uaccum16, *type_uaccum32;
 

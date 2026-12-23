@@ -1222,6 +1222,8 @@ static int init(Type *type, int dump)
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
+            if (type->ptr != NULL && type->ptr->isbool)
+                errorfmt("Cannot initialise a _Bool array from a string", 1);
             /* Inline string bytes are not a scalar leaf. A run-time sibling
                cannot rebuild them from the side buffer. */
             if (nc_auto)

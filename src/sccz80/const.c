@@ -1003,7 +1003,7 @@ static int sizeof_type_word(const char *sname)
         "const", "volatile", "register", "auto", "signed", "unsigned",
         "char", "int", "short", "long", "float", "double", "void",
         "enum", "struct", "union", "far", "near", "__sfr", "__banked",
-        "_Float16", "_Accum", "typeof", "__typeof__",
+        "_Bool", "_Float16", "_Accum", "typeof", "__typeof__",
         NULL
     };
     const char **w;
@@ -1088,7 +1088,7 @@ static int discard_expr(LVALUE *lval)
 
 /* Compatible types for _Generic, at every level.
    A pointer, an array, a function return, and each parameter are walked.
-   short, character signedness, qualifiers, far, and a struct or union tag
+   short, _Bool, character signedness, qualifiers, far, and a struct or union tag
    are compared here. type_matches ignores array length and isshort, and it
    treats an array as a pointer, so it is not the predicate.
    An array length counts when both are known. -1 is an unknown length and
@@ -1110,6 +1110,8 @@ static int generic_same_type(Type *a, Type *b)
     if (a->isunsigned != b->isunsigned)
         return 0;
     if (a->isshort != b->isshort)
+        return 0;
+    if (a->isbool != b->isbool)
         return 0;
     if (a->kind == KIND_CHAR && a->explicitly_signed != b->explicitly_signed)
         return 0;

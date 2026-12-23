@@ -782,7 +782,8 @@ static int heira_impl(LVALUE *lval)
                 int saved_call = c_uchar_cast_call;
 
                 if (ctype->kind == KIND_CHAR && ctype->isunsigned
-                    && !ispointer(ctype) && ctype->bit_size == 0) {
+                    && !ispointer(ctype) && ctype->bit_size == 0
+                    && !ctype->isbool) {
                     c_uchar_cast = 1;
                     c_uchar_cast_paren = paren_nest;
                     c_uchar_cast_call = call_nest;
