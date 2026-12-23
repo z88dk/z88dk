@@ -53,14 +53,13 @@ int open(char *name, int flags, mode_t mode)
                 if ( fd == -1 )
                     return -1;
                 fc = (struct fcb *)fd;
-                fc->use = (flags + 1 ) & 0xff;
-                return fc;
+            } else {
+                swapuid(uid);
+                return -1;   /* An error */
             }
+        } else {
             swapuid(uid);
-            return -1;   /* An error */
         }
-
-        swapuid(uid);
         fc->use = (flags + 1 ) & 0xff;
     }
 
