@@ -12657,6 +12657,7 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
     sff_used = 0;
     ir_cse_alias_fired = 0;
     ir_slot0_fired = 0;
+    ir_lftr_fired = 0;
     ir_bb_order_fired = 0;
     ir_bb_order_veto = 0;
     int rc = ir_lower_func_body(buf, f);
@@ -12843,9 +12844,10 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
 int ir_lower_func(FILE *out, Func *f)
 {
     if (!f || f->is_naked
-        || (opt_disabled("de-rearb") && opt_disabled("cse-alias-pick")))
+        || (opt_disabled("de-rearb") && opt_disabled("cse-alias-pick")
+            && opt_disabled("lftr-pick")))
         return ir_lower_func_body(out, f);
-    if (opt_disabled("cse-alias-pick")) {
+    if (opt_disabled("cse-alias-pick") && opt_disabled("lftr-pick")) {
         FILE *b0 = tmpfile();
         long z;
         if (!b0) return ir_lower_func_body(out, f);
@@ -12865,9 +12867,37 @@ int ir_lower_func(FILE *out, Func *f)
         if (ba) fclose(ba);
         return ir_lower_func_body(out, f);
     }
+    Func *pl = ir_clone_func(pb);
     int rc = lower_pipeline(ba, f, 0, &sa);
     FILE *chosen = ba;
-    if (rc == 0 && ir_cse_alias_fired) {
+    /* [lftr-pick] An end pointer makes a cheap loop test only if it gets a
+       register; in a frame slot, counting down can beat it. When one was built,
+       lower a clone without it and keep that when the estimate says so. */
+    int lftr_fired = ir_lftr_fired;
+    if (rc == 0 && lftr_fired && pl && !opt_disabled("lftr-pick")) {
+        int sv_ix = ds_ixaccess, sv_fr = ds_last_framed, sv_cse = ir_cse_alias_fired;
+        FILE *bl = tmpfile();
+        long z = -1;
+        ir_lftr_veto = 1;
+        warning_mute_push();
+        int rcl = bl ? lower_pipeline(bl, pl, 0, &z) : -1;
+        warning_mute_pop();
+        ir_lftr_veto = 0;
+        long with = rcl == 0 ? slot0_ticks(ba, f) : 0;
+        long without = rcl == 0 ? slot0_ticks(bl, pl) : 0;
+        if (rcl == 0 && without > 0 && without < with) {
+            chosen = bl;
+            f->frame_size = pl->frame_size;
+            if (pl->n_vregs == f->n_vregs && pl->vreg_spill_slot && f->vreg_spill_slot)
+                memcpy(f->vreg_spill_slot, pl->vreg_spill_slot,
+                       (size_t)f->n_vregs * sizeof(int));
+        } else {
+            ds_ixaccess = sv_ix; ds_last_framed = sv_fr; ir_cse_alias_fired = sv_cse;
+            if (bl) fclose(bl);
+        }
+    }
+    if (pl) ir_free_cloned_func(pl);
+    if (rc == 0 && chosen == ba && ir_cse_alias_fired && !opt_disabled("cse-alias-pick")) {
         int sv_ix = ds_ixaccess, sv_fr = ds_last_framed;
         FILE *bp = tmpfile();
         warning_mute_push();

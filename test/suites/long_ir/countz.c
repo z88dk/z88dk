@@ -13,6 +13,15 @@ __attribute__((noinline)) unsigned mix4(const unsigned char *k)
     for (i = 0; i < 4; i++) h = (h << 5) + h + *k++;
     return h;
 }
+/* indexed: LFTR would build an end pointer, which finds no register here, so
+   the lftr-pick render counts down instead */
+__attribute__((noinline)) unsigned mixi(const unsigned char *k)
+{
+    unsigned h = 5381;
+    int i;
+    for (i = 0; i < 4; i++) h = (h << 5) + h + k[i];
+    return h;
+}
 /* a variable bound: entry goes to the test, which may run no trips */
 __attribute__((noinline)) unsigned upto(const unsigned char *k, int n)
 {
@@ -38,6 +47,7 @@ static void test_countdown(void)
     int i;
     for (i = 0; i < 40; i++) buf[i] = (unsigned char)(i * 11 + 3);
     Assert(mix4(buf) == 0xf393, "four bytes");
+    Assert(mixi(buf) == 0xf393, "four bytes, indexed");
     Assert(upto(buf, 0) == 7, "no trips");
     Assert(upto(buf, -3) == 7, "negative bound");
     Assert(upto(buf, 1) == 24, "one trip");

@@ -185,6 +185,7 @@ int ir_opt_prune_unreachable(Func *f);
  * current order is not; see ir_opt.c. `--opt-disable=bb-order` opts out. */
 int ir_opt_bb_order(Func *f);
 extern int ir_bb_order_fired, ir_bb_order_veto;
+extern int ir_lftr_fired, ir_lftr_veto;
 /* Record in BB.trips the body count of each loop whose bound is a compile-time
  * constant (a counter set from a constant, stepped by a constant, tested against
  * a constant), before the strength reducers rewrite the test. Analysis only. */

@@ -1727,6 +1727,10 @@ int ir_opt_licm_calls(Func *f)
    an IR_MEM_VREG base (LD_MEM/ST_MEM). Returns the number of fields
    changed — callers compare it against the use count to detect a use
    shape they can't redirect (and then bail). */
+/* an end pointer was built for a loop test; set the veto to lower without one */
+int ir_lftr_fired;
+int ir_lftr_veto;
+
 static int ivsr_rewrite_use(Op *op, int old, int newv)
 {
     int n = 0;
@@ -2188,7 +2192,7 @@ static int ivsr_const_bound(Func *f, const Op *cmp, int lo, int hi,
 static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
                          IvsrCand *cand, int n_cand)
 {
-    if (opt_disabled("lftr")) return 0;
+    if (ir_lftr_veto || opt_disabled("lftr")) return 0;
     BB *hb = &f->bbs[lo];
     int cond = -1;
     for (int j = 0; j < hb->n_ops; j++) {
@@ -2333,6 +2337,7 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
         ivsr_init_op(&o, IR_ADD); o.dst = pend; o.src[0] = base; o.src[1] = v_sc;
         licm_insert_before_terminator(&f->bbs[ph], &o);
     }
+    ir_lftr_fired = 1;
     return 1;
 }
 
@@ -3024,6 +3029,13 @@ static int countdown_loop(Func *f, int h, int latch, int ph)
     step->imm = 0;
     f->bbs[ph].ops[s_oi].kind = IR_NOP;
     countdown_sink_step(&f->bbs[s_ib], s_ii);
+    /* The loop may be laid out from its body, and the tick estimate reads the trip
+       count off the block at the head: give the body the header's. */
+    for (int s = 0; s < ir_bb_n_succ(&f->bbs[h]); s++) {
+        int t = ir_bb_succ_at(&f->bbs[h], s);
+        if (t >= lo && t <= hi && f->bbs[t].trips == 0) f->bbs[t].trips = f->bbs[h].trips;
+    }
+    if (f->bbs[s_ib].trips == 0) f->bbs[s_ib].trips = f->bbs[h].trips;
     return 1;
 }
 
