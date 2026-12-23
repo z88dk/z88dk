@@ -6,8 +6,6 @@
     bench_history.py event TEXT [--date ISO] [--tag T ...] [--compiler C ...]
         append an "event": a change to the environment that the tools cannot see
         (a compiler updated, a library rebuilt, a benchmark edited, a rule changed)
-    bench_history.py import-legacy
-        rebuild the records for the BENCH_MATRIX.txt snapshots in git history
     bench_history.py check
         validate the file and print what it holds
 
@@ -19,7 +17,7 @@ order.
 
 Records ("v": 1). The file only grows; a consumer replays it in order.
 
-  run    id, date, source ("measured" | "legacy-git"), note, git{sha,branch,dirty},
+  run    id, date, source ("measured" | "legacy-git", imported from old tables), note, git{sha,branch,dirty},
          env{host, tools{name:{version,sha}}, rules{file:sha}}, bench_rev{bench:tree},
          ticks_exact, columns[], cells[[bench, cpu, column, bytes, ticks, status(, compile_s)]]
   event  id, date, text, tags[], compilers[], optional cpus[] (the CPUs whose cells it can
@@ -37,7 +35,7 @@ import argparse, datetime, hashlib, json, os, platform, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
-import gen_bench_matrix3 as gm
+import bench_measure as gm
 
 HISTORY = os.environ.get("BENCH_HISTORY", os.path.join(HERE, "BENCH_HISTORY.jsonl"))
 REPO = gm.ROOT
@@ -49,11 +47,14 @@ COLUMNS = ["sccz80+inline", "xcc -Os", "xcc -Of", "x80cc", "llvmz80", "sdcc",
            "80cc-fp", "80cc-sp"]
 
 
+# zcc maps x80cc to z80 or 8080 code; it has no rabbit or gbz80 support
+X80CC_CPUS = ("z80", "z80n", "z180", "ez80", "kc160", "r800", "8080", "8085", "vm1")
+
 def cpus_for(col):
     if col in ("xcc -Os", "xcc -Of", "llvmz80"):
         return ["z80"]
-    if col == "x80cc":
-        return ["z80", "8080"]
+    if col == "x80cc":   # the CPUs zcc accepts it for
+        return [c for c, *_ in gm.CPUS if c in X80CC_CPUS]
     if col == "sdcc":
         return [c for c, *_ in gm.CPUS if c in gm.SDCC_CPUS]
     if col == "80cc-fp":
@@ -284,171 +285,6 @@ def cmd_event(a):
     print("appended event", date, file=sys.stderr)
 
 
-# The columns that are a compiler. Old matrix files also held small side tables (a CPU
-# comparison, before/after pairs) whose headers are not compilers: they are not results.
-KNOWN_COLUMNS = {"sccz80", "sccz80+inline", "sdcc", "sdcc-max", "xcc -Os", "xcc -Of",
-                 "x80cc", "llvmz80", "80cc-fp", "80cc-sp"}
-
-CELL = re.compile(r"^(\d[\d,]*)\s*B\s*(?:/\s*(?:([\d.]+)\s*M|(RUN|WRONG|HANG)))?$")
-
-
-def parse_matrix(text):
-    """-> (columns{col:{(bench,cpu):(bytes,ticks,status)}}, versions{}, notes)"""
-    cols, rows, hdr = None, {}, None
-    for ln in text.splitlines():
-        if not ln.startswith("│"):
-            continue
-        cells = [c.strip() for c in ln.strip("│").split("│")]
-        if cells[0] == "benchmark":
-            hdr = cells[2:]
-            continue
-        if hdr is None or len(cells) != len(hdr) + 2:
-            continue
-        for c, v in zip(hdr, cells[2:]):
-            if c not in KNOWN_COLUMNS:
-                continue
-            m = CELL.match(v)
-            if m:
-                size = int(m.group(1).replace(",", ""))
-                if m.group(2):
-                    val = (size, round(float(m.group(2)) * 1e6), "OK")
-                else:
-                    val = (size, None, m.group(3) or "RUN")
-            elif v in ("BUILD", "RUN", "WRONG", "HANG"):
-                val = (None, None, v)
-            else:
-                continue
-            rows.setdefault(c, {})[(cells[0], cells[1])] = val
-    versions, on = {}, False
-    for ln in text.splitlines():
-        if ln.startswith("Compiler versions"):
-            on = True
-            continue
-        if on:
-            if not ln.strip():
-                break
-            k, _, v = ln.strip().partition("  ")
-            versions[k] = v.strip()
-    notes = text.split("┌", 1)[0].strip()
-    return rows, versions, notes
-
-
-def full_state(cols):
-    return {c: dict(d) for c, d in cols.items()}
-
-
-def parse_history_txt(path):
-    """The older tables kept in BENCH_MATRIX.history.txt: each starts with a line
-    'DD/MM/YYYY — note', followed by prose and then a box-drawn table."""
-    text = open(path, encoding="utf-8").read()
-    starts = [m.start() for m in re.finditer(r"(?m)^\d{2}/\d{2}/\d{4} — ", text)]
-    out = []
-    for i, st in enumerate(starts):
-        chunk = text[st:(starts[i + 1] if i + 1 < len(starts) else len(text))]
-        d, mth, y = chunk[:10].split("/")
-        cols, versions, notes = parse_matrix(chunk)
-        if cols:
-            out.append({"date": f"{y}-{mth}-{d}T12:00:00Z", "sha": "", "note": chunk.split("\n", 1)[0],
-                        "versions": versions, "notes": notes, "cols": cols, "source": "legacy-history"})
-    return out
-
-
-def parse_md(path):
-    """The raw-data tables of a BENCH_MATRIX.md: '## bench' then '| CPU | Config | Bytes |
-    Ticks | Compile s | Pass |'. -> {col: {(bench, cpu): (bytes, ticks, status, compile_s)}}"""
-    cols, bench = {}, None
-    raw = open(path, encoding="utf-8").read()
-    raw = raw[raw.index("## Raw data"):]
-    for ln in raw.splitlines():
-        if ln.startswith("## ") and not ln.startswith("## Raw"):
-            bench = ln[3:].strip()
-            continue
-        c = [x.strip() for x in ln.strip().strip("|").split("|")]
-        if c[1:2] == ["80cc-fp"] and c[0] in gm.NO_IX:
-            continue                         # no index register: fp is sp, not a result
-        if bench and len(c) == 6 and c[2] == "BUILDFAIL":
-            cols.setdefault(c[1], {})[(bench, c[0])] = (None, None, "BUILD",
-                                                         float(c[4]) if c[4][:1].isdigit() else None)
-        elif bench and len(c) == 6 and c[2][:1].isdigit():
-            size = int(c[2].replace(",", ""))
-            ticks = int(c[3].replace(",", "")) if c[3][:1].isdigit() else None
-            if c[5].lower().startswith("pass") and ticks:
-                st = "OK"
-            elif ticks is None:
-                st = "RUN"                   # built, but no tick count
-            else:
-                st = "WRONG"                 # ran and failed its assertions
-                ticks = None
-            cols.setdefault(c[1], {})[(bench, c[0])] = (
-                size, ticks, st, float(c[4]) if c[4][:1].isdigit() else None)
-    return cols
-
-
-def cmd_import_legacy(a):
-    """Rebuild every imported record, in date order, from: the git history of
-    BENCH_MATRIX.txt; the older tables in BENCH_MATRIX.history.txt that no git snapshot
-    matches; and (--md FILE DATE BRANCH) a BENCH_MATRIX.md. Measured runs are kept."""
-    path = "test/suites/BENCH_MATRIX.txt"
-    snaps = []
-    for line in run(f"git log --reverse --format='%H%x09%h%x09%aI%x09%s' -- {path}").splitlines():
-        H, h, d, subj = line.split("\t", 3)
-        try:
-            text = subprocess.check_output(["git", "-C", REPO, "show", f"{H}:{path}"],
-                                           text=True, errors="replace")
-        except subprocess.CalledProcessError:
-            continue
-        cols, versions, notes = parse_matrix(text)
-        if cols:
-            body = run(f"git log -1 --format=%b {H}")
-            snaps.append({"date": d, "sha": h, "note": subj + (("\n\n" + body) if body else ""),
-                          "versions": versions, "notes": notes, "cols": cols, "source": "legacy-git"})
-    git_states = [full_state(s["cols"]) for s in snaps]
-    hist = os.path.join(HERE, "BENCH_MATRIX.history.txt")
-    if os.path.exists(hist):
-        for h in parse_history_txt(hist):
-            if full_state(h["cols"]) in git_states:
-                continue
-            snaps.append(h)
-    if a.md:
-        md, date, branch = a.md
-        cols = {c: {k: v[:3] for k, v in d.items()} for c, d in parse_md(md).items()}
-        ct = {(c, k[0], k[1]): v[3] for c, d in parse_md(md).items() for k, v in d.items()}
-        sha = run(f"git rev-list -1 --before={date}T23:59:59 {branch} 2>/dev/null")[:10]
-        snaps.append({"date": f"{date}T12:00:00Z", "sha": sha, "note": f"BENCH_MATRIX.md of {date} (branch {branch})",
-                      "versions": {}, "notes": "", "cols": cols, "source": "legacy-md",
-                      "exact": True, "compile_s": ct})
-    snaps.sort(key=lambda s: s["date"])
-    keep = [r for r in load() if r.get("source") in ("measured", "rebuilt") or r["type"] == "event"]
-    prev, n = {}, 0
-    out = []
-    for sn in snaps:
-        cells, changed = [], []
-        for c, d_ in sn["cols"].items():
-            delta = []
-            for (b, cpu), v in d_.items():
-                if prev.get((c, b, cpu)) != v:
-                    cell = [b, cpu, c, v[0], v[1], v[2]]
-                    cs = sn.get("compile_s", {}).get((c, b, cpu))
-                    if cs is not None:
-                        cell.append(cs)
-                    delta.append(cell)
-                prev[(c, b, cpu)] = v
-            if delta:
-                changed.append(c)
-                cells += delta
-        if not cells:
-            continue
-        out.append({"v": SCHEMA, "type": "run", "id": sn["date"], "date": sn["date"], "source": sn["source"],
-                    "note": sn["note"], "git": {"sha": sn["sha"], "branch": "", "dirty": []},
-                    "env": {"versions": sn["versions"], "matrix_notes": sn["notes"]},
-                    "ticks_exact": bool(sn.get("exact")), "columns": changed, "cells": cells})
-        n += 1
-    with open(HISTORY, "w", encoding="utf-8") as f:
-        for r in out + keep:
-            f.write(json.dumps(dict(r, v=SCHEMA), separators=(",", ":"), ensure_ascii=False) + "\n")
-    print(f"imported {n} snapshots, kept {len(keep)} measured runs and events", file=sys.stderr)
-
-
 def cmd_export(a):
     for r in load():
         write_record(a.dir, r)
@@ -503,9 +339,6 @@ def main():
     j = sp.add_parser("join")
     j.add_argument("dir")
     j.set_defaults(f=cmd_join)
-    il = sp.add_parser("import-legacy")
-    il.add_argument("--md", nargs=3, metavar=("FILE", "DATE", "BRANCH"))
-    il.set_defaults(f=cmd_import_legacy)
     sp.add_parser("check").set_defaults(f=cmd_check)
     a = p.parse_args()
     a.f(a)
