@@ -1148,6 +1148,18 @@ widestore_mbf.bin: $(SOURCES) widestore.c
 	$(call compile,-Cc-fomit-frame-pointer --math-mbf32)
 	$(runtest)
 all: widestore_mbf.bin
+$(call longir,attrpos,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The attributes act: the calls stay, the naked body has one ret, and both warnings are given.
+attrpos_asm.asm: attrpos.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ 2> attrpos_asm.log $(ASM_LF)
+attrpos_asm.ok: attrpos_asm.asm
+	@for f in after_static after_type with_params; do grep -qE "(call|jp)	_$$f$$" $< || { echo "noinline lost on $$f"; exit 1; }; done
+	@test `sed -n '/^\._bare$$/,/C_LINE/p' $< | grep -cE '^	ret$$'` -eq 1 || { echo "naked lost"; exit 1; }
+	@grep -qE '^; Function by_callee flags .* __z88dk_callee' $< && grep -qE '^; Function by_callee_static flags .* __z88dk_callee' $< || { echo "z88dk_callee lost"; exit 1; }
+	@grep -qE '^; Function by_fastcall flags .* __z88dk_fastcall' $< || { echo "z88dk_fastcall lost"; exit 1; }
+	@grep -q "'old_one' is deprecated" attrpos_asm.log && grep -q "'must_use', declared nodiscard" attrpos_asm.log || { echo "warning lost"; exit 1; }
+	@touch $@
+all: attrpos_asm.ok
 $(call longir,longclrlsb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # Each matched form calls the helper; the unmatched ones keep the AND.
 longclrlsb_asm.asm: longclrlsb.c
