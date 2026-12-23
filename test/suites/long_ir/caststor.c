@@ -5,11 +5,6 @@ static int param_bound(int a[static 3])
     return a[0] + a[2];
 }
 
-static int reg_after(int register x)
-{
-    return x;
-}
-
 int main(void)
 {
     int x = (int)1;
@@ -29,6 +24,5 @@ int main(void)
     if (sizeof(char (*)(int)) != 2) return 8;
     if (sizeof(char (*)(register int)) != 2) return 9;
     if (sizeof(char (*)(int register)) != 2) return 10;
-    if (reg_after(6) != 6) return 11;
     return 0;
 }

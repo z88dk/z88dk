@@ -2186,14 +2186,11 @@ Type *parse_decl(char name[], Type *base_type)
                     || tk_peek_kw_at_lptr() == KW_EXTERN
                     || tk_peek_kw_at_lptr() == KW_TYPEDEF
                     || tk_peek_kw_at_lptr() == KW_AUTO) ) {
-        /* `int f(int static)` would take the keyword as the name. */
+        /* `int f(int static)` would take the keyword as the name.
+           `register` is not in that list: after the type word it is
+           the name, as in `unsigned register`. */
         errorfmt("a storage class is not permitted in a type name", 1);
         swallow(tk_peek_kw_at_lptr());
-    } else if ( param_scope_depth > 0 && tk_peek_kw_at_lptr() == KW_REGISTER ) {
-        /* `int f(int register x)`: register is storage, then the name. */
-        decl_saw_register = 1;
-        swallow(KW_REGISTER);
-        symname(name);
     } else if ( symname(name) ) {
         // TODO, if we're casting then we shouldn't have a name
     } 
