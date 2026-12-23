@@ -29,6 +29,7 @@ int open(char *name, int flags, mode_t mode)
     unsigned char uid,pad;
     int   fd;
     int   isdev;
+    int   existed = 0;
 
     if ( ( fc = getfcb() ) == NULL ) {
         return -1;
@@ -42,11 +43,11 @@ int open(char *name, int flags, mode_t mode)
         uid = swapuid(fc->uid);
 
         if (flags & O_TRUNC)
-            remove(name);
+            existed = (remove(name) == 0);
 
         if ( bdos(CPM_OPN,fc) == -1 ) {
             clearfcb(fc);
-            if ( (flags & O_CREAT))  { /* If returned error and writer then create */
+            if ( (flags & O_CREAT) || existed ) { /* If returned error and writer then create */
                 fd = creat(name,0);
                 swapuid(uid);
                 if ( fd == -1 )
