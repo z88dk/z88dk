@@ -28,12 +28,14 @@ int open(char *name, int flags, mode_t mode)
     struct fcb *fc;
     unsigned char uid,pad;
     int   fd;
+    int   isdev;
 
     if ( ( fc = getfcb() ) == NULL ) {
         return -1;
     }
 
-    if ( setfcb(fc,name) == 0 ) {  /* We had a real file, not a device */
+    isdev = setfcb(fc,name) != 0;
+    if ( !isdev ) {  /* We had a real file, not a device */
         if ( (flags & O_RDONLY) && bdos(CPM_VERS,0) >= 0x30 )
             fc->name[5] |= 0x80;    /* read only mode */
 
@@ -66,10 +68,9 @@ int open(char *name, int flags, mode_t mode)
 
     fc->mode = mode & _IOTEXT;
 
-    fd =  (fc - &_fcb[0]);
-    if (flags & O_APPEND) {
+    if ( !isdev && (flags & O_APPEND) ) {
         fc->use=U_RDWR;
-        lseek(fd,0L,SEEK_END);
+        lseek((int)fc,0L,SEEK_END);
     }
     return (int)fc;
 }
