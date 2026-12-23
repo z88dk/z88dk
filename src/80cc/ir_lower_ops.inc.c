@@ -5197,17 +5197,12 @@ static int lea_all_uses_indexed(const Func *f, const Op *lea)
                     if (o->hcall->args[a] == v) return 0;
             if (o->mem.kind != IR_MEM_VREG || o->mem.base != v) continue;
             if (o->kind != IR_LD_MEM && o->kind != IR_ST_MEM) return 0;
-            /* A store whose VALUE is a folded immediate (src[0] < 0) does NOT
-               take the frame-indexed path — gen_st_mem guards that on
-               `src[0] >= 0` — so it materialises the base with
-               `load_to_hl(mem.base)` and this use DOES need the address. Missing
-               that made this predicate disagree with the lowering: gen_lea
-               emitted nothing while a later store read the address, which was
-               invisible for as long as the LEA was rematerialised or had a slot,
-               and aborted the moment it was parked instead (localbench record()
-               in fp mode, `r.d = 0` after three field stores). Mirror the
-               lowering's own guard rather than re-deriving the condition. */
-            if (o->kind == IR_ST_MEM && o->src[0] < 0) return 0;
+            /* This must mirror the guards in gen_st_mem / gen_ld_mem: if it says
+               indexed and they take the address path, gen_lea has emitted
+               nothing for them to read. */
+            /* a constant is stored through the frame register or not at all */
+            int imm_st = o->kind == IR_ST_MEM && o->src[0] < 0;
+            if (imm_st && opt_disabled("frame-imm")) return 0;
             if (o->mem.post_step != 0 || mem_bank_fn(&o->mem)) return 0;
             int w = (o->kind == IR_LD_MEM)
                   ? ((o->dst >= 0) ? f->vregs[o->dst].width : 0)
@@ -5215,7 +5210,7 @@ static int lea_all_uses_indexed(const Func *f, const Op *lea)
             if (w != 1 && w != 2) return 0;
             int uofs, uslot = frame_slot_of(f, o, &uofs);
             if (uslot < 0) return 0;
-            if (w == 1) { if (frame_ix_disp(f, o, 1) == FRAME_IX_NONE) return 0; }
+            if (w == 1 || imm_st) { if (frame_ix_disp(f, o, w) == FRAME_IX_NONE) return 0; }
             else if (!frame_direct_ok(f, uslot, uofs, 2)) return 0;
             seen++;
         }
@@ -6554,6 +6549,19 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
            DE-cache drop (leaves PR_DE free). Width (1/2/4) from mem.elem. */
         if (op->src[0] < 0) {
             int w = kind_scalar_width(op->mem.elem);
+            /* [frame-imm] A frame byte or word in IX range: `ld (ix+d),n`. */
+            int _ofs, _slot = frame_slot_of(f, op, &_ofs);
+            if (_slot >= 0 && (w == 1 || w == 2) && !op->mem.post_step
+                && !mem_bank_fn(&op->mem) && !opt_disabled("frame-imm")) {
+                int disp = frame_ix_disp(f, op, w);
+                if (disp != FRAME_IX_NONE) {
+                    for (int i = 0; i < w; i++)
+                        emit(out, "ld\t(%s%+d),%d%s", frame_reg(), disp + i,
+                             (int)((op->imm >> (8 * i)) & 0xff), mem_vol_stamp(op));
+                    frame_store_drops_beliefs(_slot);
+                    return 0;
+                }
+            }
             /* Base is `&global`: same address walk as the MEM_SYM store. */
             const Op *brd = (g_hc.remat_def && op->mem.base >= 0
                              && op->mem.base < f->n_vregs)
@@ -6955,6 +6963,13 @@ static void publish_bytewise_long_dst(int dst, int dst_dead)
     }
 }
 
+/* A four-byte value may have no frame slot (wide-mem, a dropped dead slot): the
+   byte-wise slot forms cannot name it. */
+static int wide_slotless(const Func *f, int v)
+{
+    return v >= 0 && (f->vregs[v].flags & (IR_VREG_NO_SLOT | IR_VREG_SLOT_UNUSED)) != 0;
+}
+
 /* FP-mode byte-direct long op for a COMMUTATIVE ALU (ADD / AND / OR / XOR):
    one src comes from the DEHL cache (BC=low, DE=high — or HL=low when the
    producer advertised rs.hl), the other from (ix+d); walk the 4 bytes through
@@ -6974,6 +6989,9 @@ static int try_fp_bytewise_commutative(FILE *out, const Func *f, const Op *op,
         from_slot = op->src[1];
     }
     if (from_slot < 0) return 0;
+    if (wide_slotless(f, from_slot) || (from_dehl < 0 && wide_slotless(f, op->src[0]))
+        || (!L.la.cur_dst_dead && wide_slotless(f, op->dst)))
+        return 0;
     int s1 = slot_ix_off(f, from_slot);
     int s0 = (from_dehl < 0) ? slot_ix_off(f, op->src[0]) : 0;
     int dd = L.la.cur_dst_dead ? 0 : slot_ix_off(f, op->dst);
@@ -8406,7 +8424,9 @@ static int gen_sub(FILE *out, Func *f, const Op *op)
                        && !dehl_has(op->src[1])) {
                 from_slot = op->src[1];
             }
-            if (from_slot >= 0) {
+            if (from_slot >= 0 && !wide_slotless(f, from_slot)
+                && !(from_dehl < 0 && wide_slotless(f, op->src[0]))
+                && !(!L.la.cur_dst_dead && wide_slotless(f, op->dst))) {
                 /* Walking offset of the (ix+d) operand: that's
                    always the slot src — subtrahend, or the minuend
                    when `swap`. */

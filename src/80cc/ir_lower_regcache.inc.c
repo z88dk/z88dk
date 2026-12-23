@@ -1579,7 +1579,8 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
         ssd = ss_store_dead_here();
     }
     if (fp_active(f)) {
-        if (fp_tos_slot(f, vreg_id)) {
+        /* not while E or DE holds a home: the ix store below keeps it */
+        if (fp_tos_slot(f, vreg_id) && L.cur_de_byte_home_vreg < 0) {
             if (ssd) return 1;
             emit(out, "pop\tde");               /* discard old TOS word (DE dead) */
             emit(out, "push\thl");              /* store; HL preserved */
@@ -1669,11 +1670,21 @@ static int store_hl_keep_hl_impl(FILE *out, const Func *f, int vreg_id)
         && vreg_id >= 0
         && !(f->vregs[vreg_id].flags & IR_VREG_VOLATILE)
         && !tos_store_selector_on) {
-        if (ssd) return 1;
-        emit(out, "pop\tde");
-        emit(out, "push\thl");
-        invalidate_de_cache();
-        return 1;
+        /* E or DE may hold a home, which `pop de` would destroy. */
+        if (L.cur_de_byte_home_vreg < 0) {
+            if (ssd) return 1;
+            emit(out, "pop\tde");
+            emit(out, "push\thl");
+            invalidate_de_cache();
+            return 1;
+        }
+        if (!ktrip_pending) {
+            if (ssd) return 1;
+            emit_sp(out, -1, "inc\tsp");
+            emit_sp(out, -1, "inc\tsp");
+            emit_sp(out,  2, "push\thl");
+            return 1;
+        }
     }
     if ((IS_8085()) && off >= 0 && off <= 255) {
         if (ssd) return 1;

@@ -1,5 +1,7 @@
 ${NEWLIB_ROOT}l/x80cc/__x80_ashr16
 ${NEWLIB_ROOT}l/x80cc/__x80_ashr8
+${NEWLIB_ROOT}l/x80cc/__x80_bcopy
+${NEWLIB_ROOT}l/x80cc/__x80_bfill
 ${NEWLIB_ROOT}l/x80cc/__x80_call_bc
 ${NEWLIB_ROOT}l/x80cc/__x80_call_hl
 ${NEWLIB_ROOT}l/x80cc/__x80_exit
@@ -81,11 +83,16 @@ ${NEWLIB_ROOT}l/x80cc/__x80_mzero_7
 ${NEWLIB_ROOT}l/x80cc/__x80_mzero_8
 ${NEWLIB_ROOT}l/x80cc/__x80_mzero_9
 ${NEWLIB_ROOT}l/x80cc/__x80_sdiv16
+${NEWLIB_ROOT}l/x80cc/__x80_sdiv16_10
+${NEWLIB_ROOT}l/x80cc/__x80_sdivmod16
 ${NEWLIB_ROOT}l/x80cc/__x80_shl16
 ${NEWLIB_ROOT}l/x80cc/__x80_shl8
 ${NEWLIB_ROOT}l/x80cc/__x80_sp
 ${NEWLIB_ROOT}l/x80cc/__x80_srem16
+${NEWLIB_ROOT}l/x80cc/__x80_srem16_10
 ${NEWLIB_ROOT}l/x80cc/__x80_udiv16
+${NEWLIB_ROOT}l/x80cc/__x80_udiv16_10
+${NEWLIB_ROOT}l/x80cc/__x80_udiv8_10
 ${NEWLIB_ROOT}l/x80cc/__x80_urem16
 ${NEWLIB_ROOT}l/x80cc/___fopen_zsock
 ${NEWLIB_ROOT}l/x80cc/___fputc_cons
@@ -110,3 +117,4 @@ ${NEWLIB_ROOT}l/x80cc/__x80_qurem
 ${NEWLIB_ROOT}l/x80cc/__x80_qshl
 ${NEWLIB_ROOT}l/x80cc/__x80_qlshr
 ${NEWLIB_ROOT}l/x80cc/__x80_qashr
+${NEWLIB_ROOT}l/x80cc/__x80_urem16_10
