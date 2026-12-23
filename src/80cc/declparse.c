@@ -2147,8 +2147,14 @@ Type *parse_decl(char name[], Type *base_type)
     if ( decl_in_type_name ) {
         /* symname() accepts a keyword, so a storage class here would be
            taken as the declarator name and `(int static)1` would compile.
-           A storage class belongs before the type of a compound literal. */
-        int kw = tk_peek_kw_at_lptr();
+           A storage class belongs before the type of a compound literal.
+           symname() is also what writes the trailing NUL. A type name has
+           no declarator, so clear the buffer before the peek: an unwritten
+           name is copied into the type. */
+        int kw;
+
+        name[0] = 0;
+        kw = tk_peek_kw_at_lptr();
 
         if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
              || kw == KW_REGISTER || kw == KW_AUTO ) {
@@ -2977,6 +2983,11 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
     Type *type;
     int   flags = 0;
     int isfar = 0;
+
+    /* parse_decl() does not always write a name (a type name, or a
+       function declarator that returns early). strcpy of this buffer
+       must still stop. */
+    namebuf[0] = 0;
 
     if ( base_type != NULL && *base_type != NULL ) {
         type = CALLOC(1,sizeof(*type));
