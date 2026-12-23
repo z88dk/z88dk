@@ -309,6 +309,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
                      clearstage(before,start);
                      start = NULL;
                      lval.val_type = prototype->kind;
+                     lval.ltype = prototype;
                      lval.const_val = val;
                      apply_hex_constant(&lval);
                      load_constant(&lval);

@@ -792,6 +792,7 @@ void doreturn(char type)
                 LVALUE lval = {0};
                 clearstage(before, NULL);
                 lval.val_type = currfn->ctype->return_type->kind;
+                lval.ltype = currfn->ctype->return_type;
                 lval.const_val = val;
                 apply_hex_constant(&lval);
                 load_constant(&lval);

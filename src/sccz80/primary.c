@@ -897,6 +897,10 @@ int check_range(LVALUE *lval, int32_t min_value, int32_t max_value)
 void check_assign_range(Type *type, double const_value)
 {
     Kind lhs_val_type = type->kind;
+
+    /* Conversion to _Bool is defined for every value. */
+    if (type->isbool)
+        return;
     int  factor = type->bit_size ? ((1 << type->bit_size) - 1) : 0xffff;
     /* Width of the signed minimum. A full int is 16 bits, a full char 8.
        -(32767 & factor) is one short of the two's-complement minimum. */
@@ -1056,6 +1060,11 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     }
     /* A constant known only as zdouble is masked here. An exact integer
        is converted after the destination type is installed. */
+    if (lval->cast_type->isbool && dest_lval->is_const) {
+        dest_lval->const_val = dest_lval->const_val != 0;
+        if (dest_lval->int_const_valid)
+            dest_lval->int_const_val = dest_lval->const_val != 0;
+    }
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
         int64_t val = dest_lval->const_val;

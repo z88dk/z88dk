@@ -92,6 +92,9 @@ int heir1(LVALUE* lval)
         if ( lval2.is_const ) {
             clearstage(before1, 0);
             lval2.val_type = lval->val_type;
+            /* Keep the source type for the checks below. Bool folds in load_constant. */
+            if (lval->ltype->isbool)
+                lval2.ltype = lval->ltype;
             load_constant(&lval2);
         }
 

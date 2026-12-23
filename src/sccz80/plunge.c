@@ -79,6 +79,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
 
 void load_constant(LVALUE *lval)
 {
+    /* A _Bool holds 0 or 1. Callers that mean that destination set ltype. */
+    if (lval->ltype && lval->ltype->isbool) {
+        lval->const_val = lval->const_val != 0;
+        if (lval->int_const_valid)
+            lval->int_const_val = lval->const_val != 0;
+    }
     if (lval->val_type == KIND_LONGLONG) {
         if (lval->int_const_valid)
             vllongconst_exact(lval->int_const_val);

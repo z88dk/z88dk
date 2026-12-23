@@ -145,6 +145,8 @@ static int add_bitfield(Type *bitfield, int *value)
     if ( rcmatch('.') ) return 0;
 
     if (constexpr(&cvalue, &valtype, 0)) {
+        if (bitfield->isbool)
+            cvalue = (cvalue != 0);
         int ival = ((int)cvalue & (( 1 << bitfield->bit_size) - 1)) << bitfield->bit_offset;
         check_assign_range(bitfield, cvalue);
         *value |= ival;
@@ -1436,6 +1438,11 @@ again:
                     constexpr_exact(&value, &int_value, &int_value_valid,
                                     &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL)) {
 constdecl:
+            if (type->isbool) {
+                value = (value != 0);
+                int_value = (value != 0);
+                int_value_valid = 1;
+            }
             check_assign_range(type, value);
             if (dump) {
                 /* struct member or array of pointer to char */
