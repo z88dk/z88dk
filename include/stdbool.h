@@ -12,7 +12,7 @@
 #if !(defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
 /* From C23 bool, true and false are keywords. zcc sets __STDC_VERSION__ from -std= (80cc defaults to C23;
    sccz80 and sdcc default to C99, and sccz80 stays there) */
-typedef unsigned char bool;
+typedef _Bool bool;
 
 #define true 1
 #define false 0
