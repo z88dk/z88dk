@@ -481,6 +481,14 @@ inline_asm.ok: inline_asm.asm
 	@if grep -qE 'call[[:space:]]+_arr_' $<; then echo "array argument: call not inlined"; exit 1; fi
 	@touch $@
 all: inline_asm.ok
+$(call longir,loopblock,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# The blk_* loops become block operations (no backward branch is left), keep_* stay loops.
+loopblock_asm.asm: loopblock.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+loopblock_asm.ok: loopblock_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} /^\.?L_f[0-9]+_bb_[0-9]+/{l=$$1; sub(/^\./,"",l); sub(/:$$/,"",l); seen[f" "l]=1} /^\t(jp|jr|djnz)/{t=$$NF; sub(/^.*,/,"",t); if ((f" "t) in seen) loop[f]=1} END{n=split("blk_row blk_copy blk_copy2 blk_fill blk_zero blk_char_index",b," "); for(i=1;i<=n;i++) if (b[i] in loop) {print b[i]" kept its loop"; e=1} n=split("keep_index_value keep_changed_byte keep_global_pointer keep_volatile keep_first_byte keep_two_stores",k," "); for(i=1;i<=n;i++) if (!(k[i] in loop)) {print k[i]" lost its loop"; e=1} exit e}' $<
+	@touch $@
+all: loopblock_asm.ok
 $(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,homedemote,gbz80 8080 8085,-lm)
 $(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)

@@ -132,6 +132,7 @@ int ir_op_effect_free(const Func *f, const Op *o);
 int ir_opt_ivsr(Func *f);
 int ir_opt_dead_loops(Func *f);  /* a loop that computes nothing is removed */
 int ir_opt_ivsr_mul(Func *f);    /* counter * loop-invariant becomes a running sum */
+int ir_opt_loop_blockop(Func *f); /* constant-count byte copy/fill loops become memcpy/memset */
 int ir_opt_countdown(Func *f);   /* a loop index read only by its test counts down to zero */
 
 /* sym_offset_fold and vreg_offset_fold live in the ir_match table as

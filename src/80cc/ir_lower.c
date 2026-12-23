@@ -10836,6 +10836,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         int aggpromoted = ir_opt_promote_aggregate_fields(f);
         int hoisted = ir_opt_licm(f);
         hoisted += ir_opt_licm_calls(f);
+        if (ir_opt_loop_blockop(f)) (void)ir_opt_prune_unreachable(f);
         /* Spatial address CSE: clustered accesses (stencil a[k]/a[k±1], neighbour
            sums) share one anchor address + a folded byte offset. BEFORE ivsr so
            the shared base+index structure is still visible (ivsr would otherwise
