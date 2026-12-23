@@ -6360,7 +6360,9 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
         /* Wide double store: dload(src)→FA, address into HL, dstore. */
         if (*wide_acc_cell(f, op->src[0]) != op->src[0]) {
             emit_acc_slot_addr(out, f, op->src[0], 0);
-            emit(out, "call\t%s", acc_prim(f, op->src[0], "load"));
+            /* HL no longer holds what it did: it may have held the store's
+               address, which would then not be reloaded. */
+            emit_c(out, CLOB_HL, "call\t%s", acc_prim(f, op->src[0], "load"));
         }
         if (op->mem.kind == IR_MEM_SYM) {
             if (op->mem.offset)
