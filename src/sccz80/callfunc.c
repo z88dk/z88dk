@@ -303,7 +303,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
             }
             prototype = array_get_byindex(functype->parameters, proto_argnumber);
 
-            if ( prototype->kind != KIND_ELLIPSES && type->kind != prototype->kind ) {
+            if ( prototype->kind != KIND_ELLIPSES && (type->kind != prototype->kind || type->isbool != prototype->isbool) ) {
                 if ( vconst && (kind_is_decimal(prototype->kind) || kind_is_integer(prototype->kind))) {                 
                      LVALUE lval = {0};
                      clearstage(before,start);
@@ -493,11 +493,11 @@ static Kind ForceArgs(Type *dest, Type *src, int isconst)
                 warningfmt("conversion","%s", utstring_body(str));
                 utstring_free(str);
             }
-            force( dest->kind, src->kind, dest->isunsigned, src->isunsigned, isconst);
+            force( dest->kind, src->kind, dest->isunsigned, src->isunsigned, isconst, dest->isbool);
         } else {
             /* Converting pointer to integer */
             warningfmt("int-conversion","Converting pointer to integer without cast");
-            force( dest->kind, src->kind == KIND_PTR ? KIND_INT : KIND_LONG, dest->isunsigned, 1, isconst);
+            force( dest->kind, src->kind == KIND_PTR ? KIND_INT : KIND_LONG, dest->isunsigned, 1, isconst, dest->isbool);
         }
     } else  if ( !ispointer(src) ) {
         // Converting int/long to pointer

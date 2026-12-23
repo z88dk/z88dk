@@ -1941,13 +1941,13 @@ int declare_local(int local_static, int permit_storage)
                             }
                             /* Convert before the flush so the initializer is still the tail. */
                             if (before == NULL)
-                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
                             clearstage(before, start);
                             if (before != NULL) {
                                 int saved = narrow_byte_unop;
 
                                 narrow_byte_unop = 0;
-                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
                                 narrow_byte_unop = saved;
                             }
                         }

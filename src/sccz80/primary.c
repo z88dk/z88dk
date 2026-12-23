@@ -359,13 +359,28 @@ int intcheck(LVALUE* lval, LVALUE* lval2)
     return 0;
 }
 
-/* Forces result, having type t2, to have type t1 */
-void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst)
+/* Forces result, having type t2, to have type t1.
+   A _Bool destination becomes 0 or 1. A constant is folded by the caller. */
+void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, int dest_isbool)
 {
     if (t2 == KIND_CARRY) {
         gen_conv_carry2int();
         isunsigned2 = NO;
         t2 = KIND_INT;
+    }
+
+    if (dest_isbool && !isconst) {
+        if (kind_is_floating(t2) || t2 == KIND_FLOAT)
+            gen_conv_to_bool_decimal(t2 == KIND_FLOAT16 ? KIND_FLOAT16 : KIND_DOUBLE);
+        else if (t2 == KIND_LONGLONG)
+            gen_conv_to_bool_llong();
+        else if (t2 == KIND_LONG || t2 == KIND_ACCUM32)
+            gen_conv_to_bool_long();
+        else if (t2 == KIND_CPTR)
+            gen_conv_to_bool_cptr();
+        else
+            gen_conv_to_bool_int();
+        return;
     }
 
     if (kind_is_decimal(t1)) {
@@ -1053,7 +1068,7 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
         }
     }
 
-    force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0); // TODO lconst
+    force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0, lval->cast_type->isbool); // TODO lconst
 
     dest_lval->ltype = lval->cast_type;
     dest_lval->val_type = dest_lval->ltype->kind;

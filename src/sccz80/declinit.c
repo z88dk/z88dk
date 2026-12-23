@@ -545,13 +545,13 @@ static int nc_try_runtime(Type *type, int leaf_at, int dump)
             utstring_free(str);
         }
         if (before == NULL)
-            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
         clearstage(before, start);
         if (before != NULL) {
             int saved = narrow_byte_unop;
 
             narrow_byte_unop = 0;
-            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
             narrow_byte_unop = saved;
         }
     }

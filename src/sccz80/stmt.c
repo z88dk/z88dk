@@ -806,14 +806,14 @@ void doreturn(char type)
         /* The last expression is still staged. Convert it before the flush
            so a trailing complement is still the last line. */
         if (before == NULL) {
-            force(currfn->ctype->return_type->kind, type_ptr->kind, currfn->ctype->return_type->isunsigned, type_ptr->isunsigned, 0);
+            force(currfn->ctype->return_type->kind, type_ptr->kind, currfn->ctype->return_type->isunsigned, type_ptr->isunsigned, 0, currfn->ctype->return_type->isbool);
         }
         clearstage(before, start);
         if (before != NULL) {
             int saved = narrow_byte_unop;
 
             narrow_byte_unop = 0;
-            force(currfn->ctype->return_type->kind, type_ptr->kind, currfn->ctype->return_type->isunsigned, type_ptr->isunsigned, 0);
+            force(currfn->ctype->return_type->kind, type_ptr->kind, currfn->ctype->return_type->isunsigned, type_ptr->isunsigned, 0, currfn->ctype->return_type->isbool);
             narrow_byte_unop = saved;
         }
         gen_leave_function(currfn->ctype->return_type->kind, type);

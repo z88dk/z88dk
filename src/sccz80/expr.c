@@ -149,7 +149,7 @@ int heir1(LVALUE* lval)
             check_assign_range(lval->ltype, lval2.const_val);
         }
         /* Widen with the source signedness. The destination flag zero-extends a negative source. */
-        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0);
+        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0, lval->ltype->isbool);
         smartstore(lval);
         return 0;
     } else if (match("|=")) {
@@ -215,7 +215,7 @@ int heir1(LVALUE* lval)
         c_uchar_cast = saved_uchar;
     }
 
-    force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const);
+    force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
     smartstore(&lval3);
     return 0;
 }

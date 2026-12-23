@@ -76,6 +76,11 @@ extern void gen_switch_section(const char *section_name);
 extern void gen_store_to_tos(Kind typeobj);
 extern void gen_conv_uint2char(void);
 extern void gen_conv_sint2char(void);
+extern void gen_conv_to_bool_int(void);
+extern void gen_conv_to_bool_long(void);
+extern void gen_conv_to_bool_cptr(void);
+extern void gen_conv_to_bool_llong(void);
+extern void gen_conv_to_bool_decimal(Kind from);
 /* A char conversion may replace a trailing complement or negation.
    Clear this when the operand was discarded and is no longer the tail. */
 extern int narrow_byte_unop;
@@ -341,7 +346,7 @@ extern uint64_t signed_div_mod(int is_mod, int64_t left, int64_t right);
 extern zdouble  calc(Kind left_kind, zdouble left, void (*oper)(LVALUE *), Kind right_kind, zdouble right, int is16bit);
 extern zdouble  calcun(Kind left_kind, zdouble left, void (*oper)(LVALUE *), Kind right_kind, zdouble right);
 extern int      intcheck(LVALUE *lval, LVALUE *lval2);
-extern void     force(Kind to, Kind from, char to_sign, char from_sign, int lconst);
+extern void     force(Kind to, Kind from, char to_sign, char from_sign, int lconst, int dest_isbool);
 extern int      widen_if_float(LVALUE *lval, LVALUE *lval2, int operator_is_commutative);
 extern void     widenintegers(LVALUE *lval, LVALUE *lval2);
 extern void     set_common_integer(LVALUE *dest, const Type *a, const Type *b);
