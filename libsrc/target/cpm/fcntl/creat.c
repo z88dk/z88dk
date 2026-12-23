@@ -34,6 +34,7 @@ int creat(char *nam, mode_t mode)
         }
         swapuid(uid);
         fc->use = U_WRITE;
+        fc->mode = mode & _IOTEXT;
     }
     return (int)fc;
 }
