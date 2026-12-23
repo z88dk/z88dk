@@ -504,6 +504,14 @@ countz_asm.ok: countz_asm.asm
 	@awk '/^\._/{f=substr($$1,3)} (f=="mix4"||f=="mixi") && /^\tdec\t(\(|[bcde]$$)/{getline; if ($$0 ~ /^\t(jr|jp)\tnz,/) ok[f]=1} END{if(!ok["mix4"]){print "mix4: counter reloaded after its dec"; e=1} if(!ok["mixi"]){print "mixi: no countdown"; e=1} exit e}' $<
 	@touch $@
 all: countz_asm.ok
+$(call longir,divcounter,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# The counter is known not to be negative, so halves divides it with no sign test.
+divcounter_asm.asm: divcounter.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divcounter_asm.ok: divcounter_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} f=="halves" && /^\trla/{bad=1} f=="halves" && /^\tsra\t/{div=1} END{if(bad){print "halves: rounding bias left in"; exit 1} if(!div){print "halves: no shift seen"; exit 1}}' $<
+	@touch $@
+all: divcounter_asm.ok
 $(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,homedemote,gbz80 8080 8085,-lm)
 $(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)

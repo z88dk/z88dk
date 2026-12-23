@@ -5439,6 +5439,7 @@ int ir_opt_step_cmp(Func *f)
 typedef struct {
     int n_ldimm, n_inc, n_dec, n_other, is_base, is_stored;
     int64_t initval;
+    int needs_word; /* read by an op that has no byte form */
 } IvClass;
 
 static int niv_classify(Func *f, IvClass *cl)
@@ -5457,6 +5458,11 @@ static int niv_classify(Func *f, IvClass *cl)
             /* A store writes the width of its value vreg, not an int's. */
             if (o->kind == IR_ST_MEM && o->src[0] >= 0 && o->src[0] < f->n_vregs)
                 cl[o->src[0]].is_stored = 1;
+            /* These lower only from word operands, so their counter stays one. */
+            if (o->kind == IR_BIASNEG || o->kind == IR_JOIN16)
+                for (int s = 0; s < 2; s++)
+                    if (o->src[s] >= 0 && o->src[s] < f->n_vregs)
+                        cl[o->src[s]].needs_word = 1;
             int d = o->dst;
             if (d < 0 || d >= f->n_vregs) continue;
             if (o->kind == IR_LD_IMM)              { cl[d].n_ldimm++; cl[d].initval = o->imm; }
@@ -5476,7 +5482,8 @@ static int niv_counter_ok(Func *f, const IvClass *cl, int v, int *is_down)
     if (vr->width != 2 || !kind_is_integer((int)vr->kind)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     const IvClass *c = &cl[v];
-    if (c->is_base || c->is_stored || c->n_other != 0 || c->n_ldimm != 1) return 0;
+    if (c->is_base || c->is_stored) return 0;
+    if (c->n_other != 0 || c->n_ldimm != 1) return 0;
     if (c->initval < 0 || c->initval > 255) return 0;
     if (c->n_inc == 1 && c->n_dec == 0) { *is_down = 0; return 1; }
     if (c->n_dec == 1 && c->n_inc == 0) { *is_down = 1; return 1; }
@@ -5753,6 +5760,26 @@ int ir_opt_narrow_iv(Func *f)
                         && q->imm == IR_BRCOND_KTRIP) { ktrip_latch = 1; break; }
                 }
             if (ktrip_latch) continue;
+            /* A counter that must stay a word: once it is shown to stay in
+               0..255 it is never negative, so a signed divide's rounding bias
+               adds nothing and becomes a copy. */
+            if (cl[c].needs_word) {
+                int64_t maxv = 0;
+                int up = !pass && !is_down && niv_up_bound_ok(f, h, c, &maxv, body)
+                         && maxv <= 255;
+                int down = !pass && is_down && niv_down_exit_ok(f, h, c, body)
+                           && cl[c].initval <= 255;
+                if (up || down)
+                    for (int b2 = 0; b2 < f->n_bbs; b2++)
+                        for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                            Op *q = &f->bbs[b2].ops[j2];
+                            if (q->kind == IR_BIASNEG && q->src[0] == c) {
+                                q->kind = IR_MOV;
+                                q->imm = 0;
+                            }
+                        }
+                continue;
+            }
             /* A reversed-loop counter (phantom zero guard) stays a word so it
                can bid for BC; ir_alloc narrows it if it still spills. gbz80 and
                ez80 in sp mode address the stack cheaply, so their byte slot
