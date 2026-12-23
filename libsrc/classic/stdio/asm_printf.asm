@@ -11,6 +11,7 @@
 	EXTERN	__printf_context
 	EXTERN	__printf_res_long_flag
 	EXTERN	__printf_set_long_flag
+	EXTERN	__printf_issccz80
 
 
 ; Level 1 = %d, %i, %u, %ld, %lu, %c, %s
@@ -229,7 +230,48 @@ check_long_qualifier:
     jr      nz,no_long_qualifier
 IF __CPU_INTEL__ | __CPU_GBZ80__
     call    __printf_set_long_flag
+    ; A second l is a long long. sccz80's argument pointer addresses
+    ; the high half. Step to the low half and print that with the
+    ; long conversion. A value wider than a long is not printed in full.
+    ld      a,(hl)
+    cp      'l'
+    jr      nz,get_next_char
+    inc     hl
+    call    __printf_issccz80
+    jr      z,printf_ll_other_caller
+    ; sccz80 addresses the high half. The long conversion then
+    ; consumes the low half, so the whole long long is taken.
+    dec     de
+    dec     de
+    dec     de
+    dec     de
+    jr      get_next_char
+printf_ll_other_caller:
+    ; The long conversion reads the low 4 bytes and leaves the high
+    ; 4 in place. Mark those so the conversion steps past them.
+    ; Only number conversions read a long; anything else must not
+    ; carry the mark into the buffer length.
+    ld      a,(hl)
+    cp      'd'
+    jr      z,printf_ll_mark
+    cp      'u'
+    jr      z,printf_ll_mark
+    cp      'o'
+    jr      z,printf_ll_mark
+    cp      'x'
+    jr      z,printf_ll_mark
+    cp      'X'
+    jr      z,printf_ll_mark
+    cp      'B'
+    jr      z,printf_ll_mark
+    jr      get_next_char
+printf_ll_mark:
+    EXTERN  __printf_mark_ll_skip
+    call    __printf_mark_ll_skip
 ELSE
+    ; The second l is the format character. __printf_handle_ll prints
+    ; it with __printf_number64, which consumes all 8 bytes for either
+    ; caller. The long flag set above is not consulted on that path.
     set     6,(ix-4)
 ENDIF
 get_next_char:

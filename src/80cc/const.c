@@ -632,6 +632,25 @@ static Type *sizeof_incomplete_tag(Type *type)
     return NULL;
 }
 
+/* Incomplete struct/union, or an array whose bound is not known (`int[]`). */
+static int sizeof_reject_incomplete(Type *type)
+{
+    Type *tag = sizeof_incomplete_tag(type);
+    Type *t;
+
+    if ( tag ) {
+        errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
+        return 1;
+    }
+    for ( t = type; t && t->kind == KIND_ARRAY; t = t->ptr ) {
+        if ( t->size < 0 || t->len < 0 ) {
+            errorfmt("sizeof of incomplete type", 1);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void size_of(LVALUE* lval)
 {
     Type *type;
@@ -646,10 +665,10 @@ void size_of(LVALUE* lval)
     lval->ptr_type = KIND_NONE;
 
     if ( (type = parse_expr_type()) != NULL && (!brackets || rcmatch(')')) ) {
-        Type *tag = sizeof_incomplete_tag(type);
-        if ( tag )
-            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
-        lval->const_val = type->size;
+        if ( sizeof_reject_incomplete(type) )
+            lval->const_val = 0;
+        else
+            lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
         int total = 0;
         /* Walk consecutive TK_STRING tokens for cross-line concat. */
@@ -682,9 +701,7 @@ void size_of(LVALUE* lval)
         if ( of == NULL ) {
             errorfmt("sizeof needs a type or an expression", 1);
             lval->const_val = 2;
-        } else if ( sizeof_incomplete_tag(of) ) {
-            Type *tag = sizeof_incomplete_tag(of);
-            errorfmt("sizeof of incomplete type '%s %s'", 1, tag->isstruct ? "struct" : "union", tag->name);
+        } else if ( sizeof_reject_incomplete(of) ) {
             lval->const_val = 2;
         } else {
             lval->const_val = of->kind == KIND_FUNC ? 2 : of->size;

@@ -32,6 +32,9 @@
 #else
  #define NAMESIZE 127
 #endif
+/* A printed reference is '_' + the name + '+' + a signed offset.
+   The name is at most NAMESIZE-1 characters. */
+#define SYMREF_BUFSZ    (NAMESIZE + 16)
 /* Labels naming one loop or switch, as |a|b|: labels can stack (`a: b: for`). */
 #define LOOPNAMES       (NAMESIZE * 4)
 

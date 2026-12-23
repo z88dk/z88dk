@@ -724,8 +724,8 @@ void docase(void)
     if (swactive)
         check_switch_entry();
     constexpr_exact(&value, &ival, &ival_valid, &valtype, 1, &cuns);
-    if ( kind_is_decimal(valtype)) 
-        warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
+    if ( kind_is_decimal(valtype))
+        errorfmt("Case label is not an integer constant", 1);
     /* A double cannot hold every integer above 2^53. */
     if (ival_valid && !kind_is_decimal(valtype))
         cvalue = (int64_t)ival;

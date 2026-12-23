@@ -12,6 +12,9 @@
 #include "utlist.h"
 
 static Type *get_member(Type *tag);
+static unsigned long read_ucn(void);
+static int utf8_bytes(unsigned long cp, unsigned char *dst);
+static int peek_ucn(void);
 
 
 typedef struct elem_s {
@@ -678,6 +681,21 @@ int tstr(int32_t* val)
                 raw_string_eol();
                 break;
             }
+            /* A universal character name is its UTF-8 bytes, not one mangled byte. */
+            if (peek_ucn()) {
+                unsigned char ub[4];
+                int n, bi;
+
+                gch();
+                n = utf8_bytes(read_ucn(), ub);
+                if (k + n >= LITABSZ - 1) {
+                    fprintf(stderr, "Literal Queue Overflow\n");
+                    ccabort();
+                }
+                for (bi = 0; bi < n; bi++)
+                    tempq[k++] = ub[bi];
+                continue;
+            }
             /* Room for this byte and the terminating NUL. */
             if (k >= LITABSZ - 1) {
                 fprintf(stderr, "Literal Queue Overflow\n");
@@ -746,6 +764,17 @@ int qstr(double *val)
                 raw_string_eol();
                 break;
             }
+            if (peek_ucn()) {
+                unsigned char ub[4];
+                int n, bi;
+
+                gch();
+                n = utf8_bytes(read_ucn(), ub);
+                cnt += n;
+                for (bi = 0; bi < n; bi++)
+                    stowlit(ub[bi], 1);
+                continue;
+            }
             cnt++;
             stowlit(litchar(), 1);
         }
@@ -771,6 +800,58 @@ void stowlit(int value, int size)
     gltptr += size;
 }
 
+/* \u / \U at the current character. Four or eight hex digits, not a surrogate. */
+static unsigned long read_ucn(void)
+{
+    int kind = ch();
+    int n = (kind == 'U') ? 8 : 4;
+    unsigned long v = 0;
+    int i;
+
+    gch();
+    for (i = 0; i < n; i++) {
+        int d = ch();
+
+        if (!hex(d))
+            errorfmt("incomplete universal character name", 1);
+        gch();
+        v = (v << 4) + ((d <= '9') ? (d - '0') : ((d & 95) - '7'));
+    }
+    if (v > 0x10FFFFUL || (v >= 0xD800UL && v <= 0xDFFFUL))
+        errorfmt("invalid universal character name", 1);
+    return v;
+}
+
+/* UTF-8 bytes of a code point. A string stores these; a character constant does not. */
+static int utf8_bytes(unsigned long cp, unsigned char *dst)
+{
+    if (cp < 0x80UL) {
+        dst[0] = (unsigned char)cp;
+        return 1;
+    }
+    if (cp < 0x800UL) {
+        dst[0] = (unsigned char)(0xC0 | (cp >> 6));
+        dst[1] = (unsigned char)(0x80 | (cp & 0x3FUL));
+        return 2;
+    }
+    if (cp < 0x10000UL) {
+        dst[0] = (unsigned char)(0xE0 | (cp >> 12));
+        dst[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3FUL));
+        dst[2] = (unsigned char)(0x80 | (cp & 0x3FUL));
+        return 3;
+    }
+    dst[0] = (unsigned char)(0xF0 | (cp >> 18));
+    dst[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3FUL));
+    dst[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3FUL));
+    dst[3] = (unsigned char)(0x80 | (cp & 0x3FUL));
+    return 4;
+}
+
+static int peek_ucn(void)
+{
+    return ch() == '\\' && (nch() == 'u' || nch() == 'U');
+}
+
 /* Return current literal char & bump lptr */
 unsigned char litchar(void)
 {
@@ -781,6 +862,14 @@ unsigned char litchar(void)
     if (nch() == 0)
         return (gch());
     gch();
+    if (ch() == 'u' || ch() == 'U') {
+        unsigned long cp = read_ucn();
+
+        /* A character constant is one byte. A non-ASCII name is not truncated. */
+        if (cp > 0x7FUL)
+            errorfmt("universal character name does not fit a character constant", 1);
+        return (unsigned char)cp;
+    }
     switch (ch()) {
     case 'a': /* Bell */
         gch();
@@ -1198,6 +1287,10 @@ static void size_of_expression(LVALUE *lval)
         lval->const_val = type_int->size;
     else
         lval->const_val = ev.ltype->size;
+    /* sizeof(*(p)) is an expression. A negative size is an incomplete
+       pointee. A function's size is 0, so this does not reject one. */
+    if (lval->const_val < 0)
+        errorfmt("sizeof of incomplete type", 1);
 }
 
 /* Perform a sizeof (works on variables as well */
@@ -1209,6 +1302,7 @@ void size_of(LVALUE* lval)
     SYMBOL *ptr;
     int          deref = 0;
     int     brackets = 0;
+    int      applied = 0;
 
     if ( rcmatch('(')) {
         brackets = 1;
@@ -1246,6 +1340,8 @@ void size_of(LVALUE* lval)
             lval->is_const = 1;            
             errorfmt("Cannot dereference far enough, assuming size of 2",1);
         } else {
+            if ( type->size < 0 )
+                errorfmt("sizeof of incomplete type", 1);
             lval->const_val = type->size;
         }
     } else if (cmatch('"')) { /* Check size of string */
@@ -1253,8 +1349,15 @@ void size_of(LVALUE* lval)
         do
         {
             while (!cmatch('"')) {
-                length++;
-                litchar();
+                if (peek_ucn()) {
+                    unsigned char ub[4];
+
+                    gch();
+                    length += utf8_bytes(read_ucn(), ub);
+                } else {
+                    length++;
+                    litchar();
+                }
             };
             /* Keep going for "concatenated" "strings" */
             if (!cmatch('"')) {
@@ -1270,6 +1373,8 @@ void size_of(LVALUE* lval)
         Type *type;
         if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
             type = ptr->ctype;
+            if ( type->kind != KIND_FUNC && ptr->ident != ID_MACRO && type->size < 0 )
+                errorfmt("sizeof of incomplete type", 1);
             lval->const_val = type->size;
             
             if (type->kind != KIND_FUNC && ptr->ident != ID_MACRO) {
@@ -1309,6 +1414,7 @@ void size_of(LVALUE* lval)
                     }
                 }
                 while ( deref && type ) {
+                    applied = 1;
                     lval->const_val = type->size;
                     type = type->ptr;  
                     if ( type ) {
@@ -1316,6 +1422,11 @@ void size_of(LVALUE* lval)
                     } 
                     deref--;                         
                 }
+                /* sizeof *p and sizeof(*p) take this path. The pointer's
+                   own size is checked above, before the dereference, so
+                   the incomplete pointee has to be checked here. */
+                if ( applied && lval->const_val < 0 )
+                    errorfmt("sizeof of incomplete type", 1);
             } else {
                 lval->const_val = 2;
             }

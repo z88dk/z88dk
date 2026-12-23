@@ -27,6 +27,11 @@ ENDIF
     inc     hl
     ld      d,(hl)
     inc     hl
+IF __CPU_INTEL__ | __CPU_GBZ80__
+    ; A long long's high half follows these four bytes.
+    EXTERN  __printf_consume_ll_high
+    call    __printf_consume_ll_high
+ENDIF
     ret
 
 

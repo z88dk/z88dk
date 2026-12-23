@@ -36,8 +36,9 @@ void putint(int i, unsigned char *addr, int len)
 }
 
 /*
- * Test if next input string is legal symbol name
- * if it is, truncate it and copy it to sname
+ * Copy the next identifier into sname. The symbol field holds NAMESIZE
+ * bytes including the NUL. A longer token is refused whole: a prefix
+ * would make two different names one symbol.
  */
 int symname(char* sname)
 {
@@ -49,9 +50,13 @@ int symname(char* sname)
             || !tok->text)
         return (*sname = 0);
 
-    int k = 0;
     const char *src = tok->text;
-    while (src[k] && k < NAMESIZE - 1) {
+    if (strlen(src) >= (size_t)NAMESIZE) {
+        errorfmt("a symbol name is too long", 1);
+        return 0;
+    }
+    int k = 0;
+    while (src[k]) {
         sname[k] = src[k];
         k++;
     }

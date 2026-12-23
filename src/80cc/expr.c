@@ -156,8 +156,9 @@ int heir1(LVALUE* lval)
         }
         check_pointer_namespace(lval->ltype, lval2.ltype);
 
-        if ( lval->ltype->isbool && !lval2.ltype->isbool ) {
-            /* assigning to a bool stores 0 or 1 */
+        if ( lval->ltype->isbool && lval2.node ) {
+            /* A store to _Bool is 0 or 1. Arithmetic on a bool keeps
+               that type, so b = b + 1 would otherwise store 2. */
             lval2.node = ast_to_bool(lval2.node);
             if ( lval2.is_const )
                 lval2.const_val = lval2.const_val != 0;

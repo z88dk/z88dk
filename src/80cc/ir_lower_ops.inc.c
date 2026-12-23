@@ -3777,7 +3777,7 @@ static void byte_alu_operand_emit(FILE *out, const Func *f,
     {
         const Op *br = byte_remat_of(f, m);
         if (br) {
-            char s[80]; byte_remat_symstr(s, sizeof s, br);
+            char s[SYMREF_BUFSZ]; byte_remat_symstr(s, sizeof s, br);
             emit(out, "ld\thl,%s", s);
             emit(out, "%s(hl)", prefix);
             hl_about_to_change(-1);
@@ -4828,13 +4828,18 @@ static void emit_pair_add_de_clean(FILE *out, const char *pair, const char *lo,
    cache) and drop the wrapper — `ld` never affects flags, so nothing else
    needs preserving. gbz80 only; callers gate on IS_GBZ80(). */
 static void gb_symref(char *b, size_t n, const char *sym, int off) {
-    if (off) snprintf(b, n, "_%s+%d", sym, off);
-    else     snprintf(b, n, "_%s", sym);
+    int w = off ? snprintf(b, n, "_%s+%d", sym, off)
+                : snprintf(b, n, "_%s", sym);
+    /* A chopped reference is a different symbol. Refuse it. */
+    if (w < 0 || (size_t)w >= n) {
+        errorfmt("a symbol name is too long", 1);
+        b[0] = 0;
+    }
 }
 /* Word load into HL via the cheap post-inc walk (6 B). HL is the destination,
    so using it as the walk pointer is free; A is clobbered. */
 static void emit_gb_word_load_hl(FILE *out, const char *sym, int off) {
-    char a[80]; gb_symref(a, sizeof a, sym, off);
+    char a[SYMREF_BUFSZ]; gb_symref(a, sizeof a, sym, off);
     emit(out, "ld\thl,%s", a);
     emit(out, "ld\ta,(hl+)");        /* A = low, HL -> +1 */
     emit(out, "ld\th,(hl)");         /* H = high */
@@ -4844,7 +4849,7 @@ static void emit_gb_word_load_hl(FILE *out, const char *sym, int off) {
 /* Word load into a pair (lo/hi bytes) via absolute reads — preserves HL. */
 static void emit_gb_word_load_abs(FILE *out, const char *sym, int off,
                                   const char *lo, const char *hi) {
-    char a0[80], a1[80];
+    char a0[SYMREF_BUFSZ], a1[SYMREF_BUFSZ];
     gb_symref(a0, sizeof a0, sym, off);
     gb_symref(a1, sizeof a1, sym, off + 1);
     emit(out, "ld\ta,(%s)", a0); emit(out, "ld\t%s,a", lo);
@@ -4854,7 +4859,7 @@ static void emit_gb_word_load_abs(FILE *out, const char *sym, int off,
 /* Word store of a pair (lo/hi bytes) via absolute writes — preserves HL/DE. */
 static void emit_gb_word_store_abs(FILE *out, const char *sym, int off,
                                    const char *lo, const char *hi) {
-    char a0[80], a1[80];
+    char a0[SYMREF_BUFSZ], a1[SYMREF_BUFSZ];
     gb_symref(a0, sizeof a0, sym, off);
     gb_symref(a1, sizeof a1, sym, off + 1);
     emit(out, "ld\ta,%s", lo); emit(out, "ld\t(%s),a", a0);
@@ -4865,7 +4870,7 @@ static void emit_gb_word_store_abs(FILE *out, const char *sym, int off,
    DEHL contract (HL=low, DE=high, BC=low) for store_dehl_finalize. Clobbers
    A + BC. */
 static void emit_gb_long_load(FILE *out, const char *sym, int off) {
-    char a[80]; gb_symref(a, sizeof a, sym, off);
+    char a[SYMREF_BUFSZ]; gb_symref(a, sizeof a, sym, off);
     emit(out, "ld\thl,%s", a);
     emit(out, "ld\ta,(hl+)"); emit(out, "ld\tc,a");   /* C = b0 */
     emit(out, "ld\ta,(hl+)"); emit(out, "ld\tb,a");   /* B = b1  -> BC = low */
@@ -4887,7 +4892,7 @@ static int emit_gb_const_word_store(FILE *out, const Func *f, int src,
     /* An IR_LEA remat_def (&local, [remat-lea]) is sp-relative, not a
        link-time constant: it has no symbol to print. */
     if (!o || o->kind == IR_LEA) return 0;
-    char v[96];
+    char v[SYMREF_BUFSZ];
     if (o->kind == IR_LD_IMM)
         snprintf(v, sizeof v, "%lld", (long long)o->imm);
     else if (o->kind == IR_LD_STR)
@@ -4898,7 +4903,7 @@ static int emit_gb_const_word_store(FILE *out, const Func *f, int src,
     else
         snprintf(v, sizeof v, "%s%s", ir_sym_prefix(o->mem.sym),
                  ir_sym_name(o->mem.sym));
-    char d[80]; gb_symref(d, sizeof d, dsym, doff);
+    char d[SYMREF_BUFSZ]; gb_symref(d, sizeof d, dsym, doff);
     emit(out, "ld\thl,%s", d);
     /* Byte-split with & 255 / (>> 8) & 255, NOT % 256 / / 256: z80asm's `/` on a
        negative constant truncates toward zero (`(-5)/256` == 0), giving a wrong
@@ -7508,7 +7513,7 @@ static int gen_long_rmw_walk(FILE *out, Func *f, const Op *op)
     int hv = (gv == op->src[0]) ? op->src[1] : op->src[0];
     const Op *g = long_rmw_ld_of(f, gv), *h = long_mem_of(f, hv);
     if (!g || !h) return 0;
-    char gs[96], hs[96];
+    char gs[SYMREF_BUFSZ], hs[SYMREF_BUFSZ];
     snprintf(gs, sizeof gs, "%s%s%+d", ir_sym_prefix(g->mem.sym), ir_sym_name(g->mem.sym), g->mem.offset);
     snprintf(hs, sizeof hs, "%s%s%+d", ir_sym_prefix(h->mem.sym), ir_sym_name(h->mem.sym), h->mem.offset);
     int sub = (op->kind == IR_SUB);
@@ -7554,7 +7559,7 @@ static int gen_long_mem_rhs(FILE *out, Func *f, const Op *op)
         lhs = rhs; rhs = op->src[0];            /* commutative: operands swapped upstream */
     }
     if (!m) return 0;
-    char s0[96], s2[96];
+    char s0[SYMREF_BUFSZ], s2[SYMREF_BUFSZ];
     const char *pfx = ir_sym_prefix(m->mem.sym), *nm = ir_sym_name(m->mem.sym);
     snprintf(s0, sizeof s0, "%s%s%+d", pfx, nm, m->mem.offset);
     snprintf(s2, sizeof s2, "%s%s%+d", pfx, nm, m->mem.offset + 2);
@@ -7579,7 +7584,7 @@ static int gen_long_mem_rhs(FILE *out, Func *f, const Op *op)
                        : op->kind == IR_OR ? "or\t" : "xor\t";
         const char *mc = add ? "adc\ta," : mn;
         for (int i = 0; i < 4; i++) {
-            char sb[96];
+            char sb[SYMREF_BUFSZ];
             snprintf(sb, sizeof sb, "%s%s%+d", pfx, nm, m->mem.offset + i);
             emit(out, "ld\ta,(%s)", sb);
             emit(out, "%s%s", i == 0 ? mn : mc, rr[i]);

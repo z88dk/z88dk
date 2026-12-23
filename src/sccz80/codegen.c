@@ -1264,11 +1264,66 @@ int callstk(Type *type, int n, int isfarptr, int last_argument_size)
             ret -= 4;
         }
 
-        /* Discarding a stack word. Not through AF on the KR580VM1: POP PSW
-           loads MF, the data-bank select, so the bank would follow whatever
-           happened to be on the stack. */
+        /* The address is on the stack and the argument is in HL or DEHL.
+           Z80 push/pop af keeps every bit, so the address can travel in AF.
+           8080, 8085 and gbz80 force unused flag bits, so that round trip
+           changes the address. The VM1 also keeps the data-bank select in
+           the flags. BC is not an argument register: pop the address into
+           BC and call a stub that jumps through it. The call instruction
+           pushes the return address. A long-long return also leaves the
+           hidden __i64_acc pointer in the address slot. DEHL stays the
+           argument. gbz80 has no ex (sp),hl, and the open-coded swap
+           clobbers BC, so that CPU copies the slot by hand. */
+        if ( IS_808x() || IS_GBZ80() ) {
+            int tramp = getlabel();
+
+            ot("jp\t"); printlabel(label); nl();
+            postlabel(tramp);
+            ol("push\tbc");
+            ol("ret");
+            postlabel(label);
+            if ( type->return_type->kind == KIND_LONGLONG ) {
+                if ( IS_GBZ80() ) {
+                    push("hl");
+                    ol("ld\thl,__i64_acc");
+                    push("hl");
+                    ol("ld\thl,sp+4");
+                    ol("ld\ta,(hl)");
+                    ol("ld\tc,a");
+                    ol("inc\thl");
+                    ol("ld\ta,(hl)");
+                    ol("ld\tb,a");
+                    ol("ld\thl,sp+0");
+                    ol("ld\ta,(hl)");
+                    ol("ld\thl,sp+4");
+                    ol("ld\t(hl),a");
+                    ol("ld\thl,sp+1");
+                    ol("ld\ta,(hl)");
+                    ol("ld\thl,sp+5");
+                    ol("ld\t(hl),a");
+                    ol("ld\thl,sp+2");
+                    ol("ld\ta,(hl)");
+                    ol("inc\thl");
+                    ol("ld\th,(hl)");
+                    ol("ld\tl,a");
+                    ol("add\tsp,4");
+                    Zsp += 4;
+                } else {
+                    ol("pop\tbc");
+                    push("hl");
+                    ol("ld\thl,__i64_acc");
+                    ol("ex\t(sp),hl");
+                    Zsp += 2;
+                }
+            } else {
+                ol("pop\tbc");
+                Zsp += 2;
+            }
+            ot("call\t"); printlabel(tramp); nl();
+            return ret;
+        }
         if (CPU_POP_AF_IS_SAFE()) {
-            ol("pop\taf");  // TODO: 8080/gbz80 doesn't work here
+            ol("pop\taf");
         } else {
             ol("inc\tsp");
             ol("inc\tsp");

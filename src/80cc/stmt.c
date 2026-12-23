@@ -341,14 +341,23 @@ static struct nodepair *statement_inner(void)
                     struct nodepair *rest;
                     array *stmts = array_init(NULL);
 
-                    /* Labels stack: this one joins those already in front of the statement. */
+                    /* Labels stack: this one joins those already in front of the statement.
+                       The chain uses the whole buffer. snprintf stops at the end. */
                     if (named[0]) {
                         char own[LOOPNAMES];
+                        const char *tail;
+                        size_t nlen, tlen, room;
 
                         snprintf(own, sizeof(own), "%s", pending_loop_name);
-                        /* Each half is capped so the two together always fit. */
-                        snprintf(pending_loop_name, LOOPNAMES, "%.*s%.*s", LOOPNAMES / 2 - 1, named,
-                                 LOOPNAMES / 2 - 1, own[0] ? own + 1 : "|");
+                        tail = own[0] ? own + 1 : "|";
+                        nlen = strlen(named);
+                        tlen = strlen(tail);
+                        room = LOOPNAMES - 1;
+                        if (nlen > room) nlen = room;
+                        memcpy(pending_loop_name, named, nlen);
+                        if (tlen > room - nlen) tlen = room - nlen;
+                        memcpy(pending_loop_name + nlen, tail, tlen);
+                        pending_loop_name[nlen + tlen] = 0;
                     }
                     rest = statement();
 
@@ -983,7 +992,7 @@ Node *docase(void)
     swnext->label = getlabel();
     constexpr(&value,&valtype, 1);
     if ( kind_is_decimal(valtype))
-        warningfmt("invalid-value","Unexpected floating point encountered, taking int value");
+        errorfmt("Case label is not an integer constant", 1);
     if ( match("...") ) {
         /* GNU case range: `case 1 ... 5:` is a case for each value, all at one label. */
         double hi;
@@ -993,6 +1002,8 @@ Node *docase(void)
 
         ext_check("case-ranges", "gnu", "a case range");
         constexpr(&hi, &hitype, 1);
+        if ( kind_is_decimal(hitype) )
+            errorfmt("Case label is not an integer constant", 1);
         top = (long)hi;
         if ( top < lo ) {
             errorfmt("Empty case range", 0);

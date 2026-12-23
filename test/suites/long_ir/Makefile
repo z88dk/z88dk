@@ -2833,6 +2833,35 @@ $(call longir,constnamed,std fp 8080 8085 gbz80,-lm)
 $(call longir,parens,std fp 8080 8085 gbz80,-lm)
 $(call longir,structternary,std fp 8080 8085 gbz80,-lm)
 $(call longir,commasubscript,std fp 8080 8085 gbz80,-lm)
+$(call longir,commalval,std fp 8080 8085 gbz80,-lm)
+$(call longir,boolnorm,std fp 8080 8085 gbz80,-lm)
+$(call longir,mainfold,std fp 8080 8085 gbz80)
+$(call longir,loopstack,std fp 8080 8085 gbz80)
+$(call longir,symlong,std gbz80)
+$(call longir,symlong_bad,std gbz80)
+$(call longir,symbound,std 8080 8085 gbz80)
+$(call longir,derivedname,std 8080 8085 gbz80)
+$(call longir,caststor,std 8080 8085 gbz80)
+$(call longir,namedreg,std 8080 8085 gbz80)
+$(call longir,mainfall,std fp 8080 8085 gbz80)
+$(call longir,funcforge,std fp 8080 8085 gbz80)
+$(call longir,storlate,std fp 8080 8085 gbz80)
+$(call longir,kwident,std fp 8080 8085 gbz80)
+$(call longir,densestore,std fp 8080 8085 gbz80)
+$(call longir,mllocal,std fp 8080 8085 gbz80)
+
+# z88dk-80cc's own preprocessor must see the same __STDC_VERSION__ as zcc.
+.PHONY: test_directstd
+all: test_directstd
+test_directstd: directstd.c
+	z88dk-80cc -mz80 -DEXPECT_STD=202311L directstd.c -o directstd_def.asm
+	z88dk-80cc -mz80 --std=c89 -DEXPECT_STD=199901L directstd.c -o directstd_c89.asm
+	z88dk-80cc -mz80 --std=c99 -DEXPECT_STD=199901L directstd.c -o directstd_c99.asm
+	z88dk-80cc -mz80 --std=c11 -DEXPECT_STD=201112L directstd.c -o directstd_c11.asm
+	z88dk-80cc -mz80 --std=c17 -DEXPECT_STD=201710L directstd.c -o directstd_c17.asm
+	z88dk-80cc -mz80 --std=c23 -DEXPECT_STD=202311L directstd.c -o directstd_c23.asm
+	z88dk-80cc -mz80 --std=c2y -DEXPECT_STD=202400L directstd.c -o directstd_c2y.asm
+	rm -f directstd_def.asm directstd_c89.asm directstd_c99.asm directstd_c11.asm directstd_c17.asm directstd_c23.asm directstd_c2y.asm
 $(call longir,inlinespec,std fp 8080 8085 gbz80,-lm)
 
 # The attribute spellings must compile to exactly the keyword spellings
@@ -2934,6 +2963,67 @@ parserdiag.ok: parserdiag.c
 	  echo "$$out" | grep -q "$$msg" || { echo "parserdiag CASE $$n missing diagnostic '$$msg': $$out"; exit 1; }; \
 	done
 	@rm -f parserdiag.o
+	@touch $@
+
+# A second storage class after a same-line trailing class, and a
+# same-line block extern with an initialiser, are errors.
+all: storlate_bad.ok
+storlate_bad.ok: storlate_bad.c
+	@for n in 0 1 2 3 4 5; do \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c $< -o storlate_bad.o 2>&1) && { echo "storlate_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q -e "more than one storage class" -e "block-scope extern" || { echo "storlate_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f storlate_bad.o
+	@touch $@
+
+# A direct identifier past the symbol field is an error. Two names that
+# share a 126-character prefix must not become one symbol, in one file
+# or across two.
+all: symbound_bad.ok
+symbound_bad.ok: symbound_bad.c symbound_tua.c symbound_tub.c
+	@for n in 0 1 2 3; do \
+	  rm -f symbound_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c symbound_bad.c -o symbound_bad.o 2>&1) && { echo "symbound_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	  if echo "$$out" | grep -q "buffer overflow"; then echo "symbound_bad CASE $$n overflowed: $$out"; exit 1; fi; \
+	done
+	@rm -f symbound_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -clib=gbz80 -DCASE=0 -c symbound_bad.c -o symbound_bad.o 2>&1) && { echo "symbound_bad gbz80 compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound_bad gbz80 missing diagnostic: $$out"; exit 1; }
+	@rm -f symbound_tu.bin symbound_tua.o symbound_tub.o; \
+	  out=$$(zcc +test -vn -compiler=80cc symbound_tua.c symbound_tub.c -o symbound_tu.bin -m 2>&1) && { echo "symbound two-TU linked"; exit 1; }; \
+	  echo "$$out" | grep -q "a symbol name is too long" || { echo "symbound two-TU missing diagnostic: $$out"; exit 1; }
+	@rm -f symbound_bad.o symbound_tu.bin symbound_tua.o symbound_tub.o symbound_tu.map
+	@touch $@
+
+# A storage class is not a declarator name inside a cast or sizeof.
+all: caststor_bad.ok
+caststor_bad.ok: caststor_bad.c
+	@for n in 0 1 2 3 4 5 6 7 8 9 10 11; do \
+	  rm -f caststor_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c caststor_bad.c -o caststor_bad.o 2>&1) && { echo "caststor_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a storage class is not permitted in a type name" || { echo "caststor_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f caststor_bad.o
+	@touch $@
+
+# A storage class is not a parameter name in a declaration.
+all: parmstor_bad.ok
+parmstor_bad.ok: parmstor_bad.c
+	@for n in 0 1 2 3 4 5 6 7 8 9; do \
+	  rm -f parmstor_bad.o; \
+	  out=$$(zcc +test -vn -compiler=80cc -DCASE=$$n -c parmstor_bad.c -o parmstor_bad.o 2>&1) && { echo "parmstor_bad CASE $$n compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q "a storage class is not permitted in a type name" || { echo "parmstor_bad CASE $$n missing diagnostic: $$out"; exit 1; }; \
+	done
+	@rm -f parmstor_bad.o
+	@touch $@
+
+# A direct identifier that spells a reserved derived key is not that static.
+all: derivedkey_bad.ok
+derivedkey_bad.ok: derivedkey_bad.c
+	@out=$$(zcc +test -vn -compiler=80cc -c $< -o derivedkey_bad.o 2>&1) && { echo "derivedkey_bad compiles but must not"; exit 1; }; \
+	echo "$$out" | grep -q "a symbol name collides with a derived name" || { echo "derivedkey_bad missing diagnostic: $$out"; exit 1; }
+	@rm -f derivedkey_bad.o
 	@touch $@
 
 all: desigubits.ok

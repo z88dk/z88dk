@@ -233,6 +233,20 @@ char *token_name(struct token *t)
 	return tname(*t);
 }
 
+/* Compiler-facing spelling. The four bracket digraphs are the same tokens
+   as [ ] { }, so the text the compiler reads uses those characters.
+   token_name() keeps the source spelling for stringification. */
+char *output_token_name(struct token *t)
+{
+	switch (t->type) {
+	case DIG_LBRK: return "[";
+	case DIG_RBRK: return "]";
+	case DIG_LBRA: return "{";
+	case DIG_RBRA: return "}";
+	default:       return token_name(t);
+	}
+}
+
 /*
  * To speed up deeply nested and repeated inclusions, we:
  * -- use a hash table to remember where we found each file

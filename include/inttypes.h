@@ -1,9 +1,17 @@
 /*
  *  inttypes.h - format specifiers for the fixed-width types
  *
- *  Only the printf / scanf format macros are provided. intmax_t is a 32-bit
- *  long in the classic library, so PRIdMAX and friends are the long forms
- *  and imaxabs, imaxdiv, strtoimax and strtoumax do not exist.
+ *  Only the printf / scanf format macros are provided.
+ *  Classic intmax_t is long long on every CPU. PRI*MAX and SCN*MAX
+ *  are the long-long forms on every CPU, matching that type.
+ *  8080, 8085, gbz80, and vm1 printf have no 64-bit number conversion.
+ *  There %ll reads a long long and prints the low 32 bits: a value
+ *  that fits in a long prints correctly, and a wider value does not.
+ *  Classic scanf %ll stores eight bytes, a sign- or zero-extension of
+ *  its 32-bit accumulator. It does not accumulate a 64-bit magnitude.
+ *  PRI*64 stays undefined on 8080, 8085, gbz80, and vm1: those macros
+ *  name the full-width conversion, which those libraries do not have.
+ *  imaxabs, imaxdiv, strtoimax and strtoumax do not exist.
  */
 
 #ifndef __INTTYPES_H__
@@ -39,8 +47,8 @@
 #define PRIiFAST16     "d"
 #define PRIiFAST32     "ld"
 
-#define PRIdMAX        "ld"
-#define PRIiMAX        "ld"
+#define PRIdMAX        "lld"
+#define PRIiMAX        "lld"
 
 #define PRIdPTR        "d"
 #define PRIiPTR        "d"
@@ -93,17 +101,17 @@
 #define PRIXFAST16     "X"
 #define PRIXFAST32     "lX"
 
-#define PRIoMAX        "lo"
-#define PRIuMAX        "lu"
-#define PRIxMAX        "lx"
-#define PRIXMAX        "lX"
+#define PRIoMAX        "llo"
+#define PRIuMAX        "llu"
+#define PRIxMAX        "llx"
+#define PRIXMAX        "llX"
 
 #define PRIoPTR        "o"
 #define PRIuPTR        "u"
 #define PRIxPTR        "x"
 #define PRIXPTR        "X"
 
-#if !defined(__8080) && !defined(__GBZ80)
+#if !defined(__8080) && !defined(__GBZ80) && !defined(__8085) && !defined(__VM1)
 
 // 64-bit conversions. Needs the printf option for them:
 //   -pragma-define:CLIB_OPT_PRINTF_2=0x11f
@@ -157,8 +165,8 @@
 #define SCNiFAST16     "i"
 #define SCNiFAST32     "li"
 
-#define SCNdMAX        "ld"
-#define SCNiMAX        "li"
+#define SCNdMAX        "lld"
+#define SCNiMAX        "lli"
 
 #define SCNdPTR        "d"
 #define SCNiPTR        "i"
@@ -199,9 +207,9 @@
 #define SCNxFAST16     "x"
 #define SCNxFAST32     "lx"
 
-#define SCNoMAX        "lo"
-#define SCNuMAX        "lu"
-#define SCNxMAX        "lx"
+#define SCNoMAX        "llo"
+#define SCNuMAX        "llu"
+#define SCNxMAX        "llx"
 
 #define SCNoPTR        "o"
 #define SCNuPTR        "u"

@@ -2,6 +2,7 @@
    _Bool is a separate change and is not in this file. */
 #include "test.h"
 #include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -60,9 +61,15 @@ static void test_macros(void)
     Assert(LLONG_MIN == INT64_MIN, "LLONG_MIN");
     Assert(LLONG_MAX == INT64_MAX, "LLONG_MAX");
     Assert(ULLONG_MAX == UINT64_MAX, "ULLONG_MAX");
-    /* intmax_t stays a 32-bit long. Widening it is a library change. */
-    Assert(INTMAX_MAX == 2147483647L, "INTMAX_MAX");
-    Assert(UINTMAX_MAX == 4294967295UL, "UINTMAX_MAX");
+    Assert(INTMAX_MIN == INT64_MIN, "INTMAX_MIN");
+    Assert(INTMAX_MAX == INT64_MAX, "INTMAX_MAX");
+    Assert(UINTMAX_MAX == UINT64_MAX, "UINTMAX_MAX");
+    Assert(sizeof(intmax_t) == 8, "sizeof intmax_t");
+    Assert(sizeof(uintmax_t) == 8, "sizeof uintmax_t");
+    Assert(INTMAX_C(9223372036854775807) == INTMAX_MAX, "INTMAX_C");
+    Assert(UINTMAX_C(18446744073709551615) == UINTMAX_MAX, "UINTMAX_C");
+    Assert((ptrdiff_t)-1 < 0, "ptrdiff_t is signed");
+    Assert(MB_LEN_MAX >= 1, "MB_LEN_MAX");
     Assert(sizeof(INT64_C(1)) == 8, "sizeof INT64_C");
     Assert(sizeof(UINT64_C(1)) == 8, "sizeof UINT64_C");
 }

@@ -31,6 +31,12 @@ TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test
 TARGET_RC2014 = test_rc2014_rshift_CODE.bin test_rc2014_lshift_CODE.bin test_rc2014_compare_CODE.bin test_rc2014_compare0_CODE.bin test_rc2014_compare_const_CODE.bin test_rc2014_compare_mconst_CODE.bin test_rc2014_compare_castconst_CODE.bin test_rc2014_mult_CODE.bin test_rc2014_division_CODE.bin test_rc2014_bitfields_CODE.bin test_rc2014_bitwise_CODE.bin test_rc2014_uminus_CODE.bin test_rc2014_loops_CODE.bin test_rc2014_selfstruct_CODE.bin
 TARGET_KC160 = test_kc160_bitfields.bin test_kc160_rshift.bin test_kc160_lshift.bin test_kc160_compare.bin test_kc160_compare0.bin test_kc160_compare_const.bin test_kc160_compare_mconst.bin test_kc160_compare_castconst.bin test_kc160_mult.bin test_kc160_division.bin test_kc160_bitwise.bin test_kc160_selfstruct.bin test_kc160_bytefast.bin
 
+# intmax format macros: 8-byte SCN*MAX and a PRIdMAX that prints a long-range value
+TARGET_8080 += test_8080_intmaxfmt.bin
+TARGET_8085 += test_8085_intmaxfmt.bin
+TARGET_VM1 += test_vm1_intmaxfmt.bin
+TARGET_GBZ80 += test_gbz80_intmaxfmt.bin
+
 
 CFILES = $(wildcard *.c)
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.
@@ -114,7 +120,7 @@ endif
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -143,7 +149,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -151,7 +157,7 @@ all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genflo
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
-all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad
+all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad test_casefloat test_sizeofinc test_ucnchar test_desigoverlap
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
@@ -422,6 +428,34 @@ test_arrcast: arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c
 	rm -f arrcast.o arrcast_lit.o arrcast_call.o arrcast_auto.o arrcast.output arrcast_lit.output arrcast_call.output arrcast_auto.output
 # A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
+.PHONY: test_ucnchar
+test_ucnchar: ucnchar.c
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o ucnchar.o > ucnchar.output 2>&1
+	grep -F "does not fit a character constant" ucnchar.output
+	rm -f ucnchar.o ucnchar.output
+
+.PHONY: test_sizeofinc
+test_sizeofinc: sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofarr.c -o sizeofarr.o > sizeofarr.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofarr.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofinc.c -o sizeofinc.o > sizeofinc.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofinc.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_inc.c -o sizeofstar_inc.o > sizeofstar_inc.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_inc.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_paren.c -o sizeofstar_paren.o > sizeofstar_paren.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_paren.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_arr.c -o sizeofstar_arr.o > sizeofstar_arr.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_arr.output
+	-zcc +test -vn -c -compiler=$(COMPILER) sizeofstar_pexpr.c -o sizeofstar_pexpr.o > sizeofstar_pexpr.output 2>&1
+	grep -F "sizeof of incomplete type" sizeofstar_pexpr.output
+	rm -f sizeofarr.o sizeofarr.output sizeofinc.o sizeofinc.output sizeofstar_inc.o sizeofstar_inc.output sizeofstar_paren.o sizeofstar_paren.output sizeofstar_arr.o sizeofstar_arr.output sizeofstar_pexpr.o sizeofstar_pexpr.output
+
+.PHONY: test_casefloat
+test_casefloat: casefloat.c
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o casefloat.o > casefloat.output 2>&1
+	grep -F "Case label is not an integer constant" casefloat.output
+	rm -f casefloat.o casefloat.output
+
 test_labeldup: labeldup.c
 	-zcc +test -vn -c -compiler=$(COMPILER) $< -o labeldup.o > labeldup.output 2>&1
 	grep -F "Label 'twice' is already defined" labeldup.output
@@ -497,15 +531,15 @@ test_static_kr_linkage: static_kr.c
 # A second partial designator, and an overlapping union bitfield, are fatal.
 .PHONY: test_desigoverlap
 test_desigoverlap: desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c
-	-zcc +test -vn -c -compiler=sccz80 desig_chain.c -o desig_chain.o > desig_chain.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_chain.c -o desig_chain.o > desig_chain.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_chain.output
-	-zcc +test -vn -c -compiler=sccz80 desig_mix.c -o desig_mix.o > desig_mix.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_mix.c -o desig_mix.o > desig_mix.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_mix.output
-	-zcc +test -vn -c -compiler=sccz80 desig_anon.c -o desig_anon.o > desig_anon.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_anon.c -o desig_anon.o > desig_anon.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_anon.output
-	-zcc +test -vn -c -compiler=sccz80 desig_arr.c -o desig_arr.o > desig_arr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_arr.c -o desig_arr.o > desig_arr.output 2>&1
 	grep -F "Partial designated initialisers for the same member are not supported" desig_arr.output
-	-zcc +test -vn -c -compiler=sccz80 desig_ubits.c -o desig_ubits.o > desig_ubits.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) desig_ubits.c -o desig_ubits.o > desig_ubits.output 2>&1
 	grep -F "Overlapping bitfield designators are not supported" desig_ubits.output
 	rm -f desig_chain.o desig_mix.o desig_anon.o desig_arr.o desig_ubits.o \
 		desig_chain.output desig_mix.output desig_anon.output desig_arr.output desig_ubits.output
@@ -718,6 +752,23 @@ test_callee.bin: $(SOURCES) callee.c
 test_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 	$(call compile,-lm)
 	$(runtest)
+
+# The address of a fastcall function pointer used to travel through AF.
+# 8080, 8085 and gbz80 do not keep every flag bit, so the call missed.
+.PHONY: test_fnptrfast
+test_fnptrfast: fnptrfast.c
+	zcc +test -vn -compiler=sccz80 $< -o fnptrfast_z80.bin -m
+	z88dk-ticks -w 30 fnptrfast_z80.bin
+	zcc +test -vn -clib=8080 -compiler=sccz80 $< -o fnptrfast_8080.bin -m
+	z88dk-ticks -w 30 -m8080 fnptrfast_8080.bin
+	zcc +test -vn -clib=8085 -compiler=sccz80 $< -o fnptrfast_8085.bin -m
+	z88dk-ticks -w 30 -m8085 fnptrfast_8085.bin
+	zcc +test -vn -clib=gbz80 -compiler=sccz80 $< -o fnptrfast_gbz80.bin -m
+	z88dk-ticks -w 30 -mgbz80 fnptrfast_gbz80.bin
+	zcc +test -vn -clib=vm1 -compiler=sccz80 $< -o fnptrfast_vm1.bin -m
+	z88dk-ticks -w 30 -mvm1 fnptrfast_vm1.bin
+	rm -f fnptrfast_z80.bin fnptrfast_8080.bin fnptrfast_8085.bin fnptrfast_gbz80.bin fnptrfast_vm1.bin
+	rm -f fnptrfast_z80.map fnptrfast_8080.map fnptrfast_8085.map fnptrfast_gbz80.map fnptrfast_vm1.map
 
 # (long)1E5 is folded by sccz80 and calls ifix on 80cc.
 test_constlit.bin: $(SOURCES) constlit.c

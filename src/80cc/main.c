@@ -99,6 +99,7 @@ static char *nextarg(int n, char *s, int size);
 static void setup_sym(void);
 static void info(void);
 static void openout(void);
+static void cpp_pass_std_version(void);
 
 static void SetWarning(option *arg, char* val);
 static void SetDefine(option *arg, char *val);
@@ -301,6 +302,10 @@ int main(int argc, char** argv)
     filenum = 0;
     gargc = option_parse(sccz80_opts, argc, argv);
     clear();
+
+    /* Direct invocation spawns ucpp. zcc passes -std-version itself. */
+    if (!c_c1mode)
+        cpp_pass_std_version();
 
     if (gargc == 0) {
         info();
@@ -1150,6 +1155,24 @@ static void ir_opt_disable_add(const char *name, size_t len)
    leaves nothing rejected. Levels: 1 C99, 2 C11, 3 C17, 4 C23, 5 C2y; C89 is below all of them. */
 static int  std_level = 99;
 static char std_text[40];
+
+/* ucpp's own default is C99. The value here is the same one zcc passes.
+   --c1mode does not call this: the driver already set the macro. */
+static void cpp_pass_std_version(void)
+{
+    const char *ver = "202311L";
+    char buf[40];
+
+    switch (std_level) {
+    case 0: case 1: ver = "199901L"; break;
+    case 2:         ver = "201112L"; break;
+    case 3:         ver = "201710L"; break;
+    case 5:         ver = "202400L"; break;
+    default:        ver = "202311L"; break;
+    }
+    snprintf(buf, sizeof buf, "-std-version=%s", ver);
+    cpp_add_arg(buf);
+}
 
 static void opt_std(option *arg, char *val)
 {

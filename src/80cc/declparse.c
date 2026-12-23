@@ -14,6 +14,19 @@ static int decl_saw_register;
 /* Set while a declaration's storage class was found after a qualifier or type keyword
    (`const static int x`, `int const static y`): parse_type() then skips it. */
 int decl_strip_storage;
+
+/* The declaration being parsed may still meet a storage class (`int static x`,
+   `word static x`, or the same split across lines). Nested parameter, member,
+   and cast parses clear this so they do not take that storage. */
+static int decl_allow_late_storage;
+static int decl_late_seen;
+static int decl_late_storage;
+static int decl_strip_budget;
+static int decl_leading_storage;
+/* Storage class that applies to every name of this declarator list.
+   0 means none. A late typedef or extern is not repeated on the next
+   name, and the comma between names is left for the list loop. */
+static int decl_list_storage;
 /* Set while parsing a type name (parse_expr_type): an unspecified array
    bound (`[*]`, C2y) is legal there at every dimension, so the
    "must specify a dimension" guard in parse_decl_array is bypassed. */
@@ -352,7 +365,13 @@ static Type *parse_enum(Type *type)
         Type  *base;
 
         cmatch(':');
-        base = parse_type();
+        {
+            int saved_late = decl_allow_late_storage;
+
+            decl_allow_late_storage = 0;
+            base = parse_type();
+            decl_allow_late_storage = saved_late;
+        }
         if ( base && kind_is_integer(base->kind) && base->kind != KIND_ENUM ) {
             underlying = base;
         } else {
@@ -566,7 +585,13 @@ static void parse_struct_body(Type *str, char isstruct)
     do {
         // Read each field now */
         blanks();
-        elem = dodeclare2(&base_type, MODE_NONE);
+        {
+            int saved_late = decl_allow_late_storage;
+
+            decl_allow_late_storage = 0;
+            elem = dodeclare2(&base_type, MODE_NONE);
+            decl_allow_late_storage = saved_late;
+        }
         
         if ( elem != NULL ) {
             if ( !ispointer(elem) && elem->ptr && elem->ptr->tag && elem->ptr->tag->weak ) {
@@ -821,10 +846,60 @@ int scan_trailing_storage(void)
     return found;
 }
 
+/* Take one storage class that is not the first token of the declaration.
+   A class the same-line scan already counted is consumed and not counted again.
+   A second class is an error. Returns 1 when a keyword was consumed. */
+static int swallow_one_storage(void)
+{
+    int st;
+
+    if ( !decl_allow_late_storage && !decl_strip_storage )
+        return 0;
+    if ( swallow(KW_STATIC) )
+        st = LSTATIC;
+    else if ( swallow(KW_EXTERN) )
+        st = EXTERNAL;
+    else if ( swallow(KW_TYPEDEF) )
+        st = TYPDEF;
+    else
+        return 0;
+    if ( decl_strip_budget > 0 ) {
+        /* The same-line scan already counted this class. It is the
+           declaration's storage class, so a later one is a second class. */
+        decl_strip_budget--;
+        decl_leading_storage = 1;
+        return 1;
+    }
+    if ( decl_late_seen || decl_leading_storage )
+        errorfmt("more than one storage class in this declaration", 0);
+    decl_late_seen = 1;
+    decl_late_storage = st;
+    return 1;
+}
+
+/* const, volatile, constexpr, and a late storage class, in any order. */
+static void swallow_qualifiers(Type *type)
+{
+    for ( ;; ) {
+        if ( swallow(KW_CONSTEXPR) ) {
+            type->isconst = 1;
+            type->isconstexpr = 1;
+        } else if ( swallow(KW_CONST) )
+            type->isconst = 1;
+        else if ( swallow(KW_VOLATILE) )
+            type->isvolatile = 1;
+        else if ( swallow_one_storage() )
+            ;
+        else
+            break;
+        parse_function_specifiers();
+    }
+}
+
 /* Step over a storage class found between the type keywords (see scan_trailing_storage). */
 static void skip_strayed_storage(void)
 {
-    while ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
+    while ( swallow_one_storage() )
         ;
 }
 
@@ -847,7 +922,19 @@ static void absorb_trailing_specifiers(Type *type, struct spec_seen *seen)
     if ( type->enum_tag || type->isbool )
         return;
     for ( ;; ) {
-        if ( !seen->sign && swallow(KW_UNSIGNED) ) {
+        if ( swallow(KW_CONST) ) {
+            type->isconst = 1;
+            continue;
+        } else if ( swallow(KW_VOLATILE) ) {
+            type->isvolatile = 1;
+            continue;
+        } else if ( swallow(KW_CONSTEXPR) ) {
+            type->isconst = 1;
+            type->isconstexpr = 1;
+            continue;
+        } else if ( swallow_one_storage() ) {
+            continue;
+        } else if ( !seen->sign && swallow(KW_UNSIGNED) ) {
             type->isunsigned = 1;
             seen->sign = 1;
         } else if ( !seen->sign && swallow(KW_SIGNED) ) {
@@ -890,22 +977,9 @@ static Type *parse_type(void)
     parse_function_specifiers();
 
     type->len = 1;
-    /* const and volatile in either order, and more than once (C99: `const const int`). */
-    for (;;) {
-        if ( swallow(KW_CONSTEXPR)) {
-            type->isconst = 1;
-            type->isconstexpr = 1;
-        } else if ( swallow(KW_CONST)) {
-            type->isconst = 1;
-        } else if (swallow(KW_VOLATILE)) {
-            type->isvolatile = 1;
-        } else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) ) {
-            ;
-        } else {
-            break;
-        }
-        parse_function_specifiers();
-    }
+    /* const and volatile in either order, and more than once (C99: `const const int`).
+       A storage class may sit among them (`const static int`). */
+    swallow_qualifiers(type);
 
     if (swallow(KW_SFR)) {
         blanks();
@@ -938,6 +1012,8 @@ static Type *parse_type(void)
         seen.sign = 1;
     }
 
+    /* `unsigned const int`: the qualifier follows the sign. */
+    swallow_qualifiers(type);
     skip_strayed_storage();
     int declared_short = tk_peek_kw_at_lptr() == KW_SHORT;
 
@@ -984,9 +1060,11 @@ static Type *parse_type(void)
     } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
-    } else if ( tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL ) {
-        /* typeof(type-name) or typeof(expression): the expression is parsed
-           for its type and not evaluated */
+    } else if ( (tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL)
+                && tk_peek(current_tokeniser, 1) && tk_peek(current_tokeniser, 1)->kind == TK_LPAREN ) {
+        /* typeof(type-name) or typeof(expression). Without '(', the name is an
+           ordinary identifier (a variable or a typedef), which file scope already
+           accepted. */
         int    unqual = tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL;
         char   wasconst = type->isconst, wasvolatile = type->isvolatile;
         Type  *of;
@@ -1054,8 +1132,16 @@ static Type *parse_type(void)
     } else if ( swallow(KW_UNION)) {
         return parse_struct(type, 0);
     } else {
+        int saw_sign = seen.sign;
+        int was_unsigned = type->isunsigned;
         int chased = chase_typedef(type);
 
+        /* `unsigned const word` keeps the sign already parsed. A typedef
+           alone does not: chase_typedef copied that type as it was declared. */
+        if ( saw_sign && chased == 0 ) {
+            type->isunsigned = was_unsigned;
+            type->explicitly_signed = !was_unsigned;
+        }
         if ( chased < 0 && typed == 0 ) {
             FREENULL(type);
             return NULL;
@@ -1803,9 +1889,50 @@ Type *parse_parameter_list(Type *return_type)
     param_scope_depth++;
     do {
         decl_saw_register = 0;
-        param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
+        if ( decl_in_type_name ) {
+            /* `auto` is swallowed as a specifier, so a peek after a
+               failed declaration would see the closing parenthesis.
+               Reject it while it is still the next token. `register`
+               is swallowed too, and decl_saw_register records a bare
+               `(register)`. `register int` is a real parameter. */
+            int kw = tk_peek_kw_at_lptr();
+
+            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_AUTO )
+                errorfmt("a storage class is not permitted in a type name", 1);
+        }
+        {
+            int saved_late = decl_allow_late_storage;
+
+            /* `void f(int static x)` is not a storage class on the function. */
+            decl_allow_late_storage = 0;
+            param = dodeclare2(NULL, MODE_NONE); // STORAGE_AUTO);
+            decl_allow_late_storage = saved_late;
+        }
+
+        if ( param == NULL && decl_in_type_name ) {
+            /* `sizeof(char (*)(static))` is a type name. A storage class
+               is not an identifier in that parameter list. `register`
+               has already been swallowed; decl_saw_register is that case. */
+            int kw = tk_peek_kw_at_lptr();
+
+            if ( decl_saw_register
+                 || kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_REGISTER || kw == KW_AUTO )
+                errorfmt("a storage class is not permitted in a type name", 1);
+            errorfmt("a type is required for a parameter in a type name", 1);
+        }
 
         if ( param == NULL ) {
+            int kw = tk_peek_kw_at_lptr();
+
+            /* `int f(static)` is not an identifier list. symname()
+               would take the keyword as the parameter name. */
+            if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                 || kw == KW_AUTO ) {
+                errorfmt("a storage class is not permitted in a type name", 1);
+                swallow(kw);
+            }
             // KR Fake an argument
             if ( !iskr ) {
                 ext_check("kr-definition", "removed-in-c23", "a K&R-style function definition");
@@ -1971,6 +2098,21 @@ Type *parse_decl(char name[], Type *base_type)
             char pname[NAMESIZE];
             int  save = lptr;
 
+            /* `(int (static))` is still a type name, and `int f(int (static))`
+               is still a declaration. symname() would take the keyword
+               as the declarator. */
+            if ( decl_in_type_name || param_scope_depth > 0 ) {
+                int kw = tk_peek_kw_at_lptr();
+
+                if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                     || kw == KW_AUTO
+                     || (kw == KW_REGISTER && decl_in_type_name) ) {
+                    errorfmt("a storage class is not permitted in a type name", 1);
+                    swallow(kw);
+                    cmatch(')');
+                    return parse_decl_tail(base_type);
+                }
+            }
             if ( symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
                 snprintf(name, NAMESIZE, "%s", pname);
                 return parse_decl_tail(base_type);
@@ -2017,7 +2159,39 @@ Type *parse_decl(char name[], Type *base_type)
         return parse_decl(name, ptr);
     }
 
-    if ( symname(name) ) {
+    if ( decl_in_type_name ) {
+        /* symname() accepts a keyword, so a storage class here would be
+           taken as the declarator name and `(int static)1` would compile.
+           A storage class belongs before the type of a compound literal.
+           symname() is also what writes the trailing NUL. A type name has
+           no declarator, so clear the buffer before the peek: an unwritten
+           name is copied into the type. */
+        int kw;
+
+        name[0] = 0;
+        kw = tk_peek_kw_at_lptr();
+
+        if ( kw == KW_REGISTER && param_scope_depth > 0 ) {
+            /* `sizeof(char (*)(int register))`: register is the
+               parameter's storage class, not a declarator name. */
+            decl_saw_register = 1;
+            swallow(KW_REGISTER);
+        } else if ( kw == KW_STATIC || kw == KW_EXTERN || kw == KW_TYPEDEF
+                    || kw == KW_REGISTER || kw == KW_AUTO ) {
+            errorfmt("a storage class is not permitted in a type name", 1);
+            swallow(kw);
+        }
+    } else if ( param_scope_depth > 0
+                && (tk_peek_kw_at_lptr() == KW_STATIC
+                    || tk_peek_kw_at_lptr() == KW_EXTERN
+                    || tk_peek_kw_at_lptr() == KW_TYPEDEF
+                    || tk_peek_kw_at_lptr() == KW_AUTO) ) {
+        /* `int f(int static)` would take the keyword as the name.
+           `register` is not in that list: after the type word it is
+           the name, as in `unsigned register`. */
+        errorfmt("a storage class is not permitted in a type name", 1);
+        swallow(tk_peek_kw_at_lptr());
+    } else if ( symname(name) ) {
         // TODO, if we're casting then we shouldn't have a name
     } 
     
@@ -2047,7 +2221,13 @@ Type *parse_expr_type(void)
     int save_in_type_name = decl_in_type_name;
     Type *type;
     decl_in_type_name = 1;
-    type = dodeclare2(NULL, MODE_CAST);
+    {
+        int saved_late = decl_allow_late_storage;
+
+        decl_allow_late_storage = 0;
+        type = dodeclare2(NULL, MODE_CAST);
+        decl_allow_late_storage = saved_late;
+    }
     decl_in_type_name = save_in_type_name;
 
     if ( type && strlen(type->name)) {
@@ -2072,9 +2252,59 @@ Node *declare_local(int local_static)
     SYMBOL *sym;
     array *arr = array_init(NULL);
 
+    decl_allow_late_storage = 1;
+    decl_late_seen = 0;
+    decl_strip_budget = decl_strip_storage ? 1 : 0;
+    decl_leading_storage = local_static;
+    decl_list_storage = 0;
+
     do {
         type = dodeclare2(&base_type, MODE_NONE);
+        if ( decl_late_seen || decl_list_storage ) {
+            int late = decl_late_seen ? decl_late_storage : decl_list_storage;
+            int fresh = decl_late_seen;
+
+            decl_late_seen = 0;
+            if ( fresh ) {
+                if ( decl_leading_storage )
+                    errorfmt("more than one storage class in this declaration", 0);
+                decl_leading_storage = 1;
+                decl_list_storage = late;
+            }
+            if ( late == LSTATIC ) {
+                local_static = 1;
+            } else if ( late == TYPDEF && type != NULL && type->name[0] ) {
+                SYMBOL *tsym;
+
+                param_scope_depth++;
+                tsym = addloc(type->name, type, ID_VARIABLE, type->kind, 0);
+                param_scope_depth--;
+                if ( tsym ) {
+                    tsym->storage = TYPDEF;
+                    tsym->isassigned = 1;
+                }
+                if ( cmatch(';') ) {
+                    decl_allow_late_storage = 0;
+                    return ast_compound(arr);
+                }
+                /* The comma stays for the do-while test. continue would
+                   skip that test if the comma were already consumed. */
+                continue;
+            } else if ( late == EXTERNAL && type != NULL && type->name[0] ) {
+                sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, EXTERNAL);
+                sym->isassigned = 1;
+                if ( cmatch('=') )
+                    errorfmt("a block-scope extern cannot have an initialiser", 0);
+                array_add(arr, ast_decl(sym, NULL));
+                if ( cmatch(';') ) {
+                    decl_allow_late_storage = 0;
+                    return array_len(arr) == 1 ? array_get_byindex(arr, 0) : ast_compound(arr);
+                }
+                continue;
+            }
+        }
         if ( type == NULL ) {
+            decl_allow_late_storage = 0;
             return NULL;
         }
         /* `struct S { ... };` declares a tag and no object */
@@ -2113,7 +2343,7 @@ Node *declare_local(int local_static)
                 sym->isassigned = 1;
                 sym->initialised = 1;
                 peek_const_object(sym, type, 1);
-                initials(namebuf, type, &init_node);
+                initials(sym->name, type, &init_node);
             } else {
                 sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
             }
@@ -2186,7 +2416,7 @@ Node *declare_local(int local_static)
                             cmatch(',');
                             needchar('}');
                         }
-                        if ( type->isbool && !expr_type->isbool )
+                        if ( type->isbool && pair->node )
                             pair->node = ast_to_bool(pair->node);
                         if ( const_object_eligible(type, 1) && pair->node ) {
                             Node *folded = ast_fold_constants(pair->node);
@@ -2314,7 +2544,7 @@ static SYMBOL *declare_static_compound_literal(Type *type)
     }
     set_current_section("");             /* so the captured text names its own section */
     cap = outcapture_start();
-    initials(dropname, t, &init_node);
+    initials(sym->name, t, &init_node);
     text = outcapture_finish(cap, &len);
     gltptr = saved_gltptr;
     glblab = saved_glblab;
@@ -2474,6 +2704,11 @@ Type *dodeclare(enum storage_type storage)
 
     gen_emit_line(lineno);
 
+    decl_allow_late_storage = 1;
+    decl_late_seen = 0;
+    decl_strip_budget = decl_strip_storage ? 1 : 0;
+    decl_leading_storage = (storage != STATIK && !decl_strip_storage);
+
     if ( storage == TYPDEF ) mode = MODE_TYPEDEF;
     else if ( storage == EXTERNAL ) mode = MODE_EXTERN;
     else if ( storage == STATIK || storage == LSTATIC ) mode = MODE_TENTATIVE;
@@ -2493,8 +2728,20 @@ Type *dodeclare(enum storage_type storage)
         Type *type = dodeclare2(&base_type, mode);
         char  drop_name[NAMESIZE * 2];
         int   alloc_size;
+
+        if ( decl_late_seen ) {
+            if ( decl_leading_storage && storage != (enum storage_type)decl_late_storage )
+                errorfmt("more than one storage class in this declaration", 0);
+            storage = (enum storage_type)decl_late_storage;
+            if ( storage == TYPDEF ) mode = MODE_TYPEDEF;
+            else if ( storage == EXTERNAL ) mode = MODE_EXTERN;
+            else if ( storage == STATIK || storage == LSTATIC ) mode = MODE_TENTATIVE;
+            decl_late_seen = 0;
+            decl_leading_storage = 1;
+        }
         
         if ( type == NULL ) {
+            decl_allow_late_storage = 0;
             break;
         }
 
@@ -2619,6 +2866,14 @@ Type *dodeclare(enum storage_type storage)
             return type;
         }
 
+        /* `int extern x = 1` in a block is parsed here, not in
+           declare_local: the same-line scan hands it to dodeclare. */
+        if ( infunc && storage == EXTERNAL ) {
+            errorfmt("a block-scope extern cannot have an initialiser", 0);
+            decl_allow_late_storage = 0;
+            junk();
+            return type;
+        }
         needchar('=');
         sym->initialised = 1;
         /* Peek the initialiser: a constant integer makes the object usable in constant expressions (array sizes,
@@ -2759,6 +3014,11 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
     int   flags = 0;
     int isfar = 0;
 
+    /* parse_decl() does not always write a name (a type name, or a
+       function declarator that returns early). strcpy of this buffer
+       must still stop. */
+    namebuf[0] = 0;
+
     if ( base_type != NULL && *base_type != NULL ) {
         type = CALLOC(1,sizeof(*type));
         *type = **base_type;
@@ -2771,17 +3031,8 @@ static Type *dodeclare2_inner(Type **base_type, decl_mode mode)
         if ( base_type )
             *base_type = type;
             
-        /* `int const const x`: repeating a qualifier is allowed (C99). */
-        for ( ;; ) {
-            if ( swallow(KW_CONST) )
-                type->isconst = 1;
-            else if ( swallow(KW_VOLATILE) )
-                type->isvolatile = 1;
-            else if ( decl_strip_storage && (swallow(KW_STATIC) || swallow(KW_EXTERN) || swallow(KW_TYPEDEF)) )
-                ;
-            else
-                break;
-        }
+        /* `int const static x`: a qualifier or storage class may follow the type. */
+        swallow_qualifiers(type);
         attr_parse_pending();
         // Parse for z88dk flags
         while (blanks(), rcmatch('_')) {
@@ -2930,7 +3181,12 @@ void declare_func_kr(void)
 
     while ( cmatch(')') == 0 ) {
         /* Check for a type, we may have an implicit int function return */
-        Type *param = parse_type();
+        int saved_late = decl_allow_late_storage;
+        Type *param;
+
+        decl_allow_late_storage = 0;
+        param = parse_type();
+        decl_allow_late_storage = saved_late;
 
         if ( param != NULL ) {
             param = dodeclare2(&param, MODE_NONE);
@@ -2976,7 +3232,11 @@ static void handle_kr_type_parameters(Type *func)
     param_scope_depth++;
     while ( !rcmatch('{')) {
         int    i;
+        int    saved_late = decl_allow_late_storage;
+
+        decl_allow_late_storage = 0;
         param = dodeclare2(&base_type, MODE_NONE);
+        decl_allow_late_storage = saved_late;
         if ( param == NULL ) {
             break;
         }
@@ -3634,11 +3894,14 @@ static void declfunc(Type *functype, enum storage_type storage)
     struct nodepair *pair;
     {
         pair = statement();
-        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. A trailing `return 0;` is
-           dead code when the body already returns on every path. */
+        /* C99 5.1.2.2.3: reaching the } that ends main returns 0. Do not
+           append that return when every path already leaves, including a
+           constant condition. Folded conditions are dropped later: a
+           return that becomes unconditional nulls the trailing return. */
         if (pair && pair->node && strcmp(functype->name, "main") == 0
             && functype->return_type && functype->return_type->kind == KIND_INT
-            && (functype->flags & (NAKED | NORETURN)) == 0) {
+            && (functype->flags & (NAKED | NORETURN)) == 0
+            && !ast_stmt_exits(pair->node)) {
             array *body = array_init(NULL);
             array_add(body, pair->node);
             array_add(body, ast_return(ast_literal_int(functype->return_type, 0), functype->return_type));

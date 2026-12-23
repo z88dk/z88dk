@@ -176,6 +176,7 @@ extern JMP_BUF eval_exception;
  * from cpp.c
  */
 #define token_name		ucpp_token_name
+#define output_token_name	ucpp_output_token_name
 #define throw_away		ucpp_throw_away
 #define garbage_collect		ucpp_garbage_collect
 #define init_buf_lexer_state	ucpp_init_buf_lexer_state
@@ -184,6 +185,7 @@ extern JMP_BUF eval_exception;
 #endif
 
 char *token_name(struct token *);
+char *output_token_name(struct token *);
 void throw_away(struct garbage_fifo *, char *);
 void garbage_collect(struct garbage_fifo *);
 void init_buf_lexer_state(struct lexer_state *, int);

@@ -2190,26 +2190,50 @@ static int literal_truthy(Node *n)
     return -1;
 }
 
-/* True if `n` ends control flow at the top level — return, goto, or a
-   compound whose last statement does. Used to drop subsequent dead
-   siblings. */
-static int unconditionally_exits(Node *n)
+/* True if control never falls out of `n`. A compound counts when its
+   last live statement does: a nulled tail (code already dropped after
+   an earlier return) does not hide that return. A constant if counts
+   when the taken arm does. Both arms of an if count together. */
+int ast_stmt_exits(Node *n)
 {
+    Node *c;
+    int t;
+
     if (!n) return 0;
     switch (n->ast_type) {
     case AST_RETURN:
     case AST_JUMP:
         return 1;
     case AST_CRITICAL:
-        return unconditionally_exits(n->operand);
+        return ast_stmt_exits(n->operand);
     case AST_COMPOUND_STMT: {
         int len = (int)array_len(n->stmts);
-        if (len == 0) return 0;
-        return unconditionally_exits(array_get_byindex(n->stmts, len - 1));
+        int i;
+
+        for (i = len - 1; i >= 0; i--) {
+            Node *s = array_get_byindex(n->stmts, i);
+            if (s) return ast_stmt_exits(s);
+        }
+        return 0;
     }
+    case AST_IF:
+    case AST_TERNARY:
+        c = n->cond;
+        while (c && c->ast_type == OP_DEREF) c = c->operand;
+        t = literal_truthy(c);
+        if (t == 1) return ast_stmt_exits(n->then);
+        if (t == 0) return n->els ? ast_stmt_exits(n->els) : 0;
+        if (n->els && ast_stmt_exits(n->then) && ast_stmt_exits(n->els))
+            return 1;
+        return 0;
     default:
         return 0;
     }
+}
+
+static int unconditionally_exits(Node *n)
+{
+    return ast_stmt_exits(n);
 }
 
 static void dc_visit(const AstSlot *slot, void *ctx)
@@ -6372,13 +6396,18 @@ Node *ast_opt_run(Node *root)
  * with a clone of the literal.
  *
  * Invalidations:
- *   - assignment to the var
+ *   - assignment to the var (including one nested in an expression)
  *   - pre/post-step on the var
  *   - address-of (`&x`) — once a pointer escapes we can't track writes
  *   - any function call seen anywhere in the tree (might write through
  *     escaped pointers / globals / locals via earlier &x)
  * Nested control structures (if-bodies, loop bodies): the env is passed
  * down by *copy*; modifications inside don't leak back.
+ * `&&` / `||`: the left operand always runs. The right runs only when
+ * the left does not already decide the result. A write on that right
+ * updates the env when the right always runs, and drops the old value
+ * when the right might be skipped. A skipped right cannot publish a
+ * write into the env.
  * Loops: invalidate everything before entering the body — any var
  * mutated by the loop body would otherwise be propagated wrongly past
  * the first iteration.
@@ -6477,6 +6506,82 @@ static void prop_env_invalidate_escaped(prop_env *e)
 
 /* Forward decls for the recursive walker. */
 static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape);
+
+/* A bare local, or a deref of one, names the symbol a store writes. */
+static SYMBOL *prop_written_local(Node *lv)
+{
+    if (!lv) return NULL;
+    if (lv->ast_type == AST_LOCAL_VAR) return lv->sym;
+    if ((lv->ast_type == OP_DEREF || lv->ast_type == AST_DEREF)
+        && lv->operand && lv->operand->ast_type == AST_LOCAL_VAR)
+        return lv->operand->sym;
+    return NULL;
+}
+
+/* Drop tracked values that `n` may store. Used when `n` might not run,
+   so a later read must see the real local rather than the old constant. */
+static void prop_kill_writes(Node *n, prop_env *env);
+
+static void prop_kill_visit(const AstSlot *slot, void *ctx)
+{
+    prop_kill_writes(ast_slot_get(slot), (prop_env *)ctx);
+}
+
+static void prop_kill_writes(Node *n, prop_env *env)
+{
+    SYMBOL *sym;
+
+    if (!n) return;
+    switch (n->ast_type) {
+    case OP_ASSIGN:
+    case OP_AADD: case OP_ASUB: case OP_AMULT:
+    case OP_ADIV: case OP_AMOD:
+    case OP_AAND: case OP_AOR: case OP_AXOR:
+    case OP_ASSHR: case OP_ASSHL:
+        sym = prop_written_local(n->left);
+        if (sym) prop_env_remove(env, sym);
+        break;
+    case OP_PRE_INC: case OP_POST_INC:
+    case OP_PRE_DEC: case OP_POST_DEC:
+        sym = prop_written_local(n->operand);
+        if (sym) prop_env_remove(env, sym);
+        break;
+    default:
+        break;
+    }
+    ast_for_each_child(n, prop_kill_visit, env);
+}
+
+/* 1 when `n` is a constant, and *truth is its boolean value. */
+static int prop_literal_truth(const Node *n, int *truth)
+{
+    if (!n || n->ast_type != AST_LITERAL) return 0;
+    *truth = n->zval != 0;
+    return 1;
+}
+
+/* `runs` is 1 (always), 0 (never), or -1 (maybe). A maybe-run tree is
+   walked on a copy so its stores do not become the value of a skipped
+   path. Direct stores then kill the outer value. An indirect store
+   only updates the copy, so escaped locals are dropped from the outer
+   env after the walk: `&local` is registered during that walk. */
+static void prop_walk_side(Node **slot, prop_env *env, int *had, int runs)
+{
+    prop_env copy;
+
+    if (!slot || !*slot) return;
+    if (runs == 1) {
+        *slot = prop_walk(*slot, env, had);
+        return;
+    }
+    prop_env_clone(&copy, env);
+    *slot = prop_walk(*slot, &copy, had);
+    prop_env_free(&copy);
+    if (runs < 0) {
+        prop_kill_writes(*slot, env);
+        prop_env_invalidate_escaped(env);
+    }
+}
 
 /* Detect things that would invalidate the whole env if seen anywhere
    inside an expression: function calls, address-of-local. We let
@@ -6748,7 +6853,39 @@ static Node *prop_walk(Node *node, prop_env *env, int *had_call_or_escape)
                         || node->left->ast_type == AST_DEREF)) {
             prop_env_invalidate_escaped(env);
         }
+        /* A nested `n = 3` is not a statement, so the compound handler
+           never sees it. Record it here. A short-circuit walk that might
+           skip this store uses a copy of the env and then kills `n`. */
+        if (node->left && node->left->ast_type == AST_LOCAL_VAR && node->left->sym) {
+            Node *lit = NULL;
+
+            if (node->right) node->right = ast_fold_constants(node->right);
+            if (node->right && node->right->ast_type == AST_LITERAL
+                && prop_eligible(node->left->sym))
+                lit = coerce_literal_to_sym(node->right, node->left->sym);
+            if (lit) prop_env_set(env, node->left->sym, lit);
+            else     prop_env_remove(env, node->left->sym);
+        }
         return node;
+
+    case OP_ANDAND:
+    case OP_OROR: {
+        /* Left always runs. Right runs only when left does not settle
+           the operator: true settles `||`, false settles `&&`. */
+        int truth = 0, known, runs;
+
+        if (node->left)
+            node->left = prop_walk(node->left, env, had_call_or_escape);
+        known = prop_literal_truth(node->left, &truth);
+        if (!known)
+            runs = -1;
+        else if (node->ast_type == OP_ANDAND)
+            runs = truth ? 1 : 0;
+        else
+            runs = truth ? 0 : 1;
+        prop_walk_side(&node->right, env, had_call_or_escape, runs);
+        return node;
+    }
 
     case OP_AADD: case OP_ASUB: case OP_AMULT:
     case OP_ADIV: case OP_AMOD:

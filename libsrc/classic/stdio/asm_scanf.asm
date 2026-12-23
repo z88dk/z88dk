@@ -20,6 +20,7 @@
     EXTERN  __scanf_reset_flags
     EXTERN  __scanf_set_width
     EXTERN  __scanf_set_longflag
+    EXTERN  __scanf_set_llflag
     EXTERN  __scanf_get_fp
     EXTERN  __scanf_increment_bytesread
     EXTERN  __scanf_decrement_bytesread
@@ -209,6 +210,16 @@ IF __CPU_INTEL__ | __CPU_GBZ80__
     call    __scanf_set_longflag
 ELSE
     set     1,(ix-3)
+ENDIF
+    ; A second l selects the long-long store (eight bytes).
+    ld      a,(hl)
+    cp      'l'
+    jr      nz,get_next_char
+    inc     hl
+IF __CPU_INTEL__ | __CPU_GBZ80__
+    call    __scanf_set_llflag
+ELSE
+    set     4,(ix-3)
 ENDIF
 get_next_char:
     ld      c,(hl)

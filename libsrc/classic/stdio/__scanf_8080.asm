@@ -16,6 +16,8 @@ PUBLIC  __scanf_set_width
 PUBLIC  __scanf_get_width
 PUBLIC  __scanf_set_signflag
 PUBLIC  __scanf_set_longflag
+PUBLIC  __scanf_set_llflag
+PUBLIC  __scanf_check_llflag
 PUBLIC  __scanf_set_suppressed
 PUBLIC  __scanf_reset_flags
 PUBLIC  __scanf_set_caretflag
@@ -160,6 +162,14 @@ __scanf_set_signflag:
 __scanf_set_longflag:
     ld      a,2
     jp      __scanf_set_flags
+
+__scanf_set_llflag:
+    ld      a,16            ;bit 4
+    jp      __scanf_set_flags
+
+__scanf_check_llflag:
+    ld      a,16
+    jp      __scanf_check_flag
 
 __scanf_set_caretflag:
     ld      a,128

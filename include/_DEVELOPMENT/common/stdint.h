@@ -93,6 +93,8 @@ typedef unsigned long long     uintmax_t;
 
 #ifdef __SCCZ80
 
+/* intmax_t stays long. The newlib inttypes objects are long aliases,
+   so a long long intmax_t would change that ABI. */
 typedef long                   intmax_t;
 typedef unsigned long          uintmax_t;
 

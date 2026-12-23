@@ -28,7 +28,7 @@ typedef double zdouble;
 typedef long double zdouble;
 #endif
 
-#define TK_NAME_MAX 127     /* matches NAMESIZE-1 */
+#define TK_NAME_MAX 127     /* scratch capacity; a symbol stops at NAMESIZE-1 */
 #define TK_STRING_MAX 4096  /* per-token; longer strings are an error */
 
 /* Keyword sub-kinds carried in Token.kw_id when Token.kind == TK_KEYWORD.
