@@ -2915,6 +2915,29 @@ static int debug_named_local(const Func *f, int v);
    Needs the index to start at the constant 0 so `c = n` needs no arithmetic and
    cannot overflow, a bound that is not written in the loop, and the test to read
    the index before its step. --opt-disable=countdown turns it off. */
+/* Move the counter's `dec` to the end of its block, past the pointer steps IVSR
+   put after it, so the test that follows can use the Z it leaves. */
+static void countdown_sink_step(BB *bb, int at)
+{
+    int c = bb->ops[at].dst;
+    for (int j = at; j + 1 < bb->n_ops; j++) {
+        const Op *n = &bb->ops[j + 1];
+        int uses[8];
+        if (n->kind == IR_BR || n->kind == IR_BR_ZERO || n->kind == IR_BR_COND
+            || n->dst == c) return;
+        if (n->kind != IR_NOP) {
+            int nu = ir_op_uses_count(n);
+            if (nu > 8) return;
+            nu = ir_op_uses(n, uses, nu);
+            for (int k = 0; k < nu; k++)
+                if (uses[k] == c) return;
+        }
+        Op t = bb->ops[j];
+        bb->ops[j] = bb->ops[j + 1];
+        bb->ops[j + 1] = t;
+    }
+}
+
 static int countdown_loop(Func *f, int h, int latch, int ph)
 {
     int lo = h, hi = latch;
@@ -3000,6 +3023,7 @@ static int countdown_loop(Func *f, int h, int latch, int ph)
     step->kind = IR_DEC; step->dst = c; step->src[0] = c; step->src[1] = -1;
     step->imm = 0;
     f->bbs[ph].ops[s_oi].kind = IR_NOP;
+    countdown_sink_step(&f->bbs[s_ib], s_ii);
     return 1;
 }
 

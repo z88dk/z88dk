@@ -13551,6 +13551,8 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         }
         prev_crit_bb = bb->id;
         emit_bb_label(out, bb->id);
+        /* Flags left by the block above say nothing about another way in. */
+        if (bb_pred_cnt[bb->id] > 1) L.rs.z_from_a = L.rs.z_from_v = 0;
         /* The long data-stack is per-BB. Any push/pop imbalance at
            a BB boundary would shift sp for unrelated code. The critical
            word is the one push that does cross: it is the entry depth. */

@@ -496,6 +496,14 @@ loopblock_8080_asm.ok: loopblock_8080_asm.asm
 	@grep -q 'block_loop' $< || { echo "8080: no inline block loop"; exit 1; }
 	@touch $@
 all: loopblock_8080_asm.ok
+$(call longir,countz,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# In mix4 the branch follows the counter's `dec` at once: no reload, no `or a`.
+countz_asm.asm: countz.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+countz_asm.ok: countz_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} f=="mix4" && /^\tdec\t(\(|[bcde]$$)/{getline; if ($$0 ~ /^\t(jr|jp)\tnz,/) ok=1} END{if(!ok){print "mix4: counter reloaded after its dec"; exit 1}}' $<
+	@touch $@
+all: countz_asm.ok
 $(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,homedemote,gbz80 8080 8085,-lm)
 $(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
