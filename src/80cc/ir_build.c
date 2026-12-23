@@ -1599,6 +1599,32 @@ static int emit_acc_int_binop(Builder *b, const char *stem,
     return dst;
 }
 
+/* The step an i64 `add`/`sub` by literal `rhs` amounts to: +1, -1, or 0 for any
+   other operand. A step is `l_i64_inc`/`l_i64_dec` on the accumulator, with no
+   constant to load and no operand to push. */
+static int i64_unit_step(const char *stem, Node *rhs)
+{
+    int sub = !strcmp(stem, "sub");
+    if (!sub && strcmp(stem, "add")) return 0;
+    if (!rhs || rhs->ast_type != AST_LITERAL || opt_disabled("i64-unit-step")
+        || !kind_is_integer(node_value_kind(rhs))) return 0;
+    uint64_t v = rhs->int_literal ? node_int_bits(rhs)
+                                  : (uint64_t)(int64_t)node_int_value(rhs);
+    int step = v == 1 ? 1 : v == ~(uint64_t)0 ? -1 : 0;
+    return sub ? -step : step;
+}
+
+static int emit_acc_int_unary(Builder *b, int src_v, const char *name);
+
+/* `v stem rv` as i64, or `v` stepped by one when `step` is non-zero. */
+static int emit_acc_int_binop_or_step(Builder *b, const char *stem, int v,
+                                      int rv, int is_unsigned, int step)
+{
+    if (step)
+        return emit_acc_int_unary(b, v, step > 0 ? "l_i64_inc" : "l_i64_dec");
+    return emit_acc_int_binop(b, stem, v, rv, is_unsigned);
+}
+
 /* i64 shift (stem "shl"/"shr"): `val` is the i64 value (pushed), the count's
    low byte goes in A — the count-in-A helper entries shift by A, so the count
    is never widened to an i64. A LITERAL count (has_imm) is emitted as `ld a,N`
@@ -2791,7 +2817,8 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
     int count_is_imm = is_shift && cn && cn->ast_type == AST_LITERAL;
     int64_t count_imm = count_is_imm ? node_int_value(cn) : 0;
     int rv = -1;
-    if (!count_is_imm) {
+    int step = is_shift ? 0 : i64_unit_step(stem, n->right);
+    if (!count_is_imm && !step) {
         rv = build_expr(b, n->right);
         if (rv < 0) return -1;
         if (!is_shift) {
@@ -2817,7 +2844,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
             ld->dst = loaded; ld->mem.kind = IR_MEM_VREG;
             ld->mem.base = addr; ld->mem.elem = KIND_LONGLONG;
             int res = is_shift ? emit_acc_int_shift(b, stem, loaded, rv, count_imm, count_is_imm, is_uns)
-                               : emit_acc_int_binop(b, stem, loaded, rv, is_uns);
+                               : emit_acc_int_binop_or_step(b, stem, loaded, rv, is_uns, step);
             if (res < 0) return -1;
             Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
             st->src[0] = res; st->mem.kind = IR_MEM_VREG;
@@ -2825,7 +2852,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
             return res;
         }
         int res = is_shift ? emit_acc_int_shift(b, stem, lhs_v, rv, count_imm, count_is_imm, is_uns)
-                           : emit_acc_int_binop(b, stem, lhs_v, rv, is_uns);
+                           : emit_acc_int_binop_or_step(b, stem, lhs_v, rv, is_uns, step);
         if (res < 0) return -1;
         ir_emit_mov(cur_bb(b), lhs_v, res);
         return lhs_v;
@@ -2838,7 +2865,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
         ld->dst = loaded; ld->mem.kind = IR_MEM_SYM; ld->mem.sym = g;
         ld->mem.elem = KIND_LONGLONG;
         int res = is_shift ? emit_acc_int_shift(b, stem, loaded, rv, count_imm, count_is_imm, is_uns)
-                           : emit_acc_int_binop(b, stem, loaded, rv, is_uns);
+                           : emit_acc_int_binop_or_step(b, stem, loaded, rv, is_uns, step);
         if (res < 0) return -1;
         Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
         st->src[0] = res; st->mem.kind = IR_MEM_SYM; st->mem.sym = g;
@@ -2855,7 +2882,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
     ld->mem.base = ptr_v; ld->mem.elem = KIND_LONGLONG;
     ld->mem.bank_fn = bf;
     int res = is_shift ? emit_acc_int_shift(b, stem, loaded, rv, count_imm, count_is_imm, is_uns)
-                       : emit_acc_int_binop(b, stem, loaded, rv, is_uns);
+                       : emit_acc_int_binop_or_step(b, stem, loaded, rv, is_uns, step);
     if (res < 0) return -1;
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = res; st->mem.kind = IR_MEM_VREG;
@@ -3360,6 +3387,12 @@ static int build_binop_i64(Builder *b, Node *n)
         return dst;
     }
     if (stem) {
+        int step = i64_unit_step(stem, n->right);
+        if (step) {
+            l = promote_to_acc_int(b, l, lvt && lvt->isunsigned);
+            if (l < 0) return -1;
+            return emit_acc_int_binop_or_step(b, stem, l, -1, is_uns, step);
+        }
         int r = build_i64_operand(b, n->right, rvt && rvt->isunsigned);
         if (r < 0) return -1;
         l = promote_to_acc_int(b, l, lvt && lvt->isunsigned);

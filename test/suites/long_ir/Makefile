@@ -1123,6 +1123,16 @@ licmcall_off.bin: $(SOURCES) licmcall.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: licmcall_off.bin
 $(call longir,aliaspick,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,i64step,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Every unit step is a helper step: no 64-bit add or subtract is left.
+i64step_asm.asm: i64step.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+i64step_asm.ok: i64step_asm.asm
+	@sed -n '/^\._add1/,/^\._popcount:/p;/^\._popcount/,/^\._test_i64step/p' $< | grep -qE 'call	l_i64_sub$$' && { echo "unit step left as a subtract"; exit 1; } || true
+	@grep -q 'l_i64_dec' $< && grep -q 'l_i64_inc' $< || { echo "no helper step"; exit 1; }
+	@sed -n '/^\._popcount/,/^\._test_i64step/p' $< | grep -q 'l_i64_dec' || { echo "u - 1 not a decrement"; exit 1; }
+	@touch $@
+all: i64step_asm.ok
 $(call longir,pureattr,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # hoist_*: the call is made outside the loop; keep_*: it stays; drop_unused: it is not made.
 pureattr_asm.asm: pureattr.c
