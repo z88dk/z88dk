@@ -14,22 +14,10 @@ From the repository root, run:
 python3 test/suites/gen_bench_matrix3.py > /tmp/BENCH_MATRIX.table
 ```
 
-Pass benchmark names to measure a subset. Run the full generator before you
-update the committed table.
+Pass benchmark names to measure a subset.
 
-## Maintaining the committed snapshot
+## Recorded results
 
-`../BENCH_MATRIX.txt` is the current committed snapshot. Keep exactly one
-complete matrix table there; do not append prior reports or old snapshots.
-
-To update it:
-
-1. Append the outgoing committed table and its measurement notes to the local
-   `../BENCH_MATRIX.history.txt` archive before regenerating the table.
-2. Run the full generator and save its output as a complete table.
-3. Replace the table in `../BENCH_MATRIX.txt` and update its metadata lines.
-4. Commit `../BENCH_MATRIX.txt`; keep `../BENCH_MATRIX.history.txt` untracked.
-
-Git history also retains earlier committed versions of the table. The local
-archive preserves the prior appended reports and notes without growing the
-committed snapshot.
+Results are not committed here. They are recorded in the
+[z88dk-bench](https://github.com/z88dk/z88dk-bench) repository with
+`../bench_history.py`; its README has the commands.
