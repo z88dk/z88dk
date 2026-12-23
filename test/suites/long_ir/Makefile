@@ -528,6 +528,22 @@ all: tosbound_asm.ok
 $(call longir,hlpinflip,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrbyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrargs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,spaddrofs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The offset is part of the stack-address load, not stepped on after it.
+spaddrofs_asm.asm: spaddrofs.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+spaddrofs_asm.ok: spaddrofs_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'add hl,sp (inc hl|dec hl|ld de,-?[0-9]+ add hl,de pop de)' && { echo "offset not folded into the stack address"; exit 1; } || true
+	@touch $@
+all: spaddrofs_asm.ok
+$(call longir,deadconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# No load of the constant between the refill and the decrement that follows it.
+deadconst_asm.asm: deadconst.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+deadconst_asm.ok: deadconst_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld hl,32769 (L_|xor|jp |jr |dec )' && { echo "unread constant load"; exit 1; } || true
+	@touch $@
+all: deadconst_asm.ok
 $(call longir,framememb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # Member accesses through the inlined pointer use the frame register.
 framememb_asm.asm: framememb.c

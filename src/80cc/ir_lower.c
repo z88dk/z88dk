@@ -2937,6 +2937,24 @@ static int gbwm_kills_de(const char *line, const InstrEffects *e)
     return e->d_write && e->e_write;
 }
 
+/* `ld l,X` and `ld h,Y` side by side (either order), neither reading H or L:
+   together they replace HL. Only dead-ld-hl-const asks: the gbz80 word-access
+   rewrites, given this answer, fire where the result lays out worse. */
+static int gbwm_see_halves;
+
+static int gbwm_kills_hl_halves(char **lines, int n, const char *drop, int j)
+{
+    int l = !strncmp(lines[j], "\tld\tl,", 6);
+    if (!l && strncmp(lines[j], "\tld\th,", 6)) return 0;
+    int k = j + 1;
+    while (k < n && (drop[k] || !strncmp(lines[k], "\tC_LINE", 7))) k++;
+    if (k >= n || strncmp(lines[k], l ? "\tld\th," : "\tld\tl,", 6)) return 0;
+    char a[96], b[96];
+    snprintf(a, sizeof a, "\tx\t%s", lines[j] + 6);
+    snprintf(b, sizeof b, "\tx\t%s", lines[k] + 6);
+    return !line_reads_pair(a, "hl", 'h', 'l') && !line_reads_pair(b, "hl", 'h', 'l');
+}
+
 /* Non-zero if A (want_a), HL (want_hl) or DE (want_de) may be read on some
    path from line `start`. `ex de,hl` swaps the HL and DE questions rather
    than reading DE: the sweep counts it as a reader, which loses the common
@@ -2962,6 +2980,8 @@ static int gbwm_live_walk(char **lines, int n, const char *drop, int start,
             int t = want_hl; want_hl = want_de; want_de = t;
             continue;
         }
+        if (want_hl && gbwm_see_halves && gbwm_kills_hl_halves(lines, n, drop, j))
+            want_hl = 0;
         char tgt[64];
         /* A plain `ret` ends the function: DE is dead there unless it carries
            the return value; A and HL are not modelled, so they stay live. */
@@ -4087,6 +4107,64 @@ static void filter_byte_ret(FILE *out, FILE *src)
 
 /* Backward BC-liveness sweep: delete every dead `ld bc,hl` park. Also carries
    the DE park sweep above — one pass, one line decomposition per line. */
+/* [dead-ld-hl-const] `ld hl,N` that no path reads: a rematerialised constant
+   loaded at its definition for a consumer that did not come. */
+static void fold_dead_ld_hl_const(char **lines, char *drop, int n)
+{
+    if (opt_disabled("dead-ld-hl-const")) return;
+    for (int i = 0; i + 1 < n; i++) {
+        long v; char c1[4];
+        if (drop[i] || sscanf(lines[i], "\tld\thl,%ld%1[\n]", &v, c1) != 2) continue;
+        gbwm_see_halves = 1;
+        if (gbwm_dead_after3(lines, n, drop, i + 1, 0, 1, 0)) drop[i] = 1;
+        gbwm_see_halves = 0;
+    }
+}
+
+/* [sp-addr-ofs] Fold a constant step into the sp offset it follows:
+   `ld hl,K; add hl,sp; inc hl` (or dec, or `ld de,M; add hl,de`) becomes
+   `ld hl,K'; add hl,sp`. The steps leave the same HL; the de form also needs DE
+   dead, since it drops the load, and carry dead when an offset is negative. Runs last,
+   so the other folds see the unfolded shape. */
+static void fold_sp_addr_ofs(char **lines, char *drop, int n)
+{
+    if (opt_disabled("sp-addr-ofs")) return;
+    for (int i = 0; i + 1 < n; i++) {
+        if (drop[i]) continue;
+        long k, m; char c1[4];
+        if (sscanf(lines[i], "\tld\thl,%ld%1[\n]", &k, c1) != 2) continue;
+        int j = i + 1;
+        while (j < n && (drop[j] || !strncmp(lines[j], "\tC_LINE", 7))) j++;
+        if (j >= n || strcmp(lines[j], "\tadd\thl,sp\n")) continue;
+        long total = k;
+        int folded = 0;
+        for (j++; j < n; j++) {
+            if (drop[j] || !strncmp(lines[j], "\tC_LINE", 7)) continue;
+            if (!strcmp(lines[j], "\tinc\thl\n")) total++;
+            else if (!strcmp(lines[j], "\tdec\thl\n")) total--;
+            else if (sscanf(lines[j], "\tld\tde,%ld%1[\n]", &m, c1) == 2) {
+                int a = j + 1;
+                while (a < n && (drop[a] || !strncmp(lines[a], "\tC_LINE", 7))) a++;
+                if (a >= n || strcmp(lines[a], "\tadd\thl,de\n")) break;
+                if (!gbwm_dead_after3(lines, n, drop, a + 1, 0, 0, 1)) break;
+                /* non-negative offsets carry alike, short of sp wrapping */
+                if ((m < 0 || total < 0) && !carry_dead_after(lines, drop, n, a + 1))
+                    break;
+                total += m;
+                drop[a] = 1;
+            }
+            else break;
+            drop[j] = 1;
+            folded = 1;
+        }
+        if (!folded) continue;
+        char buf[40];
+        snprintf(buf, sizeof buf, "\tld\thl,%ld\n", total);
+        free(lines[i]);
+        lines[i] = strdup(buf);
+    }
+}
+
 static void filter_dead_bc_parks(FILE *out, FILE *src)
 {
     char **lines;
@@ -4122,6 +4200,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
            from the backward sweep below), so it runs as a pre-pass here. */
         fold_dead_de_reload(lines, drop, n);
         fold_dead_sp_addr(lines, drop, n);
+        fold_dead_ld_hl_const(lines, drop, n);
         fold_dead_ex_de_hl(lines, drop, n);
         fold_ex_pair_dead_hl(lines, drop, n);
         fold_arg_pop_hl(lines, drop, n);
@@ -4452,6 +4531,7 @@ static void filter_dead_bc_parks(FILE *out, FILE *src)
         }
         for (int k = 0; k < nlbl; k++) free(lbl[k]);
         free(lbl); free(lb); free(lc); free(lf); free(ldl); free(lel);
+        fold_sp_addr_ofs(lines, drop, n);
     }
     for (int i = 0; i < n; i++) {
         if (!drop || !drop[i]) fputs(lines[i], out);
