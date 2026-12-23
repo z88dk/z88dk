@@ -49,11 +49,14 @@ COLUMNS = ["sccz80+inline", "xcc -Os", "xcc -Of", "x80cc", "llvmz80", "sdcc",
            "80cc-fp", "80cc-sp"]
 
 
+# zcc maps x80cc to z80 or 8080 code; it has no rabbit or gbz80 support
+X80CC_CPUS = ("z80", "z80n", "z180", "ez80", "kc160", "r800", "8080", "8085", "vm1")
+
 def cpus_for(col):
     if col in ("xcc -Os", "xcc -Of", "llvmz80"):
         return ["z80"]
-    if col == "x80cc":
-        return ["z80", "8080"]
+    if col == "x80cc":   # the CPUs zcc accepts it for
+        return [c for c, *_ in gm.CPUS if c in X80CC_CPUS]
     if col == "sdcc":
         return [c for c, *_ in gm.CPUS if c in gm.SDCC_CPUS]
     if col == "80cc-fp":
