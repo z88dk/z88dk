@@ -2059,7 +2059,14 @@ Type *parse_decl_func(Type *base_type)
     /* A struct (or union) return is kept as such: the caller passes a hidden
        result-buffer pointer, like long long does. */
 
-    return parse_parameter_list(base_type);
+    /* Each parameter is a declaration with attributes of its own, and
+       dodeclare2 clears the pending set when it finishes one. Keep the
+       function's: `static __attribute__((naked)) void f(void)`. */
+    AttrBag mine = pending_attrs;
+    attr_clear_pending();
+    Type *func = parse_parameter_list(base_type);
+    pending_attrs = mine;
+    return func;
 }
 
 
