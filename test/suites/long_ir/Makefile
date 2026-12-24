@@ -1459,7 +1459,13 @@ $(call longir,leaimm,8085 8080,-lm)
 $(call longir,csparam,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,csparam,8080 gbz80,-lm)
 $(call longir,rotl32,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
-$(call longir,rotl32,8080 gbz80,-lm)
+$(call longir,rotl32,8080 8085 vm1 gbz80 ez80 z80n z180 r800 kc160 kc160_fp,-lm)
+rotl32_asm.asm: rotl32.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+rotl32_asm.ok: rotl32_asm.asm
+	@grep -qE 'call[[:space:]]+l_ls[lr]_dehl' $< && { echo "constant rotate calls a helper"; exit 1; } || true
+	@touch $@
+all: rotl32_asm.ok
 $(call longir,mux,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,mux,8080 gbz80,-lm)
 $(call longir,demorgan,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)

@@ -547,11 +547,7 @@ static void immconv_apply(Func *f, BB *bb, const int idx[],
    of two (the second shift reloaded the slot after the first
    clobbered DEHL), and the lowering byte-permutes + bit-rotates in
    registers instead of running two count-N shift loops + a 4-byte OR.
-   Width-4 only.
-
-   The ROTL lowering bit-rotates via CB-prefix srl/rl — 8080/8085 only
-   have RAL/RAR through A, so the pattern is excluded there (exclude_cpus)
-   and the SHL|SHR|OR triple lowers via the shift helpers instead. */
+   Width-4 only. The 8080 family, with no CB rotates, goes through A. */
 
 enum { RV_V = 1, RV_T1, RV_T2 };   /* rotl binding vars */
 
@@ -932,9 +928,6 @@ static const PatternDef ir_patterns[] = {
 
     { .name = "rotl", .n_ops = 3,
       .flags = IR_PAT_EITHER_ORDER | IR_PAT_COMMUTATIVE,
-      /* gen_rotl emits CB shifts (srl/rr/set); on the 8080 family (no CB ops)
-         leave the SHL|SHR|OR unfused so it lowers via the shift helpers. */
-      .exclude_cpus = CPU_8080 | CPU_8085 | CPU_KR580VM1,
       .ops = {
           { .kind = IR_SHL, .dst = RV_T1, .src0 = RV_V,
             .imm_pred = IR_IMM_ANY, .width = 4 },

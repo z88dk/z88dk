@@ -268,7 +268,12 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
-  Open: 32-bit constant rotates on the 8080 family are still two helper loops and an OR (`rotl`).
+- **32-bit constant rotates on the 8080 family (24/12/2026, `pattern:rotl`).** The fusion was off
+  there for want of CB rotates, so a rotate was two helper loops and an OR. It is now the same byte
+  permutation as elsewhere plus up to five left or two right bits: `add hl,hl; rl de` on the 8085;
+  on the 8080 and VM1 each half shifts through A and the bits that fall out are swapped, with C as
+  scratch. md5: -31 % ticks and -2608 bytes on the 8080 and VM1, -29 % and -2699 on the 8085; no
+  other benchmark has one. Test `rotl32`.
 - **Memory builtins on every CPU (24/12/2026, `mem-inline-808x`, `builtin-callee`).** `sys/compiler.h`
   no longer disables the builtins for 80cc on the 8080, 8085 and VM1, and a constant-count
   `memcpy`, `memset` or `= {0}` of any size is an inline loop there and on gbz80 (the 8080 family

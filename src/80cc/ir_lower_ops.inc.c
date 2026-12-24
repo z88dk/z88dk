@@ -1240,6 +1240,58 @@ static int gen_extract_byte(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* DEHL rotated left by 1..5 bits on the 8080 family, which has no CB rotates.
+   BC is free: a width-4 value keeps every BC home away. */
+static void emit_rotl_dehl_808x(FILE *out, const Func *f, int bits)
+{
+    if (IS_8085() || bits == 1) {
+        for (int i = 0; i < bits; i++) {
+            emit(out, "add\thl,hl");
+            if (IS_8085()) {
+                emit(out, "rl\tde");                 /* RDEL */
+            } else {
+                emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a");
+            }
+            emit_skip(out, f, "nc", 1);
+            emit(out, "inc\tl");
+        }
+        return;
+    }
+    /* Each half shifted on its own, its top bits collected in A; each half's
+       top bits are then the other half's low bits. */
+    for (int half = 0; half < 2; half++) {
+        emit(out, "xor\ta");
+        for (int i = 0; i < bits; i++) {
+            emit(out, "add\thl,hl");
+            emit(out, "rla");
+        }
+        if (half == 0) {
+            emit(out, "ld\tc,a");
+            emit_ex_de_hl(out);
+        }
+    }
+    emit(out, "or\te");
+    emit(out, "ld\te,a");
+    emit(out, "ld\ta,c");
+    emit(out, "or\tl");
+    emit(out, "ld\tl,a");
+    emit_ex_de_hl(out);
+}
+
+/* DEHL rotated right by one bit through A. */
+static void emit_rotr1_dehl_808x(FILE *out)
+{
+    static const char r[] = "dehl";
+    emit(out, "ld\ta,l");
+    emit(out, "rrca");                               /* CY = the wrapped bit */
+    for (int i = 0; i < 4; i++) {
+        emit(out, "ld\ta,%c", r[i]);
+        emit(out, "rra");
+        emit(out, "ld\t%c,a", r[i]);
+    }
+}
+
 static int gen_rotl(FILE *out, Func *f, const Op *op)
 {
     /* Long rotate-left by a constant (ir_opt_fuse_rotl). One
@@ -1281,7 +1333,7 @@ static int gen_rotl(FILE *out, Func *f, const Op *op)
     int byte_rot = n >> 3;
     int bits = n & 7;
     int right = 0;
-    if (bits > 4) {
+    if (bits > (IS_808x() ? 5 : 4)) {
         /* e.g. rot 7 = byte-rot 8 then bit-rot RIGHT 1. */
         byte_rot = (byte_rot + 1) & 3;
         right = 8 - bits;
@@ -1305,6 +1357,12 @@ static int gen_rotl(FILE *out, Func *f, const Op *op)
         emit(out, "ld\te,d");
         emit(out, "ld\td,a");
         break;
+    }
+    if (IS_808x()) {
+        if (bits) emit_rotl_dehl_808x(out, f, bits);
+        for (int i = 0; i < right; i++) emit_rotr1_dehl_808x(out);
+        invalidate_a_cache();
+        bits = right = 0;
     }
     for (int i = 0; i < bits; i++) {
         /* 32-bit left rotate by 1: shift left, wrap bit31 into bit0
