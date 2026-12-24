@@ -13150,6 +13150,22 @@ static int flip_cost_budget(void)
     return k;
 }
 
+/* Real benchmarks cost under 10 bytes for each 1 %, or (md5's Transform) 570. */
+#define SPFLIP_BYTES_PER_PCT 64
+
+/* Bytes by which render_size overstates `ld (hl),r` (3 for 1) and `ld (hl),n` (3 for 2).
+   An SP form is full of them and an IX form has few, so the flip's growth limit takes them
+   off. render_size itself stays: other picks are tuned on it (ADR 0189). */
+static long hl_store_overcount(FILE *fp)
+{
+    char ln[1024]; long n = 0;
+    rewind(fp);
+    while (fgets(ln, sizeof ln, fp))
+        if (!strncmp(ln, "\tld\t(hl),", 9))
+            n += (strchr("abcdehl", ln[9]) && (ln[10] == '\n' || ln[10] == '\t')) ? 2 : 1;
+    return n;
+}
+
 int ir_lower_func_flip(FILE *out, Func *f)
 {
     extern int c_framepointer_is_ix;
@@ -13275,12 +13291,19 @@ int ir_lower_func_flip(FILE *out, Func *f)
             long a = metric == 2 ? render_ticks(spf, f) : render_size(spf);
             long b = metric == 2 ? render_ticks(fpf, f) : render_size(fpf);
             long as = render_size(spf), bs = render_size(fpf);
+            long grow = (as - hl_store_overcount(spf)) - (bs - hl_store_overcount(fpf));
             if (fold) { fclose(spf); fclose(fpf); }
-            if (getenv("IR_SPFLIP_LOG")) fprintf(stderr, "SPFLIP-DECIDE %s sp=%ld fp=%ld metric=%d\n", nm, a, b, metric);
+            if (getenv("IR_SPFLIP_LOG")) fprintf(stderr, "SPFLIP-DECIDE %s sp=%ld/%ldB fp=%ld/%ldB grow=%ld metric=%d\n", nm, a, as, b, bs, grow, metric);
             if (metric == 2) {
                 /* The estimate is a static sum (both arms of a conditional count), so a small
                    gain is noise: the sp form must be clearly faster, or no slower and no bigger. */
                 if (!(a * 100 <= b * 98 || (a <= b && as <= bs)))
+                    ok = 0;
+                /* Nor may it cost more than SPFLIP_BYTES_PER_PCT for each 1 % of the
+                   function's estimated time it saves, unless speed is asked for. */
+                if (ok && !c_opt_code_speed_all && grow > 0
+                    && (double)grow * b > 100.0 * SPFLIP_BYTES_PER_PCT * (b - a)
+                    && !opt_disabled("sp-flip-growth"))
                     ok = 0;
             } else if (a >= b) ok = 0;
         }

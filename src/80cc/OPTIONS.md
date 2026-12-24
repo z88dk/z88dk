@@ -283,6 +283,7 @@ exists (ADR 0010).
 | `tos-rmw-bc` | an in-place word add/subtract on the top-of-stack slot stages a BC-held operand through DE instead of `add/sbc hl,bc` |
 | `fastcall-slot-drop` | a register argument in a register home keeps its frame slot even when the render never reads it |
 | `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
+| `sp-flip-growth` | an SP form that is estimated faster is taken however much larger it is, instead of only when it costs at most 64 bytes for each 1 % of the function's estimated time it saves (`--opt-code-speed` ignores the limit) |
 | `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
 | `fastcall1-fast` | a `__z88dk_fastcall(1)` entry always stashes HL in BC and places both arguments through DE, even when each could take one push or one move |
 | `fastcall1-keep` | after the `__z88dk_fastcall(1)` fast entry the lowerer forgets that a pushed argument is still in DE/HL |

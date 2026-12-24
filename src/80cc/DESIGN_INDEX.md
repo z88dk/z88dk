@@ -268,6 +268,16 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **A growth limit on the sp flip (24/12/2026, `sp-flip-growth`).** The flip took any SP form
+  estimated 2 % faster, so md5's `Transform` on the R800 grew 1.3 KB for 2.4 %. An SP form may now
+  cost at most 64 bytes for each 1 % of the function's estimated time it saves; `--opt-code-speed`
+  is exempt. Measured one function at a time, every other growing flip in the benchmarks costs 10
+  bytes per 1 % or less and `Transform` about 570, so the limit is not delicate there. In 742 files
+  (z80, r800, z180, ez80) it refuses one more, umchess's `D` on z80, which is on the line at 66; the
+  next is 33. `render_size` counts `ld (hl),r` as 3 bytes, not 1, which doubled the apparent
+  growth: corrected for this test only, since other picks are tuned on it (ADR 0189). Scoring after
+  the mulchain fold on every CPU, as the eZ80 does, moved the sizes by 8 bytes at most.
+  `IR_SPFLIP_LOG` prints the corrected growth.
 - **Long add of a stack operand (24/12/2026, `long-add-swap`).** A long add with its second operand
   in registers pushed it, loaded the first and popped; it now adds the first from its slot byte by
   byte. Once rejected: ADR 0072 has the reason that changed. sp mode, not where `(sp+d)` loads
