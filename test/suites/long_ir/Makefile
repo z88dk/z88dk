@@ -602,6 +602,16 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# Constant counts are inline and variable ones use the callee entry, also where there is no ldir.
+$(call longir,memblock,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+memblock_asm.asm: memblock.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+memblock_asm.ok: memblock_asm.asm
+	@sed -n '/^\._copy16$$/,/ret/p' $< | grep -q 'block_loop' || { echo "memcpy of 16 not inline"; exit 1; }
+	@sed -n '/^\._fill16$$/,/ret/p' $< | grep -q 'block_loop' || { echo "memset of 16 not inline"; exit 1; }
+	@sed -n '/^\._copyn$$/,/ret/p' $< | grep -q 'memcpy_callee' || { echo "variable memcpy not a callee call"; exit 1; }
+	@touch $@
+all: memblock_asm.ok
 # hl-park-dead: `reuse` widens a byte into DE with HL pushed around it; an asm block keeps its pair.
 $(call longir,hlpark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 hlpark_asm.asm: hlpark.c

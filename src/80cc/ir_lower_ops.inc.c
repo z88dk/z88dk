@@ -1488,8 +1488,12 @@ static int gen_memset(FILE *out, Func *f, const Op *op)
     int save_bc = L.rs.bc;
     if (bc_live) emit(out, "push\tbc");
     if (IS_808x() || IS_GBZ80()) {
-        static const char *const body[] = { "ld\t(hl+),e" };
-        emit_counted_loop(out, n, body, 1);
+        /* gbz80 steps HL in the store only from A; the 8080 family has no such
+           store, and `ld (hl),e; inc hl` costs the same from either. */
+        static const char *const body_e[] = { "ld\t(hl+),e" };
+        static const char *const body_a[] = { "ld\t(hl+),a" };
+        if (IS_GBZ80()) emit(out, "ld\ta,e");
+        emit_counted_loop(out, n, IS_GBZ80() ? body_a : body_e, 1);
     } else if (n < 256) {
         int lbl = L.cmp_label_counter++;
         emit(out, "ld\tb,%d", n);

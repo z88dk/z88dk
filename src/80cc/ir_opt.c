@@ -9061,8 +9061,9 @@ int ir_opt_tail_forward(Func *f)
         if (ci->tail) continue;
 
         /* the call and its result */
-        if (!ci->target || ci->fnptr_vreg >= 0 || ci->abi != IR_ABI_SMALLC) continue;
-        if (ci->flags & not_plain) continue;
+        if (!ci->target || ci->fnptr_vreg >= 0) continue;
+        if (!ci->plain_name && ci->abi != IR_ABI_SMALLC) continue;
+        if (ci->flags & not_plain & ~(ci->plain_name ? CALLEE : 0)) continue;
         if (ci->is_variadic || ci->ret_longlong || ci->returns_twice || ci->is_critical
             || ci->far_fnptr)
             continue;
@@ -9103,6 +9104,11 @@ int ir_opt_tail_forward(Func *f)
                 bb->ops[k].kind = IR_NOP;
                 bb->ops[k].src[0] = bb->ops[k].src[1] = -1;
             }
+        if (ci->plain_name) {        /* our caller pops them, so not the callee form */
+            ci->target_name = ci->plain_name;
+            ci->abi = IR_ABI_SMALLC;
+            ci->flags &= ~CALLEE;
+        }
         ci->n_args = 0;
         ci->pre_pushed = 0;
         ci->ret_vreg = -1;

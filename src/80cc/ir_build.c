@@ -249,15 +249,21 @@ static int coerce_float_to_int_kind(Builder *b, int v, Node *src,
 static int init_typed_region(Builder *b, int base, int off,
                              Type *t, Node *init, int *budget);
 
-/* The inline mem/str loop forms (IR_MEMSET ldir/djnz, IR_MEMCPY ldir,
-   IR_STRCPY ldi, IR_STRCHR jr) use Z80-only block ops and relative
-   jumps. 8080/8085 lack them; gbz80 encodes them differently than the
-   IR loop forms emit. On those targets we keep the inline only for the
-   pure ld/inc unrolls (tiny counts) and otherwise fall back to the
-   library call — correct, just not inlined. */
+/* The inline string loops (IR_STRCPY ldi, IR_STRCHR jr) use Z80-only block
+   ops and relative jumps. The 8080 family lacks them and gbz80 encodes them
+   differently, so those CPUs call the library. */
 static int ir_inline_block_ops_ok(void)
 {
     return !IS_808x() && !IS_GBZ80();
+}
+
+/* IR_MEMCPY and IR_MEMSET of any constant count: without `ldir` the lowerer
+   counts the bytes in an inline loop (emit_counted_loop). The 8080 family has
+   no short jump, so there the loop is a few bytes more than the call. */
+static int ir_inline_copy_ok(void)
+{
+    if (ir_inline_block_ops_ok()) return 1;
+    return !opt_disabled("mem-inline-808x") && !(IS_808x() && c_opt_code_size);
 }
 
 /* A control-flow call argument (?:, &&, ||) ends the block and spills the
@@ -5568,7 +5574,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             Node *cnt = array_get_byindex(n->args, 2);
             if (cnt && cnt->ast_type == AST_LITERAL
                 && cnt->zval > 0 && cnt->zval <= 65536
-                && (cnt->zval <= 8 || ir_inline_block_ops_ok())) {
+                && (cnt->zval <= 8 || ir_inline_copy_ok())) {
                 int dst_v = build_expr(b, array_get_byindex(n->args, 0));
                 if (dst_v < 0) return -1;
                 int c_v = build_expr(b, array_get_byindex(n->args, 1));
@@ -5592,7 +5598,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             Node *cnt = array_get_byindex(n->args, 2);
             if (cnt && cnt->ast_type == AST_LITERAL
                 && cnt->zval > 0 && cnt->zval <= 65536
-                && (cnt->zval <= 3 || ir_inline_block_ops_ok())) {
+                && (cnt->zval <= 3 || ir_inline_copy_ok())) {
                 int dst_v = build_expr(b, array_get_byindex(n->args, 0));
                 if (dst_v < 0) return -1;
                 int src_v = build_expr(b, array_get_byindex(n->args, 1));
@@ -6012,11 +6018,22 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            same-name/same-ABI library function, which the smallc lib
            provides; the prefix/ABI come from the (LIBRARY __smallc)
            builtin sym, so only the emitted name changes. */
+        int builtin_callee = 0;
         if (strncmp(n->sym->name, "__builtin_", 10) == 0) {
             const char *base = n->sym->name + 10;
             if (!strcmp(base, "memset") || !strcmp(base, "memcpy")
-             || !strcmp(base, "strcpy") || !strcmp(base, "strchr"))
+             || !strcmp(base, "strcpy") || !strcmp(base, "strchr")) {
                 ci->target_name = base;
+                /* The callee form takes the same pushes and pops them itself. */
+                if (!IS_GBZ80() && !opt_disabled("builtin-callee")) {
+                    ci->target_name = !strcmp(base, "memset") ? "memset_callee"
+                                    : !strcmp(base, "memcpy") ? "memcpy_callee"
+                                    : !strcmp(base, "strcpy") ? "strcpy_callee"
+                                    : "strchr_callee";
+                    ci->plain_name = base;
+                    builtin_callee = 1;
+                }
+            }
         }
         ci->fnptr_vreg = -1;
         ci->args       = args;
@@ -6029,6 +6046,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            overrides — last arg goes in HL/DEHL, rest pushed in ABI
            order. */
         uint32_t flags = n->sym->ctype ? n->sym->ctype->flags : 0;
+        if (builtin_callee) flags |= CALLEE;
         if ((flags & SDCCCALL1) && sc1_has_wide_double(n->sym->ctype)) {
             free(args); free(arg_pushed_bytes);
             return build_fail("__sdcccall(1) call needs 4-byte doubles for a "
@@ -9580,7 +9598,7 @@ static int build_stmt(Builder *b, Node *n)
                    (unrolls small / `ldir` large) rather than per-element stores
                    that blow the budget on a big array-of-struct. */
                 if (init_is_all_zero(n->declvar)
-                    && (sz <= 8 || ir_inline_block_ops_ok())) {
+                    && (sz <= 8 || ir_inline_copy_ok())) {
                     int zc = new_temp_kind(b, KIND_INT);
                     ir_emit_ld_imm(cur_bb(b), zc, 0);
                     Op *ms = ir_op_emit(cur_bb(b), IR_MEMSET);

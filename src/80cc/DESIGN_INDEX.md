@@ -262,6 +262,15 @@ Size across the corpus before implementing.
 
 ## Recently closed (ADR has the detail)
 
+- **Memory builtins on every CPU (24/12/2026, `mem-inline-808x`, `builtin-callee`).** `sys/compiler.h`
+  no longer disables the builtins for 80cc on the 8080, 8085 and VM1, and a constant-count
+  `memcpy`, `memset` or `= {0}` of any size is an inline loop there and on gbz80 (the 8080 family
+  keeps the call under `--opt-code-size`). A builtin that is not inlined calls the `_callee`
+  routine, except on gbz80; `tail-forward` turns it back into the plain one. Per call: 8080 and VM1
+  about 205 T less, 8085 167 T, gbz80 300 to 340 T. An 8080 site is up to a few bytes larger, a
+  gbz80 one smaller; z80 variable-count calls save 3 bytes. Test `memblock`.
+- **`iy-lone-temp` exception kept (24/12/2026).** Requiring the accumulator to be spilled before a
+  lone temp may take IY changes five functions and makes `m4gcd` 1.7 % slower.
 - **Pushed words HL still holds (24/12/2026, `hl-park-dead`).** `push hl` ... `pop hl` with no HL
   write, SP operand, label or jump between is removed in `ir_lower_fold_mulchain_de`, on the
   chosen render, so it cannot upset a render pick except through the score, which reads the same

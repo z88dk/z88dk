@@ -506,6 +506,9 @@ typedef struct {
                                target sym's name (keeps target for ABI/
                                prefix). Used to redirect inline builtins
                                like __builtin_memset → the real memset. */
+    const char *plain_name; /* target_name is a library routine's callee form:
+                               the caller-cleans one with the same arguments, for
+                               ir_opt_tail_forward. NULL otherwise. */
     int      fnptr_vreg;    /* indirect call: vreg holding fnptr (-1 if direct) */
     uint32_t flags;         /* copy of the target's ctype->flags — the
                                special calling conventions are read off this
