@@ -35,6 +35,18 @@ static unsigned char slow_n(unsigned int x, unsigned int sh, unsigned int m)
     return (unsigned char)r;
 }
 
+/* Count is a parameter. The operand is an int, not a byte lvalue. */
+static unsigned char ref_shl(unsigned int x, unsigned int n)
+{
+    return (unsigned char)((x & 255u) << n);
+}
+
+/* Signed arithmetic >> 7 of a negative int is -1, not a 0/1 bit. */
+static unsigned int ref_signed(int x)
+{
+    return (unsigned int)((x << 1) ^ (x >> 7));
+}
+
 unsigned char ret_u(unsigned char x)
 {
     return (x << 1) ^ (((x >> 7) & 1) * 0x1b);
@@ -876,6 +888,46 @@ unsigned char cnt_var(unsigned char x, unsigned char n)
     return (unsigned char)((x << n) ^ (((x >> 7) & 1) * 27));
 }
 
+/* A closed byte left shift. Carry is discarded. */
+unsigned char shl_plain(unsigned char x)
+{
+    return x << 2;
+}
+
+unsigned char shl_fold(unsigned char x)
+{
+    return x << (int)2;
+}
+
+unsigned char shl_sc(signed char x)
+{
+    return (unsigned char)(x << 2);
+}
+
+/* The cast closes the shift. The xor is ordinary. */
+unsigned char shl_castxor(unsigned char x, unsigned char y)
+{
+    return (unsigned char)(x << 2) ^ y;
+}
+
+/* The multiply is absent, so the constant is 1. */
+unsigned char shl_c1(unsigned char x)
+{
+    return (x << 1) ^ ((x >> 7) & 1);
+}
+
+/* Unsigned >> 7 is already 0 or 1. */
+unsigned char shl_bare(unsigned char x)
+{
+    return (x << 1) ^ (x >> 7);
+}
+
+/* Signed >> 7 is an arithmetic shift. The high byte is live. */
+unsigned char shl_signed(signed char x)
+{
+    return (unsigned char)((x << 1) ^ (x >> 7));
+}
+
 /* Declaration initialisers are the same truncation as plain =. */
 unsigned char init_local(unsigned char x)
 {
@@ -985,6 +1037,7 @@ static void test_guards(void)
         assertEqual(cnt_sum2(x), slow_n(x, 2u, 27u));
         assertEqual(cnt_var(x, 1), slow(x, 27u));
         assertEqual(cnt_var(x, 2), slow_n(x, 2u, 27u));
+        assertEqual(shl_signed((signed char)x), (unsigned char)ref_signed((signed char)x));
     }
     /* x = 0x80, multiplier 0: the wide value is 0x100. A shortened
        operand is 0, and these results flip. */
@@ -1120,6 +1173,12 @@ static void test_values(void)
         assertEqual(vol_op((unsigned char)i), slow(i, 0x1bu));
         assertEqual(store_plus((unsigned char)i), (unsigned char)(slow(i, 0x1bu) + 1u));
         assertEqual(multi((unsigned char)i), slow(i, 0x1bu));
+        assertEqual(shl_plain((unsigned char)i), ref_shl(i, 2u));
+        assertEqual(shl_fold((unsigned char)i), ref_shl(i, 2u));
+        assertEqual(shl_sc((signed char)i), ref_shl(i, 2u));
+        assertEqual(shl_castxor((unsigned char)i, 0x5au), (unsigned char)(ref_shl(i, 2u) ^ 0x5au));
+        assertEqual(shl_c1((unsigned char)i), slow(i, 1u));
+        assertEqual(shl_bare((unsigned char)i), slow(i, 1u));
     }
     assertEqual(bool_op(0), 0);
     assertEqual(bool_op(1), 2);

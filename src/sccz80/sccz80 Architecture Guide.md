@@ -679,6 +679,17 @@ add is bit 7, and the cast or the store discards the high byte a 16-bit
 shift would have kept. copt cannot make this choice: the high byte is
 still live for an `int` use of the same operators.
 
+That same byte, shifted left by a constant 1 to 7, shortens when the
+shift itself is the truncated value. The code is `ld a,l`, that many
+`add a,a`, then `ld l,a` / `ld h,0`. The carry is discarded. A count
+of 0, or of 8 or more, stays on the 16-bit ladder. `(unsigned char)(x << 2) ^ y`
+shortens the cast. The xor is an ordinary xor. `(x << 2) ^ bit` does
+not shorten: the xor is part of the value, and the high byte is live.
+The GF multiply may be absent, and then it is 1. An unsigned char or
+`_Bool` may omit `& 1`, because `>> 7` is 0 or 1. A signed char without
+`& 1` stays on the 16-bit ladder: an arithmetic shift of a negative
+value is -1. A second multiply after that term stays wide.
+
 A declaration initialiser uses that flag too. An automatic scalar
 sets it around its initialiser expression, and each unsigned-char
 leaf of an aggregate or a designated initialiser sets it for that

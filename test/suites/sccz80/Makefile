@@ -994,7 +994,9 @@ test_shiftxor_asm: shiftxor.c
 	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27 paren_x:27 cnt_cast:27 cnt_tern:27 cnt_sub:27; do \
+	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
+	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
+	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27 paren_x:27 cnt_cast:27 cnt_tern:27 cnt_sub:27 shl_c1:1 shl_bare:1; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
 	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
@@ -1002,6 +1004,13 @@ test_shiftxor_asm: shiftxor.c
 	if zero "$$d/o0.opt" zero_op; then :; else echo "zero_op did not collapse"; exit 1; fi; \
 	if zero "$$d/o2.opt" zero_op; then :; else echo "zero_op did not collapse at -O2"; exit 1; fi; \
 	if anyxor "$$d/o0.opt" zero_op; then echo "zero_op took a branch"; exit 1; fi; \
+	for spec in shl_plain:2 shl_fold:2 shl_sc:2 shl_castxor:2; do \
+	  fn=$${spec%%:*}; n=$${spec##*:}; \
+	  if adds "$$d/o0.opt" $$fn $$n; then :; else echo "missing $$n adds in $$fn at -O0"; exit 1; fi; \
+	  if adds "$$d/o2.opt" $$fn $$n; then :; else echo "missing $$n adds in $$fn at -O2"; exit 1; fi; \
+	  no_br "$$d/o0.opt" $$fn; \
+	  no_br "$$d/o2.opt" $$fn; \
+	done; \
 	for fn in wide_int wide_keep var_mul shr6 mask2 bare_and swap_mul int_op vol_op inc_op store_plus multi shl2 bool_ret compound schar_store \
 	  bang_store bang_ret and_store and_bare and_ret and_left or_store eq_store eq_left ne_store lt_store lt_left \
 	  bool_store bool_cret div_store mod_store shl_store shr_store dec_mul dec_div dec_cast \
@@ -1010,7 +1019,7 @@ test_shiftxor_asm: shiftxor.c
 	  v_member_idx v_member_idx_plus v_member_ptr v_member_star v_arrow_ptr v_arrow_idx \
 	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow \
 	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx \
-	  init_int paren_call cnt_cast2 cnt_sum2 cnt_var; do \
+	  init_int paren_call cnt_cast2 cnt_sum2 cnt_var shl_signed; do \
 	  no_short "$$d/o0.opt" $$fn; \
 	  no_short "$$d/o2.opt" $$fn; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
@@ -1070,6 +1079,10 @@ test_shiftxor_asm: shiftxor.c
 	  if saw "$$d/$$cpu.opt" init_desig 27; then :; else echo "$$cpu missing designated initialiser"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" paren_x 27; then :; else echo "$$cpu missing parenthesised operand"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" cnt_cast 27; then :; else echo "$$cpu missing folded count"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" shl_bare 1; then :; else echo "$$cpu missing bare shift-xor"; exit 1; fi; \
+	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
+	  no_br "$$d/$$cpu.opt" shl_plain; \
+	  no_short "$$d/$$cpu.opt" shl_signed; \
 	  if saw "$$d/$$cpu.opt" idx_cast 27; then :; else echo "$$cpu missing cast index"; exit 1; fi; \
 	done; \
 	zcc +test -vn -clib=gbz80 -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/gbz80.opt"; \

@@ -904,24 +904,25 @@ static int sx_sum(int i, int64_t *val, int depth)
     return n;
 }
 
-int uchar_shift_is_one(void)
+int uchar_shift_const(int64_t *v)
 {
-    int64_t v;
     int n;
 
+    if (!v)
+        return 0;
     if (line[lptr] != '<' || line[lptr + 1] != '<' || line[lptr + 2] == '=')
         return 0;
     /* The count is the whole heir8 expression, not the leading digit. */
-    n = sx_sum(lptr + 2, &v, 0);
+    n = sx_sum(lptr + 2, v, 0);
     if (n >= 0)
-        return v == 1;
+        return 1;
     /* A cast or a parenthesised ternary is outside this parser.
        A bare name is left for the real parse, so the fold does not
        declare it. */
     n = sx_sp(lptr + 2);
     if (line[n] != '(')
         return 0;
-    return fold_heir8_is_one();
+    return fold_heir8_const(v);
 }
 
 static int sx_const(int i, int64_t *val, int depth)
@@ -1149,7 +1150,7 @@ static int sx_shr(int i, int lo, int hi, int depth)
     return n;
 }
 
-static int sx_bit(int i, int lo, int hi, int depth)
+static int sx_bit(int i, int lo, int hi, int bare_ok, int depth)
 {
     int n;
     int m;
@@ -1159,30 +1160,44 @@ static int sx_bit(int i, int lo, int hi, int depth)
         return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
-        n = sx_bit(i + 1, lo, hi, depth + 1);
+        n = sx_bit(i + 1, lo, hi, bare_ok, depth + 1);
         if (n >= 0) {
             n = sx_sp(n);
-            if (line[n] == ')')
-                return n + 1;
+            if (line[n] == ')') {
+                m = sx_sp(n + 1);
+                /* `&` after the group is the mask. Closing here would
+                   hide `(x >> 7) & 1`. */
+                if (line[m] != '&')
+                    return n + 1;
+            }
         }
+        sx_diag_n = mark;
     }
     n = sx_shr(i, lo, hi, depth + 1);
     if (n < 0)
         return sx_rollback(mark);
     n = sx_sp(n);
-    if (line[n] != '&' || line[n + 1] == '&' || line[n + 1] == '=')
+    if (line[n] == '&' && line[n + 1] != '&' && line[n + 1] != '=') {
+        n = sx_exact(n + 1, 1, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        /* `1 * C` binds to the literal. `(bit) * C` is the parenthesised form. */
+        m = sx_sp(n);
+        if (line[m] == '*' || line[m] == '/' || line[m] == '%')
+            return sx_rollback(mark);
+        return n;
+    }
+    /* No mask. Unsigned char and _Bool promote to 0..255, so >> 7 is
+       0 or 1. A signed >> 7 is an arithmetic shift. */
+    if (!bare_ok)
         return sx_rollback(mark);
-    n = sx_exact(n + 1, 1, depth + 1);
-    if (n < 0)
-        return sx_rollback(mark);
-    /* `1 * C` binds to the literal. `(bit) * C` is the parenthesised form. */
     m = sx_sp(n);
-    if (line[m] == '*' || line[m] == '/' || line[m] == '%')
+    if (line[m] == '&')
         return sx_rollback(mark);
     return n;
 }
 
-static int sx_mul(int i, int lo, int hi, int64_t *c, int depth)
+static int sx_mul(int i, int lo, int hi, int64_t *c, int *had, int bare_ok, int depth)
 {
     int n;
     int mark = sx_diag_n;
@@ -1191,22 +1206,48 @@ static int sx_mul(int i, int lo, int hi, int64_t *c, int depth)
         return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
-        n = sx_mul(i + 1, lo, hi, c, depth + 1);
+        int inner_had = 0;
+
+        n = sx_mul(i + 1, lo, hi, c, &inner_had, bare_ok, depth + 1);
         if (n >= 0) {
             n = sx_sp(n);
-            if (line[n] == ')')
-                return n + 1;
+            if (line[n] == ')') {
+                n++;
+                /* A star outside this group belongs to this term when
+                   the inside did not already multiply. A second star,
+                   `(bit * C) * D`, stays for the closer to reject. */
+                if (!inner_had) {
+                    int m = sx_sp(n);
+
+                    if (line[m] == '*' && line[m + 1] != '=') {
+                        n = sx_const(m + 1, c, depth + 1);
+                        if (n < 0)
+                            return sx_rollback(mark);
+                        inner_had = 1;
+                    }
+                }
+                if (had)
+                    *had = inner_had;
+                return n;
+            }
         }
+        sx_diag_n = mark;
     }
-    n = sx_bit(i, lo, hi, depth + 1);
+    n = sx_bit(i, lo, hi, bare_ok, depth + 1);
     if (n < 0)
         return sx_rollback(mark);
     n = sx_sp(n);
-    if (line[n] != '*' || line[n + 1] == '=')
-        return sx_rollback(mark);
-    n = sx_const(n + 1, c, depth + 1);
-    if (n < 0)
-        return sx_rollback(mark);
+    if (line[n] == '*' && line[n + 1] != '=') {
+        n = sx_const(n + 1, c, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        if (had)
+            *had = 1;
+        return n;
+    }
+    *c = 1;
+    if (had)
+        *had = 0;
     return n;
 }
 
@@ -1290,6 +1331,18 @@ static void sx_emit(int64_t c)
     ol("ld\th,0");
 }
 
+/* n adds, carry discarded. The shift is the whole truncated value. */
+static void sx_emit_adds(int n)
+{
+    int i;
+
+    ol("ld\ta,l");
+    for (i = 0; i < n; i++)
+        ol("add\ta,a");
+    ol("ld\tl,a");
+    ol("ld\th,0");
+}
+
 void clear_uchar_shift1(void)
 {
     shift1_on = 0;
@@ -1338,7 +1391,10 @@ void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
         return;
     mul_at = i + 1;
     sx_diag_on = 1;
-    end = sx_mul(mul_at, op_lo, op_hi, &c, 0);
+    /* _Bool is an unsigned char. A signed byte needs the & 1 mask:
+       its arithmetic >> 7 is -1 when the value is negative. */
+    end = sx_mul(mul_at, op_lo, op_hi, &c, NULL,
+                 src->ltype->isunsigned || src->ltype->isbool, 0);
     sx_diag_on = 0;
     if (end < 0) {
         sx_diag_n = 0;
@@ -1390,6 +1446,47 @@ int take_uchar_shift_xor(LVALUE *lval)
     lval->base_offset = 0;
     lval->vol_read = 0;
     shift1_on = 0;
+    return 1;
+}
+
+/* Rewind the wide shift and emit n byte adds. The count was already
+   parsed, so lptr stays. A GF note still owns a following xor. */
+int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
+                           int n, int op_lo, int op_hi, LVALUE *lval)
+{
+    LVALUE loaded;
+
+    if (shift1_on || c_shiftxor_hold)
+        return 0;
+    if (!src || !lval || stage_load == NULL || n < 1 || n > 7)
+        return 0;
+    if (!sx_byte_lvalue(src, op_lo, op_hi))
+        return 0;
+    if (!(sx_cast_closes(lptr) || sx_trunc_closes(lptr)))
+        return 0;
+    stagenext = stage_load;
+    *stagenext = 0;
+    Zsp = zsp_load;
+    loaded = *src;
+    rvalue(&loaded);
+    sx_emit_adds(n);
+    lval->symbol = NULL;
+    lval->ltype = type_int;
+    lval->indirect_kind = KIND_NONE;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 0;
+    lval->const_val = 0;
+    lval->int_const_valid = 0;
+    lval->hex_valid = 0;
+    lval->binop = NULL;
+    lval->stage_add = NULL;
+    lval->val_type = KIND_INT;
+    lval->oldval_kind = KIND_INT;
+    lval->flags = FLAGS_NONE;
+    lval->cast_type = NULL;
+    lval->offset = 0;
+    lval->base_offset = 0;
+    lval->vol_read = 0;
     return 1;
 }
 

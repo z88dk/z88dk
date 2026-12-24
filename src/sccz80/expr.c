@@ -640,17 +640,24 @@ int heir7(LVALUE* lval)
     {
         int note = 0;
         int shifts = 0;
+        int shconst = 0;
+        int64_t shn = 0;
         LVALUE src = {0};
         char *stage_load = 0;
         int zsp_load = 0;
         int op1 = 0;
 
-        if (k && lineno == line0 && stagenext && uchar_shift_is_one()) {
+        /* 1..7 is a byte add. Count 1 may also be the GF xor, which
+           owns the following operator. A later shift clears both. */
+        if (k && lineno == line0 && stagenext && uchar_shift_const(&shn)
+            && shn >= 1 && shn <= 7) {
             src = *lval;
             stage_load = stagenext;
             zsp_load = Zsp;
             op1 = lptr;
-            note = 1;
+            shconst = 1;
+            if (shn == 1)
+                note = 1;
         }
         if (k)
             rvalue(lval);
@@ -660,19 +667,24 @@ int heir7(LVALUE* lval)
                 inbyte();
                 shifts++;
                 note = 0;
+                shconst = 0;
                 plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
             } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
                 inbyte();
                 inbyte();
                 shifts++;
-                if (shifts != 1)
+                if (shifts != 1) {
                     note = 0;
+                    shconst = 0;
+                }
                 plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
             } else
                 break;
         }
         if (note && shifts == 1 && lineno == line0)
             note_uchar_shift1(&src, stage_load, zsp_load, stagenext, Zsp, op0, op1);
+        if (shconst && shifts == 1 && lineno == line0)
+            take_uchar_shift_plain(&src, stage_load, zsp_load, (int)shn, op0, op1, lval);
     }
     return 0;
 }
@@ -722,9 +734,9 @@ static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *
     c_trunc_uchar = saved_tr;
 }
 
-/* True when the shift count at lptr ('<<') folds to the integer 1.
-   The parse is thrown away. The real heir8 still compiles the count. */
-int fold_heir8_is_one(void)
+/* The integer value of the shift count at lptr ('<<'). The parse
+   is thrown away. The real heir8 still compiles the count. */
+int fold_heir8_const(int64_t *v)
 {
     char *before, *start;
     LVALUE count = {0};
@@ -750,13 +762,17 @@ int fold_heir8_is_one(void)
     int saved_skip = c_skip_uchar_extend;
     int saved_skipped = c_skipped_uchar_extend;
     int saved_hold = c_fold_hold;
-    int is_one;
+    int ok;
 
+    if (!v)
+        return 0;
     c_fold_hold = 1;
     setstage(&before, &start);
     lptr += 2;
     heir8(&count);
-    is_one = count.is_const && count.int_const_valid && count.int_const_val == 1;
+    ok = count.is_const && count.int_const_valid;
+    if (ok)
+        *v = count.int_const_val;
     clearstage(before, 0);
     clear_uchar_shift1();
     lptr = saved_lptr;
@@ -781,7 +797,7 @@ int fold_heir8_is_one(void)
     c_skip_uchar_extend = saved_skip;
     c_skipped_uchar_extend = saved_skipped;
     c_fold_hold = saved_hold;
-    return is_one;
+    return ok;
 }
 
 int heir8(LVALUE* lval)
