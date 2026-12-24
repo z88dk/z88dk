@@ -370,6 +370,10 @@ extern int      constexpr(double *val, Kind *valtype, int flag);
 extern int      constexpr_exact(double *val, uint64_t *ival, int *ival_valid,
                                 Kind *valtype, int flag, int *isunsigned);
 extern void     set_unary_minus(int on);
+/* Warnings for one integer token at lptr. extra_minus is how many
+   unary minuses heira would already have counted. Does not emit code
+   and does not keep the source position. */
+extern void     diagnose_integer_token(int extra_minus);
 extern void     cscale(Type *type, int *val);
 extern int      docast(LVALUE *lval,LVALUE *dest_lval);
 extern void     NormaliseIntegerConstant(LVALUE *lval);

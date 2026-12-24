@@ -678,9 +678,11 @@ a later `&&`/`||` operand, either arm of `?:`, the right operand of
 `+`, `-` or `*`, unary `!`, and every cast operand. An unsigned-char
 cast of that operand still shortens, through the cast flag. A call
 argument stays wide. The short form rewinds the source pointer, and
-the argument copy still has to echo that text. A volatile name in the
-operand stays wide: the source reads that object twice, and the short
-form would read it once.
+the argument copy still has to echo that text. The integer literals in
+that skipped span are still read by `number()`, so a bad octal digit or
+an out-of-range constant warns as it would on the wide ladder. A volatile
+name in the operand stays wide: the source reads that object twice, and
+the short form would read it once.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The

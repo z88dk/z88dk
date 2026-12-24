@@ -620,6 +620,49 @@ typecheck:
     return (1);
 }
 
+/* The short shift-xor skips a span number() would have read. Parse
+   this one token the same way, then put the line back. A ')' on the
+   terminating NUL stops the suffix scan from reading the next line,
+   which this caller still has to parse. A suspended source echo
+   swallows diagnostics; the take does not run in that copy. */
+void diagnose_integer_token(int extra_minus)
+{
+    LVALUE lval;
+    int saved_lptr;
+    int n;
+    int i;
+    char saved0;
+    char saved1;
+
+    if (buffer_fps_num)
+        return;
+    if (extra_minus < 0)
+        extra_minus = 0;
+    memset(&lval, 0, sizeof(lval));
+    saved_lptr = lptr;
+    n = 0;
+    while (n < LINESIZE - 1 && line[n] != 0)
+        n++;
+    saved0 = 0;
+    saved1 = 0;
+    if (n < LINESIZE - 1) {
+        saved0 = line[n];
+        saved1 = line[n + 1];
+        line[n] = ')';
+        line[n + 1] = 0;
+    }
+    for (i = 0; i < extra_minus; i++)
+        set_unary_minus(1);
+    number(&lval);
+    for (i = 0; i < extra_minus; i++)
+        set_unary_minus(0);
+    if (n < LINESIZE - 1) {
+        line[n] = saved0;
+        line[n + 1] = saved1;
+    }
+    lptr = saved_lptr;
+}
+
 int hex(char c)
 {
     char c1;

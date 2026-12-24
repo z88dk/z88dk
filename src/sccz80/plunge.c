@@ -608,6 +608,21 @@ static int shift1_end;
 static int64_t shift1_c;
 static int shift1_line;
 
+/* Literals the take will skip. Recorded only while matching the
+   right-hand side, and dropped again when that attempt fails. */
+#define SX_DIAG_MAX 16
+static int sx_diag_on;
+static int sx_diag_n;
+static int sx_diag_at[SX_DIAG_MAX];
+static int sx_diag_minus[SX_DIAG_MAX];
+static int sx_uminus;
+
+static int sx_rollback(int mark)
+{
+    sx_diag_n = mark;
+    return -1;
+}
+
 static int sx_sp(int i)
 {
     while (line[i] == ' ' || line[i] == '\t')
@@ -662,8 +677,10 @@ static int sx_lit(int i, int64_t *val)
 {
     uint64_t mag = 0;
     int digits = 0;
+    int start;
 
     i = sx_sp(i);
+    start = i;
     if (line[i] == '+') {
         i = sx_sp(i + 1);
         if (line[i] == '+' || line[i] == '-')
@@ -730,6 +747,12 @@ static int sx_lit(int i, int64_t *val)
         return -1;
     if (isalnum((unsigned char)line[i]) || line[i] == '_' || line[i] == '$')
         return -1;
+    /* number() warns from this column. A failed caller rolls the note back. */
+    if (sx_diag_on && sx_diag_n < SX_DIAG_MAX) {
+        sx_diag_at[sx_diag_n] = start;
+        sx_diag_minus[sx_diag_n] = sx_uminus;
+        sx_diag_n++;
+    }
     *val = (int64_t)mag;
     return i;
 }
@@ -738,22 +761,23 @@ static int sx_exact(int i, int64_t want, int depth)
 {
     int64_t v;
     int n;
+    int mark = sx_diag_n;
 
     if (depth > SX_MAX)
-        return -1;
+        return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
         n = sx_exact(i + 1, want, depth + 1);
         if (n < 0)
-            return -1;
+            return sx_rollback(mark);
         n = sx_sp(n);
         if (line[n] != ')')
-            return -1;
+            return sx_rollback(mark);
         return n + 1;
     }
     n = sx_lit(i, &v);
     if (n < 0 || v != want)
-        return -1;
+        return sx_rollback(mark);
     return n;
 }
 
@@ -898,24 +922,27 @@ static int sx_const(int i, int64_t *val, int depth)
 {
     int n;
     int64_t v;
+    int mark = sx_diag_n;
 
     if (depth > SX_MAX)
-        return -1;
+        return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
         n = sx_const(i + 1, val, depth + 1);
         if (n < 0)
-            return -1;
+            return sx_rollback(mark);
         n = sx_sp(n);
         if (line[n] != ')')
-            return -1;
+            return sx_rollback(mark);
         return n + 1;
     }
     /* One unary minus, the same token heira consumes. `--` is not that. */
     if (line[i] == '-' && line[i + 1] != '-' && line[i + 1] != '=' && line[i + 1] != '>') {
+        sx_uminus++;
         n = sx_const(i + 1, &v, depth + 1);
+        sx_uminus--;
         if (n < 0)
-            return -1;
+            return sx_rollback(mark);
         *val = (int64_t)(0 - (uint64_t)v);
         return n;
     }
@@ -1036,9 +1063,10 @@ static int sx_byte_lvalue(const LVALUE *v, int lo, int hi)
 static int sx_shr(int i, int lo, int hi, int depth)
 {
     int n;
+    int mark = sx_diag_n;
 
     if (depth > SX_MAX)
-        return -1;
+        return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
         n = sx_shr(i + 1, lo, hi, depth + 1);
@@ -1049,20 +1077,24 @@ static int sx_shr(int i, int lo, int hi, int depth)
         }
     }
     if (!sx_eq(i, lo, hi, &n))
-        return -1;
+        return sx_rollback(mark);
     n = sx_sp(n);
     if (line[n] != '>' || line[n + 1] != '>' || line[n + 2] == '=')
-        return -1;
-    return sx_exact(n + 2, 7, depth + 1);
+        return sx_rollback(mark);
+    n = sx_exact(n + 2, 7, depth + 1);
+    if (n < 0)
+        return sx_rollback(mark);
+    return n;
 }
 
 static int sx_bit(int i, int lo, int hi, int depth)
 {
     int n;
     int m;
+    int mark = sx_diag_n;
 
     if (depth > SX_MAX)
-        return -1;
+        return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
         n = sx_bit(i + 1, lo, hi, depth + 1);
@@ -1074,26 +1106,27 @@ static int sx_bit(int i, int lo, int hi, int depth)
     }
     n = sx_shr(i, lo, hi, depth + 1);
     if (n < 0)
-        return -1;
+        return sx_rollback(mark);
     n = sx_sp(n);
     if (line[n] != '&' || line[n + 1] == '&' || line[n + 1] == '=')
-        return -1;
+        return sx_rollback(mark);
     n = sx_exact(n + 1, 1, depth + 1);
     if (n < 0)
-        return -1;
+        return sx_rollback(mark);
     /* `1 * C` binds to the literal. `(bit) * C` is the parenthesised form. */
     m = sx_sp(n);
     if (line[m] == '*' || line[m] == '/' || line[m] == '%')
-        return -1;
+        return sx_rollback(mark);
     return n;
 }
 
 static int sx_mul(int i, int lo, int hi, int64_t *c, int depth)
 {
     int n;
+    int mark = sx_diag_n;
 
     if (depth > SX_MAX)
-        return -1;
+        return sx_rollback(mark);
     i = sx_sp(i);
     if (line[i] == '(') {
         n = sx_mul(i + 1, lo, hi, c, depth + 1);
@@ -1105,11 +1138,14 @@ static int sx_mul(int i, int lo, int hi, int64_t *c, int depth)
     }
     n = sx_bit(i, lo, hi, depth + 1);
     if (n < 0)
-        return -1;
+        return sx_rollback(mark);
     n = sx_sp(n);
     if (line[n] != '*' || line[n + 1] == '=')
-        return -1;
-    return sx_const(n + 1, c, depth + 1);
+        return sx_rollback(mark);
+    n = sx_const(n + 1, c, depth + 1);
+    if (n < 0)
+        return sx_rollback(mark);
+    return n;
 }
 
 static int sx_cast_closes(int i)
@@ -1193,6 +1229,22 @@ static void sx_emit(int64_t c)
 void clear_uchar_shift1(void)
 {
     shift1_on = 0;
+    sx_diag_n = 0;
+}
+
+/* The take sets lptr past these tokens, so number() would not see
+   them. Read each one now. The value stays the one sx_lit folded. */
+static void sx_diagnose_skipped(void)
+{
+    int i;
+    int saved = lptr;
+
+    for (i = 0; i < sx_diag_n; i++) {
+        lptr = sx_diag_at[i];
+        diagnose_integer_token(sx_diag_minus[i]);
+    }
+    sx_diag_n = 0;
+    lptr = saved;
 }
 
 void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
@@ -1204,6 +1256,7 @@ void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
     int i;
 
     shift1_on = 0;
+    sx_diag_n = 0;
     /* A call argument is copied by echoing source. The take rewinds
        lptr across the unread right operand, so that copy loses text. */
     if (c_shiftxor_hold)
@@ -1220,9 +1273,13 @@ void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
     if (line[i] != '^' || line[i + 1] == '=' || line[i + 1] == '^')
         return;
     mul_at = i + 1;
+    sx_diag_on = 1;
     end = sx_mul(mul_at, op_lo, op_hi, &c, 0);
-    if (end < 0)
+    sx_diag_on = 0;
+    if (end < 0) {
+        sx_diag_n = 0;
         return;
+    }
     shift1_src = *src;
     shift1_load = stage_load;
     shift1_after = stage_after;
@@ -1241,6 +1298,7 @@ int take_uchar_shift_xor(LVALUE *lval)
     if (stagenext != shift1_after || Zsp != shift1_zafter || lineno != shift1_line
         || !(sx_cast_closes(shift1_end) || sx_trunc_closes(shift1_end))) {
         shift1_on = 0;
+        sx_diag_n = 0;
         return 0;
     }
     stagenext = shift1_load;
@@ -1248,6 +1306,7 @@ int take_uchar_shift_xor(LVALUE *lval)
     Zsp = shift1_zload;
     rvalue(&shift1_src);
     sx_emit(shift1_c);
+    sx_diagnose_skipped();
     lptr = shift1_end;
     lval->symbol = NULL;
     lval->ltype = type_int;
