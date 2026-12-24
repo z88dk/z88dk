@@ -4661,8 +4661,11 @@ static Func *inline_candidate(const Node *n)
     }
     for (i = 0; i < np; i++) {
         Node *a = array_get_byindex(n->args, i);
-        if (!a || !a->type || !inline_scalar_type(a->type)) return NULL;
-        if (!inline_scalar_type(array_get_byindex(ft->parameters, i)))
+        Type *pt = array_get_byindex(ft->parameters, i);
+        if (!a || !a->type || !inline_scalar_type(pt)) return NULL;
+        /* an array argument decays to the pointer the parameter is */
+        if (!inline_scalar_type(a->type)
+            && !(a->type->kind == KIND_ARRAY && pt->kind == KIND_PTR))
             return NULL;
     }
     return body;

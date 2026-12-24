@@ -475,6 +475,43 @@ $(call longir,structret,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,structret,gbz80 8080 8085,-lm)
 $(call longir,inline,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,inline,gbz80 8080 8085,-lm)
+inline_asm.asm: inline.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+inline_asm.ok: inline_asm.asm
+	@if grep -qE 'call[[:space:]]+_arr_' $<; then echo "array argument: call not inlined"; exit 1; fi
+	@touch $@
+all: inline_asm.ok
+$(call longir,loopblock,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# The blk_* loops become block operations (no backward branch is left), keep_* stay loops.
+loopblock_asm.asm: loopblock.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+loopblock_asm.ok: loopblock_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} /^\.?L_f[0-9]+_bb_[0-9]+/{l=$$1; sub(/^\./,"",l); sub(/:$$/,"",l); seen[f" "l]=1} /^\t(jp|jr|djnz)/{t=$$NF; sub(/^.*,/,"",t); if ((f" "t) in seen) loop[f]=1} END{n=split("blk_row blk_copy blk_copy2 blk_copy256 blk_copy512 blk_fill blk_zero blk_char_index",b," "); for(i=1;i<=n;i++) if (b[i] in loop) {print b[i]" kept its loop"; e=1} n=split("keep_index_value keep_changed_byte keep_global_pointer keep_volatile keep_first_byte keep_two_stores",k," "); for(i=1;i<=n;i++) if (!(k[i] in loop)) {print k[i]" lost its loop"; e=1} exit e}' $<
+	@touch $@
+all: loopblock_asm.ok
+loopblock_8080_asm.asm: loopblock.c
+	zcc +test -vn -compiler=80cc -clib=8080 -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+loopblock_8080_asm.ok: loopblock_8080_asm.asm
+	@if grep -qE '[[:space:]](ldir|__z80asm__ldir)' $<; then echo "8080: ldir in a block op"; exit 1; fi
+	@grep -q 'block_loop' $< || { echo "8080: no inline block loop"; exit 1; }
+	@touch $@
+all: loopblock_8080_asm.ok
+$(call longir,countz,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# In mix4 and mixi the branch follows the counter's `dec` at once: no reload, no `or a`.
+countz_asm.asm: countz.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+countz_asm.ok: countz_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} (f=="mix4"||f=="mixi") && /^\tdec\t(\(|[bcde]$$)/{getline; if ($$0 ~ /^\t(jr|jp)\tnz,/) ok[f]=1} END{if(!ok["mix4"]){print "mix4: counter reloaded after its dec"; e=1} if(!ok["mixi"]){print "mixi: no countdown"; e=1} exit e}' $<
+	@touch $@
+all: countz_asm.ok
+$(call longir,divcounter,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
+# The counter is known not to be negative, so halves divides it with no sign test.
+divcounter_asm.asm: divcounter.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+divcounter_asm.ok: divcounter_asm.asm
+	@awk '/^\._/{f=substr($$1,3)} f=="halves" && /^\trla/{bad=1} f=="halves" && /^\tsra\t/{div=1} END{if(bad){print "halves: rounding bias left in"; exit 1} if(!div){print "halves: no shift seen"; exit 1}}' $<
+	@touch $@
+all: divcounter_asm.ok
 $(call longir,homedemote,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
 $(call longir,homedemote,gbz80 8080 8085,-lm)
 $(call longir,bcrange,std r6k r2ka r4k fp r6k_fp r2ka_fp r4k_fp)
@@ -528,6 +565,34 @@ all: tosbound_asm.ok
 $(call longir,hlpinflip,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrbyte,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrargs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,spaddrofs,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# The offset is part of the stack-address load, not stepped on after it.
+spaddrofs_asm.asm: spaddrofs.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+spaddrofs_asm.ok: spaddrofs_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'add hl,sp (inc hl|dec hl|ld de,-?[0-9]+ add hl,de pop de)' && { echo "offset not folded into the stack address"; exit 1; } || true
+	@touch $@
+all: spaddrofs_asm.ok
+$(call longir,deadconst,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# No load of the constant between the refill and the decrement that follows it.
+deadconst_asm.asm: deadconst.c
+	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+deadconst_asm.ok: deadconst_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld hl,32769 (L_|xor|jp |jr |dec )' && { echo "unread constant load"; exit 1; } || true
+	@touch $@
+all: deadconst_asm.ok
+$(call longir,framememb,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
+# Member accesses through the inlined pointer use the frame register.
+framememb_asm.asm: framememb.c
+	zcc +test -vn -mz80 -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=sp-flip -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+framememb_asm.ok: framememb_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'dec \(ix-[0-9]+\)' || { echo "member not decremented in place"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'inc \(ix-[0-9]+\)' || { echo "member not incremented in place"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'ld \(ix-[0-9]+\),1 ld \(ix-[0-9]+\),128' || { echo "constant word not stored through ix"; exit 1; }
+	@tr -s '\t\n ' ' ' < $< | sed -n 's/.*\._kernel\(.*\)SECTION.*/\1/p' | grep -qE 'add hl,sp (ld \(hl\),|dec \(hl\)|inc \(hl\))' && { echo "member reached through a formed address"; exit 1; } || true
+	@touch $@
+all: framememb_asm.ok
+$(call longir,tosdehome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # The default build lowers the IX-frame form first, then the sp form. The sp form's loop compare must
 # read the bound from HL (hl-pin), not from pop hl; push hl.
 hlpinflip_asm.asm: hlpinflip.c
@@ -913,7 +978,7 @@ bborder_off.bin: $(SOURCES) bborder.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: bborder_off.bin
 $(call longir,ptrlong,std fp 8080 gbz80 r4k ez80,-lm)
-$(call longir,truncpush,std fp 8080 gbz80 r4k ez80,-lm)
+$(call longir,truncpush,std fp 8080 gbz80 r4k ez80 kc160 kc160_fp,-lm)
 # A 16-bit index needs no 32x32 multiply: pick() has none.
 all: truncpush_asm.ok
 truncpush_asm.asm: truncpush.c

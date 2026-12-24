@@ -241,6 +241,40 @@ static void test_args(void)
     Assert(add_n(2, sign(7)) == 3, "branching inline inside a real call");
 }
 
+/* An array argument decays to a pointer, so it does not stop the inlining.
+   The Makefile checks that no call to an arr_* function is left. */
+static unsigned char arr_tab[3][4] = { {1,2,3,4}, {5,6,7,8}, {9,10,11,12} };
+struct arr_box { int tag; unsigned char key[4]; };
+
+static inline int arr_eq(const unsigned char *a, const unsigned char *b)
+{
+    int i;
+    for (i = 0; i < 4; i++)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+static inline void arr_bump(unsigned char *a) { a[1] += 10; }
+/* not marked: static with a single call */
+static int arr_first(const unsigned char *a) { return a[0]; }
+
+static void test_array_args(void)
+{
+    unsigned char local[4];
+    struct arr_box box;
+    int i, row = 1;
+
+    for (i = 0; i < 4; i++) { local[i] = 5 + i; box.key[i] = 9 + i; }
+    Assert(arr_eq(arr_tab[row], local) == 1, "global row and local array");
+    Assert(arr_eq(arr_tab[2], box.key) == 1, "global row and member array");
+    Assert(arr_eq(arr_tab[0], local) == 0, "arrays differ");
+    Assert(arr_eq(arr_tab[0], (const unsigned char *)"\1\2\3\4") == 1, "row and string");
+    arr_bump(local);
+    Assert(local[1] == 16, "write through a local array");
+    arr_bump(arr_tab[row]);
+    Assert(arr_tab[1][1] == 16, "write through a global row");
+    Assert(arr_first(box.key) == 9, "single call, not marked");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -254,5 +288,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_widths);
     suite_add_test(test_flow);
     suite_add_test(test_args);
+    suite_add_test(test_array_args);
     return suite_run();
 }

@@ -132,6 +132,7 @@ int ir_op_effect_free(const Func *f, const Op *o);
 int ir_opt_ivsr(Func *f);
 int ir_opt_dead_loops(Func *f);  /* a loop that computes nothing is removed */
 int ir_opt_ivsr_mul(Func *f);    /* counter * loop-invariant becomes a running sum */
+int ir_opt_loop_blockop(Func *f); /* constant-count byte copy/fill loops become memcpy/memset */
 int ir_opt_countdown(Func *f);   /* a loop index read only by its test counts down to zero */
 
 /* sym_offset_fold and vreg_offset_fold live in the ir_match table as
@@ -184,6 +185,7 @@ int ir_opt_prune_unreachable(Func *f);
  * current order is not; see ir_opt.c. `--opt-disable=bb-order` opts out. */
 int ir_opt_bb_order(Func *f);
 extern int ir_bb_order_fired, ir_bb_order_veto;
+extern int ir_lftr_fired, ir_lftr_veto;
 /* Record in BB.trips the body count of each loop whose bound is a compile-time
  * constant (a counter set from a constant, stepped by a constant, tested against
  * a constant), before the strength reducers rewrite the test. Analysis only. */

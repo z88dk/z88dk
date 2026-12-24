@@ -1727,6 +1727,10 @@ int ir_opt_licm_calls(Func *f)
    an IR_MEM_VREG base (LD_MEM/ST_MEM). Returns the number of fields
    changed — callers compare it against the use count to detect a use
    shape they can't redirect (and then bail). */
+/* an end pointer was built for a loop test; set the veto to lower without one */
+int ir_lftr_fired;
+int ir_lftr_veto;
+
 static int ivsr_rewrite_use(Op *op, int old, int newv)
 {
     int n = 0;
@@ -2188,7 +2192,7 @@ static int ivsr_const_bound(Func *f, const Op *cmp, int lo, int hi,
 static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
                          IvsrCand *cand, int n_cand)
 {
-    if (opt_disabled("lftr")) return 0;
+    if (ir_lftr_veto || opt_disabled("lftr")) return 0;
     BB *hb = &f->bbs[lo];
     int cond = -1;
     for (int j = 0; j < hb->n_ops; j++) {
@@ -2333,6 +2337,7 @@ static int ivsr_try_lftr(Func *f, int lo, int hi, int ph,
         ivsr_init_op(&o, IR_ADD); o.dst = pend; o.src[0] = base; o.src[1] = v_sc;
         licm_insert_before_terminator(&f->bbs[ph], &o);
     }
+    ir_lftr_fired = 1;
     return 1;
 }
 
@@ -2625,6 +2630,281 @@ int ir_opt_ivsr(Func *f)
     return reduced;
 }
 
+/* [loop-blockop] A constant-count byte copy or fill loop becomes IR_MEMCPY / IR_MEMSET.
+
+   `for (i = 0; i < N; i++) d[i] = s[i];` and `d[i] = c;`. The body may compute
+   the two addresses (hoisted here, LICM lifts only symbol addresses) but holds
+   one byte store and at most one byte load, and nothing else reads what it
+   defines. Both block forms go forwards a byte at a time, as the loop does, so
+   overlapping buffers need no test. --opt-disable=loop-blockop turns it off. */
+#define BLOCKOP_MAX_OPS 32
+
+static int blockop_in(const int *a, int n, int v)
+{
+    for (int k = 0; k < n; k++)
+        if (a[k] == v) return k;
+    return -1;
+}
+
+static int blockop_hoisted(Op *const *ops, int n, int v)
+{
+    for (int k = 0; k < n; k++)
+        if (ops[k]->dst == v) return 1;
+    return 0;
+}
+
+/* Append a copy of `op`; the block's terminator is appended last by the caller. */
+static int blockop_append(BB *bb, const Op *op)
+{
+    Op o = *op;
+    if (bb->n_ops >= bb->cap_ops) {
+        int cap = bb->cap_ops ? bb->cap_ops * 2 : 8;
+        Op *p = realloc(bb->ops, (size_t)cap * sizeof *p);
+        if (!p) return -1;
+        memset(&p[bb->cap_ops], 0, (size_t)(cap - bb->cap_ops) * sizeof *p);
+        bb->ops = p;
+        bb->cap_ops = cap;
+    }
+    bb->ops[bb->n_ops++] = o;
+    return 0;
+}
+
+/* Times `v` is defined in the blocks `in` marks. */
+static int blockop_defs(const Func *f, const char *in, int v)
+{
+    int n = 0;
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (!in[b]) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++)
+            if (f->bbs[b].ops[j].dst == v) n++;
+    }
+    return n;
+}
+
+/* Is `v` read by an op outside the blocks `in` marks? */
+static int blockop_read_outside(const Func *f, const char *in,
+                                const char *reach, int v)
+{
+    for (int b = 0; b < f->n_bbs; b++) {
+        if (in[b] || !reach[b]) continue;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            int uses[64];
+            int nu = ir_op_uses_count(&f->bbs[b].ops[j]);
+            if (nu > 64) return 1;
+            nu = ir_op_uses(&f->bbs[b].ops[j], uses, nu);
+            for (int k = 0; k < nu; k++)
+                if (uses[k] == v) return 1;
+        }
+    }
+    return 0;
+}
+
+static int blockop_plain_byte(const Func *f, const Op *o)
+{
+    return o->mem.kind == IR_MEM_VREG && o->mem.base >= 0
+        && o->mem.offset == 0 && o->mem.post_step == 0
+        && !o->mem.volatile_ && !o->mem.bank_fn
+        && o->mem.elem != KIND_CPTR
+        && f->vregs[o->mem.base].width == 2;
+}
+
+static int blockop_loop(Func *f, const char *reach, int h, int ph)
+{
+    BB *hb = &f->bbs[h], *pb = &f->bbs[ph];
+    const Op *cmp = NULL, *brz = NULL;
+    int body = -1;
+
+    /* header: `t = i < N; brz t, exit; br body` */
+    for (int j = 0; j < hb->n_ops; j++) {
+        const Op *o = &hb->ops[j];
+        if (o->kind == IR_NOP) continue;
+        if (!cmp && (o->kind == IR_CMP_LT || o->kind == IR_CMP_ULT
+                     || o->kind == IR_CMP_NE)) cmp = o;
+        else if (cmp && !brz && o->kind == IR_BR_ZERO && o->src[0] == cmp->dst) brz = o;
+        else if (brz && body < 0 && o->kind == IR_BR) body = o->label;
+        else return 0;
+    }
+    if (body < 0 || cmp->src[1] >= 0 || cmp->imm < 2 || cmp->imm > 0x7fff) return 0;
+    int i = cmp->src[0], n = (int)cmp->imm, exit_bb = brz->label;
+    if (i < 0 || (f->vregs[i].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))) return 0;
+    if (f->vregs[i].width == 1 && n > 127) return 0;
+
+    /* the body: a straight chain of blocks from the header back to it */
+    char *in = calloc((size_t)f->n_bbs, 1);
+    Op *ops[BLOCKOP_MAX_OPS];
+    int n_ops = 0, ok = 0;
+    if (!in) return 0;
+    in[h] = 1;
+    for (int b = body; b != h; ) {
+        if (b < 0 || b >= f->n_bbs || in[b] || b == exit_bb
+            || ir_bb_n_succ(&f->bbs[b]) != 1) goto done;
+        int preds = 0;
+        for (int p = 0; p < f->n_bbs; p++) {
+            if (!reach[p]) continue;
+            for (int k = 0; k < ir_bb_n_succ(&f->bbs[p]); k++)
+                if (ir_bb_succ_at(&f->bbs[p], k) == b) preds++;
+        }
+        if (preds != 1) goto done;
+        in[b] = 1;
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            Op *o = &f->bbs[b].ops[j];
+            if (o->kind == IR_NOP || o->kind == IR_BR) continue;
+            if (n_ops >= BLOCKOP_MAX_OPS) goto done;
+            ops[n_ops++] = o;
+        }
+        b = ir_bb_succ_at(&f->bbs[b], 0);
+    }
+    if (exit_bb < 0 || in[exit_bb]) goto done;
+
+    /* i starts at 0 */
+    int zero = 0;
+    for (int j = 0; j < pb->n_ops; j++) {
+        const Op *o = &pb->ops[j];
+        if (o->dst != i) continue;
+        zero = o->kind == IR_LD_IMM && o->imm == 0;
+        if (o->kind != IR_CONV_TRUNC) continue;   /* a byte counter's `= 0` */
+        for (int k = j - 1; k >= 0; k--)
+            if (pb->ops[k].dst == o->src[0]) {
+                zero = pb->ops[k].kind == IR_LD_IMM && pb->ops[k].imm == 0;
+                break;
+            }
+    }
+    if (!zero || ir_bb_n_succ(pb) != 1) goto done;
+    int term = pb->n_ops - 1;
+    if (term < 0 || pb->ops[term].kind != IR_BR) goto done;
+
+    const Op *ld = NULL, *st = NULL, *step = NULL;
+    Op *hoist[BLOCKOP_MAX_OPS];
+    int n_hoist = 0;
+    /* vregs holding `i`, and `base + i` with its base */
+    int idx[BLOCKOP_MAX_OPS + 1], n_idx = 1;
+    int at[BLOCKOP_MAX_OPS], at_base[BLOCKOP_MAX_OPS], n_at = 0;
+    idx[0] = i;
+#define IS_IDX(v)   blockop_in(idx, n_idx, v)
+#define AT_OF(v)    blockop_in(at, n_at, v)
+    /* unchanged by the loop: defined outside it, or by an op already hoisted */
+#define INVARIANT(v) ((v) >= 0 \
+        && !(f->vregs[v].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) \
+        && (blockop_defs(f, in, v) == 0 || blockop_hoisted(hoist, n_hoist, v)))
+
+    for (int k = 0; k < n_ops; k++) {
+        Op *o = ops[k];
+        if (o->kind == IR_INC && o->dst == i && o->src[0] == i && !step) {
+            step = o;
+            continue;
+        }
+        if (step) goto done;                  /* the step comes last */
+        if (o->kind == IR_ST_MEM) {
+            if (st || !blockop_plain_byte(f, o) || AT_OF(o->mem.base) < 0
+                || o->src[0] < 0 || f->vregs[o->src[0]].width != 1) goto done;
+            st = o;
+            continue;
+        }
+        if (o->dst < 0 || o->dst == i || blockop_defs(f, in, o->dst) != 1
+            || (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
+            || blockop_read_outside(f, in, reach, o->dst)) goto done;
+        if (o->kind == IR_LD_MEM) {
+            if (ld || st || !blockop_plain_byte(f, o) || AT_OF(o->mem.base) < 0
+                || f->vregs[o->dst].width != 1) goto done;
+            ld = o;
+            continue;
+        }
+        if ((o->kind == IR_CONV_ZX || o->kind == IR_CONV_SX) && IS_IDX(o->src[0]) >= 0) {
+            idx[n_idx++] = o->dst;
+            continue;
+        }
+        if (o->kind == IR_ADD && o->src[1] >= 0 && f->vregs[o->dst].width == 2) {
+            int a = o->src[0], b = o->src[1];
+            if (IS_IDX(a) >= 0) { int t = a; a = b; b = t; }
+            if (IS_IDX(b) >= 0 && INVARIANT(a)) {
+                at[n_at] = o->dst; at_base[n_at++] = a;
+                continue;
+            }
+        }
+        if ((o->kind == IR_ADD || o->kind == IR_SUB || o->kind == IR_SHL
+             || o->kind == IR_MOV || o->kind == IR_LD_SYM || o->kind == IR_LD_IMM
+             || o->kind == IR_LEA || o->kind == IR_CONV_TRUNC
+             || o->kind == IR_CONV_ZX || o->kind == IR_CONV_SX)
+            && (o->src[0] < 0 || INVARIANT(o->src[0]))
+            && (o->src[1] < 0 || INVARIANT(o->src[1]))) {
+            hoist[n_hoist++] = o;
+            continue;
+        }
+        goto done;
+    }
+    if (!st || !step) goto done;
+    int val = st->src[0];
+    if (ld ? val != ld->dst : !INVARIANT(val)) goto done;
+    int dst = at_base[AT_OF(st->mem.base)];
+
+    Op blk = *st;
+    blk.kind = ld ? IR_MEMCPY : IR_MEMSET;
+    blk.dst = -1;
+    blk.src[0] = dst;
+    blk.src[1] = ld ? at_base[AT_OF(ld->mem.base)] : val;
+    blk.imm = n;
+    memset(&blk.mem, 0, sizeof blk.mem);
+    blk.mem.base = -1;
+    Op last = *step;
+    last.kind = IR_LD_IMM; last.src[0] = last.src[1] = -1; last.imm = n;
+    Op br = pb->ops[term];
+    br.label = exit_bb;
+
+    /* preheader: the hoisted ops, the block op, i = N, on to the exit */
+    pb->n_ops = term;
+    for (int k = 0; k < n_hoist; k++)
+        if (blockop_append(pb, hoist[k]) < 0) goto done;
+    if (blockop_append(pb, &blk) < 0 || blockop_append(pb, &last) < 0
+        || blockop_append(pb, &br) < 0) goto done;
+    pb->succ[0] = exit_bb;
+    ok = 1;
+#undef IS_IDX
+#undef AT_OF
+#undef INVARIANT
+done:
+    free(in);
+    return ok;
+}
+
+int ir_opt_loop_blockop(Func *f)
+{
+    if (!f || f->n_bbs <= 0 || opt_disabled("loop-blockop")) return 0;
+    int done = 0;
+    char *reach = malloc((size_t)f->n_bbs);
+    int *stack = malloc((size_t)f->n_bbs * sizeof *stack);
+
+    if (!reach || !stack) { free(reach); free(stack); return 0; }
+    for (int h = 0; h < f->n_bbs; h++) {
+        int sp = 0;
+        memset(reach, 0, (size_t)f->n_bbs);      /* a rewrite changes it */
+        reach[0] = 1; stack[sp++] = 0;
+        while (sp > 0) {
+            BB *b = &f->bbs[stack[--sp]];
+            for (int s = 0; s < ir_bb_n_succ(b); s++) {
+                int t = ir_bb_succ_at(b, s);
+                if (t >= 0 && t < f->n_bbs && !reach[t]) { reach[t] = 1; stack[sp++] = t; }
+            }
+        }
+        if (!reach[h]) continue;
+        /* one entry from above, one edge back */
+        int ph = -1, n_entry = 0, n_back = 0;
+        for (int b = 0; b < f->n_bbs; b++) {
+            if (!reach[b]) continue;
+            for (int s = 0; s < ir_bb_n_succ(&f->bbs[b]); s++)
+                if (ir_bb_succ_at(&f->bbs[b], s) == h) {
+                    if (b < h) { ph = b; n_entry++; }
+                    else n_back++;
+                    break;
+                }
+        }
+        if (n_entry == 1 && n_back == 1)
+            done += blockop_loop(f, reach, h, ph);
+    }
+    free(reach);
+    free(stack);
+    return done;
+}
+
 static int debug_named_local(const Func *f, int v);
 
 /* [countdown] Count a loop's index down to zero when nothing else reads it.
@@ -2640,6 +2920,29 @@ static int debug_named_local(const Func *f, int v);
    Needs the index to start at the constant 0 so `c = n` needs no arithmetic and
    cannot overflow, a bound that is not written in the loop, and the test to read
    the index before its step. --opt-disable=countdown turns it off. */
+/* Move the counter's `dec` to the end of its block, past the pointer steps IVSR
+   put after it, so the test that follows can use the Z it leaves. */
+static void countdown_sink_step(BB *bb, int at)
+{
+    int c = bb->ops[at].dst;
+    for (int j = at; j + 1 < bb->n_ops; j++) {
+        const Op *n = &bb->ops[j + 1];
+        int uses[8];
+        if (n->kind == IR_BR || n->kind == IR_BR_ZERO || n->kind == IR_BR_COND
+            || n->dst == c) return;
+        if (n->kind != IR_NOP) {
+            int nu = ir_op_uses_count(n);
+            if (nu > 8) return;
+            nu = ir_op_uses(n, uses, nu);
+            for (int k = 0; k < nu; k++)
+                if (uses[k] == c) return;
+        }
+        Op t = bb->ops[j];
+        bb->ops[j] = bb->ops[j + 1];
+        bb->ops[j + 1] = t;
+    }
+}
+
 static int countdown_loop(Func *f, int h, int latch, int ph)
 {
     int lo = h, hi = latch;
@@ -2725,6 +3028,14 @@ static int countdown_loop(Func *f, int h, int latch, int ph)
     step->kind = IR_DEC; step->dst = c; step->src[0] = c; step->src[1] = -1;
     step->imm = 0;
     f->bbs[ph].ops[s_oi].kind = IR_NOP;
+    countdown_sink_step(&f->bbs[s_ib], s_ii);
+    /* The loop may be laid out from its body, and the tick estimate reads the trip
+       count off the block at the head: give the body the header's. */
+    for (int s = 0; s < ir_bb_n_succ(&f->bbs[h]); s++) {
+        int t = ir_bb_succ_at(&f->bbs[h], s);
+        if (t >= lo && t <= hi && f->bbs[t].trips == 0) f->bbs[t].trips = f->bbs[h].trips;
+    }
+    if (f->bbs[s_ib].trips == 0) f->bbs[s_ib].trips = f->bbs[h].trips;
     return 1;
 }
 
@@ -3793,6 +4104,13 @@ int ir_opt_lea_offset(Func *f)
             int s0 = o->src[0];
             if (s0 < 0 || s0 >= nv || ndefs[s0] != 1) continue;
             Op *d = defmap[s0];
+            /* look through copies: an inlined pointer parameter is one, and
+               copy propagation has not run yet */
+            for (int hop = 0; hop < 8 && d && d->kind == IR_MOV
+                              && !opt_disabled("lea-ofs-copy"); hop++) {
+                int c = d->src[0];
+                d = (c >= 0 && c < nv && ndefs[c] == 1) ? defmap[c] : NULL;
+            }
             if (!d || d->kind != IR_LEA || d->src[0] < 0) continue;
             /* The base LEA keeps its own def — it may have other uses, and DCE
                drops it when this was the only one. */
@@ -5121,6 +5439,7 @@ int ir_opt_step_cmp(Func *f)
 typedef struct {
     int n_ldimm, n_inc, n_dec, n_other, is_base, is_stored;
     int64_t initval;
+    int needs_word; /* read by an op that has no byte form */
 } IvClass;
 
 static int niv_classify(Func *f, IvClass *cl)
@@ -5139,6 +5458,11 @@ static int niv_classify(Func *f, IvClass *cl)
             /* A store writes the width of its value vreg, not an int's. */
             if (o->kind == IR_ST_MEM && o->src[0] >= 0 && o->src[0] < f->n_vregs)
                 cl[o->src[0]].is_stored = 1;
+            /* These lower only from word operands, so their counter stays one. */
+            if (o->kind == IR_BIASNEG || o->kind == IR_JOIN16)
+                for (int s = 0; s < 2; s++)
+                    if (o->src[s] >= 0 && o->src[s] < f->n_vregs)
+                        cl[o->src[s]].needs_word = 1;
             int d = o->dst;
             if (d < 0 || d >= f->n_vregs) continue;
             if (o->kind == IR_LD_IMM)              { cl[d].n_ldimm++; cl[d].initval = o->imm; }
@@ -5158,7 +5482,8 @@ static int niv_counter_ok(Func *f, const IvClass *cl, int v, int *is_down)
     if (vr->width != 2 || !kind_is_integer((int)vr->kind)) return 0;
     if (vr->flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE)) return 0;
     const IvClass *c = &cl[v];
-    if (c->is_base || c->is_stored || c->n_other != 0 || c->n_ldimm != 1) return 0;
+    if (c->is_base || c->is_stored) return 0;
+    if (c->n_other != 0 || c->n_ldimm != 1) return 0;
     if (c->initval < 0 || c->initval > 255) return 0;
     if (c->n_inc == 1 && c->n_dec == 0) { *is_down = 0; return 1; }
     if (c->n_dec == 1 && c->n_inc == 0) { *is_down = 1; return 1; }
@@ -5435,6 +5760,26 @@ int ir_opt_narrow_iv(Func *f)
                         && q->imm == IR_BRCOND_KTRIP) { ktrip_latch = 1; break; }
                 }
             if (ktrip_latch) continue;
+            /* A counter that must stay a word: once it is shown to stay in
+               0..255 it is never negative, so a signed divide's rounding bias
+               adds nothing and becomes a copy. */
+            if (cl[c].needs_word) {
+                int64_t maxv = 0;
+                int up = !pass && !is_down && niv_up_bound_ok(f, h, c, &maxv, body)
+                         && maxv <= 255;
+                int down = !pass && is_down && niv_down_exit_ok(f, h, c, body)
+                           && cl[c].initval <= 255;
+                if (up || down)
+                    for (int b2 = 0; b2 < f->n_bbs; b2++)
+                        for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
+                            Op *q = &f->bbs[b2].ops[j2];
+                            if (q->kind == IR_BIASNEG && q->src[0] == c) {
+                                q->kind = IR_MOV;
+                                q->imm = 0;
+                            }
+                        }
+                continue;
+            }
             /* A reversed-loop counter (phantom zero guard) stays a word so it
                can bid for BC; ir_alloc narrows it if it still spills. gbz80 and
                ez80 in sp mode address the stack cheaply, so their byte slot
