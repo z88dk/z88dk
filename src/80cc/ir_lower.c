@@ -7586,7 +7586,9 @@ static InstrEffects instr_effects(const char *line)
     else if (!strcmp(m,"push"))                          w |= IR_R_SP|IR_R_MEM;
     else if (!strcmp(m,"pop"))                           w |= lra_reg_of(o0)|IR_R_SP;
     else if (!strcmp(m,"call")||!strcmp(m,"rst")) {
-        int bc_clean = (strstr(o0,"l_asr")||strstr(o0,"l_lsr")||strstr(o0,"l_lsl"));
+        /* the 16-bit shift helpers only: the _dehl ones count in B */
+        int bc_clean = (strstr(o0,"l_asr")||strstr(o0,"l_lsr")||strstr(o0,"l_lsl"))
+                       && !strstr(o0,"_dehl");
         w |= IR_R_A|IR_R_HL|IR_R_DE|IR_R_F|IR_R_MEM | (bc_clean ? 0 : IR_R_BC);
     }
     else if (!strcmp(m,"djnz"))                          w |= IR_R_BC|IR_R_F;
