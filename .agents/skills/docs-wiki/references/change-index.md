@@ -4,7 +4,7 @@ Read this file at the start of a page edit. Add rows when new commits or pull re
 
 The subject line is a filter. Each "Parsed patch" row below was taken from the diff (`git show` or the pull-request files), not from the commit comment. Procedure: skill `docs-wiki`, heading "Change index".
 
-Index built **2026-10-04**. Added **2026-10-15** through product `origin/master` `2a5638fa37`, then **2026-10-31** through `e0e198e7fa`, then **2026-11-09** through `345d45e220`, then **2026-11-09** through `2d933257ab`. Wiki `origin/master` is `5366634`. `262d364` renamed `CRT_OPEN_MAX` to `CLIB_OPEN_MAX` on `Platform---CPM`. Wiki clone: `/tmp/z88dk.wiki`. Printf pages: `6a20572`. #3040 page split and `draft:imported` removal: `eaa1cb0`. `draft:verified` removal: `811d405`. Earlier page edits `d9ebfaf` and `a7d0299` stay as recorded below. That clone is shallow. `2137fdf` ("Add some more details.") has no parent here, so its patch was not parsed. Do not treat that subject as a list of facts. The 2026-10-31 page sentences are on the wiki as `8ae3d02`. The 2026-11-09 page sentences are on the wiki as `00b8f10`, `ce7c5ad`, `c2512eb`, `f9a6a2b`, and `5366634`.
+Index built **2026-10-04**. Added **2026-10-15** through product `origin/master` `2a5638fa37`, then **2026-10-31** through `e0e198e7fa`, then **2026-11-09** through `345d45e220`, then **2026-11-09** through `2d933257ab`, then **2026-12-24** through product `71b52c6ee4` (full `71b52c6ee463ef9ea1875df5bd14c9715cd083d6`). Wiki `origin/master` at the previous cutoff is `5366634`. The wiki clone at the start of this pass is `98deb35` (38 commits after `5366634`). The page sentences from this pass are `b86b73c`. `262d364` renamed `CRT_OPEN_MAX` to `CLIB_OPEN_MAX` on `Platform---CPM`. Wiki clone: `/tmp/z88dk.wiki`. Printf pages: `6a20572`. #3040 page split and `draft:imported` removal: `eaa1cb0`. `draft:verified` removal: `811d405`. Earlier page edits `d9ebfaf` and `a7d0299` stay as recorded below. That clone is shallow. `2137fdf` ("Add some more details.") has no parent here, so its patch was not parsed. Do not treat that subject as a list of facts. The 2026-10-31 page sentences are on the wiki as `8ae3d02`. The 2026-11-09 page sentences are on the wiki as `00b8f10`, `ce7c5ad`, `c2512eb`, `f9a6a2b`, and `5366634`.
 
 #3187 merged as `49678ddd96` and #3186 merged as `8ab2e80f99`. Both size and malloc sentences are already on the wiki as `d9ebfaf`. The rows below from closed issues #29, #1881, and #201 are on the wiki as `a7d0299`, pushed to `origin/master`.
 
@@ -273,3 +273,94 @@ The `-lm` sentences above stay. These rows are the page split, on the wiki as `e
 |------|--------|--------------------|-------------|
 | `Platform---PK8000` | The PK-8000 port: `lib/config/pk8000.cfg`, `libsrc/target/pk8000/`, `src/appmake/msx.c` (`--slow`) | New classic page. `-create-app` makes a `.wav` (about 2200/1100 Hz tones through `appmake +msx --slow`) and a `.cas`. MAME loads the `.wav` with `BLOAD"name",R` and does not load the `.cas`. Modes 0 (40x24 text), 1 (32x24 text) and 2 (256x192 graphics). Plot sets the colour of the row of 8 pixels. Tested in MAME only | the commit that adds the page |
 | `Platform` | Same | One row for the PK-8000 in the machine table | the commit that adds the page |
+
+## Parsed patches — product commits `2d933257ab`..`71b52c6ee4`
+
+Added **2026-12-24**. Product HEAD is `71b52c6ee463ef9ea1875df5bd14c9715cd083d6` (1076 commits after `2d933257ab`). Wiki clone before this pass is `98deb35`. Page sentences written in this pass are wiki `b86b73c` on branch `fm/z88dk-wiki-revision` in `wiki-scratch/z88dk.wiki`. That commit is local. It is not on a remote.
+
+The hunk is the fact. A subject is only a filter. An unmerged pull request is not shipped behaviour.
+
+### Wiki commits `5366634`..`98deb35`
+
+These commits **are** the page text. Do not add a second sentence from the subject. Where this pass replaced one stale sentence, the row says so.
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `5d9e073` | 512px graphics are available only with `-subtype=app`. | `Platform---Cambridge-z88`. Already the page. |
+| `0504ba5` | The Sharp MZ page points at a native MZ-800 target (320x200, SN76489, a boot disc). | `Platform---Sharp-MZ`. Already the page. |
+| `0504ba5` | The diff also edits the MZ-800 page and the machine table. Those files at `98deb35` are the text. | `Platform---Sharp-MZ800` and `Platform`. Already the pages. |
+| `db34308` | A bare `zcc +rc2014` build uses `-clib=sdcc_iy` and subtype `basic`. `-clib=sdcc_iy` links the same library as `-clib=sdcc_ix`. | `Platform---RC2014` and `RC2014-Using-Z88DK`. Already the pages. |
+| `9b22803` | Adds the PC-6001 mkII section (`-clib=mk2`, `-subtype=mk2disc`), a 40x25 console, and disc access. | `Platform---NEC-PC6001`. Already the page. |
+| `fa7402c` | SPC-1500 hardware summary: Z80 at 4 MHz, 64k RAM, IPL or Hangul BASIC ROM, MC6845 planes. | `Platform-Samsung-SPC-1500`. Already the page. |
+| `fa7402c` | The same commit edits the machine table. | `Platform`. Already the page. |
+| `a48fb97` | The diff edits the SPC-1500 page and adds no line. | `Platform-Samsung-SPC-1500`. The text at `98deb35` stands. |
+| `fdedca7`, `1d9cd19`, `dcdf22b` | Later SPC-1500 hardware and joystick lines. The later file wins. | `Platform-Samsung-SPC-1500`. Already the page. |
+| `18028d8` | There is no ABC800 appmake. `-create-app` without `-subtype=hex` does not build a tape or a disc. The example writes Intel HEX. | `Platform---Luxor-ABC800`. Kept. `b86b73c` adds the CP/M disc sentence after it. |
+| `4490d31`, `d362120` | `+mz800` is MZ-800 mode from a disc. Colours, `xorplot`, modes, and a joystick row. | `Platform---Sharp-MZ800`. Already the page. |
+| `6f75730` | A virus scanner can report a Windows or MinGW binary, or the install package. The kit is built on Linux. | `installation`. Already the page. |
+| `f3ecd3c`, `d38f7ba`, `7434ca1`, `aded465`, `42a28ee`, `503f799` | PC-8001 hardware, mkII hires (`-clib=mk2`), joystick keys, allram, colour text, and disc sector calls. The later file wins. | `Platform---NEC-PC8001`. Already the page. `f3ecd3c` also edits `Platform`. |
+| `3161047` | New PK-8000 page. The same port row is the section "New page — PK-8000" above. | `Platform---PK8000` and `Platform`. Already the pages. |
+| `65c02eb`, `749c063`, `af8b21b` | PK-8000 feature table, Emu80 notes, and the BASIC screen restored when `main` returns. | `Platform---PK8000`. Already the page. |
+| `bf1fa73` | Canon X-07 hardware summary, including the NSC800. | `Platform---Canon-X07`. Already the page. |
+| `747ed02` | The diff edits the Canon X-07 page and adds no line. | `Platform---Canon-X07`. The text at `98deb35` stands. |
+| `3b55f19` | Points benchmark bytes and ticks at `test/suites/BENCH_MATRIX.txt`, and gates `lib/sccz80_inline_common` on `--opt-code-speed=inlineints` or `all`. | `Benchmarks` pointer replaced in `b86b73c` after `43555821c0` removed that file. `Tool---copt` inline row stays. Do not copy the TIMER numbers. |
+| `b9d6891`, `13c8192` | Fold sccz80 inline results into the classic rows, then refresh those TIMER numbers. | `Benchmarks`. Numbers stay on the page. This pass does not copy or refresh them. `methodology-measure` owns the figures. |
+| `e896516`, `b3845eb`, `fc74b9a`, `98deb35` | Compiler-support intro, the sccz80 paragraph, the 80cc paragraph, and the `-compiler=` switch list. The subject of `e896516` says Clang. The diff edits `Compiler-support.md`. | `Compiler-support`. Language sentences added in `b86b73c`. The old "It's" and "compilea" lines stay. |
+| `b3845eb`, `f134f2a` | Sidebar link to `Compilers`. | `_Sidebar`. Already the page. |
+| `17e13a8` | Compilers table: zsdcc and 80cc rows, including the 80cc limits line. | `Compilers`. The Standards cells are replaced in `b86b73c`. |
+| `dde6974`, `0cd7b35` | `var EQU expr` is the same as `DEFC`. | `Tool---z80asm---directives`. Already the page. |
+| `9da7464` | `-zorg` sets where the ABC80 program is placed. | `Platform---Luxor-ABC80`. Already the page. `b86b73c` adds the CP/M disc sentence. |
+| `66a36ae` | Adds `-subtype=abc800` as a Luxor disc image. | `Platform---CPM`. `b86b73c` names the ABC80 and ABC800 TeleDisk `.TD0`. |
+
+### Product commits that change a page
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `43555821c0` | Removes `test/suites/BENCH_MATRIX.txt`. The commit says the results are recorded in z88dk-bench. | `Benchmarks`. The pointer sentence is replaced. Checked `b86b73c`. No numbers copied. `README.md` Benchmarks: "cycle counts" is removed from the `support/benchmarks` sentence. The next paragraph already names z88dk-bench. |
+| `99b365a1c1`, `0f1ec91963`, `a21b8d7168` | sccz80 stores designated initialisers by offset, in any order. A second partial designator and an overlapping bit-field designator are errors. | `Suite-deficiencies`, "Designated initialisers". The old same-order sentence is replaced. Checked `b86b73c`. |
+| `5e17e2b60c`, `1ca1045842` (#3388), `344e4a0861`, `559dd4b5ff`, `674898efea`, `0bc82dbed4` (#3402), `b94d1c4726`, `790a85378a`, `26fcee1ad0`, `812b7483e4` through `682b5b4648`, `8ce9f409b4`, `cba7de4e92` (#3419), `2e234e8a22`, `62a699cf84` | sccz80 accepts C90 plus designated initialisers, `?:`, named loops, `_Generic`, `typeof`, hex floats, an empty `{}`, `nullptr`, and `_Bool`. Falling off the end of `int main` returns 0. `__STDC_VERSION__` stays `199901L` (`zcc -std` help: sccz80 stays at C99). `__STDC_NO_VLA__`, `__STDC_NO_ATOMICS__`, `__STDC_NO_COMPLEX__`, and `__STDC_NO_THREADS__` are 1. An enum may name a fixed underlying type. The list in the tree is `doc/80cc_c23.md`. | `Compilers`, sccz80 **Standards**. `Compiler-support`, sccz80 paragraph. `README.md` sccz80 bullet. Checked `b86b73c` for the wiki pages. |
+| `c395e12e43` | `--opt-code-speed=switchbyte`: an int or short switch of 1 to 8 labels, every value in 0..255, uses the char compare chain. `all` includes this bit. The flag is not a line in `z88dk-sccz80 -h`. | `WritingOptimalCode`, the opt-code-speed table. One row, with `-` for bytes and T-states. Checked `b86b73c`. Do not fill the sample number table. |
+| `10a1a2ec5a`, `d9b95f9971`, `dce206781f`, `3b56837642`, `c7e2b24b74`, `62feefd5fe` | 80cc help text. Default standard is C23. `--std`, `--no-c23`, and `--reject` are in the language block. Where IX exists, `-fframe-pointer` is the default, and a function can be rendered against the stack pointer when that result is smaller or faster. Bare `--opt-code-speed` (`all`) expands `x / 10`. Other values are accepted and ignored. `--opt-jr-uncond` relaxes unconditional `jp` to `jr`. `--opt-disable` names stay in `src/80cc/OPTIONS.md`. `-mr6k` is the Rabbit 6000. | `Tool---80cc`, help paste. Strings are the tool text, including its semicolons. The August 2026 version stamp stays. `Compilers`, 80cc **Standards**. `Compiler-support`, the frame-pointer sentences. `README.md` 80cc bullet. Checked `b86b73c`. |
+| `84fe7df037` (#3430, closes #3426). Files `creat.c`, `getfcb.c`, `open.c` | Classic `open` returns `(int)fc`, the FCB address. Failure is `-1`. An append seek must use that address, not the slot index. `O_RDONLY` is 0, so the read-only test is `(flags & 3) == O_RDONLY`. | `Platform---CPM`, file access. Test `fd == -1`. Checked `b86b73c`. |
+| `84fe7df037` and `libsrc/newlib/fcntl/z80/asm_vopen.asm` | Newlib `open` returns a small file number (`hl` = fd) or `hl` = -1. It does not return the FCB address. The asm file is the current tree. This merge does not edit it. | `Newlib_File_IO_and_FatFs`, after Related. One sentence and a link to `Platform---CPM`. Checked `b86b73c`. |
+| `90d99177d9` | `+cpm -subtype=prl` and `z88dk-appmake +prl` build an MP/M page relocatable `.prl` from images linked at `0x100` and `0x200`. | `Platform---CPM`, subtype table. `Tool---appmake`, `+prl` line and changelog row. Checked `b86b73c`. |
+| `e06bd6e9a3`, `6b1f5c343d` | `+cpm -subtype=abc800` is `+cpmdisk -f luxor --container=td0`. The disc is a TeleDisk `.TD0` for the Luxor ABC80 and ABC800. There is still no `+abc800` appmake target. `+abc80` remains. | `Platform---CPM` hardware bullet. `Platform---Luxor-ABC800` after the HEX sentence. `Platform---Luxor-ABC80` after the bas/bac sentence. Checked `b86b73c`. |
+| `516c03814a` (#2162) and later `204d55162a`, `b9fa3f2974`, `bd8913e96a`, `8456486e43` | `+ti83p` opens a calculator variable as a file. A bare name is an AppVar. A type letter and a colon select an existing variable. Letters in `ti_name.asm`: A, P, R, C, L, M, E, S, I, G, O. Only an AppVar is created, and only with `O_CREAT`. The mode is ignored. An archived write fails. `O_TRUNC` on a fixed-size type fails. A write past the end of a fixed variable writes no bytes. A resizable RAM variable grows. The example is `examples/ticalc/files.c`. The current tree wins over the first merge. | `Platform---TI-Calculators`, new "File access" under TI-83 Plus. Checked `b86b73c`. The section is shorter than the example comment. |
+| `a0124593a5`, `2c67048084` (#3283), `5c51b428a2` | New appmake targets `+mz800` (`bin2mz800`), `+pc6001mk2` (`bin2d88mk2`), and `+spc1500` (`bin2spc15`). The live `+` list on this tree is 92 lines. | `Tool---appmake`, the `+target` list and the changelog table. Checked `b86b73c`. The platform pages for those machines are already the wiki commits above. No second recipe. |
+
+### Skipped
+
+| Source | Why it was left closed |
+|--------|------------------------|
+| `1637d2f16b`, `e44d988831` | Unsigned-char cast-add fold. No wiki sentence states the old add. |
+| `af7d82e72d`, `ddf7c02fde` | 8085 copt guards for stack offsets and a byte-shift store. No page states the old offset. |
+| `725f7f541f`, `3a0b12e6a3` | A parameter does not hide a typedef in the next declaration. A local can hide a typedef. The note is in the compiler. No wiki sentence states the old hide. |
+| `e91e04aa3a`, `9658cf9ea8` | A folded comparison has type int. No page states the old type. |
+| `37960a1a59` (#3279, merged 2026-11-10) | Version stamps and `changelog.txt`. `installation` names v2.2 only as an old compile failure. No page states the previous version as the current release. Do not copy the changelog list. The earlier open-PR row is closed by this merge. |
+| #3345 | CP/M `clock()` magnitude and IX. `time.md` has an empty `clock_t clock(void)` heading. The new contract was not written onto that empty heading. |
+| 80cc parity repairs in this range (specifier order, block typedef, parameter scope, parenthesised declarators, trailing storage, `__func__` shape, VLA denial text, const-store diagnostics) except the rows above | The user-visible standard and the `__STDC_NO_*` macros are the Compilers and Compiler-support rows. No page states the old diagnostic. |
+| `378f83d84b`, `43e52ad9fe`, `67c6c15880`, `e73f01ed84`, and the other benchmark pastes | Recorded ticks. `methodology-measure` owns them. `Benchmarks` and `WritingOptimalCode` already show numbers. This pass does not refresh those tables. |
+| `2d933257ab`..`71b52c6ee4`, except the rows in this section | Compiler, test, library, and host commits (including ticks RC2014 model changes). No wiki sentence states the old behaviour. |
+
+### Closed issues since 2026-11-09
+
+The search `closed:>=2026-11-09` returned 80 issues. The issue title is a filter. The merged patch is the fact. Rows below are the titles that name a target, file I/O, or a behaviour a page states. The other closed issues are the grouped skip above.
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| #1144 | Designated initialisers. Parsed with `99b365a1c1`. | `Suite-deficiencies`. Checked `b86b73c`. |
+| #912 | ABC80 and ABC800 disc image. Parsed with `e06bd6e9a3` and `6b1f5c343d`. Native `+abc800` still has no appmake. | `Platform---Luxor-ABC80`, `Platform---Luxor-ABC800`, `Platform---CPM`. Checked `b86b73c`. |
+| #2160, closed by #2162 `516c03814a` | TI variable files. The earlier open-PR row for #2162 is closed by this section. | `Platform---TI-Calculators`. Checked `b86b73c`. |
+| #3426, merge `84fe7df037` | Classic CP/M `open` bugs. Parsed above. | `Platform---CPM` and `Newlib_File_IO_and_FatFs`. Checked `b86b73c`. |
+| #3345 | Parsed in Skipped. | No edit. |
+
+### Open pull requests at this scan
+
+Do not write these onto the wiki until they merge.
+
+| Source | What the patch says | Page when it merges |
+|--------|---------------------|---------------------|
+| https://github.com/z88dk/z88dk/pull/3433 | 80cc inlining, block copy and fill, loop tests, and frame access. Not merged. `doc/80cc_c23.md` on this HEAD does not include that inlining sentence. | Do not add the inlining claim. |
+| https://github.com/z88dk/z88dk/pull/3318 | Draft. 80cc as the default compiler. Not merged. | Do not say 80cc is the default. sccz80 stays the default in the README and on `Compilers`. |
+| https://github.com/z88dk/z88dk/pull/2850 | Still open. The earlier Vz200 row still applies. | `Platform---VZ200`. No edit until merge. |
+| https://github.com/z88dk/z88dk/pull/2155 | Still open. Host debugger. The earlier row still applies. | No platform page. |
