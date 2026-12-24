@@ -824,6 +824,73 @@ unsigned char cnt_one(unsigned char x)
     return (unsigned char)((x << 2 / 2) ^ (((x >> 7) & 1) * 27));
 }
 
+/* Declaration initialisers are the same truncation as plain =. */
+unsigned char init_local(unsigned char x)
+{
+    unsigned char y = (x << 1) ^ (((x >> 7) & 1) * 27);
+
+    return y;
+}
+
+unsigned char init_brace(unsigned char x)
+{
+    unsigned char y = { (x << 1) ^ (((x >> 7) & 1) * 27) };
+
+    return y;
+}
+
+unsigned char init_arr(unsigned char x)
+{
+    unsigned char a[2] = { (x << 1) ^ (((x >> 7) & 1) * 27), 0 };
+
+    return a[0];
+}
+
+unsigned char init_struct(unsigned char x)
+{
+    struct bytecell s = { (x << 1) ^ (((x >> 7) & 1) * 27) };
+
+    return s.m;
+}
+
+unsigned char init_desig(unsigned char x)
+{
+    struct bytecell s = { .m = (x << 1) ^ (((x >> 7) & 1) * 27) };
+
+    return s.m;
+}
+
+unsigned char init_desig_arr(unsigned char x)
+{
+    unsigned char a[2] = { [1] = (x << 1) ^ (((x >> 7) & 1) * 27) };
+
+    return a[1];
+}
+
+/* The brace closes an int member. The high byte is live. */
+struct intcell { int v; };
+
+unsigned int init_int(unsigned char x)
+{
+    struct intcell s = { (x << 1) ^ (((x >> 7) & 1) * 27) };
+
+    return (unsigned int)s.v;
+}
+
+/* Constant images. The operand is not a run-time lvalue, so the
+   short form is not this code. The stored byte is the folded value. */
+static unsigned char g_init = (0x80 << 1) ^ (((0x80 >> 7) & 1) * 27);
+static unsigned char g_arr[2] = { [0] = (0x81 << 1) ^ (((0x81 >> 7) & 1) * 27) };
+static struct bytecell g_st = { (0x82 << 1) ^ (((0x82 >> 7) & 1) * 27) };
+static struct bytecell g_des = { .m = (0x83 << 1) ^ (((0x83 >> 7) & 1) * 27) };
+
+unsigned char init_static(void)
+{
+    static unsigned char y = (0x80 << 1) ^ (((0x80 >> 7) & 1) * 27);
+
+    return y;
+}
+
 static void test_guards(void)
 {
     static const unsigned char xs[7] = {0, 1, 2, 0x40, 0x7f, 0x80, 0xff};
@@ -933,6 +1000,30 @@ static void test_guards(void)
     assertEqual(union_op(), slow(0x80, 27u));
 }
 
+static void test_init(void)
+{
+    static const unsigned char xs[7] = {0, 1, 2, 0x40, 0x7f, 0x80, 0xff};
+    unsigned int i;
+
+    for (i = 0; i < 7u; i++) {
+        unsigned char x = xs[i];
+
+        assertEqual(init_local(x), slow(x, 27u));
+        assertEqual(init_brace(x), slow(x, 27u));
+        assertEqual(init_arr(x), slow(x, 27u));
+        assertEqual(init_struct(x), slow(x, 27u));
+        assertEqual(init_desig(x), slow(x, 27u));
+        assertEqual(init_desig_arr(x), slow(x, 27u));
+    }
+    assertEqual(init_int(0x80), (unsigned)slow_wide(0x80, 27u));
+    assertEqual(init_int(0xff), (unsigned)slow_wide(0xff, 27u));
+    assertEqual(g_init, slow(0x80, 27u));
+    assertEqual(g_arr[0], slow(0x81, 27u));
+    assertEqual(g_st.m, slow(0x82, 27u));
+    assertEqual(g_des.m, slow(0x83, 27u));
+    assertEqual(init_static(), slow(0x80, 27u));
+}
+
 static void test_values(void)
 {
     unsigned int i;
@@ -1007,6 +1098,7 @@ int suite_shiftxor(void)
     suite_setup("Unsigned-char shift-xor double");
     suite_add_test(test_values);
     suite_add_test(test_guards);
+    suite_add_test(test_init);
     return suite_run();
 }
 

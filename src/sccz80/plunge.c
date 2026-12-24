@@ -1207,7 +1207,9 @@ static int sx_trunc_closes(int i)
             return 0;
     }
     i = sx_sp(i);
-    return line[i] == 0 || line[i] == ';' || line[i] == ',';
+    /* `}` ends a brace initialiser. A non-uchar leaf clears the flag
+       before its expression is parsed, so an int member stays wide. */
+    return line[i] == 0 || line[i] == ';' || line[i] == ',' || line[i] == '}';
 }
 
 static void sx_emit(int64_t c)

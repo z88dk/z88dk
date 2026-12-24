@@ -984,7 +984,7 @@ test_shiftxor_asm: shiftxor.c
 	d=/tmp/shiftxor-asm-$$$$; \
 	rm -rf "$$d"; mkdir "$$d"; \
 	trap 'rm -rf "$$d"' EXIT; \
-	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ { exit } p { print }' "$$1"; }; \
+	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ && $$0 !~ /^[.]_auto_/ { exit } p { print }' "$$1"; }; \
 	saw() { body "$$1" "$$2" | awk -v imm="$$3" 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ ("^[[:space:]]*xor[[:space:]]+" imm "$$") { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
 	anyxor() { body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ /^[[:space:]]*xor[[:space:]]+/ { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
 	zero() { body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; a = 0 } END { exit ok ? 0 : 1 }'; }; \
@@ -994,7 +994,7 @@ test_shiftxor_asm: shiftxor.c
 	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27; do \
+	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
 	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
@@ -1009,7 +1009,8 @@ test_shiftxor_asm: shiftxor.c
 	  cnt_mul cnt_div cnt_mod \
 	  v_member_idx v_member_idx_plus v_member_ptr v_member_star v_arrow_ptr v_arrow_idx \
 	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow \
-	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx; do \
+	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx \
+	  init_int; do \
 	  no_short "$$d/o0.opt" $$fn; \
 	  no_short "$$d/o2.opt" $$fn; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
@@ -1065,6 +1066,8 @@ test_shiftxor_asm: shiftxor.c
 	  no_short "$$d/$$cpu.opt" cnt_div; \
 	  no_short "$$d/$$cpu.opt" cnt_mod; \
 	  if saw "$$d/$$cpu.opt" cnt_one 27; then :; else echo "$$cpu missing constant count 1"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" init_local 27; then :; else echo "$$cpu missing initialiser"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" init_desig 27; then :; else echo "$$cpu missing designated initialiser"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" idx_cast 27; then :; else echo "$$cpu missing cast index"; exit 1; fi; \
 	done; \
 	zcc +test -vn -clib=gbz80 -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/gbz80.opt"; \

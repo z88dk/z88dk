@@ -672,6 +672,14 @@ add is bit 7, and the cast or the store discards the high byte a 16-bit
 shift would have kept. copt cannot make this choice: the high byte is
 still live for an `int` use of the same operators.
 
+A declaration initialiser uses that flag too. An automatic scalar
+sets it around its initialiser expression, and each unsigned-char
+leaf of an aggregate or a designated initialiser sets it for that
+leaf. The expression may end at `;`, `,`, or the closing `}` of that
+leaf. A constant global or static initialiser is still folded. The
+short form is the code compiled for a run-time leaf. An int member
+clears the flag, so the same brace does not shorten it.
+
 The truncation flag is cleared around every operand that reads that
 high byte, the same sites that clear the unsigned-char cast flag:
 a later `&&`/`||` operand, either arm of `?:`, the right operand of

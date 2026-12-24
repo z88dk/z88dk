@@ -1208,7 +1208,33 @@ static void skip_pointer_cast_to_string(void)
  * this is used for structures and arrays of pointers to char, so that the
  * struct or array is built immediately and the char strings are dumped later
  */
+static int init_leaf(Type *type, int dump);
+
+/* An unsigned-char leaf is stored truncated, the same as a plain
+   assignment. The shift-xor short form may fire while the leaf is
+   parsed. A nested leaf saves and restores the outer flag. */
 static int init(Type *type, int dump)
+{
+    int saved_tr = c_trunc_uchar;
+    int saved_tr_p = c_trunc_uchar_paren;
+    int saved_tr_c = c_trunc_uchar_call;
+    int result;
+
+    c_trunc_uchar = 0;
+    if (type && type->kind == KIND_CHAR && type->isunsigned && !type->isbool
+        && type->bit_size == 0 && !ispointer(type)) {
+        c_trunc_uchar = 1;
+        c_trunc_uchar_paren = paren_nest;
+        c_trunc_uchar_call = call_nest;
+    }
+    result = init_leaf(type, dump);
+    c_trunc_uchar = saved_tr;
+    c_trunc_uchar_paren = saved_tr_p;
+    c_trunc_uchar_call = saved_tr_c;
+    return result;
+}
+
+static int init_leaf(Type *type, int dump)
 {
     double value;
     uint64_t int_value = 0;
