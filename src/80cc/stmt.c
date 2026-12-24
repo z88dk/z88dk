@@ -75,7 +75,7 @@ static void check_nodiscard(Node *node)
         ft = node->sym->ctype;
         name = node->sym->name;
     } else if (node->ast_type == AST_FUNCPTR_CALL) {
-        ft = node->type;
+        ft = node->fntype;
     }
     if (!ft || !(ft->flags & NODISCARD))
         return;

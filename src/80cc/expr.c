@@ -675,10 +675,15 @@ int heira(LVALUE *lval)
             junk();
             return 0;
         } else {
+            /* `*fp` is the function, which decays back to the pointer already
+               loaded: a value, with nothing more to read. Any other `*` gives
+               an lvalue, and a call through it loads the pointer it holds. */
+            int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
+            lval->is_const = 0;
+            lval->const_val = 0;
+            if (fn_ptr) return 0;
         }
-        lval->is_const = 0; /* flag as not constant */
-        lval->const_val = 1; /* omit rvalue() on func call */
         /* No OP_DEREF wrap here: the rvalue(lval) above already added one
            when it loaded the operand's pointer value, and the next rvalue()
            call (when *p is consumed as a value) will add another, giving
