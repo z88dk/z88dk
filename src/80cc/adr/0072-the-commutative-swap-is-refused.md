@@ -1,6 +1,11 @@
 # ADR 0072 — The commutative swap in addition is refused
 
-Status: **Rejected**. Not built; `gen_bitop`'s equivalent stays.
+Status: **Superseded 24/12/2026**: built as `long-add-swap`. The regressions below were not
+inherent. The direct add never told the lazy spill that its other operand was read from
+registers (`ss_note_cache_read`), so that read counted as a slot read and kept the store.
+With the note in place `binary-trees` is byte-identical and `md5` still gains 6 to 9 %.
+The Rabbits and kc160 are excluded: they load a word straight from `(sp+d)`, and the
+pair form is cheaper there. The original record follows.
 
 ## The idea
 

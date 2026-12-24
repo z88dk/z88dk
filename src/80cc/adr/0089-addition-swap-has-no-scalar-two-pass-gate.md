@@ -1,6 +1,8 @@
 # ADR 0089 — The addition swap has no scalar two-pass gate
 
-Status: **Rejected**. Not built; the existing addition lowering stays.
+Status: **Superseded 24/12/2026** for long adds. No gate was needed: the revived stores came
+from a missing `ss_note_cache_read` in the direct add. See ADR 0072 and `long-add-swap`.
+The original record follows.
 
 ## Context
 

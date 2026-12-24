@@ -268,9 +268,13 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **Long add of a stack operand (24/12/2026, `long-add-swap`).** A long add with its second operand
+  in registers pushed it, loaded the first and popped; it now adds the first from its slot byte by
+  byte. Once rejected: ADR 0072 has the reason that changed. sp mode, not where `(sp+d)` loads
+  exist. md5 -6 to -9 %. Test `longaddswap`.
 - **Post-step of the top stack word (24/12/2026, `poststep-tos`).** `i++` whose old value is used,
   with `i` on top of the stack, is `pop hl; inc hl; push hl; dec hl` and leaves DE alone. Across
-  1186 real files this and the long add (next change) shrink the 8080 by 632 bytes and grow z80 by 86. Test
+  1186 real files this and the long add shrink the 8080 by 632 bytes and grow z80 by 86. Test
   `tosstep`.
 - **32-bit constant rotates on the 8080 family (24/12/2026, `pattern:rotl`).** The fusion was off
   there for want of CB rotates, so a rotate was two helper loops and an OR. It is now the same byte
@@ -475,8 +479,8 @@ Size across the corpus before implementing.
 2. Zero-extension (ADR 0085) — a per-instruction ratio against another
    compiler sizes a difference, not a recoverable one; count the bytes a
    rung could actually delete first.
-3. Commutative swap in addition (ADR 0089, 0072) — pass-order-dependent, no
-   useful scalar gate.
+3. Commutative swap in addition (ADR 0089, 0072) — for long adds since built, see
+   `long-add-swap` above.
 4. Indexed RMW address restoration (ADR 0093, supersedes 0088) — shipped
    `[idx-rmw-de]`; the remaining base-address rung (18 cycles/5 bytes a
    site) is sized, not queued.

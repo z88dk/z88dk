@@ -8025,16 +8025,25 @@ static int gen_add(FILE *out, Func *f, const Op *op)
            `adc (hl)` byte-wise with LHS bytes read from D/E (HIGH)
            and B/C (LOW, the DEHL-cache mirror). Only fires when RHS
            is sp-rel and not in the DEHL cache. */
-        /* NB no commutative swap here, though gen_bitop has one and addition is
-           equally commutative. It LOOKS free and md5 gains 6% of its cycles, but
-           reading a slot in pass 1 of the lazy spill makes that slot's store LIVE
-           in pass 2, resurrecting a store the previous op had elided — +28 B on
-           binary-trees, +75 B on emu.c. Gating it needs a cost model over the
-           two-pass spill decision, not a residency test. adr/0072. */
+        /* Commutative swap: the operand in registers stays there and the other
+           is read from its slot. The register read must be noted, or the lazy
+           spill counts it as a slot read and keeps its store. Not where a word
+           loads straight from (sp+d): the pair form is cheaper. adr/0072. */
         int asrc0 = op->src[0], asrc1 = op->src[1];
+        if (!fp_active(f) && sp_rel_max(f) < 0
+            && dehl_has(asrc1) && !dehl_has(asrc0)
+            && !wide_slotless(f, asrc0) && !vreg_is_remat(f, asrc0)
+            && slot_off(f, asrc0) >= 0 && L.la.cur_dehl_inline_push != asrc0
+            && L.la.cur_stack_long_top != asrc0
+            && !opt_disabled("long-add-swap")) {
+            int t = asrc0; asrc0 = asrc1; asrc1 = t;
+        }
         if (!fp_active(f) && !dehl_has(asrc1)) {
             if (!dehl_has(asrc0))
                 load_to_dehl(out, f, asrc0);
+            else if (!opt_disabled("long-add-swap"))
+                ss_note_cache_read(f, asrc0);
+            ss_note_reload(f, asrc1);
             /* DEHL = LHS, BC mirrors HL = LHS_LOW (B=b1, C=b0). */
             int off = slot_sp_off(f, asrc1);
             emit(out, "ld\thl,%d", off);
