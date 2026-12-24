@@ -972,8 +972,9 @@ static int sx_grouping_open(int i)
 
 /* Operand text. Spaces are ignored. Grouping parentheses are ignored
    only when they do not change precedence: (a+b)*c and a+b*c are
-   different reads. A call parenthesis is not grouping. The node table
-   is local; if the operand does not fit, the short form stays wide. */
+   different reads, and (*pp)[i] is not *pp[i]. A call parenthesis is
+   not grouping. The node table is local; if the operand does not fit,
+   the short form stays wide. */
 #define SX_NODES 192
 #define SX_ATOM  1
 #define SX_UN    2
@@ -1589,6 +1590,16 @@ static int sx_match_node(const struct sx_node *nd, int id, int *ip,
         r++;
         if (!sx_match_node(nd, nd[id].child, &r, SX_PREC_UN, depth + 1))
             return 0;
+        /* Postfix binds to the operand. (*pp)[i] is not *pp[i]. */
+        if (sx_postfix_at(r))
+            return 0;
+        {
+            int p = sx_sp(r);
+
+            if ((line[p] == '+' && line[p + 1] == '+')
+                || (line[p] == '-' && line[p + 1] == '-'))
+                return 0;
+        }
         *ip = r;
         return 1;
     }

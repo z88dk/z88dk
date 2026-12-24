@@ -666,7 +666,10 @@ both sides, with no call, assignment, or increment. Grouping
 parentheses are ignored only when they do not change precedence,
 on either side and around the whole expression. Parentheses that
 group a looser operator stay in the comparison, so `r[(a+b)*c]`
-and `r[a+b*c]` are different reads and stay wide. A `(` after a
+and `r[a+b*c]` are different reads and stay wide. A postfix after
+a unary is the same kind of boundary: `(*pp)[i]` is not `*pp[i]`,
+and a following call, `.`, `->`, `++` or `--` stays with the
+operand that the parentheses name. A `(` after a
 name, `)` or `]` is a call and stays wide. C is the integer
 constant written there. The shift count is the whole expression
 `heir8` reads, and that constant must equal 1. `x << 1 * 2`,

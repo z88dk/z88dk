@@ -996,7 +996,7 @@ test_shiftxor_asm: shiftxor.c
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
 	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
 	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27 paren_x:27 cnt_cast:27 cnt_tern:27 cnt_sub:27 shl_c1:1 shl_bare:1 p_idx_whole:27 p_idx_nest:27 p_idx_atom:27 p_idx_assoc:27 p_idx_cover:27 p_mem_paren:27 p_arrow_paren:27 p_deref_paren:27; do \
+	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27 paren_x:27 cnt_cast:27 cnt_tern:27 cnt_sub:27 shl_c1:1 shl_bare:1 p_idx_whole:27 p_idx_nest:27 p_idx_atom:27 p_idx_assoc:27 p_idx_cover:27 p_mem_paren:27 p_arrow_paren:27 p_deref_paren:27 p_idxbase_ok:27 p_idxbase_ok2:27 p_dot_deref:27 p_dot_group:27; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
 	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
@@ -1020,7 +1020,9 @@ test_shiftxor_asm: shiftxor.c
 	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow \
 	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx \
 	  init_int paren_call cnt_cast2 cnt_sum2 cnt_var shl_signed \
-	  p_prec_addmul p_prec_sub p_prec_bit p_prec_var p_prec_op p_prec_nest p_prec_whole; do \
+	  p_prec_addmul p_prec_sub p_prec_bit p_prec_var p_prec_op p_prec_nest p_prec_whole \
+	  p_idxbase_bad p_idxbase_bad_group p_idxbase_bad_baseparen p_idxbase_bad_rev \
+	  p_fp_call p_call_idx p_postinc_idx p_postinc_deref p_postdec_deref p_postinc_same; do \
 	  no_short "$$d/o0.opt" $$fn; \
 	  no_short "$$d/o2.opt" $$fn; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
@@ -1081,6 +1083,9 @@ test_shiftxor_asm: shiftxor.c
 	  if saw "$$d/$$cpu.opt" paren_x 27; then :; else echo "$$cpu missing parenthesised operand"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" p_idx_whole 27; then :; else echo "$$cpu missing grouped index"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" p_deref_paren 27; then :; else echo "$$cpu missing grouped dereference"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" p_idxbase_ok 27; then :; else echo "$$cpu missing grouped deref index"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" p_idxbase_ok2 27; then :; else echo "$$cpu missing nested deref index"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" p_dot_deref 27; then :; else echo "$$cpu missing grouped member"; exit 1; fi; \
 	  no_short "$$d/$$cpu.opt" p_prec_addmul; \
 	  no_short "$$d/$$cpu.opt" p_prec_sub; \
 	  no_short "$$d/$$cpu.opt" p_prec_bit; \
@@ -1088,6 +1093,16 @@ test_shiftxor_asm: shiftxor.c
 	  no_short "$$d/$$cpu.opt" p_prec_op; \
 	  no_short "$$d/$$cpu.opt" p_prec_nest; \
 	  no_short "$$d/$$cpu.opt" p_prec_whole; \
+	  no_short "$$d/$$cpu.opt" p_idxbase_bad; \
+	  no_short "$$d/$$cpu.opt" p_idxbase_bad_group; \
+	  no_short "$$d/$$cpu.opt" p_idxbase_bad_baseparen; \
+	  no_short "$$d/$$cpu.opt" p_idxbase_bad_rev; \
+	  no_short "$$d/$$cpu.opt" p_fp_call; \
+	  no_short "$$d/$$cpu.opt" p_call_idx; \
+	  no_short "$$d/$$cpu.opt" p_postinc_idx; \
+	  no_short "$$d/$$cpu.opt" p_postinc_deref; \
+	  no_short "$$d/$$cpu.opt" p_postdec_deref; \
+	  no_short "$$d/$$cpu.opt" p_postinc_same; \
 	  if saw "$$d/$$cpu.opt" cnt_cast 27; then :; else echo "$$cpu missing folded count"; exit 1; fi; \
 	  if saw "$$d/$$cpu.opt" shl_bare 1; then :; else echo "$$cpu missing bare shift-xor"; exit 1; fi; \
 	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
@@ -1111,8 +1126,20 @@ test_shiftxor_asm: shiftxor.c
 	no_short "$$d/gbz80.opt" p_prec_op; \
 	no_short "$$d/gbz80.opt" p_prec_nest; \
 	no_short "$$d/gbz80.opt" p_prec_whole; \
+	no_short "$$d/gbz80.opt" p_idxbase_bad; \
+	no_short "$$d/gbz80.opt" p_idxbase_bad_group; \
+	no_short "$$d/gbz80.opt" p_idxbase_bad_baseparen; \
+	no_short "$$d/gbz80.opt" p_idxbase_bad_rev; \
+	no_short "$$d/gbz80.opt" p_fp_call; \
+	no_short "$$d/gbz80.opt" p_call_idx; \
+	no_short "$$d/gbz80.opt" p_postinc_idx; \
+	no_short "$$d/gbz80.opt" p_postinc_deref; \
+	no_short "$$d/gbz80.opt" p_postdec_deref; \
+	no_short "$$d/gbz80.opt" p_postinc_same; \
 	if saw "$$d/gbz80.opt" p_idx_whole 27; then :; else echo "gbz80 missing grouped index"; exit 1; fi; \
 	if saw "$$d/gbz80.opt" p_mem_paren 27; then :; else echo "gbz80 missing grouped member"; exit 1; fi; \
+	if saw "$$d/gbz80.opt" p_idxbase_ok 27; then :; else echo "gbz80 missing grouped deref index"; exit 1; fi; \
+	if saw "$$d/gbz80.opt" p_dot_deref 27; then :; else echo "gbz80 missing deref member"; exit 1; fi; \
 	printf '%s\n' \
 	  'unsigned char bin_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0b11011);}' \
 	  'unsigned char hexu_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0X1B);}' \
@@ -1126,7 +1153,20 @@ test_shiftxor_asm: shiftxor.c
 	for spec in bin_op:27 hexu_op:27 ull_op:27 dec8_op:8 oct10_op:8 paren1:27 sum1:3; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/lit.opt" $$fn $$imm; then :; else echo "literal $$fn did not match"; exit 1; fi; \
-	done
+	done; \
+	printf '%s\n' \
+	  'struct bytecell { unsigned char m; };' \
+	  'unsigned char bad_dot(struct bytecell *p){return (p->m << 1) ^ (((*p.m >> 7) & 1) * 27);}' \
+	  > "$$d/dotbad.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$d/dotbad.c" -o "$$d/dotbad.o"; then \
+	  echo "accepted *p.m on a pointer"; exit 1; \
+	fi; \
+	printf '%s\n' \
+	  'unsigned char bad_call(unsigned char (*fp)(unsigned char)){return ((*fp)(1) << 1) ^ (((*fp(1) >> 7) & 1) * 27);}' \
+	  > "$$d/callbad.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$d/callbad.c" -o "$$d/callbad.o"; then \
+	  echo "accepted *fp(args) on a function pointer"; exit 1; \
+	fi
 
 # Decimal cast-add reads HL. -lm supplies the float runtime. Both
 # optimisation levels discriminate sums 0, 4, 256 and 400.

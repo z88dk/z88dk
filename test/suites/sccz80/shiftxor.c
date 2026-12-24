@@ -153,6 +153,76 @@ unsigned char p_idx_cover(void)
     return ((pbuf[0]) << 1) ^ ((((pbuf[0]) >> 7) & 1) * 27);
 }
 
+/* (*pp)[i] is pp[0][i]. *pp[i] is pp[i][0]. The postfix belongs
+   to the operand the parentheses name. */
+unsigned char p_idxbase_bad(unsigned char **pp, int i)
+{
+    return ((*pp)[i] << 1) ^ (((*pp[i] >> 7) & 1) * 27);
+}
+
+unsigned char p_idxbase_bad_group(unsigned char **pp, int i)
+{
+    return ((*pp)[i] << 1) ^ ((((*pp[i]) >> 7) & 1) * 27);
+}
+
+unsigned char p_idxbase_bad_baseparen(unsigned char **pp, int i)
+{
+    return ((*(pp))[i] << 1) ^ (((*(pp)[i] >> 7) & 1) * 27);
+}
+
+unsigned char p_idxbase_bad_rev(unsigned char **pp, int i)
+{
+    return (*pp[i] << 1) ^ ((((*pp)[i] >> 7) & 1) * 27);
+}
+
+unsigned char p_idxbase_ok(unsigned char **pp, int i)
+{
+    return ((*pp)[i] << 1) ^ ((((*pp)[i] >> 7) & 1) * 27);
+}
+
+unsigned char p_idxbase_ok2(unsigned char **pp, int i)
+{
+    return ((*pp)[i] << 1) ^ ((((*(pp))[i] >> 7) & 1) * 27);
+}
+
+static int fp_n;
+static unsigned char fp_bytes[2];
+
+static unsigned char fp_ret(unsigned char x)
+{
+    (void)x;
+    return fp_bytes[fp_n++];
+}
+
+/* (*fp)(args) is a call. Both calls run. */
+unsigned char p_fp_call(unsigned char x)
+{
+    unsigned char (*fp)(unsigned char);
+
+    fp = fp_ret;
+    return ((*fp)(x) << 1) ^ ((((*fp)(x) >> 7) & 1) * 27);
+}
+
+static int id_calls;
+
+static unsigned char **id_pp(unsigned char **pp)
+{
+    id_calls++;
+    return pp;
+}
+
+/* A call is not grouping. (*f(pp))[i] and *f(pp)[i] are two reads. */
+unsigned char p_call_idx(unsigned char **pp, int i)
+{
+    return ((*id_pp(pp))[i] << 1) ^ (((*id_pp(pp)[i] >> 7) & 1) * 27);
+}
+
+/* Postfix ++ and -- bind to the operand inside the parentheses. */
+unsigned char p_postinc_idx(unsigned char **pp, int i)
+{
+    return ((*pp)[i]++ << 1) ^ (((*pp[i] >> 7) & 1) * 27);
+}
+
 static int paren_calls;
 
 static unsigned char paren_bump(unsigned char x)
@@ -244,6 +314,33 @@ unsigned char p_arrow_paren(void)
 unsigned char p_deref_paren(void)
 {
     return ((*gp) << 1) ^ (((*gp >> 7) & 1) * 27);
+}
+
+/* (*p).m is the member. *p.m is not C when p is a pointer. */
+unsigned char p_dot_deref(void)
+{
+    return ((*gsp).m << 1) ^ ((((*gsp).m >> 7) & 1) * 27);
+}
+
+unsigned char p_dot_group(void)
+{
+    return (((*gsp).m) << 1) ^ (((((*gsp)).m >> 7) & 1) * 27);
+}
+
+/* Postfix ++ and -- bind to the operand inside the parentheses. */
+unsigned char p_postinc_deref(void)
+{
+    return ((*gp)++ << 1) ^ (((*gp++ >> 7) & 1) * 27);
+}
+
+unsigned char p_postdec_deref(void)
+{
+    return ((*gp)-- << 1) ^ (((*(gp)-- >> 7) & 1) * 27);
+}
+
+unsigned char p_postinc_same(void)
+{
+    return ((*gp)++ << 1) ^ ((((*gp)++ >> 7) & 1) * 27);
 }
 
 /* No parentheses around the multiply: * binds tighter than ^. */
@@ -1301,6 +1398,11 @@ static void test_values(void)
     gsp = &gst;
     assertEqual(arrow_op(), slow(0x80, 0x1bu));
     assertEqual(p_arrow_paren(), slow(0x80, 27u));
+    assertEqual(p_dot_deref(), slow(0x80, 27u));
+    assertEqual(p_dot_group(), slow(0x80, 27u));
+    gst.m = 0x3c;
+    assertEqual(p_dot_deref(), slow(0x3c, 27u));
+    gst.m = 0x80;
     {
         unsigned int k;
 
@@ -1330,6 +1432,65 @@ static void test_values(void)
         pbuf[0] = 0x80;
         assertEqual(p_idx_cover(), slow(0x80u, 27u));
     }
+    {
+        unsigned char b0[4];
+        unsigned char b1[4];
+        unsigned char *ptrs[2];
+        int n;
+
+        ptrs[0] = b0;
+        ptrs[1] = b1;
+        for (n = 0; n < 4; n++) {
+            b0[n] = 0;
+            b1[n] = 0;
+        }
+        b0[1] = 0x00;
+        b1[0] = 0x80;
+        assertEqual(p_idxbase_bad(ptrs, 1), slow2(0x00u, 0x80u, 27u));
+        assertEqual(p_idxbase_bad_group(ptrs, 1), slow2(0x00u, 0x80u, 27u));
+        assertEqual(p_idxbase_bad_baseparen(ptrs, 1), slow2(0x00u, 0x80u, 27u));
+        assertEqual(p_idxbase_bad_rev(ptrs, 1), slow2(0x80u, 0x00u, 27u));
+        b0[1] = 0x3c;
+        b1[0] = 0x81;
+        assertEqual(p_idxbase_bad(ptrs, 1), slow2(0x3cu, 0x81u, 27u));
+        b0[1] = 0x81;
+        b1[0] = 0x3c;
+        assertEqual(p_idxbase_bad(ptrs, 1), slow2(0x81u, 0x3cu, 27u));
+        b0[1] = 0x80;
+        assertEqual(p_idxbase_ok(ptrs, 1), slow(0x80u, 27u));
+        assertEqual(p_idxbase_ok2(ptrs, 1), slow(0x80u, 27u));
+        b0[1] = 0x3c;
+        assertEqual(p_idxbase_ok(ptrs, 1), slow(0x3cu, 27u));
+        b0[1] = 0x00;
+        b1[0] = 0x80;
+        id_calls = 0;
+        assertEqual(p_call_idx(ptrs, 1), slow2(0x00u, 0x80u, 27u));
+        assertEqual(id_calls, 2);
+        b0[1] = 0x00;
+        b1[0] = 0x80;
+        assertEqual(p_postinc_idx(ptrs, 1), slow2(0x00u, 0x80u, 27u));
+        assertEqual(b0[1], 1);
+    }
+    fp_bytes[0] = 0x00;
+    fp_bytes[1] = 0x80;
+    fp_n = 0;
+    assertEqual(p_fp_call(0), slow2(0x00u, 0x80u, 27u));
+    assertEqual(fp_n, 2);
+    buf[0] = 0x7f;
+    buf[1] = 0x00;
+    gp = buf;
+    assertEqual(p_postinc_deref(), slow2(0x7fu, 0x80u, 27u));
+    assertEqual(buf[0], 0x80);
+    assertEqual((int)(gp - buf), 1);
+    buf[0] = 0x80;
+    gp = buf;
+    assertEqual(p_postdec_deref(), slow2(0x80u, 0x7fu, 27u));
+    assertEqual(buf[0], 0x7f);
+    assertEqual((int)(gp - buf), -1);
+    buf[0] = 0x7f;
+    gp = buf;
+    assertEqual(p_postinc_same(), slow2(0x7fu, 0x80u, 27u));
+    assertEqual(buf[0], 0x81);
 
     buf[0] = 0x80;
     buf[1] = 0x00;
