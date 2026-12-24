@@ -602,6 +602,14 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# shr-inline-808x: no constant 16-bit right shift calls a helper on the 8080.
+$(call longir,shrinline,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+shrinline_asm.asm: shrinline.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shrinline_asm.ok: shrinline_asm.asm
+	@grep -qE 'call[[:space:]]+l_asr' $< && { echo "constant shift calls a helper"; exit 1; } || true
+	@touch $@
+all: shrinline_asm.ok
 # Constant counts are inline and variable ones use the callee entry, also where there is no ldir.
 $(call longir,memblock,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 memblock_asm.asm: memblock.c

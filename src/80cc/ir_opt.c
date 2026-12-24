@@ -6099,9 +6099,8 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        on 808x with emit_byte_lsr_a — `rrca`/`rlca` plus a mask, all base-page
        opcodes every CPU has — so there IS a byte lowering to narrow into. And
        the 16-bit path it would otherwise take on 808x is not an inline `srl h;
-       rr l` walk as on z80: it is a CALL to l_asr_u, a runtime loop (41 such
-       calls in the bench corpus, zero on z80). Keeping the mask route out of
-       808x costs the most exactly where it is dearest. */
+       rr l` walk as on z80: it goes through A a byte at a time, or calls l_asr_u
+       under --opt-code-size. */
     if (op->imm & IR_SHR_ARITH) return IS_808x() ? 0 : v_is_sx_of_byte(f, op->src[0]);
     if (!IS_808x() && v_fits_byte(f, op->src[0])) return 1;
     return shr_result_masked_below(f, op) || shr_result_byte_wide(f, op);

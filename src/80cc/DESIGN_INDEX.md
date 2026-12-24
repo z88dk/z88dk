@@ -262,6 +262,13 @@ Size across the corpus before implementing.
 
 ## Recently closed (ADR has the detail)
 
+- **Constant 16-bit right shifts on the 8080 and VM1 (24/12/2026, `shr-inline-808x`).** They have
+  no right shift, so every signed count but 15 and unsigned 1 to 7 called `l_asr` / `l_asr_u`, a loop
+  per bit; signed `>> 8` did too. One or two bits now rotate through A, three to seven shift A:HL
+  left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
+  is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
+  real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+  Open: 32-bit constant rotates on the 8080 family are still two helper loops and an OR (`rotl`).
 - **Memory builtins on every CPU (24/12/2026, `mem-inline-808x`, `builtin-callee`).** `sys/compiler.h`
   no longer disables the builtins for 80cc on the 8080, 8085 and VM1, and a constant-count
   `memcpy`, `memset` or `= {0}` of any size is an inline loop there and on gbz80 (the 8080 family
