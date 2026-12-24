@@ -913,9 +913,15 @@ int uchar_shift_is_one(void)
         return 0;
     /* The count is the whole heir8 expression, not the leading digit. */
     n = sx_sum(lptr + 2, &v, 0);
-    if (n < 0 || v != 1)
+    if (n >= 0)
+        return v == 1;
+    /* A cast or a parenthesised ternary is outside this parser.
+       A bare name is left for the real parse, so the fold does not
+       declare it. */
+    n = sx_sp(lptr + 2);
+    if (line[n] != '(')
         return 0;
-    return 1;
+    return fold_heir8_is_one();
 }
 
 static int sx_const(int i, int64_t *val, int depth)

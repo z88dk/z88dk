@@ -845,6 +845,37 @@ unsigned char cnt_one(unsigned char x)
     return (unsigned char)((x << 2 / 2) ^ (((x >> 7) & 1) * 27));
 }
 
+/* The whole count folds to 1. A leading 1 is not the count. */
+unsigned char cnt_cast(unsigned char x)
+{
+    return (unsigned char)((x << (int)1) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_tern(unsigned char x)
+{
+    return (unsigned char)((x << (1?1:0)) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_sub(unsigned char x)
+{
+    return (unsigned char)((x << 2 - 1) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_cast2(unsigned char x)
+{
+    return (unsigned char)((x << (int)2) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_sum2(unsigned char x)
+{
+    return (unsigned char)((x << (int)1 + 1) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_var(unsigned char x, unsigned char n)
+{
+    return (unsigned char)((x << n) ^ (((x >> 7) & 1) * 27));
+}
+
 /* Declaration initialisers are the same truncation as plain =. */
 unsigned char init_local(unsigned char x)
 {
@@ -947,6 +978,13 @@ static void test_guards(void)
         assertEqual(cnt_div(x), slow_n(x, 0u, 27u));
         assertEqual(cnt_mod(x), slow_n(x, 0u, 27u));
         assertEqual(cnt_one(x), slow(x, 27u));
+        assertEqual(cnt_cast(x), slow(x, 27u));
+        assertEqual(cnt_tern(x), slow(x, 27u));
+        assertEqual(cnt_sub(x), slow(x, 27u));
+        assertEqual(cnt_cast2(x), slow_n(x, 2u, 27u));
+        assertEqual(cnt_sum2(x), slow_n(x, 2u, 27u));
+        assertEqual(cnt_var(x, 1), slow(x, 27u));
+        assertEqual(cnt_var(x, 2), slow_n(x, 2u, 27u));
     }
     /* x = 0x80, multiplier 0: the wide value is 0x100. A shortened
        operand is 0, and these results flip. */

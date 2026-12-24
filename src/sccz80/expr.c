@@ -722,6 +722,68 @@ static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *
     c_trunc_uchar = saved_tr;
 }
 
+/* True when the shift count at lptr ('<<') folds to the integer 1.
+   The parse is thrown away. The real heir8 still compiles the count. */
+int fold_heir8_is_one(void)
+{
+    char *before, *start;
+    LVALUE count = {0};
+    int saved_lptr = lptr;
+    int saved_lineno = lineno;
+    int saved_zsp = Zsp;
+    int saved_paren = paren_nest;
+    int saved_call = call_nest;
+    int saved_err = errcnt;
+    int saved_lab = nxtlab;
+    int saved_lit = litptr;
+    int saved_glt = gltptr;
+    int saved_vol = c_vol_loads;
+    int saved_eof = eof;
+    int saved_unary = unary_nest;
+    int saved_tr = c_trunc_uchar;
+    int saved_tr_p = c_trunc_uchar_paren;
+    int saved_tr_c = c_trunc_uchar_call;
+    int saved_cast = c_uchar_cast;
+    int saved_cast_p = c_uchar_cast_paren;
+    int saved_cast_c = c_uchar_cast_call;
+    int saved_sx = c_shiftxor_hold;
+    int saved_skip = c_skip_uchar_extend;
+    int saved_skipped = c_skipped_uchar_extend;
+    int saved_hold = c_fold_hold;
+    int is_one;
+
+    c_fold_hold = 1;
+    setstage(&before, &start);
+    lptr += 2;
+    heir8(&count);
+    is_one = count.is_const && count.int_const_valid && count.int_const_val == 1;
+    clearstage(before, 0);
+    clear_uchar_shift1();
+    lptr = saved_lptr;
+    lineno = saved_lineno;
+    Zsp = saved_zsp;
+    paren_nest = saved_paren;
+    call_nest = saved_call;
+    errcnt = saved_err;
+    nxtlab = saved_lab;
+    litptr = saved_lit;
+    gltptr = saved_glt;
+    c_vol_loads = saved_vol;
+    eof = saved_eof;
+    unary_nest = saved_unary;
+    c_trunc_uchar = saved_tr;
+    c_trunc_uchar_paren = saved_tr_p;
+    c_trunc_uchar_call = saved_tr_c;
+    c_uchar_cast = saved_cast;
+    c_uchar_cast_paren = saved_cast_p;
+    c_uchar_cast_call = saved_cast_c;
+    c_shiftxor_hold = saved_sx;
+    c_skip_uchar_extend = saved_skip;
+    c_skipped_uchar_extend = saved_skipped;
+    c_fold_hold = saved_hold;
+    return is_one;
+}
+
 int heir8(LVALUE* lval)
 {
     LVALUE lval2={0};

@@ -669,7 +669,11 @@ call and stays wide. C is the integer
 constant written there. The shift count is the whole expression
 `heir8` reads, and that constant must equal 1. `x << 1 * 2`,
 `x << 1 / 2` and `x << 1 % 1` are other counts and stay on the
-16-bit ladder. A wider operand, a live high byte, or any other
+16-bit ladder. A count the hand parser cannot read, and that
+starts with `(`, is folded by a discarded `heir8` parse. That
+fold reads no further line and declares no symbol. `(int)1`,
+`2 - 1` and `(1?1:0)` are the integer 1. `(int)1 + 1` is 2.
+A variable count stays on the 16-bit ladder. A wider operand, a live high byte, or any other
 shape keeps the 16-bit shift and multiply. The carry out of the byte
 add is bit 7, and the cast or the store discards the high byte a 16-bit
 shift would have kept. copt cannot make this choice: the high byte is
