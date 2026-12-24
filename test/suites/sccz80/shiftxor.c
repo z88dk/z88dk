@@ -14,6 +14,17 @@ static unsigned char slow(unsigned int x, unsigned int m)
     return (unsigned char)r;
 }
 
+/* The two reads are different bytes. A reused left byte does not match. */
+static unsigned char slow2(unsigned int xl, unsigned int xr, unsigned int m)
+{
+    unsigned int r;
+
+    r = (xl & 255u) << 1;
+    if (xr & 0x80u)
+        r ^= m;
+    return (unsigned char)r;
+}
+
 static int slow_wide(unsigned int x, unsigned int m)
 {
     unsigned int r;
@@ -75,6 +86,71 @@ unsigned char paren_op(unsigned char x)
 unsigned char paren_x(unsigned char x)
 {
     return ((( ((x)) << 1 ))) ^ ((( (x) >> 7) & 1) * 27);
+}
+
+/* Parentheses that change precedence are two reads. The flat token
+   stream is not the lvalue. */
+static unsigned char pbuf[16];
+
+unsigned char p_prec_addmul(void)
+{
+    return (pbuf[(1 + 2) * 3] << 1) ^ (((pbuf[1 + 2 * 3] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_sub(void)
+{
+    return (pbuf[(4 - 1) - 2] << 1) ^ (((pbuf[4 - (1 - 2)] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_bit(void)
+{
+    return (pbuf[(4 | 3) & 3] << 1) ^ (((pbuf[4 | 3 & 3] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_var(unsigned char *r, int a, int b, int c)
+{
+    return (r[(a + b) * c] << 1) ^ (((r[a + b * c] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_op(unsigned char *r, int a, int b, int c)
+{
+    return (r[a * (b + c)] << 1) ^ (((r[a * b + c] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_nest(unsigned char *r, int a, int b, int c, int d)
+{
+    return (r[((a + b) * c) + d] << 1) ^ (((r[(a + b) * (c + d)] >> 7) & 1) * 27);
+}
+
+unsigned char p_prec_whole(unsigned char *r, int a, int b, int c)
+{
+    return (r[(a + b * c)] << 1) ^ (((r[(a + b) * c] >> 7) & 1) * 27);
+}
+
+/* Redundant grouping still names one read. */
+unsigned char p_idx_whole(void)
+{
+    return (pbuf[(2+1)] << 1) ^ (((pbuf[2+1] >> 7) & 1) * 27);
+}
+
+unsigned char p_idx_nest(void)
+{
+    return (pbuf[((2+1))] << 1) ^ (((pbuf[(2+1)] >> 7) & 1) * 27);
+}
+
+unsigned char p_idx_atom(void)
+{
+    return (pbuf[(2)] << 1) ^ (((pbuf[2] >> 7) & 1) * 27);
+}
+
+unsigned char p_idx_assoc(void)
+{
+    return (pbuf[(1+2)+3] << 1) ^ (((pbuf[1+2+3] >> 7) & 1) * 27);
+}
+
+unsigned char p_idx_cover(void)
+{
+    return ((pbuf[0]) << 1) ^ ((((pbuf[0]) >> 7) & 1) * 27);
 }
 
 static int paren_calls;
@@ -153,6 +229,21 @@ unsigned char mem_op(void)
 unsigned char arrow_op(void)
 {
     return (gsp->m << 1) ^ (((gsp->m >> 7) & 1) * 0x1b);
+}
+
+unsigned char p_mem_paren(void)
+{
+    return ((gst).m << 1) ^ (((gst.m >> 7) & 1) * 27);
+}
+
+unsigned char p_arrow_paren(void)
+{
+    return ((gsp)->m << 1) ^ (((gsp->m >> 7) & 1) * 27);
+}
+
+unsigned char p_deref_paren(void)
+{
+    return ((*gp) << 1) ^ (((*gp >> 7) & 1) * 27);
 }
 
 /* No parentheses around the multiply: * binds tighter than ^. */
@@ -1203,10 +1294,42 @@ static void test_values(void)
     gp = buf;
     buf[0] = 0x80;
     assertEqual(ptr_op(), slow(0x80, 0x1bu));
+    assertEqual(p_deref_paren(), slow(0x80, 27u));
     gst.m = 0x80;
     assertEqual(mem_op(), slow(0x80, 0x1bu));
+    assertEqual(p_mem_paren(), slow(0x80, 27u));
     gsp = &gst;
     assertEqual(arrow_op(), slow(0x80, 0x1bu));
+    assertEqual(p_arrow_paren(), slow(0x80, 27u));
+    {
+        unsigned int k;
+
+        for (k = 0; k < 16u; k++)
+            pbuf[k] = 0;
+        pbuf[9] = 0x80;
+        assertEqual(p_prec_addmul(), slow2(0x80u, 0u, 27u));
+        assertEqual(p_prec_var(pbuf, 1, 2, 3), slow2(0x80u, 0u, 27u));
+        pbuf[1] = 0x80;
+        assertEqual(p_prec_sub(), slow2(0x80u, 0u, 27u));
+        pbuf[3] = 0x80;
+        assertEqual(p_prec_bit(), slow2(0x80u, 0u, 27u));
+        pbuf[14] = 0x80;
+        assertEqual(p_prec_op(pbuf, 2, 3, 4), slow2(0x80u, 0u, 27u));
+        pbuf[10] = 0x80;
+        assertEqual(p_prec_nest(pbuf, 1, 2, 3, 1), slow2(0x80u, 0u, 27u));
+        pbuf[7] = 0;
+        pbuf[9] = 0x80;
+        assertEqual(p_prec_whole(pbuf, 1, 2, 3), slow2(0u, 0x80u, 27u));
+        pbuf[3] = 0x80;
+        assertEqual(p_idx_whole(), slow(0x80u, 27u));
+        assertEqual(p_idx_nest(), slow(0x80u, 27u));
+        pbuf[2] = 0x3c;
+        assertEqual(p_idx_atom(), slow(0x3cu, 27u));
+        pbuf[6] = 0x80;
+        assertEqual(p_idx_assoc(), slow(0x80u, 27u));
+        pbuf[0] = 0x80;
+        assertEqual(p_idx_cover(), slow(0x80u, 27u));
+    }
 
     buf[0] = 0x80;
     buf[1] = 0x00;
