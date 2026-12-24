@@ -58,6 +58,27 @@ unsigned char paren_op(unsigned char x)
     return ((x << 1) ^ (((x >> 7) & 1) * (0x1b)));
 }
 
+/* Grouping parentheses are not part of the operand. The shift itself
+   is wrapped too. The two sides do not have to use the same number. */
+unsigned char paren_x(unsigned char x)
+{
+    return ((( ((x)) << 1 ))) ^ ((( (x) >> 7) & 1) * 27);
+}
+
+static int paren_calls;
+
+static unsigned char paren_bump(unsigned char x)
+{
+    paren_calls++;
+    return x;
+}
+
+/* A call is not grouping. Both calls run, and the shift stays wide. */
+unsigned char paren_call(unsigned char x)
+{
+    return (paren_bump(x) << 1) ^ (((paren_bump(x) >> 7) & 1) * 27);
+}
+
 unsigned char hi_op(unsigned char x)
 {
     return (x << 1) ^ (((x >> 7) & 1) * 0x11b);
@@ -998,6 +1019,12 @@ static void test_guards(void)
     assertEqual(v_pagg_idx(), slow(0x80, 27u));
     ubyte.m = 0x80;
     assertEqual(union_op(), slow(0x80, 27u));
+    paren_calls = 0;
+    assertEqual(paren_call(0x80), slow(0x80, 27u));
+    assertEqual(paren_calls, 2);
+    paren_calls = 0;
+    assertEqual(paren_call(0x7f), slow(0x7f, 27u));
+    assertEqual(paren_calls, 2);
 }
 
 static void test_init(void)
@@ -1033,6 +1060,7 @@ static void test_values(void)
         assertEqual(cast_u((unsigned char)i), slow(i, 42u));
         assertEqual(store_u((unsigned char)i), slow(i, 27u));
         assertEqual(paren_op((unsigned char)i), slow(i, 0x1bu));
+        assertEqual(paren_x((unsigned char)i), slow(i, 27u));
         assertEqual(hi_op((unsigned char)i), slow(i, 0x11bu));
         assertEqual(neg_op((unsigned char)i), slow(i, (unsigned int)-24));
         assertEqual(zero_op((unsigned char)i), slow(i, 0u));

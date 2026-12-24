@@ -662,7 +662,10 @@ unsigned char of `(x << 1) ^ (((x >> 7) & 1) * C)` emits `ld a,l` /
 `add a,a` / `jp nc` / `xor` of the low byte of C, then `ld l,a` /
 `ld h,0`. Z80-class targets use `jr nc` (`opjumpr`). x is an 8-bit
 lvalue, unsigned char, signed char, or `_Bool`, spelled the same on
-both sides, with no call, assignment, or increment. C is the integer
+both sides, with no call, assignment, or increment. Grouping
+parentheses around that operand are ignored, on either side and
+around the whole expression. A `(` after a name, `)` or `]` is a
+call and stays wide. C is the integer
 constant written there. The shift count is the whole expression
 `heir8` reads, and that constant must equal 1. `x << 1 * 2`,
 `x << 1 / 2` and `x << 1 % 1` are other counts and stay on the

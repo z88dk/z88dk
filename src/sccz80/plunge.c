@@ -949,39 +949,78 @@ static int sx_const(int i, int64_t *val, int depth)
     return sx_lit(i, val);
 }
 
-/* Operand text, ignoring spaces. Both sides of the expression must
-   spell the same lvalue: the source reads it twice, and this emits
-   one load. */
+/* A '(' that groups. A call follows a name, a ')', or a ']'. */
+static int sx_grouping_open(int i)
+{
+    int j = i;
+
+    while (j > 0 && (line[j - 1] == ' ' || line[j - 1] == '\t'))
+        j--;
+    if (j == 0)
+        return 1;
+    if (an(line[j - 1]) || line[j - 1] == ')' || line[j - 1] == ']')
+        return 0;
+    return 1;
+}
+
+/* Operand text, ignoring spaces and grouping parentheses. Both sides
+   must spell the same lvalue: the source reads it twice, and this
+   emits one load. A call parenthesis is a real character. */
 static int sx_eq(int i, int lo, int hi, int *out)
 {
-    i = sx_sp(i);
-    while (lo < hi && (line[lo] == ' ' || line[lo] == '\t'))
-        lo++;
+    int depth_l = 0;
+    int depth_r = 0;
+    int matched = 0;
+
     if (lo >= hi)
         return 0;
-    while (lo < hi) {
-        if (line[lo] == ' ' || line[lo] == '\t') {
+    for (;;) {
+        while (lo < hi && (line[lo] == ' ' || line[lo] == '\t'))
+            lo++;
+        while (line[i] == ' ' || line[i] == '\t')
+            i++;
+        if (lo < hi && line[lo] == '(' && sx_grouping_open(lo)) {
+            depth_l++;
             lo++;
             continue;
         }
-        if (line[i] == ' ' || line[i] == '\t') {
+        if (lo < hi && line[lo] == ')' && depth_l > 0) {
+            depth_l--;
+            lo++;
+            continue;
+        }
+        if (line[i] == '(' && sx_grouping_open(i)) {
+            depth_r++;
             i++;
             continue;
         }
+        if (line[i] == ')' && depth_r > 0) {
+            depth_r--;
+            i++;
+            continue;
+        }
+        if (lo >= hi)
+            break;
         if (line[i] == 0 || line[i] != line[lo])
             return 0;
+        matched = 1;
         i++;
         lo++;
     }
+    if (!matched || depth_l != 0 || depth_r != 0)
+        return 0;
     *out = i;
     return 1;
 }
 
-/* No call, assignment, or increment. Index arithmetic is fine. */
+/* No call, assignment, or increment. Grouping parentheses are
+   transparent. Index arithmetic is fine. */
 static int sx_pure(int lo, int hi)
 {
     int n = 0;
     int i;
+    int depth = 0;
+    char prev = 0;
 
     if (lo < 0 || hi < lo)
         return 0;
@@ -994,15 +1033,29 @@ static int sx_pure(int lo, int hi)
             return 0;
         if (++n > 160)
             return 0;
-        if (c == '=' || c == '?' || c == ',' || c == '(' || c == ')'
-            || c == '\'' || c == '"')
+        if (c == '(') {
+            if (an(prev) || prev == ')' || prev == ']')
+                return 0;
+            depth++;
+            prev = c;
+            continue;
+        }
+        if (c == ')') {
+            if (depth == 0)
+                return 0;
+            depth--;
+            prev = c;
+            continue;
+        }
+        if (c == '=' || c == '?' || c == ',' || c == '\'' || c == '"')
             return 0;
         if (c == '+' && line[i + 1] == '+')
             return 0;
         if (c == '-' && line[i + 1] == '-')
             return 0;
+        prev = c;
     }
-    return n > 0;
+    return depth == 0 && n > 0;
 }
 
 /* A named volatile object in the operand. A member, an index, or a
