@@ -19,8 +19,18 @@ PUBLIC  l_mult_0
 .l_mult_0
     ld      a,b
     or      a
+    jp      z,byte8
+    ld      a,d
+    or      a
     jp      nz,wide16
 
+    ; DE fits in 8 bits and BC does not: swap them. B is not read below.
+    ld      a,c
+    ld      c,e
+    ld      e,a
+    ld      d,b
+
+byte8:
     ; BC fits in 8 bits (B == 0): C is the multiplier. Shift it right
     ; one bit at a time so the loop stops once the remaining multiplier
     ; is zero (leading zeros cost nothing), while DE doubles each trip.
