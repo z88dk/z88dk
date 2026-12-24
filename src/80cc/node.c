@@ -65,6 +65,7 @@ Node *ast_function_call(int ast_type, SYMBOL *sym, Type *func_type, array *args)
     ret->ast_type = ast_type;
     ret->sym = sym;
     ret->type = func_type;
+    ret->fntype = func_type;
     ret->args = args;
     ret->filename = Filename;
     ret->line = lineno;

@@ -504,6 +504,8 @@ countz_asm.ok: countz_asm.asm
 	@awk '/^\._/{f=substr($$1,3)} (f=="mix4"||f=="mixi") && /^\tdec\t(\(|[bcde]$$)/{getline; if ($$0 ~ /^\t(jr|jp)\tnz,/) ok[f]=1} END{if(!ok["mix4"]){print "mix4: counter reloaded after its dec"; e=1} if(!ok["mixi"]){print "mixi: no countdown"; e=1} exit e}' $<
 	@touch $@
 all: countz_asm.ok
+# fnptrcall: `(*pp)(x)`, two indirect calls in one expression, signed char arguments
+$(call longir,fnptrcall,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
 $(call longir,divcounter,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 kc160 kc160_fp gbz80 8080 8085,-lm)
 # The counter is known not to be negative, so halves divides it with no sign test.
 divcounter_asm.asm: divcounter.c

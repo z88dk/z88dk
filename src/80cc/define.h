@@ -692,6 +692,7 @@ struct node_s {
     int         level;      /* nesting level and block of the code, for C_LINE */
     int         block;
     Type       *type;
+    Type       *fntype;        /* a call: the function's own type (type is the value's) */
     SYMBOL     *sym;   // Defining a variable - TODO, may change
     union {
          zdouble   zval;  // Constant

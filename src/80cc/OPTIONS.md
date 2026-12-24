@@ -155,7 +155,6 @@ exists (ADR 0010).
 | `const-local` | a byte local assigned one constant keeps its byte slot, widened at each read |
 | `prop-over-call` | a call forgets every propagated local constant, not only those whose address escaped |
 | `byte-const-smallc` | a constant byte passed only to stacked smallc calls keeps a frame slot and is loaded through A |
-| `sx-arg` | a signed char argument to an int parameter is zero-extended, not sign-extended |
 | `stack-spill-base` | an array-element address is parked on the stack around the byte truncation of the value stored through it |
 | `sub-as-add` | a word minus a constant is subtracted, not added as the negated constant |
 | `sub-neg` | a byte subtract whose subtrahend is in A and dead spills it and reloads the minuend instead of negating A and adding |

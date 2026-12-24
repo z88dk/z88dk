@@ -319,9 +319,8 @@ void ast_normalize_types(Node *node)
            here, downstream type inspection (the cast lowering in particular)
            sees KIND_FUNC and skips the type conversion — e.g. a
            `_Accum` return from `(int)foo()` would emit no
-           `l_fix16_f2sint`. Only applied to direct calls;
-           AST_FUNCPTR_CALL has its own legacy arg-order quirk
-           that's masked by leaving type as-is. */
+           `l_fix16_f2sint`. The call lowering reads the function's own
+           type from node->fntype. */
         if (node->type && node->type->kind == KIND_FUNC
             && node->type->return_type) {
             node->type = node->type->return_type;
@@ -336,6 +335,9 @@ void ast_normalize_types(Node *node)
            declined to act: `tab[i]` kept an l_mult for the 2-byte stride that
            the identical `itab[i]` reduces to `add hl,hl`. */
         ast_normalize_types(node->callee);
+        if (node->type && node->type->kind == KIND_FUNC
+            && node->type->return_type)
+            node->type = node->type->return_type;
         break;
     case OP_USHR: case OP_USHL: case OP_SSHR: case OP_SSHL:
         /* Shifts don't apply the usual arithmetic conversions —

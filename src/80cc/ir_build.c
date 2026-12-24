@@ -346,7 +346,7 @@ static Type *call_ret_struct(const Node *n)
 
     if (!n) return NULL;
     if (n->ast_type == AST_FUNC_CALL)         ft = n->sym ? n->sym->ctype : NULL;
-    else if (n->ast_type == AST_FUNCPTR_CALL) ft = n->type;
+    else if (n->ast_type == AST_FUNCPTR_CALL) ft = n->fntype;
     else return NULL;
     if (ft && ft->kind == KIND_PTR && ft->ptr && ft->ptr->kind == KIND_FUNC)
         ft = ft->ptr;
@@ -481,7 +481,7 @@ static int sret_prepare(Builder *b, Node **np, Node *copy)
     Node *n = *np;
     Type *rt = call_ret_struct(n);
     if (!rt) return 0;
-    Type *ft = n->ast_type == AST_FUNC_CALL ? n->sym->ctype : n->type;
+    Type *ft = n->ast_type == AST_FUNC_CALL ? n->sym->ctype : n->fntype;
     if (ft && ft->kind == KIND_PTR) ft = ft->ptr;
     if (ft->flags & (SDCCCALL1 | SDCCDECL))
         return build_fail("a struct return under sdcccall is not supported");
@@ -623,12 +623,8 @@ static int sc1_has_wide_double(const Type *fntype)
     return 0;
 }
 
-/* The value kind an operand actually produces. A function-pointer call
-   node keeps its KIND_FUNC type because the call lowering still reads
-   return_type/flags/funcattrs from it (direct calls are unwrapped to the
-   return type by normalize_types; fnptr calls are not). For type
-   inspection (e.g. choosing a float compare helper) we want the call's
-   return kind, not KIND_FUNC. */
+/* The type of a node's value. normalize_types gives a call its return type; one
+   it has not reached still has the function's. */
 static Type *node_value_type(Node *n)
 {
     if (!n || !n->type) return n ? n->type : NULL;
@@ -1836,6 +1832,29 @@ static int widen_arg_to_param(Builder *b, int v, Node *a, Type *pt)
         cv->dst = wt; cv->src[0] = v; v = wt;
     }
     return v;
+}
+
+/* A char argument is promoted where the callee reads an int: an integer
+   parameter of two bytes or more, or a slot with no declared type. A signed one
+   would otherwise be passed zero-extended. An unsigned one is widened by the
+   push, except under the SDCC conventions, which push a char as one byte; they
+   also pass an undeclared char as one. */
+static int promote_char_arg(Builder *b, int v, const Node *a, const Type *pt, uint32_t flags)
+{
+    int sdcc = (flags & (SDCCDECL | SDCCCALL1)) != 0;
+    if (v < 0 || b->f->vregs[v].width != 1 || !a || !a->type
+        || !kind_is_integer((Kind)a->type->kind))
+        return v;
+    if (!pt || pt->kind == KIND_ELLIPSES) {
+        if (sdcc) return v;
+    } else if (!kind_is_integer(pt->kind) || type_width((Type *)pt) < 2) {
+        return v;
+    }
+    if (a->type->isunsigned && !sdcc) return v;
+    int wt = new_temp_kind(b, KIND_INT);
+    Op *cv = ir_op_emit(cur_bb(b), a->type->isunsigned ? IR_CONV_ZX : IR_CONV_SX);
+    cv->dst = wt; cv->src[0] = v;
+    return wt;
 }
 
 /* Promote an already-built operand to the i64 acc tier when it isn't
@@ -3356,7 +3375,7 @@ static int build_binop_fixed(Builder *b, Node *n, OpKind k, Kind ak)
 
 /* long long binop? arith/shift result acc-int (a shift follows the LHS, whose
    declared type is unreliable for a fnptr call → check the LHS value kind);
-   compare with an acc-int operand. VALUE types (a fnptr call keeps KIND_FUNC). */
+   compare with an acc-int operand. VALUE types. */
 static int binop_is_i64(Node *n)
 {
     int is_cmp = (n->ast_type == OP_EQ || n->ast_type == OP_NE
@@ -5885,23 +5904,9 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                     Type *pt = call_param_type(n, n->sym->ctype, i);
                     v = widen_arg_to_param(b, v, a, pt);
                 }
-                /* A signed char argument to an int parameter (or a variadic
-                   slot) is promoted by sign; the push would otherwise
-                   zero-extend the byte. */
-                if (!arg_is_struct && b->f->vregs[v].width == 1
-                    && a && a->type && kind_is_integer((Kind)a->type->kind)
-                    && !a->type->isunsigned
-                    && !((n->sym->ctype ? n->sym->ctype->flags : 0)
-                         & (SDCCDECL | SDCCCALL1))
-                    && !opt_disabled("sx-arg")) {
-                    Type *pt = call_param_type(n, n->sym->ctype, i);
-                    if (!pt || pt->kind == KIND_ELLIPSES
-                        || (kind_is_integer(pt->kind) && type_width(pt) >= 2)) {
-                        int wt = new_temp_kind(b, KIND_INT);
-                        Op *cv = ir_op_emit(cur_bb(b), IR_CONV_SX);
-                        cv->dst = wt; cv->src[0] = v; v = wt;
-                    }
-                }
+                if (!arg_is_struct)
+                    v = promote_char_arg(b, v, a, call_param_type(n, n->sym->ctype, i),
+                                          n->sym->ctype ? n->sym->ctype->flags : 0);
                 /* A byte arg to a 2-byte stack slot (smallc / stdc / callee)
                    is zero-extended at its producer so the push can follow it
                    directly; a byte arg left at width 1 rolls every push in
@@ -6103,8 +6108,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            else a pushed-retaddr `ret` dance). */
         if (!n->callee)
             return build_fail("AST_FUNCPTR_CALL without callee");
-        Type *fntype = n->type; /* callfunction() stashes the FUNC
-                                   type on the call node */
+        Type *fntype = n->fntype;   /* n->type is the value's type */
         uint32_t flags = fntype ? fntype->flags : 0;
         /* __sdcccall(1) via a function pointer: dispatched through the fastcall
            ix/iy / push+ret machinery — see gen_call. __far and wide-double sc1
@@ -6157,15 +6161,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 Type *pt_i = call_param_type(n, fntype, i);
                 if (fntype && fntype->parameters)
                     v = widen_arg_to_param(b, v, a, pt_i);
-                /* A signed char argument to an int parameter is promoted by sign. */
-                if (b->f->vregs[v].width == 1 && a && a->type && kind_is_integer((Kind)a->type->kind)
-                    && !a->type->isunsigned && !opt_disabled("sx-arg")
-                    && (!pt_i || pt_i->kind == KIND_ELLIPSES
-                        || (kind_is_integer(pt_i->kind) && type_width(pt_i) >= 2))) {
-                    int wt = new_temp_kind(b, KIND_INT);
-                    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_SX);
-                    cv->dst = wt; cv->src[0] = v; v = wt;
-                }
+                v = promote_char_arg(b, v, a, pt_i, flags);
                 int widened_byte = 0;
                 if (b->f->vregs[v].width == 1 && !opt_disabled("arg-widen")) {
                     int wt = new_temp_kind(b, KIND_INT);
@@ -6220,9 +6216,11 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                    width (long / long long) — same as the direct-call
                    path, else long params get corrupted through a fnptr. */
                 if (fntype && fntype->parameters) {
-                    Type *pt = array_get_byindex(fntype->parameters, i);
+                    Type *pt = call_param_type(n, fntype, i);
                     v = widen_arg_to_param(b, v, a, pt);
                 }
+                if (!node_struct_arg(a))
+                    v = promote_char_arg(b, v, a, call_param_type(n, fntype, i), flags);
                 args[i] = v;
             }
         }
@@ -7824,11 +7822,8 @@ static int build_cast(Builder *b, Node *n)
         return build_fail("OP_CAST without operand");
     int src_w = type_width(n->operand->type);
     int dst_w = type_width(n->type);
-    /* A fnptr-call operand keeps its KIND_FUNC type (direct calls are
-       unwrapped to the return type by normalize_types, indirect ones are
-       not) — type_width(FUNC) is meaningless, so take the return type's
-       width. Without this the ll→int narrow below never fires for
-       `(int)fnptr(...)` and the truncated result is left unloaded. */
+    /* A call normalize_types has not reached keeps its KIND_FUNC type, whose
+       width is meaningless: take the return type's. */
     if ((n->operand->ast_type == AST_FUNCPTR_CALL
       || n->operand->ast_type == AST_FUNC_CALL)
         && n->operand->type && n->operand->type->kind == KIND_FUNC
