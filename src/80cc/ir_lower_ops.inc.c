@@ -1836,8 +1836,26 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
            the DE / DEHL caches valid — usually cheaper than the
            downstream reload they'd otherwise eat. */
         int de_live = (L.rs.de >= 0 || L.rs.dehl >= 0);
-        int save_de = L.rs.de, save_dehl = L.rs.dehl;
+        int save_de = de_has(x) ? -1 : L.rs.de;     /* a copy of x is now old */
+        int save_dehl = L.rs.dehl;
         int save_dehl_stale = L.rs.dehl_stale;
+        if (bc_has(x)) invalidate_bc_cache();
+        /* The top stack word steps through HL alone, which ends as the old value. */
+        if (!fp_active(f) && tos_pushpop_ok(f) && L.cur_sp_adjust == 0
+            && slot_off(f, x) == 0 && !opt_disabled("poststep-tos")) {
+            if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+            ss_note_reload(f, x);
+            emit_pop_hl(out);
+            emit(out, up ? "inc\thl" : "dec\thl");
+            emit(out, "push\thl");
+            emit(out, up ? "dec\thl" : "inc\thl");
+            invalidate_hl_cache();
+            L.rs.de = save_de;
+            L.rs.dehl = save_dehl;
+            L.rs.dehl_stale = save_dehl_stale;
+            commit_hl_word(out, f, op->dst);
+            return 0;
+        }
         if (de_live)
             emit(out, "push\tde");
         ss_note_reload(f, x);

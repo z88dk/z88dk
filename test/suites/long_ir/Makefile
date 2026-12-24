@@ -602,6 +602,14 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# poststep-tos
+$(call longir,tosstep,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+tosstep_asm.asm: tosstep.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tosstep_asm.ok: tosstep_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -q 'pop hl inc hl push hl dec hl' || { echo "top word not stepped in place"; exit 1; }
+	@touch $@
+all: tosstep_asm.ok
 # shr-inline-808x: no constant 16-bit right shift calls a helper on the 8080.
 $(call longir,shrinline,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 shrinline_asm.asm: shrinline.c

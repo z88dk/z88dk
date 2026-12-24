@@ -387,6 +387,7 @@ exists (ADR 0010).
 | `inc-mem-call` | `inc-mem` treats every direct call as reading A, so a memory step before a call keeps `ld a,MEM; inc a; ld MEM,a` |
 | `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL |
 | `builtin-callee` | a `memcpy`, `memset`, `strcpy` or `strchr` builtin that is not inlined calls the plain library function and cleans up its arguments, instead of the `_callee` one (never on gbz80) |
+| `poststep-tos` | `i++` / `i--` with its old value used, on the top stack word, goes through the slot address and DE instead of `pop hl; inc hl; push hl; dec hl` |
 | `shr-inline-808x` | on the 8080 and VM1 a 16-bit `>>` by a constant calls `l_asr` / `l_asr_u` instead of shifting inline through A (under `--opt-code-size` only counts whose inline form is no longer are inline) |
 | `mem-inline-808x` | on the 8080, 8085, VM1 and gbz80 a constant-count `memcpy` above 3 bytes, or a `memset` or `= {0}` above 8, calls the library instead of counting the bytes in an inline loop (under `--opt-code-size` the 8080 family always calls it) |
 | `mul-pushpop` | a word times 2^n+1 keeps `push hl; ... ex de,hl; pop hl` around the shift instead of adding the copy already in DE |

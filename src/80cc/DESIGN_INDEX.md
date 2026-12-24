@@ -268,6 +268,10 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **Post-step of the top stack word (24/12/2026, `poststep-tos`).** `i++` whose old value is used,
+  with `i` on top of the stack, is `pop hl; inc hl; push hl; dec hl` and leaves DE alone. Across
+  1186 real files this and the long add (next change) shrink the 8080 by 632 bytes and grow z80 by 86. Test
+  `tosstep`.
 - **32-bit constant rotates on the 8080 family (24/12/2026, `pattern:rotl`).** The fusion was off
   there for want of CB rotates, so a rotate was two helper loops and an OR. It is now the same byte
   permutation as elsewhere plus up to five left or two right bits: `add hl,hl; rl de` on the 8085;
