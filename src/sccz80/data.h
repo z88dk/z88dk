@@ -70,6 +70,9 @@ extern int c_trunc_uchar_call;
    rewinds the source pointer and drops text the argument copy echoes.
    The argument keeps the 16-bit form. */
 extern int c_shiftxor_hold;
+/* Loads of a volatile object. A subscript index is its own expression,
+   so the element lvalue records a change in this count. */
+extern int c_vol_loads;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;

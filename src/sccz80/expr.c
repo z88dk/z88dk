@@ -1025,6 +1025,24 @@ static Type *qualify_member(Type *type)
     return copy;
 }
 
+/* A pointer's own volatile is the pointer object. The pointee's
+   volatile is the member read. `struct S * volatile p` is the first;
+   `volatile struct S *p` is the second. */
+static int aggregate_volatile(LVALUE *lval, Type *view)
+{
+    if (view == NULL)
+        return 0;
+    if (ispointer(view))
+        return view->ptr && view->ptr->isvolatile;
+    if (view->isvolatile)
+        return 1;
+    if (lval->cast_type == NULL && view->kind == KIND_STRUCT
+        && lval->symbol && lval->symbol->ctype
+        && lval->symbol->ctype->isvolatile)
+        return 1;
+    return 0;
+}
+
 /* A pointer's own const does not const-qualify the pointee:
    `struct S * const p` may still assign through p->x. */
 static int member_parent_const(LVALUE *lval, Type *view)
@@ -1077,7 +1095,15 @@ int heirb(LVALUE* lval)
                 else
                     zpush();
                 // valtype = expression(&con, &dval, &type);
-                expression(&con, &dval, &type);
+                {
+                    int loads = c_vol_loads;
+
+                    expression(&con, &dval, &type);
+                    /* The index is a separate expression. Its volatile
+                       load is not the element type. */
+                    if (c_vol_loads != loads || (type && type->isvolatile))
+                        lval->vol_read = 1;
+                }
                 // TODO: Check valtype
                 val = dval;
                 needchar(']');
@@ -1215,6 +1241,8 @@ int heirb(LVALUE* lval)
                 }
                 /* Before member lookup drops the aggregate type. */
                 parent_const = member_parent_const(lval, str);
+                if (aggregate_volatile(lval, str))
+                    lval->vol_read = 1;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {

@@ -331,7 +331,8 @@ This is the single most important structure in the compiler and the one reviews
 should understand first. An `LVALUE` is simultaneously:
 
 * the operand being computed — `symbol`, `ltype`, `val_type`, `offset`,
-  `indirect_kind`, `ptr_type`, `is_const` / `const_val` / `int_const_val`;
+  `indirect_kind`, `ptr_type`, `is_const` / `const_val` / `int_const_val`,
+  and `vol_read` when a volatile object was loaded to form the lvalue;
 * the *pending operation* — `binop`, a function pointer to the operator that should
   be emitted once both operands exist;
 * a *deferred store* — `stage_add` and `stage_add_ltype` hold the address of a
@@ -681,8 +682,9 @@ argument stays wide. The short form rewinds the source pointer, and
 the argument copy still has to echo that text. The integer literals in
 that skipped span are still read by `number()`, so a bad octal digit or
 an out-of-range constant warns as it would on the wide ladder. A volatile
-name in the operand stays wide: the source reads that object twice, and
-the short form would read it once.
+object read while forming the operand stays wide. That includes the name,
+a volatile member, a volatile pointer load, and a volatile index. The
+source reads that object twice, and the short form would read it once.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The

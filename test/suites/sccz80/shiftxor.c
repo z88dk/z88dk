@@ -614,6 +614,125 @@ unsigned char vol_ptr(void)
     return (unsigned char)((*vol_p << 1) ^ (((*vol_p >> 7) & 1) * 27));
 }
 
+/* A volatile member, index, or pointer is read on both sides. The
+   final byte type is not volatile. A plain member still shortens. */
+struct VMem {
+    unsigned char * volatile vp;
+    volatile unsigned char vi;
+    volatile unsigned char vm;
+    unsigned char *p;
+};
+
+static struct VMem vmem;
+static struct VMem *vmem_p;
+static unsigned char * volatile vp_arr[2];
+typedef unsigned char * vp_t;
+static vp_t volatile vp_arr2[2];
+static unsigned char rbuf[8];
+
+union VMix {
+    unsigned char * volatile up;
+    volatile unsigned char ui;
+};
+
+static union VMix vmix;
+
+struct NMem {
+    unsigned char *p;
+    unsigned char i;
+};
+
+static struct NMem nmem;
+
+union UByte {
+    unsigned char m;
+    unsigned char n;
+};
+
+static union UByte ubyte;
+static volatile struct bytecell vobj;
+static volatile struct bytecell *vcell;
+
+unsigned char v_member_idx(void)
+{
+    return (rbuf[vmem.vi] << 1) ^ (((rbuf[vmem.vi] >> 7) & 1) * 27);
+}
+
+unsigned char v_member_idx_plus(void)
+{
+    return (rbuf[vmem.vi + 0] << 1) ^ (((rbuf[vmem.vi + 0] >> 7) & 1) * 27);
+}
+
+unsigned char v_member_ptr(void)
+{
+    return (vmem.vp[0] << 1) ^ (((vmem.vp[0] >> 7) & 1) * 27);
+}
+
+unsigned char v_member_star(void)
+{
+    return (*vmem.vp << 1) ^ (((*vmem.vp >> 7) & 1) * 27);
+}
+
+unsigned char v_arrow_ptr(void)
+{
+    return (vmem_p->vp[0] << 1) ^ (((vmem_p->vp[0] >> 7) & 1) * 27);
+}
+
+unsigned char v_arrow_idx(void)
+{
+    return (rbuf[vmem_p->vi] << 1) ^ (((rbuf[vmem_p->vi] >> 7) & 1) * 27);
+}
+
+unsigned char v_ptr_array(void)
+{
+    return (vp_arr[0][0] << 1) ^ (((vp_arr[0][0] >> 7) & 1) * 27);
+}
+
+unsigned char v_ptr_array2(void)
+{
+    return (vp_arr2[0][0] << 1) ^ (((vp_arr2[0][0] >> 7) & 1) * 27);
+}
+
+unsigned char v_member_ptr_cast(void)
+{
+    return (unsigned char)((vmem.vp[0] << 1) ^ (((vmem.vp[0] >> 7) & 1) * 27));
+}
+
+unsigned char v_member_val(void)
+{
+    return (vmem.vm << 1) ^ (((vmem.vm >> 7) & 1) * 27);
+}
+
+unsigned char v_union_ptr(void)
+{
+    return (vmix.up[0] << 1) ^ (((vmix.up[0] >> 7) & 1) * 27);
+}
+
+unsigned char v_union_idx(void)
+{
+    return (rbuf[vmix.ui] << 1) ^ (((rbuf[vmix.ui] >> 7) & 1) * 27);
+}
+
+unsigned char v_agg_arrow(void)
+{
+    return (vcell->m << 1) ^ (((vcell->m >> 7) & 1) * 27);
+}
+
+unsigned char nmem_ptr(void)
+{
+    return (nmem.p[0] << 1) ^ (((nmem.p[0] >> 7) & 1) * 27);
+}
+
+unsigned char nmem_idx(void)
+{
+    return (rbuf[nmem.i] << 1) ^ (((rbuf[nmem.i] >> 7) & 1) * 27);
+}
+
+unsigned char union_op(void)
+{
+    return (ubyte.m << 1) ^ (((ubyte.m >> 7) & 1) * 27);
+}
+
 /* The count is the whole heir8 expression. A leading 1 is not enough. */
 unsigned char cnt_mul(unsigned char x)
 {
@@ -693,6 +812,37 @@ static void test_guards(void)
     assertEqual(idx_cast(0x80), 9);
     assertEqual(vol_idx(), slow(0x80, 27u));
     assertEqual(vol_ptr(), slow(0x80, 27u));
+    vmem.vi = 1;
+    rbuf[1] = 0x80;
+    assertEqual(v_member_idx(), slow(0x80, 27u));
+    assertEqual(v_member_idx_plus(), slow(0x80, 27u));
+    vmem_p = &vmem;
+    assertEqual(v_arrow_idx(), slow(0x80, 27u));
+    vmix.ui = 1;
+    assertEqual(v_union_idx(), slow(0x80, 27u));
+    nmem.i = 1;
+    assertEqual(nmem_idx(), slow(0x80, 27u));
+    vmem.vp = rbuf;
+    rbuf[0] = 0x80;
+    assertEqual(v_member_ptr(), slow(0x80, 27u));
+    assertEqual(v_member_star(), slow(0x80, 27u));
+    assertEqual(v_member_ptr_cast(), slow(0x80, 27u));
+    assertEqual(v_arrow_ptr(), slow(0x80, 27u));
+    vp_arr[0] = rbuf;
+    assertEqual(v_ptr_array(), slow(0x80, 27u));
+    vp_arr2[0] = rbuf;
+    assertEqual(v_ptr_array2(), slow(0x80, 27u));
+    vmix.up = rbuf;
+    assertEqual(v_union_ptr(), slow(0x80, 27u));
+    nmem.p = rbuf;
+    assertEqual(nmem_ptr(), slow(0x80, 27u));
+    vmem.vm = 0x80;
+    assertEqual(v_member_val(), slow(0x80, 27u));
+    vobj.m = 0x80;
+    vcell = &vobj;
+    assertEqual(v_agg_arrow(), slow(0x80, 27u));
+    ubyte.m = 0x80;
+    assertEqual(union_op(), slow(0x80, 27u));
 }
 
 static void test_values(void)

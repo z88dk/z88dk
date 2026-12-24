@@ -1005,9 +1005,8 @@ static int sx_pure(int lo, int hi)
     return n > 0;
 }
 
-/* The final lvalue does not name a volatile index or the variable a
-   dereference read. The source reads that object twice. A member
-   spelled like some other volatile object also stays wide. */
+/* A named volatile object in the operand. A member, an index, or a
+   pointer loaded while the lvalue was parsed is vol_read. */
 static int sx_volatile_span(int lo, int hi)
 {
     int i;
@@ -1054,6 +1053,10 @@ static int sx_byte_lvalue(const LVALUE *v, int lo, int hi)
     if (v->symbol && v->symbol->ctype && v->symbol->ctype->isvolatile)
         return 0;
     if (v->symbol && (v->symbol->type == KIND_PORT8 || v->symbol->type == KIND_PORT16))
+        return 0;
+    /* The final byte is not volatile. A volatile member, pointer, or
+       index was loaded to form it. The source reads that object twice. */
+    if (v->vol_read)
         return 0;
     if (sx_volatile_span(lo, hi))
         return 0;
@@ -1324,6 +1327,7 @@ int take_uchar_shift_xor(LVALUE *lval)
     lval->cast_type = NULL;
     lval->offset = 0;
     lval->base_offset = 0;
+    lval->vol_read = 0;
     shift1_on = 0;
     return 1;
 }

@@ -912,8 +912,22 @@ void smartstore(LVALUE* lval)
 }
 
 
+/* The object this load reads, not the type of a later dereference. */
+static int load_is_volatile(const LVALUE *lval)
+{
+    if (lval->ltype && lval->ltype->isvolatile)
+        return 1;
+    if (lval->symbol && lval->symbol->ctype && lval->symbol->ctype->isvolatile)
+        return 1;
+    return 0;
+}
+
 void rvalue(LVALUE* lval)
 {
+    if (load_is_volatile(lval)) {
+        lval->vol_read = 1;
+        c_vol_loads++;
+    }
     if ( lval->symbol && lval->symbol->isassigned == NO && buffer_fps_num == 0 ) {
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }
