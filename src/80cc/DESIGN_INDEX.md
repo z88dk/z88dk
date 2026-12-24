@@ -268,6 +268,14 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **A keeps its value when only HL changes (24/12/2026, `keep-a`).** `invalidate_hl_cache` dropped the
+  A belief too, so `*p++ = c` stored A, stepped p through HL and reloaded A. vemit already drops the
+  belief on a line that writes A. Two things it cannot see: `__asm` text, which bypasses it, so
+  `gen_asm` drops A (test `jrtight` caught this); and a value redefined in HL while A holds the old
+  one, so A is dropped when this op or one of the next three defines what it holds. In 230 real files
+  picked mostly for having such spills, the 8080 shrinks 2.4 KB of 224 and z80 2.0 of 212. Left:
+  bytes spilled because A itself is needed, as to load a pointer (md5's byte loop on the 8080).
+  Test `keepa`.
 - **A growth limit on the sp flip (24/12/2026, `sp-flip-growth`).** The flip took any SP form
   estimated 2 % faster, so md5's `Transform` on the R800 grew 1.3 KB for 2.4 %. An SP form may now
   cost at most 64 bytes for each 1 % of the function's estimated time it saves; `--opt-code-speed`

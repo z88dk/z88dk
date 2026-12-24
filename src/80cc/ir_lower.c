@@ -6231,6 +6231,7 @@ static inline int *wide_acc_cell(const Func *f, int vreg)
 static FILE        *cur_lazy_out;
 static const Func  *cur_lazy_func;
 static int          cur_op_idx;
+static const Op    *op_in_flight;   /* the op lower_op is on, NULL between ops */
 /* Current BB being lowered (set per-op by lower_func). Read by the AND-mask +
    shift-test peephole to inspect successor BBs' first ops, and by the windowed
    A-carry safety scan in the register-cache helpers. */
@@ -15060,7 +15061,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             } else if (op->kind == IR_RET) {
                 rc = lower_ret(out, f, op);
             } else {
+                op_in_flight = op;
                 rc = lower_op(out, f, op);
+                op_in_flight = NULL;
             }
             /* The op committed a new value for dst in HL, DE still names dst
                and nothing has set DE since: DE holds the OLD value (the op, or

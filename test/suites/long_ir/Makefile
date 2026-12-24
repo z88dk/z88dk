@@ -604,6 +604,14 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# keep-a: a byte in A is not reloaded after a pointer step
+$(call longir,keepa,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+keepa_asm.asm: keepa.c
+	zcc +test -vn -compiler=80cc -Cc-fframe-pointer -Cc--opt-disable=sp-flip -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+keepa_asm.ok: keepa_asm.asm
+	@sed -n '/^\._unpack$$/,/^\._twice$$/p' $< | tr -s '\t\n ' ' ' | grep -qE 'dec hl ld a,\(ix[-+0-9]*\) ld \(hl\),a' && { echo "byte reloaded after a pointer step"; exit 1; } || true
+	@touch $@
+all: keepa_asm.ok
 # poststep-tos, long-add-swap
 $(call longir,tosstep,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,longaddswap,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)

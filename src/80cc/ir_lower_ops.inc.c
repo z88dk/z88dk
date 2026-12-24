@@ -2704,8 +2704,10 @@ static int gen_asm(FILE *out, Func *f, const Op *op)
             && op->asm_text[strlen(op->asm_text) - 1] != '\n')
             fputc('\n', out);
     }
-    /* Inline asm is opaque — assume full register/cache clobber. */
+    /* Inline asm is opaque — assume full register/cache clobber. Its text does
+       not go through vemit, so A is dropped here. */
     invalidate_hl_bc();
+    invalidate_a_cache();
     /* asm-as-expression: capture the result the asm left in the return
        register(s) into op->dst, mirroring a call return — HL for width<=2,
        DEHL for width 4. No HL->DEHL widening: a width-4 context trusts the
