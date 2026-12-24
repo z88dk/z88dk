@@ -252,6 +252,9 @@ Size across the corpus before implementing.
 
 ## Parked
 
+- **long long in place (ADR 0192).** add/sub/and/or/xor on their operands' addresses
+  instead of through `__i64_acc`, tried and not taken:
+  3x on array sums and global updates, nothing on a 64-bit popcount program, `fact64` or `pi64`.
 - **Render size estimate (ADR 0189).** `rearb_line_bytes` missizes up to 28% of
   instructions (r4k) and `dead-slot-drop`'s saving is added back before renders are
   compared. Both are fixed on branch `80cc-frame-access` (`a33b321d74`), unmerged:
