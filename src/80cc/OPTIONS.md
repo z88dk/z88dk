@@ -386,7 +386,7 @@ exists (ADR 0010).
 | `rmw-hl-step` | a byte `++`/`--` of a global reads and writes through absolute addresses, instead of sharing `ld hl,g` |
 | `inc-mem-ret` | `inc-mem` treats every `ret` as reading A, so a memory step in a function returning in L keeps `ld a,MEM; inc a; ld MEM,a` |
 | `inc-mem-call` | `inc-mem` treats every direct call as reading A, so a memory step before a call keeps `ld a,MEM; inc a; ld MEM,a` |
-| `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL |
+| `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL or stores through a register |
 | `builtin-callee` | a `memcpy`, `memset`, `strcpy` or `strchr` builtin that is not inlined calls the plain library function and cleans up its arguments, instead of the `_callee` one (never on gbz80) |
 | `long-add-swap` | a long add whose second operand is in registers pushes it and loads the first, instead of adding the first from its stack slot; the direct add no longer tells the lazy spill that its register operand was not a slot read |
 | `poststep-tos` | `i++` / `i--` with its old value used, on the top stack word, goes through the slot address and DE instead of `pop hl; inc hl; push hl; dec hl` |

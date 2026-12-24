@@ -377,16 +377,16 @@ int ir_opt_st2ld(Func *f)
         for (int j = 0; j < bb->n_ops; j++) {
             Op *op = &bb->ops[j];
 
-            /* Calls invalidate everything — callees can touch any memory. */
-            if (op->kind == IR_CALL || op->kind == IR_HCALL) {
+            /* Calls, asm and block copies can touch any memory: forget everything.
+               A plain store is tracked below. */
+            if (ir_op_writes_mem(op) && op->kind != IR_ST_MEM) {
                 n = 0;
                 continue;
             }
-            /* Asm passthrough: assume worst — invalidate all. */
-            if (op->kind == IR_ASM) {
-                n = 0;
-                continue;
-            }
+            /* An op that only reads leaves the values good, but no store before
+               it is dead. A plain load is tracked below. */
+            if (ir_op_reads_mem(op) && op->kind != IR_LD_MEM)
+                for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
             /* A conditional branch in the middle of a block is a side exit: the
                stores so far are observable on the exit path, so a later store
                to the same place does not make them dead. Forwarding is still

@@ -623,6 +623,13 @@ shrinline_asm.ok: shrinline_asm.asm
 	@touch $@
 all: shrinline_asm.ok
 # Constant counts are inline and variable ones use the callee entry, also where there is no ldir.
+$(call longir,blockalias,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 z180_fp kc160 kc160_fp gbz80 8080 8085,-lm)
+# With __STDC_ABI_ONLY the string builtins call the plain routines: it must link.
+stdcabi.ok: stdcabi.c
+	zcc +test -vn -compiler=80cc $< -o stdcabi_z80.bin
+	zcc +test -vn -compiler=80cc -clib=8080 $< -o stdcabi_8080.bin
+	@touch $@
+all: stdcabi.ok
 $(call longir,memblock,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 memblock_asm.asm: memblock.c
 	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)

@@ -2855,9 +2855,32 @@ static void fold_mul_pushpop(char **lines, char *drop, int n)
     }
 }
 
-/* [hl-park-dead] `push hl` ... `pop hl` where nothing between writes HL, names SP
-   or leaves the straight line: HL still holds the word, so both go. Nested
-   balanced pushes are stepped over. Off in a function with inline asm, whose
+/* Does the line write memory through a register? The word pushed may be a frame
+   slot, reached through (ix+d) or a pointer; an absolute address cannot be one. */
+static int line_writes_via_reg(const char *line)
+{
+    static const char *const rmw[] = { "inc", "dec", "set", "res", "rl", "rr", "rlc",
+                                       "rrc", "sla", "sra", "sll", "srl", "swap", NULL };
+    char m[8];
+    if (sscanf(line, " %7s", m) != 1) return 0;
+    const char *ops = strchr(line + 1, '\t');
+    if (!ops) return !strncmp(m, "ld", 2) || !strncmp(m, "in", 2);    /* ldir, ldi, ini */
+    const char *mem = strchr(ops, '(');
+    if (!mem) return 0;
+    if (!strcmp(m, "ld") || !strcmp(m, "ldh")) {
+        if (mem != ops + 1) return 0;                     /* a load */
+    } else {
+        int hit = 0;
+        for (int i = 0; rmw[i] && !hit; i++) hit = !strcmp(m, rmw[i]);
+        if (!hit) return 0;
+    }
+    return !strncmp(mem, "(ix", 3) || !strncmp(mem, "(iy", 3) || !strncmp(mem, "(hl", 3)
+        || !strncmp(mem, "(de", 3) || !strncmp(mem, "(bc", 3);
+}
+
+/* [hl-park-dead] `push hl` ... `pop hl` where nothing between writes HL, names SP,
+   stores through a register or leaves the straight line: HL still holds the word,
+   so both go. Nested balanced pushes are stepped over. Off in a function with inline asm, whose
    text stays as written. `--opt-disable=hl-park-dead` opts out. */
 static void fold_hl_park(char **lines, char *drop, int n)
 {
@@ -2878,7 +2901,7 @@ static void fold_hl_park(char **lines, char *drop, int n)
             if (nl && nl[1]) break;
             InstrEffects e = instr_effects(l);
             if (e.unknown || e.is_call || e.is_boundary || (e.writes & IR_R_HL)
-                || lf_token_at(l, "sp", 2)) break;
+                || lf_token_at(l, "sp", 2) || line_writes_via_reg(l)) break;
             if (!strncmp(l, "\tpush\t", 6)) depth++;
             else if (!strncmp(l, "\tpop\t", 5) && --depth < 0) break;
         }
@@ -11335,12 +11358,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
                 if (!use_ok) continue;
                 /* no memory-writing op between the load and its use */
                 int hazard = 0;
-                for (int k = j + 1; k < use_j && !hazard; k++) {
-                    OpKind kk = bb->ops[k].kind;
-                    if (kk == IR_ST_MEM || kk == IR_CALL || kk == IR_HCALL
-                        || kk == IR_ASM || kk == IR_OUT || kk == IR_COPY_STEP_BRZ)
-                        hazard = 1;
-                }
+                for (int k = j + 1; k < use_j && !hazard; k++)
+                    hazard = ir_op_writes_mem(&bb->ops[k]);
                 if (!hazard) {
                     g_hc.byte_remat[d] = o;
                     /* No slot needed — rematerialised at its use, never spilled

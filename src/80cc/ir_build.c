@@ -6024,12 +6024,15 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             if (!strcmp(base, "memset") || !strcmp(base, "memcpy")
              || !strcmp(base, "strcpy") || !strcmp(base, "strchr")) {
                 ci->target_name = base;
-                /* The callee form takes the same pushes and pops them itself. */
-                if (!IS_GBZ80() && !opt_disabled("builtin-callee")) {
-                    ci->target_name = !strcmp(base, "memset") ? "memset_callee"
-                                    : !strcmp(base, "memcpy") ? "memcpy_callee"
-                                    : !strcmp(base, "strcpy") ? "strcpy_callee"
-                                    : "strchr_callee";
+                /* The callee form takes the same pushes and pops them itself.
+                   Only a declared name gets a GLOBAL, and string.h leaves these
+                   out under __STDC_ABI_ONLY. */
+                const char *cn = !strcmp(base, "memset") ? "memset_callee"
+                               : !strcmp(base, "memcpy") ? "memcpy_callee"
+                               : !strcmp(base, "strcpy") ? "strcpy_callee"
+                               : "strchr_callee";
+                if (!IS_GBZ80() && findglb(cn) && !opt_disabled("builtin-callee")) {
+                    ci->target_name = cn;
                     ci->plain_name = base;
                     builtin_callee = 1;
                 }

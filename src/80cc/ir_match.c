@@ -102,6 +102,7 @@ static int gap_barrier(const Op *op)
     case IR_SWITCH: case IR_RET:
     case IR_IN: case IR_OUT:
     case IR_LD_FAR: case IR_ST_FAR:
+    case IR_MEMSET: case IR_MEMCPY: case IR_STRCPY: case IR_STRCHR:
     case IR_CRITICAL_ENTER: case IR_CRITICAL_LEAVE:
     case IR_PUSH_ARG:
     case IR_PUSH_DEHL_LONG: case IR_POP_DEHL_LONG:
@@ -1856,9 +1857,7 @@ static int pack_analyze(Func *f, BB *bb, const int *def_idx,
     for (int i = 0; i < want_lanes; i++)
         if (lanes[i].load_idx < lo) lo = lanes[i].load_idx;
     for (int k = lo; k <= root_idx; k++) {
-        OpKind kk = bb->ops[k].kind;
-        if (kk == IR_ST_MEM || kk == IR_CALL || kk == IR_HCALL
-            || kk == IR_ASM || kk == IR_IN || kk == IR_OUT) return -1;
+        if (ir_op_writes_mem(&bb->ops[k]) || bb->ops[k].kind == IR_IN) return -1;
         if (k > lo && bb->ops[k].dst == base) return -1;
     }
     *out_base = base; *out_off = base_off; *out_be = is_be;
