@@ -1100,7 +1100,9 @@ int heirb(LVALUE* lval)
 
                     expression(&con, &dval, &type);
                     /* The index is a separate expression. Its volatile
-                       load is not the element type. */
+                       load is not the element type. rvalue counts
+                       vol_read, so a non-volatile member of a volatile
+                       aggregate still marks this element. */
                     if (c_vol_loads != loads || (type && type->isvolatile))
                         lval->vol_read = 1;
                 }

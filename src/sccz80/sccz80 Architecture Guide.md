@@ -683,8 +683,10 @@ the argument copy still has to echo that text. The integer literals in
 that skipped span are still read by `number()`, so a bad octal digit or
 an out-of-range constant warns as it would on the wide ladder. A volatile
 object read while forming the operand stays wide. That includes the name,
-a volatile member, a volatile pointer load, and a volatile index. The
-source reads that object twice, and the short form would read it once.
+a volatile member, a volatile pointer load, and a volatile index. A
+non-volatile member of a volatile aggregate counts as that read, including
+when the access is only the subscript index. The source reads that object
+twice, and the short form would read it once.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The

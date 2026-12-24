@@ -912,9 +912,13 @@ void smartstore(LVALUE* lval)
 }
 
 
-/* The object this load reads, not the type of a later dereference. */
+/* The object this load reads, not the type of a later dereference.
+   Member parsing sets vol_read, then replaces the aggregate type
+   with the member. The member's own type is not the volatile read. */
 static int load_is_volatile(const LVALUE *lval)
 {
+    if (lval->vol_read)
+        return 1;
     if (lval->ltype && lval->ltype->isvolatile)
         return 1;
     if (lval->symbol && lval->symbol->ctype && lval->symbol->ctype->isvolatile)

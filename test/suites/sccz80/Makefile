@@ -994,7 +994,7 @@ test_shiftxor_asm: shiftxor.c
 	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27; do \
+	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
 	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
@@ -1008,7 +1008,8 @@ test_shiftxor_asm: shiftxor.c
 	  arg_proto arg_second arg_nest arg_index arg_noproto vol_idx vol_ptr \
 	  cnt_mul cnt_div cnt_mod \
 	  v_member_idx v_member_idx_plus v_member_ptr v_member_star v_arrow_ptr v_arrow_idx \
-	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow; do \
+	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow \
+	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx; do \
 	  no_short "$$d/o0.opt" $$fn; \
 	  no_short "$$d/o2.opt" $$fn; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
@@ -1035,6 +1036,13 @@ test_shiftxor_asm: shiftxor.c
 	twice "$$d/o0.opt" v_union_ptr 'call[[:space:]]+l_gint'; \
 	twice "$$d/o0.opt" v_union_idx 'ld[[:space:]]+hl,_vmix$$'; \
 	twice "$$d/o0.opt" v_agg_arrow 'ld[[:space:]]+hl,\(_vcell\)$$'; \
+	twice "$$d/o0.opt" v_agg_idx 'ld[[:space:]]+hl,\(_vcell\)$$'; \
+	twice "$$d/o0.opt" v_agg_idx_mask 'ld[[:space:]]+hl,\(_vcell\)$$'; \
+	twice "$$d/o0.opt" v_nest_idx 'ld[[:space:]]+hl,_aggn$$'; \
+	twice "$$d/o0.opt" v_nest_mask 'ld[[:space:]]+hl,_aggn$$'; \
+	twice "$$d/o0.opt" v_arr_idx 'ld[[:space:]]+hl,_aggarr$$'; \
+	twice "$$d/o0.opt" v_uagg_idx 'ld[[:space:]]+hl,\(_aggu_p\)$$'; \
+	twice "$$d/o0.opt" v_pagg_idx 'ld[[:space:]]+hl,\(_aggp_p\)$$'; \
 	for cpu in 8080 8085; do \
 	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/$$cpu.opt"; \
 	  if saw "$$d/$$cpu.opt" sum_op 9; then :; else echo "$$cpu missing spaced index"; exit 1; fi; \
@@ -1048,6 +1056,8 @@ test_shiftxor_asm: shiftxor.c
 	  no_short "$$d/$$cpu.opt" arg_proto; \
 	  no_short "$$d/$$cpu.opt" vol_idx; \
 	  no_short "$$d/$$cpu.opt" v_member_idx; \
+	  no_short "$$d/$$cpu.opt" v_agg_idx; \
+	  no_short "$$d/$$cpu.opt" v_nest_idx; \
 	  no_short "$$d/$$cpu.opt" v_member_ptr; \
 	  no_short "$$d/$$cpu.opt" v_ptr_array2; \
 	  no_short "$$d/$$cpu.opt" dec_mul; \
@@ -1063,6 +1073,8 @@ test_shiftxor_asm: shiftxor.c
 	if body "$$d/gbz80.opt" ret_u | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
 	no_xor "$$d/gbz80.opt" wide_int; \
 	no_short "$$d/gbz80.opt" v_arrow_ptr; \
+	no_short "$$d/gbz80.opt" v_agg_idx_mask; \
+	no_short "$$d/gbz80.opt" v_uagg_idx; \
 	no_short "$$d/gbz80.opt" v_union_idx; \
 	printf '%s\n' \
 	  'unsigned char bin_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0b11011);}' \

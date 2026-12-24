@@ -653,6 +653,34 @@ static union UByte ubyte;
 static volatile struct bytecell vobj;
 static volatile struct bytecell *vcell;
 
+struct AggIn {
+    unsigned char m;
+};
+
+struct AggNest {
+    volatile struct AggIn in;
+    struct AggIn plain;
+};
+
+static struct AggNest aggn;
+static volatile struct AggIn aggarr[2];
+
+union AggU {
+    unsigned char m;
+    unsigned char n;
+};
+
+static union AggU aggu;
+static volatile union AggU *aggu_p;
+
+struct AggP {
+    unsigned char *p;
+};
+
+static struct AggP aggp;
+static volatile struct AggP *aggp_p;
+static unsigned char agg_ib;
+
 unsigned char v_member_idx(void)
 {
     return (rbuf[vmem.vi] << 1) ^ (((rbuf[vmem.vi] >> 7) & 1) * 27);
@@ -716,6 +744,48 @@ unsigned char v_union_idx(void)
 unsigned char v_agg_arrow(void)
 {
     return (vcell->m << 1) ^ (((vcell->m >> 7) & 1) * 27);
+}
+
+/* The index reads a non-volatile member of a volatile aggregate.
+   The member type is not volatile. The read still happens twice. */
+unsigned char v_agg_idx(void)
+{
+    return (rbuf[vcell->m] << 1) ^ (((rbuf[vcell->m] >> 7) & 1) * 27);
+}
+
+unsigned char v_agg_idx_mask(void)
+{
+    return (rbuf[vcell->m & 7] << 1) ^ (((rbuf[vcell->m & 7] >> 7) & 1) * 27);
+}
+
+unsigned char v_nest_idx(void)
+{
+    return (rbuf[aggn.in.m] << 1) ^ (((rbuf[aggn.in.m] >> 7) & 1) * 27);
+}
+
+unsigned char v_nest_mask(void)
+{
+    return (rbuf[aggn.in.m & 7] << 1) ^ (((rbuf[aggn.in.m & 7] >> 7) & 1) * 27);
+}
+
+unsigned char v_arr_idx(void)
+{
+    return (rbuf[aggarr[0].m] << 1) ^ (((rbuf[aggarr[0].m] >> 7) & 1) * 27);
+}
+
+unsigned char v_uagg_idx(void)
+{
+    return (rbuf[aggu_p->m] << 1) ^ (((rbuf[aggu_p->m] >> 7) & 1) * 27);
+}
+
+unsigned char v_pagg_idx(void)
+{
+    return (rbuf[aggp_p->p[0]] << 1) ^ (((rbuf[aggp_p->p[0]] >> 7) & 1) * 27);
+}
+
+unsigned char n_nest_idx(void)
+{
+    return (rbuf[aggn.plain.m] << 1) ^ (((rbuf[aggn.plain.m] >> 7) & 1) * 27);
 }
 
 unsigned char nmem_ptr(void)
@@ -841,6 +911,24 @@ static void test_guards(void)
     vobj.m = 0x80;
     vcell = &vobj;
     assertEqual(v_agg_arrow(), slow(0x80, 27u));
+    vobj.m = 1;
+    rbuf[1] = 0x80;
+    assertEqual(v_agg_idx(), slow(0x80, 27u));
+    assertEqual(v_agg_idx_mask(), slow(0x80, 27u));
+    aggn.in.m = 1;
+    aggn.plain.m = 1;
+    assertEqual(v_nest_idx(), slow(0x80, 27u));
+    assertEqual(v_nest_mask(), slow(0x80, 27u));
+    assertEqual(n_nest_idx(), slow(0x80, 27u));
+    aggarr[0].m = 1;
+    assertEqual(v_arr_idx(), slow(0x80, 27u));
+    aggu.m = 1;
+    aggu_p = &aggu;
+    assertEqual(v_uagg_idx(), slow(0x80, 27u));
+    agg_ib = 1;
+    aggp.p = &agg_ib;
+    aggp_p = &aggp;
+    assertEqual(v_pagg_idx(), slow(0x80, 27u));
     ubyte.m = 0x80;
     assertEqual(union_op(), slow(0x80, 27u));
 }

@@ -76,7 +76,7 @@ int nxtlab, /* next avail label # */
     c_trunc_uchar_paren, /* paren_nest saved when that return or store was entered */
     c_trunc_uchar_call, /* call_nest saved when that return or store was entered */
     c_shiftxor_hold, /* non-zero while a call argument is parsed; the short shift-xor must not rewind that copy */
-    c_vol_loads, /* loads of a volatile object; a subscript index is its own expression, and the element lvalue records a change in this count */
+    c_vol_loads, /* loads of a volatile object, including an lvalue already marked vol_read; a subscript index is its own expression, and the element lvalue records a change in this count */
     stmt_nest, /* statement recursion */
     unary_nest, /* cast and unary recursion */
     errcnt, /* # errors in compilation */
