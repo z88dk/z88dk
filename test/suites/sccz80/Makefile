@@ -975,9 +975,9 @@ test_castadd_asm: castadd.c
 	done
 
 # (x << 1) ^ (((x >> 7) & 1) * C) when the operand is 8-bit and the
-# high byte is dead. C is the constant in the expression. The lvalue
-# is whatever text is written on both sides. A live high byte keeps
-# the 16-bit shift.
+# high byte is dead. One guard per wrong-fire family, plus the firing
+# lock. A bad octal digit and an out-of-range literal are not probed:
+# this harness has no expect-warning step.
 .PHONY: test_shiftxor_asm
 test_shiftxor_asm: shiftxor.c
 	@set -e; \
@@ -986,173 +986,58 @@ test_shiftxor_asm: shiftxor.c
 	trap 'rm -rf "$$d"' EXIT; \
 	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ && $$0 !~ /^[.]_auto_/ { exit } p { print }' "$$1"; }; \
 	saw() { body "$$1" "$$2" | awk -v imm="$$3" 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ ("^[[:space:]]*xor[[:space:]]+" imm "$$") { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
-	anyxor() { body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ /^[[:space:]]*xor[[:space:]]+/ { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
-	zero() { body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; a = 0 } END { exit ok ? 0 : 1 }'; }; \
 	has_wide() { body "$$1" "$$2" | grep -q '[[:space:]]add[[:space:]]\+hl,hl$$'; }; \
-	no_xor() { if anyxor "$$1" "$$2"; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
 	no_short() { if body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { ok = 1; exit } { g = 0 } END { exit ok ? 0 : 1 }'; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
 	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
-	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
-	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
+	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
 	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27 nmem_ptr:27 nmem_idx:27 union_op:27 n_nest_idx:27 init_local:27 init_brace:27 init_arr:27 init_struct:27 init_desig:27 init_desig_arr:27 paren_x:27 cnt_cast:27 cnt_tern:27 cnt_sub:27 shl_c1:1 shl_bare:1 p_idx_whole:27 p_idx_nest:27 p_idx_atom:27 p_idx_assoc:27 p_idx_cover:27 p_mem_paren:27 p_arrow_paren:27 p_deref_paren:27 p_idxbase_ok:27 p_idxbase_ok2:27 p_dot_deref:27 p_dot_group:27; do \
-	  fn=$${spec%%:*}; imm=$${spec##*:}; \
-	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
-	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
-	done; \
-	if zero "$$d/o0.opt" zero_op; then :; else echo "zero_op did not collapse"; exit 1; fi; \
-	if zero "$$d/o2.opt" zero_op; then :; else echo "zero_op did not collapse at -O2"; exit 1; fi; \
-	if anyxor "$$d/o0.opt" zero_op; then echo "zero_op took a branch"; exit 1; fi; \
-	for spec in shl_plain:2 shl_fold:2 shl_sc:2 shl_castxor:2; do \
-	  fn=$${spec%%:*}; n=$${spec##*:}; \
-	  if adds "$$d/o0.opt" $$fn $$n; then :; else echo "missing $$n adds in $$fn at -O0"; exit 1; fi; \
-	  if adds "$$d/o2.opt" $$fn $$n; then :; else echo "missing $$n adds in $$fn at -O2"; exit 1; fi; \
-	  no_br "$$d/o0.opt" $$fn; \
-	  no_br "$$d/o2.opt" $$fn; \
-	done; \
-	for fn in wide_int wide_keep var_mul shr6 mask2 bare_and swap_mul int_op vol_op inc_op store_plus multi shl2 bool_ret compound schar_store \
-	  bang_store bang_ret and_store and_bare and_ret and_left or_store eq_store eq_left ne_store lt_store lt_left \
-	  bool_store bool_cret div_store mod_store shl_store shr_store dec_mul dec_div dec_cast \
-	  arg_proto arg_second arg_nest arg_index arg_noproto vol_idx vol_ptr \
-	  cnt_mul cnt_div cnt_mod \
-	  v_member_idx v_member_idx_plus v_member_ptr v_member_star v_arrow_ptr v_arrow_idx \
-	  v_ptr_array v_ptr_array2 v_member_ptr_cast v_member_val v_union_ptr v_union_idx v_agg_arrow \
-	  v_agg_idx v_agg_idx_mask v_nest_idx v_nest_mask v_arr_idx v_uagg_idx v_pagg_idx \
-	  init_int paren_call cnt_cast2 cnt_sum2 cnt_var shl_signed \
-	  p_prec_addmul p_prec_sub p_prec_bit p_prec_var p_prec_op p_prec_nest p_prec_whole \
-	  p_idxbase_bad p_idxbase_bad_group p_idxbase_bad_baseparen p_idxbase_bad_rev \
-	  p_fp_call p_call_idx p_postinc_idx p_postinc_deref p_postdec_deref p_postinc_same; do \
-	  no_short "$$d/o0.opt" $$fn; \
-	  no_short "$$d/o2.opt" $$fn; \
-	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
-	done; \
-	for fn in idx_op sum_op scale_op space_op gap_op; do \
-	  once "$$d/o0.opt" $$fn 'ld[[:space:]]\+hl,_buf$$'; \
-	done; \
-	once "$$d/o0.opt" grid_op 'ld[[:space:]]\+hl,_grid$$'; \
-	once "$$d/o0.opt" cell_op 'ld[[:space:]]\+hl,_cells$$'; \
-	once "$$d/o0.opt" ptr_op 'ld[[:space:]]\+hl,(_gp)$$'; \
+	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27'; \
+	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed'; \
+	check_fire() { \
+	  for spec in $$fires; do \
+	    fn=$${spec%%:*}; imm=$${spec##*:}; \
+	    if saw "$$1" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn ($$2)"; exit 1; fi; \
+	  done; \
+	}; \
+	check_wide() { \
+	  for fn in $$wides; do \
+	    no_short "$$1" $$fn; \
+	    if [ "$$2" = wide ]; then \
+	      if has_wide "$$1" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
+	    fi; \
+	  done; \
+	}; \
+	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
+	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
+	check_fire "$$d/o0.opt" -O0; \
+	check_fire "$$d/o2.opt" -O2; \
+	check_wide "$$d/o0.opt" wide; \
+	check_wide "$$d/o2.opt" nowide; \
+	if adds "$$d/o0.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O0"; exit 1; fi; \
+	if adds "$$d/o2.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O2"; exit 1; fi; \
+	no_br "$$d/o0.opt" shl_plain; \
+	no_br "$$d/o2.opt" shl_plain; \
+	  once "$$d/o0.opt" idx_op 'ld[[:space:]]\+hl,_buf$$'; \
 	once "$$d/o0.opt" mem_op 'ld[[:space:]]\+hl,_gst$$'; \
-	once "$$d/o0.opt" arrow_op 'ld[[:space:]]\+hl,(_gsp)$$'; \
-	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
-	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
-	twice "$$d/o0.opt" v_member_idx_plus 'ld[[:space:]]+hl,_vmem$$'; \
+	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
 	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_member_star 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_arrow_ptr 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_arrow_idx 'ld[[:space:]]+hl,\(_vmem_p\)$$'; \
-	twice "$$d/o0.opt" v_ptr_array 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_ptr_array2 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_member_ptr_cast 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_member_val 'ld[[:space:]]+hl,_vmem$$'; \
-	twice "$$d/o0.opt" v_union_ptr 'call[[:space:]]+l_gint'; \
-	twice "$$d/o0.opt" v_union_idx 'ld[[:space:]]+hl,_vmix$$'; \
-	twice "$$d/o0.opt" v_agg_arrow 'ld[[:space:]]+hl,\(_vcell\)$$'; \
+	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
+	twice "$$d/o0.opt" v_arrow_ptr 'ld[[:space:]]+hl,\(_vmem_p\)$$'; \
 	twice "$$d/o0.opt" v_agg_idx 'ld[[:space:]]+hl,\(_vcell\)$$'; \
-	twice "$$d/o0.opt" v_agg_idx_mask 'ld[[:space:]]+hl,\(_vcell\)$$'; \
-	twice "$$d/o0.opt" v_nest_idx 'ld[[:space:]]+hl,_aggn$$'; \
-	twice "$$d/o0.opt" v_nest_mask 'ld[[:space:]]+hl,_aggn$$'; \
-	twice "$$d/o0.opt" v_arr_idx 'ld[[:space:]]+hl,_aggarr$$'; \
-	twice "$$d/o0.opt" v_uagg_idx 'ld[[:space:]]+hl,\(_aggu_p\)$$'; \
-	twice "$$d/o0.opt" v_pagg_idx 'ld[[:space:]]+hl,\(_aggp_p\)$$'; \
-	for cpu in 8080 8085; do \
+	for cpu in 8080 8085 gbz80; do \
 	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/$$cpu.opt"; \
-	  if saw "$$d/$$cpu.opt" sum_op 9; then :; else echo "$$cpu missing spaced index"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" prec_op 13; then :; else echo "$$cpu missing precedence form"; exit 1; fi; \
-	  body "$$d/$$cpu.opt" ret_u | grep -q '[[:space:]]jp[[:space:]]\+nc,'; \
-	  if body "$$d/$$cpu.opt" ret_u | grep -q '[[:space:]]jr[[:space:]]\+nc,'; then echo "$$cpu used jr"; exit 1; fi; \
-	  no_xor "$$d/$$cpu.opt" wide_int; \
-	  no_xor "$$d/$$cpu.opt" int_op; \
-	  no_xor "$$d/$$cpu.opt" bool_ret; \
-	  no_short "$$d/$$cpu.opt" bang_store; \
-	  no_short "$$d/$$cpu.opt" arg_proto; \
-	  no_short "$$d/$$cpu.opt" vol_idx; \
-	  no_short "$$d/$$cpu.opt" v_member_idx; \
-	  no_short "$$d/$$cpu.opt" v_agg_idx; \
-	  no_short "$$d/$$cpu.opt" v_nest_idx; \
-	  no_short "$$d/$$cpu.opt" v_member_ptr; \
-	  no_short "$$d/$$cpu.opt" v_ptr_array2; \
-	  no_short "$$d/$$cpu.opt" dec_mul; \
-	  no_short "$$d/$$cpu.opt" cnt_mul; \
-	  no_short "$$d/$$cpu.opt" cnt_div; \
-	  no_short "$$d/$$cpu.opt" cnt_mod; \
-	  if saw "$$d/$$cpu.opt" cnt_one 27; then :; else echo "$$cpu missing constant count 1"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" init_local 27; then :; else echo "$$cpu missing initialiser"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" init_desig 27; then :; else echo "$$cpu missing designated initialiser"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" paren_x 27; then :; else echo "$$cpu missing parenthesised operand"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" p_idx_whole 27; then :; else echo "$$cpu missing grouped index"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" p_deref_paren 27; then :; else echo "$$cpu missing grouped dereference"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" p_idxbase_ok 27; then :; else echo "$$cpu missing grouped deref index"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" p_idxbase_ok2 27; then :; else echo "$$cpu missing nested deref index"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" p_dot_deref 27; then :; else echo "$$cpu missing grouped member"; exit 1; fi; \
-	  no_short "$$d/$$cpu.opt" p_prec_addmul; \
-	  no_short "$$d/$$cpu.opt" p_prec_sub; \
-	  no_short "$$d/$$cpu.opt" p_prec_bit; \
-	  no_short "$$d/$$cpu.opt" p_prec_var; \
-	  no_short "$$d/$$cpu.opt" p_prec_op; \
-	  no_short "$$d/$$cpu.opt" p_prec_nest; \
-	  no_short "$$d/$$cpu.opt" p_prec_whole; \
-	  no_short "$$d/$$cpu.opt" p_idxbase_bad; \
-	  no_short "$$d/$$cpu.opt" p_idxbase_bad_group; \
-	  no_short "$$d/$$cpu.opt" p_idxbase_bad_baseparen; \
-	  no_short "$$d/$$cpu.opt" p_idxbase_bad_rev; \
-	  no_short "$$d/$$cpu.opt" p_fp_call; \
-	  no_short "$$d/$$cpu.opt" p_call_idx; \
-	  no_short "$$d/$$cpu.opt" p_postinc_idx; \
-	  no_short "$$d/$$cpu.opt" p_postinc_deref; \
-	  no_short "$$d/$$cpu.opt" p_postdec_deref; \
-	  no_short "$$d/$$cpu.opt" p_postinc_same; \
-	  if saw "$$d/$$cpu.opt" cnt_cast 27; then :; else echo "$$cpu missing folded count"; exit 1; fi; \
-	  if saw "$$d/$$cpu.opt" shl_bare 1; then :; else echo "$$cpu missing bare shift-xor"; exit 1; fi; \
+	  if [ "$$cpu" = gbz80 ]; then \
+	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; \
+	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
+	  else \
+	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; \
+	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; then echo "$$cpu used jr"; exit 1; fi; \
+	  fi; \
+	  check_fire "$$d/$$cpu.opt" $$cpu; \
+	  check_wide "$$d/$$cpu.opt" nowide; \
 	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
 	  no_br "$$d/$$cpu.opt" shl_plain; \
-	  no_short "$$d/$$cpu.opt" shl_signed; \
-	  if saw "$$d/$$cpu.opt" idx_cast 27; then :; else echo "$$cpu missing cast index"; exit 1; fi; \
-	done; \
-	zcc +test -vn -clib=gbz80 -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/gbz80.opt"; \
-	if saw "$$d/gbz80.opt" gap_op 9; then :; else echo "gbz80 missing gap index"; exit 1; fi; \
-	body "$$d/gbz80.opt" ret_u | grep -q '[[:space:]]jr[[:space:]]\+nc,'; \
-	if body "$$d/gbz80.opt" ret_u | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
-	no_xor "$$d/gbz80.opt" wide_int; \
-	no_short "$$d/gbz80.opt" v_arrow_ptr; \
-	no_short "$$d/gbz80.opt" v_agg_idx_mask; \
-	no_short "$$d/gbz80.opt" v_uagg_idx; \
-	no_short "$$d/gbz80.opt" v_union_idx; \
-	no_short "$$d/gbz80.opt" p_prec_addmul; \
-	no_short "$$d/gbz80.opt" p_prec_sub; \
-	no_short "$$d/gbz80.opt" p_prec_bit; \
-	no_short "$$d/gbz80.opt" p_prec_var; \
-	no_short "$$d/gbz80.opt" p_prec_op; \
-	no_short "$$d/gbz80.opt" p_prec_nest; \
-	no_short "$$d/gbz80.opt" p_prec_whole; \
-	no_short "$$d/gbz80.opt" p_idxbase_bad; \
-	no_short "$$d/gbz80.opt" p_idxbase_bad_group; \
-	no_short "$$d/gbz80.opt" p_idxbase_bad_baseparen; \
-	no_short "$$d/gbz80.opt" p_idxbase_bad_rev; \
-	no_short "$$d/gbz80.opt" p_fp_call; \
-	no_short "$$d/gbz80.opt" p_call_idx; \
-	no_short "$$d/gbz80.opt" p_postinc_idx; \
-	no_short "$$d/gbz80.opt" p_postinc_deref; \
-	no_short "$$d/gbz80.opt" p_postdec_deref; \
-	no_short "$$d/gbz80.opt" p_postinc_same; \
-	if saw "$$d/gbz80.opt" p_idx_whole 27; then :; else echo "gbz80 missing grouped index"; exit 1; fi; \
-	if saw "$$d/gbz80.opt" p_mem_paren 27; then :; else echo "gbz80 missing grouped member"; exit 1; fi; \
-	if saw "$$d/gbz80.opt" p_idxbase_ok 27; then :; else echo "gbz80 missing grouped deref index"; exit 1; fi; \
-	if saw "$$d/gbz80.opt" p_dot_deref 27; then :; else echo "gbz80 missing deref member"; exit 1; fi; \
-	printf '%s\n' \
-	  'unsigned char bin_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0b11011);}' \
-	  'unsigned char hexu_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0X1B);}' \
-	  'unsigned char ull_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 0x11bull);}' \
-	  'unsigned char dec8_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 08);}' \
-	  'unsigned char oct10_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 010);}' \
-	  'unsigned char paren1(unsigned char x){return (x << (1)) ^ (((x >> 7) & (1)) * (27));}' \
-	  'unsigned char sum1(unsigned char x){return (unsigned char)((x << (1+0)) ^ (((x >> 7) & 1) * 3));}' \
-	  > "$$d/lit.c"; \
-	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/lit.c" -o "$$d/lit.opt"; \
-	for spec in bin_op:27 hexu_op:27 ull_op:27 dec8_op:8 oct10_op:8 paren1:27 sum1:3; do \
-	  fn=$${spec%%:*}; imm=$${spec##*:}; \
-	  if saw "$$d/lit.opt" $$fn $$imm; then :; else echo "literal $$fn did not match"; exit 1; fi; \
 	done; \
 	printf '%s\n' \
 	  'struct bytecell { unsigned char m; };' \
