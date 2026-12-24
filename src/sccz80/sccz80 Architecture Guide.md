@@ -662,11 +662,25 @@ unsigned char of `(x << 1) ^ (((x >> 7) & 1) * C)` emits `ld a,l` /
 `ld h,0`. Z80-class targets use `jr nc` (`opjumpr`). x is an 8-bit
 lvalue, unsigned char, signed char, or `_Bool`, spelled the same on
 both sides, with no call, assignment, or increment. C is the integer
-constant written there. A wider operand, a live high byte, or any other
+constant written there. The shift count is the whole expression
+`heir8` reads, and that constant must equal 1. `x << 1 * 2`,
+`x << 1 / 2` and `x << 1 % 1` are other counts and stay on the
+16-bit ladder. A wider operand, a live high byte, or any other
 shape keeps the 16-bit shift and multiply. The carry out of the byte
 add is bit 7, and the cast or the store discards the high byte a 16-bit
 shift would have kept. copt cannot make this choice: the high byte is
 still live for an `int` use of the same operators.
+
+The truncation flag is cleared around every operand that reads that
+high byte, the same sites that clear the unsigned-char cast flag:
+a later `&&`/`||` operand, either arm of `?:`, the right operand of
+`==`, `!=`, an ordered comparison, a shift, `/` or `%`, a decimal
+`+`, `-` or `*`, unary `!`, and every cast operand. An unsigned-char
+cast of that operand still shortens, through the cast flag. A call
+argument stays wide. The short form rewinds the source pointer, and
+the argument copy still has to echo that text. A volatile name in the
+operand stays wide: the source reads that object twice, and the short
+form would read it once.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The

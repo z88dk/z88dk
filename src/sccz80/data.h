@@ -58,12 +58,18 @@ extern int c_skipped_uchar_extend;
 /* Non-zero while an expression is parsed that is returned as unsigned
    char, or stored with plain = into unsigned char. The high byte is
    dead. A cast uses c_uchar_cast instead. Compound assignment clears
-   this: the promoted value is read before the store truncates. */
+   this: the promoted value is read before the store truncates. A test,
+   a compare, a shift count, a divisor, a decimal operand, or another
+   cast also clears it: those reads need the full int. */
 extern int c_trunc_uchar;
 /* paren_nest saved when that return or store was entered. */
 extern int c_trunc_uchar_paren;
 /* call_nest saved when that return or store was entered. */
 extern int c_trunc_uchar_call;
+/* Non-zero while a call argument is parsed. Taking the short shift-xor
+   rewinds the source pointer and drops text the argument copy echoes.
+   The argument keeps the 16-bit form. */
+extern int c_shiftxor_hold;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;

@@ -174,7 +174,9 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
 
         setstage(&before, &start);
         call_arg_copy_depth++;
+        c_shiftxor_hold++;
         expr = expression(&vconst, &val, &type);
+        c_shiftxor_hold--;
         call_arg_copy_depth--;
         if ( argnumber < 5 ) {
             isconstarg[argnumber] = vconst;
@@ -287,7 +289,11 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
         }
         /* ordinary call */
         setstage(&before, &start);
+        /* The replay is the copy made above. Taking here was sound, and
+           it is the same argument the copy pass had to leave alone. */
+        c_shiftxor_hold++;
         expr = expression_exact(&vconst, &val, NULL, NULL, &type);
+        c_shiftxor_hold--;
         if (expr == KIND_CARRY) {
             gen_conv_carry2int();
             expr = KIND_INT;

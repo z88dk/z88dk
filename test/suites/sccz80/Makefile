@@ -990,10 +990,11 @@ test_shiftxor_asm: shiftxor.c
 	zero() { body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; a = 0 } END { exit ok ? 0 : 1 }'; }; \
 	has_wide() { body "$$1" "$$2" | grep -q '[[:space:]]add[[:space:]]\+hl,hl$$'; }; \
 	no_xor() { if anyxor "$$1" "$$2"; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
+	no_short() { if body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { ok = 1; exit } { g = 0 } END { exit ok ? 0 : 1 }'; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
 	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27; do \
+	for spec in ret_u:27 cast_u:42 store_u:27 paren_op:27 hi_op:27 neg_op:232 suf_op:27 bool_op:27 schar_op:27 idx_op:27 sum_op:9 ptr_op:27 mem_op:27 arrow_op:27 prec_op:13 oct_op:27 negp_op:232 negg_op:232 plus_op:42 scale_op:5 space_op:7 gap_op:9 grid_op:3 cell_op:15 pidx_op:11 cast_add:27 idx_cast:27 cnt_one:27; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/o0.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O0"; exit 1; fi; \
 	  if saw "$$d/o2.opt" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn at -O2"; exit 1; fi; \
@@ -1001,9 +1002,13 @@ test_shiftxor_asm: shiftxor.c
 	if zero "$$d/o0.opt" zero_op; then :; else echo "zero_op did not collapse"; exit 1; fi; \
 	if zero "$$d/o2.opt" zero_op; then :; else echo "zero_op did not collapse at -O2"; exit 1; fi; \
 	if anyxor "$$d/o0.opt" zero_op; then echo "zero_op took a branch"; exit 1; fi; \
-	for fn in wide_int wide_keep var_mul shr6 mask2 bare_and swap_mul int_op vol_op inc_op store_plus multi shl2 bool_ret compound schar_store; do \
-	  no_xor "$$d/o0.opt" $$fn; \
-	  no_xor "$$d/o2.opt" $$fn; \
+	for fn in wide_int wide_keep var_mul shr6 mask2 bare_and swap_mul int_op vol_op inc_op store_plus multi shl2 bool_ret compound schar_store \
+	  bang_store bang_ret and_store and_bare and_ret and_left or_store eq_store eq_left ne_store lt_store lt_left \
+	  bool_store bool_cret div_store mod_store shl_store shr_store dec_mul dec_div dec_cast \
+	  arg_proto arg_second arg_nest arg_index arg_noproto vol_idx vol_ptr \
+	  cnt_mul cnt_div cnt_mod; do \
+	  no_short "$$d/o0.opt" $$fn; \
+	  no_short "$$d/o2.opt" $$fn; \
 	  if has_wide "$$d/o0.opt" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
 	done; \
 	for fn in idx_op sum_op scale_op space_op gap_op; do \
@@ -1023,6 +1028,15 @@ test_shiftxor_asm: shiftxor.c
 	  no_xor "$$d/$$cpu.opt" wide_int; \
 	  no_xor "$$d/$$cpu.opt" int_op; \
 	  no_xor "$$d/$$cpu.opt" bool_ret; \
+	  no_short "$$d/$$cpu.opt" bang_store; \
+	  no_short "$$d/$$cpu.opt" arg_proto; \
+	  no_short "$$d/$$cpu.opt" vol_idx; \
+	  no_short "$$d/$$cpu.opt" dec_mul; \
+	  no_short "$$d/$$cpu.opt" cnt_mul; \
+	  no_short "$$d/$$cpu.opt" cnt_div; \
+	  no_short "$$d/$$cpu.opt" cnt_mod; \
+	  if saw "$$d/$$cpu.opt" cnt_one 27; then :; else echo "$$cpu missing constant count 1"; exit 1; fi; \
+	  if saw "$$d/$$cpu.opt" idx_cast 27; then :; else echo "$$cpu missing cast index"; exit 1; fi; \
 	done; \
 	zcc +test -vn -clib=gbz80 -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/gbz80.opt"; \
 	if saw "$$d/gbz80.opt" gap_op 9; then :; else echo "gbz80 missing gap index"; exit 1; fi; \
@@ -1036,15 +1050,13 @@ test_shiftxor_asm: shiftxor.c
 	  'unsigned char dec8_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 08);}' \
 	  'unsigned char oct10_op(unsigned char x){return (x << 1) ^ (((x >> 7) & 1) * 010);}' \
 	  'unsigned char paren1(unsigned char x){return (x << (1)) ^ (((x >> 7) & (1)) * (27));}' \
-	  'unsigned char notlit(unsigned char x){return (unsigned char)((x << (1+0)) ^ (((x >> 7) & 1) * 3));}' \
+	  'unsigned char sum1(unsigned char x){return (unsigned char)((x << (1+0)) ^ (((x >> 7) & 1) * 3));}' \
 	  > "$$d/lit.c"; \
 	zcc +test -vn -compiler=sccz80 -O0 -a "$$d/lit.c" -o "$$d/lit.opt"; \
-	for spec in bin_op:27 hexu_op:27 ull_op:27 dec8_op:8 oct10_op:8 paren1:27; do \
+	for spec in bin_op:27 hexu_op:27 ull_op:27 dec8_op:8 oct10_op:8 paren1:27 sum1:3; do \
 	  fn=$${spec%%:*}; imm=$${spec##*:}; \
 	  if saw "$$d/lit.opt" $$fn $$imm; then :; else echo "literal $$fn did not match"; exit 1; fi; \
-	done; \
-	no_xor "$$d/lit.opt" notlit; \
-	if has_wide "$$d/lit.opt" notlit; then :; else echo "1+0 lost the wide shift"; exit 1; fi
+	done
 
 # Decimal cast-add reads HL. -lm supplies the float runtime. Both
 # optimisation levels discriminate sums 0, 4, 256 and 400.
@@ -1178,6 +1190,26 @@ test_gbz80_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 ifneq ($(filter $(COMPILER),sdcc 80cc),)
 test_stddefc23.bin: CFLAGS += -std=c23
 endif
+
+# Decimal guards in shiftxor.c need the float library. Both levels
+# run on z80. The 8080 binary is the other-CPU spot.
+test_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile,-O0 -lm,)
+	$(runtest)
+	$(call compile,-O2 -lm,)
+	$(runtest)
+
+test_8080_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_8080,-O0 -lm,)
+	$(runtest_8080)
+
+test_8085_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_8085,-lm,)
+	$(runtest_8085)
+
+test_gbz80_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_gbz80,-lm,)
+	$(runtest_gbz80)
 
 test_%.bin: $(SOURCES) %.c
 	$(compile)

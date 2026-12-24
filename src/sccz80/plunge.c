@@ -18,6 +18,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
     int all_const = 1;
     int const_result = opstr[0] == '&' ? 1 : 0;
     int saved_uchar = c_uchar_cast;
+    int saved_tr = c_trunc_uchar;
 
     hits = 0;
     while (1) {
@@ -37,6 +38,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             /* A later &&/|| operand is tested, not truncated. 200+56 is
                true as an int and false once the low byte is kept. */
             c_uchar_cast = 0;
+            c_trunc_uchar = 0;
             if (hits == 0) {
                 hits = 1;
                 droplab = getlabel();
@@ -69,9 +71,11 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 lval->int_const_val = (uint64_t)const_result;
             }
             c_uchar_cast = saved_uchar;
+            c_trunc_uchar = saved_tr;
             return (0);
         } else {
             c_uchar_cast = saved_uchar;
+            c_trunc_uchar = saved_tr;
             return k;
         }
     }
@@ -753,18 +757,139 @@ static int sx_exact(int i, int64_t want, int depth)
     return n;
 }
 
+/* heir8's count: + and - over * / %, parentheses, and one leading
+   sign. A name, a cast, or a postfix is not this constant. */
+static int sx_sum(int i, int64_t *val, int depth);
+
+static int sx_primary(int i, int64_t *val, int depth)
+{
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_sum(i + 1, val, depth + 1);
+        if (n < 0)
+            return -1;
+        n = sx_sp(n);
+        if (line[n] != ')')
+            return -1;
+        n++;
+    } else {
+        n = sx_lit(i, val);
+        if (n < 0)
+            return -1;
+    }
+    n = sx_sp(n);
+    if (line[n] == '+' && line[n + 1] == '+')
+        return -1;
+    if (line[n] == '-' && line[n + 1] == '-')
+        return -1;
+    if (line[n] == '[' || line[n] == '(' || line[n] == '.')
+        return -1;
+    if (line[n] == '-' && line[n + 1] == '>')
+        return -1;
+    return n;
+}
+
+static int sx_unary(int i, int64_t *val, int depth)
+{
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_sp(i);
+    if (line[i] == '+' && line[i + 1] != '+' && line[i + 1] != '=')
+        return sx_unary(i + 1, val, depth + 1);
+    if (line[i] == '-' && line[i + 1] != '-' && line[i + 1] != '=' && line[i + 1] != '>') {
+        n = sx_unary(i + 1, val, depth + 1);
+        if (n < 0)
+            return -1;
+        *val = (int64_t)(0 - (uint64_t)*val);
+        return n;
+    }
+    return sx_primary(i, val, depth + 1);
+}
+
+static int sx_product(int i, int64_t *val, int depth)
+{
+    int64_t v;
+    int64_t r;
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    n = sx_unary(i, &v, depth + 1);
+    if (n < 0)
+        return -1;
+    for (;;) {
+        int m = sx_sp(n);
+        char op = line[m];
+
+        if ((op != '*' && op != '/' && op != '%') || line[m + 1] == '=')
+            break;
+        n = sx_unary(m + 1, &r, depth + 1);
+        if (n < 0)
+            return -1;
+        if (op == '*')
+            v = (int64_t)((uint64_t)v * (uint64_t)r);
+        else if (r == 0 || (v == INT64_MIN && r == -1))
+            return -1;
+        else if (op == '/')
+            v = v / r;
+        else
+            v = v % r;
+    }
+    *val = v;
+    return n;
+}
+
+static int sx_sum(int i, int64_t *val, int depth)
+{
+    int64_t v;
+    int64_t r;
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    n = sx_product(i, &v, depth + 1);
+    if (n < 0)
+        return -1;
+    for (;;) {
+        int m = sx_sp(n);
+        char op = line[m];
+
+        if (op == '+' && line[m + 1] != '+' && line[m + 1] != '=') {
+            n = sx_product(m + 1, &r, depth + 1);
+            if (n < 0)
+                return -1;
+            v = (int64_t)((uint64_t)v + (uint64_t)r);
+            continue;
+        }
+        if (op == '-' && line[m + 1] != '-' && line[m + 1] != '=' && line[m + 1] != '>') {
+            n = sx_product(m + 1, &r, depth + 1);
+            if (n < 0)
+                return -1;
+            v = (int64_t)((uint64_t)v - (uint64_t)r);
+            continue;
+        }
+        break;
+    }
+    *val = v;
+    return n;
+}
+
 int uchar_shift_is_one(void)
 {
+    int64_t v;
     int n;
 
     if (line[lptr] != '<' || line[lptr + 1] != '<' || line[lptr + 2] == '=')
         return 0;
-    n = sx_exact(lptr + 2, 1, 0);
-    if (n < 0)
-        return 0;
-    n = sx_sp(n);
-    /* 1+0 is a real count of 1, but it is not the literal this matches. */
-    if (line[n] == '+' || (line[n] == '-' && line[n + 1] != '>' && line[n + 1] != '-'))
+    /* The count is the whole heir8 expression, not the leading digit. */
+    n = sx_sum(lptr + 2, &v, 0);
+    if (n < 0 || v != 1)
         return 0;
     return 1;
 }
@@ -853,6 +978,42 @@ static int sx_pure(int lo, int hi)
     return n > 0;
 }
 
+/* The final lvalue does not name a volatile index or the variable a
+   dereference read. The source reads that object twice. A member
+   spelled like some other volatile object also stays wide. */
+static int sx_volatile_span(int lo, int hi)
+{
+    int i;
+
+    if (lo < 0 || hi < lo)
+        return 1;
+    for (i = lo; i < hi; i++) {
+        char name[NAMESIZE];
+        int n = 0;
+        int at;
+        SYMBOL *p;
+
+        if (!alpha(line[i]) || (i > lo && an(line[i - 1])))
+            continue;
+        at = i;
+        while (at < hi && an(line[at]) && n < NAMESIZE - 1)
+            name[n++] = line[at++];
+        if (at < hi && an(line[at]))
+            continue;
+        name[n] = 0;
+        i = at - 1;
+        p = findloc(name);
+        if (!p)
+            p = findstc(name);
+        if (!p)
+            p = findglb(name);
+        if (p && p->ctype && p->ident != ID_MACRO && p->storage != TYPDEF
+            && p->ctype->isvolatile)
+            return 1;
+    }
+    return 0;
+}
+
 static int sx_byte_lvalue(const LVALUE *v, int lo, int hi)
 {
     if (!v || !v->ltype || v->is_const || v->cast_type || v->ptr_type)
@@ -866,6 +1027,8 @@ static int sx_byte_lvalue(const LVALUE *v, int lo, int hi)
     if (v->symbol && v->symbol->ctype && v->symbol->ctype->isvolatile)
         return 0;
     if (v->symbol && (v->symbol->type == KIND_PORT8 || v->symbol->type == KIND_PORT16))
+        return 0;
+    if (sx_volatile_span(lo, hi))
         return 0;
     return sx_pure(lo, hi);
 }
@@ -1041,6 +1204,10 @@ void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
     int i;
 
     shift1_on = 0;
+    /* A call argument is copied by echoing source. The take rewinds
+       lptr across the unread right operand, so that copy loses text. */
+    if (c_shiftxor_hold)
+        return;
     if (!src || stage_load == NULL || stage_after == NULL || stage_after < stage_load)
         return;
     if (!sx_byte_lvalue(src, op_lo, op_hi))

@@ -24,6 +24,17 @@ static int slow_wide(unsigned int x, unsigned int m)
     return (int)r;
 }
 
+/* Shift count is a parameter, so this cannot match the idiom. */
+static unsigned char slow_n(unsigned int x, unsigned int sh, unsigned int m)
+{
+    unsigned int r;
+
+    r = (x & 255u) << sh;
+    if (x & 0x80u)
+        r ^= m;
+    return (unsigned char)r;
+}
+
 unsigned char ret_u(unsigned char x)
 {
     return (x << 1) ^ (((x >> 7) & 1) * 0x1b);
@@ -272,6 +283,418 @@ signed char schar_store(unsigned char x)
     return y;
 }
 
+/* The preprocessor expands this before the match. The high byte of
+   the product is live when the value is tested, compared, divided,
+   shifted, or converted. The variable multiplier cannot match. */
+#define XT(x, m) ((x << 1) ^ (((x >> 7) & 1) * (m)))
+
+unsigned char bang_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = !XT(x, 0);
+    return y;
+}
+
+unsigned char bang_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = !XT(x, m);
+    return y;
+}
+
+unsigned char bang_ret(unsigned char x)
+{
+    return !XT(x, 0);
+}
+
+unsigned char and_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (1 && XT(x, 0));
+    return y;
+}
+
+unsigned char and_bare(unsigned char x)
+{
+    unsigned char y;
+
+    y = (1 && (x << 1) ^ (((x >> 7) & 1) * 0));
+    return y;
+}
+
+unsigned char and_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (1 && XT(x, m));
+    return y;
+}
+
+unsigned char and_ret(unsigned char x)
+{
+    return (1 && XT(x, 0));
+}
+
+unsigned char and_left(unsigned char x)
+{
+    unsigned char y;
+
+    y = (XT(x, 0) && 1);
+    return y;
+}
+
+unsigned char or_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (0 || XT(x, 0));
+    return y;
+}
+
+unsigned char or_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (0 || XT(x, m));
+    return y;
+}
+
+unsigned char eq_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (0x100 == XT(x, 0));
+    return y;
+}
+
+unsigned char eq_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (0x100 == XT(x, m));
+    return y;
+}
+
+unsigned char eq_left(unsigned char x)
+{
+    unsigned char y;
+
+    y = (XT(x, 0) == 0x100);
+    return y;
+}
+
+unsigned char ne_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (0 != XT(x, 0));
+    return y;
+}
+
+unsigned char ne_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (0 != XT(x, m));
+    return y;
+}
+
+unsigned char lt_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (0x80 < XT(x, 27));
+    return y;
+}
+
+unsigned char lt_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (0x80 < XT(x, m));
+    return y;
+}
+
+unsigned char lt_left(unsigned char x)
+{
+    unsigned char y;
+
+    y = (XT(x, 27) < 0x80);
+    return y;
+}
+
+unsigned char bool_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (_Bool)XT(x, 0);
+    return y;
+}
+
+unsigned char bool_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (_Bool)XT(x, m);
+    return y;
+}
+
+unsigned char bool_cret(unsigned char x)
+{
+    return (_Bool)XT(x, 0);
+}
+
+unsigned char div_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (256 / XT(x, 0));
+    return y;
+}
+
+unsigned char div_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (256 / XT(x, m));
+    return y;
+}
+
+unsigned char mod_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (999 % XT(x, 27));
+    return y;
+}
+
+unsigned char mod_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (999 % XT(x, m));
+    return y;
+}
+
+unsigned char shl_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (1 << XT(x, 0));
+    return y;
+}
+
+unsigned char shl_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (1 << XT(x, m));
+    return y;
+}
+
+unsigned char shr_store(unsigned char x)
+{
+    unsigned char y;
+
+    y = (0x4010 >> XT(x, 0));
+    return y;
+}
+
+unsigned char shr_store_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (0x4010 >> XT(x, m));
+    return y;
+}
+
+unsigned char dec_mul(unsigned char x)
+{
+    unsigned char y;
+
+    y = (1.5 * XT(x, 0));
+    return y;
+}
+
+unsigned char dec_mul_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (1.5 * XT(x, m));
+    return y;
+}
+
+unsigned char dec_div(unsigned char x)
+{
+    unsigned char y;
+
+    y = (256.0 / XT(x, 0));
+    return y;
+}
+
+unsigned char dec_div_m(unsigned char x, unsigned int m)
+{
+    unsigned char y;
+
+    y = (256.0 / XT(x, m));
+    return y;
+}
+
+unsigned char dec_cast(unsigned char x)
+{
+    return (unsigned char)(1.5 * XT(x, 0));
+}
+
+static unsigned int proto_g(unsigned char v)
+{
+    return (unsigned int)v + 1u;
+}
+
+static unsigned int proto_g2(unsigned int a, unsigned char v)
+{
+    return a + v;
+}
+
+unsigned int arg_proto(unsigned char x)
+{
+    return proto_g((unsigned char)XT(x, 27));
+}
+
+unsigned int arg_second(unsigned char x)
+{
+    return proto_g2(1u, (unsigned char)XT(x, 27));
+}
+
+unsigned int arg_nest(unsigned char x)
+{
+    return proto_g(proto_g((unsigned char)XT(x, 27)));
+}
+
+static unsigned char arg_tab[300];
+
+unsigned int arg_index(unsigned char x)
+{
+    return proto_g(arg_tab[(unsigned char)XT(x, 27)]);
+}
+
+unsigned char idx_cast(unsigned char x)
+{
+    return arg_tab[(unsigned char)XT(x, 27)];
+}
+
+unsigned int arg_old(v)
+unsigned char v;
+{
+    return (unsigned int)v + 1u;
+}
+
+unsigned int arg_noproto(unsigned char x)
+{
+    return arg_old((unsigned char)XT(x, 27));
+}
+
+static unsigned char vol_buf[8];
+static volatile unsigned char vol_i;
+static unsigned char *volatile vol_p;
+
+unsigned char vol_idx(void)
+{
+    vol_i = 3;
+    vol_buf[3] = 0x80;
+    return (unsigned char)((vol_buf[vol_i] << 1) ^ (((vol_buf[vol_i] >> 7) & 1) * 27));
+}
+
+unsigned char vol_ptr(void)
+{
+    vol_p = vol_buf;
+    vol_buf[0] = 0x80;
+    return (unsigned char)((*vol_p << 1) ^ (((*vol_p >> 7) & 1) * 27));
+}
+
+/* The count is the whole heir8 expression. A leading 1 is not enough. */
+unsigned char cnt_mul(unsigned char x)
+{
+    return (unsigned char)((x << 1 * 2) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_div(unsigned char x)
+{
+    return (unsigned char)((x << 1 / 2) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_mod(unsigned char x)
+{
+    return (unsigned char)((x << 1 % 1) ^ (((x >> 7) & 1) * 27));
+}
+
+unsigned char cnt_one(unsigned char x)
+{
+    return (unsigned char)((x << 2 / 2) ^ (((x >> 7) & 1) * 27));
+}
+
+static void test_guards(void)
+{
+    static const unsigned char xs[7] = {0, 1, 2, 0x40, 0x7f, 0x80, 0xff};
+    unsigned int i;
+
+    for (i = 0; i < 7u; i++) {
+        unsigned char x = xs[i];
+
+        assertEqual(bang_store(x), bang_store_m(x, 0));
+        assertEqual(bang_ret(x), bang_store_m(x, 0));
+        assertEqual(and_store(x), and_store_m(x, 0));
+        assertEqual(and_bare(x), and_store_m(x, 0));
+        assertEqual(and_ret(x), and_store_m(x, 0));
+        assertEqual(and_left(x), (unsigned char)(slow_wide(x, 0u) != 0));
+        assertEqual(or_store(x), or_store_m(x, 0));
+        assertEqual(eq_store(x), eq_store_m(x, 0));
+        assertEqual(eq_left(x), eq_store_m(x, 0));
+        assertEqual(ne_store(x), ne_store_m(x, 0));
+        assertEqual(bool_store(x), bool_store_m(x, 0));
+        assertEqual(bool_cret(x), bool_store_m(x, 0));
+        assertEqual(lt_store(x), lt_store_m(x, 27));
+        assertEqual(lt_left(x), (unsigned char)(slow_wide(x, 27u) < 0x80));
+        assertEqual(shl_store(x), shl_store_m(x, 0));
+        assertEqual(shr_store(x), shr_store_m(x, 0));
+        assertEqual(dec_mul(x), dec_mul_m(x, 0));
+        assertEqual(dec_cast(x), dec_mul_m(x, 0));
+        if (x != 0) {
+            assertEqual(div_store(x), div_store_m(x, 0));
+            assertEqual(mod_store(x), mod_store_m(x, 27));
+            assertEqual(dec_div(x), dec_div_m(x, 0));
+        }
+        assertEqual(cnt_mul(x), slow_n(x, 2u, 27u));
+        assertEqual(cnt_div(x), slow_n(x, 0u, 27u));
+        assertEqual(cnt_mod(x), slow_n(x, 0u, 27u));
+        assertEqual(cnt_one(x), slow(x, 27u));
+    }
+    /* x = 0x80, multiplier 0: the wide value is 0x100. A shortened
+       operand is 0, and these results flip. */
+    assertEqual(bang_store(0x80), 0);
+    assertEqual(and_store(0x80), 1);
+    assertEqual(or_store(0x80), 1);
+    assertEqual(eq_store(0x80), 1);
+    assertEqual(ne_store(0x80), 1);
+    assertEqual(bool_store(0x80), 1);
+    assertEqual(lt_store(0x80), 1);
+    assertEqual(div_store(0x80), 1);
+    assertEqual(mod_store(0x80), (unsigned char)(999u % 283u));
+    assertEqual(dec_mul(0x80), 128);
+    assertEqual(dec_div(0x80), 1);
+    assertEqual(arg_proto(0x80), 28u);
+    assertEqual(arg_second(0x80), 28u);
+    assertEqual(arg_nest(0x80), 29u);
+    assertEqual(arg_noproto(0x80), 28u);
+    arg_tab[27] = 9;
+    assertEqual(arg_index(0x80), 10u);
+    assertEqual(idx_cast(0x80), 9);
+    assertEqual(vol_idx(), slow(0x80, 27u));
+    assertEqual(vol_ptr(), slow(0x80, 27u));
+}
+
 static void test_values(void)
 {
     unsigned int i;
@@ -345,6 +768,7 @@ int suite_shiftxor(void)
 {
     suite_setup("Unsigned-char shift-xor double");
     suite_add_test(test_values);
+    suite_add_test(test_guards);
     return suite_run();
 }
 
