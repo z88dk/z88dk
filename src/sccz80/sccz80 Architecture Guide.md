@@ -656,6 +656,18 @@ cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
 256, so the truncated result matches. copt cannot make this choice. The
 cast is not a fixed instruction window around the add.
 
+An unsigned-char cast, an unsigned-char return, or a plain `=` into
+unsigned char of `(x << 1) ^ (((x >> 7) & 1) * C)` emits `ld a,l` /
+`add a,a` / `jp nc` / `xor` of the low byte of C, then `ld l,a` /
+`ld h,0`. Z80-class targets use `jr nc` (`opjumpr`). x is an 8-bit
+lvalue, unsigned char, signed char, or `_Bool`, spelled the same on
+both sides, with no call, assignment, or increment. C is the integer
+constant written there. A wider operand, a live high byte, or any other
+shape keeps the 16-bit shift and multiply. The carry out of the byte
+add is bit 7, and the cast or the store discards the high byte a 16-bit
+shift would have kept. copt cannot make this choice: the high byte is
+still live for an `int` use of the same operators.
+
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The
 replacement is `ld hl,(_sym)`. The byte at the next address lands in H,

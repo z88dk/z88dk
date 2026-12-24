@@ -143,6 +143,12 @@ extern void zor(LVALUE *);
 extern void zor_const(LVALUE *lval, int64_t value);
 extern void zxor(LVALUE *);
 extern void zxor_const(LVALUE *lval, int64_t value);
+/* 8-bit (x << 1) ^ (((x >> 7) & 1) * C) when the high byte is dead. */
+extern void clear_uchar_shift1(void);
+extern int  uchar_shift_is_one(void);
+extern void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
+                              char *stage_after, int zsp_after, int op_lo, int op_hi);
+extern int  take_uchar_shift_xor(LVALUE *lval);
 extern void zand(LVALUE *);
 extern void zand_const(LVALUE *lval, int64_t value);
 extern void asr(LVALUE *);

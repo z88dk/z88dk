@@ -32,6 +32,8 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
 {
     LVALUE lval={0};
 
+    /* A shift recorded in an earlier expression is not this one. */
+    clear_uchar_shift1();
     if (heir1(&lval)) {
         rvalue(&lval);
     }
@@ -78,14 +80,31 @@ int heir1(LVALUE* lval)
             smartpush(lval, before);
         setstage(&before1, &start1);
         /* The stored sum is not the cast operand. An inner cast sets the
-           flag again for its own operand. */
+           flag again for its own operand. A plain store into unsigned
+           char does drop the high byte; a store into anything else does
+           not, so an outer return flag must not stay set for this RHS. */
         {
             int saved_uchar = c_uchar_cast;
+            int saved_tr = c_trunc_uchar;
+            int saved_tr_p = c_trunc_uchar_paren;
+            int saved_tr_c = c_trunc_uchar_call;
+            int trunc = lval->ltype && lval->ltype->kind == KIND_CHAR
+                && lval->ltype->isunsigned && !lval->ltype->isbool
+                && lval->ltype->bit_size == 0 && !ispointer(lval->ltype);
 
             c_uchar_cast = 0;
+            c_trunc_uchar = 0;
+            if (trunc) {
+                c_trunc_uchar = 1;
+                c_trunc_uchar_paren = paren_nest;
+                c_trunc_uchar_call = call_nest;
+            }
             if (heir1(&lval2))
                 rvalue(&lval2);
             c_uchar_cast = saved_uchar;
+            c_trunc_uchar = saved_tr;
+            c_trunc_uchar_paren = saved_tr_p;
+            c_trunc_uchar_call = saved_tr_c;
         }
 
         /* If it's a const, then load it with the right type */
@@ -208,14 +227,17 @@ int heir1(LVALUE* lval)
     rvalue(lval);
     {
         int saved_uchar = c_uchar_cast;
+        int saved_tr = c_trunc_uchar;
 
         /* `+=` stores the int sum. Truncating it first would drop the carry. */
         c_uchar_cast = 0;
+        c_trunc_uchar = 0;
         if (oper == zadd || oper == zsub)
             plnge2b(heir1, lval, &lval2, oper);
         else
             plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
         c_uchar_cast = saved_uchar;
+        c_trunc_uchar = saved_tr;
     }
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
@@ -590,7 +612,11 @@ int heir7(LVALUE* lval)
 {
     LVALUE lval2={0};
     int k;
+    int line0;
+    int op0;
 
+    line0 = lineno;
+    op0 = lptr;
     k = plnge1(heir8, lval);
     blanks();
     if ((streq(line + lptr, ">>") == 0) && (streq(line + lptr, "<<") == 0))
@@ -599,20 +625,47 @@ int heir7(LVALUE* lval)
         return k;
     if (streq(line + lptr, "<<="))
         return k;
-    if (k)
-        rvalue(lval);
-    while (1) {
-        if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
-            inbyte();
-            inbyte();
-            plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
-        } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
-            inbyte();
-            inbyte();
-            plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
-        } else
-            return 0;
+    /* This shift is the value, so an x<<1 inside the operand is not
+       the left side of a following xor. */
+    clear_uchar_shift1();
+    {
+        int note = 0;
+        int shifts = 0;
+        LVALUE src = {0};
+        char *stage_load = 0;
+        int zsp_load = 0;
+        int op1 = 0;
+
+        if (k && lineno == line0 && stagenext && uchar_shift_is_one()) {
+            src = *lval;
+            stage_load = stagenext;
+            zsp_load = Zsp;
+            op1 = lptr;
+            note = 1;
+        }
+        if (k)
+            rvalue(lval);
+        while (1) {
+            if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
+                inbyte();
+                inbyte();
+                shifts++;
+                note = 0;
+                plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
+            } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
+                inbyte();
+                inbyte();
+                shifts++;
+                if (shifts != 1)
+                    note = 0;
+                plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
+            } else
+                break;
+        }
+        if (note && shifts == 1 && lineno == line0)
+            note_uchar_shift1(&src, stage_load, zsp_load, stagenext, Zsp, op0, op1);
     }
+    return 0;
 }
 
 /* Double, float, _Float16 and _Accum (kind_is_decimal) convert an int

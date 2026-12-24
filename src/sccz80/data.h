@@ -55,6 +55,15 @@ extern int c_skip_uchar_extend;
 /* Set by that load when ld h,0 was omitted. plnge2b copies it to
    choose the 8-bit add, then clears it. */
 extern int c_skipped_uchar_extend;
+/* Non-zero while an expression is parsed that is returned as unsigned
+   char, or stored with plain = into unsigned char. The high byte is
+   dead. A cast uses c_uchar_cast instead. Compound assignment clears
+   this: the promoted value is read before the store truncates. */
+extern int c_trunc_uchar;
+/* paren_nest saved when that return or store was entered. */
+extern int c_trunc_uchar_paren;
+/* call_nest saved when that return or store was entered. */
+extern int c_trunc_uchar_call;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;
