@@ -92,6 +92,9 @@ int heir1(LVALUE* lval)
         if ( lval2.is_const ) {
             clearstage(before1, 0);
             lval2.val_type = lval->val_type;
+            /* Keep the source type for the checks below. Bool folds in load_constant. */
+            if (lval->ltype->isbool)
+                lval2.ltype = lval->ltype;
             load_constant(&lval2);
         }
 
@@ -149,7 +152,7 @@ int heir1(LVALUE* lval)
             check_assign_range(lval->ltype, lval2.const_val);
         }
         /* Widen with the source signedness. The destination flag zero-extends a negative source. */
-        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0);
+        force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0, lval->ltype->isbool);
         smartstore(lval);
         return 0;
     } else if (match("|=")) {
@@ -215,7 +218,7 @@ int heir1(LVALUE* lval)
         c_uchar_cast = saved_uchar;
     }
 
-    force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const);
+    force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
     smartstore(&lval3);
     return 0;
 }
@@ -782,7 +785,8 @@ static int heira_impl(LVALUE *lval)
                 int saved_call = c_uchar_cast_call;
 
                 if (ctype->kind == KIND_CHAR && ctype->isunsigned
-                    && !ispointer(ctype) && ctype->bit_size == 0) {
+                    && !ispointer(ctype) && ctype->bit_size == 0
+                    && !ctype->isbool) {
                     c_uchar_cast = 1;
                     c_uchar_cast_paren = paren_nest;
                     c_uchar_cast_call = call_nest;

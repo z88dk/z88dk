@@ -10,6 +10,7 @@ Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
 Type   *type_char = &(Type){ KIND_CHAR, 1, 0, .len=1 };
 Type   *type_uchar = &(Type){ KIND_CHAR, 1, 1, .len=1 };
+Type   *type_bool = &(Type){ KIND_CHAR, 1, 1, .len=1, .isbool=1 };
 Type   *type_int = &(Type){ KIND_INT, 2, 0, .len=1 };
 Type   *type_uint = &(Type){ KIND_INT, 2, 1, .len=1 };
 Type   *type_long = &(Type){ KIND_LONG, 4, 0, .len=1 };
@@ -182,6 +183,8 @@ static void parse_bitfield(Type *type)
            constexpr(&val, &valtype, 1);
            if ( val > 16 ) {
                errorfmt("Cannot define a bitfield on non-integer type",1);
+           } else if (type->isbool && val != 1) {
+               errorfmt("A _Bool bit-field must have width 1", 1);
            } else {
                type->bit_size = val;
            }
@@ -460,6 +463,7 @@ static void apply_enum_underlying(Type *ptr, Type *underlying)
     ptr->size = underlying->size;
     ptr->isunsigned = underlying->isunsigned;
     ptr->isshort = underlying->isshort;
+    ptr->isbool = underlying->isbool;
     ptr->explicitly_signed = underlying->explicitly_signed;
 }
 
@@ -878,30 +882,44 @@ static int consume_misplaced_modifier(void)
 static int parse_int_specs(Type *type, DeclSpecs *ds)
 {
     int nsigned = 0, nunsigned = 0, nchar = 0, nshort = 0, nint = 0, nlong = 0;
+    int nbool = 0;
 
     for (;;) {
-        if (nsigned == 0 && nunsigned == 0 && amatch_type(type, ds, "signed"))
+        if (nbool == 0 && nsigned == 0 && nunsigned == 0 && amatch_type(type, ds, "signed"))
             nsigned = 1;
-        else if (nsigned == 0 && nunsigned == 0 && amatch_type(type, ds, "unsigned"))
+        else if (nbool == 0 && nsigned == 0 && nunsigned == 0 && amatch_type(type, ds, "unsigned"))
             nunsigned = 1;
-        else if (nchar == 0 && nshort == 0 && nlong == 0 && nint == 0 &&
+        else if (nbool == 0 && nchar == 0 && nshort == 0 && nlong == 0 && nint == 0 &&
                  amatch_type(type, ds, "char"))
             nchar = 1;
-        else if (nchar == 0 && nshort == 0 && nlong == 0 &&
+        else if (nbool == 0 && nchar == 0 && nshort == 0 && nlong == 0 &&
                  amatch_type(type, ds, "short"))
             nshort = 1;
-        else if (nchar == 0 && nshort == 0 && nlong < 2 &&
+        else if (nbool == 0 && nchar == 0 && nshort == 0 && nlong < 2 &&
                  amatch_type(type, ds, "long"))
             nlong++;
-        else if (nchar == 0 && nint == 0 && amatch_type(type, ds, "int"))
+        else if (nbool == 0 && nchar == 0 && nint == 0 && amatch_type(type, ds, "int"))
             nint = 1;
-        else if (nchar == 0 && nshort == 0 && nlong == 0 && nint == 1 &&
+        else if (nbool == 0 && nchar == 0 && nshort == 0 && nlong == 0 && nint == 1 &&
                  amatch_type(type, ds, "int"))
             nint = 2;
-        else
+        else if (nbool == 0 && nsigned == 0 && nunsigned == 0 && nchar == 0 &&
+                 nshort == 0 && nlong == 0 && nint == 0 &&
+                 amatch_type(type, ds, "_Bool"))
+            nbool = 1;
+        else if (amatch_type(type, ds, "_Bool")) {
+            errorfmt("_Bool cannot be combined with other type specifiers", 1);
+            nbool = 1;
+        } else
             break;
     }
-    if (nsigned + nunsigned + nchar + nshort + nint + nlong == 0)
+    /* A following type word was not consumed: `_Bool int`, `long _Bool`. */
+    if (nbool && (amatch("signed") || amatch("unsigned") || amatch("char") ||
+                  amatch("short") || amatch("int") || amatch("long") ||
+                  amatch("_Accum") || amatch("float") || amatch("double") ||
+                  amatch("_Float16") || amatch("void")))
+        errorfmt("_Bool cannot be combined with other type specifiers", 1);
+    if (nsigned + nunsigned + nchar + nshort + nint + nlong + nbool == 0)
         return 0;
 
     if (nsigned) {
@@ -921,6 +939,11 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
                amatch_type(type, ds, "_Accum")) {
         type->kind = KIND_ACCUM16;
         type->size = 2;
+    } else if (nbool) {
+        type->kind = KIND_CHAR;
+        type->size = 1;
+        type->isunsigned = 1;
+        type->isbool = 1;
     } else if (nchar) {
         type->kind = KIND_CHAR;
         type->size = 1;
@@ -939,7 +962,7 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
     /* short stays KIND_INT. _Generic still tells it from int. */
     if (nshort && nlong == 0)
         type->isshort = 1;
-    if (nchar || nshort || nint || nlong)
+    if (nchar || nshort || nint || nlong || nbool)
         return 2;
     return 1;
 }
@@ -1077,7 +1100,7 @@ static Type *parse_type(DeclSpecs *ds)
     else if ( amatch_type(type, ds, "near"))
         type->isfar = 0;
 
-    /* 2 = char/short/int/long already stored. 1 = a sign word; the old
+    /* 2 = char/short/int/long/_Bool already stored. 1 = a sign word; the old
        type chain still runs. 0 = no integer specifier. */
     typed = parse_int_specs(type, ds);
     if ( typed < 2 ) {
@@ -1568,7 +1591,7 @@ static int word_is_type_name(char *s)
         "int", "char", "short", "long", "signed", "unsigned", "void",
         "float", "double", "struct", "union", "enum", "const", "volatile",
         "restrict", "inline", "extern", "static", "typedef", "register",
-        "auto", "_Float16", "_Accum", "__far", "__banked", "__sfr",
+        "auto", "_Bool", "_Float16", "_Accum", "__far", "__banked", "__sfr",
         "__at", NULL
     };
     SYMBOL *sym;
@@ -1918,13 +1941,13 @@ int declare_local(int local_static, int permit_storage)
                             }
                             /* Convert before the flush so the initializer is still the tail. */
                             if (before == NULL)
-                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
                             clearstage(before, start);
                             if (before != NULL) {
                                 int saved = narrow_byte_unop;
 
                                 narrow_byte_unop = 0;
-                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+                                force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
                                 narrow_byte_unop = saved;
                             }
                         }
@@ -2589,7 +2612,10 @@ void type_describe(Type *type, UT_string *output)
         utstring_printf(output, "void ");
         break;
     case KIND_CHAR:
-        utstring_printf(output,"%schar ",type->isunsigned ? "unsigned " : "");
+        if (type->isbool)
+            utstring_printf(output, "_Bool ");
+        else
+            utstring_printf(output,"%schar ",type->isunsigned ? "unsigned " : "");
         break;
     case KIND_SHORT:
         utstring_printf(output,"%sshort ",type->isunsigned ? "unsigned " : "");
@@ -2758,6 +2784,10 @@ int type_matches(Type *t1, Type *t2)
         return 0;
 
     if ( t1->isunsigned != t2->isunsigned )
+        return 0;
+
+    /* _Bool is an unsigned char in layout. It is not the same type. */
+    if ( t1->isbool != t2->isbool )
         return 0;
 
     if ( t1->ptr && t2->ptr ) {

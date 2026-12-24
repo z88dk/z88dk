@@ -359,13 +359,28 @@ int intcheck(LVALUE* lval, LVALUE* lval2)
     return 0;
 }
 
-/* Forces result, having type t2, to have type t1 */
-void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst)
+/* Forces result, having type t2, to have type t1.
+   A _Bool destination becomes 0 or 1. A constant is folded by the caller. */
+void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, int dest_isbool)
 {
     if (t2 == KIND_CARRY) {
         gen_conv_carry2int();
         isunsigned2 = NO;
         t2 = KIND_INT;
+    }
+
+    if (dest_isbool && !isconst) {
+        if (kind_is_floating(t2) || t2 == KIND_FLOAT)
+            gen_conv_to_bool_decimal(t2 == KIND_FLOAT16 ? KIND_FLOAT16 : KIND_DOUBLE);
+        else if (t2 == KIND_LONGLONG)
+            gen_conv_to_bool_llong();
+        else if (t2 == KIND_LONG || t2 == KIND_ACCUM32)
+            gen_conv_to_bool_long();
+        else if (t2 == KIND_CPTR)
+            gen_conv_to_bool_cptr();
+        else
+            gen_conv_to_bool_int();
+        return;
     }
 
     if (kind_is_decimal(t1)) {
@@ -668,6 +683,9 @@ void prestep(
             (*step)(lval);
             break;
         }
+        /* A _Bool is 0 or 1. Bit-fields normalise inside putstk. */
+        if (lval->ltype->isbool && lval->ltype->bit_size == 0)
+            gen_conv_to_bool_int();
         if ( saved == 0 ) {
             // We've not saved a pointer on stack, eg for a global variable
             Kind save = lval->indirect_kind;
@@ -678,6 +696,66 @@ void prestep(
             store(lval);
         }
     }
+}
+
+/* Pop into a register and keep the compiler's stack depth in step. */
+static void popreg(const char *reg)
+{
+    outfmt("\tpop\t%s\n", reg);
+    Zsp += 2;
+}
+
+static void pushreg(const char *reg)
+{
+    outfmt("\tpush\t%s\n", reg);
+    Zsp -= 2;
+}
+
+/*
+ * Postfix _Bool. The result is the old 0/1. The stored byte is the
+ * stepped value normalised back to 0 or 1. The old value is parked
+ * under the address so putstk still pops the destination.
+ * Stack on entry to the far shuffle: [far_hi, far_lo, old], HL = new.
+ * On exit: [old, far_hi, far_lo], HL unchanged.
+ */
+static void bury_old_under_far(void)
+{
+    popreg("bc");            /* old */
+    popreg("de");            /* far_lo */
+    ol("ex\t(sp),hl");       /* HL = far_hi, stack = [new] */
+    pushreg("bc");           /* stack = [new, old] */
+    ol("ex\t(sp),hl");       /* HL = old, stack = [new, far_hi] */
+    popreg("bc");            /* far_hi; DE still far_lo */
+    ol("ex\t(sp),hl");       /* HL = new, stack = [old] */
+    pushreg("bc");
+    pushreg("de");           /* [old, far_hi, far_lo] */
+}
+
+static void poststep_bool(LVALUE *lval, void (*step)(LVALUE *lval))
+{
+    if (lval->indirect_kind) {
+        addstk(lval);
+        gen_save_pointer(lval);
+    }
+    rvalue(lval);
+    zpush();
+    (*step)(lval);
+    gen_conv_to_bool_int();
+    if (lval->indirect_kind == KIND_NONE) {
+        store(lval);
+        popreg("hl");
+        return;
+    }
+    if (lval->flags & FARACC)
+        bury_old_under_far();
+    else {
+        popreg("de");        /* old */
+        popreg("bc");        /* address */
+        pushreg("de");
+        pushreg("bc");       /* [old, address] */
+    }
+    store(lval);
+    popreg("hl");
 }
 
 /*
@@ -692,6 +770,8 @@ void poststep(
 {
     if (k == 0) {
         needlval();
+    } else if (lval->ltype && lval->ltype->isbool && lval->ltype->bit_size == 0) {
+        poststep_bool(lval, step);
     } else {
         if (lval->indirect_kind) {
             addstk(lval);
@@ -882,6 +962,10 @@ int check_range(LVALUE *lval, int32_t min_value, int32_t max_value)
 void check_assign_range(Type *type, double const_value)
 {
     Kind lhs_val_type = type->kind;
+
+    /* Conversion to _Bool is defined for every value. */
+    if (type->isbool)
+        return;
     int  factor = type->bit_size ? ((1 << type->bit_size) - 1) : 0xffff;
     /* Width of the signed minimum. A full int is 16 bits, a full char 8.
        -(32767 & factor) is one short of the two's-complement minimum. */
@@ -1041,6 +1125,11 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     }
     /* A constant known only as zdouble is masked here. An exact integer
        is converted after the destination type is installed. */
+    if (lval->cast_type->isbool && dest_lval->is_const) {
+        dest_lval->const_val = dest_lval->const_val != 0;
+        if (dest_lval->int_const_valid)
+            dest_lval->int_const_val = dest_lval->const_val != 0;
+    }
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
         int64_t val = dest_lval->const_val;
@@ -1053,7 +1142,7 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
         }
     }
 
-    force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0); // TODO lconst
+    force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0, lval->cast_type->isbool); // TODO lconst
 
     dest_lval->ltype = lval->cast_type;
     dest_lval->val_type = dest_lval->ltype->kind;

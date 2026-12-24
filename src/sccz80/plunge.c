@@ -79,6 +79,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
 
 void load_constant(LVALUE *lval)
 {
+    /* A _Bool holds 0 or 1. Callers that mean that destination set ltype. */
+    if (lval->ltype && lval->ltype->isbool) {
+        lval->const_val = lval->const_val != 0;
+        if (lval->int_const_valid)
+            lval->int_const_val = lval->const_val != 0;
+    }
     if (lval->val_type == KIND_LONGLONG) {
         if (lval->int_const_valid)
             vllongconst_exact(lval->int_const_val);
@@ -755,7 +761,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         setstage(&before_constlval, &start_constlval);
 
         if ( lval->val_type == KIND_CARRY) {
-            force(KIND_INT, KIND_CARRY, 0, 0, 0);
+            force(KIND_INT, KIND_CARRY, 0, 0, 0, 0);
             setstage(&before, &start);
             lval->val_type = lhs_val_type = KIND_INT;
             lval->ltype = type_int;
@@ -1053,7 +1059,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             }
             clearstage(before, 0);
             // Promote lhs if it's a smaller integer type than the constant.
-            // force() is (dest, src, dest unsigned, src unsigned). The
+            // force() is (dest, src, dest unsigned, src unsigned, const, dest bool). The
             // source signedness selects sign- or zero-extension.
             // A shift stays at the promoted left width. Widening it to a
             // long long count parks the value in __i64_acc, and asr_const
@@ -1061,7 +1067,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             // A byte compare must not be widened first: the low byte is
             // already the promoted value.
             if (!byte_cmp && oper != asr && oper != asl && lhs_val_type < rhs_val_type) {
-                force(rhs_val_type, lhs_val_type, lval2->ltype->isunsigned, left_uns,1);
+                force(rhs_val_type, lhs_val_type, lval2->ltype->isunsigned, left_uns,1, 0);
             }
         } else if ( lval1_wasconst && kind_is_integer(lval2->val_type) ) {
             /* Handle the case that the constant was on the left */
@@ -1086,7 +1092,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                may already have replaced lval2->ltype. A byte compare keeps
                the char load: widening it would only be discarded. */
             if (!byte_cmp)
-                force(lhs_val_type, rhs_val_type, lval->ltype->isunsigned, right_uns,1);
+                force(lhs_val_type, rhs_val_type, lval->ltype->isunsigned, right_uns,1, 0);
         }
         // If we should actually do the constant operation, do it
         if ( doconstoper ) {
@@ -1416,7 +1422,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
                 if ( !kind_is_decimal(lval->val_type)) {
                     // Force the primary register to a float
-                    force(lval2->val_type, lval->val_type, NO, lval->ltype->isunsigned, 0);
+                    force(lval2->val_type, lval->val_type, NO, lval->ltype->isunsigned, 0, 0);
                     lval->val_type = lval2->val_type;
                     lval->ltype = lval2->ltype;
                 } else {

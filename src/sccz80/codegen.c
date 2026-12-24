@@ -568,6 +568,10 @@ void putstk(LVALUE *lval)
         int bit_offset = lval->ltype->bit_offset;
         int doinc = 0;
 
+        /* A _Bool bit is 1 for any nonzero value, before the shift. */
+        if (lval->ltype->isbool)
+            gen_conv_to_bool_int();
+
         if ( bit_offset >= 8 ) {
             bit_offset -= 8;
             doinc = 1;
@@ -5491,6 +5495,68 @@ void gen_conv_sint2char(void)
     callrts("l_sxt");
 }
 
+/* Z is set when the source is zero. ld hl does not change flags.
+   inc l is one byte, so the skip matches the carry-flag materialisation. */
+static void gen_conv_bool_from_z(void)
+{
+    ol("ld\thl,0");
+    if (IS_808x())
+        ol("jp\tz,ASMPC+4");
+    else
+        ol("jr\tz,ASMPC+3");
+    ol("inc\tl");
+}
+
+void gen_conv_to_bool_int(void)
+{
+    ol("ld\ta,h");
+    ol("or\tl");
+    gen_conv_bool_from_z();
+}
+
+void gen_conv_to_bool_long(void)
+{
+    ol("ld\ta,d");
+    ol("or\te");
+    ol("or\th");
+    ol("or\tl");
+    gen_conv_bool_from_z();
+}
+
+/* A far pointer's high byte is not part of the value. eq0 tests E, H and L. */
+void gen_conv_to_bool_cptr(void)
+{
+    ol("ld\ta,e");
+    ol("or\th");
+    ol("or\tl");
+    gen_conv_bool_from_z();
+}
+
+void gen_conv_to_bool_llong(void)
+{
+    callrts("l_i64_eq0");
+    gen_conv_bool_from_z();
+}
+
+/* Nonzero test. deq would leave HL set when the value is zero.
+   Float16 0.0 is the same bits as integer 0, including -0.0 via l_f16_ne.
+   An _Accum zero is the all-zero integer pattern, so it uses the HL test. */
+void gen_conv_to_bool_decimal(Kind from)
+{
+    if (from == KIND_FLOAT16) {
+        gen_push_float(KIND_FLOAT16);
+        vconst(0);
+        dcallrts("fne", KIND_FLOAT16);
+        Zsp += 2;
+        return;
+    }
+    gen_push_float(KIND_DOUBLE);
+    vconst(0);
+    zconvert_to_decimal(KIND_INT, KIND_DOUBLE, 1, 0);
+    dcallrts("fne", KIND_DOUBLE);
+    Zsp += c_fp_size;
+}
+
 /* Unsigned int to long */
 void gen_conv_uint2long(void)
 {
@@ -6461,7 +6527,7 @@ void zwiden_stack_to_long(LVALUE *lval)
     } else {
         ol("exx"); /* Preserve other operator */
         pop("hl");
-        force(KIND_LONG, lval->val_type, lval->ltype->isunsigned, lval->ltype->isunsigned, 0);
+        force(KIND_LONG, lval->val_type, lval->ltype->isunsigned, lval->ltype->isunsigned, 0, 0);
         lpush(); /* Put the new expansion on stk*/
         ol("exx"); /* Get it back again */
     }

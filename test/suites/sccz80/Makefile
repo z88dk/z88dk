@@ -3,6 +3,10 @@ include ../make.config
 
 
 CFLAGS +=  -DNO_LOG_RUNNING -DNO_LOG_PASSED
+# bool.c includes this tree's stdbool.h. zcc -isystem is the installed tree.
+# A blanket -I pulls classic stdlib.h ahead of newlib, and +rc2014 -clib=new
+# then calls exit_fastcall, which that library does not provide.
+test_bool.bin: CFLAGS += -I../../../include
 
 # --opt-code-speed is an sccz80-only knob; 80cc (and other compilers) reject it.
 OPT_CODE_SPEED := $(if $(filter sccz80,$(COMPILER)),-Cc--opt-code-speed=all)
@@ -149,7 +153,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_boolbad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -162,6 +166,29 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
 all: test_8080_critical_leave.bin test_8085_critical_leave.bin test_vm1_critical_leave.bin test_gbz80_critical_leave.bin test_r2ka_critical_leave.bin test_z80n_critical_leave.bin test_z180_critical_leave.bin test_ez80_z80_critical_leave.bin test_kc160_critical_leave.bin test_r800_critical_leave.bin test_r4k_critical_leave.bin test_r6k_critical_leave.bin
 endif
+
+# signed/unsigned _Bool, a width other than 1, and a string initialiser.
+# A _Bool * and an unsigned char * are not compatible.
+.PHONY: test_boolbad
+test_boolbad:
+	@set -e; \
+	bad() { \
+	  printf '%s\n' "$$2" > boolbad_tmp.c; \
+	  if zcc +test -vn -c -compiler=sccz80 boolbad_tmp.c -o boolbad_tmp.o > boolbad_tmp.output 2>&1; then \
+	    echo "accepted: $$1"; exit 1; \
+	  fi; \
+	  if ! grep -F "$$3" boolbad_tmp.output >/dev/null; then \
+	    echo "missing diagnostic for $$1"; cat boolbad_tmp.output; exit 1; \
+	  fi; \
+	}; \
+	bad signed 'signed _Bool b;' "_Bool cannot be combined with other type specifiers"; \
+	bad unsigned 'unsigned _Bool b;' "_Bool cannot be combined with other type specifiers"; \
+	bad width 'struct { _Bool b:2; } s;' "A _Bool bit-field must have width 1"; \
+	bad string '_Bool b[] = "ab";' "Cannot initialise a _Bool array from a string"; \
+	printf '%s\n' 'void f(void){unsigned char *u=0; _Bool *b; b=u;}' > boolbad_ptr.c; \
+	zcc +test -vn -c -compiler=sccz80 boolbad_ptr.c -o boolbad_ptr.o > boolbad_ptr.output 2>&1; \
+	grep -F "incompatible-pointer-types" boolbad_ptr.output >/dev/null; \
+	rm -f boolbad_tmp.c boolbad_tmp.o boolbad_tmp.output boolbad_ptr.c boolbad_ptr.o boolbad_ptr.output
 
 .PHONY: test_bracesptr_local
 test_bracesptr_local: bracesptr_local.c

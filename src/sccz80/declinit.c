@@ -145,6 +145,8 @@ static int add_bitfield(Type *bitfield, int *value)
     if ( rcmatch('.') ) return 0;
 
     if (constexpr(&cvalue, &valtype, 0)) {
+        if (bitfield->isbool)
+            cvalue = (cvalue != 0);
         int ival = ((int)cvalue & (( 1 << bitfield->bit_size) - 1)) << bitfield->bit_offset;
         check_assign_range(bitfield, cvalue);
         *value |= ival;
@@ -545,13 +547,13 @@ static int nc_try_runtime(Type *type, int leaf_at, int dump)
             utstring_free(str);
         }
         if (before == NULL)
-            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
         clearstage(before, start);
         if (before != NULL) {
             int saved = narrow_byte_unop;
 
             narrow_byte_unop = 0;
-            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0);
+            force(type->kind, expr, type->isunsigned, expr_type->isunsigned, 0, type->isbool);
             narrow_byte_unop = saved;
         }
     }
@@ -1222,6 +1224,8 @@ static int init(Type *type, int dump)
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
+            if (type->ptr != NULL && type->ptr->isbool)
+                errorfmt("Cannot initialise a _Bool array from a string", 1);
             /* Inline string bytes are not a scalar leaf. A run-time sibling
                cannot rebuild them from the side buffer. */
             if (nc_auto)
@@ -1434,6 +1438,11 @@ again:
                     constexpr_exact(&value, &int_value, &int_value_valid,
                                     &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL)) {
 constdecl:
+            if (type->isbool) {
+                value = (value != 0);
+                int_value = (value != 0);
+                int_value_valid = 1;
+            }
             check_assign_range(type, value);
             if (dump) {
                 /* struct member or array of pointer to char */
