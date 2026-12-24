@@ -385,6 +385,7 @@ exists (ADR 0010).
 | `rmw-hl-step` | a byte `++`/`--` of a global reads and writes through absolute addresses, instead of sharing `ld hl,g` |
 | `inc-mem-ret` | `inc-mem` treats every `ret` as reading A, so a memory step in a function returning in L keeps `ld a,MEM; inc a; ld MEM,a` |
 | `inc-mem-call` | `inc-mem` treats every direct call as reading A, so a memory step before a call keeps `ld a,MEM; inc a; ld MEM,a` |
+| `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL |
 | `mul-pushpop` | a word times 2^n+1 keeps `push hl; ... ex de,hl; pop hl` around the shift instead of adding the copy already in DE |
 | `cse-ebb` | the arithmetic CSE table is reset at every block instead of carried into a block with one predecessor |
 | `br-known` | a branch on a value the same block already branched on is kept, instead of folded to a jump or dropped |

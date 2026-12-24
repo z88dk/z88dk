@@ -2827,6 +2827,7 @@ static void fold_dup_a_load(char **lines, char *drop, int n)
 }
 
 static int de_halves_dead_after(char **lines, int n, const char *drop, int start);
+static int fold_fn_has_asm;      /* set by ir_lower_func_fc1 */
 
 /* [mul-pushpop] A word times 2^n+1 whose multiplicand was saved on the stack:
      push hl; ld de,hl; add hl,hl (n times); ex de,hl; pop hl; add hl,de
@@ -2854,6 +2855,36 @@ static void fold_mul_pushpop(char **lines, char *drop, int n)
     }
 }
 
+/* [hl-park-dead] `push hl` ... `pop hl` where nothing between writes HL, names SP
+   or leaves the straight line: HL still holds the word, so both go. Nested
+   balanced pushes are stepped over. Off in a function with inline asm, whose
+   text stays as written. `--opt-disable=hl-park-dead` opts out. */
+static void fold_hl_park(char **lines, char *drop, int n)
+{
+    if (fold_fn_has_asm || opt_disabled("hl-park-dead")) return;
+    for (int i = 0; i < n; i++) {
+        if (drop[i] || strcmp(lines[i], "\tpush\thl\n")) continue;
+        int depth = 0;
+        for (int j = i + 1; j < n; j++) {
+            const char *l = lines[j];
+            if (drop[j] || l[0] == ';' || l[0] == '\n' || !strncmp(l, "\tC_LINE", 7)) continue;
+            if (l[0] != '\t') break;                       /* a label */
+            if (!strcmp(l, "\tpop\thl\n") && depth == 0) {
+                drop[i] = drop[j] = 1;
+                break;
+            }
+            /* one instruction to a line, and not the seed fold_mulchain_de doubled */
+            const char *nl = strchr(l, '\n');
+            if (nl && nl[1]) break;
+            InstrEffects e = instr_effects(l);
+            if (e.unknown || e.is_call || e.is_boundary || (e.writes & IR_R_HL)
+                || lf_token_at(l, "sp", 2)) break;
+            if (!strncmp(l, "\tpush\t", 6)) depth++;
+            else if (!strncmp(l, "\tpop\t", 5) && --depth < 0) break;
+        }
+    }
+}
+
 static void fold_tos_rmw(char **lines, char *drop, int n);
 static void fold_slot_bitop_de(char **lines, char *drop, int n);
 static void fold_mask_shl_a(char **lines, char *drop, int n);
@@ -2872,6 +2903,7 @@ void ir_lower_fold_mulchain_de(FILE *out, FILE *src)
         fold_tos_rmw(lines, drop, n);   /* after: it must not take a chain reload */
         fold_dup_a_load(lines, drop, n);
         fold_mul_pushpop(lines, drop, n);
+        fold_hl_park(lines, drop, n);
     }
     for (int i = 0; i < n; i++)
         if (!drop || !drop[i]) fputs(lines[i], out);
@@ -15282,6 +15314,10 @@ static int fc1_entry_pushes_both(FILE *fp)
    compiled with -debug (its parameter records use the declared layout), keeps the convention it was given. */
 int ir_lower_func_fc1(FILE *out, Func *f)
 {
+    fold_fn_has_asm = 0;
+    for (int b = 0; f && b < f->n_bbs; b++)
+        for (int o = 0; o < f->bbs[b].n_ops; o++)
+            if (f->bbs[b].ops[o].kind == IR_ASM) fold_fn_has_asm = 1;
     SYMBOL *fn = f ? f->fn : NULL;
     if (!fn || !fn->auto_fc1 || !(f->flags & FASTCALL1) || c_debug_adb_defc
         || opt_disabled("fastcall1-backout") || func_calls_itself(f))

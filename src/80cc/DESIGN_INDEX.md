@@ -262,6 +262,14 @@ Size across the corpus before implementing.
 
 ## Recently closed (ADR has the detail)
 
+- **Pushed words HL still holds (24/12/2026, `hl-park-dead`).** `push hl` ... `pop hl` with no HL
+  write, SP operand, label or jump between is removed in `ir_lower_fold_mulchain_de`, on the
+  chosen render, so it cannot upset a render pick except through the score, which reads the same
+  text. 82 functions in `examples/`, `libsrc`, `support/benchmarks` and `test/suites` (not
+  `long_ir`), -247 lines; one is a line longer (`regexp.c` `_reg`, a copt rule no longer matches,
+  still faster). Benches on 13 CPUs: no cell slower or larger; `divbench` to -3.8 %, `hashbench`
+  -2.4 % gbz80, `m4bitcount` to -2.2 %; the Rabbits and kc160 do not change. Functions with
+  inline asm are left alone. Test `hlpark`.
 - **Index homes nobody reads (24/12/2026, `dead-idx-home`).** A word homed in IX/IY whose
   every read was served by HL is found in the finished render; the function is rendered again
   without the copies, the save and the restore. That render may not name the register, or the

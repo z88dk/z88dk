@@ -602,6 +602,15 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# hl-park-dead: `reuse` widens a byte into DE with HL pushed around it; an asm block keeps its pair.
+$(call longir,hlpark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+hlpark_asm.asm: hlpark.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+hlpark_asm.ok: hlpark_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'push hl ld a,\(bc\) ld e,a ld d,0 pop hl' && { echo "HL parked over a load that keeps it"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'push hl ld a,\(_g_b\) cpl ld d,b ld e,c pop hl' || { echo "inline asm changed"; exit 1; }
+	@touch $@
+all: hlpark_asm.ok
 # dead-idx-home: hash_key's only index home is never read, so neither the copy nor the save may remain.
 $(call longir,deadidxhome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 deadidxhome_asm.asm: deadidxhome.c
