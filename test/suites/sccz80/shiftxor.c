@@ -113,6 +113,16 @@ unsigned char eq_l(unsigned char x)
     return XTOP(x, 0) == 0x100;
 }
 
+unsigned char ne_r(unsigned char x)
+{
+    return 0 != XTOP(x, 0);
+}
+
+unsigned char ne_l(unsigned char x)
+{
+    return XTOP(x, 0) != 0;
+}
+
 unsigned char lt_r(unsigned char x)
 {
     return 0x80 < XTOP(x, 27);
@@ -376,6 +386,8 @@ static void test_guards(void)
     assertEqual(or_l(0x80), 1);
     assertEqual(eq_r(0x80), 1);
     assertEqual(eq_l(0x80), 1);
+    assertEqual(ne_r(0x80), 1);
+    assertEqual(ne_l(0x80), 1);
     assertEqual(lt_r(0x80), 1);
     assertEqual(lt_l(0x80), 0);
     assertEqual(div_op(0x80), 1);
