@@ -262,6 +262,13 @@ Size across the corpus before implementing.
 
 ## Recently closed (ADR has the detail)
 
+- **Index homes nobody reads (24/12/2026, `dead-idx-home`).** A word homed in IX/IY whose
+  every read was served by HL is found in the finished render; the function is rendered again
+  without the copies, the save and the restore. That render may not name the register, or the
+  home comes back. `hashbench` -2.4 to -3.6 % ticks on z80, z80n, z180, ez80 and r800, no other
+  bench cell moves; 29 functions in `examples/`, `libsrc` and `long_ir`, one longer
+  (`hcca_readBytes`, +13 lines, the faster sp form now wins). Test `deadidxhome`.
+
 - **Signed constants sign-extend on conversion (ADR 0121).** An unsuffixed
   decimal outside signed int is long. Signed overflow wraps, then a wider
   conversion sign-extends. A long argument stays a long. A pointer

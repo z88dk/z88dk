@@ -127,6 +127,7 @@ exists (ADR 0010).
 | `dead-slot-wide` | a four-byte value whose every definition is pushed or left in DEHL keeps its frame slot when the render never touches it |
 | `dead-slot-guard` | a frame whose four-byte slots were dropped is kept even when the re-rendered function is larger |
 | `small-frame-fast` | small frames use the default forms: two `push af` for a 4-byte frame (not `ld hl,-4; add hl,sp; ld sp,hl` on z180 or four `dec sp` on ez80/kc160/r800), and the ld-form teardown on kc160 and for 5-byte frames (not `pop af` / `inc sp`) |
+| `dead-idx-home` | a word homed in IX/IY keeps its copy, and the function its save and restore, when every read was served by HL |
 | `dead-ld-hl-const` | an `ld hl,N` whose HL is never read is kept |
 | `dead-sp-addr` | an `ld hl,N; add hl,sp` whose HL and carry are both dead is kept |
 | `sp-addr-ofs` | a constant step after `ld hl,N; add hl,sp` (`inc hl`, `dec hl`, `ld de,M; add hl,de`) is not folded into `N` |

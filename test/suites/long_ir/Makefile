@@ -602,6 +602,15 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# dead-idx-home: hash_key's only index home is never read, so neither the copy nor the save may remain.
+$(call longir,deadidxhome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+deadidxhome_asm.asm: deadidxhome.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+deadidxhome_asm.ok: deadidxhome_asm.asm
+	@sed -n '/^\._hash_key/,/^\._hash_all/p' $< | grep -q 'add' || { echo "hash_key not found"; exit 1; }
+	@sed -n '/^\._hash_key/,/^\._hash_all/p' $< | grep -E '^[^;]*(pop|push|ld)[[:space:]]+i[xy]' && { echo "dead index home kept"; exit 1; } || true
+	@touch $@
+all: deadidxhome_asm.ok
 $(call longir,idx2paramlate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # The same test built with --opt-code-speed, which lets the count take the index register.
 $(call longir,idx2paramlate_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,idx2paramlate.c)

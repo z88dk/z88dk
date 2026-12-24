@@ -6291,6 +6291,17 @@ static int frame_has_debug_fp(const Func *f)
     return 1;
 }
 
+/* [dead-idx-home] Index registers (IR_R_IX / IR_R_IY) whose word homes the last
+   render wrote but never read: this render neither writes nor saves them. */
+static unsigned dead_idx_mask;
+static int dead_idx_off;          /* a render needed one after all: stop trying */
+
+static int idx_home_dead(int pr)
+{
+    return (pr == IR_PR_IX && (dead_idx_mask & IR_R_IX))
+        || (pr == IR_PR_IY && (dead_idx_mask & IR_R_IY));
+}
+
 /* True iff entry saved IY for an idx3 (second-index) residency home. IY is
    callee-saved, so a function parking a loop-carried word there push/pop's it
    in the prologue/epilogue; the saved IY sits between the locals and the return
@@ -6301,6 +6312,7 @@ static int frame_has_saved_iy(const Func *f)
     if (!f || f->is_naked || f->is_interrupt || !f->vreg_to_phys) return 0;
     for (int i = 0; i < f->n_vregs; i++) {
         int p = ir_home_assigned(f, i);
+        if (idx_home_dead(p)) continue;
         /* Check every whole-pair IY home, including idx2. In FP mode idx2 is IY,
            and the ABI requires it to be callee-saved. */
         if (p == IR_PR_IY) return 1;
@@ -6389,9 +6401,67 @@ static int frame_has_saved_ix(const Func *f)
     if (f->vreg_to_phys)
         for (int i = 0; i < f->n_vregs; i++) {
             int p = ir_home_assigned(f, i);
+            if (idx_home_dead(p)) continue;
             if (p == IR_PR_IX || p == IR_PR_IXL || p == IR_PR_IXH) return 1;
         }
     return 0;
+}
+
+/* [dead-idx-home] How the render uses index register `reg`: 0 = not at all,
+   1 = only written from HL or saved and restored, 2 = in any other way. */
+static int idx_render_use(FILE *fp, const char *reg)
+{
+    char ln[1024], pop[8], ldhl[12];
+    long pos = ftell(fp);
+    int seen = 0, saves = 0;
+    snprintf(pop, sizeof pop, "pop\t%s", reg);
+    snprintf(ldhl, sizeof ldhl, "ld\t%s,hl", reg);
+    rewind(fp);
+    while (fgets(ln, sizeof ln, fp)) {
+        const char *p = ln;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!strncmp(p, "C_LINE", 6)) continue;
+        ln[strcspn(ln, ";\r\n")] = 0;
+        int hit = 0;
+        for (const char *q = p; *q && !hit; q++)
+            hit = (q[0] | 32) == reg[0] && (q[1] | 32) == reg[1];
+        if (!hit) continue;
+        seen = 1;
+        if (!strcmp(p, pop) || !strcmp(p, ldhl)) continue;
+        /* the one push is the entry save; a second is a read */
+        if (!strncmp(p, "push\t", 5) && !strcmp(p + 5, reg) && !saves++) continue;
+        seen = 2;
+        break;
+    }
+    fseek(fp, pos, SEEK_SET);
+    return seen;
+}
+
+/* [dead-idx-home] A word homed in an index register whose every read was served
+   by HL: render again with the writes, the save and the restore left out.
+   Returns 1 if the caller must render again. That render may not name the
+   register at all; if it does, the home is wanted and comes back. */
+static int dead_idx_retry(Func *f, FILE *rout)
+{
+    static const struct { unsigned bit; const char *name; int frame; } R[2] =
+        { { IR_R_IX, "ix", 1 }, { IR_R_IY, "iy", 0 } };
+    if (dead_idx_off || opt_disabled("dead-idx-home")) return 0;
+    for (int i = 0; i < 2; i++)
+        if ((dead_idx_mask & R[i].bit) && idx_render_use(rout, R[i].name)) {
+            dead_idx_mask = 0;
+            dead_idx_off = 1;
+            return 1;
+        }
+    unsigned was = dead_idx_mask;
+    for (int i = 0; i < 2; i++) {
+        if ((dead_idx_mask & R[i].bit) || c_framepointer_is_ix == R[i].frame) continue;
+        int (*saved)(const Func *) = R[i].frame ? frame_has_saved_ix : frame_has_saved_iy;
+        if (!saved(f) || idx_render_use(rout, R[i].name) != 1) continue;
+        /* Only when the home is the one reason for the save. */
+        dead_idx_mask |= R[i].bit;
+        if (saved(f)) dead_idx_mask &= ~R[i].bit;
+    }
+    return dead_idx_mask != was;
 }
 
 static int fp_active(const Func *f)
@@ -12292,6 +12362,14 @@ static int ir_lower_func_body(FILE *out, Func *f)
             goto deadframe_retry;
         }
     }
+    /* [dead-idx-home] */
+    if (rc == 0 && rout != out && dead_idx_retry(f, rout)) {
+        L.cur_frameless = frameless_ok(f);
+        free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+        fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;
+        goto deadframe_retry;
+    }
     /* [dead-store] Dead byte-spill elision: the render's read/write split (rec_end) listed byte spills WRITTEN
        but never READ (ds_dead), coalescing-checked. Mark them IR_VREG_DEAD_SPILL, recompute slots (the frame
        shrinks) and re-lower: the store helper skips the store and the value rides its register to the readers.
@@ -12550,6 +12628,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (spill_stats_on > 0)
         fprintf(stderr, "SPILL %-24s ix=%-5d sp=%-5d\n",
                 f->fn ? ir_sym_name(f->fn) : "?", L.spill_ix, L.spill_sp);
+    dead_idx_mask = 0; dead_idx_off = 0;
     return rc;
 }
 
