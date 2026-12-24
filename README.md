@@ -31,8 +31,8 @@ It is not usually necessary for a new user to invoke the other tools directly.
 Many tools have a `z88dk-` prefix to avoid clashing with packages that ship tools of the same name. Documentation often omits the prefix when referring to them.
 
 * `zcc` is the toolchain front end. See [Tool — zcc](https://github.com/z88dk/z88dk/wiki/Tool---zcc).
-* `z88dk-sccz80` is z88dk's native C compiler (Small-C lineage; near C90 with extensions). Default for many classic and newlib recipes.
-* `z88dk-80cc` is an alternate small-C front end (`-compiler=80cc`). It shares classic-compatible library linkage with sccz80 and appears in some float benchmarks under `support/benchmarks`.
+* `z88dk-sccz80` is z88dk's native C compiler (Small-C lineage). It accepts C90 plus designated initialisers, `?:`, named loops, `_Generic`, `typeof`, hex floats, an empty `{}`, `nullptr` and `_Bool`. Falling off the end of `int main` returns 0. `__STDC_VERSION__` stays `199901L`. It is not a full C11 or C23 compiler. The notes are [`doc/80cc_c23.md`](doc/80cc_c23.md). It is the default for many classic and newlib recipes.
+* `z88dk-80cc` is an alternate compiler (`-compiler=80cc`). The default standard is C23. The feature list is [`doc/80cc_c23.md`](doc/80cc_c23.md). It shares classic library linkage with sccz80. Names for `--opt-disable` are in [`src/80cc/OPTIONS.md`](src/80cc/OPTIONS.md).
 * `z88dk-zcc-multi` builds the assembly file for `-compiler=multi`. zcc compiles each C file with sccz80 and with 80cc. The stitch keeps one function body per name and one string pool (the sccz80 image). An 80cc pool with the same bytes uses that label and the same offsets. A different pool is merged by C string: the bytes from `i_N+off` through the next NUL. The spec is `src/zcc-multi/zcc-compiler-multi.md`.
 * `z88dk-zsdcc` is z88dk's patched [sdcc](https://sdcc.sourceforge.net/). [Our patch](https://github.com/z88dk/z88dk/tree/master/src/zsdcc) integrates sdcc with z88dk libraries and CRTs. Select with `-clib=sdcc_iy` (preferred) or `-clib=sdcc_ix` on targets that define those CLIBs. See [Compilers](https://github.com/z88dk/z88dk/wiki/Compilers).
 * `z88dk-z80asm` is the assembler / linker / librarian (sections, macros, multi-CPU). Not the same project as other tools named “z80asm”. See [Tool — z80asm](https://github.com/z88dk/z88dk/wiki/Tool---z80asm).
@@ -57,7 +57,7 @@ Tool map and measurement workflows: [tools](https://github.com/z88dk/z88dk/wiki/
 
 The assembly libraries give z88dk strong performance relative to many other Z80 C environments. See the wiki [Benchmarks](https://github.com/z88dk/z88dk/wiki/Benchmarks) page.
 
-Sources, recipes, and cycle counts live under [`support/benchmarks`](https://github.com/z88dk/z88dk/tree/master/support/benchmarks). Each program has a top-level `readme.txt` and toolchain notes (for example `z88dk-classic/`). Timing is typically classic `+test` plus `z88dk-ticks` between `TIMER_START` / `TIMER_STOP` (use `-m8085` for 8085 images).
+Sources and recipes live under [`support/benchmarks`](https://github.com/z88dk/z88dk/tree/master/support/benchmarks). Each program has a top-level `readme.txt` and toolchain notes (for example `z88dk-classic/`). Timing is typically classic `+test` plus `z88dk-ticks` between `TIMER_START` / `TIMER_STOP` (use `-m8085` for 8085 images).
 
 Bytes and ticks for the benchmark suites per CPU and compiler are recorded in [z88dk-bench](https://github.com/z88dk/z88dk-bench), with [charts of the history](https://z88dk.github.io/z88dk-bench/). The `sccz80+inline` column is measured with `--opt-code-speed=inlineints`.
 
