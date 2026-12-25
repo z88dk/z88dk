@@ -34,6 +34,21 @@ struct AdH ad_h1 = { ad_a + 2, (char *)ad_a + 3 };
 struct AdH ad_h2 = { .ip = ad_a - 1, .cp = (char *)ad_a + 2 };
 int *ad_hp1[2] = { ad_a + 1, ad_a + 3 };
 int *ad_hp2[2] = { [1] = ad_a + 2, [0] = ad_a - 1 };
+int *ad_sub = &ad_a[1];
+int *ad_chain = &ad_a[1] + 1;
+int *ad_chain2 = &ad_a[1] + 1 + 1;
+int *ad_back = &ad_a[2] - 1;
+int ad_rowm[2][3] = {{1, 2, 3}, {4, 5, 6}};
+int *ad_row = &ad_rowm[1][2];
+int *ad_rowc = &ad_rowm[0][1] + 1;
+struct AdA { int v[3]; };
+struct AdA ad_aa = {{7, 8, 9}};
+int *ad_ms = &ad_aa.v[1] + 1;
+/* 80cc rejects &"s"[i] + n and an int cast step, and it folds
+   "s" - 1 + 2 as one subtraction. Those stay on this sccz80 leg. */
+char *ad_sm = "abcd" - 1 + 2;
+char *ad_sc = (int *)"wxyz" + 1;
+char *ad_sa = &"hello"[1] + 2;
 
 void test_init_addr_scale(void)
 {
@@ -56,6 +71,16 @@ void test_init_addr_scale(void)
     Assert((char *)ad_h2.cp - (char *)ad_a == 2, "designated char cast stays 2");
     Assert(ad_hp1[0] == &ad_a[1] && ad_hp1[1] == &ad_a[3], "pointer array offsets");
     Assert(ad_hp2[1] == &ad_a[2] && ad_hp2[0] == ad_a - 1, "designated pointer array");
+    Assert(ad_sub == &ad_a[1], "&a[1] is that element");
+    Assert(ad_chain == &ad_a[2] && *ad_chain == 30, "&a[1] + 1 is &a[2]");
+    Assert(ad_chain2 == &ad_a[3] && *ad_chain2 == 40, "&a[1] + 1 + 1 is &a[3]");
+    Assert(ad_back == &ad_a[1] && *ad_back == 20, "&a[2] - 1 is &a[1]");
+    Assert(*ad_row == 6, "&row[1][2] reads 6");
+    Assert(*ad_rowc == 3, "&row[0][1] + 1 reads 3");
+    Assert(*ad_ms == 9, "&member[1] + 1 reads 9");
+    Assert(ad_sm[0] == 'b', "string - 1 + 2 reads b");
+    Assert(ad_sc[0] == 'y', "int cast of a string steps by sizeof int");
+    Assert(ad_sa[0] == 'l', "&string[1] + 2 reads l");
 }
 
 int suite_initscaleaddr(void)

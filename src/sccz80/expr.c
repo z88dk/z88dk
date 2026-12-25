@@ -824,6 +824,29 @@ int heir8(LVALUE* lval)
     }
 }
 
+/* One additive operand: multiplication, casts, sizeof, and
+   parentheses. A + or - outside those parentheses stays for the
+   caller, so p - 1 - 1 is two steps and not a subtracted (1 - 1). */
+int constexpr_term(double *val, Kind *type)
+{
+    char *before, *start;
+    LVALUE lval = {0};
+    int savesp = Zsp;
+
+    setstage(&before, &start);
+    clear_uchar_shift1();
+    if (heir9(&lval) && lval.ltype)
+        rvalue(&lval);
+    *val = lval.const_val;
+    if (type)
+        *type = lval.ltype ? lval.ltype->kind : KIND_NONE;
+    clearstage(before, 0);
+    Zsp = savesp;
+    if (!lval.is_const)
+        errorfmt("Expecting constant expression", 0);
+    return lval.is_const;
+}
+
 int heir9(LVALUE* lval)
 {
     LVALUE lval2={0};

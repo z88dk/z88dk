@@ -371,6 +371,7 @@ extern void     rvaluest(LVALUE *lval);
 extern void     rvalue(LVALUE *lval);
 extern int      test(int label, int parens);
 extern int      constexpr(double *val, Kind *valtype, int flag);
+extern int      constexpr_term(double *val, Kind *valtype);
 extern int      constexpr_exact(double *val, uint64_t *ival, int *ival_valid,
                                 Kind *valtype, int flag, int *isunsigned);
 extern void     set_unary_minus(int on);
