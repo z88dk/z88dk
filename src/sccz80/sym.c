@@ -10,6 +10,9 @@
 
 static void initialise_sym(SYMBOL *ptr, char *sname, enum ident_type id, Kind kind, enum storage_type storage);
 static void copy_const(SYMBOL *ptr);
+static int array_incomplete(Type *type);
+static int keep_complete_array(Type *old, Type *type);
+static void adopt_incomplete_array(SYMBOL *ptr, Type *type);
 
 
 
@@ -55,6 +58,28 @@ SYMBOL* findloc(char* sname)
 
 
 
+/* An array whose length is not known yet. */
+static int array_incomplete(Type *type)
+{
+    return type && type->kind == KIND_ARRAY && type->size < 0;
+}
+
+/* A complete array keeps its length. A later [] must not shrink it. */
+static int keep_complete_array(Type *old, Type *type)
+{
+    return old && old->kind == KIND_ARRAY && old->size >= 0 && array_incomplete(type);
+}
+
+/* The new type is the one initials() will size. Point the symbol at it
+   while the old type is still incomplete. */
+static void adopt_incomplete_array(SYMBOL *ptr, Type *type)
+{
+    if (array_incomplete(ptr->ctype) && type && type->kind == KIND_ARRAY) {
+        ptr->ctype = type;
+        copy_const(ptr);
+    }
+}
+
 SYMBOL* addglb(
     char* sname, Type *type, enum ident_type id, Kind kind,
     int value, enum storage_type storage)
@@ -70,17 +95,20 @@ SYMBOL* addglb(
          */
         if ((ptr->storage == EXTERNAL && storage != EXTERNAL) ) {
             ptr->storage = storage;
-            ptr->ctype = type;
+            if (!keep_complete_array(ptr->ctype, type))
+                ptr->ctype = type;
             copy_const(ptr);
             return (ptr);
         }
         if ((ptr->storage == EXTERNAL && storage == EXTERNAL) ) {
-            ptr->ctype = type;
+            if (!keep_complete_array(ptr->ctype, type))
+                ptr->ctype = type;
             copy_const(ptr);
             return (ptr);
         }
 
         if ( type_matches(type, ptr->ctype) ) {
+            adopt_incomplete_array(ptr, type);
             return ptr;
         }
 
