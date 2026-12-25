@@ -1207,7 +1207,12 @@ int heirb(LVALUE* lval)
                     if ( val > lval->ltype->len && lval->ltype->len != -1 && lval->ltype->kind == KIND_ARRAY) {
                         warningfmt("unknown","Access of array at index %d is greater than size %d", val, lval->ltype->len);
                     }
-                    if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY) {
+                    /* A complete pointer-to-array is scaled by cscale as the
+                       whole array. This factor was the old size/len
+                       compensation. Keep it only while the array size
+                       is not positive, or p[1] is scaled twice. */
+                    if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY
+                         && lval->ltype->ptr->size <= 0 && lval->ltype->ptr->ptr) {
                         val *= lval->ltype->ptr->size / lval->ltype->ptr->ptr->size;
                     }
                     cscale(lval->ltype, &val);

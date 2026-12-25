@@ -1797,6 +1797,11 @@ void scale(Kind type, Type *tag, int is_unsigned)
         /* try to avoid multiplying if possible */
         quikmult(KIND_INT, tag->size, YES, is_unsigned);
         break;
+    case KIND_ARRAY:
+        /* tag is the array type. A non-positive size is incomplete. */
+        if (tag && tag->size > 0)
+            quikmult(KIND_INT, tag->size, YES, is_unsigned);
+        break;
     default:
         break;
     }
