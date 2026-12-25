@@ -202,6 +202,8 @@ extern int        constant(LVALUE *lval);
 
 extern int        storeq(int length, unsigned char *queue,int32_t *val);
 extern int        qstr(double *val);
+/* 1 after a narrow string, 2 after a wide string. */
+extern int        literal_elem_size(void);
 extern void       stowlit(int value, int size);
 extern unsigned char litchar(void);
 extern void       size_of(LVALUE *lval);

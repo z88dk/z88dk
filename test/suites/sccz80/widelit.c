@@ -1,0 +1,88 @@
+#include "test.h"
+
+/* C90 wide literals. wchar_t is a 16-bit int. A wide string is an
+   array of those units, including the terminating 0. L'AB' keeps the
+   last unit. A string still initialises a whole array. */
+
+int wc = L'A';
+int wmult = L'AB';
+int wmult3 = L'ABC';
+int wempty = L'';
+int whex = L'\x1234';
+int woct = L'\101';
+int wucn = L'\u00e9';
+int wsz = sizeof(L"AB");
+int wempty_sz = sizeof(L"");
+int wchar_sz = sizeof(L'A');
+int wcat = sizeof(L"A" L"B");
+const int *wp = L"abc";
+static int *wstep = L"ab" + 1;
+int warr[] = L"AB";
+int wcut[2] = L"ABC";
+int rows[2][3] = { L"AB", L"CD" };
+
+struct W {
+    int a[3];
+    int n;
+};
+struct W wobj = { L"AB", 9 };
+
+static void test_wide(void)
+{
+    const int *q = L"abc";
+    static int local[] = L"Z";
+    int step = (L"ab" + 1)[0];
+
+    assertEqual(wc, 'A');
+    assertEqual(L'a', 'a');
+    assertEqual(wmult, 'B');
+    assertEqual(wmult3, 'C');
+    assertEqual(wempty, 0);
+    assertEqual(whex, 0x1234);
+    assertEqual(woct, 'A');
+    assertEqual(wucn, 0xe9);
+    assertEqual(L'\n', '\n');
+    assertEqual(wsz, 3 * (int)sizeof(int));
+    assertEqual(wempty_sz, (int)sizeof(int));
+    assertEqual(wchar_sz, (int)sizeof(int));
+    assertEqual(wcat, 3 * (int)sizeof(int));
+    assertEqual((int)sizeof(L"x"), 2 * (int)sizeof(int));
+    assertEqual((int)sizeof L"x", 2 * (int)sizeof(int));
+    assertEqual((int)sizeof L'Z', (int)sizeof(int));
+    assertEqual(wstep[0], 'b');
+    assertEqual(rows[0][0], 'A');
+    assertEqual(rows[0][2], 0);
+    assertEqual(rows[1][0], 'C');
+    assertEqual(rows[1][1], 'D');
+    assertEqual(rows[1][2], 0);
+    assertEqual(wp[0], 'a');
+    assertEqual(wp[1], 'b');
+    assertEqual(wp[2], 'c');
+    assertEqual(wp[3], 0);
+    assertEqual(q[0], 'a');
+    assertEqual(q[1], 'b');
+    assertEqual(q[3], 0);
+    assertEqual(L""[0], 0);
+    assertEqual(warr[0], 'A');
+    assertEqual(warr[1], 'B');
+    assertEqual(warr[2], 0);
+    assertEqual((int)sizeof(warr), 3 * (int)sizeof(int));
+    assertEqual(wcut[0], 'A');
+    assertEqual(wcut[1], 'B');
+    assertEqual(step, 'b');
+    assertEqual(wobj.a[0], 'A');
+    assertEqual(wobj.a[1], 'B');
+    assertEqual(wobj.a[2], 0);
+    assertEqual(wobj.n, 9);
+    assertEqual(local[0], 'Z');
+    assertEqual(local[1], 0);
+}
+
+int main(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    suite_setup("Wide literals");
+    suite_add_test(test_wide);
+    return suite_run();
+}
