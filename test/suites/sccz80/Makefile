@@ -150,8 +150,9 @@ endif
 # bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
 # fields as unsigned int.
 # fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
+# labeltd.c is a label in the typedef namespace. 80cc still rejects it.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
