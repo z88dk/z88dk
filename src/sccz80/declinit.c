@@ -56,6 +56,29 @@ static int comma_then_designator(void)
     return yes;
 }
 
+/* `{0}` and `{0,}` on a sized array of structs is the whole image, so
+   the loader can zero it with one defs. A longer list stays with elision.
+   The closing brace is left for the caller. */
+static int take_lone_zero_closer(void)
+{
+    line_spec_begin();
+    blanks();
+    if (ch() == '0' && !an(nch()) && nch() != '.') {
+        lptr++;
+        blanks();
+        if (ch() == ',') {
+            lptr++;
+            blanks();
+        }
+        if (ch() == '}') {
+            line_spec_accept();
+            return 1;
+        }
+    }
+    line_spec_reject();
+    return 0;
+}
+
 
 /*
  * initialise global object
@@ -1087,6 +1110,11 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
             nc_base += lo * esz;
         rec_start = bufferlen(cap);
         if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_STRUCT) {
+            if (!chain && done == 0 && type->len > 0 && take_lone_zero_closer()) {
+                if (nc_auto)
+                    nc_base = saved_base;
+                break;
+            }
             if (chain) {
                 size += str_init2(type->ptr->tag, 1, 0);
             } else if (cmatch('{')) {
