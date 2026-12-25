@@ -34,7 +34,7 @@ int  ir_alloc_word_home_clashes(int *out, int max);
    here. Pair it with ir_alloc_veto_add so a re-arbitration offers the freed
    register to the next candidate. */
 int ir_alloc_demote_home(Func *f, int v);
-int ir_byte_park_pick(Func *f, const int *use, const int *wr, char *parked);
+int ir_byte_park_pick(Func *f, const int *use, const int *wr, char *parked, int fp);
 int ir_remat_imm_word(const Func *f, int v);
 int ir_hl_arg_const(const Func *f, const Op *use, int v);
 

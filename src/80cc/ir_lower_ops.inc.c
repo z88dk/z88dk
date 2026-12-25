@@ -3044,6 +3044,13 @@ static int byte_to_reg_direct_ex(FILE *out, const Func *f, int v, const char *r,
     /* A already holds the byte: a slot reload is pointless, and if lazy spill
        elided the store it reads a slot that was never written. */
     if (a_has(v)) return 0;
+    if (byte_is_parked(f, v) && (*r == 'l' || *r == 'e')) {        /* [byte-park] */
+        if (*r == 'l') pending_spill_resolve();
+        park_byte_pop(out, f, v, *r == 'l' ? "hl" : "de", 1);
+        if (*r == 'l') hl_about_to_change(-1);
+        else           invalidate_de_cache();
+        return 1;
+    }
     if (opt_disabled("byte-direct-l") || (check_soon && read_again_soon(f, v))) return 0;
     if (check_soon == 2 && opt_disabled("byte-direct-st")) return 0;
     if (!(pack8_direct_ok(f, v) || pack8_sp_direct_ok(f, v))) return 0;
@@ -3864,12 +3871,11 @@ static int alu_mem_prefix_ok(const char *p)
 static void byte_alu_operand_emit(FILE *out, const Func *f,
                                   const char *prefix, int m)
 {
-    /* [byte-park] Pushed with AF, so the byte is the high half. HL is free here:
-       the sp-mode slot read below takes it for the address. */
-    if (f->vregs[m].width == 1 && vreg_is_pr_stack(f, m) && stack_parked(m)) {
+    /* [byte-park] HL is free here in sp mode: the slot read below takes it for the
+       address. With an IX frame the caller may still hold a value in it. */
+    if (!fp_active(f) && byte_is_parked(f, m)) {
         pending_spill_resolve();
-        park_read(out, f, m, "hl");
-        emit(out, "%sh", prefix);
+        emit(out, "%s%s", prefix, park_byte_pop(out, f, m, "hl", 0));
         hl_about_to_change(-1);
         return;
     }

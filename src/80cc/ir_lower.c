@@ -120,6 +120,7 @@ typedef struct {
        pop). The allocator guarantees the ranges nest, so reads find their park
        at TOS. Reset per BB alongside cur_sp_adjust. */
     int park_v[PARK_MAX], park_adj[PARK_MAX], park_last[PARK_MAX], park_nreads[PARK_MAX], n_park;
+    int park_lo[PARK_MAX];      /* [byte-park] a byte pushed in the low half (`push hl`) */
     /* [IR_PARK_VERIFY] Shadow stack depth counted from the EMITTED TEXT, not
        from cur_sp_adjust. Only ~24 of 218 pushes go through emit_sp, so
        cur_sp_adjust cannot see the lowerings that use push/pop as scratch —
@@ -6708,7 +6709,7 @@ static int   dsd_viol;
 /* [byte-park] Bytes parked with `push af` in this render, and what went wrong with
    them: a slot was asked for, or a push was never read back. Pushes and pops must
    agree in number. */
-static char *bpk_home;
+static char *bpk_home;           /* 1 parked, 2 parked and found not to work */
 static int   bpk_viol, bpk_pushes, bpk_pops;
 static int  *bpk_use, *bpk_wr;   /* the last render's slot accesses and stores, by value */
 /* Candidates found by the last instrumented render. */
@@ -7081,7 +7082,7 @@ static void bc_step_note_reload(const Func *f, int v)
 static void require_slot(const Func *f, int vreg_id)
 {
     if (slot_off(f, vreg_id) >= 0) return;
-    if (bpk_home && bpk_home[vreg_id]) { bpk_viol = 1; return; }   /* redone with slots */
+    if (bpk_home && bpk_home[vreg_id]) { bpk_home[vreg_id] = 2; bpk_viol = 1; return; }   /* redone with slots */
     /* [dead-slot-drop] A dropped slot reached after all: slot_off has flagged
        the render, whose output is discarded and redone with slots. */
     if (dsd_drop && vreg_id >= 0 && vreg_id < dsd_drop_nv && dsd_drop[vreg_id]) return;
@@ -8108,7 +8109,7 @@ static int wide_slot_untouched(int v, int w)
 
 static void note_slot_use(int v)
 {
-    if (bpk_home && v >= 0 && bpk_home[v]) bpk_viol = 1;
+    if (bpk_home && v >= 0 && bpk_home[v]) { bpk_home[v] = 2; bpk_viol = 1; }
     if (ssr_read && (L.ss_phase == 1 || L.ss_phase == 2) && v >= 0
         && v < ssr_f->n_vregs && L.ss_cur_g >= 0 && L.ss_cur_g < ssr_nops) {
         int off = (ssr_f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE)
@@ -12175,6 +12176,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     dsd_ncand = 0;
     int bpk_done = 0;        /* [byte-park] 1 = parked, not yet accepted, 2 = settled */
     long bpk_pre = 0;        /* render size before the park */
+    int bpk_dropped = 0;
     int *bpk_slots = NULL, bpk_frame = 0;
     rearb_bias = 0;
     int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
@@ -12417,6 +12419,28 @@ static int ir_lower_func_body(FILE *out, Func *f)
        function got smaller; otherwise put the slots back. */
     if (bpk_home && rout != out) {
         int bad = rc != 0 || bpk_viol || bpk_pushes != bpk_pops;
+        /* Give the bytes that did not work their slots back and keep the others. */
+        int left = 0, dropped = 0;
+        if (rc == 0 && bpk_viol)
+            for (int v = 0; v < f->n_vregs; v++) {
+                if (bpk_home[v] == 2) {
+                    if (f->vreg_to_phys[v] == IR_PR_STACK) f->vreg_to_phys[v] = IR_PR_SPILL;
+                    bpk_home[v] = 0;
+                    dropped++;
+                } else if (bpk_home[v]) {
+                    left++;
+                }
+            }
+        if (dropped && left && !bpk_dropped) {
+            bpk_dropped = 1;           /* once: each try is another render */
+            hd_nbad = 0;
+            ir_assign_slots(f);
+            L.cur_frameless = frameless_ok(f);
+            free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+            fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;
+            goto deadframe_retry;
+        }
         if (!bad && bpk_done == 1) {
             long pos = ftell(rout);
             bad = render_size(rout) >= bpk_pre;
@@ -12554,8 +12578,9 @@ static int ir_lower_func_body(FILE *out, Func *f)
         }
     }
     /* [byte-park] A byte this render stored to its slot and read back once rides
-       the stack instead. Not where IX addresses the slot: that is cheap already. */
-    if (!bpk_done && rc == 0 && rout != out && !fp_active(f) && bpk_use && bpk_wr
+       the stack instead. */
+    if (!bpk_done && rc == 0 && rout != out
+        && (!fp_active(f) || !opt_disabled("byte-park-fp")) && bpk_use && bpk_wr
         && f->vreg_spill_slot && f->frame_size > 0) {
         bpk_done = 2;
         bpk_home = calloc((size_t)f->n_vregs, 1);
@@ -12563,7 +12588,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
         if (bpk_home && bpk_slots) {
             memcpy(bpk_slots, f->vreg_spill_slot, (size_t)f->n_vregs * sizeof(int));
             bpk_frame = f->frame_size;
-            if (ir_byte_park_pick(f, bpk_use, bpk_wr, bpk_home)) {
+            if (ir_byte_park_pick(f, bpk_use, bpk_wr, bpk_home, fp_active(f))) {
                 bpk_done = 1;
                 bpk_pre = render_size(rout);
                 ir_assign_slots(f);
