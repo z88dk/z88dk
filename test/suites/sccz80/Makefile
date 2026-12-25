@@ -151,8 +151,9 @@ endif
 # fields as unsigned int.
 # fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
 # labeltd.c is a label in the typedef namespace. 80cc still rejects it.
+# knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

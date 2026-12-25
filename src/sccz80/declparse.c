@@ -2589,12 +2589,8 @@ static void handle_kr_type_parameters(Type *func)
             break;
         }
         param = decay_function_parameter(decay_array_parameter(param));
-        if ( param->kind == KIND_STRUCT ) {
-            Type *ptr = make_pointer(param);            
-            warningfmt("conversion","Cannot pass a struct by value, converting to pointer to struct");
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        /* A struct or union stays by value. The prototype path already
+           lays that parameter out; this assignment uses the same type. */
         for ( i = 0; i < array_len(func->parameters); i++ ) {
             Type *existing = array_get_byindex(func->parameters,i);
             if ( strcmp( existing->name, param->name) == 0 ) {
