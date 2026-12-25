@@ -35,6 +35,7 @@ typedef struct {
     int banked;            /* leading __banked: FARACC on the declarator */
     int consumed;          /* a bad statement was diagnosed and skipped */
     int saw_inline;        /* function specifier; not a storage class */
+    int long_double;       /* long double or double long was the type */
 } DeclSpecs;
 
 static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
@@ -46,6 +47,7 @@ static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
     ds->banked = 0;
     ds->consumed = 0;
     ds->saw_inline = 0;
+    ds->long_double = 0;
 }
 
 /* A later declarator in the same declaration keeps the specifier. */
@@ -128,11 +130,38 @@ static int amatch_type(Type *type, DeclSpecs *ds, char *lit)
     return amatch(lit);
 }
 
+/* A type-specifier keyword, as a whole token. longitude and integer
+   are names. typeof is a name unless '(' follows, so it is not here. */
+static int take_type_specifier_keyword(void)
+{
+    static char *words[] = {
+        "signed", "unsigned", "char", "short", "int", "long",
+        "float", "double", "void", "_Bool", "_Accum", "_Float16",
+        "struct", "union", "enum",
+        NULL
+    };
+    char **w;
+
+    blanks();
+    for (w = words; *w != NULL; w++) {
+        if (astreq(line + lptr, *w))
+            return amatch(*w);
+    }
+    return 0;
+}
+
 static Type *end_specs(Type *type, DeclSpecs *ds)
 {
     if (type != NULL)
         while (take_qual_or_storage(type, ds))
             ;
+    /* Qualifiers already belong to the object. A type keyword after
+       long double is not the declarator name. */
+    if (ds != NULL && ds->long_double && take_type_specifier_keyword()) {
+        errorfmt("Type specifier cannot follow long double", 0);
+        while (take_type_specifier_keyword())
+            ;
+    }
     return type;
 }
 
@@ -878,7 +907,9 @@ static int consume_misplaced_modifier(void)
    0: none. 1: only signed or unsigned (a later float, typedef, or _Accum still applies).
    2: char, short, int, or long was seen.
    short and long do not combine. A second int is only the old `int int`.
-   `long double` is not a type: the leftover `double` stays a name. */
+   One long and then double is long double, the same type as double.
+   A sign, short, int, char, or a second long leaves double as a name.
+   A type specifier after long double is an error, not a name. */
 static int parse_int_specs(Type *type, DeclSpecs *ds)
 {
     int nsigned = 0, nunsigned = 0, nchar = 0, nshort = 0, nint = 0, nlong = 0;
@@ -949,6 +980,13 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
         type->size = 1;
         if (type->explicitly_signed == 0 && c_default_unsigned)
             type->isunsigned = 1;
+    } else if (nlong == 1 && nsigned == 0 && nunsigned == 0 && nchar == 0 &&
+               nshort == 0 && nint == 0 && nbool == 0 &&
+               amatch_type(type, ds, "double")) {
+        /* C90 long double. Same size and precision as double. */
+        type->kind = KIND_DOUBLE;
+        type->size = c_fp_size;
+        ds->long_double = 1;
     } else if (nlong >= 2) {
         type->kind = KIND_LONGLONG;
         type->size = 8;
@@ -1104,9 +1142,17 @@ static Type *parse_type(DeclSpecs *ds)
        type chain still runs. 0 = no integer specifier. */
     typed = parse_int_specs(type, ds);
     if ( typed < 2 ) {
-        if ( amatch_type(type, ds, "float") || amatch_type(type, ds, "double")) {
+        if ( amatch_type(type, ds, "float")) {
             type->kind = KIND_DOUBLE;
             type->size = c_fp_size;
+        } else if ( amatch_type(type, ds, "double")) {
+            type->kind = KIND_DOUBLE;
+            type->size = c_fp_size;
+            /* double long is long double. One long only, and only when
+               no integer specifier was already seen. A sign or int
+               before double leaves a following long as a name. */
+            if (typed == 0 && amatch_type(type, ds, "long"))
+                ds->long_double = 1;
         } else if ( amatch_type(type, ds, "_Float16")) {
             type->kind = KIND_FLOAT16;
             type->size = 2;
@@ -1407,6 +1453,24 @@ static Type *decay_array_parameter(Type *param)
     return ptr;
 }
 
+/* A parameter declared as a function adjusts to a pointer to that
+   function (C90 6.7.1). The name and the qualifiers stay on the
+   pointer. make_pointer leaves the name empty, and an empty name is
+   then invented as an unnamed parameter. */
+static Type *decay_function_parameter(Type *param)
+{
+    Type *ptr;
+
+    if (param == NULL || param->kind != KIND_FUNC)
+        return param;
+    ptr = make_pointer(param);
+    ptr->namespace = param->namespace;
+    ptr->isconst = param->isconst;
+    ptr->isvolatile = param->isvolatile;
+    strcpy(ptr->name, param->name);
+    return ptr;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
@@ -1458,8 +1522,9 @@ Type *parse_parameter_list(Type *return_type)
         if ( param->kind == KIND_VOID ) {
             break;
         }
-        /* An array parameter becomes a pointer as function argument */
-        param = decay_array_parameter(param);
+        /* An array parameter becomes a pointer. A function parameter
+           becomes a pointer to that function. */
+        param = decay_function_parameter(decay_array_parameter(param));
         if ( param->kind == KIND_ELLIPSES) {
             if ( array_len(func->parameters)  ) {
                 array_add(func->parameters, param);    
@@ -2529,7 +2594,7 @@ void declare_func_kr(void)
             }
         }
 
-        param = decay_array_parameter(param);
+        param = decay_function_parameter(decay_array_parameter(param));
 
         if ( check_existing_parameter(func, param) == 0 ) 
             array_add(func->parameters, param);
@@ -2569,13 +2634,9 @@ static void handle_kr_type_parameters(Type *func)
         if ( param == NULL ) {
             break;
         }
-        param = decay_array_parameter(param);
-        if ( param->kind == KIND_STRUCT ) {
-            Type *ptr = make_pointer(param);            
-            warningfmt("conversion","Cannot pass a struct by value, converting to pointer to struct");
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = decay_function_parameter(decay_array_parameter(param));
+        /* A struct or union stays by value. The prototype path already
+           lays that parameter out; this assignment uses the same type. */
         for ( i = 0; i < array_len(func->parameters); i++ ) {
             Type *existing = array_get_byindex(func->parameters,i);
             if ( strcmp( existing->name, param->name) == 0 ) {

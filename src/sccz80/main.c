@@ -736,8 +736,21 @@ void dumpvars(void)
                 continue;
             if ( type == KIND_ENUM )
                 continue;
-            if ( ptr->ctype->size == -1 )
+            /* A file-scope tentative array with external linkage and a
+               complete element type is one element (C90 6.7.2). A static
+               array that is still incomplete is a constraint violation.
+               extern stays incomplete so another unit can define it. */
+            if (ptr->ctype->size < 0 && storage == STATIK && ident == ID_VARIABLE
+                && type == KIND_ARRAY && ptr->ctype->ptr
+                && ptr->ctype->ptr->size > 0) {
+                ptr->ctype->len = 1;
+                ptr->ctype->size = ptr->ctype->ptr->size;
+            }
+            if ( ptr->ctype->size == -1 ) {
+                if (storage == LSTATIC && ident == ID_VARIABLE && type == KIND_ARRAY)
+                    errorfmt("Array size missing in '%s'", 0, ptr->name);
                 continue;
+            }
             if ( ptr->bss_section ) gen_switch_section(ptr->bss_section);
             prefix();
             outname(ptr->name, 1);

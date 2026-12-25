@@ -75,6 +75,27 @@ static int label_ends_here(void)
     return astreq(line + lptr, "else") != 0;
 }
 
+/* A goto label is an identifier and a colon on this line. Labels are
+   their own namespace, so a typedef of the same name is still a label.
+   default: is the switch keyword. The check does not consume input.
+   A colon on the next line is not a label: blanks() would read that
+   line and could not put it back. */
+static int goto_label_here(void)
+{
+    int p;
+
+    p = lptr;
+    if (!alpha(line[p]))
+        return 0;
+    if (astreq(line + p, "default"))
+        return 0;
+    while (an(line[p]))
+        p++;
+    while (line[p] == ' ' || line[p] == 9)
+        p++;
+    return line[p] == ':';
+}
+
 static int statement_impl(void)
 {
     int st;
@@ -98,13 +119,23 @@ static int statement_impl(void)
         if (labeled && label_ends_here())
             return (lastst = STEXP);
 
-        if ( declare_local(0, 1) ) {
+        /* A label is not a declaration. Recognise it before the typedef
+           lookup, but after the pending local allocation, so the label's
+           stack matches the statement that follows it. */
+        if (goto_label_here() == 0 && declare_local(0, 1))
             return lastst;
-        }
         /* not a definition */
         if (declared >= 0) {
             Zsp = modstk(Zsp - declared, KIND_NONE, NO, YES);
             declared = 0;
+        }
+        if (goto_label_here()) {
+            lab = dolabel();
+            if (lab != NULL) {
+                add_loop_name(lab);
+                labeled = 1;
+                continue;
+            }
         }
         st = -1;
         switch (ch()) {

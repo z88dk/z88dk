@@ -149,9 +149,18 @@ endif
 # initscaleaddr.c steps &object, &member and &array. 80cc uses the symbol.
 # bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
 # fields as unsigned int.
+# fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
+# labeltd.c is a label in the typedef namespace. 80cc still rejects it.
+# knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
+# longdouble.c accepts double long and folds (long double)1.5. 80cc
+# accepts long double, and still rejects double long.
+# tentarr.c completes a tentative array. 80cc still leaves it incomplete.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c,$(CFILES))
 endif
+# longdouble_*.c are rejected specifier combinations. They are not programs.
+# tentarr_*.c check storage and a sizeof that stays incomplete.
+CFILES := $(filter-out longdouble_uns.c longdouble_ll.c longdouble_sig.c longdouble_ord.c longdouble_bare.c tentarr_emit.c tentarr_static.c tentarr_sizeof.c,$(CFILES))
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
 endif
@@ -172,7 +181,7 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
-all: test_unaryplus_bad
+all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -220,6 +229,81 @@ test_calllimit: calllimit.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o calllimit.o > calllimit.output 2>&1
 	grep -F "Too many arguments in a call, the limit is 98" calllimit.output
 	rm -f calllimit.o calllimit.output
+
+# A lone tentative array is one element. extern has no storage here.
+# A complete array is not shrunk by a later []. A static array with no
+# size is diagnosed. sizeof of an array that is still incomplete fails.
+.PHONY: test_tentarr_extra
+test_tentarr_extra: tentarr_emit.c tentarr_static.c tentarr_sizeof.c
+	zcc +test -vn -a -compiler=sccz80 tentarr_emit.c -o tentarr_emit.asm > tentarr_emit.output 2>&1
+	grep -E '^[[:space:]]*\._t[[:space:]]+defs[[:space:]]+2$$' tentarr_emit.asm
+	grep -E '^[[:space:]]*\._row[[:space:]]+defs[[:space:]]+6$$' tentarr_emit.asm
+	grep -E '^[[:space:]]*\._full[[:space:]]+defs[[:space:]]+6$$' tentarr_emit.asm
+	grep -E '^[[:space:]]*\._e[[:space:]]+defs' tentarr_emit.asm && exit 1 || true
+	-zcc +test -vn -c -compiler=sccz80 tentarr_static.c -o tentarr_static.o > tentarr_static.output 2>&1
+	grep -F "Array size missing in 's'" tentarr_static.output
+	test ! -e tentarr_static.o
+	-zcc +test -vn -c -compiler=sccz80 tentarr_sizeof.c -o tentarr_sizeof.o > tentarr_sizeof.output 2>&1
+	grep -F "sizeof of incomplete type" tentarr_sizeof.output
+	rm -f tentarr_emit.asm tentarr_emit.output tentarr_static.o tentarr_static.output \
+	      tentarr_sizeof.o tentarr_sizeof.output
+
+# unsigned/signed long double and long long double are not long double.
+# The extra word is taken as a name. double long long is long double
+# plus a type specifier, which is an error and not a name.
+.PHONY: test_longdouble_bad
+test_longdouble_bad: longdouble_uns.c longdouble_ll.c longdouble_sig.c longdouble_ord.c
+	-zcc +test -vn -c -compiler=sccz80 longdouble_uns.c -o longdouble_uns.o > longdouble_uns.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_uns.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_ll.c -o longdouble_ll.o > longdouble_ll.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_ll.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_sig.c -o longdouble_sig.o > longdouble_sig.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_sig.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_ord.c -o longdouble_ord.o > longdouble_ord.output 2>&1
+	grep -F "Type specifier cannot follow long double" longdouble_ord.output
+	@set -e; \
+	trap 'rm -f longdouble_bare.c longdouble_bare.asm longdouble_bare.output' EXIT; \
+	bad() { \
+	  printf '%s\n' "$$2" > longdouble_bare.c; \
+	  if zcc +test -vn -a -compiler=sccz80 longdouble_bare.c -o longdouble_bare.asm > longdouble_bare.output 2>&1; then \
+	    echo "accepted: $$1"; exit 1; \
+	  fi; \
+	  if ! grep -F "Type specifier cannot follow long double" longdouble_bare.output >/dev/null; then \
+	    echo "missing diagnostic for $$1"; cat longdouble_bare.output; exit 1; \
+	  fi; \
+	  if [ -f longdouble_bare.asm ] && grep -E '^\._(long|double|int|short|char|float|signed|unsigned|_Bool|_Accum|_Float16|void|struct|union|enum)[[:space:]]+defs' longdouble_bare.asm >/dev/null; then \
+	    echo "keyword became an object: $$1"; cat longdouble_bare.asm; exit 1; \
+	  fi; \
+	}; \
+	bad ld_long 'long double long;'; \
+	bad dl_long 'double long long;'; \
+	bad ld_int 'long double int;'; \
+	bad ld_double 'long double double;'; \
+	bad ld_short 'long double short;'; \
+	bad ld_char 'long double char;'; \
+	bad ld_float 'long double float;'; \
+	bad ld_signed 'long double signed;'; \
+	bad ld_unsigned 'long double unsigned;'; \
+	bad ld_bool 'long double _Bool;'; \
+	bad dl_int 'double long int;'; \
+	bad dl_double 'double long double;'; \
+	bad dl_short 'double long short;'; \
+	bad dl_char 'double long char;'; \
+	bad dl_float 'double long float;'; \
+	bad dl_signed 'double long signed;'; \
+	bad dl_unsigned 'double long unsigned;'; \
+	bad dl_bool 'double long _Bool;'; \
+	bad ld_void 'long double void;'; \
+	bad ld_struct 'long double struct;'; \
+	bad dl_union 'double long union;'; \
+	bad ld_enum 'long double enum;'; \
+	bad ld_accum 'long double _Accum;'; \
+	bad dl_f16 'double long _Float16;'; \
+	bad ld_const_long 'long double const long;'; \
+	bad trail 'long double long x;'; \
+	rm -f longdouble_uns.o longdouble_ll.o longdouble_sig.o longdouble_ord.o \
+	      longdouble_uns.output longdouble_ll.output longdouble_sig.output longdouble_ord.output \
+	      longdouble_bare.c longdouble_bare.asm longdouble_bare.output
 
 # Pointer, array, function, void and struct unary + are not arithmetic.
 .PHONY: test_unaryplus_bad
