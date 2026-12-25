@@ -183,7 +183,7 @@ Any other word in this group is a 16-bit `int`. `short` is in that group.
 `short` and `long` do not combine. A sign word alone does not finish the type.
 `float`, a typedef, or `_Accum` can still apply. `int _Accum` and
 `short _Accum` are 16 bits. One `long` and then `_Accum` is 32 bits.
-`long double` is not a type. The leftover `double` stays a name.
+`long double` and `double long` are `double` (the same size). `unsigned long double` and `long long double` are not that type.
 
 `end_specs` still accepts a qualifier, one storage class, and `inline` after
 the type word. `static int const x` and `int static const x` both set `isconst`.
@@ -264,7 +264,7 @@ Rejected:
   a flexible array member (`[]` and `[0]`), a parameter written
   `int a[]`, and an incomplete `extern int a[]` stay accepted.
 - Compound literals.
-- `_Bool`, `_Complex`, and `long double`.
+- `_Bool` and `_Complex`.
 - Wide literals, universal character names as characters, and digit
   separators in a C token. A digit separator inside `#if` is the
   preprocessor's, and the token that reaches sccz80 is unchanged.

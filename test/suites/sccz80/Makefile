@@ -152,9 +152,13 @@ endif
 # fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
 # labeltd.c is a label in the typedef namespace. 80cc still rejects it.
 # knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
+# longdouble.c accepts double long and folds (long double)1.5. 80cc
+# accepts long double, and still rejects double long.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c,$(CFILES))
 endif
+# longdouble_*.c are rejected specifier combinations. They are not programs.
+CFILES := $(filter-out longdouble_uns.c longdouble_ll.c longdouble_sig.c longdouble_ord.c,$(CFILES))
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
 endif
@@ -175,7 +179,7 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
-all: test_unaryplus_bad
+all: test_unaryplus_bad test_longdouble_bad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -223,6 +227,21 @@ test_calllimit: calllimit.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o calllimit.o > calllimit.output 2>&1
 	grep -F "Too many arguments in a call, the limit is 98" calllimit.output
 	rm -f calllimit.o calllimit.output
+
+# unsigned/signed long double, long long double, and double long long
+# are not long double. The extra word is taken as a name.
+.PHONY: test_longdouble_bad
+test_longdouble_bad: longdouble_uns.c longdouble_ll.c longdouble_sig.c longdouble_ord.c
+	-zcc +test -vn -c -compiler=sccz80 longdouble_uns.c -o longdouble_uns.o > longdouble_uns.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_uns.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_ll.c -o longdouble_ll.o > longdouble_ll.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_ll.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_sig.c -o longdouble_sig.o > longdouble_sig.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_sig.output
+	-zcc +test -vn -c -compiler=sccz80 longdouble_ord.c -o longdouble_ord.o > longdouble_ord.output 2>&1
+	grep -F "Missing token, expecting = got x" longdouble_ord.output
+	rm -f longdouble_uns.o longdouble_ll.o longdouble_sig.o longdouble_ord.o \
+	      longdouble_uns.output longdouble_ll.output longdouble_sig.output longdouble_ord.output
 
 # Pointer, array, function, void and struct unary + are not arithmetic.
 .PHONY: test_unaryplus_bad

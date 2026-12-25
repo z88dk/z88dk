@@ -878,7 +878,8 @@ static int consume_misplaced_modifier(void)
    0: none. 1: only signed or unsigned (a later float, typedef, or _Accum still applies).
    2: char, short, int, or long was seen.
    short and long do not combine. A second int is only the old `int int`.
-   `long double` is not a type: the leftover `double` stays a name. */
+   One long and then double is long double, the same type as double.
+   A sign, short, int, char, or a second long leaves double as a name. */
 static int parse_int_specs(Type *type, DeclSpecs *ds)
 {
     int nsigned = 0, nunsigned = 0, nchar = 0, nshort = 0, nint = 0, nlong = 0;
@@ -949,6 +950,12 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
         type->size = 1;
         if (type->explicitly_signed == 0 && c_default_unsigned)
             type->isunsigned = 1;
+    } else if (nlong == 1 && nsigned == 0 && nunsigned == 0 && nchar == 0 &&
+               nshort == 0 && nint == 0 && nbool == 0 &&
+               amatch_type(type, ds, "double")) {
+        /* C90 long double. Same size and precision as double. */
+        type->kind = KIND_DOUBLE;
+        type->size = c_fp_size;
     } else if (nlong >= 2) {
         type->kind = KIND_LONGLONG;
         type->size = 8;
@@ -1104,9 +1111,17 @@ static Type *parse_type(DeclSpecs *ds)
        type chain still runs. 0 = no integer specifier. */
     typed = parse_int_specs(type, ds);
     if ( typed < 2 ) {
-        if ( amatch_type(type, ds, "float") || amatch_type(type, ds, "double")) {
+        if ( amatch_type(type, ds, "float")) {
             type->kind = KIND_DOUBLE;
             type->size = c_fp_size;
+        } else if ( amatch_type(type, ds, "double")) {
+            type->kind = KIND_DOUBLE;
+            type->size = c_fp_size;
+            /* double long is long double. One long only, and only when
+               no integer specifier was already seen. A second long, a
+               sign, or int stays in the declarator and is diagnosed. */
+            if (typed == 0)
+                amatch_type(type, ds, "long");
         } else if ( amatch_type(type, ds, "_Float16")) {
             type->kind = KIND_FLOAT16;
             type->size = 2;
