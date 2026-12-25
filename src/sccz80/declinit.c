@@ -7,8 +7,8 @@
 static void output_double_string_load(double value);
 static int init(Type *type, int dump);
 static int agg_init(Type *type, int isflexible);
-static int agg_init2(Type *type, int isflexible, int implied);
-static int str_init2(Type *tag, int implied);
+static int agg_init2(Type *type, int isflexible, int implied, int elide);
+static int str_init2(Type *tag, int implied, int elide);
 static void emit_zero_bytes(int n);
 
 /* Defined with the run-time leaf buffer. initials() reads them. */
@@ -29,6 +29,24 @@ static int see_designator(void)
     while (line[p] == ' ' || line[p] == '\t')
         p++;
     return alpha(line[p]);
+}
+
+/* 1 when a comma, then a designator, is next. The comma stays with the
+   enclosing list. A look-ahead that reads another line is rewound; the
+   same hold keeps a pipe from being closed at end of file. */
+static int comma_then_designator(void)
+{
+    int yes = 0;
+
+    line_spec_begin();
+    if (rcmatch(',')) {
+        lptr++;
+        blanks();
+        if (rcmatch('[') || see_designator())
+            yes = 1;
+    }
+    line_spec_reject();
+    return yes;
 }
 
 
@@ -685,11 +703,14 @@ static void unshield_ellipsis(int p)
  * Pads out to the size of the structure.
  * `implied` is 1 when a designator chain (.a.b, .a[2]) already selected this
  * aggregate: parse one element and do not eat the comma that follows it.
+ * `elide` is 1 when this aggregate has no braces of its own (C90 6.5.7).
+ * Members are taken from the enclosing list. The comma after the last
+ * member stays with that list, and a designator there belongs to it.
  * Each element is captured. Out-of-order designators are replayed by offset.
  * Backward bitfield designators stay rejected: a packed unit cannot be patched
  * from a per-member text span. Overlapping bits in that unit are rejected too.
  */
-static int str_init2(Type *tag, int implied)
+static int str_init2(Type *tag, int implied, int elide)
 {
     int sz = 0;
     Type   *ptr;
@@ -732,11 +753,17 @@ static int str_init2(Type *tag, int implied)
         if (rcmatch('}'))
             break;
         if (nelem != 0) {
+            /* An elided member list does not own the comma in front of
+               a designator. That designator names the enclosing object. */
+            if (elide && comma_then_designator())
+                break;
             if (!cmatch(','))
                 break;
             if (rcmatch('}'))
                 break;
         }
+        if (elide && (see_designator() || rcmatch('[')))
+            break;
         if (ptr == NULL && !see_designator()) {
             if (!rcmatch('}'))
                 errorfmt("Too many initialisers for structure", 1);
@@ -866,29 +893,35 @@ static int str_init2(Type *tag, int implied)
                 nc_base += ptr->offset;
             if (ptr->kind == KIND_STRUCT) {
                 if (chain) {
-                    str_init2(ptr->tag, 1);
-                } else {
-                    needchar('{');
+                    str_init2(ptr->tag, 1, 0);
+                } else if (cmatch('{')) {
                     str_init(ptr->tag);
                     needchar('}');
+                } else {
+                    str_init2(ptr->tag, 0, 1);
                 }
             } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR) {
                 if (chain) {
-                    agg_init2(ptr, 0, 1);
-                } else {
-                    needchar('{');
+                    agg_init2(ptr, 0, 1, 0);
+                } else if (cmatch('{')) {
                     agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
                     needchar('}');
+                } else {
+                    agg_init2(ptr, ptr->size == -1 && i == num_fields - 1, 0, 1);
                 }
             } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind == KIND_CHAR) {
+                /* A string is the whole array. Braces are that array's
+                   list. Anything else is one character per enclosing
+                   element, and the string is not split into characters. */
                 if (chain) {
-                    agg_init2(ptr, 0, 1);
-                } else if (rcmatch('{')) {
-                    needchar('{');
+                    agg_init2(ptr, 0, 1, 0);
+                } else if (cmatch('{')) {
                     agg_init(ptr, 0);
                     needchar('}');
-                } else {
+                } else if (rcmatch('"')) {
                     init(ptr, 1);
+                } else {
+                    agg_init2(ptr, 0, 0, 1);
                 }
             } else {
                 init(ptr, 1);
@@ -901,7 +934,7 @@ static int str_init2(Type *tag, int implied)
         if (implied)
             break;
     }
-    if (!implied)
+    if (!implied && !elide)
         swallow(",");
 
     /* Union members share offset 0, so a later designator replaces the
@@ -962,7 +995,7 @@ static int str_init2(Type *tag, int implied)
 
 int str_init(Type *tag)
 {
-    return str_init2(tag, 0);
+    return str_init2(tag, 0, 0);
 }
 
 
@@ -971,17 +1004,19 @@ int str_init(Type *tag)
  *
  * Designators: `[3] = x`, `[1 ... 4] = x` (GNU range) and chains such as
  * `[2].f = x` or `[1][2] = x`. A chain parses one element of the selected
- * aggregate (`implied`). Elements are captured, then laid out by index when
- * they arrived out of order or as a range.
+ * aggregate (`implied`). `elide` is 1 when this array has no braces of its
+ * own: take elements from the enclosing list, and leave the comma after
+ * the last one. A full array stops before that comma. Elements are
+ * captured, then laid out by index when they arrived out of order or as
+ * a range.
  */
-static int agg_init2(Type *type, int isflexible, int implied)
+static int agg_init2(Type *type, int isflexible, int implied, int elide)
 {
     int done = 0;
     int cur = 0;
     int maxcur = 0;
     int size = 0;
     int esz = type->ptr ? type->ptr->size : 0;
-    int designated = 0;
     int reorder = 0;
     InitSpans recs = {0};
     t_buffer *cap = startbuffer(1);
@@ -1023,7 +1058,6 @@ static int agg_init2(Type *type, int isflexible, int implied)
             needchar(']');
             if (lo < 0 || hi < lo || (type->len > 0 && hi >= type->len))
                 errorfmt("Array designator is out of range", 1);
-            designated = 1;
             if (lo < cur || hi > lo)
                 reorder = 1;
             else if (lo > cur) {
@@ -1044,34 +1078,23 @@ static int agg_init2(Type *type, int isflexible, int implied)
         rec_start = bufferlen(cap);
         if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_STRUCT) {
             if (chain) {
-                size += str_init2(type->ptr->tag, 1);
-            } else {
-                if (rcmatch('0') && !designated) {
-                    needchar('0');
-                    if (rcmatch('}')) {
-                        if (nc_auto)
-                            nc_base = saved_base;
-                        break;
-                    }
-                } else if (done == 0 || designated) {
-                    needchar('{');
-                } else if (cmatch('{') == 0) {
-                    if (nc_auto)
-                        nc_base = saved_base;
-                    break;
-                }
+                size += str_init2(type->ptr->tag, 1, 0);
+            } else if (cmatch('{')) {
                 size += str_init(type->ptr->tag);
                 needchar('}');
+            } else {
+                size += str_init2(type->ptr->tag, 0, 1);
             }
             cur++;
         } else if (type->ptr && type->ptr->kind == KIND_ARRAY) {
             if (type->ptr->ptr->kind != KIND_CHAR) {
                 if (chain) {
-                    size += agg_init2(type->ptr, isflexible, 1);
-                } else {
-                    needchar('{');
+                    size += agg_init2(type->ptr, isflexible, 1, 0);
+                } else if (cmatch('{')) {
                     size += agg_init(type->ptr, isflexible);
                     needchar('}');
+                } else {
+                    size += agg_init2(type->ptr, isflexible, 0, 1);
                 }
             } else {
                 char needbrace = 0;
@@ -1080,8 +1103,10 @@ static int agg_init2(Type *type, int isflexible, int implied)
                     needbrace = 1;
                 if (rcmatch('"'))
                     size += init(type->ptr, 1);
-                else
+                else if (needbrace)
                     size += agg_init(type->ptr, isflexible);
+                else
+                    size += agg_init2(type->ptr, isflexible, 0, 1);
                 if (needbrace)
                     needchar('}');
             }
@@ -1123,6 +1148,12 @@ static int agg_init2(Type *type, int isflexible, int implied)
             maxcur = cur;
         done++;
         if (implied)
+            break;
+        /* The enclosing list owns the comma after a full elided array,
+           and the comma in front of a designator. */
+        if (elide && type->len > 0 && cur >= type->len && !rcmatch('['))
+            break;
+        if (elide && comma_then_designator())
             break;
         if (cmatch(',') == 0)
             break;
@@ -1169,7 +1200,7 @@ static int agg_init2(Type *type, int isflexible, int implied)
 
 int agg_init(Type *type, int isflexible)
 {
-    return agg_init2(type, isflexible, 0);
+    return agg_init2(type, isflexible, 0, 0);
 }
 
 /*
