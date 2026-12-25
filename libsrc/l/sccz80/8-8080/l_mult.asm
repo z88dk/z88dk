@@ -11,6 +11,13 @@ PUBLIC l_mult_0
 .l_mult
 ; HL = DE * HL [unsigned]
 .l_mult_u
+    ; The loop ends when the multiplier (HL) runs out of bits, so make it the
+    ; operand with the smaller high byte.
+    LD      a,d
+    CP      h
+    JP      NC,ccmul0
+    EX      de,hl
+ccmul0:
     LD      bc,hl
 
 ; HL = DE * BC [signed]

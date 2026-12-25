@@ -377,16 +377,16 @@ int ir_opt_st2ld(Func *f)
         for (int j = 0; j < bb->n_ops; j++) {
             Op *op = &bb->ops[j];
 
-            /* Calls invalidate everything — callees can touch any memory. */
-            if (op->kind == IR_CALL || op->kind == IR_HCALL) {
+            /* Calls, asm and block copies can touch any memory: forget everything.
+               A plain store is tracked below. */
+            if (ir_op_writes_mem(op) && op->kind != IR_ST_MEM) {
                 n = 0;
                 continue;
             }
-            /* Asm passthrough: assume worst — invalidate all. */
-            if (op->kind == IR_ASM) {
-                n = 0;
-                continue;
-            }
+            /* An op that only reads leaves the values good, but no store before
+               it is dead. A plain load is tracked below. */
+            if (ir_op_reads_mem(op) && op->kind != IR_LD_MEM)
+                for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
             /* A conditional branch in the middle of a block is a side exit: the
                stores so far are observable on the exit path, so a later store
                to the same place does not make them dead. Forwarding is still
@@ -6099,9 +6099,8 @@ static int narrow_shr_kind(const Func *f, const Op *op)
        on 808x with emit_byte_lsr_a — `rrca`/`rlca` plus a mask, all base-page
        opcodes every CPU has — so there IS a byte lowering to narrow into. And
        the 16-bit path it would otherwise take on 808x is not an inline `srl h;
-       rr l` walk as on z80: it is a CALL to l_asr_u, a runtime loop (41 such
-       calls in the bench corpus, zero on z80). Keeping the mask route out of
-       808x costs the most exactly where it is dearest. */
+       rr l` walk as on z80: it goes through A a byte at a time, or calls l_asr_u
+       under --opt-code-size. */
     if (op->imm & IR_SHR_ARITH) return IS_808x() ? 0 : v_is_sx_of_byte(f, op->src[0]);
     if (!IS_808x() && v_fits_byte(f, op->src[0])) return 1;
     return shr_result_masked_below(f, op) || shr_result_byte_wide(f, op);
@@ -9061,8 +9060,9 @@ int ir_opt_tail_forward(Func *f)
         if (ci->tail) continue;
 
         /* the call and its result */
-        if (!ci->target || ci->fnptr_vreg >= 0 || ci->abi != IR_ABI_SMALLC) continue;
-        if (ci->flags & not_plain) continue;
+        if (!ci->target || ci->fnptr_vreg >= 0) continue;
+        if (!ci->plain_name && ci->abi != IR_ABI_SMALLC) continue;
+        if (ci->flags & not_plain & ~(ci->plain_name ? CALLEE : 0)) continue;
         if (ci->is_variadic || ci->ret_longlong || ci->returns_twice || ci->is_critical
             || ci->far_fnptr)
             continue;
@@ -9103,6 +9103,11 @@ int ir_opt_tail_forward(Func *f)
                 bb->ops[k].kind = IR_NOP;
                 bb->ops[k].src[0] = bb->ops[k].src[1] = -1;
             }
+        if (ci->plain_name) {        /* our caller pops them, so not the callee form */
+            ci->target_name = ci->plain_name;
+            ci->abi = IR_ABI_SMALLC;
+            ci->flags &= ~CALLEE;
+        }
         ci->n_args = 0;
         ci->pre_pushed = 0;
         ci->ret_vreg = -1;

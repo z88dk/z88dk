@@ -552,6 +552,7 @@ static void emit_word_via_hl(FILE *out)
    emit_idx_word_to_reg for the WRITE side. */
 static void emit_hl_to_idx_word(FILE *out, const Func *f, int vreg_id)
 {
+    if (idx_home_dead(vreg_idx_home(f, vreg_id))) return;
     if (IS_RABBIT()) {
         emit(out, "ld\t%s,hl", vreg_idx_name(f, vreg_id));
     } else {

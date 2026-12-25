@@ -102,6 +102,7 @@ static int gap_barrier(const Op *op)
     case IR_SWITCH: case IR_RET:
     case IR_IN: case IR_OUT:
     case IR_LD_FAR: case IR_ST_FAR:
+    case IR_MEMSET: case IR_MEMCPY: case IR_STRCPY: case IR_STRCHR:
     case IR_CRITICAL_ENTER: case IR_CRITICAL_LEAVE:
     case IR_PUSH_ARG:
     case IR_PUSH_DEHL_LONG: case IR_POP_DEHL_LONG:
@@ -547,11 +548,7 @@ static void immconv_apply(Func *f, BB *bb, const int idx[],
    of two (the second shift reloaded the slot after the first
    clobbered DEHL), and the lowering byte-permutes + bit-rotates in
    registers instead of running two count-N shift loops + a 4-byte OR.
-   Width-4 only.
-
-   The ROTL lowering bit-rotates via CB-prefix srl/rl — 8080/8085 only
-   have RAL/RAR through A, so the pattern is excluded there (exclude_cpus)
-   and the SHL|SHR|OR triple lowers via the shift helpers instead. */
+   Width-4 only. The 8080 family, with no CB rotates, goes through A. */
 
 enum { RV_V = 1, RV_T1, RV_T2 };   /* rotl binding vars */
 
@@ -932,9 +929,6 @@ static const PatternDef ir_patterns[] = {
 
     { .name = "rotl", .n_ops = 3,
       .flags = IR_PAT_EITHER_ORDER | IR_PAT_COMMUTATIVE,
-      /* gen_rotl emits CB shifts (srl/rr/set); on the 8080 family (no CB ops)
-         leave the SHL|SHR|OR unfused so it lowers via the shift helpers. */
-      .exclude_cpus = CPU_8080 | CPU_8085 | CPU_KR580VM1,
       .ops = {
           { .kind = IR_SHL, .dst = RV_T1, .src0 = RV_V,
             .imm_pred = IR_IMM_ANY, .width = 4 },
@@ -1863,9 +1857,7 @@ static int pack_analyze(Func *f, BB *bb, const int *def_idx,
     for (int i = 0; i < want_lanes; i++)
         if (lanes[i].load_idx < lo) lo = lanes[i].load_idx;
     for (int k = lo; k <= root_idx; k++) {
-        OpKind kk = bb->ops[k].kind;
-        if (kk == IR_ST_MEM || kk == IR_CALL || kk == IR_HCALL
-            || kk == IR_ASM || kk == IR_IN || kk == IR_OUT) return -1;
+        if (ir_op_writes_mem(&bb->ops[k]) || bb->ops[k].kind == IR_IN) return -1;
         if (k > lo && bb->ops[k].dst == base) return -1;
     }
     *out_base = base; *out_off = base_off; *out_be = is_be;

@@ -604,6 +604,61 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# poststep-tos, long-add-swap
+$(call longir,tosstep,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,longaddswap,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+tosstep_asm.asm longaddswap_asm.asm: %_asm.asm: %.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+tosstep_asm.ok: tosstep_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -q 'pop hl inc hl push hl dec hl' || { echo "top word not stepped in place"; exit 1; }
+	@touch $@
+longaddswap_asm.ok: longaddswap_asm.asm
+	@sed -n '/^\._after$$/,/ret/p' $< | grep -qE 'push[[:space:]]+de' && { echo "long add pushes its operand"; exit 1; } || true
+	@touch $@
+all: tosstep_asm.ok longaddswap_asm.ok
+# shr-inline-808x: no constant 16-bit right shift calls a helper on the 8080.
+$(call longir,shrinline,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+shrinline_asm.asm: shrinline.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+shrinline_asm.ok: shrinline_asm.asm
+	@grep -qE 'call[[:space:]]+l_asr' $< && { echo "constant shift calls a helper"; exit 1; } || true
+	@touch $@
+all: shrinline_asm.ok
+# Constant counts are inline and variable ones use the callee entry, also where there is no ldir.
+$(call longir,blockalias,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp ez80 z80n z180 z180_fp kc160 kc160_fp gbz80 8080 8085,-lm)
+# With __STDC_ABI_ONLY the string builtins call the plain routines: it must link.
+stdcabi.ok: stdcabi.c
+	zcc +test -vn -compiler=80cc $< -o stdcabi_z80.bin
+	zcc +test -vn -compiler=80cc -clib=8080 $< -o stdcabi_8080.bin
+	@touch $@
+all: stdcabi.ok
+$(call longir,memblock,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+memblock_asm.asm: memblock.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+memblock_asm.ok: memblock_asm.asm
+	@sed -n '/^\._copy16$$/,/ret/p' $< | grep -q 'block_loop' || { echo "memcpy of 16 not inline"; exit 1; }
+	@sed -n '/^\._fill16$$/,/ret/p' $< | grep -q 'block_loop' || { echo "memset of 16 not inline"; exit 1; }
+	@sed -n '/^\._copyn$$/,/ret/p' $< | grep -q 'memcpy_callee' || { echo "variable memcpy not a callee call"; exit 1; }
+	@touch $@
+all: memblock_asm.ok
+# hl-park-dead: `reuse` widens a byte into DE with HL pushed around it; an asm block keeps its pair.
+$(call longir,hlpark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+hlpark_asm.asm: hlpark.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+hlpark_asm.ok: hlpark_asm.asm
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'push hl ld a,\(bc\) ld e,a ld d,0 pop hl' && { echo "HL parked over a load that keeps it"; exit 1; } || true
+	@tr -s '\t\n ' ' ' < $< | grep -qE 'push hl ld a,\(_g_b\) cpl ld d,b ld e,c pop hl' || { echo "inline asm changed"; exit 1; }
+	@touch $@
+all: hlpark_asm.ok
+# dead-idx-home: hash_key's only index home is never read, so neither the copy nor the save may remain.
+$(call longir,deadidxhome,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+deadidxhome_asm.asm: deadidxhome.c
+	zcc +test -vn -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+deadidxhome_asm.ok: deadidxhome_asm.asm
+	@sed -n '/^\._hash_key/,/^\._hash_all/p' $< | grep -q 'add' || { echo "hash_key not found"; exit 1; }
+	@sed -n '/^\._hash_key/,/^\._hash_all/p' $< | grep -E '^[^;]*(pop|push|ld)[[:space:]]+i[xy]' && { echo "dead index home kept"; exit 1; } || true
+	@touch $@
+all: deadidxhome_asm.ok
 $(call longir,idx2paramlate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm)
 # The same test built with --opt-code-speed, which lets the count take the index register.
 $(call longir,idx2paramlate_speed,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp,-lm --opt-code-speed,idx2paramlate.c)
@@ -1425,7 +1480,13 @@ $(call longir,leaimm,8085 8080,-lm)
 $(call longir,csparam,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,csparam,8080 gbz80,-lm)
 $(call longir,rotl32,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
-$(call longir,rotl32,8080 gbz80,-lm)
+$(call longir,rotl32,8080 8085 vm1 gbz80 ez80 z80n z180 r800 kc160 kc160_fp,-lm)
+rotl32_asm.asm: rotl32.c
+	zcc +test -vn -clib=8080 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
+rotl32_asm.ok: rotl32_asm.asm
+	@grep -qE 'call[[:space:]]+l_ls[lr]_dehl' $< && { echo "constant rotate calls a helper"; exit 1; } || true
+	@touch $@
+all: rotl32_asm.ok
 $(call longir,mux,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)
 $(call longir,mux,8080 gbz80,-lm)
 $(call longir,demorgan,std fp r6k r2ka r4k r6k_fp r2ka_fp r4k_fp)

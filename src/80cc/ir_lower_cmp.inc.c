@@ -1463,6 +1463,53 @@ static void emit_byte_lsr_a(FILE *out, int r, int mask_redundant)
         emit(out, "and\t%d", 0xff >> r);
 }
 
+/* [shr-inline-808x] Is `>> count` (1..14) inline on a CPU with no right shift?
+   Under --opt-code-size only where it is no longer than the helper call. */
+static int shr16_inline_808x(int count, int arith)
+{
+    if (opt_disabled("shr-inline-808x")) return 0;
+    if (!c_opt_code_size) return 1;
+    return arith ? (count == 7 || count == 8) : (count == 1 || count >= 6);
+}
+
+/* HL >>= count (1..7) through A. One or two bits rotate right; more are cheaper
+   as A:HL << (8-count), whose top 16 bits are the result. */
+static void emit_shr16_hl_via_a(FILE *out, int count, int arith)
+{
+    if (count <= 2) {
+        for (int i = 0; i < count; i++) {
+            emit(out, "ld\ta,h");
+            if (arith) {
+                emit(out, "rla");                    /* CY = sign */
+                emit(out, "ld\ta,h");
+            } else {
+                emit(out, "or\ta");
+            }
+            emit(out, "rra");
+            emit(out, "ld\th,a");
+            emit(out, "ld\ta,l");
+            emit(out, "rra");
+            emit(out, "ld\tl,a");
+        }
+    } else {
+        if (arith) {
+            emit(out, "ld\ta,h");
+            emit(out, "add\ta,a");
+            emit(out, "sbc\ta,a");
+        } else {
+            emit(out, "xor\ta");
+        }
+        for (int i = 0; i < 8 - count; i++) {
+            emit(out, "add\thl,hl");
+            emit(out, "rla");
+        }
+        emit(out, "ld\tl,h");
+        emit(out, "ld\th,a");
+    }
+    invalidate_a_cache();
+    invalidate_hl_cache();
+}
+
 /* CPUs with CB shifts AND `rra`, where a word right-shift step is 3 bytes
    (`srl h; rra`) instead of 4 (`srl h; rr l`). Those encodings are identical
    across the family, so the SIZE argument is CPU-independent; timings are not.
@@ -1691,8 +1738,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
            single source byte holds it — but `(x >> n) & M` with M inside one
            byte is just the HIGH byte of `x << (8-n)`. `add hl,hl` is one byte
            on every target here, so aligning the field upward costs (8-n) bytes
-           against the (8-n < 4n for n >= 2) four-byte `srl h; rr l` pairs — and
-           on 808x it replaces a CALL to the l_asr_u runtime loop. HL is the
+           against the (8-n < 4n for n >= 2) four-byte `srl h; rr l` pairs. HL is the
            natural home and no scratch register is needed. */
         if (!arith && (op->imm & IR_SHR_TOPBYTE) && count >= 2 && count <= 7) {
             load_to_hl(out, f, op->src[0]);
@@ -2084,7 +2130,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
            move (high byte → low, zero high) plus a small logical tail on the
            surviving byte; 8085 also inlines `>>1..7` with the native `sra hl`
            (ARHL) + one final mask (what l_asr_u does per bit, but masking once
-           and without the call). Everything else → l_asr_u. */
+           and without the call); 8080/VM1 go through A. Everything else → l_asr_u. */
         if (op->src[1] < 0) {
             int count = (int)op->imm & 0x1f;
             int handled = 1;
@@ -2114,8 +2160,11 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
                 emit(out, "ld\th,a");
                 invalidate_a_cache();
                 invalidate_hl_cache();
+            } else if (shr16_inline_808x(count, 0)) {
+                load_to_hl(out, f, op->src[0]);
+                emit_shr16_hl_via_a(out, count, 0);
             } else {
-                handled = 0;                         /* 8080 count 1..7 → helper */
+                handled = 0;
             }
             if (handled) {
                 if (vreg_is_pr_de(f, op->dst)) {
@@ -2306,13 +2355,12 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
 
 /* Arithmetic (signed) 16-bit `>>` — split out so gen_shr's logical paths stay
    byte-identical. `sra` sign-extends; every z80-family CPU (incl rabbit) has
-   `sra h`/`rr l`, 8085 has the native `sra hl` (ARHL); only 8080/gbz80 lack a
-   shift-right and use the l_asr helper. #289 fix. */
+   `sra h`/`rr l`, 8085 has the native `sra hl` (ARHL); 8080 and VM1 lack a
+   shift-right: constant counts go through A, variable ones call l_asr. */
 static int gen_sar16(FILE *out, Func *f, const Op *op)
 {
     /* gbz80 HAS the CB shift set — sra h (cb 2c) / rr l (cb 1d) / sra l
-       assemble for it. 8080 genuinely lacks a shift-right and needs the
-       l_asr helper; 8085 has the undocumented ARHL (`sra hl`), handled below;
+       assemble for it. 8080 genuinely lacks a shift-right; 8085 has the undocumented ARHL (`sra hl`), handled below;
        the KR580VM1 has neither, so it goes the 8080 way. gbz80 was excluded
        here in error, which sent its every arithmetic `>>` to a library call. */
     int has_sra = CPU_HAS_CB_SHIFTS() || CPU_HAS_SRA_HL();
@@ -2341,7 +2389,29 @@ static int gen_sar16(FILE *out, Func *f, const Op *op)
             commit_hl_result(out, f, op->dst);
             return 0;
         }
-        if (has_sra && count >= 8) {
+        int via_a = !has_sra && shr16_inline_808x(count, 1);
+        if (via_a && count > 8) {
+            /* The high byte shifted in A by the bias identity (see gen_shr's
+               byte path), then sign-extended. */
+            load_byte_half_to_a(out, f, op->src[0], 1);
+            emit(out, "xor\t%d", 0x80);
+            emit_byte_lsr_a(out, count - 8, 0);
+            emit(out, "sub\t%d", 0x80 >> (count - 8));
+            emit(out, "ld\tl,a");
+            emit(out, "add\ta,a");
+            emit(out, "sbc\ta,a");
+            emit(out, "ld\th,a");
+            invalidate_a_cache();
+            commit_hl_result(out, f, op->dst);
+            return 0;
+        }
+        if (via_a && count < 8) {
+            load_to_hl(out, f, op->src[0]);
+            emit_shr16_hl_via_a(out, count, 1);
+            commit_hl_result(out, f, op->dst);
+            return 0;
+        }
+        if ((has_sra || via_a) && count >= 8) {
             /* `>>8` is a byte move: low = high byte, high = sign extension.
                Any residual (>>9..15) shifts the surviving bytes. */
             load_byte_half_to_a(out, f, op->src[0], 1); /* a = high byte (sign source) */

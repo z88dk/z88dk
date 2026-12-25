@@ -127,6 +127,7 @@ exists (ADR 0010).
 | `dead-slot-wide` | a four-byte value whose every definition is pushed or left in DEHL keeps its frame slot when the render never touches it |
 | `dead-slot-guard` | a frame whose four-byte slots were dropped is kept even when the re-rendered function is larger |
 | `small-frame-fast` | small frames use the default forms: two `push af` for a 4-byte frame (not `ld hl,-4; add hl,sp; ld sp,hl` on z180 or four `dec sp` on ez80/kc160/r800), and the ld-form teardown on kc160 and for 5-byte frames (not `pop af` / `inc sp`) |
+| `dead-idx-home` | a word homed in IX/IY keeps its copy, and the function its save and restore, when every read was served by HL |
 | `dead-ld-hl-const` | an `ld hl,N` whose HL is never read is kept |
 | `dead-sp-addr` | an `ld hl,N; add hl,sp` whose HL and carry are both dead is kept |
 | `sp-addr-ofs` | a constant step after `ld hl,N; add hl,sp` (`inc hl`, `dec hl`, `ld de,M; add hl,de`) is not folded into `N` |
@@ -281,6 +282,7 @@ exists (ADR 0010).
 | `tos-rmw-bc` | an in-place word add/subtract on the top-of-stack slot stages a BC-held operand through DE instead of `add/sbc hl,bc` |
 | `fastcall-slot-drop` | a register argument in a register home keeps its frame slot even when the render never reads it |
 | `fastcall-frameless` | a fastcall function is never frameless and always sets up IX in fp mode, even when its argument has no slot |
+| `sp-flip-growth` | an SP form that is estimated faster is taken however much larger it is, instead of only when it costs at most 64 bytes for each 1 % of the function's estimated time it saves (`--opt-code-speed` ignores the limit) |
 | `sp-flip-fastcall` | a fastcall function is not tried in the sp rendering |
 | `fastcall1-fast` | a `__z88dk_fastcall(1)` entry always stashes HL in BC and places both arguments through DE, even when each could take one push or one move |
 | `fastcall1-keep` | after the `__z88dk_fastcall(1)` fast entry the lowerer forgets that a pushed argument is still in DE/HL |
@@ -383,6 +385,12 @@ exists (ADR 0010).
 | `rmw-hl-step` | a byte `++`/`--` of a global reads and writes through absolute addresses, instead of sharing `ld hl,g` |
 | `inc-mem-ret` | `inc-mem` treats every `ret` as reading A, so a memory step in a function returning in L keeps `ld a,MEM; inc a; ld MEM,a` |
 | `inc-mem-call` | `inc-mem` treats every direct call as reading A, so a memory step before a call keeps `ld a,MEM; inc a; ld MEM,a` |
+| `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL or stores through a register |
+| `builtin-callee` | a `memcpy`, `memset`, `strcpy` or `strchr` builtin that is not inlined calls the plain library function and cleans up its arguments, instead of the `_callee` one (never on gbz80) |
+| `long-add-swap` | a long add whose second operand is in registers pushes it and loads the first, instead of adding the first from its stack slot; the direct add no longer tells the lazy spill that its register operand was not a slot read |
+| `poststep-tos` | `i++` / `i--` with its old value used, on the top stack word, goes through the slot address and DE instead of `pop hl; inc hl; push hl; dec hl` |
+| `shr-inline-808x` | on the 8080 and VM1 a 16-bit `>>` by a constant calls `l_asr` / `l_asr_u` instead of shifting inline through A (under `--opt-code-size` only counts whose inline form is no longer are inline) |
+| `mem-inline-808x` | on the 8080, 8085, VM1 and gbz80 a constant-count `memcpy` above 3 bytes, or a `memset` or `= {0}` above 8, calls the library instead of counting the bytes in an inline loop (under `--opt-code-size` the 8080 family always calls it) |
 | `mul-pushpop` | a word times 2^n+1 keeps `push hl; ... ex de,hl; pop hl` around the shift instead of adding the copy already in DE |
 | `cse-ebb` | the arithmetic CSE table is reset at every block instead of carried into a block with one predecessor |
 | `br-known` | a branch on a value the same block already branched on is kept, instead of folded to a jump or dropped |

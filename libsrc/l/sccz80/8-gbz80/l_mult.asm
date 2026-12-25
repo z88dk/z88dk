@@ -15,6 +15,9 @@ PUBLIC  l_mult_0
         inc     h
         dec     h
         jr      z,eight_bit
+        ld      a,d
+        or      a
+        jr      z,swap
         ld      a,h
         ld      c,l
         ld      b,16
@@ -29,6 +32,13 @@ PUBLIC  l_mult_0
 .l_mult2
         djnz    l_mult1
         ret
+
+; D == 0 and H is not: DE is the 8-bit multiplier, so swap. H is not read below.
+swap:
+        ld      a,l
+        ld      l,e
+        ld      e,a
+        ld      d,h
 
 ; H == 0: the multiplier fits in L. Shift it right one bit at a time so the
 ; loop stops once the remaining multiplier is zero (leading zeros cost nothing),

@@ -85,11 +85,8 @@
 #define __z88dk_const
 #endif
 
-#ifdef __8080
-#define __DISABLE_BUILTIN
-#endif
-
-#ifdef __8085
+/* 80cc inlines the memory builtins on these CPUs too. */
+#if (defined(__8080) || defined(__8085)) && !defined(__80CC)
 #define __DISABLE_BUILTIN
 #endif
 

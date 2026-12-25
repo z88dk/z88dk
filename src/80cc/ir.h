@@ -506,6 +506,9 @@ typedef struct {
                                target sym's name (keeps target for ABI/
                                prefix). Used to redirect inline builtins
                                like __builtin_memset → the real memset. */
+    const char *plain_name; /* target_name is a library routine's callee form:
+                               the caller-cleans one with the same arguments, for
+                               ir_opt_tail_forward. NULL otherwise. */
     int      fnptr_vreg;    /* indirect call: vreg holding fnptr (-1 if direct) */
     uint32_t flags;         /* copy of the target's ctype->flags — the
                                special calling conventions are read off this
@@ -952,6 +955,10 @@ int ir_op_is_terminator(OpKind kind);
    well as the plain succ[2] pair. CFG consumers (liveness, loop
    detection) must use these, not succ[] directly. */
 int ir_bb_n_succ(const BB *bb);
+/* May the op change memory a load could read, or read memory a store wrote? A pass that
+   moves a load or drops a store asks these, not a list of its own. */
+int ir_op_writes_mem(const Op *op);
+int ir_op_reads_mem(const Op *op);
 int ir_bb_succ_at(const BB *bb, int i);   /* -1 if out of range */
 
 /* Human name for diagnostics ("ADD", "LD_MEM", etc.). */

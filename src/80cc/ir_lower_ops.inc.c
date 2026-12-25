@@ -1240,6 +1240,58 @@ static int gen_extract_byte(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* DEHL rotated left by 1..5 bits on the 8080 family, which has no CB rotates.
+   BC is free: a width-4 value keeps every BC home away. */
+static void emit_rotl_dehl_808x(FILE *out, const Func *f, int bits)
+{
+    if (IS_8085() || bits == 1) {
+        for (int i = 0; i < bits; i++) {
+            emit(out, "add\thl,hl");
+            if (IS_8085()) {
+                emit(out, "rl\tde");                 /* RDEL */
+            } else {
+                emit(out, "ld\ta,e"); emit(out, "rla"); emit(out, "ld\te,a");
+                emit(out, "ld\ta,d"); emit(out, "rla"); emit(out, "ld\td,a");
+            }
+            emit_skip(out, f, "nc", 1);
+            emit(out, "inc\tl");
+        }
+        return;
+    }
+    /* Each half shifted on its own, its top bits collected in A; each half's
+       top bits are then the other half's low bits. */
+    for (int half = 0; half < 2; half++) {
+        emit(out, "xor\ta");
+        for (int i = 0; i < bits; i++) {
+            emit(out, "add\thl,hl");
+            emit(out, "rla");
+        }
+        if (half == 0) {
+            emit(out, "ld\tc,a");
+            emit_ex_de_hl(out);
+        }
+    }
+    emit(out, "or\te");
+    emit(out, "ld\te,a");
+    emit(out, "ld\ta,c");
+    emit(out, "or\tl");
+    emit(out, "ld\tl,a");
+    emit_ex_de_hl(out);
+}
+
+/* DEHL rotated right by one bit through A. */
+static void emit_rotr1_dehl_808x(FILE *out)
+{
+    static const char r[] = "dehl";
+    emit(out, "ld\ta,l");
+    emit(out, "rrca");                               /* CY = the wrapped bit */
+    for (int i = 0; i < 4; i++) {
+        emit(out, "ld\ta,%c", r[i]);
+        emit(out, "rra");
+        emit(out, "ld\t%c,a", r[i]);
+    }
+}
+
 static int gen_rotl(FILE *out, Func *f, const Op *op)
 {
     /* Long rotate-left by a constant (ir_opt_fuse_rotl). One
@@ -1281,7 +1333,7 @@ static int gen_rotl(FILE *out, Func *f, const Op *op)
     int byte_rot = n >> 3;
     int bits = n & 7;
     int right = 0;
-    if (bits > 4) {
+    if (bits > (IS_808x() ? 5 : 4)) {
         /* e.g. rot 7 = byte-rot 8 then bit-rot RIGHT 1. */
         byte_rot = (byte_rot + 1) & 3;
         right = 8 - bits;
@@ -1305,6 +1357,12 @@ static int gen_rotl(FILE *out, Func *f, const Op *op)
         emit(out, "ld\te,d");
         emit(out, "ld\td,a");
         break;
+    }
+    if (IS_808x()) {
+        if (bits) emit_rotl_dehl_808x(out, f, bits);
+        for (int i = 0; i < right; i++) emit_rotr1_dehl_808x(out);
+        invalidate_a_cache();
+        bits = right = 0;
     }
     for (int i = 0; i < bits; i++) {
         /* 32-bit left rotate by 1: shift left, wrap bit31 into bit0
@@ -1488,8 +1546,12 @@ static int gen_memset(FILE *out, Func *f, const Op *op)
     int save_bc = L.rs.bc;
     if (bc_live) emit(out, "push\tbc");
     if (IS_808x() || IS_GBZ80()) {
-        static const char *const body[] = { "ld\t(hl+),e" };
-        emit_counted_loop(out, n, body, 1);
+        /* gbz80 steps HL in the store only from A; the 8080 family has no such
+           store, and `ld (hl),e; inc hl` costs the same from either. */
+        static const char *const body_e[] = { "ld\t(hl+),e" };
+        static const char *const body_a[] = { "ld\t(hl+),a" };
+        if (IS_GBZ80()) emit(out, "ld\ta,e");
+        emit_counted_loop(out, n, IS_GBZ80() ? body_a : body_e, 1);
     } else if (n < 256) {
         int lbl = L.cmp_label_counter++;
         emit(out, "ld\tb,%d", n);
@@ -1774,8 +1836,26 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
            the DE / DEHL caches valid — usually cheaper than the
            downstream reload they'd otherwise eat. */
         int de_live = (L.rs.de >= 0 || L.rs.dehl >= 0);
-        int save_de = L.rs.de, save_dehl = L.rs.dehl;
+        int save_de = de_has(x) ? -1 : L.rs.de;     /* a copy of x is now old */
+        int save_dehl = L.rs.dehl;
         int save_dehl_stale = L.rs.dehl_stale;
+        if (bc_has(x)) invalidate_bc_cache();
+        /* The top stack word steps through HL alone, which ends as the old value. */
+        if (!fp_active(f) && tos_pushpop_ok(f) && L.cur_sp_adjust == 0
+            && slot_off(f, x) == 0 && !opt_disabled("poststep-tos")) {
+            if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+            ss_note_reload(f, x);
+            emit_pop_hl(out);
+            emit(out, up ? "inc\thl" : "dec\thl");
+            emit(out, "push\thl");
+            emit(out, up ? "dec\thl" : "inc\thl");
+            invalidate_hl_cache();
+            L.rs.de = save_de;
+            L.rs.dehl = save_dehl;
+            L.rs.dehl_stale = save_dehl_stale;
+            commit_hl_word(out, f, op->dst);
+            return 0;
+        }
         if (de_live)
             emit(out, "push\tde");
         ss_note_reload(f, x);
@@ -7945,16 +8025,25 @@ static int gen_add(FILE *out, Func *f, const Op *op)
            `adc (hl)` byte-wise with LHS bytes read from D/E (HIGH)
            and B/C (LOW, the DEHL-cache mirror). Only fires when RHS
            is sp-rel and not in the DEHL cache. */
-        /* NB no commutative swap here, though gen_bitop has one and addition is
-           equally commutative. It LOOKS free and md5 gains 6% of its cycles, but
-           reading a slot in pass 1 of the lazy spill makes that slot's store LIVE
-           in pass 2, resurrecting a store the previous op had elided — +28 B on
-           binary-trees, +75 B on emu.c. Gating it needs a cost model over the
-           two-pass spill decision, not a residency test. adr/0072. */
+        /* Commutative swap: the operand in registers stays there and the other
+           is read from its slot. The register read must be noted, or the lazy
+           spill counts it as a slot read and keeps its store. Not where a word
+           loads straight from (sp+d): the pair form is cheaper. adr/0072. */
         int asrc0 = op->src[0], asrc1 = op->src[1];
+        if (!fp_active(f) && sp_rel_max(f) < 0
+            && dehl_has(asrc1) && !dehl_has(asrc0)
+            && !wide_slotless(f, asrc0) && !vreg_is_remat(f, asrc0)
+            && slot_off(f, asrc0) >= 0 && L.la.cur_dehl_inline_push != asrc0
+            && L.la.cur_stack_long_top != asrc0
+            && !opt_disabled("long-add-swap")) {
+            int t = asrc0; asrc0 = asrc1; asrc1 = t;
+        }
         if (!fp_active(f) && !dehl_has(asrc1)) {
             if (!dehl_has(asrc0))
                 load_to_dehl(out, f, asrc0);
+            else if (!opt_disabled("long-add-swap"))
+                ss_note_cache_read(f, asrc0);
+            ss_note_reload(f, asrc1);
             /* DEHL = LHS, BC mirrors HL = LHS_LOW (B=b1, C=b0). */
             int off = slot_sp_off(f, asrc1);
             emit(out, "ld\thl,%d", off);

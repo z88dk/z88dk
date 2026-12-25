@@ -2827,6 +2827,7 @@ static void fold_dup_a_load(char **lines, char *drop, int n)
 }
 
 static int de_halves_dead_after(char **lines, int n, const char *drop, int start);
+static int fold_fn_has_asm;      /* set by ir_lower_func_fc1 */
 
 /* [mul-pushpop] A word times 2^n+1 whose multiplicand was saved on the stack:
      push hl; ld de,hl; add hl,hl (n times); ex de,hl; pop hl; add hl,de
@@ -2854,6 +2855,59 @@ static void fold_mul_pushpop(char **lines, char *drop, int n)
     }
 }
 
+/* Does the line write memory through a register? The word pushed may be a frame
+   slot, reached through (ix+d) or a pointer; an absolute address cannot be one. */
+static int line_writes_via_reg(const char *line)
+{
+    static const char *const rmw[] = { "inc", "dec", "set", "res", "rl", "rr", "rlc",
+                                       "rrc", "sla", "sra", "sll", "srl", "swap", NULL };
+    char m[8];
+    if (sscanf(line, " %7s", m) != 1) return 0;
+    const char *ops = strchr(line + 1, '\t');
+    if (!ops) return !strncmp(m, "ld", 2) || !strncmp(m, "in", 2);    /* ldir, ldi, ini */
+    const char *mem = strchr(ops, '(');
+    if (!mem) return 0;
+    if (!strcmp(m, "ld") || !strcmp(m, "ldh")) {
+        if (mem != ops + 1) return 0;                     /* a load */
+    } else {
+        int hit = 0;
+        for (int i = 0; rmw[i] && !hit; i++) hit = !strcmp(m, rmw[i]);
+        if (!hit) return 0;
+    }
+    return !strncmp(mem, "(ix", 3) || !strncmp(mem, "(iy", 3) || !strncmp(mem, "(hl", 3)
+        || !strncmp(mem, "(de", 3) || !strncmp(mem, "(bc", 3);
+}
+
+/* [hl-park-dead] `push hl` ... `pop hl` where nothing between writes HL, names SP,
+   stores through a register or leaves the straight line: HL still holds the word,
+   so both go. Nested balanced pushes are stepped over. Off in a function with inline asm, whose
+   text stays as written. `--opt-disable=hl-park-dead` opts out. */
+static void fold_hl_park(char **lines, char *drop, int n)
+{
+    if (fold_fn_has_asm || opt_disabled("hl-park-dead")) return;
+    for (int i = 0; i < n; i++) {
+        if (drop[i] || strcmp(lines[i], "\tpush\thl\n")) continue;
+        int depth = 0;
+        for (int j = i + 1; j < n; j++) {
+            const char *l = lines[j];
+            if (drop[j] || l[0] == ';' || l[0] == '\n' || !strncmp(l, "\tC_LINE", 7)) continue;
+            if (l[0] != '\t') break;                       /* a label */
+            if (!strcmp(l, "\tpop\thl\n") && depth == 0) {
+                drop[i] = drop[j] = 1;
+                break;
+            }
+            /* one instruction to a line, and not the seed fold_mulchain_de doubled */
+            const char *nl = strchr(l, '\n');
+            if (nl && nl[1]) break;
+            InstrEffects e = instr_effects(l);
+            if (e.unknown || e.is_call || e.is_boundary || (e.writes & IR_R_HL)
+                || lf_token_at(l, "sp", 2) || line_writes_via_reg(l)) break;
+            if (!strncmp(l, "\tpush\t", 6)) depth++;
+            else if (!strncmp(l, "\tpop\t", 5) && --depth < 0) break;
+        }
+    }
+}
+
 static void fold_tos_rmw(char **lines, char *drop, int n);
 static void fold_slot_bitop_de(char **lines, char *drop, int n);
 static void fold_mask_shl_a(char **lines, char *drop, int n);
@@ -2872,6 +2926,7 @@ void ir_lower_fold_mulchain_de(FILE *out, FILE *src)
         fold_tos_rmw(lines, drop, n);   /* after: it must not take a chain reload */
         fold_dup_a_load(lines, drop, n);
         fold_mul_pushpop(lines, drop, n);
+        fold_hl_park(lines, drop, n);
     }
     for (int i = 0; i < n; i++)
         if (!drop || !drop[i]) fputs(lines[i], out);
@@ -6291,6 +6346,17 @@ static int frame_has_debug_fp(const Func *f)
     return 1;
 }
 
+/* [dead-idx-home] Index registers (IR_R_IX / IR_R_IY) whose word homes the last
+   render wrote but never read: this render neither writes nor saves them. */
+static unsigned dead_idx_mask;
+static int dead_idx_off;          /* a render needed one after all: stop trying */
+
+static int idx_home_dead(int pr)
+{
+    return (pr == IR_PR_IX && (dead_idx_mask & IR_R_IX))
+        || (pr == IR_PR_IY && (dead_idx_mask & IR_R_IY));
+}
+
 /* True iff entry saved IY for an idx3 (second-index) residency home. IY is
    callee-saved, so a function parking a loop-carried word there push/pop's it
    in the prologue/epilogue; the saved IY sits between the locals and the return
@@ -6301,6 +6367,7 @@ static int frame_has_saved_iy(const Func *f)
     if (!f || f->is_naked || f->is_interrupt || !f->vreg_to_phys) return 0;
     for (int i = 0; i < f->n_vregs; i++) {
         int p = ir_home_assigned(f, i);
+        if (idx_home_dead(p)) continue;
         /* Check every whole-pair IY home, including idx2. In FP mode idx2 is IY,
            and the ABI requires it to be callee-saved. */
         if (p == IR_PR_IY) return 1;
@@ -6389,9 +6456,67 @@ static int frame_has_saved_ix(const Func *f)
     if (f->vreg_to_phys)
         for (int i = 0; i < f->n_vregs; i++) {
             int p = ir_home_assigned(f, i);
+            if (idx_home_dead(p)) continue;
             if (p == IR_PR_IX || p == IR_PR_IXL || p == IR_PR_IXH) return 1;
         }
     return 0;
+}
+
+/* [dead-idx-home] How the render uses index register `reg`: 0 = not at all,
+   1 = only written from HL or saved and restored, 2 = in any other way. */
+static int idx_render_use(FILE *fp, const char *reg)
+{
+    char ln[1024], pop[8], ldhl[12];
+    long pos = ftell(fp);
+    int seen = 0, saves = 0;
+    snprintf(pop, sizeof pop, "pop\t%s", reg);
+    snprintf(ldhl, sizeof ldhl, "ld\t%s,hl", reg);
+    rewind(fp);
+    while (fgets(ln, sizeof ln, fp)) {
+        const char *p = ln;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!strncmp(p, "C_LINE", 6)) continue;
+        ln[strcspn(ln, ";\r\n")] = 0;
+        int hit = 0;
+        for (const char *q = p; *q && !hit; q++)
+            hit = (q[0] | 32) == reg[0] && (q[1] | 32) == reg[1];
+        if (!hit) continue;
+        seen = 1;
+        if (!strcmp(p, pop) || !strcmp(p, ldhl)) continue;
+        /* the one push is the entry save; a second is a read */
+        if (!strncmp(p, "push\t", 5) && !strcmp(p + 5, reg) && !saves++) continue;
+        seen = 2;
+        break;
+    }
+    fseek(fp, pos, SEEK_SET);
+    return seen;
+}
+
+/* [dead-idx-home] A word homed in an index register whose every read was served
+   by HL: render again with the writes, the save and the restore left out.
+   Returns 1 if the caller must render again. That render may not name the
+   register at all; if it does, the home is wanted and comes back. */
+static int dead_idx_retry(Func *f, FILE *rout)
+{
+    static const struct { unsigned bit; const char *name; int frame; } R[2] =
+        { { IR_R_IX, "ix", 1 }, { IR_R_IY, "iy", 0 } };
+    if (dead_idx_off || opt_disabled("dead-idx-home")) return 0;
+    for (int i = 0; i < 2; i++)
+        if ((dead_idx_mask & R[i].bit) && idx_render_use(rout, R[i].name)) {
+            dead_idx_mask = 0;
+            dead_idx_off = 1;
+            return 1;
+        }
+    unsigned was = dead_idx_mask;
+    for (int i = 0; i < 2; i++) {
+        if ((dead_idx_mask & R[i].bit) || c_framepointer_is_ix == R[i].frame) continue;
+        int (*saved)(const Func *) = R[i].frame ? frame_has_saved_ix : frame_has_saved_iy;
+        if (!saved(f) || idx_render_use(rout, R[i].name) != 1) continue;
+        /* Only when the home is the one reason for the save. */
+        dead_idx_mask |= R[i].bit;
+        if (saved(f)) dead_idx_mask &= ~R[i].bit;
+    }
+    return dead_idx_mask != was;
 }
 
 static int fp_active(const Func *f)
@@ -7484,7 +7609,9 @@ static InstrEffects instr_effects(const char *line)
     else if (!strcmp(m,"push"))                          w |= IR_R_SP|IR_R_MEM;
     else if (!strcmp(m,"pop"))                           w |= lra_reg_of(o0)|IR_R_SP;
     else if (!strcmp(m,"call")||!strcmp(m,"rst")) {
-        int bc_clean = (strstr(o0,"l_asr")||strstr(o0,"l_lsr")||strstr(o0,"l_lsl"));
+        /* the 16-bit shift helpers only: the _dehl ones count in B */
+        int bc_clean = (strstr(o0,"l_asr")||strstr(o0,"l_lsr")||strstr(o0,"l_lsl"))
+                       && !strstr(o0,"_dehl");
         w |= IR_R_A|IR_R_HL|IR_R_DE|IR_R_F|IR_R_MEM | (bc_clean ? 0 : IR_R_BC);
     }
     else if (!strcmp(m,"djnz"))                          w |= IR_R_BC|IR_R_F;
@@ -11231,12 +11358,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
                 if (!use_ok) continue;
                 /* no memory-writing op between the load and its use */
                 int hazard = 0;
-                for (int k = j + 1; k < use_j && !hazard; k++) {
-                    OpKind kk = bb->ops[k].kind;
-                    if (kk == IR_ST_MEM || kk == IR_CALL || kk == IR_HCALL
-                        || kk == IR_ASM || kk == IR_OUT || kk == IR_COPY_STEP_BRZ)
-                        hazard = 1;
-                }
+                for (int k = j + 1; k < use_j && !hazard; k++)
+                    hazard = ir_op_writes_mem(&bb->ops[k]);
                 if (!hazard) {
                     g_hc.byte_remat[d] = o;
                     /* No slot needed — rematerialised at its use, never spilled
@@ -12292,6 +12415,14 @@ static int ir_lower_func_body(FILE *out, Func *f)
             goto deadframe_retry;
         }
     }
+    /* [dead-idx-home] */
+    if (rc == 0 && rout != out && dead_idx_retry(f, rout)) {
+        L.cur_frameless = frameless_ok(f);
+        free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+        fclose(rout);
+        if (!opt_disabled("hlpin-reset")) hlpin_off = 0;
+        goto deadframe_retry;
+    }
     /* [dead-store] Dead byte-spill elision: the render's read/write split (rec_end) listed byte spills WRITTEN
        but never READ (ds_dead), coalescing-checked. Mark them IR_VREG_DEAD_SPILL, recompute slots (the frame
        shrinks) and re-lower: the store helper skips the store and the value rides its register to the readers.
@@ -12550,6 +12681,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     if (spill_stats_on > 0)
         fprintf(stderr, "SPILL %-24s ix=%-5d sp=%-5d\n",
                 f->fn ? ir_sym_name(f->fn) : "?", L.spill_ix, L.spill_sp);
+    dead_idx_mask = 0; dead_idx_off = 0;
     return rc;
 }
 
@@ -13037,6 +13169,22 @@ static int flip_cost_budget(void)
     return k;
 }
 
+/* Real benchmarks cost under 10 bytes for each 1 %, or (md5's Transform) 570. */
+#define SPFLIP_BYTES_PER_PCT 64
+
+/* Bytes by which render_size overstates `ld (hl),r` (3 for 1) and `ld (hl),n` (3 for 2).
+   An SP form is full of them and an IX form has few, so the flip's growth limit takes them
+   off. render_size itself stays: other picks are tuned on it (ADR 0189). */
+static long hl_store_overcount(FILE *fp)
+{
+    char ln[1024]; long n = 0;
+    rewind(fp);
+    while (fgets(ln, sizeof ln, fp))
+        if (!strncmp(ln, "\tld\t(hl),", 9))
+            n += (strchr("abcdehl", ln[9]) && (ln[10] == '\n' || ln[10] == '\t')) ? 2 : 1;
+    return n;
+}
+
 int ir_lower_func_flip(FILE *out, Func *f)
 {
     extern int c_framepointer_is_ix;
@@ -13162,12 +13310,19 @@ int ir_lower_func_flip(FILE *out, Func *f)
             long a = metric == 2 ? render_ticks(spf, f) : render_size(spf);
             long b = metric == 2 ? render_ticks(fpf, f) : render_size(fpf);
             long as = render_size(spf), bs = render_size(fpf);
+            long grow = (as - hl_store_overcount(spf)) - (bs - hl_store_overcount(fpf));
             if (fold) { fclose(spf); fclose(fpf); }
-            if (getenv("IR_SPFLIP_LOG")) fprintf(stderr, "SPFLIP-DECIDE %s sp=%ld fp=%ld metric=%d\n", nm, a, b, metric);
+            if (getenv("IR_SPFLIP_LOG")) fprintf(stderr, "SPFLIP-DECIDE %s sp=%ld/%ldB fp=%ld/%ldB grow=%ld metric=%d\n", nm, a, as, b, bs, grow, metric);
             if (metric == 2) {
                 /* The estimate is a static sum (both arms of a conditional count), so a small
                    gain is noise: the sp form must be clearly faster, or no slower and no bigger. */
                 if (!(a * 100 <= b * 98 || (a <= b && as <= bs)))
+                    ok = 0;
+                /* Nor may it cost more than SPFLIP_BYTES_PER_PCT for each 1 % of the
+                   function's estimated time it saves, unless speed is asked for. */
+                if (ok && !c_opt_code_speed_all && grow > 0
+                    && (double)grow * b > 100.0 * SPFLIP_BYTES_PER_PCT * (b - a)
+                    && !opt_disabled("sp-flip-growth"))
                     ok = 0;
             } else if (a >= b) ok = 0;
         }
@@ -15203,6 +15358,10 @@ static int fc1_entry_pushes_both(FILE *fp)
    compiled with -debug (its parameter records use the declared layout), keeps the convention it was given. */
 int ir_lower_func_fc1(FILE *out, Func *f)
 {
+    fold_fn_has_asm = 0;
+    for (int b = 0; f && b < f->n_bbs; b++)
+        for (int o = 0; o < f->bbs[b].n_ops; o++)
+            if (f->bbs[b].ops[o].kind == IR_ASM) fold_fn_has_asm = 1;
     SYMBOL *fn = f ? f->fn : NULL;
     if (!fn || !fn->auto_fc1 || !(f->flags & FASTCALL1) || c_debug_adb_defc
         || opt_disabled("fastcall1-backout") || func_calls_itself(f))

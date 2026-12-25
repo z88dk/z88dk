@@ -159,6 +159,31 @@ static const SwitchInfo *bb_switch_term(const BB *bb)
     return (last->kind == IR_SWITCH) ? last->sw : NULL;
 }
 
+int ir_op_writes_mem(const Op *op)
+{
+    switch (op->kind) {
+    case IR_ST_MEM: case IR_ST_FAR: case IR_COPY_STEP_BRZ:
+    case IR_MEMSET: case IR_MEMCPY: case IR_STRCPY:
+    case IR_CALL: case IR_HCALL: case IR_ASM:
+    case IR_OUT:                        /* may page other memory in */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int ir_op_reads_mem(const Op *op)
+{
+    switch (op->kind) {
+    case IR_LD_MEM: case IR_LD_FAR: case IR_COPY_STEP_BRZ: case IR_DEREF_CMP_BR:
+    case IR_MEMCPY: case IR_STRCPY: case IR_STRCHR: case IR_PUSH_STRUCT:
+    case IR_CALL: case IR_HCALL: case IR_ASM:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 int ir_bb_n_succ(const BB *bb)
 {
     if (!bb) return 0;

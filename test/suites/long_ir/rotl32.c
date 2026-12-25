@@ -16,9 +16,8 @@
  * bit at the bottom (it must appear at the top for any right step), B has the
  * MSB set, A is asymmetric across all four bytes.
  *
- * 8080/8085 are excluded from the fusion (ir_match.c rotl exclude_cpus -- no
- * CB-prefix shifts), so there the same expressions lower via the shift
- * helpers; this test covers that path too.
+ * The 8080 family has no CB-prefix shifts and rotates through A (the 8085
+ * with RDEL); rotl32_asm.ok checks that no shift helper is called there.
  *
  * Values are passed through a function so they stay runtime operands: a
  * constant argument would be folded and the lowering never exercised.
@@ -74,6 +73,29 @@ static u32 r17(u32 x) { return ROTATE_RIGHT(x, 17); }
 static u32 r23(u32 x) { return ROTATE_RIGHT(x, 23); }
 static u32 r24(u32 x) { return ROTATE_RIGHT(x, 24); }
 static u32 r31(u32 x) { return ROTATE_RIGHT(x, 31); }
+
+/* md5's step: the result replaces its source, and an int counter and three
+   other longs are live across the rotate. */
+static __attribute__((noinline)) u32 mix(u32 a, u32 b, u32 c, unsigned int n)
+{
+    unsigned int i;
+    for (i = 0; i < n; i++) {
+        a += (b ^ c) + i;
+        a = ROTATE_LEFT(a, 7);
+        a += b;
+        c = ROTATE_LEFT(c, 12) ^ a;
+        b = ROTATE_RIGHT(b, 11) + c;
+        a = ROTATE_LEFT(a, 5) + ROTATE_LEFT(b, 10);
+        c -= ROTATE_LEFT(a, 22);
+    }
+    return a ^ b ^ c;
+}
+
+static void test_mix(void)
+{
+    Assert(mix(0x67452301UL, 0xefcdab89UL, 0x98badcfeUL, 1) == 0x96FF877EUL, "mix 1");
+    Assert(mix(0x67452301UL, 0xefcdab89UL, 0x98badcfeUL, 20) == 0x8720DF45UL, "mix 20");
+}
 
 static void test_rotl32(void)
 {
@@ -224,5 +246,6 @@ int main(int argc, char *argv[])
     (void)argc; (void)argv;
     suite_setup("32-bit rotate lowering (byte permute + bit rotate)");
     suite_add_test(test_rotl32);
+    suite_add_test(test_mix);
     return suite_run();
 }

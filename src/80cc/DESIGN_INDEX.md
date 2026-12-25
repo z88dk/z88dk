@@ -262,6 +262,60 @@ Size across the corpus before implementing.
 
 ## Recently closed (ADR has the detail)
 
+- **Constant 16-bit right shifts on the 8080 and VM1 (24/12/2026, `shr-inline-808x`).** They have
+  no right shift, so every signed count but 15 and unsigned 1 to 7 called `l_asr` / `l_asr_u`, a loop
+  per bit; signed `>> 8` did too. One or two bits now rotate through A, three to seven shift A:HL
+  left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
+  is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
+  real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **A growth limit on the sp flip (24/12/2026, `sp-flip-growth`).** The flip took any SP form
+  estimated 2 % faster, so md5's `Transform` on the R800 grew 1.3 KB for 2.4 %. An SP form may now
+  cost at most 64 bytes for each 1 % of the function's estimated time it saves; `--opt-code-speed`
+  is exempt. Measured one function at a time, every other growing flip in the benchmarks costs 10
+  bytes per 1 % or less and `Transform` about 570, so the limit is not delicate there. In 742 files
+  (z80, r800, z180, ez80) it refuses one more, umchess's `D` on z80, which is on the line at 66; the
+  next is 33. `render_size` counts `ld (hl),r` as 3 bytes, not 1, which doubled the apparent
+  growth: corrected for this test only, since other picks are tuned on it (ADR 0189). Scoring after
+  the mulchain fold on every CPU, as the eZ80 does, moved the sizes by 8 bytes at most.
+  `IR_SPFLIP_LOG` prints the corrected growth.
+- **Long add of a stack operand (24/12/2026, `long-add-swap`).** A long add with its second operand
+  in registers pushed it, loaded the first and popped; it now adds the first from its slot byte by
+  byte. Once rejected: ADR 0072 has the reason that changed. sp mode, not where `(sp+d)` loads
+  exist. md5 -6 to -9 %. Test `longaddswap`.
+- **Post-step of the top stack word (24/12/2026, `poststep-tos`).** `i++` whose old value is used,
+  with `i` on top of the stack, is `pop hl; inc hl; push hl; dec hl` and leaves DE alone. Across
+  1186 real files this and the long add shrink the 8080 by 632 bytes and grow z80 by 86. Test
+  `tosstep`.
+- **32-bit constant rotates on the 8080 family (24/12/2026, `pattern:rotl`).** The fusion was off
+  there for want of CB rotates, so a rotate was two helper loops and an OR. It is now the same byte
+  permutation as elsewhere plus up to five left or two right bits: `add hl,hl; rl de` on the 8085;
+  on the 8080 and VM1 each half shifts through A and the bits that fall out are swapped, with C as
+  scratch. md5: -31 % ticks and -2608 bytes on the 8080 and VM1, -29 % and -2699 on the 8085; no
+  other benchmark has one. Test `rotl32`.
+- **Memory builtins on every CPU (24/12/2026, `mem-inline-808x`, `builtin-callee`).** `sys/compiler.h`
+  no longer disables the builtins for 80cc on the 8080, 8085 and VM1, and a constant-count
+  `memcpy`, `memset` or `= {0}` of any size is an inline loop there and on gbz80 (the 8080 family
+  keeps the call under `--opt-code-size`). A builtin that is not inlined calls the `_callee`
+  routine, except on gbz80; `tail-forward` turns it back into the plain one. Per call: 8080 and VM1
+  about 205 T less, 8085 167 T, gbz80 300 to 340 T. An 8080 site is up to a few bytes larger, a
+  gbz80 one smaller; z80 variable-count calls save 3 bytes. Test `memblock`.
+- **`iy-lone-temp` exception kept (24/12/2026).** Requiring the accumulator to be spilled before a
+  lone temp may take IY changes five functions and makes `m4gcd` 1.7 % slower.
+- **Pushed words HL still holds (24/12/2026, `hl-park-dead`).** `push hl` ... `pop hl` with no HL
+  write, SP operand, label or jump between is removed in `ir_lower_fold_mulchain_de`, on the
+  chosen render, so it cannot upset a render pick except through the score, which reads the same
+  text. 82 functions in `examples/`, `libsrc`, `support/benchmarks` and `test/suites` (not
+  `long_ir`), -247 lines; one is a line longer (`regexp.c` `_reg`, a copt rule no longer matches,
+  still faster). Benches on 13 CPUs: no cell slower or larger; `divbench` to -3.8 %, `hashbench`
+  -2.4 % gbz80, `m4bitcount` to -2.2 %; the Rabbits and kc160 do not change. Functions with
+  inline asm are left alone. Test `hlpark`.
+- **Index homes nobody reads (24/12/2026, `dead-idx-home`).** A word homed in IX/IY whose
+  every read was served by HL is found in the finished render; the function is rendered again
+  without the copies, the save and the restore. That render may not name the register, or the
+  home comes back. `hashbench` -2.4 to -3.6 % ticks on z80, z80n, z180, ez80 and r800, no other
+  bench cell moves; 29 functions in `examples/`, `libsrc` and `long_ir`, one longer
+  (`hcca_readBytes`, +13 lines, the faster sp form now wins). Test `deadidxhome`.
+
 - **Signed constants sign-extend on conversion (ADR 0121).** An unsuffixed
   decimal outside signed int is long. Signed overflow wraps, then a wider
   conversion sign-extends. A long argument stays a long. A pointer
@@ -435,8 +489,8 @@ Size across the corpus before implementing.
 2. Zero-extension (ADR 0085) — a per-instruction ratio against another
    compiler sizes a difference, not a recoverable one; count the bytes a
    rung could actually delete first.
-3. Commutative swap in addition (ADR 0089, 0072) — pass-order-dependent, no
-   useful scalar gate.
+3. Commutative swap in addition (ADR 0089, 0072) — for long adds since built, see
+   `long-add-swap` above.
 4. Indexed RMW address restoration (ADR 0093, supersedes 0088) — shipped
    `[idx-rmw-de]`; the remaining base-address rung (18 cycles/5 bytes a
    site) is sized, not queued.
