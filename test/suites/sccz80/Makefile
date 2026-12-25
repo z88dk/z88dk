@@ -131,8 +131,9 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 # genfloat.c is the folded-float comparison. It is linked -lm, --math32,
 # and --math16 -lm. vm1 has no math16 product.
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
+# fnptrstar.c is the sccz80 call through (*pp). 80cc locks that in long_ir.
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
