@@ -252,7 +252,12 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
         }
     }
 
-    if ( ( (ptr == NULL && c_use_r2l_calling_convention == YES ) || (ptr && (functype->flags & SMALLC) == 0) ) && (builtin_flags & SMALLC) == 0)  {
+    /* Right-to-left when the callee type is not __smallc. That flag
+       already includes -set-r2l-by-default and an explicit __stdc,
+       __smallc or __z88dk_sdccdecl, for a named function and for a
+       function pointer. Named builtins that force SMALLC stay
+       left to right. */
+    if ( (functype->flags & SMALLC) == 0 && (builtin_flags & SMALLC) == 0)  {
         for ( i = 1; argnumber >= i ; argnumber--, i++) {
             FILE *tmp = tmpfiles[i];
             int   tmpi;
