@@ -315,8 +315,9 @@ static int tag_undo_n;
 static int tag_undo_max;
 
 /* A parameter list has its own tag scope (C90 6.1.2.1). 0 means none is
-   waiting. A definition keeps it until the function ends. A prototype
-   drops it when the declarator is not a body. */
+   waiting. A definition keeps it until the function ends. The outermost
+   body block becomes that scope. A prototype drops it when the declarator
+   is not a body. */
 static int param_tag_block;
 static int cast_decl_depth;
 static int in_struct_body;
@@ -396,6 +397,25 @@ static void finish_param_tag_scope(int keep, int own_scope, int saved_block)
     }
     tag_leave_block(own_scope);
     current_block = saved_block;
+}
+
+/* Both keep paths (a typed declarator and a K&R definition) store the
+   list here. The list was numbered on its own. The function's outermost
+   block is that scope, so a tag defined there is a redefinition. A nested
+   block still shadows. */
+void adopt_param_tag_scope(int body_block)
+{
+    int old;
+    int i;
+
+    old = param_tag_block;
+    if (old == 0 || body_block == 0 || old == body_block)
+        return;
+    for (i = 0; i < tag_undo_n; i++) {
+        if (tag_undo[i].block == old)
+            tag_undo[i].block = body_block;
+    }
+    param_tag_block = body_block;
 }
 
 void add_tag(Type *type)

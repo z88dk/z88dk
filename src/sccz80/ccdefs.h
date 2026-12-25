@@ -232,6 +232,7 @@ extern void       array_add(array *arr, void *elem);
 extern void      *array_get_byindex(array *arr, int index);
 extern Type      *find_tag(const char *name);
 extern void       tag_leave_block(int block);
+extern void       adopt_param_tag_scope(int body_block);
 extern Type      *find_tag_field(Type *tag, const char *fieldname, int *bias);
 extern Type      *parse_expr_type(void);
 extern void       diagnose_incomplete_array_cast(Type *type);

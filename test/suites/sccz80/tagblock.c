@@ -263,6 +263,72 @@ static int test_enum_over_struct(void)
     return (s.a == 7 && sizeof s == sizeof(int)) ? 0 : 2;
 }
 
+/* A nested block may define the parameter tag again.
+   The binding outside that block is the parameter tag. */
+static int nest_param_tag(struct NP { int a; } *p)
+{
+    struct NP outer;
+
+    outer.a = 1;
+    {
+        struct NP { int a; int b; } q;
+
+        q.a = 2;
+        q.b = 3;
+        if (sizeof q != 2 * sizeof(int) || q.a + q.b != 5)
+            return 1;
+    }
+    (void)p;
+    if (sizeof outer != sizeof(int) || outer.a != 1)
+        return 2;
+    return 0;
+}
+
+/* The parameter tag hides the file tag for the whole function.
+   The file tag is visible again after the definition. */
+struct HS { int a; int b; };
+
+static int shadow_param_tag(struct HS { int c; } *p)
+{
+    struct HS q;
+
+    q.c = 3;
+    (void)p;
+    return (sizeof q == sizeof(int) && q.c == 3) ? 0 : 1;
+}
+
+static int test_file_tag_restored(void)
+{
+    struct HS gx;
+
+    gx.a = 1;
+    gx.b = 2;
+    if (sizeof gx != 2 * sizeof(int) || gx.a + gx.b != 3)
+        return 1;
+    return shadow_param_tag(0);
+}
+
+/* An implicit-int K&R list tag is visible in the body. */
+kr_param_tag(p)
+struct KV { int a; } *p;
+{
+    struct KV q;
+
+    q.a = 4;
+    (void)p;
+    return (sizeof q == sizeof(int) && q.a == 4) ? 0 : 1;
+}
+
+/* An incomplete parameter tag is completed in the body, not redefined. */
+static int complete_param_tag(struct IW *p)
+{
+    struct IW { int a; } q;
+
+    q.a = 6;
+    (void)p;
+    return (sizeof q == sizeof(int) && q.a == 6) ? 0 : 1;
+}
+
 static int test_t05_inner(void)
 {
     enum E x = A;
@@ -296,6 +362,10 @@ void test_tagblock(void)
     Assert(test_proto_redef() == 0, "a prototype parameter tag does not leak");
     Assert(test_block_proto() == 0, "a block prototype tag does not leak");
     Assert(test_def_tag_hidden() == 0, "a definition parameter tag stays in the body");
+    Assert(nest_param_tag(0) == 0, "a nested block may redefine a parameter tag");
+    Assert(test_file_tag_restored() == 0, "the file tag returns after the definition");
+    Assert(kr_param_tag(0) == 0, "a K&R parameter tag stays in the body");
+    Assert(complete_param_tag(0) == 0, "the body completes an incomplete parameter tag");
     Assert(test_struct_over_enum() == 0, "a bare struct forward hides an outer enum");
     Assert(test_enum_over_struct() == 0, "a bare enum forward hides an outer struct");
 }

@@ -295,6 +295,9 @@ void compound(void)
     savloc = locptr;
     declared = 0; /* may declare local variables */
     current_block = scope_block; /* numbered by statement() */
+    /* The kept parameter tags belong to the function's outermost block. */
+    if (ncmp == 0)
+        adopt_param_tag_scope(current_block);
     ++ncmp; /* new level open */
     while (cmatch('}') == 0)
         statement(); /* do one */
