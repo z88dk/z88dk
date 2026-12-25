@@ -324,8 +324,11 @@ static int tag_undo_max;
 /* A parameter list has its own tag scope (C90 6.1.2.1). 0 means none is
    waiting. A definition keeps it until the function ends. The outermost
    body block becomes that scope. A prototype drops it when the declarator
-   is not a body. */
+   is not a body.
+   The id is negative. scope_block numbers C_LINE blocks, and this list
+   must not take one of those numbers. */
 static int param_tag_block;
+static int param_tag_seq;
 static int cast_decl_depth;
 static int in_struct_body;
 
@@ -423,6 +426,12 @@ static void close_param_tag_scope(void)
         return;
     tag_leave_block(param_tag_block);
     param_tag_block = 0;
+}
+
+/* Next parameter-list tag id. Negative, so it is not a C_LINE block. */
+static int alloc_param_tag_scope(void)
+{
+    return --param_tag_seq;
 }
 
 /* keep: this list may be the parameter list of a function definition.
@@ -1767,9 +1776,10 @@ Type *parse_parameter_list(Type *return_type, int named_fn)
     needchar('(');
     param_scope_depth++;
     /* The direct parameter list of a named file-scope declarator may be
-       a definition. Every other list ends with this declarator. */
+       a definition. Every other list ends with this declarator.
+       The tag id is not a C_LINE block number. */
     saved_block = current_block;
-    own_scope = ++scope_block;
+    own_scope = alloc_param_tag_scope();
     keep = named_fn && param_scope_depth == 1
         && ncmp == 0 && infunc == 0 && cast_decl_depth == 0 && in_struct_body == 0;
     if (keep && param_tag_block)
@@ -2958,9 +2968,10 @@ void declare_func_kr(void)
     }
     needchar('(');
 
-    /* Same parameter-tag scope as a typed declarator. `{` keeps it. */
+    /* Same parameter-tag scope as a typed declarator. `{` keeps it.
+       The tag id is not a C_LINE block number. */
     saved_block = current_block;
-    own_scope = ++scope_block;
+    own_scope = alloc_param_tag_scope();
     if (param_tag_block)
         close_param_tag_scope();
     current_block = own_scope;
