@@ -879,12 +879,18 @@ SYMBOL *deref(LVALUE* lval, char isaddr)
 }
 
 /* ~ and unary minus promote a char to signed int before the operation.
-   `(long)~(unsigned char)0` is -1. `-(unsigned char)200` is -200. */
+   `(long)~(unsigned char)0` is -1. `-(unsigned char)200` is -200.
+   A bit-field narrower than int promotes the same way. Width 16 stays. */
 static void promote_unary_integer(LVALUE *lval)
 {
+    Kind kind;
+
     if (!lval || !lval->ltype || !kind_is_integer(lval->ltype->kind))
         return;
-    if (lval->ltype->kind == KIND_CHAR) {
+    kind = lval->ltype->kind;
+    if (kind == KIND_CHAR
+        || ((kind == KIND_INT || kind == KIND_SHORT)
+            && lval->ltype->bit_size > 0 && lval->ltype->bit_size < 16)) {
         lval->val_type = KIND_INT;
         lval->ltype = type_int;
     }

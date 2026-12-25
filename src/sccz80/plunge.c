@@ -210,10 +210,13 @@ static int integer_constant_needs_exact(const LVALUE *value)
 }
 
 /* Integer promotions. char becomes signed int: a 16-bit int represents
-   every 8-bit value. short is the same width as int on this target. */
+   every 8-bit value. short is the same width as int on this target.
+   An unsigned bit-field narrower than int also fits in signed int.
+   A 16-bit unsigned field does not, so it stays unsigned. */
 static void promoted_integer(const Type *type, int *width, int *is_unsigned)
 {
     Kind kind = type ? type->kind : KIND_INT;
+    int narrow_field = type && type->bit_size > 0 && type->bit_size < 16;
 
     if (kind == KIND_LONGLONG) {
         *width = 64;
@@ -221,13 +224,27 @@ static void promoted_integer(const Type *type, int *width, int *is_unsigned)
     } else if (kind == KIND_LONG) {
         *width = 32;
         *is_unsigned = type->isunsigned;
-    } else if ((kind == KIND_INT || kind == KIND_SHORT) && type && type->isunsigned) {
+    } else if ((kind == KIND_INT || kind == KIND_SHORT) && type && type->isunsigned
+               && !narrow_field) {
         *width = 16;
         *is_unsigned = 1;
     } else {
         *width = 16;
         *is_unsigned = 0;
     }
+}
+
+/* Constant folding that still looks at the raw unsigned flag. A narrow
+   unsigned bit-field promotes to signed int, so it must not take the
+   unsigned calculator. Other unsigned types are unchanged. */
+static int fold_as_unsigned(const Type *type)
+{
+    if (!type || !type->isunsigned)
+        return 0;
+    if (type->bit_size > 0 && type->bit_size < 16
+        && (type->kind == KIND_INT || type->kind == KIND_SHORT))
+        return 0;
+    return 1;
 }
 
 /* Usual arithmetic conversions. A wider signed type on this target can
@@ -2480,7 +2497,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 && !kind_is_decimal(rhs_val_type)
                 && fold_integer_exact(lval, lval2, oper, &exact_value)) {
                 set_exact_integer_result(lval, exact_value);
-            } else if (lval->ltype->isunsigned || lval2->ltype->isunsigned ) {
+            } else if (fold_as_unsigned(lval->ltype) || fold_as_unsigned(lval2->ltype)) {
                 /* The exact integer was the left operand, not this result. */
                 lval->int_const_valid = 0;
                 lval->const_val = calcun(lhs_val_type, lval->const_val, oper, rhs_val_type, lval2->const_val);

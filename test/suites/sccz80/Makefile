@@ -142,8 +142,10 @@ endif
 # unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
 # 80cc still rejects unary + and still types sizeof as signed int.
 # initscalecast.c scales a static sum by the cast type. 80cc uses the symbol.
+# bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
+# fields as unsigned int.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c bfpromote.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
