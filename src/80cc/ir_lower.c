@@ -6705,6 +6705,12 @@ static void note_slot_use(int v);   /* frame-slot use accounting: fwd (defined w
 static char *dsd_drop;
 static int   dsd_drop_nv;
 static int   dsd_viol;
+/* [byte-park] Bytes parked with `push af` in this render, and what went wrong with
+   them: a slot was asked for, or a push was never read back. Pushes and pops must
+   agree in number. */
+static char *bpk_home;
+static int   bpk_viol, bpk_pushes, bpk_pops;
+static int  *bpk_use, *bpk_wr;   /* the last render's slot accesses and stores, by value */
 /* Candidates found by the last instrumented render. */
 static int  *dsd_cand;
 static int   dsd_wide;   /* a four-byte value is among the candidates */
@@ -7075,6 +7081,7 @@ static void bc_step_note_reload(const Func *f, int v)
 static void require_slot(const Func *f, int vreg_id)
 {
     if (slot_off(f, vreg_id) >= 0) return;
+    if (bpk_home && bpk_home[vreg_id]) { bpk_viol = 1; return; }   /* redone with slots */
     /* [dead-slot-drop] A dropped slot reached after all: slot_off has flagged
        the render, whose output is discarded and redone with slots. */
     if (dsd_drop && vreg_id >= 0 && vreg_id < dsd_drop_nv && dsd_drop[vreg_id]) return;
@@ -8101,6 +8108,7 @@ static int wide_slot_untouched(int v, int w)
 
 static void note_slot_use(int v)
 {
+    if (bpk_home && v >= 0 && bpk_home[v]) bpk_viol = 1;
     if (ssr_read && (L.ss_phase == 1 || L.ss_phase == 2) && v >= 0
         && v < ssr_f->n_vregs && L.ss_cur_g >= 0 && L.ss_cur_g < ssr_nops) {
         int off = (ssr_f->vregs[v].flags & IR_VREG_PARAM_IN_PLACE)
@@ -8180,6 +8188,12 @@ static void rec_end(const Func *f)
     L.frame_fully_dead = 0;
     ds_ndead = 0;                    /* [dead-store] per-fn dead-spill list reset */
     ds_last_framed = frame_has_saved_fp(f);   /* [#13] */
+    free(bpk_use); free(bpk_wr); bpk_use = bpk_wr = NULL;
+    if (rec_counting && rec_slotuse && rec_slotwrite && rec_nv >= f->n_vregs) {
+        size_t sz = (size_t)(f->n_vregs > 0 ? f->n_vregs : 1) * sizeof(int);
+        bpk_use = malloc(sz); bpk_wr = malloc(sz);
+        if (bpk_use && bpk_wr) { memcpy(bpk_use, rec_slotuse, sz); memcpy(bpk_wr, rec_slotwrite, sz); }
+    }
     if (!rec_counting) { rec_reset(); return; }
     /* Stop counting BEFORE the reports: our own slot_off() calls below must not
        self-increment rec_slotuse. */
@@ -12159,6 +12173,9 @@ static int ir_lower_func_body(FILE *out, Func *f)
     int ssr_off = 0, ssr_viol = 0;   /* [ss-evidence] fallen back / to fall back */
     long dsd_pre = 0;        /* render size before the drop */
     dsd_ncand = 0;
+    int bpk_done = 0;        /* [byte-park] 1 = parked, not yet accepted, 2 = settled */
+    long bpk_pre = 0;        /* render size before the park */
+    int *bpk_slots = NULL, bpk_frame = 0;
     rearb_bias = 0;
     int hd_retries = 0;      /* [home-demote] unrealizable homes: re-lowers so far */
     ir_alloc_veto_reset();   /* vetoes last across the retries of ONE function */
@@ -12213,6 +12230,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             }
     }
     dsd_viol = 0;
+    bpk_viol = 0; bpk_pushes = 0; bpk_pops = 0;
     /* Render into a DISCARDABLE buffer. The dead-store / dead-frame retries below `goto deadframe_retry` and
        discard the first attempt with `fclose(rout)`, which discards nothing unless rout is a temp file; with
        rout aliased to `out` the retry APPENDED a second copy of the function and z80asm rejected the
@@ -12395,6 +12413,36 @@ static int ir_lower_func_body(FILE *out, Func *f)
         fclose(rout);
         goto deadframe_retry;
     }
+    /* [byte-park] Keep the parks only if every one was popped by its reader and the
+       function got smaller; otherwise put the slots back. */
+    if (bpk_home && rout != out) {
+        int bad = rc != 0 || bpk_viol || bpk_pushes != bpk_pops;
+        if (!bad && bpk_done == 1) {
+            long pos = ftell(rout);
+            bad = render_size(rout) >= bpk_pre;
+            fseek(rout, pos, SEEK_SET);
+        }
+        if (bad) {
+            for (int v = 0; v < f->n_vregs; v++)
+                if (bpk_home[v] && f->vreg_to_phys[v] == IR_PR_STACK)
+                    f->vreg_to_phys[v] = IR_PR_SPILL;
+            free(bpk_home); bpk_home = NULL;
+            if (bpk_done == 1 && bpk_slots) {
+                memcpy(f->vreg_spill_slot, bpk_slots, (size_t)f->n_vregs * sizeof(int));
+                f->frame_size = bpk_frame;
+            } else {
+                ir_assign_slots(f);
+            }
+            bpk_done = 2;
+            hd_nbad = 0;
+            L.cur_frameless = frameless_ok(f);
+            free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+            fclose(rout);
+            if (!opt_disabled("hlpin-reset")) hlpin_off = 0;
+            goto deadframe_retry;
+        }
+        bpk_done = 2;
+    }
     /* [home-demote] The render found a register home it could not realize (a
        slotless value read with its register gone). Demote those vregs to
        IR_PR_SPILL so ir_assign_slots gives them a frame slot, and render again.
@@ -12504,6 +12552,29 @@ static int ir_lower_func_body(FILE *out, Func *f)
             if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
             goto deadframe_retry;
         }
+    }
+    /* [byte-park] A byte this render stored to its slot and read back once rides
+       the stack instead. Not where IX addresses the slot: that is cheap already. */
+    if (!bpk_done && rc == 0 && rout != out && !fp_active(f) && bpk_use && bpk_wr
+        && f->vreg_spill_slot && f->frame_size > 0) {
+        bpk_done = 2;
+        bpk_home = calloc((size_t)f->n_vregs, 1);
+        bpk_slots = malloc((size_t)f->n_vregs * sizeof(int));
+        if (bpk_home && bpk_slots) {
+            memcpy(bpk_slots, f->vreg_spill_slot, (size_t)f->n_vregs * sizeof(int));
+            bpk_frame = f->frame_size;
+            if (ir_byte_park_pick(f, bpk_use, bpk_wr, bpk_home)) {
+                bpk_done = 1;
+                bpk_pre = render_size(rout);
+                ir_assign_slots(f);
+                L.cur_frameless = frameless_ok(f);
+                free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
+                fclose(rout);
+                if (!opt_disabled("hlpin-reset")) hlpin_off = 0;
+                goto deadframe_retry;
+            }
+        }
+        free(bpk_home); bpk_home = NULL;
     }
     /* Dead-frame elision: the render just proved (rec_end) that every spill slot is dead. Re-lower once with
        frame_size=0 so the spill vregs shed their slots and the frame_size==0 IX-elision makes it frameless.
@@ -12631,6 +12702,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
         fseek(rout, pos, SEEK_SET);
     }
     free(dsd_drop); dsd_drop = NULL; dsd_drop_nv = 0;
+    free(bpk_home); bpk_home = NULL;
+    free(bpk_slots);
     /* [IR_IX_VERIFY] sp-mode INDEX-preservation completeness check (debug-gated):
        if the render touched IX/IY but frame_has_saved_ix/iy decided NOT to save
        it, the caller's callee-saved index reg is clobbered — a hole in the save

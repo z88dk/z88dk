@@ -3851,6 +3851,15 @@ static int alu_mem_prefix_ok(const char *p)
 static void byte_alu_operand_emit(FILE *out, const Func *f,
                                   const char *prefix, int m)
 {
+    /* [byte-park] Pushed with AF, so the byte is the high half. HL is free here:
+       the sp-mode slot read below takes it for the address. */
+    if (f->vregs[m].width == 1 && vreg_is_pr_stack(f, m) && stack_parked(m)) {
+        pending_spill_resolve();
+        park_read(out, f, m, "hl");
+        emit(out, "%sh", prefix);
+        hl_about_to_change(-1);
+        return;
+    }
     if (a_has(m))  { emit(out, "%sa", prefix); return; }
     /* Index-half home as an ALU source (add a,iyl / sub iyl / cp iyl …): the
        half is always valid and A is always the other operand, so no prefix

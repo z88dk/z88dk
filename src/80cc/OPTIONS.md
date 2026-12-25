@@ -218,6 +218,7 @@ exists (ADR 0010).
 | `home-swap` | two placed homes are never exchanged even when the swap wins |
 | `stack-spill-multi` | a word read more than once, or nested inside another parked word, stays in a frame slot instead of being parked on the data stack and read back with pop/push |
 | `stack-spill-reuse` | a parked word that has later readers is not read back from the stack while a register still holds it |
+| `byte-park` | in sp mode, a byte stored to its frame slot and read back once by a byte ALU op keeps the slot instead of riding the data stack (`push af` .. `pop hl; and h`) |
 | `idx-add-keep-de` | an add of a register operand into an index-register home forgets that DE still holds the operand |
 | `arg-widen` | a byte argument to a stack slot is no longer zero-extended where it is produced, so one byte argument sends the whole call back to the slot path |
 | `arg-hi-dc` | a byte pushed for a char parameter is zero-extended even though the callee never reads the high byte |

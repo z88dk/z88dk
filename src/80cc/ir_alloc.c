@@ -4661,6 +4661,79 @@ static void ir_stack_spill(Func *f, const int *bb_first_op, const int *def_kind,
 }
 
 
+/* [byte-park] The byte counterpart of ir_stack_spill, run on facts the first render
+   recorded: `use[v]` counts slot accesses, `wr[v]` the stores among them. A byte
+   written to its slot once and read back once, later in the same block, by a byte
+   ALU op can ride the stack instead (`push af` .. `pop hl; op h`). Sets the homes
+   to IR_PR_STACK, marks them in `parked` and returns how many. sp mode only, on
+   the CPUs that park words (ADR 0050). */
+int ir_byte_park_pick(Func *f, const int *use, const int *wr, char *parked)
+{
+    if (!f->vreg_to_phys || opt_disabled("byte-park")) return 0;
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
+          || IS_808x() || IS_GBZ80())) return 0;
+    int n = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        const VReg *vr = &f->vregs[v];
+        if (vr->width != 1 || f->vreg_to_phys[v] != IR_PR_SPILL) continue;
+        if (wr[v] < 1 || use[v] <= wr[v]) continue;
+        if (vr->flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE | IR_VREG_ADDR_TAKEN
+                         | IR_VREG_VOLATILE | IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                         | IR_VREG_SLOT_UNUSED | IR_VREG_CALL_SPLIT
+                         | IR_VREG_AUTOPUSH | IR_VREG_CD_COUNTER))
+            continue;
+        int b = vreg_single_bb(f, v);
+        if (b < 0) continue;
+        const BB *bb = &f->bbs[b];
+        if (bb->live_in && ir_bitset_get((const BitSet *)bb->live_in, v)) continue;
+        if (bb->live_out && ir_bitset_get((const BitSet *)bb->live_out, v)) continue;
+        int lo = -1, hi = -1, ok = 1;
+        for (int j = 0; j < bb->n_ops && ok; j++) {
+            const Op *o = &bb->ops[j];
+            int u[16], nu = ir_op_uses(o, u, (int)(sizeof u / sizeof u[0])), c = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) c++;
+            if (c) { if (lo < 0 || hi >= 0 || c > 1) ok = 0; hi = j; }
+            if (o->dst == v) { if (lo >= 0) ok = 0; lo = j; }
+        }
+        if (!ok || lo < 0 || hi <= lo + 1) continue;
+        OpKind dk = bb->ops[lo].kind;
+        if (dk == IR_CALL || dk == IR_HCALL || dk == IR_ASM || dk == IR_LD_IMM) continue;
+        const Op *uo = &bb->ops[hi];
+        if (uo->kind != IR_AND && uo->kind != IR_OR && uo->kind != IR_XOR
+            && uo->kind != IR_ADD && uo->kind != IR_SUB)
+            continue;
+        if (uo->dst < 0 || f->vregs[uo->dst].width != 1
+            || uo->src[0] < 0 || uo->src[1] < 0)
+            continue;
+        /* The byte must be at the top of the stack when it is read: nothing in
+           between may use the stack, touch another parked value, or be wide
+           (long operands stage through the stack). */
+        for (int j = lo + 1; j <= hi && ok; j++) {
+            const Op *o = &bb->ops[j];
+            if (stack_spill_span_hazard(o->kind)) ok = 0;
+            int r[16 + 8], nr = ir_op_uses(o, r, 16);
+            nr += ir_op_defs(o, r + nr, 8);
+            for (int k = 0; k < nr; k++)
+                if (r[k] >= 0 && r[k] != v
+                    && (f->vregs[r[k]].width > 2 || f->vreg_to_phys[r[k]] == IR_PR_STACK))
+                    ok = 0;
+        }
+        /* A park already open at lo may be the def's own source. */
+        if (ok) {
+            const Op *o = &bb->ops[lo];
+            int r[16], nr = ir_op_uses(o, r, 16);
+            for (int k = 0; k < nr; k++)
+                if (r[k] >= 0 && f->vregs[r[k]].width > 2) ok = 0;
+        }
+        if (!ok) continue;
+        f->vreg_to_phys[v] = IR_PR_STACK;
+        parked[v] = 1;
+        n++;
+    }
+    return n;
+}
+
+
 /* G0 (opt-in IR_GRAPH_PROBE, INERT — no codegen effect). The first stage of the
    interference/pressure-aware allocator (src/80cc/GRAPH_ALLOC_PLAN.md): build the
    grounded per-(access-kind × register × target × mode) benefit and REPORT where it

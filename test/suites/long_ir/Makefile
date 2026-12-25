@@ -1159,6 +1159,19 @@ all: ivsrzx_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,idxaccum,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,bytepark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+bytepark_off.bin: $(SOURCES) bytepark.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -Cc--opt-disable=byte-park -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m
+	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
+# test_flag parks its loaded byte and needs no frame.
+bytepark_asm.ok: bytepark.c
+	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -I$(FRAMEWORK_DIR) -S $< -o bytepark_asm.asm && tr -d '\r' < bytepark_asm.asm > bytepark_asm.lf && mv -f bytepark_asm.lf bytepark_asm.asm
+	@B=`awk '/^\._test_flag$$/ {p=1; next} p && /^\._/ {exit} p' bytepark_asm.asm | tr '\n\t' '; '`; \
+	case "$$B" in *"push af;"*"pop hl; and h;"*) ;; *) echo "bytepark: test_flag does not park its byte: $$B"; exit 1;; esac; \
+	case "$$B" in *"dec sp"*) echo "bytepark: test_flag still has a frame: $$B"; exit 1;; esac
+	@rm -f bytepark_asm.asm
+	@touch $@
+all: bytepark_off.bin bytepark_asm.ok
 $(call longir,acclate,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,acclate_gm,std fp,--genmath,acclate.c)
 $(call longir,signdiv,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)

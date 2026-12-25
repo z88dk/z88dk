@@ -197,6 +197,7 @@ static void park_read(FILE *out, const Func *f, int v, const char *reg)
     int keep = !opt_disabled("stack-spill-multi") && L.n_park > 0
                && cur_op_idx < L.park_last[L.n_park - 1];
     L.pv_expect_pop = 1;          /* [IR_PARK_VERIFY] this pop is the park's */
+    if (f->vregs[v].width == 1) bpk_pops++;
     ss_note_reload(f, v);
     emit_sp(out, -2, "pop\t%s", reg);
     if (keep) {
@@ -223,6 +224,7 @@ static void park_drop_dead(FILE *out, int op_idx)
     }
     while (L.n_park > 0 && L.park_last[L.n_park - 1] < op_idx
            && L.cur_sp_adjust == L.park_adj[L.n_park - 1]) {
+        if (bpk_home && bpk_home[L.park_v[L.n_park - 1]]) bpk_viol = 1;   /* never read */
         emit_sp(out, -2, "inc\tsp");
         emit(out, "inc\tsp");
         if (L.pv_n > 0) { L.pv_n--; }
@@ -1789,6 +1791,11 @@ static void load_byte_to_a(FILE *out, const Func *f, int vreg_id)
     /* Stack-transient word parked at TOS: pop into HL, low byte → A. Before the
        A-cache hit so a stale a_has can't skip the pop. */
     if (vreg_is_pr_stack(f, vreg_id) && stack_parked(vreg_id)) {
+        if (f->vregs[vreg_id].width == 1) {      /* [byte-park] `push af` */
+            park_read(out, f, vreg_id, "af");
+            cache_a(vreg_id);
+            return;
+        }
         park_read(out, f, vreg_id, "hl");
         emit(out, "ld\ta,l");
         cache_a(vreg_id);
@@ -1965,6 +1972,16 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
             }
         }
         emit(out, "ld\ta,%s", sreg);
+    }
+    /* [byte-park] Parked on the stack. A is not advertised as holding it, so the
+       reader goes through the loader that pops. */
+    if (vreg_is_pr_stack(f, vreg_id)) {
+        L.pv_expect_push = 1; L.pv_next_vreg = vreg_id;
+        emit_sp(out, 2, "push\taf");
+        park_note_push(vreg_id);
+        invalidate_a_cache();
+        bpk_pushes++;
+        return;
     }
     /* [dead-store] Dead spill: the slot is written but never read (proven by
        the read/write split, coalescing-checked). Skip the store entirely — A
