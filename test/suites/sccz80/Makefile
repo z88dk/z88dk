@@ -155,8 +155,9 @@ endif
 # longdouble.c accepts double long and folds (long double)1.5. 80cc
 # accepts long double, and still rejects double long.
 # tentarr.c completes a tentative array. 80cc still leaves it incomplete.
+# implicit.c is an omitted type. 80cc still rejects that declaration.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.
@@ -180,7 +181,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
 all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
@@ -664,6 +665,18 @@ test_static_kr_linkage: static_kr.c
 	grep -x -F '	GLOBAL	_typed' static_kr.opt && exit 1 || true
 	grep -x -F '	GLOBAL	_hidden' static_kr.opt && exit 1 || true
 	rm -f static_kr.opt
+
+# f(); is a declaration. The label ._f would be a definition.
+.PHONY: test_impldecl
+test_impldecl: impldecl.c
+	zcc +test -vn -a -compiler=sccz80 impldecl.c -o impldecl.opt
+	grep -x -F '	GLOBAL	_f' impldecl.opt
+	grep -x -F '._f' impldecl.opt && exit 1 || true
+	rm -f impldecl.opt
+	printf '%s\n' 'x;' 'int main(void){ return 0; }' > implbare.c
+	-zcc +test -vn -c -compiler=sccz80 implbare.c -o implbare.o > implbare.output 2>&1
+	grep -F "Missing token, expecting ( got ;" implbare.output
+	rm -f implbare.c implbare.o implbare.output
 
 # A second partial designator, and an overlapping union bitfield, are fatal.
 .PHONY: test_desigoverlap

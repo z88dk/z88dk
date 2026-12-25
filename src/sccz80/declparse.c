@@ -35,6 +35,7 @@ typedef struct {
     int banked;            /* leading __banked: FARACC on the declarator */
     int consumed;          /* a bad statement was diagnosed and skipped */
     int saw_inline;        /* function specifier; not a storage class */
+    int saw_auto;          /* auto or register; not a recorded storage class */
     int long_double;       /* long double or double long was the type */
 } DeclSpecs;
 
@@ -47,6 +48,7 @@ static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
     ds->banked = 0;
     ds->consumed = 0;
     ds->saw_inline = 0;
+    ds->saw_auto = 0;
     ds->long_double = 0;
 }
 
@@ -1082,6 +1084,19 @@ static int take_typeof_spec(void)
     return amatch(word);
 }
 
+/* C90 omits the type only when some other declaration-specifier was
+   written. A bare name is an expression, not `int`. */
+static int specs_imply_int(Type *type, DeclSpecs *ds)
+{
+    if (ds->storage >= 0 || ds->saw_inline || ds->saw_auto || ds->banked
+        || ds->ataddress >= 0)
+        return 1;
+    if (type->isconst || type->isvolatile || type->namespace != NULL
+        || type->isfar)
+        return 1;
+    return 0;
+}
+
 /* Read declaration-specifiers once. Storage, qualifiers, and the integer
    type-specifiers may sit in any C90 order. */
 static Type *parse_type(DeclSpecs *ds)
@@ -1099,8 +1114,11 @@ static Type *parse_type(DeclSpecs *ds)
     for (;;) {
         if (take_qual_or_storage(type, ds))
             continue;
-        if (swallow("auto") || swallow("register"))
+        /* Hints only. The local is still an ordinary stack slot. */
+        if (swallow("auto") || swallow("register")) {
+            ds->saw_auto = 1;
             continue;
+        }
         if (parse_namespace(type))
             continue;
         if (ds->banked == 0 && amatch("__banked")) {
@@ -1201,8 +1219,13 @@ static Type *parse_type(DeclSpecs *ds)
             type->isfar |= wasfar;
             return end_specs(type, ds);
         } else if ( chase_typedef(type) < 0 && typed == 0 ) {
-            FREENULL(type);
-            return NULL;
+            /* Keep the qualifiers already stored on type. */
+            if (specs_imply_int(type, ds) == 0) {
+                FREENULL(type);
+                return NULL;
+            }
+            type->kind = KIND_INT;
+            type->size = 2;
         }
     }
 
@@ -2555,6 +2578,7 @@ void declare_func_kr(void)
     char   sname[NAMESIZE];
     Type  *func;
     enum storage_type storage = STATIK;
+    int    typed_param = 0;
 
     if ( kr_pending_storage == (int)LSTATIC )
         storage = LSTATIC;
@@ -2583,6 +2607,7 @@ void declare_func_kr(void)
         param = parse_type(&specs);
 
         if ( param != NULL ) {
+            typed_param = 1;
             param_array_depth++;
             param = dodeclare2(&param, MODE_NONE, &specs);
             param_array_depth--;
@@ -2607,6 +2632,21 @@ void declare_func_kr(void)
     // Main is __stdc
     if ( strcmp(func->name,"main") == 0 ) {
         func->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL);
+    }
+    /* `f();` declares the function. `{` or a K&R parameter list defines it.
+       An empty list, or only bare names, supplies no parameter types. */
+    if (cmatch(';')) {
+        SYMBOL *sym;
+
+        if (typed_param == 0)
+            func->funcattrs.oldstyle = 1;
+        sym = addglb(func->name, func, ID_VARIABLE, func->kind, 0, storage);
+        if (sym != NULL) {
+            sym->isassigned = 1;
+            if (sym->bss_section == NULL && sym->ctype != NULL)
+                sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
+        }
+        return;
     }
     handle_kr_type_parameters(func);
     // And start the function
