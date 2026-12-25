@@ -139,9 +139,10 @@ CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
-# unaryplus.c is C90 unary +. 80cc still rejects the operator.
+# unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
+# 80cc still rejects unary + and still types sizeof as signed int.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
