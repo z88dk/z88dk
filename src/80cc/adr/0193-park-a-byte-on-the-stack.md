@@ -29,7 +29,8 @@ Gate: `--opt-disable=byte-park` (byte-identical output with it off).
 ## Cost
 
 One more render for a function with a candidate. The worst tick changes in the repository
-benchmarks were on r800: localbench fp +1.2 % (-21 bytes) and bitfieldbench +0.9 % (-5 bytes).
+benchmarks were on r800: bitfieldbench +0.9 % (-5 bytes) and localbench +0.7 % (fp -21 bytes);
+z180 loses 0.3 % on the same two.
 
 ## Not covered
 
