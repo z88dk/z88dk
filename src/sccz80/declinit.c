@@ -1156,7 +1156,11 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
 
             if (cmatch('{'))
                 needbrace = 1;
-            if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR &&
+            /* { L"..." } is the whole array of 16-bit units, the same
+               way { "..." } is the whole char array. */
+            if (type->kind == KIND_ARRAY && type->ptr->size == 2 && see_wide_string())
+                size += init(type, 1);
+            else if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR &&
                 (rcmatch('"') || see_wide_string()))
                 size += init(type, 1);
             else

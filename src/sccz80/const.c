@@ -690,12 +690,22 @@ int hex(char c)
 
 static void raw_string_eol(void);
 
-/* One code unit of a wide literal. A simple escape or an octal escape
-   is the same byte as a narrow literal. Hex consumes every following
-   digit. A universal character name is the code point, not UTF-8.
-   The value has to fit in 16 bits. */
+/* One code unit of a wide literal. A simple escape is the same byte
+   as a narrow literal. An octal escape is at most three digits and
+   keeps the 16-bit value (narrow litchar keeps the low 8 bits).
+   Hex consumes every following digit. A universal character name is
+   the code point, not UTF-8. The value has to fit in 16 bits. */
 static int wide_unit(void)
 {
+    if (ch() == '\\' && nch() >= '0' && nch() <= '7') {
+        int i = 3;
+        int oct = 0;
+
+        gch();
+        while (i-- > 0 && ch() >= '0' && ch() <= '7')
+            oct = (oct << 3) + gch() - '0';
+        return oct;
+    }
     if (ch() == '\\' && nch() != 0 &&
         (nch() == 'x' || nch() == 'u' || nch() == 'U')) {
         gch();
@@ -798,7 +808,10 @@ int tstr(int32_t* val)
     if (cmatch('"') == 0)
         return (0);
     lit_elem = wide ? 2 : 1;
-    do {
+    /* for(;;), not do-while: a wide continuation has already consumed
+       the next opening quote, and do-while continue would test cmatch('"')
+       against the first unit of that piece. */
+    for (;;) {
         while (ch() != '"') {
             if (ch() == 0) {
                 raw_string_eol();
@@ -852,7 +865,9 @@ int tstr(int32_t* val)
                 errorfmt("Cannot concatenate a wide string with a string", 1);
             break;
         }
-    } while (cmatch('"'));
+        if (cmatch('"') == 0)
+            break;
+    }
     if (wide == 0) {
         blanks();
         if (ch() == 'L' && nch() == '"')

@@ -10,6 +10,8 @@ int wmult3 = L'ABC';
 int wempty = L'';
 int whex = L'\x1234';
 int woct = L'\101';
+int woct400 = L'\400';
+int woct777 = L'\777';
 int wucn = L'\u00e9';
 int wsz = sizeof(L"AB");
 int wempty_sz = sizeof(L"");
@@ -20,18 +22,23 @@ static int *wstep = L"ab" + 1;
 int warr[] = L"AB";
 int wcut[2] = L"ABC";
 int rows[2][3] = { L"AB", L"CD" };
+int wbraced[3] = { L"AB" };
+int rowsb[2][3] = { { L"AB" }, { L"CD" } };
 
 struct W {
     int a[3];
     int n;
 };
 struct W wobj = { L"AB", 9 };
+struct W wbr = { { L"AB" }, 7 };
 
 static void test_wide(void)
 {
     const int *q = L"abc";
+    const int *cat = L"AB" L"CD";
     static int local[] = L"Z";
     int step = (L"ab" + 1)[0];
+    int cat2 = (L"AB" L"CD")[2];
 
     assertEqual(wc, 'A');
     assertEqual(L'a', 'a');
@@ -40,6 +47,9 @@ static void test_wide(void)
     assertEqual(wempty, 0);
     assertEqual(whex, 0x1234);
     assertEqual(woct, 'A');
+    assertEqual(woct400, 256);
+    assertEqual(woct777, 511);
+    assertEqual((int)'\400', 0);
     assertEqual(wucn, 0xe9);
     assertEqual(L'\n', '\n');
     assertEqual(wsz, 3 * (int)sizeof(int));
@@ -74,6 +84,20 @@ static void test_wide(void)
     assertEqual(wobj.a[1], 'B');
     assertEqual(wobj.a[2], 0);
     assertEqual(wobj.n, 9);
+    assertEqual(wbraced[0], 'A');
+    assertEqual(wbraced[1], 'B');
+    assertEqual(wbraced[2], 0);
+    assertEqual(rowsb[0][0], 'A');
+    assertEqual(rowsb[1][1], 'D');
+    assertEqual(rowsb[1][2], 0);
+    assertEqual(wbr.a[0], 'A');
+    assertEqual(wbr.a[2], 0);
+    assertEqual(wbr.n, 7);
+    assertEqual(cat[0], 'A');
+    assertEqual(cat[2], 'C');
+    assertEqual(cat[4], 0);
+    assertEqual(cat2, 'C');
+    assertEqual(L"\400"[0], 256);
     assertEqual(local[0], 'Z');
     assertEqual(local[1], 0);
 }
