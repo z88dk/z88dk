@@ -6231,6 +6231,7 @@ static inline int *wide_acc_cell(const Func *f, int vreg)
 static FILE        *cur_lazy_out;
 static const Func  *cur_lazy_func;
 static int          cur_op_idx;
+static const Op    *op_in_flight;   /* the op lower_op is on, NULL between ops */
 /* Current BB being lowered (set per-op by lower_func). Read by the AND-mask +
    shift-test peephole to inspect successor BBs' first ops, and by the windowed
    A-carry safety scan in the register-cache helpers. */
@@ -6357,6 +6358,23 @@ static int idx_home_dead(int pr)
         || (pr == IR_PR_IY && (dead_idx_mask & IR_R_IY));
 }
 
+/* True iff the function calls through a __z88dk_fastcall or __sdcccall(1)
+   pointer: gen_call loads the target into the idx2 register, which is callee-
+   saved, so entry must save it. A __far pointer goes through l_farcall. */
+static int func_fnptr_in_idx(const Func *f)
+{
+    if (!f || fnptr_by_ret()) return 0;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            const CallInfo *ci = o->kind == IR_CALL ? o->call : NULL;
+            if (ci && !ci->target && ci->fnptr_vreg >= 0 && !ci->far_fnptr
+                && (ci->abi == IR_ABI_FASTCALL || (ci->flags & SDCCCALL1)))
+                return 1;
+        }
+    return 0;
+}
+
 /* True iff entry saved IY for an idx3 (second-index) residency home. IY is
    callee-saved, so a function parking a loop-carried word there push/pop's it
    in the prologue/epilogue; the saved IY sits between the locals and the return
@@ -6364,7 +6382,10 @@ static int idx_home_dead(int pr)
    sp-mode only (idx3_reg == IY); interrupts save IY via their own push-all. */
 static int frame_has_saved_iy(const Func *f)
 {
-    if (!f || f->is_naked || f->is_interrupt || !f->vreg_to_phys) return 0;
+    if (!f || f->is_naked || f->is_interrupt) return 0;
+    /* fp mode: idx2 is IY, and a fastcall pointer call puts its target there */
+    if (ir_idx2_reg() == IR_PR_IY && func_fnptr_in_idx(f)) return 1;
+    if (!f->vreg_to_phys) return 0;
     for (int i = 0; i < f->n_vregs; i++) {
         int p = ir_home_assigned(f, i);
         if (idx_home_dead(p)) continue;
@@ -6410,8 +6431,8 @@ static int func_has_indirect_call(const Func *f)
                 /* only fastcall, sdcccall(1) and far dispatch use IX */
                 const CallInfo *ci = o->call;
                 if (opt_disabled("ix-indirect") || ci->far_fnptr
-                    || ci->abi == IR_ABI_FASTCALL
-                    || (ci->flags & SDCCCALL1))
+                    || (!fnptr_by_ret() && (ci->abi == IR_ABI_FASTCALL
+                                            || (ci->flags & SDCCCALL1))))
                     return 1;
             }
         }
@@ -15060,7 +15081,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             } else if (op->kind == IR_RET) {
                 rc = lower_ret(out, f, op);
             } else {
+                op_in_flight = op;
                 rc = lower_op(out, f, op);
+                op_in_flight = NULL;
             }
             /* The op committed a new value for dst in HL, DE still names dst
                and nothing has set DE since: DE holds the OLD value (the op, or

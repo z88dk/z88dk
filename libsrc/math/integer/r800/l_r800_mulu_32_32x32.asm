@@ -1,9 +1,10 @@
-; r800 override for l_mulu_32_32x32 (see l_r800_muls_32_32x32.asm for the
-; signed wrapper). r800 objects stay z80-stamped (no __CPU_R800__ at
-; z80asm level), so the __CPU_KC160__/__CPU_Z80N__/... dispatch in the
-; generic l_mulu_32_32x32.asm can't reach r800 - this file's PUBLIC
-; l_mulu_32_32x32 overrides it directly (link -lr800_opt before the
-; default clib, see zcc.c).
+; r800 32x32 -> 32 multiply (see l_r800_muls_32_32x32.asm for the signed
+; wrapper). r800 objects stay z80-stamped (no __CPU_R800__ at z80asm
+; level), so the __CPU_KC160__/__CPU_Z80N__/... dispatch in the generic
+; l_mulu_32_32x32.asm can't reach r800 - l_r800_mulu_32_32x32_override.asm
+; gives this routine the generic names. They are not PUBLIC here: the
+; wrapper pulls this module in by its r800 name, and the generic one may
+; be linked already.
 ;
 ; Built from three muluw hl,de 16x16->32 hardware partials instead of the
 ; 8x8 `mul` partials the other CPUs' l_*_mulu_32_32x32 use:
@@ -17,7 +18,25 @@ SECTION code_clib
 SECTION code_math
 
 PUBLIC l_r800_mulu_32_32x32
-PUBLIC l_mulu_32_32x32
+PUBLIC l0_r800_mulu_32_32x32
+
+l0_r800_mulu_32_32x32:
+
+   ; the entry the 64-bit multiplies use
+   ;
+   ; enter : dede' = 32-bit operand x (high words in the active set)
+   ;         bcbc' = 32-bit operand y
+
+    push bc                     ; y_hi
+    exx
+    push de                     ; x_lo
+    ld h,b
+    ld l,c                      ; hl' = y_lo
+    pop bc
+    pop de                      ; de' = y_hi
+    push bc
+    exx
+    pop hl                      ; dehl = x, dehl' = y
 
    ; compute:  dehl = dehl * dehl'
    ;
@@ -29,7 +48,6 @@ PUBLIC l_mulu_32_32x32
    ; uses  : af, bc, de, hl, bc', de', hl'
 
 l_r800_mulu_32_32x32:
-l_mulu_32_32x32:
 
     ; stash the six operand halves needed for the three partials, in the
     ; order they'll be popped: A_lo,B_hi, A_hi,B_lo, A_lo,B_lo

@@ -18,6 +18,61 @@ static int call_return_uses_hl(const Func *f, const CallInfo *ci, int sc1)
     return width <= 4;
 }
 
+/* Is v's value in B or C now, whole or as a byte? */
+static int arg_reads_bc(const Func *f, int v)
+{
+    if (v < 0) return 0;
+    PhysReg bh = byte_home_phys(f, v);
+    return bc_has(v) || vreg_in_pr_bc(f, v) || bh == IR_PR_B || bh == IR_PR_C;
+}
+
+/* A call through a pointer whose register arguments need HL, DE and A: push the
+   return address and then the target, for a `ret` once the arguments are
+   loaded. &__i64_acc goes first when the callee returns a long long. BC carries
+   the addresses, as the call kills it and a live value was pushed already; but
+   an argument that is read from BC later must not lose it, and then HL or DE
+   does. Returns the bytes pushed below the return address. */
+static int push_fnptr_ret(FILE *out, Func *f, const CallInfo *ci, int lbl, int adj, int pre)
+{
+    int in_bc = 0, in_de = 0, acc = ci->ret_longlong ? 2 : 0;
+    for (int i = 0; i < ci->n_args; i++) {
+        in_bc |= arg_reads_bc(f, ci->args[i]);
+        in_de |= de_has(ci->args[i]) || L.rs.dehl == ci->args[i]
+              || ci->args[i] == g_hc.func_whome || byte_home_is_de_lane(ci->args[i]);
+    }
+    if (in_bc && !hl_has(ci->fnptr_vreg)) {
+        /* HL is free until the target is loaded */
+        if (acc) { emit(out, "ld\thl,__i64_acc"); emit(out, "push\thl"); }
+        emit(out, "ld\thl,L_f%d_fcret_%d", L.func_emit_idx, lbl);
+        emit(out, "push\thl");
+        invalidate_hl_cache();
+        if (pre) L.cur_sp_adjust += acc + 2;
+        load_to_hl_adj(out, f, ci->fnptr_vreg, pre ? 0 : adj + acc + 2);
+        if (pre) L.cur_sp_adjust -= acc + 2;
+        emit(out, "push\thl");
+    } else if (in_bc && in_de) {
+        /* the target is in HL and arguments are in both pairs */
+        if (acc) {
+            emit(out, "push\thl");
+            emit(out, "ld\thl,__i64_acc");
+            emit(out, "ex\t(sp),hl");
+        }
+        emit(out, "push\thl");
+        emit(out, "ld\thl,L_f%d_fcret_%d", L.func_emit_idx, lbl);
+        emit(out, "ex\t(sp),hl");
+        emit(out, "push\thl");
+    } else {
+        const char *rr = in_bc ? "de" : "bc";
+        load_to_hl_adj(out, f, ci->fnptr_vreg, pre ? 0 : adj);
+        if (acc) { emit(out, "ld\t%s,__i64_acc", rr); emit(out, "push\t%s", rr); }
+        emit(out, "ld\t%s,L_f%d_fcret_%d", rr, L.func_emit_idx, lbl);
+        emit(out, "push\t%s", rr);
+        emit(out, "push\thl");
+        if (!in_bc) invalidate_bc_cache();
+    }
+    return acc;
+}
+
 static int gen_call(FILE *out, Func *f, const Op *op)
 {
     CallInfo *ci = op->call;
@@ -251,7 +306,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
        not the frame pointer) when free, else push it and dispatch via the
        pushed-retaddr `ret` fallback below. */
     int idx_dispatch = is_indirect && (is_fastcall || sc1) && !ci->far_fnptr;
-    int fc_pr = idx_dispatch ? ir_idx2_reg() : IR_PR_NONE;
+    int fc_pr = idx_dispatch && !fnptr_by_ret() ? ir_idx2_reg() : IR_PR_NONE;
     const char *fc_idx = (fc_pr == IR_PR_IX) ? "ix"
                        : (fc_pr == IR_PR_IY) ? "iy" : NULL;
     /* No free index reg (idx2 off, target reserves one, or 808x/gbz80): the
@@ -278,20 +333,10 @@ static int gen_call(FILE *out, Func *f, const Op *op)
            reg-arg/sc1 slot offsets below; &__i64_acc rides pushed_bytes so the
            caller-cleanup pops it. */
         fcret_lbl = L.fc_ret_label_counter++;
-        load_to_hl_adj(out, f, ci->fnptr_vreg,
-                       pre ? 0 : pushed_bytes + sp_adj_extra);
-        if (ci->ret_longlong) {
-            /* hidden &__i64_acc must sit just above the return address */
-            emit(out, "ld\tbc,__i64_acc");
-            emit(out, "push\tbc");
-            pushed_bytes += 2;
-            if (pre) L.cur_sp_adjust += 2;
-        }
-        emit(out, "ld\tbc,L_f%d_fcret_%d", L.func_emit_idx, fcret_lbl);
-        emit(out, "push\tbc");          /* return address (below the fnptr) */
-        emit(out, "push\thl");          /* fnptr on TOS — `ret` jumps to it */
+        int acc = push_fnptr_ret(out, f, ci, fcret_lbl, pushed_bytes + sp_adj_extra, pre);
+        pushed_bytes += acc;
         fnptr_pushed = 4;
-        if (pre) L.cur_sp_adjust += 4;
+        if (pre) L.cur_sp_adjust += acc + 4;
         invalidate_hl_cache();
     }
 
