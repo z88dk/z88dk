@@ -128,7 +128,10 @@ endif
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
 # stdcorder_r2l.c is the -set-r2l-by-default lock. The wildcard would
 # compile it without that switch.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c,$(CFILES))
+# implconv_*.c locks an implicit declaration yielding to a later
+# convention. The checks need the warning text and, for __smallc,
+# -set-r2l-by-default.
+CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -158,7 +161,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -1287,3 +1290,148 @@ test_rc2014_%_CODE.bin: $(SOURCES) %.c
 
 clean:
 	rm -f *.bin *.map $(OBJECTS) zcc_opt.def *~ *.lis
+
+# Implicit declaration yields to a later convention keyword.
+# An explicit declaration keeps its convention. sccz80 only.
+# Leading __FASTCALL__ and __CALLEE__ are explicit. __LIB__ and
+# __SAVEFRAME__ are not. A second extern that disagrees replaces
+# the first and warns.
+.PHONY: test_implconv
+test_implconv: implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c implconv_ordinary.golden
+	@set -e; \
+	d=/tmp/implconv-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	norm() { grep -v -e C_LINE -e 'compile time' -e '^[[:space:]]*MODULE[[:space:]]' -e '^;  Version:' "$$1"; }; \
+	gbody() { awk '/^; Function g flags/ { p = 1 } p && /^; Function / && !/^; Function g flags/ { exit } p { print }' "$$1"; }; \
+	need() { grep -F "$$1" "$$d/cc.log" >/dev/null || { echo "missing warning: $$1"; cat "$$d/cc.log"; exit 1; }; }; \
+	forbid() { if grep -F "$$1" "$$d/cc.log" >/dev/null; then echo "unexpected warning: $$1"; cat "$$d/cc.log"; exit 1; fi; }; \
+	build() { \
+	  rm -f "$$d/t.bin" "$$d/cc.log"; \
+	  ( cd "$$d" && zcc +test -vn -compiler=sccz80 "$$@" -o t.bin >cc.log 2>&1 ) || { echo "compile failed"; cat "$$d/cc.log"; exit 1; }; \
+	}; \
+	asmof() { \
+	  rm -f "$$d/cell.asm" "$$d/a.log"; \
+	  ( cd "$$d" && zcc +test -vn -compiler=sccz80 -a -o cell.asm "$$@" >a.log 2>&1 ) || { echo "asm failed"; cat "$$d/a.log"; exit 1; }; \
+	}; \
+	tick() { z88dk-ticks -w 30 "$$d/t.bin" >/dev/null || { echo "ticks failed: $$1"; exit 1; }; }; \
+	has() { grep -F "$$1" "$$d/g.lst" >/dev/null || { echo "asm missing: $$1"; cat "$$d/g.lst"; exit 1; }; }; \
+	build "$(CURDIR)/implconv_stdc.c"; \
+	need "changes the calling convention"; \
+	tick stdc; \
+	asmof "$(CURDIR)/implconv_stdc.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000000 __stdc"; \
+	has "parameter 'int a' at 2"; \
+	has "parameter 'int b' at 4"; \
+	build -set-r2l-by-default "$(CURDIR)/implconv_smallc.c"; \
+	need "changes the calling convention"; \
+	tick smallc; \
+	rm -f "$$d/cell.asm" "$$d/a.log"; \
+	( cd "$$d" && zcc +test -vn -compiler=sccz80 -set-r2l-by-default -a -o cell.asm "$(CURDIR)/implconv_smallc.c" >a.log 2>&1 ); \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000200 __smallc"; \
+	has "parameter 'int b' at sp+2"; \
+	has "parameter 'int a' at sp+4"; \
+	build "$(CURDIR)/implconv_callee.c"; \
+	need "changes the calling convention"; \
+	tick callee; \
+	asmof "$(CURDIR)/implconv_callee.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000240 __smallc __z88dk_callee"; \
+	awk 'BEGIN { s = 0 } $$0 ~ /^[[:space:]]*pop[[:space:]]+bc$$/ { if (s == 0) s = 1; next } $$0 ~ /^[[:space:]]*pop[[:space:]]+af$$/ { if (s == 1 || s == 2) s++; next } $$0 ~ /^[[:space:]]*push[[:space:]]+bc$$/ { if (s == 3) s = 4; next } $$0 ~ /^[[:space:]]*ret$$/ { if (s == 4) found = 1 } END { exit !found }' "$$d/g.lst" || { echo "callee epilogue missing arg pops"; cat "$$d/g.lst"; exit 1; }; \
+	build "$(CURDIR)/implconv_fast.c"; \
+	need "changes the calling convention"; \
+	forbid "Cannot define function"; \
+	tick fast; \
+	asmof "$(CURDIR)/implconv_fast.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000208 __smallc __z88dk_fastcall"; \
+	build "$(CURDIR)/implconv_omit.c"; \
+	forbid "calling convention"; \
+	tick omit; \
+	build "$(CURDIR)/implconv_conflict.c"; \
+	need "the declaration is used"; \
+	tick conflict; \
+	build "$(CURDIR)/implconv_proto.c"; \
+	need "Declaration of"; \
+	need "changes the calling convention"; \
+	forbid "Definition of"; \
+	tick proto; \
+	build "$(CURDIR)/implconv_reproto.c"; \
+	need "the earlier declaration is used"; \
+	tick reproto; \
+	build "$(CURDIR)/implconv_faststrip.c"; \
+	need "Cannot define function"; \
+	need "more than 1 argument"; \
+	tick faststrip; \
+	asmof "$(CURDIR)/implconv_faststrip.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000000 __stdc"; \
+	if grep -F "__z88dk_fastcall" "$$d/g.lst" >/dev/null; then echo "fastcall bit was not cleared"; exit 1; fi; \
+	build "$(CURDIR)/implconv_leadfast.c"; \
+	need "the declaration is used"; \
+	forbid "Cannot define function"; \
+	tick leadfast; \
+	asmof "$(CURDIR)/implconv_leadfast.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000000 __stdc"; \
+	if grep -F "__z88dk_fastcall" "$$d/g.lst" >/dev/null; then echo "definition fastcall bit leaked"; exit 1; fi; \
+	build "$(CURDIR)/implconv_leadcallee.c"; \
+	need "the declaration is used"; \
+	tick leadcallee; \
+	asmof "$(CURDIR)/implconv_leadcallee.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000000 __stdc"; \
+	if grep -F "__z88dk_callee" "$$d/g.lst" >/dev/null; then echo "definition callee bit leaked"; exit 1; fi; \
+	build "$(CURDIR)/implconv_leadsdcc.c"; \
+	need "the declaration is used"; \
+	tick leadsdcc; \
+	asmof "$(CURDIR)/implconv_leadsdcc.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000000 __stdc"; \
+	if grep -F "__z88dk_sdccdecl" "$$d/g.lst" >/dev/null; then echo "definition sdccdecl bit leaked"; exit 1; fi; \
+	build "$(CURDIR)/implconv_leadproto.c"; \
+	need "the earlier declaration is used"; \
+	tick leadproto; \
+	asmof "$(CURDIR)/implconv_leadproto.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000200 __smallc"; \
+	if grep -F "__z88dk_fastcall" "$$d/g.lst" >/dev/null; then echo "leading second prototype adopted fastcall"; exit 1; fi; \
+	build "$(CURDIR)/implconv_leadadopt.c"; \
+	need "changes the calling convention"; \
+	forbid "Definition of"; \
+	tick leadadopt; \
+	asmof "$(CURDIR)/implconv_leadadopt.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000208 __smallc __z88dk_fastcall"; \
+	build "$(CURDIR)/implconv_extern.c"; \
+	need "this declaration is used"; \
+	tick extern; \
+	asmof "$(CURDIR)/implconv_extern.c"; \
+	gbody "$$d/cell.asm" > "$$d/g.lst"; \
+	has "Function g flags 0x00000200 __smallc"; \
+	build "$(CURDIR)/implconv_leadagree.c"; \
+	forbid "calling convention"; \
+	tick leadagree; \
+	build "$(CURDIR)/implconv_leadquiet.c"; \
+	forbid "calling convention"; \
+	tick leadquiet; \
+	asmof "$(CURDIR)/implconv_leadquiet.c"; \
+	grep -F "Function g flags 0x00000100 __stdc __z88dk_saveframe" "$$d/cell.asm" >/dev/null || { echo "saveframe flag dropped"; cat "$$d/cell.asm"; exit 1; }; \
+	grep -F "Function h flags 0x00000080 __stdc" "$$d/cell.asm" >/dev/null || { echo "library flag dropped"; cat "$$d/cell.asm"; exit 1; }; \
+	build "$(CURDIR)/implconv_twloc.c"; \
+	need "the earlier declaration is used"; \
+	grep -F 'implconv_twloc.c":14; the earlier declaration is used' "$$d/cc.log" >/dev/null || { echo "prototype warning does not cite the definition"; cat "$$d/cc.log"; exit 1; }; \
+	tick twloc; \
+	rm -f "$$d/t.bin" "$$d/cc.log"; \
+	( cd "$$d" && zcc +test -vn -compiler=sccz80 -o t.bin "$(CURDIR)/implconv_retmis.c" >cc.log 2>&1 ) || true; \
+	need "does not match declaration"; \
+	forbid "calling convention"; \
+	build "$(CURDIR)/implconv_ordinary.c"; \
+	forbid "calling convention"; \
+	tick ordinary; \
+	rm -f "$$d/ordinary.asm" "$$d/a.log"; \
+	( cd "$$d" && zcc +test -vn -compiler=sccz80 -O0 -a -o ordinary.asm "$(CURDIR)/implconv_ordinary.c" >a.log 2>&1 ); \
+	norm "$$d/ordinary.asm" > "$$d/norm.asm"; \
+	diff -u "$(CURDIR)/implconv_ordinary.golden" "$$d/norm.asm"

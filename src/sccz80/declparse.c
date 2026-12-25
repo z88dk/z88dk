@@ -1171,6 +1171,7 @@ static void parse_trailing_modifiers(Type *type)
     char shortcall_hl = 0;
     while (1) {
         if (amatch("__z88dk_fastcall") || amatch("__FASTCALL__")) {
+            type->funcattrs.explicit_conv = 1;
             if( type->parameters && array_len(type->parameters) != 1 ) {
                 warningfmt("sdcc-compat", "SDCC only supports a single parameter for __z88dk_fastcall\n");
             }
@@ -1182,14 +1183,17 @@ static void parse_trailing_modifiers(Type *type)
             type->flags |= FASTCALL;
             type->flags &= ~FLOATINGDECL;
         } else if (amatch("__z88dk_callee") || amatch("__CALLEE__")) {
+            type->funcattrs.explicit_conv = 1;
             type->flags |= CALLEE;
             type->flags &= ~FLOATINGDECL;
         } else if (amatch("__z88dk_saveframe") || amatch("__SAVEFRAME__")) {
             type->flags |= SAVEFRAME;
         } else if (amatch("__smallc")) {
+            type->funcattrs.explicit_conv = 1;
             type->flags |= SMALLC;
             type->flags &= ~FLOATINGDECL;
         } else if (amatch("__stdc")) {
+            type->funcattrs.explicit_conv = 1;
             type->flags &= ~(SMALLC|FLOATINGDECL);
         } else if (amatch("__naked")) {
             type->flags |= NAKED;
@@ -1243,6 +1247,7 @@ static void parse_trailing_modifiers(Type *type)
             type->flags &= ~BANKED;
             type->flags |= NONBANKED;
         } else if ( amatch("__z88dk_sdccdecl")) {
+            type->funcattrs.explicit_conv = 1;
             type->flags |= SDCCDECL;
             type->flags &= ~(SMALLC|FLOATINGDECL);
             continue;
@@ -2021,7 +2026,64 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         // A file static sized by its initialiser gets its record once sized; other globals get theirs at the end of the file
         int pending = storage == LSTATIC && debug_size_pending(type);
 
+        /* addglb replaces an extern symbol's type, so the compare below
+           never sees the old convention. Remember it and warn here.
+           The new type is the one the symbol keeps. */
+        uint32_t prev_conv = 0;
+        int prev_func = 0;
+        int prev_implicit = 0;
+        if ( type->kind == KIND_FUNC ) {
+            SYMBOL *prev = findglb(type->name);
+
+            if ( prev != NULL && prev->ctype != NULL && prev->ctype->kind == KIND_FUNC ) {
+                prev_func = 1;
+                prev_conv = prev->ctype->flags;
+                prev_implicit = prev->implicit_decl;
+            }
+        }
+
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
+        if ( prev_func && sym != NULL && sym->ctype == type
+             && prev_implicit == 0 && type->funcattrs.explicit_conv ) {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            if ( ((prev_conv ^ type->flags) & conv) != 0 ) {
+                warningfmt("incompatible-function-types",
+                    "Declaration of '%s' has a calling convention that does not match the declaration at %s; this declaration is used",
+                    type->name, sym->declared_location);
+            }
+        }
+        /* Calling-convention bits a call and a frame have to share. */
+        if (sym != NULL && type->kind == KIND_FUNC && sym->ctype != NULL
+            && sym->ctype->kind == KIND_FUNC && sym->ctype != type) {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            if (sym->implicit_decl && type_matches(sym->ctype, type)) {
+                /* The first sight was a call. This declaration is the convention. */
+                if (type->funcattrs.explicit_conv
+                    && ((sym->ctype->flags ^ type->flags) & conv) != 0) {
+                    warningfmt("incompatible-function-types",
+                        "Declaration of '%s' changes the calling convention from the implicit declaration at %s; calls before this declaration used the implicit convention",
+                        type->name, sym->declared_location);
+                }
+                sym->ctype->flags = type->flags;
+                sym->ctype->funcattrs.explicit_conv = type->funcattrs.explicit_conv;
+                sym->ctype->funcattrs.params_offset = type->funcattrs.params_offset;
+                sym->ctype->funcattrs.interrupt = type->funcattrs.interrupt;
+                sym->ctype->funcattrs.shortcall_rst = type->funcattrs.shortcall_rst;
+                sym->ctype->funcattrs.shortcall_value = type->funcattrs.shortcall_value;
+                sym->ctype->funcattrs.hlcall_module = type->funcattrs.hlcall_module;
+                sym->ctype->funcattrs.hlcall_addr = type->funcattrs.hlcall_addr;
+                sym->flags = type->flags;
+                sym->implicit_decl = 0;
+                snprintf(sym->declared_location, sizeof(sym->declared_location), "%s:%d", Filename, lineno);
+            } else if (sym->implicit_decl == 0 && type->funcattrs.explicit_conv
+                       && ((sym->ctype->flags ^ type->flags) & conv) != 0) {
+                warningfmt("incompatible-function-types",
+                    "Declaration of '%s' has a calling convention that does not match the declaration at %s; the earlier declaration is used",
+                    type->name, sym->declared_location);
+            }
+        }
         sym->isassigned = 1; // Assigned to 0
      
         snprintf(drop_name, sizeof(drop_name), "%s", type->name);
@@ -2361,6 +2423,10 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
 
     if ( type->kind == KIND_FUNC ) {
         type->flags |= flags;
+        /* Leading __FASTCALL__ and __CALLEE__ are written conventions.
+           __LIB__ and __SAVEFRAME__ are not. */
+        if ( flags & (FASTCALL|CALLEE) )
+            type->funcattrs.explicit_conv = 1;
     } else if ( banked ) {
         type->flags |= FARACC;
     }
@@ -2928,9 +2994,12 @@ static void declfunc(Type *functype, enum storage_type storage)
         if ( storage == LSTATIC && currfn->storage != LSTATIC) {
             errorfmt("Static declaration of '%s' follows non-static declaration at %s",1,functype->name, currfn->declared_location);
         }
+        int conv_ok = 1;
+
         if ( type_matches(currfn->ctype, functype) == 0 ) {
             UT_string *output;
 
+            conv_ok = 0;
             utstring_new(output);
 
             utstring_printf(output,"Definition of '%s': ", functype->name);
@@ -2944,8 +3013,45 @@ static void declfunc(Type *functype, enum storage_type storage)
                 return;
             }
         }
-        // Take the prototype flags
-        currfn->flags = functype->flags = (functype->flags & ~(SMALLC)) | currfn->ctype->flags;
+        /* An implicit call is not a prototype: the default convention was
+           only what that call emitted. The definition decides the frame,
+           the epilogue (ctype->flags & CALLEE) and every later call. */
+        if (currfn->implicit_decl && currfn->ctype != NULL) {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            /* A return-type error already names the mismatch. Do not add
+               a convention warning on that path. */
+            if (conv_ok && ((currfn->ctype->flags ^ functype->flags) & conv) != 0) {
+                warningfmt("incompatible-function-types",
+                    "Definition of '%s' changes the calling convention from the implicit declaration at %s; calls before this definition used the implicit convention",
+                    functype->name, currfn->declared_location);
+            }
+            currfn->implicit_decl = 0;
+            currfn->ctype->flags = functype->flags;
+            currfn->ctype->funcattrs.explicit_conv = functype->funcattrs.explicit_conv;
+            currfn->ctype->funcattrs.params_offset = functype->funcattrs.params_offset;
+            currfn->ctype->funcattrs.interrupt = functype->funcattrs.interrupt;
+            currfn->ctype->funcattrs.shortcall_rst = functype->funcattrs.shortcall_rst;
+            currfn->ctype->funcattrs.shortcall_value = functype->funcattrs.shortcall_value;
+            currfn->ctype->funcattrs.hlcall_module = functype->funcattrs.hlcall_module;
+            currfn->ctype->funcattrs.hlcall_addr = functype->funcattrs.hlcall_addr;
+            currfn->flags = functype->flags;
+            /* Later mismatches cite this definition, not the implicit call. */
+            snprintf(currfn->declared_location, sizeof(currfn->declared_location), "%s:%d", Filename, lineno);
+        } else {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            if (conv_ok && currfn->ctype != NULL && functype->funcattrs.explicit_conv
+                && ((functype->flags ^ currfn->ctype->flags) & conv) != 0) {
+                warningfmt("incompatible-function-types",
+                    "Definition of '%s' has a calling convention that does not match the declaration at %s; the declaration is used",
+                    functype->name, currfn->declared_location);
+            }
+            /* Convention bits come from the declaration. FASTCALL, CALLEE
+               and SDCCDECL written only on the definition do not stay.
+               NAKED, CRITICAL, SAVEFRAME and the other definition flags do. */
+            currfn->flags = functype->flags = (functype->flags & ~conv) | currfn->ctype->flags;
+        }
         if ( currfn->ctype->funcattrs.params_offset ) 
             functype->funcattrs.params_offset = currfn->ctype->funcattrs.params_offset;
         functype->funcattrs.shortcall_rst = currfn->ctype->funcattrs.shortcall_rst;

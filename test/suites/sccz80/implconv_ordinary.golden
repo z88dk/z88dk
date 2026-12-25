@@ -1,0 +1,354 @@
+;* * * * *  Small-C/Plus z88dk * * * * *
+;
+;	Reconstructed for z80 Module Assembler
+;
+
+
+
+
+
+	INCLUDE "z80_crt0.hdr"
+
+
+	SECTION	code_compiler
+
+; Function p_plain flags 0x00000200 __smallc 
+; int p_plain(int a, int b)
+; parameter 'int b' at sp+2 size(2)
+; parameter 'int a' at sp+4 size(2)
+._p_plain
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	ret
+
+
+
+; Function p_smallc flags 0x00000200 __smallc 
+; int p_smallc(int a, int b)
+; parameter 'int b' at sp+2 size(2)
+; parameter 'int a' at sp+4 size(2)
+._p_smallc
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	ret
+
+
+
+; Function p_stdc flags 0x00000000 __stdc 
+; int p_stdc(int a, int b)
+; parameter 'int a' at 2 size(2)
+; parameter 'int b' at 4 size(2)
+._p_stdc
+	ld	hl,2	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,6	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	ret
+
+
+
+; Function p_callee flags 0x00000240 __smallc __z88dk_callee 
+; int p_callee(int a, int b)
+; parameter 'int b' at sp+2 size(2)
+; parameter 'int a' at sp+4 size(2)
+._p_callee
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,4	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	pop	bc
+	pop	af
+	pop	af
+	push	bc
+	ret
+
+
+
+; Function p_fast flags 0x00000208 __smallc __z88dk_fastcall 
+; int p_fast(int a)
+; parameter 'int a' at sp+2 size(2)
+._p_fast
+	push	hl
+	ld	hl,0	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	pop	bc
+	ret
+
+
+
+; Function p_sdcc flags 0x00002000 __z88dk_sdccdecl __stdc 
+; int p_sdcc(int a, int b)
+; parameter 'int a' at 2 size(2)
+; parameter 'int b' at 4 size(2)
+._p_sdcc
+	ld	hl,2	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,6	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	ret
+
+
+
+; Function p_omit flags 0x00000000 __stdc 
+; int p_omit(int a, int b)
+; parameter 'int a' at 2 size(2)
+; parameter 'int b' at 4 size(2)
+._p_omit
+	ld	hl,2	;const
+	add	hl,sp
+	call	l_gint	;
+	ld	b,h
+	ld	c,l
+	add	hl,hl
+	add	hl,hl
+	add	hl,bc
+	add	hl,hl
+	push	hl
+	ld	hl,6	;const
+	add	hl,sp
+	call	l_gint	;
+	pop	de
+	add	hl,de
+	ret
+
+
+	SECTION	data_compiler
+._A
+	defw	3
+	SECTION	code_compiler
+	SECTION	data_compiler
+._B
+	defw	4
+	SECTION	code_compiler
+
+; Function main flags 0x00000000 __stdc 
+; int main()
+._main
+	ld	hl,(_A)
+	push	hl
+	ld	hl,(_B)
+	push	hl
+	call	_p_plain
+	pop	bc
+	pop	bc
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_4	;
+	ld	hl,1	;const
+	ret
+
+
+.i_4
+	ld	hl,(_A)
+	push	hl
+	ld	hl,(_B)
+	push	hl
+	call	_p_smallc
+	pop	bc
+	pop	bc
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_5	;
+	ld	hl,2	;const
+	ret
+
+
+.i_5
+	ld	hl,(_B)
+	push	hl
+	ld	hl,(_A)
+	push	hl
+	call	_p_stdc
+	pop	bc
+	pop	bc
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_6	;
+	ld	hl,3	;const
+	ret
+
+
+.i_6
+	ld	hl,(_A)
+	push	hl
+	ld	hl,(_B)
+	push	hl
+	call	_p_callee
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_7	;
+	ld	hl,4	;const
+	ret
+
+
+.i_7
+	ld	hl,(_A)
+	call	_p_fast
+	ld	de,30
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_8	;
+	ld	hl,5	;const
+	ret
+
+
+.i_8
+	ld	hl,(_B)
+	push	hl
+	ld	hl,(_A)
+	push	hl
+	call	_p_sdcc
+	pop	bc
+	pop	bc
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_9	;
+	ld	hl,6	;const
+	ret
+
+
+.i_9
+	ld	hl,(_B)
+	push	hl
+	ld	hl,(_A)
+	push	hl
+	call	_p_omit
+	pop	bc
+	pop	bc
+	ld	de,34
+	and	a
+	sbc	hl,de
+	scf
+	jr	nz,ASMPC+3
+	ccf
+	jp	nc,i_10	;
+	ld	hl,7	;const
+	ret
+
+
+.i_10
+	ld	hl,0	;const
+	ret
+
+
+	SECTION	bss_compiler
+	SECTION	code_compiler
+; --- Start of Optimiser additions ---
+
+
+; --- Start of Static Variables ---
+
+	SECTION	bss_compiler
+	SECTION	code_compiler
+
+
+; --- Start of Scope Defns ---
+
+	GLOBAL	_p_plain
+	GLOBAL	_p_smallc
+	GLOBAL	_p_stdc
+	GLOBAL	_p_callee
+	GLOBAL	_p_fast
+	GLOBAL	_p_sdcc
+	GLOBAL	_p_omit
+	GLOBAL	_main
+
+
+; --- End of Scope Defns ---
+
+	defc	__fp_mode = 0
+	defc	__fp_exponent_bias = 128
+	defc	__fp_mantissa_size = 5
+	IF	__fp_mode + __fp_exponent_bias + __fp_mantissa_size
+	ENDIF
+
+; --- End of Compilation ---
