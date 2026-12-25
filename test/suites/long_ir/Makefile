@@ -604,7 +604,11 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
-# a call through a fastcall pointer uses IX or IY, which the function must save
+# a call through a fastcall pointer: arguments in BC, on both the ret and the index register route
+$(call longir,fnptrbc,std fp 8080 8085 gbz80 vm1 r4k r6k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
+$(call longir,fnptrbc_idx,std fp r4k ez80,-lm -Cc--opt-disable=fnptr-ret,fnptrbc.c)
+$(call longir,fnptrsave_idx,std fp r800 ez80,-lm -Cc--opt-disable=fnptr-ret,fnptrsave.c)
+# a call through a fastcall pointer may use IX or IY, which the function must save
 $(call longir,fnptrsave,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrsave_noflip,fp,-Cc--opt-disable=sp-flip,fnptrsave.c)
 # keep-a: a byte in A is not reloaded after a pointer step

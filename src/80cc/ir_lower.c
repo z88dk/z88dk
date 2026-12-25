@@ -6363,7 +6363,7 @@ static int idx_home_dead(int pr)
    saved, so entry must save it. A __far pointer goes through l_farcall. */
 static int func_fnptr_in_idx(const Func *f)
 {
-    if (!f) return 0;
+    if (!f || fnptr_by_ret()) return 0;
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
@@ -6431,8 +6431,8 @@ static int func_has_indirect_call(const Func *f)
                 /* only fastcall, sdcccall(1) and far dispatch use IX */
                 const CallInfo *ci = o->call;
                 if (opt_disabled("ix-indirect") || ci->far_fnptr
-                    || ci->abi == IR_ABI_FASTCALL
-                    || (ci->flags & SDCCCALL1))
+                    || (!fnptr_by_ret() && (ci->abi == IR_ABI_FASTCALL
+                                            || (ci->flags & SDCCCALL1))))
                     return 1;
             }
         }

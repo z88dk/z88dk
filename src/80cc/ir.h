@@ -994,6 +994,10 @@ const SYMBOL *ir_namespace_bank_fn(const char *ns_name);
    for a loop-invariant resident: IR_PR_IY/IR_PR_IX, or IR_PR_NONE if
    disabled/unavailable. See ir_compiler_glue.c. */
 int ir_idx2_reg(void);
+/* A call through a __z88dk_fastcall or __sdcccall(1) pointer pushes the return
+   address and the target and gets there with `ret`, on every CPU. Otherwise the
+   target goes in idx2 where there is one (`--opt-disable=fnptr-ret`). */
+int fnptr_by_ret(void);
 int ir_idx3_reg(void);
 int ir_exx_reg(void);
 
