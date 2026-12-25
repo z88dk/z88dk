@@ -73,9 +73,18 @@ extern int c_shiftxor_hold;
 /* Non-zero while a shift count is folded and the code is discarded.
    Diagnostics, the next source line, and a new symbol stay out. */
 extern int c_fold_hold;
+/* Non-zero while a cast or sizeof looks ahead at a type-name.
+   A rejected look-ahead must not diagnose or abort. spec_errs
+   counts those suppressed errors so the type is not kept. */
+extern int spec_quiet;
+extern int spec_errs;
 /* Loads of a volatile object. A subscript index is its own expression,
    so the element lvalue records a change in this count. */
 extern int c_vol_loads;
+/* Non-zero while one static-address +/- operand is parsed.
+   A + or - at that level belongs to the address. Parentheses and
+   the arms of ?: clear it, so a + inside them stays in the operand. */
+extern int c_addroff_term;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;

@@ -1177,26 +1177,29 @@ int agg_init(Type *type, int isflexible)
  * constant for a static initialiser. qstr() handles the literal itself,
  * so drop the cast before the literal is looked for.
  */
-static void skip_pointer_cast_to_string(void)
+static Type *skip_pointer_cast_to_string(void)
 {
+    Type *found = NULL;
+
     for (;;) {
         int save = lptr;
         Type *ctype;
 
         if (!rcmatch('('))
-            return;
+            return found;
         lptr++;
-        if (!ch() || (ctype = parse_expr_type()) == NULL) {
+        if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
             lptr = save;
-            return;
+            return found;
         }
         needchar(')');
         if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"')) {
             diagnose_incomplete_array_cast(ctype);
+            found = ctype;
             continue;
         }
         lptr = save;
-        return;
+        return found;
     }
 }
 
@@ -1240,6 +1243,110 @@ static int init_ptr_step(Type *symbol, Type *addr_type, int gotref,
     return elem->size;
 }
 
+/* Bytes one subscript adds. An array uses its element size. A
+   pointer uses the type it points at, not the width of the pointer. */
+static int init_index_step(Type *cur)
+{
+    if (cur == NULL)
+        return 1;
+    if (cur->kind == KIND_ARRAY && cur->len > 0 && cur->size > 0)
+        return cur->size / cur->len;
+    if (cur->ptr && cur->ptr->size > 0)
+        return cur->ptr->size;
+    if (cur->size > 0)
+        return cur->size;
+    return 1;
+}
+
+/* +/- on an address. Each operand is one term, so the step applies
+   on the left: p - 1 - 1 moves two elements. */
+static int init_add_offset(int step)
+{
+    int offset = 0;
+
+    if (step <= 0)
+        step = 1;
+    for (;;) {
+        int sign;
+        double value;
+        Kind valtype;
+
+        if (cmatch('+'))
+            sign = 1;
+        else if (cmatch('-'))
+            sign = -1;
+        else
+            break;
+        if (!constexpr_term(&value, &valtype))
+            break;
+        offset += sign * (int)value * step;
+    }
+    return offset;
+}
+
+/* Byte step of a decayed string literal. A cast written directly
+   in front of the quotes selects that pointer's target. */
+static int init_str_decay_step(Type *cast)
+{
+    if (cast && ispointer(cast) && cast->ptr && cast->ptr->size > 0)
+        return cast->ptr->size;
+    return 1;
+}
+
+/* &"lit"[i] +/- n. A subscript is a character index. A later +/-
+   steps by a cast, by one byte after a subscript, or by the whole
+   literal while the address is still the array. */
+static int init_amp_string(Type *type, Type *leading, Type *trailing,
+                           int parencount)
+{
+    double value;
+    int sz;
+    int32_t ivalue;
+    int offset = 0;
+    int did = 0;
+    int step;
+
+    sz = qstr(&value);
+    if (sz < 0) {
+        errorfmt("Expecting a string literal", 1);
+        return 2;
+    }
+    sz++;
+    while (rcmatch('[')) {
+        double val;
+        Kind vt;
+
+        needchar('[');
+        constexpr(&val, &vt, 1);
+        needchar(']');
+        offset += (int)val;
+        did = 1;
+    }
+    if (parencount == 0 && leading && ispointer(leading) &&
+        leading->ptr && leading->ptr->size > 0)
+        step = leading->ptr->size;
+    else if (trailing && ispointer(trailing) &&
+             trailing->ptr && trailing->ptr->size > 0)
+        step = trailing->ptr->size;
+    else if (did)
+        step = 1;
+    else if (sz > 0)
+        step = sz;
+    else
+        step = 1;
+    offset += init_add_offset(step);
+    ivalue = 0;
+    storeq(sz, glbq + (int)value, &ivalue);
+    gltptr = 0;
+    defword();
+    printlabel(litlab);
+    outbyte('+');
+    outdec(ivalue + offset);
+    nl();
+    nc_note_str(type, litlab, ivalue + offset);
+    return 2;
+}
+
 /* An unsigned-char leaf is stored truncated, the same as a plain
    assignment. The shift-xor short form may fire while the leaf is
    parsed. A nested leaf saves and restores the outer flag. */
@@ -1273,10 +1380,11 @@ static int init_leaf(Type *type, int dump)
     int sz = 0; /* number of chars in queue */
     int klptr, parencount;
     Type *trailing_cast = NULL;
+    Type *str_cast;
     int lit_mark = gltptr;
     int leaf_start = lptr;
 
-    skip_pointer_cast_to_string();
+    str_cast = skip_pointer_cast_to_string();
     if ((sz = qstr(&value)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
@@ -1315,25 +1423,29 @@ static int init_leaf(Type *type, int dump)
             utstring_free(str);            
         } else {
             int32_t ivalue = value;
+            int extra = 0;
 
-            /* "ab" is an address constant. "ab" + 1 is an expression. */
-            if (nc_leaf_continues()) {
+            /* "ab" is an address constant. At file scope "ab" + n is
+               that address plus a scaled step. An automatic initialiser
+               with an operator is still the run-time tail. */
+            if (nc_auto && nc_leaf_continues()) {
                 int queued = gltptr;
 
                 gltptr = lit_mark;
                 if (nc_try_runtime(type, leaf_start, dump))
                     return type->size;
                 gltptr = queued;
-            }
+            } else if (!nc_auto)
+                extra = init_add_offset(init_str_decay_step(str_cast));
             /* Store the literals in the queue! */
             storeq(sz, glbq, &ivalue);
             gltptr = 0;
             defword();
             printlabel(litlab);
             outbyte('+');
-            outdec(ivalue);
+            outdec(ivalue + extra);
             nl();
-            nc_note_str(type, litlab, ivalue);
+            nc_note_str(type, litlab, ivalue + extra);
             return 2;
         }
     } else {
@@ -1367,7 +1479,7 @@ static int init_leaf(Type *type, int dump)
             Type  *ctype;
             int klptr = lptr;
             lptr++;
-            if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+            if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
                 leading_cast = ctype;
@@ -1385,7 +1497,7 @@ again:
         if (rcmatch('(') ) {
             Type  *ctype;
             lptr++;
-            if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+            if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
                 needchar(')');
                 /* constexpr rewinds over this cast and parses it again. */
                 trailing_cast = ctype;
@@ -1396,59 +1508,80 @@ again:
         }
 
 
+        if (gotref && rcmatch('"')) {
+            int n = init_amp_string(type, leading_cast, trailing_cast, parencount);
+
+            while (parencount--)
+                needchar(')');
+            return n;
+        }
+
         if (symname(sname) ) {
-            if ((ptr = findglb(sname))) {
+            /* A block enumerator hides a global of the same name. */
+            ptr = findloc(sname);
+            if (ptr == NULL || ptr->ctype == NULL || ptr->ctype->kind != KIND_ENUM)
+                ptr = findglb(sname);
+            if (ptr) {
                 Type *ptype = ptr->ctype;
 
                 /* Actually found sommat..very good! */
                 if ( ispointer(type)|| type->kind == KIND_ARRAY ) {
                     diagnose_incomplete_array_cast(trailing_cast);
                     int offset = 0;
-                    Type *as_struct_ptype = ptype;
-                    /* this is &xx.yy.zz kind of deal */
-                    while (as_struct_ptype->kind == KIND_STRUCT && rcmatch('.')) {
-                        cmatch('.');
-                        char subname[NAMESIZE];
-                        Type *member = NULL;
-                        int bias = 0;
-                        if (symname(subname) && (member = find_tag_field(as_struct_ptype->tag, subname, &bias))) {
-                            offset += member->offset + bias;
-                        } else {
-                            errorfmt("Tag <%s> not found in struct", 1, subname);
-                        }
-                        as_struct_ptype = member;
-                    }
+                    Type *cur = ptype;
+                    int addr_ref = gotref;
 
-                    if ( rcmatch('[')) {
-                        if ( gotref == 0 ) {
-                            errorfmt("Initialiser element is not a compile-time constant",1);
-                        }
-                        while ( rcmatch('[')) {
-                            if ( ispointer(ptype) || ptype->kind == KIND_ARRAY) {
-                                double val;
-                                Kind valtype;
-                                needchar('[');
-                                constexpr(&val, &valtype,  1);
-                                needchar(']');
-                                offset += ( ptype->size / ptype->len) * val;
-                                ptype = ptype->ptr;
+                    /* Members and subscripts, then a +/- tail. The
+                       tail keeps the step of the address so far.
+                       parencount > 0: a cast outside the sum does not
+                       set that step. */
+                    for (;;) {
+                        if (cur && cur->kind == KIND_STRUCT && cur->tag && rcmatch('.')) {
+                            char subname[NAMESIZE];
+                            Type *member = NULL;
+                            int bias = 0;
+
+                            cmatch('.');
+                            if (symname(subname) && (member = find_tag_field(cur->tag, subname, &bias))) {
+                                offset += member->offset + bias;
+                                cur = member;
                             } else {
-                                errorfmt("Cannot subscript a non-pointer", 1);
-                                break;                                
+                                errorfmt("Tag <%s> not found in struct", 1, subname);
+                                break;
                             }
+                            continue;
                         }
-                    } else if ( cmatch('+') ) {
-                        if ( constexpr(&value, &valtype, 1) ) {
-                            /* parencount > 0: the cast sits outside the sum.
-                               += keeps a member offset already accumulated. */
-                            offset += (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
-                                parencount ? NULL : leading_cast, trailing_cast);
+                        if (rcmatch('[')) {
+                            double val;
+                            Kind idxtype;
+
+                            if (addr_ref == 0) {
+                                errorfmt("Initialiser element is not a compile-time constant", 1);
+                                break;
+                            }
+                            if (cur == NULL || !(ispointer(cur) || cur->kind == KIND_ARRAY)) {
+                                errorfmt("Cannot subscript a non-pointer", 1);
+                                break;
+                            }
+                            needchar('[');
+                            constexpr(&val, &idxtype, 1);
+                            needchar(']');
+                            offset += init_index_step(cur) * (int)val;
+                            if (cur->ptr == NULL) {
+                                errorfmt("Cannot subscript a non-pointer", 1);
+                                break;
+                            }
+                            cur = cur->ptr;
+                            addr_ref = 1;
+                            continue;
                         }
-                    } else if ( cmatch('-') ) {
-                        if ( constexpr(&value, &valtype, 1) ) {
-                            offset -= (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
-                                parencount ? NULL : leading_cast, trailing_cast);
-                        }
+                        break;
+                    }
+                    if (cur && (rcmatch('+') || rcmatch('-'))) {
+                        int step = init_ptr_step(cur, cur, addr_ref,
+                            parencount ? NULL : leading_cast, trailing_cast);
+
+                        offset += init_add_offset(step);
                     } 
                     defword();
                     outname(ptr->name, dopref(ptr));

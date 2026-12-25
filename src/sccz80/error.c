@@ -129,6 +129,7 @@ void warningfmt(const char *category, const char *fmt, ...)
 {
     int pass = 0;
 
+    if ( spec_quiet ) return;
     if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
 
@@ -165,6 +166,12 @@ void warningfmt(const char *category, const char *fmt, ...)
 
 void errorva(int fatal, const char *fmt, va_list ap)
 {
+    /* A rejected type look-ahead is parsed again as an expression.
+       Counting here, without errcnt, is how the caller drops the type. */
+    if ( spec_quiet ) {
+        spec_errs++;
+        return;
+    }
     if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
     if ( c_old_diagnostic_fmt ) {

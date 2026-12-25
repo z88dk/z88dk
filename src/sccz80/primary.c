@@ -28,7 +28,12 @@ int primary(LVALUE* lval)
         enter_paren_nest();
         /* A parenthesis hides the comma from the caller. The caller
            drops a constant result, and that drop took the earlier
-           operand with it. (i++, 7) must increment. (1, 2) stays 2. */
+           operand with it. (i++, 7) must increment. (1, 2) stays 2.
+           It also hides an address step: (1 - 1) is one operand. */
+        {
+        int saved_term = c_addroff_term;
+
+        c_addroff_term = 0;
         for (;;) {
             setstage(&before, &start);
             k = heir1(lval);
@@ -44,6 +49,8 @@ int primary(LVALUE* lval)
         if (!pure) {
             lval->is_const = 0;
             lval->int_const_valid = 0;
+        }
+        c_addroff_term = saved_term;
         }
         leave_paren_nest();
         return k;
@@ -90,6 +97,18 @@ int primary(LVALUE* lval)
                 lval->is_const = 1;
                 lval->const_val = 0;
                 vconst(0);
+                return 0;
+            }
+            /* An enumerator is a constant, not a stack slot. The same
+               check on a global is below. */
+            if (ptr->ctype && ptr->ctype->kind == KIND_ENUM) {
+                lval->symbol = NULL;
+                lval->ltype = type_int;
+                lval->val_type = KIND_INT;
+                lval->indirect_kind = KIND_NONE;
+                lval->is_const = 1;
+                lval->const_val = ptr->size;
+                lval->flags = FLAGS_NONE;
                 return 0;
             }
             lval->base_offset = getloc(ptr, 0);

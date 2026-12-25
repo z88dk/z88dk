@@ -364,13 +364,26 @@ static void materialise_omitted_true(LVALUE *cond)
     cond->is_const = 0;
 }
 
+/* A parenthesis or a ?: arm is inside the operand, so + and - there
+   are not further steps of the address. */
+static int heir1_inside(LVALUE *lval)
+{
+    int saved = c_addroff_term;
+    int k;
+
+    c_addroff_term = 0;
+    k = heir1(lval);
+    c_addroff_term = saved;
+    return k;
+}
+
 /* GNU ?: (N3804). An omitted middle operand reuses the condition value.
    The true path does not evaluate it again. */
 static void conditional_true_arm(int omitted, LVALUE *cond, LVALUE *arm)
 {
     if (omitted)
         *arm = *cond;
-    else if (heir1(arm))
+    else if (heir1_inside(arm))
         rvalue(arm);
 }
 
@@ -406,7 +419,7 @@ int heir1a(LVALUE* lval)
                 // Only consider the true clause
                 /* evaluate 'true' expression */
                 if (!omitted) {
-                    if (heir1(lval))
+                    if (heir1_inside(lval))
                         rvalue(lval);
                 }
 
@@ -417,7 +430,7 @@ int heir1a(LVALUE* lval)
                 setstage(&before,&start);
                 needchar(':');
                 /* evaluate 'false' expression */
-                if (heir1(&lval2))
+                if (heir1_inside(&lval2))
                     rvalue(&lval2);
                 clearstage(before, 0);
             } else {
@@ -426,7 +439,7 @@ int heir1a(LVALUE* lval)
                 clearstage(before,0);  // Dump true stage
                 needchar(':');
                 /* evaluate 'false' expression */
-                if (heir1(lval))
+                if (heir1_inside(lval))
                     rvalue(lval);
                 if ( lval->is_const ) {
                     clearstage(before, 0);
@@ -465,7 +478,7 @@ int heir1a(LVALUE* lval)
         }
         needchar(':');
         /* evaluate 'false' expression */
-        if (heir1(lval))
+        if (heir1_inside(lval))
             rvalue(lval);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
@@ -812,6 +825,9 @@ int heir8(LVALUE* lval)
         return k;
     if (nch() == '=')
         return k;
+    /* This + or - is the next step of a static address. */
+    if (c_addroff_term)
+        return k;
     if (k)
         rvalue(lval);
     while (1) {
@@ -822,6 +838,33 @@ int heir8(LVALUE* lval)
         } else
             return 0;
     }
+}
+
+/* One +/- operand of a static address. Shifts, bitwise operators
+   and ?: stay in the operand, as they did when the tail was one
+   constexpr. A + or - outside parentheses stays for the caller, so
+   p - 1 - 1 is two steps and not a subtracted (1 - 1). */
+int constexpr_term(double *val, Kind *type)
+{
+    char *before, *start;
+    LVALUE lval = {0};
+    int savesp = Zsp;
+    int saved_term = c_addroff_term;
+
+    setstage(&before, &start);
+    clear_uchar_shift1();
+    c_addroff_term = 1;
+    if (heir1a(&lval) && lval.ltype)
+        rvalue(&lval);
+    c_addroff_term = saved_term;
+    *val = lval.const_val;
+    if (type)
+        *type = lval.ltype ? lval.ltype->kind : KIND_NONE;
+    clearstage(before, 0);
+    Zsp = savesp;
+    if (!lval.is_const)
+        errorfmt("Expecting constant expression", 0);
+    return lval.is_const;
 }
 
 int heir9(LVALUE* lval)
@@ -937,7 +980,9 @@ static int heira_impl(LVALUE *lval)
         Type  *ctype;
         klptr = lptr;
         lptr++;
-        if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+        /* `far` is a specifier. `(far + near)` is a sum and `(far * near)`
+           is a product. A cast is an abstract type-name closed by `)`. */
+        if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
             needchar(')');
             cast_lval.cast_type = ctype;
             for ( j = 0; j < save_fps_num; j++ ) {
@@ -1180,6 +1225,34 @@ static int member_parent_const(LVALUE *lval, Type *view)
     return 0;
 }
 
+/* The index was pushed and the base address is in HL, or in DEHL
+   when the base is a far pointer. Leave that base pushed and the
+   index in HL. push and pop only: ex de,hl is not a gbz80 op. */
+static void hoist_pushed_index(int wide)
+{
+    if (wide) {
+        ol("push\tde");
+        ol("push\thl");
+        Zsp -= 4;
+        ol("pop\tbc");
+        ol("pop\tde");
+        ol("pop\thl");
+        Zsp += 6;
+        ol("push\tde");
+        ol("push\tbc");
+        Zsp -= 4;
+        return;
+    }
+    ol("push\thl");
+    Zsp -= 2;
+    ol("pop\tde");
+    Zsp += 2;
+    ol("pop\thl");
+    Zsp += 2;
+    ol("push\tde");
+    Zsp -= 2;
+}
+
 int heirb(LVALUE* lval)
 {
     char *before, *start;
@@ -1200,10 +1273,43 @@ int heirb(LVALUE* lval)
         while (1) {
             if (cmatch('[')) {
                 int savesp;
-                Type *type;
+                Type *type = NULL;
+                int comm = 0;
+                LVALUE idx = {0};
+                int idx_k = 0;
+
+                /* `2[a]` is `*(2 + a)`. The integer is the index and
+                   the bracketed pointer or array is the base. */
+                if (lval->ltype && !ispointer(lval->ltype)
+                    && lval->ltype->kind != KIND_ARRAY) {
+                    LVALUE base = {0};
+
+                    comm = 1;
+                    idx = *lval;
+                    idx_k = k;
+                    /* A local's address is already in HL. Read the index
+                       before the base replaces it, and keep that value. */
+                    if (idx.is_const)
+                        clearstage(before1, 0);
+                    else {
+                        if (idx_k)
+                            rvalue(&idx);
+                        zpush();
+                    }
+                    k = heir1(&base);
+                    if (base.ltype == NULL ||
+                        (!ispointer(base.ltype) && base.ltype->kind != KIND_ARRAY)) {
+                        errorfmt("Can't subscript", 0);
+                        junk();
+                        needchar(']');
+                        return 0;
+                    }
+                    *lval = base;
+                    ptr = lval->symbol;
+                }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
-                } else if ( !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
+                } else if (comm == 0 && !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
                     errorfmt("Can't subscript", 0);
                     junk();
                     needchar(']');
@@ -1211,21 +1317,36 @@ int heirb(LVALUE* lval)
                 }
                 setstage(&before, &start);
                 savesp = Zsp;
-                if (lval->ltype->kind == KIND_CPTR)
-                    lpush();
-                else
-                    zpush();
-                // valtype = expression(&con, &dval, &type);
-                {
+                if (comm && idx.is_const) {
+                    con = 1;
+                    dval = idx.const_val;
+                    type = idx.ltype;
+                } else if (comm) {
+                    int wide = lval->ltype->kind == KIND_CPTR || (lval->flags & FARACC);
                     int loads = c_vol_loads;
 
-                    expression(&con, &dval, &type);
-                    /* The index is a separate expression. Its volatile
-                       load is not the element type. rvalue counts
-                       vol_read, so a non-volatile member of a volatile
-                       aggregate still marks this element. */
-                    if (c_vol_loads != loads || (type && type->isvolatile))
+                    hoist_pushed_index(wide);
+                    con = 0;
+                    dval = 0;
+                    type = idx.ltype;
+                    if (c_vol_loads != loads || idx.vol_read || (type && type->isvolatile))
                         lval->vol_read = 1;
+                } else {
+                    if (lval->ltype->kind == KIND_CPTR)
+                        lpush();
+                    else
+                        zpush();
+                    {
+                        int loads = c_vol_loads;
+
+                        expression(&con, &dval, &type);
+                        /* The index is a separate expression. Its volatile
+                           load is not the element type. rvalue counts
+                           vol_read, so a non-volatile member of a volatile
+                           aggregate still marks this element. */
+                        if (c_vol_loads != loads || (type && type->isvolatile))
+                            lval->vol_read = 1;
+                    }
                 }
                 // TODO: Check valtype
                 val = dval;

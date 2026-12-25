@@ -858,9 +858,11 @@ These choices are the compiler. A later change keeps them.
    An integer constant is a `uint64_t` in `int_const_val`. Integer folding uses
    those bits. `const_val` is still a `zdouble` mirror of the same constant, and
    that mirror is not exact for every `long long`.
-7. `sizeof` parses its operand and discards the code. A variable-length
-   or variably modified operand is the fatal error in section 3a.
-   `__STDC_NO_VLA__` is 1.
+7. `sizeof` parses its operand and discards the code. A type-name does
+   not need parentheses (`sizeof int`, and `sizeof far` when that word
+   is not an object). An in-scope object of the same name stays the
+   object. A variable-length or variably modified operand is the fatal
+   error in section 3a. `__STDC_NO_VLA__` is 1.
 8. When a struct tag is complete, `publish_struct_size` writes that size into
    types that already point at the tag.
 9. Peephole rules stay in `z88dk-copt`, in the files named in section 7.

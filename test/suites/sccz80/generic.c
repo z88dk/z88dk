@@ -159,6 +159,17 @@ static void test_generic(void)
 
     /* void */
     Assert(_Generic((void)0, void: 1, default: 0) == 1, "void expression");
+
+    /* The operand may cross a line. A column saved without the line
+       lands on the next line and the operand is not parsed.
+       The far and near shapes are in farsplit.c. */
+    {
+        int one;
+
+        one = f_int(_Generic(
+            int, int: 1, default: 0));
+        Assert(one == 2, "type name on the next line inside a call");
+    }
     (void)u;
     (void)E0;
 }
