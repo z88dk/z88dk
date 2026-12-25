@@ -45,10 +45,21 @@ static int  wide_string_bytes(void);
 
 /* Width of the last string literal. A wide string is 16-bit units. */
 static int lit_elem = 1;
+static int wide_lit_expr = 0;
 
 int literal_elem_size(void)
 {
     return lit_elem;
+}
+
+void wide_lit_expr_reset(void)
+{
+    wide_lit_expr = 0;
+}
+
+int wide_lit_expr_seen(void)
+{
+    return wide_lit_expr;
 }
 static int  fnumber(LVALUE *val);
 static int  number(LVALUE *lval);
@@ -807,6 +818,8 @@ int tstr(int32_t* val)
     }
     if (cmatch('"') == 0)
         return (0);
+    if (wide)
+        wide_lit_expr = 1;
     lit_elem = wide ? 2 : 1;
     /* for(;;), not do-while: a wide continuation has already consumed
        the next opening quote, and do-while continue would test cmatch('"')

@@ -167,8 +167,9 @@ endif
 # braceelide.c is C90 brace elision, including a char array written as
 # characters. 80cc accepts the int forms and still rejects that char list.
 # widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
-# widelit_bad.c is the char-array rejection. It is not a program.
-CFILES := $(filter-out widelit_bad.c,$(CFILES))
+# widelit_bad.c, widelit_autoptr.c and widelit_ptrarr.c are
+# diagnostics. They are not programs.
+CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
 CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c,$(CFILES))
 endif
@@ -195,7 +196,7 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
-all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad
+all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -320,11 +321,19 @@ test_longdouble_bad: longdouble_uns.c longdouble_ll.c longdouble_sig.c longdoubl
 	      longdouble_bare.c longdouble_bare.asm longdouble_bare.output
 
 # Pointer, array, function, void and struct unary + are not arithmetic.
-.PHONY: test_widelit_bad
+.PHONY: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr
 test_widelit_bad: widelit_bad.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_bad.o > widelit_bad.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_bad.output
 	rm -f widelit_bad.o widelit_bad.output
+test_widelit_autoptr: widelit_autoptr.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_autoptr.o > widelit_autoptr.output 2>&1
+	grep -F "Cannot initialise a pointer from a wide string" widelit_autoptr.output
+	rm -f widelit_autoptr.o widelit_autoptr.output
+test_widelit_ptrarr: widelit_ptrarr.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
+	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
+	rm -f widelit_ptrarr.o widelit_ptrarr.output
 
 .PHONY: test_unaryplus_bad
 test_unaryplus_bad: unaryplus_bad.c

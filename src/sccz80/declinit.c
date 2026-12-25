@@ -936,7 +936,8 @@ static int str_init2(Type *tag, int implied, int elide)
                 } else if (cmatch('{')) {
                     agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
                     needchar('}');
-                } else if (ptr->ptr->size == 2 && see_wide_string()) {
+                } else if (!ispointer(ptr->ptr) && ptr->ptr->size == 2 &&
+                           see_wide_string()) {
                     /* A wide string is the whole array, not one element. */
                     init(ptr, 1);
                 } else {
@@ -1131,7 +1132,8 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
                 } else if (cmatch('{')) {
                     size += agg_init(type->ptr, isflexible);
                     needchar('}');
-                } else if (type->ptr->ptr->size == 2 && see_wide_string()) {
+                } else if (!ispointer(type->ptr->ptr) &&
+                           type->ptr->ptr->size == 2 && see_wide_string()) {
                     size += init(type->ptr, 1);
                 } else {
                     size += agg_init2(type->ptr, isflexible, 0, 1);
@@ -1156,9 +1158,11 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
 
             if (cmatch('{'))
                 needbrace = 1;
-            /* { L"..." } is the whole array of 16-bit units, the same
-               way { "..." } is the whole char array. */
-            if (type->kind == KIND_ARRAY && type->ptr->size == 2 && see_wide_string())
+            /* { L"..." } is the whole array of 16-bit integers, the
+               same way { "..." } is the whole char array. An array of
+               pointers is a list of addresses, not those units. */
+            if (type->kind == KIND_ARRAY && !ispointer(type->ptr) &&
+                type->ptr->size == 2 && see_wide_string())
                 size += init(type, 1);
             else if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR &&
                 (rcmatch('"') || see_wide_string()))
@@ -1476,8 +1480,10 @@ static int init_leaf(Type *type, int dump)
         if ( type->kind == KIND_ARRAY ) {
             if (type->ptr != NULL && type->ptr->isbool)
                 errorfmt("Cannot initialise a _Bool array from a string", 1);
-            /* A wide string initialises an array of 16-bit integers. */
-            if (elem == 2 && (type->ptr == NULL || type->ptr->size != 2)) {
+            /* A wide string initialises an array of 16-bit integers.
+               A pointer element is not that array. */
+            if (elem == 2 && (type->ptr == NULL || ispointer(type->ptr) ||
+                              type->ptr->size != 2)) {
                 errorfmt("Cannot initialise an array from a wide string", 1);
                 gltptr = lit_mark;
                 if (type->size > 0) {
@@ -1529,7 +1535,10 @@ static int init_leaf(Type *type, int dump)
             int32_t ivalue = value;
             int extra = 0;
 
-            if (elem == 2 && (type->ptr == NULL || type->ptr->size != 2))
+            /* An explicit pointer cast is the conversion. The step
+               then follows that cast, including into a char *. */
+            if (elem == 2 && str_cast == NULL &&
+                (type->ptr == NULL || type->ptr->size != 2))
                 errorfmt("Cannot initialise a pointer from a wide string", 1);
             /* "ab" is an address constant. At file scope "ab" + n is
                that address plus a scaled step. An automatic initialiser

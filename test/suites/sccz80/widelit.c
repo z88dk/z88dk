@@ -31,11 +31,15 @@ struct W {
 };
 struct W wobj = { L"AB", 9 };
 struct W wbr = { { L"AB" }, 7 };
+int *pw[2] = { L"AB" };
+char *cq = (char *)L"AB" + 2;
 
 static void test_wide(void)
 {
     const int *q = L"abc";
     const int *cat = L"AB" L"CD";
+    int *ip = L"ab";
+    short *sp = L"cd";
     static int local[] = L"Z";
     int step = (L"ab" + 1)[0];
     int cat2 = (L"AB" L"CD")[2];
@@ -97,6 +101,12 @@ static void test_wide(void)
     assertEqual(cat[2], 'C');
     assertEqual(cat[4], 0);
     assertEqual(cat2, 'C');
+    assertEqual(pw[0][0], 'A');
+    assertEqual(pw[0][1], 'B');
+    assertEqual((int)pw[1], 0);
+    assertEqual(cq[0], 'B');
+    assertEqual(ip[0], 'a');
+    assertEqual(sp[0], 'c');
     assertEqual(L"\400"[0], 256);
     assertEqual(local[0], 'Z');
     assertEqual(local[1], 0);
