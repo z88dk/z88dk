@@ -2026,7 +2026,33 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         // A file static sized by its initialiser gets its record once sized; other globals get theirs at the end of the file
         int pending = storage == LSTATIC && debug_size_pending(type);
 
+        /* addglb replaces an extern symbol's type, so the compare below
+           never sees the old convention. Remember it and warn here.
+           The new type is the one the symbol keeps. */
+        uint32_t prev_conv = 0;
+        int prev_func = 0;
+        int prev_implicit = 0;
+        if ( type->kind == KIND_FUNC ) {
+            SYMBOL *prev = findglb(type->name);
+
+            if ( prev != NULL && prev->ctype != NULL && prev->ctype->kind == KIND_FUNC ) {
+                prev_func = 1;
+                prev_conv = prev->ctype->flags;
+                prev_implicit = prev->implicit_decl;
+            }
+        }
+
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
+        if ( prev_func && sym != NULL && sym->ctype == type
+             && prev_implicit == 0 && type->funcattrs.explicit_conv ) {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            if ( ((prev_conv ^ type->flags) & conv) != 0 ) {
+                warningfmt("incompatible-function-types",
+                    "Declaration of '%s' has a calling convention that does not match the declaration at %s; this declaration is used",
+                    type->name, sym->declared_location);
+            }
+        }
         /* Calling-convention bits a call and a frame have to share. */
         if (sym != NULL && type->kind == KIND_FUNC && sym->ctype != NULL
             && sym->ctype->kind == KIND_FUNC && sym->ctype != type) {
@@ -2397,6 +2423,10 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
 
     if ( type->kind == KIND_FUNC ) {
         type->flags |= flags;
+        /* Leading __FASTCALL__ and __CALLEE__ are written conventions.
+           __LIB__ and __SAVEFRAME__ are not. */
+        if ( flags & (FASTCALL|CALLEE) )
+            type->funcattrs.explicit_conv = 1;
     } else if ( banked ) {
         type->flags |= FARACC;
     }
@@ -2964,9 +2994,12 @@ static void declfunc(Type *functype, enum storage_type storage)
         if ( storage == LSTATIC && currfn->storage != LSTATIC) {
             errorfmt("Static declaration of '%s' follows non-static declaration at %s",1,functype->name, currfn->declared_location);
         }
+        int conv_ok = 1;
+
         if ( type_matches(currfn->ctype, functype) == 0 ) {
             UT_string *output;
 
+            conv_ok = 0;
             utstring_new(output);
 
             utstring_printf(output,"Definition of '%s': ", functype->name);
@@ -2986,7 +3019,9 @@ static void declfunc(Type *functype, enum storage_type storage)
         if (currfn->implicit_decl && currfn->ctype != NULL) {
             const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
 
-            if (((currfn->ctype->flags ^ functype->flags) & conv) != 0) {
+            /* A return-type error already names the mismatch. Do not add
+               a convention warning on that path. */
+            if (conv_ok && ((currfn->ctype->flags ^ functype->flags) & conv) != 0) {
                 warningfmt("incompatible-function-types",
                     "Definition of '%s' changes the calling convention from the implicit declaration at %s; calls before this definition used the implicit convention",
                     functype->name, currfn->declared_location);
@@ -3001,16 +3036,21 @@ static void declfunc(Type *functype, enum storage_type storage)
             currfn->ctype->funcattrs.hlcall_module = functype->funcattrs.hlcall_module;
             currfn->ctype->funcattrs.hlcall_addr = functype->funcattrs.hlcall_addr;
             currfn->flags = functype->flags;
+            /* Later mismatches cite this definition, not the implicit call. */
+            snprintf(currfn->declared_location, sizeof(currfn->declared_location), "%s:%d", Filename, lineno);
         } else {
-            if (currfn->ctype != NULL && functype->funcattrs.explicit_conv
-                && ((functype->flags ^ currfn->ctype->flags) & (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL)) != 0) {
+            const uint32_t conv = (uint32_t)(SMALLC | FASTCALL | CALLEE | SDCCDECL);
+
+            if (conv_ok && currfn->ctype != NULL && functype->funcattrs.explicit_conv
+                && ((functype->flags ^ currfn->ctype->flags) & conv) != 0) {
                 warningfmt("incompatible-function-types",
                     "Definition of '%s' has a calling convention that does not match the declaration at %s; the declaration is used",
                     functype->name, currfn->declared_location);
             }
-            /* SMALLC is re-parsed as the default on every definition.
-               The earlier declaration is the one that __stdc / __smallc set. */
-            currfn->flags = functype->flags = (functype->flags & ~(SMALLC)) | currfn->ctype->flags;
+            /* Convention bits come from the declaration. FASTCALL, CALLEE
+               and SDCCDECL written only on the definition do not stay.
+               NAKED, CRITICAL, SAVEFRAME and the other definition flags do. */
+            currfn->flags = functype->flags = (functype->flags & ~conv) | currfn->ctype->flags;
         }
         if ( currfn->ctype->funcattrs.params_offset ) 
             functype->funcattrs.params_offset = currfn->ctype->funcattrs.params_offset;
