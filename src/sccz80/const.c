@@ -1239,7 +1239,8 @@ int generic_selection(LVALUE *lval)
     int def_sp = 0, def_staged = 0;
 
     needchar('(');
-    if ((ctype = parse_expr_type()) == NULL) {
+    /* `(far + near)` is a sum. A type-name is closed by the comma. */
+    if ((ctype = parse_abstract_type(',')) == NULL) {
         discard_expr(&operand);
         ctype = generic_converted(&operand);
         if (ctype == NULL) {
@@ -1348,6 +1349,8 @@ void size_of(LVALUE* lval)
     int          deref = 0;
     int     brackets = 0;
     int      applied = 0;
+    int       type_at = 0;
+    int       as_expr = 0;
 
     if ( rcmatch('(')) {
         brackets = 1;
@@ -1364,7 +1367,29 @@ void size_of(LVALUE* lval)
     lval->ltype = type_int;
     lval->ptr_type = KIND_NONE;
 
-    if ( (type = parse_expr_type()) != NULL ) {
+    type_at = lptr;
+    {
+        int save_fps = buffer_fps_num;
+
+        /* A call copies each token and parses the copy. Keep this
+           look-ahead out of that copy until the operand is a type-name.
+           `(far + near)` and `(far * near)` are expressions. */
+        buffer_fps_num = 0;
+        type = parse_expr_type();
+        as_expr = type != NULL && brackets
+            && (type->name[0] != 0 || !rcmatch(')'));
+        buffer_fps_num = save_fps;
+    }
+    if (as_expr) {
+        lptr = type_at;
+        size_of_expression(lval);
+    } else if ( type != NULL ) {
+        if (lptr >= type_at) {
+            int i;
+
+            for (i = 0; i < buffer_fps_num; i++)
+                fprintf(buffer_fps[i], "%.*s", lptr - type_at, line + type_at);
+        }
         if ( deref && type->kind != KIND_PTR ) {
             UT_string *str;
             utstring_new(str);

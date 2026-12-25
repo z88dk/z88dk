@@ -235,6 +235,7 @@ extern void       tag_leave_block(int block);
 extern void       adopt_param_tag_scope(int body_block);
 extern Type      *find_tag_field(Type *tag, const char *fieldname, int *bias);
 extern Type      *parse_expr_type(void);
+extern Type      *parse_abstract_type(int closer);
 extern void       diagnose_incomplete_array_cast(Type *type);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);

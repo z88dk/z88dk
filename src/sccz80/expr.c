@@ -980,7 +980,9 @@ static int heira_impl(LVALUE *lval)
         Type  *ctype;
         klptr = lptr;
         lptr++;
-        if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+        /* `far` is a specifier. `(far + near)` is a sum and `(far * near)`
+           is a product. A cast is an abstract type-name closed by `)`. */
+        if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
             needchar(')');
             cast_lval.cast_type = ctype;
             for ( j = 0; j < save_fps_num; j++ ) {

@@ -1216,7 +1216,8 @@ static Type *parse_typeof_operand(void)
         needchar(')');
         return type_int;
     }
-    if ((of = parse_expr_type()) == NULL) {
+    /* `(far + near)` is a sum. An abstract type-name is closed by `)`. */
+    if ((of = parse_abstract_type(')')) == NULL) {
         setstage(&before, &start);
         heir1(&ev);
         clearstage(before, 0);
@@ -2007,11 +2008,36 @@ Type *parse_expr_type(void)
     type = dodeclare2(NULL, MODE_CAST, NULL);
     cast_decl_depth--;
 
-    if ( type && strlen(type->name)) {
-        warningfmt("invalid-cast-syntax","We're not expecting name '%s' with cast expression",type->name);
-    }
-
+    /* A declarator name is left on the type. parse_abstract_type rejects
+       it: `(far * near)` is a product, not a cast of a named declarator. */
     return type;
+}
+
+/* A speculative type-name. The type is returned only when it has no
+   declarator name and `closer` is the next token. That token stays.
+   `(far + near)` and `(far * near)` restore the cursor and return NULL.
+   A call copies each token and parses the copy. This look-ahead must
+   not copy until the type-name is kept, or the copy contains it twice. */
+Type *parse_abstract_type(int closer)
+{
+    int saved = lptr;
+    int save_fps = buffer_fps_num;
+    Type *type;
+    int i;
+
+    buffer_fps_num = 0;
+    type = parse_expr_type();
+    if (type != NULL && type->name[0] == 0 && rcmatch((char)closer)) {
+        buffer_fps_num = save_fps;
+        if (lptr >= saved) {
+            for (i = 0; i < buffer_fps_num; i++)
+                fprintf(buffer_fps[i], "%.*s", lptr - saved, line + saved);
+        }
+        return type;
+    }
+    buffer_fps_num = save_fps;
+    lptr = saved;
+    return NULL;
 }
 
 void diagnose_incomplete_array_cast(Type *type)

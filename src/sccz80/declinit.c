@@ -1188,7 +1188,7 @@ static Type *skip_pointer_cast_to_string(void)
         if (!rcmatch('('))
             return found;
         lptr++;
-        if (!ch() || (ctype = parse_expr_type()) == NULL) {
+        if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
             lptr = save;
             return found;
         }
@@ -1479,7 +1479,7 @@ static int init_leaf(Type *type, int dump)
             Type  *ctype;
             int klptr = lptr;
             lptr++;
-            if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+            if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
                 leading_cast = ctype;
@@ -1497,7 +1497,7 @@ again:
         if (rcmatch('(') ) {
             Type  *ctype;
             lptr++;
-            if ( ch() && (ctype = parse_expr_type()) != NULL ) {
+            if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
                 needchar(')');
                 /* constexpr rewinds over this cast and parses it again. */
                 trailing_cast = ctype;

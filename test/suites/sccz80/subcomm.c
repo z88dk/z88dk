@@ -15,6 +15,10 @@ struct Row {
 
 struct Row row = {{7, 8, 9}, 1};
 
+struct Mat {
+    int e[16];
+};
+
 void test_subcomm(void)
 {
     int a[5] = {0, 1, 2, 3, 4};
@@ -43,10 +47,24 @@ void test_subcomm(void)
     Assert(a[2] == 9, "assignment through a swapped subscript");
 }
 
+/* projection_opengl_m.c: `far` is a specifier. `-(far + near)` is a sum
+   on the right of a subscript, not a cast that ends at `far`. */
+void test_unary_paren_sum(void)
+{
+    struct Mat storage;
+    struct Mat *matrix = &storage;
+    int far = 4;
+    int near = 2;
+
+    matrix->e[10] = -(far + near) / (far - near);
+    Assert(matrix->e[10] == -3, "unary minus keeps a parenthesised sum");
+}
+
 int suite_subcomm(void)
 {
     suite_setup("Commutative subscript");
     suite_add_test(test_subcomm);
+    suite_add_test(test_unary_paren_sum);
     return suite_run();
 }
 
