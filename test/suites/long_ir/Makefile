@@ -1159,6 +1159,7 @@ all: ivsrzx_off.bin
 $(call longir,bytehomeloop,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
 $(call longir,idxaccum,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160,-lm)
 $(call longir,deldstep,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160,-lm)
+$(call longir,dehomedef,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,bytepark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 bytepark_off.bin: $(SOURCES) bytepark.c
 	zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -Cc-fomit-frame-pointer -Cc--opt-disable=byte-park -DNO_LOG_RUNNING -DNO_LOG_PASSED -I$(FRAMEWORK_DIR) $^ -o $@ -m

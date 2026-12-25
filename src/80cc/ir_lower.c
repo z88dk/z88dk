@@ -15153,6 +15153,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             }
             home_slot_verify_mark_defs(f, op);
             g_def_vreg = -1;
+            unsigned de_epoch0 = g_de_epoch;
             if (op->kind == IR_RET && op->imm == IR_RET_UNREACH) {
                 rc = 0;     /* never reached: no epilogue, no ret */
             } else if (op->kind == IR_RET) {
@@ -15170,6 +15171,15 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 && g_de_epoch == g_def_epoch
                 && !vreg_is_pr_de(f, op->dst))
                 invalidate_de_cache();
+            /* The op put a new value for the word home in DE: the home is resident
+               and its slot is stale, whichever path wrote it. Without this a loop
+               entry reloads DE from the old slot (`i &= 7; while (i--)`). */
+            if (rc == 0 && g_hc.home_is_word && op->dst >= 0
+                && op->dst == g_hc.func_whome && L.rs.de == op->dst
+                && g_de_epoch != de_epoch0) {
+                byte_home_note(op->dst);
+                L.cur_de_byte_home_dirty = 1;
+            }
             if (verify_on > 0 || clob_verify_on > 0 || home_slot_verify_enabled()) {
                 verify_buf[verify_len] = 0;
                 ir_verify_op(f, op, verify_buf);
