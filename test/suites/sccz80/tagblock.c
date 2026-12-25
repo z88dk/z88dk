@@ -46,7 +46,6 @@ static int test_g06(void)
 
 static int test_m15(void)
 {
-    struct S;
     struct S *p;
 
     {
@@ -61,7 +60,123 @@ static int test_m15(void)
     return sizeof(struct S) == sizeof(int) ? 0 : 2;
 }
 
+/* A bare forward starts the inner tag. The pointer binds that tag,
+   and the later definition completes it. */
+static int test_r14b(void)
+{
+    struct S;
+    struct S *q;
+    struct S { int b; int c; } inner;
+
+    inner.b = 5;
+    inner.c = 6;
+    q = &inner;
+    if (q->b != 5 || q->c != 6)
+        return 1;
+    if (sizeof inner != 2 * sizeof(int))
+        return 2;
+    return 0;
+}
+
+static int test_r14_nested(void)
+{
+    struct S outer;
+
+    outer.a = 1;
+    {
+        struct S;
+        struct S *q;
+        struct S { int b; int c; } inner;
+
+        inner.b = 2;
+        inner.c = 3;
+        q = &inner;
+        if (q->b != 2 || q->c != 3)
+            return 1;
+    }
+    return outer.a == 1 ? 0 : 2;
+}
+
+/* The sibling block has no bare forward, so it keeps the outer tag. */
+static int test_r14_sibling(void)
+{
+    {
+        struct S;
+        struct S { int b; int c; } inner;
+
+        inner.c = 3;
+        if (inner.c != 3)
+            return 1;
+    }
+    {
+        struct S *p;
+        struct S x;
+
+        x.a = 7;
+        p = &x;
+        if (p->a != 7)
+            return 2;
+        if (sizeof x != sizeof(int))
+            return 3;
+    }
+    return 0;
+}
+
+union U { int a; };
+
+static int test_r14_union(void)
+{
+    union U;
+    union U *q;
+    union U { int b; int c; } inner;
+
+    inner.c = 6;
+    q = &inner;
+    if (q->c != 6 || q->b != 6)
+        return 1;
+    return 0;
+}
+
+static int test_r14_union_outer(void)
+{
+    union U x;
+
+    x.a = 4;
+    return x.a == 4 ? 0 : 1;
+}
+
 enum E { A = 1 };
+
+static int test_r14_enum(void)
+{
+    enum E;
+    enum E { B = 4, C = 5 };
+    enum E x = B;
+
+    if (B != 4 || C != 5 || x != 4)
+        return 1;
+    if (A != 1)
+        return 2;
+    return 0;
+}
+
+static int test_r14_enum_sib(void)
+{
+    {
+        enum E;
+        enum E { B = 9 };
+
+        if (B != 9)
+            return 1;
+    }
+    {
+        enum E x = A;
+
+        if (x != 1 || A != 1)
+            return 2;
+    }
+    return 0;
+}
 
 static int test_t03(void)
 {
@@ -91,7 +206,14 @@ void test_tagblock(void)
 {
     Assert(test_e12() == 0, "inner struct tag hides the outer one");
     Assert(test_g06() == 0, "nested blocks each define struct Local");
-    Assert(test_m15() == 0, "a forward use keeps the outer struct");
+    Assert(test_m15() == 0, "a use keeps the outer struct");
+    Assert(test_r14b() == 0, "a bare forward struct is completed in this block");
+    Assert(test_r14_nested() == 0, "a nested bare forward hides the outer struct");
+    Assert(test_r14_sibling() == 0, "a sibling use keeps the outer struct");
+    Assert(test_r14_union() == 0, "a bare forward union is completed in this block");
+    Assert(test_r14_union_outer() == 0, "the outer union is restored");
+    Assert(test_r14_enum() == 0, "a bare forward enum is completed in this block");
+    Assert(test_r14_enum_sib() == 0, "a sibling enum use keeps the outer enum");
     Assert(test_t03() == 0, "an enum tag and a variable share a name");
     Assert(test_t05_inner() == 0, "an inner enum restores the outer enumerator");
 }

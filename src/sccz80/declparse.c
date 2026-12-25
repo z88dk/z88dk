@@ -314,6 +314,17 @@ static struct tag_undo *tag_undo;
 static int tag_undo_n;
 static int tag_undo_max;
 
+/* `struct S;`, `union U;` and `enum E;` name no declarator. That starts
+   a tag in this block. A use such as `struct S *p` keeps the visible tag.
+   File scope has no inner block to open. */
+static int bare_tag_decl(void)
+{
+    if (current_block == 0)
+        return 0;
+    blanks();
+    return ch() == ';';
+}
+
 /* The newest binding of this name was made in the block now open. */
 static int tag_bound_here(const char *name)
 {
@@ -627,11 +638,11 @@ static Type *parse_enum(Type *type)
         int here = prev && tag_bound_here(sname);
         int defining = rcmatch('{');
 
-        /* A tag in this block is the one to complete. An outer tag is
-           only reused when this declaration does not define a new one. */
+        /* A tag in this block is the one to complete. A use reuses an
+           outer tag. A bare `enum E;` starts a tag in this block. */
         if (prev && here && prev->kind != KIND_STRUCT)
             ptr = prev;
-        else if (prev && !defining && prev->kind != KIND_STRUCT)
+        else if (prev && !defining && prev->kind != KIND_STRUCT && !bare_tag_decl())
             ptr = prev;
         else if (!defining && prev && prev->kind == KIND_STRUCT) {
             errorfmt("Enum tag '%s' is a struct or union tag", 1, sname);
@@ -769,9 +780,23 @@ Type *parse_struct(Type *type, char isstruct)
             }
             /* A weak tag in this block is completed below. */
         } else if (prev && !defining && prev->kind == KIND_STRUCT) {
+            /* A bare forward declaration starts an incomplete tag in
+               this block. A use keeps the visible tag. */
+            if (bare_tag_decl()) {
+                str = CALLOC(1,sizeof(*str));
+                str->kind = KIND_STRUCT;
+                str->weak = 1;
+                str->size = -1;
+                str->fields = array_init(free_type);
+                str->isstruct = isstruct;
+                strcpy(str->name, sname);
+                shadow_tag(str, prev);
+            } else {
+                str = prev;
+            }
             type->kind = KIND_STRUCT;
-            type->size = prev->size;
-            type->tag = prev;
+            type->size = str->size;
+            type->tag = str;
             type->isstruct = isstruct;
             return type;
         } else if (prev && here && defining) {
@@ -1949,6 +1974,13 @@ int declare_local(int local_static, int permit_storage)
             if ( ds.consumed )
                 return 1;
             return 0;
+        }
+        if ( type->name[0] == 0 &&
+             (type->kind == KIND_STRUCT || type->enum_tag != NULL) ) {
+            /* A tag declaration names no object. Do not keep an empty symbol,
+               or a later tag declaration in this block collides with it. */
+            needchar(';');
+            return 1;
         }
         if ( first ) {
             first = 0;
