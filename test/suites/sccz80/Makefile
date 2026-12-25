@@ -156,8 +156,9 @@ endif
 # accepts long double, and still rejects double long.
 # tentarr.c completes a tentative array. 80cc still leaves it incomplete.
 # implicit.c is an omitted type. 80cc still rejects that declaration.
+# subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

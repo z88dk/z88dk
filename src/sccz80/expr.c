@@ -1203,6 +1203,34 @@ static int member_parent_const(LVALUE *lval, Type *view)
     return 0;
 }
 
+/* The index was pushed and the base address is in HL, or in DEHL
+   when the base is a far pointer. Leave that base pushed and the
+   index in HL. push and pop only: ex de,hl is not a gbz80 op. */
+static void hoist_pushed_index(int wide)
+{
+    if (wide) {
+        ol("push\tde");
+        ol("push\thl");
+        Zsp -= 4;
+        ol("pop\tbc");
+        ol("pop\tde");
+        ol("pop\thl");
+        Zsp += 6;
+        ol("push\tde");
+        ol("push\tbc");
+        Zsp -= 4;
+        return;
+    }
+    ol("push\thl");
+    Zsp -= 2;
+    ol("pop\tde");
+    Zsp += 2;
+    ol("pop\thl");
+    Zsp += 2;
+    ol("push\tde");
+    Zsp -= 2;
+}
+
 int heirb(LVALUE* lval)
 {
     char *before, *start;
@@ -1223,10 +1251,43 @@ int heirb(LVALUE* lval)
         while (1) {
             if (cmatch('[')) {
                 int savesp;
-                Type *type;
+                Type *type = NULL;
+                int comm = 0;
+                LVALUE idx = {0};
+                int idx_k = 0;
+
+                /* `2[a]` is `*(2 + a)`. The integer is the index and
+                   the bracketed pointer or array is the base. */
+                if (lval->ltype && !ispointer(lval->ltype)
+                    && lval->ltype->kind != KIND_ARRAY) {
+                    LVALUE base = {0};
+
+                    comm = 1;
+                    idx = *lval;
+                    idx_k = k;
+                    /* A local's address is already in HL. Read the index
+                       before the base replaces it, and keep that value. */
+                    if (idx.is_const)
+                        clearstage(before1, 0);
+                    else {
+                        if (idx_k)
+                            rvalue(&idx);
+                        zpush();
+                    }
+                    k = heir1(&base);
+                    if (base.ltype == NULL ||
+                        (!ispointer(base.ltype) && base.ltype->kind != KIND_ARRAY)) {
+                        errorfmt("Can't subscript", 0);
+                        junk();
+                        needchar(']');
+                        return 0;
+                    }
+                    *lval = base;
+                    ptr = lval->symbol;
+                }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
-                } else if ( !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
+                } else if (comm == 0 && !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
                     errorfmt("Can't subscript", 0);
                     junk();
                     needchar(']');
@@ -1234,21 +1295,36 @@ int heirb(LVALUE* lval)
                 }
                 setstage(&before, &start);
                 savesp = Zsp;
-                if (lval->ltype->kind == KIND_CPTR)
-                    lpush();
-                else
-                    zpush();
-                // valtype = expression(&con, &dval, &type);
-                {
+                if (comm && idx.is_const) {
+                    con = 1;
+                    dval = idx.const_val;
+                    type = idx.ltype;
+                } else if (comm) {
+                    int wide = lval->ltype->kind == KIND_CPTR || (lval->flags & FARACC);
                     int loads = c_vol_loads;
 
-                    expression(&con, &dval, &type);
-                    /* The index is a separate expression. Its volatile
-                       load is not the element type. rvalue counts
-                       vol_read, so a non-volatile member of a volatile
-                       aggregate still marks this element. */
-                    if (c_vol_loads != loads || (type && type->isvolatile))
+                    hoist_pushed_index(wide);
+                    con = 0;
+                    dval = 0;
+                    type = idx.ltype;
+                    if (c_vol_loads != loads || idx.vol_read || (type && type->isvolatile))
                         lval->vol_read = 1;
+                } else {
+                    if (lval->ltype->kind == KIND_CPTR)
+                        lpush();
+                    else
+                        zpush();
+                    {
+                        int loads = c_vol_loads;
+
+                        expression(&con, &dval, &type);
+                        /* The index is a separate expression. Its volatile
+                           load is not the element type. rvalue counts
+                           vol_read, so a non-volatile member of a volatile
+                           aggregate still marks this element. */
+                        if (c_vol_loads != loads || (type && type->isvolatile))
+                            lval->vol_read = 1;
+                    }
                 }
                 // TODO: Check valtype
                 val = dval;
