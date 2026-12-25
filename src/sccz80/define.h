@@ -138,6 +138,7 @@ struct type_s {
     struct {
         char  hasva;
         char  oldstyle;      // No arguments explicitly listed
+        char  explicit_conv; /* A calling-convention keyword was written */
         int   params_offset;
         int       interrupt;  // IRQ number?
         uint8_t  shortcall_rst;
@@ -223,6 +224,7 @@ struct symbol_s {
         char isassigned;     /* Set if we have assigned to it once */
         char initialised;    /* Initialised at compile time */
         char implicit_func;  /* 1: C99 __func__ bytes not emitted yet. 2: emitted. */
+        char implicit_decl;  /* 1: symbol was created by an implicit function call */
         char func_defined;   /* The function has been defined */
         enum symbol_flags flags ;         /* djm, various flags:
                                 bit 0 = unsigned

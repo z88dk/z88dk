@@ -388,6 +388,8 @@ exists (ADR 0010).
 | `hl-park-dead` | a `push hl` ... `pop hl` pair stays in the finished text when nothing between them writes HL or stores through a register |
 | `builtin-callee` | a `memcpy`, `memset`, `strcpy` or `strchr` builtin that is not inlined calls the plain library function and cleans up its arguments, instead of the `_callee` one (never on gbz80) |
 | `long-add-swap` | a long add whose second operand is in registers pushes it and loads the first, instead of adding the first from its stack slot; the direct add no longer tells the lazy spill that its register operand was not a slot read |
+| `fnptr-ret` | a call through a `__z88dk_fastcall`, `__z88dk_fastcall(1)` or `__sdcccall(1)` pointer puts the target in IX or IY where there is one, and saves that register, instead of pushing the return address and the target for a `ret` |
+| `keep-a` | a change of HL also drops the record of what A holds, so a byte in A is stored and reloaded around code that only uses HL, as in `*p++ = c` |
 | `poststep-tos` | `i++` / `i--` with its old value used, on the top stack word, goes through the slot address and DE instead of `pop hl; inc hl; push hl; dec hl` |
 | `shr-inline-808x` | on the 8080 and VM1 a 16-bit `>>` by a constant calls `l_asr` / `l_asr_u` instead of shifting inline through A (under `--opt-code-size` only counts whose inline form is no longer are inline) |
 | `mem-inline-808x` | on the 8080, 8085, VM1 and gbz80 a constant-count `memcpy` above 3 bytes, or a `memset` or `= {0}` above 8, calls the library instead of counting the bytes in an inline loop (under `--opt-code-size` the 8080 family always calls it) |

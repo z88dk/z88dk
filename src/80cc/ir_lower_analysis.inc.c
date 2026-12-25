@@ -645,11 +645,25 @@ static void swap_hl_de_caches(void)
    Also invalidates DE by default — almost every HL-invalidating emit also
    writes DE (long arith stages through DE, literal-fold's `ld de,K`, calls).
    Sites that DO preserve DE save+restore rs.de around this call. */
+/* [keep-a] A change of HL leaves A alone, and vemit drops the A belief on any
+   line that writes A. The belief still goes when A holds a value that this op
+   steps or that it or one of the next few ops (lowering may fuse them) defines:
+   the new value can be made in HL, with A left holding the old one. */
+static int a_survives_hl_change(void)
+{
+    const Op *o = op_in_flight;
+    if (L.rs.a < 0 || !o || !cur_bb || opt_disabled("keep-a")) return 0;
+    if (o->kind == IR_POSTSTEP && o->src[0] == L.rs.a) return 0;
+    for (int j = cur_op_idx; j < cur_bb->n_ops && j <= cur_op_idx + 3; j++)
+        if (cur_bb->ops[j].dst == L.rs.a) return 0;
+    return 1;
+}
+
 static void invalidate_hl_cache(void)
 {
     hl_about_to_change(-1);
     invalidate_de_cache();   /* clears rs.de + rs.dehl */
-    L.rs.a = -1;
+    if (!a_survives_hl_change()) L.rs.a = -1;
     L.rs.fa = -1;
     L.rs.i64_acc = -1;
 }

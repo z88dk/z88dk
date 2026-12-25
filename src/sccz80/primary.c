@@ -200,6 +200,10 @@ int primary(LVALUE* lval)
                 ptr = addglb(sname, default_function(sname), 0, KIND_INT, 0, STATIK);
                 ptr->size = 0;
                 ptr->flags |= c_use_r2l_calling_convention == YES ? 0 : SMALLC;
+                /* Not a prototype. A later explicit declaration or definition
+                   supplies the calling convention. Already-emitted calls keep
+                   the default that was used here. */
+                ptr->implicit_decl = 1;
             }
         }
         lval->symbol = ptr;

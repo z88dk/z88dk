@@ -913,6 +913,8 @@ static int func_is_call_free(const Func *f)
     return 1;
 }
 
+int fnptr_by_ret(void) { return !opt_disabled("fnptr-ret"); }
+
 /* True iff this function itself writes the spare index register (idx2) or a
    far helper that does: a far access/far fnptr, or a fastcall/__sdcccall(1)
    indirect call whose dispatch loads the fnptr into idx2. A plain smallc
@@ -930,7 +932,8 @@ static int func_idx2_self_use(const Func *f)
                 const CallInfo *ci = o->call;
                 if (ci->far_fnptr) return 1;
                 if (ci->fnptr_vreg >= 0
-                    && ((ci->abi == IR_ABI_FASTCALL || (ci->flags & SDCCCALL1))
+                    && ((!fnptr_by_ret() && (ci->abi == IR_ABI_FASTCALL
+                                             || (ci->flags & SDCCCALL1)))
                         || opt_disabled("idx2-fnptr")))
                     return 1;
             }
