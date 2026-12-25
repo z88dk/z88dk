@@ -75,6 +75,7 @@ endif
 # calllimit.c is expected to fail. It is checked separately, not run.
 # parambad.c is the parameter-scope diagnostics. It is checked separately, not run.
 # tagouter.c, taglist.c and tagkr.c reject a parameter tag defined again.
+# tagnest.c is a nested bare forward of that tag. The new tag is incomplete.
 # They are checked separately, not run.
 # vla_*.c are variable-length and variably modified types. Each one aborts.
 # badbound_*.c are array bounds that are not an integer constant expression,
@@ -133,7 +134,7 @@ endif
 # implconv_*.c locks an implicit declaration yielding to a later
 # convention. The checks need the warning text and, for __smallc,
 # -set-r2l-by-default.
-CFILES := $(filter-out calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -463,15 +464,18 @@ test_parambad: parambad.c
 
 # A definition parameter tag owns the outermost body block.
 # The same list, and a K&R declaration list, reject a second definition.
+# A nested bare forward starts an incomplete tag.
 .PHONY: test_tagredef
-test_tagredef: tagouter.c taglist.c tagkr.c
+test_tagredef: tagouter.c taglist.c tagkr.c tagnest.c
 	-zcc +test -vn -c -compiler=sccz80 tagouter.c -o tagouter.o > tagouter.output 2>&1
 	grep -F "Symbol FD is already defined" tagouter.output
 	-zcc +test -vn -c -compiler=sccz80 taglist.c -o taglist.o > taglist.output 2>&1
 	grep -F "Symbol TP is already defined" taglist.output
 	-zcc +test -vn -c -compiler=sccz80 tagkr.c -o tagkr.o > tagkr.output 2>&1
 	grep -F "Symbol KR is already defined" tagkr.output
-	rm -f tagouter.o tagouter.output taglist.o taglist.output tagkr.o tagkr.output
+	-zcc +test -vn -c -compiler=sccz80 tagnest.c -o tagnest.o > tagnest.output 2>&1
+	grep -F "incompletely defined struct 'KN'" tagnest.output
+	rm -f tagouter.o tagouter.output taglist.o taglist.output tagkr.o tagkr.output tagnest.o tagnest.output
 
 # Each shape is one fatal error. No object, and no one-byte recovery.
 VLA_DENY_SRC = vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c

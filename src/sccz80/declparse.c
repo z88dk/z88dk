@@ -401,8 +401,8 @@ static void finish_param_tag_scope(int keep, int own_scope, int saved_block)
 
 /* Both keep paths (a typed declarator and a K&R definition) store the
    list here. The list was numbered on its own. The function's outermost
-   block is that scope, so a tag defined there is a redefinition. A nested
-   block still shadows. */
+   block is that scope, so a tag defined there is a redefinition and a
+   bare forward there names the same tag. A nested block still shadows. */
 void adopt_param_tag_scope(int body_block)
 {
     int old;

@@ -1,4 +1,5 @@
-/* The parameter tag and the outermost body block are one scope. */
+/* The parameter tag and the outermost body block are one scope.
+   A second definition here is a redefinition, not a nested tag. */
 
 void outer_redef(struct FD { int a; } *p)
 {

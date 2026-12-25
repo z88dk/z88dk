@@ -319,6 +319,41 @@ struct KV { int a; } *p;
     return (sizeof q == sizeof(int) && q.a == 4) ? 0 : 1;
 }
 
+/* A bare forward in the outermost body redeclares the parameter tag. */
+static int bare_param_tag(struct BF { int a; } *p)
+{
+    struct BF;
+    struct BF local;
+
+    local.a = 7;
+    (void)p;
+    return (sizeof local == sizeof(int) && local.a == 7) ? 0 : 1;
+}
+
+/* The same redeclaration on a typed K&R definition. */
+static int bare_kr_tag(a)
+struct BK { int a; } *a;
+{
+    struct BK;
+    struct BK local;
+
+    local.a = 7;
+    (void)a;
+    return (sizeof local == sizeof(int) && local.a == 7) ? 0 : 1;
+}
+
+/* The same redeclaration on an implicit-int K&R definition. */
+bare_kri(a)
+struct BI { int a; } *a;
+{
+    struct BI;
+    struct BI local;
+
+    local.a = 7;
+    (void)a;
+    return (sizeof local == sizeof(int) && local.a == 7) ? 0 : 1;
+}
+
 /* An incomplete parameter tag is completed in the body, not redefined. */
 static int complete_param_tag(struct IW *p)
 {
@@ -366,6 +401,9 @@ void test_tagblock(void)
     Assert(test_file_tag_restored() == 0, "the file tag returns after the definition");
     Assert(kr_param_tag(0) == 0, "a K&R parameter tag stays in the body");
     Assert(complete_param_tag(0) == 0, "the body completes an incomplete parameter tag");
+    Assert(bare_param_tag(0) == 0, "a body bare forward reuses the parameter tag");
+    Assert(bare_kr_tag(0) == 0, "a K&R bare forward reuses the parameter tag");
+    Assert(bare_kri(0) == 0, "an implicit K&R bare forward reuses the parameter tag");
     Assert(test_struct_over_enum() == 0, "a bare struct forward hides an outer enum");
     Assert(test_enum_over_struct() == 0, "a bare enum forward hides an outer struct");
 }
