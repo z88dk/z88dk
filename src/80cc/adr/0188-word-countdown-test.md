@@ -12,21 +12,28 @@ puff). The frame access is 19 T a byte through `(ix+d)`.
 `gen_poststep` takes a `POSTSTEP -1` whose result feeds only the next op, a `BR_ZERO`, and whose
 stepped word is a plain slot (not volatile, address-taken or in a register), and emits both:
 
-    ld a,(n) ; or a ; jr nz,L        low byte not zero: just step it
-    ld a,(n+1) ; or a ; jp z,exit    both zero: leave
-    dec (n+1)                        borrow
-    L: dec (n)
+    ld a,(n) ; dec (n) ; or a ; jr nz,L     low byte was not zero: done
+    or (n+1) ; jp z,exit                    both were zero: leave
+    dec (n+1)                               borrow
+    L:
 
 about 55 T a pass. In sp mode the address is formed once in HL and `(n+1)` is `inc hl`; the 8085
 forms it with `ld de,sp+N; ex de,hl`, so it is not used while DE holds a value. The word must
-not be read at the exit target (its live-in set): on the exit edge n stays 0 where C leaves it at
-0xFFFF. A loop that reads n afterwards keeps the old sequence. The consumed branch is skipped.
+not be read at the exit target (its live-in set): on the exit edge only the low byte has stepped,
+where C leaves n at 0xFFFF. A loop that reads n afterwards keeps the old sequence. The consumed branch is skipped.
 
 The lines on the borrow path are tagged `;cold`, and `render_ticks` leaves them out of the
 estimate. Without that the frame-mode estimator priced the rare path as if it ran every pass,
 moved z180 zx0 from the IX frame to sp mode on a 1.5% margin, and lost 2.5%.
 
+Where the word is at the top of the stack, on the CPUs that use pop and push for that slot:
+
+    pop hl ; ld a,h ; or l ; dec hl ; push hl ; jp z,exit
+
+7 bytes against 14 to 17, and faster on every pass.
+
 Gate: `--opt-disable=poststep-test`.
+The stack-top form alone: `--opt-disable=poststep-test-tos`.
 
 ## Consequences
 

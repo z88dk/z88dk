@@ -510,6 +510,7 @@ exists (ADR 0010).
 | `idx-copy-halves` | on z80 and z80n a copy of an index register into DE or BC is `push iy; pop de` (25 T) instead of the two half-register loads (16 T, one byte longer) |
 | `postpp-keep-hl` | a post-incremented loop-carried pointer is stored with the store that swaps the value into DE (trailing `ex de,hl`), not the one that keeps HL |
 | `poststep-test` | `while (n--)` on a word in its frame slot is not fused into one step-and-zero-test (low byte tested first); it loads, steps, stores and tests through HL |
+| `poststep-test-tos` | the fused `while (n--)` step on the top stack word goes through the slot address, not `pop hl; ld a,h; or l; dec hl; push hl` |
 | `rdel-shift` | on the 8085 a 32-bit left-shift step rotates the high word with the single `rl de` (RDEL) instruction; off, it uses the byte rotates |
 | `shl-cxor-bc` | a word homed in BC that takes the fused shift-and-conditional-xor is shifted in HL, not in place with `sla c; rl b` (16 T against 27 T) |
 | `shl-cxor-tos` | a long at the top of the stack rewritten in place by the shift-xor is peeked (pop, pop, push, push) and stored, not popped and pushed back |

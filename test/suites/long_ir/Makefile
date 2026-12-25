@@ -3555,8 +3555,8 @@ $(call longir,poststepfuse,r2ka kc160 r6k r2ka_fp kc160_fp r6k_fp z180_fp ez80_f
 poststepfuse_asm_%.asm: poststepfuse.c
 	zcc +test -vn -compiler=80cc -clib=$* -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
 poststepfuse_asm_%.ok: poststepfuse_asm_%.asm
-	@for f in slot_loop body_reads two_loops; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "no fused step in $$f ($*)"; exit 1; }; done
-	@! awk '/^\._live_after$$/ {p=1;next} p&&/^; Function/{exit} p' $< | grep -q '_pd_' || { echo "live_after fused ($*)"; exit 1; }
+	@for f in slot_loop body_reads two_loops; do awk -v f="^\\\\._$$f$$" '$$0 ~ f {p=1;next} p&&/^; Function/{exit} p' $< | tr '\n\t' '; ' | grep -qE '_pd_|or l; dec hl; push hl' || { echo "no fused step in $$f ($*)"; exit 1; }; done
+	@! awk '/^\._live_after$$/ {p=1;next} p&&/^; Function/{exit} p' $< | tr '\n\t' '; ' | grep -qE '_pd_|or l; dec hl; push hl' || { echo "live_after fused ($*)"; exit 1; }
 	@touch $@
 all: poststepfuse_asm_gbz80.ok poststepfuse_asm_rabbit.ok poststepfuse_asm_z180.ok poststepfuse_asm_8085.ok
 poststepfuse_off.bin: $(SOURCES) poststepfuse.c
@@ -3592,7 +3592,7 @@ GATEOFF_PAIRS = shlcxor:shl-cxor shlcxor:shl-cxor-inplace shlcxor:shl-cxor-bc \
     bchlregion:gbz80-countdown bchlregion:bc-hl-djnz crcbits_ecnt:ehome-exit-dead \
     crcbits_ecnt:gbz80-countdown crcbits_ecnt:shl-cxor-inplace dehlloop:dehl-region-808x \
     dehlloop:rdel-shift dehlloop:gbz80-countdown dehlloop:dehl-cnt-b dehlloop:shl-cxor-bc \
-    poststepfuse:poststep-test
+    poststepfuse:poststep-test poststepfuse:poststep-test-tos
 GATEOFF_CPUS = z80::  gbz80:-clib=gbz80:-mgbz80 i8085:-clib=8085:-m8085 kc160:-clib=kc160:-mkc160
 
 define gateoff_rule

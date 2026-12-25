@@ -1,6 +1,6 @@
 /* `while (n--)` on a word that lives in its frame slot (it survives a call in the loop): the step
  * and the zero test are one sequence that tests the low byte and touches the high byte only on a
- * borrow. The exit edge leaves n at 0, not 0xFFFF, so a loop whose n is read afterwards must not
+ * borrow. The exit edge does not leave n at 0xFFFF, so a loop whose n is read afterwards must not
  * use it.
  *
  *  slot_loop    plain count, n dead after the loop
