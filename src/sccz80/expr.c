@@ -1040,13 +1040,19 @@ static int heira_impl(LVALUE *lval)
             junk();
             return 0;
         } else {
+            /* `*fp` is the function, which decays back to the pointer already
+               loaded: a value, with nothing more to read. Any other `*` gives
+               an lvalue, and a call through it loads the pointer it holds. */
+            int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
+            lval->is_const = 0;
+            lval->const_val = 0;
+            lval->stage_add = NULL;
+            lval->stage_add_ltype = NULL;
+            if (fn_ptr)
+                return 0;
+            return 1;
         }
-        lval->is_const = 0; /* flag as not constant */
-        lval->const_val = 1; /* omit rvalue() on func call */
-        lval->stage_add = NULL;
-        lval->stage_add_ltype = NULL;
-        return 1; /* dereferenced pointer is lvalue */
     } else if (cmatch('&')) {
         if (heira(lval) == 0) {
             lval->ltype = make_pointer(lval->ltype);
