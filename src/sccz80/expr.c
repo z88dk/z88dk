@@ -878,13 +878,34 @@ SYMBOL *deref(LVALUE* lval, char isaddr)
     return lval->symbol;
 }
 
+/* C90 unary + accepts an arithmetic operand. An enumeration is an
+   integer type. Fixed-point and floating types stay. A pointer,
+   including a decayed array or function, does not. */
+static int unary_plus_arithmetic(Type *t)
+{
+    Kind k;
+
+    if (t == NULL || ispointer(t))
+        return 0;
+    k = t->kind;
+    if (k == KIND_FLOAT || k == KIND_ENUM)
+        return 1;
+    return kind_is_integer(k) || kind_is_floating(k) || kind_is_fixed(k);
+}
+
 /* ~ and unary minus promote a char to signed int before the operation.
-   `(long)~(unsigned char)0` is -1. `-(unsigned char)200` is -200. */
+   `(long)~(unsigned char)0` is -1. `-(unsigned char)200` is -200.
+   A bit-field narrower than int promotes the same way. Width 16 stays. */
 static void promote_unary_integer(LVALUE *lval)
 {
+    Kind kind;
+
     if (!lval || !lval->ltype || !kind_is_integer(lval->ltype->kind))
         return;
-    if (lval->ltype->kind == KIND_CHAR) {
+    kind = lval->ltype->kind;
+    if (kind == KIND_CHAR
+        || ((kind == KIND_INT || kind == KIND_SHORT)
+            && lval->ltype->bit_size > 0 && lval->ltype->bit_size < 16)) {
         lval->val_type = KIND_INT;
         lval->ltype = type_int;
     }
@@ -1014,6 +1035,22 @@ static int heira_impl(LVALUE *lval)
         lval->hex_valid = 0;
         if (lval->int_const_valid)
             lval->int_const_val = lval->int_const_val ? 0 : 1;
+        NormaliseIntegerConstant(lval);
+        lval->stage_add = NULL;
+        return 0;
+    } else if (cmatch('+')) {
+        /* Unary +. `++` was consumed above. Integral promotion only:
+           char becomes signed int, and no operation is emitted.
+           The operand has to be arithmetic; return as unary - and ~
+           do once that is diagnosed. */
+        if (heira(lval))
+            rvalue(lval);
+        promote_unary_integer(lval);
+        if (!unary_plus_arithmetic(lval->ltype)) {
+            errorfmt("Unary + operator is not valid for a non-arithmetic operand", 0);
+            lval->stage_add = NULL;
+            return 0;
+        }
         NormaliseIntegerConstant(lval);
         lval->stage_add = NULL;
         return 0;
@@ -1198,7 +1235,12 @@ int heirb(LVALUE* lval)
                     if ( val > lval->ltype->len && lval->ltype->len != -1 && lval->ltype->kind == KIND_ARRAY) {
                         warningfmt("unknown","Access of array at index %d is greater than size %d", val, lval->ltype->len);
                     }
-                    if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY) {
+                    /* A complete pointer-to-array is scaled by cscale as the
+                       whole array. This factor was the old size/len
+                       compensation. Keep it only while the array size
+                       is not positive, or p[1] is scaled twice. */
+                    if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY
+                         && lval->ltype->ptr->size <= 0 && lval->ltype->ptr->ptr) {
                         val *= lval->ltype->ptr->size / lval->ltype->ptr->ptr->size;
                     }
                     cscale(lval->ltype, &val);

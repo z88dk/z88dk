@@ -210,10 +210,13 @@ static int integer_constant_needs_exact(const LVALUE *value)
 }
 
 /* Integer promotions. char becomes signed int: a 16-bit int represents
-   every 8-bit value. short is the same width as int on this target. */
+   every 8-bit value. short is the same width as int on this target.
+   An unsigned bit-field narrower than int also fits in signed int.
+   A 16-bit unsigned field does not, so it stays unsigned. */
 static void promoted_integer(const Type *type, int *width, int *is_unsigned)
 {
     Kind kind = type ? type->kind : KIND_INT;
+    int narrow_field = type && type->bit_size > 0 && type->bit_size < 16;
 
     if (kind == KIND_LONGLONG) {
         *width = 64;
@@ -221,13 +224,27 @@ static void promoted_integer(const Type *type, int *width, int *is_unsigned)
     } else if (kind == KIND_LONG) {
         *width = 32;
         *is_unsigned = type->isunsigned;
-    } else if ((kind == KIND_INT || kind == KIND_SHORT) && type && type->isunsigned) {
+    } else if ((kind == KIND_INT || kind == KIND_SHORT) && type && type->isunsigned
+               && !narrow_field) {
         *width = 16;
         *is_unsigned = 1;
     } else {
         *width = 16;
         *is_unsigned = 0;
     }
+}
+
+/* Constant folding that still looks at the raw unsigned flag. A narrow
+   unsigned bit-field promotes to signed int, so it must not take the
+   unsigned calculator. Other unsigned types are unchanged. */
+static int fold_as_unsigned(const Type *type)
+{
+    if (!type || !type->isunsigned)
+        return 0;
+    if (type->bit_size > 0 && type->bit_size < 16
+        && (type->kind == KIND_INT || type->kind == KIND_SHORT))
+        return 0;
+    return 1;
 }
 
 /* Usual arithmetic conversions. A wider signed type on this target can
@@ -2480,7 +2497,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 && !kind_is_decimal(rhs_val_type)
                 && fold_integer_exact(lval, lval2, oper, &exact_value)) {
                 set_exact_integer_result(lval, exact_value);
-            } else if (lval->ltype->isunsigned || lval2->ltype->isunsigned ) {
+            } else if (fold_as_unsigned(lval->ltype) || fold_as_unsigned(lval2->ltype)) {
                 /* The exact integer was the left operand, not this result. */
                 lval->int_const_valid = 0;
                 lval->const_val = calcun(lhs_val_type, lval->const_val, oper, rhs_val_type, lval2->const_val);
@@ -2791,6 +2808,18 @@ static int uchar_cast_closes(void)
  * binary plunge to lower level (for +/-)
  */
 
+/* Struct scale wants the tag. Pointer-to-array scale wants the array. */
+static Type *ptr_scale_tag(const LVALUE *lv)
+{
+    if (!lv || !lv->ltype || !lv->ltype->ptr)
+        return NULL;
+    if (lv->ptr_type == KIND_STRUCT)
+        return lv->ltype->ptr->tag;
+    if (lv->ptr_type == KIND_ARRAY && lv->ltype->ptr->size > 0)
+        return lv->ltype->ptr;
+    return NULL;
+}
+
 void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval))
 {
     char *before, *start, *before1, *start1;
@@ -2836,8 +2865,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
         if (lval->ptr_type != KIND_NONE ) {
             // LHS is a constant pointer, primary is loaded with RHS, need to scale it
-            scale(lval->ptr_type, lval->ptr_type == KIND_STRUCT && lval->ltype && lval->ltype->ptr
-                                  ? lval->ltype->ptr->tag : NULL,
+            scale(lval->ptr_type, ptr_scale_tag(lval),
                   lval2->ltype != NULL && lval2->ltype->isunsigned);
         } else if (lval2->ptr_type != KIND_NONE ) {
             int ival = lval->const_val;
@@ -3076,7 +3104,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         } else {
             /* non-constant on both sides  */
             if (dbltest(lval, lval2)) {
-                scale(lval->ptr_type, lval->ptr_type == KIND_STRUCT ? lval->ltype->ptr->tag : NULL,
+                scale(lval->ptr_type, ptr_scale_tag(lval),
                       lval2->ltype != NULL && lval2->ltype->isunsigned);
             }
             if (widen_if_float(lval, lval2,operator_is_commutative(oper))) {
@@ -3161,6 +3189,15 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             scale_ptr_diff(lval,2); /* div by 2 */
         } else if (lval->ptr_type == KIND_DOUBLE && lval2->ptr_type == KIND_DOUBLE) {
             scale_ptr_diff(lval,c_fp_size); /* div by 6 */
+        } else if (lval->ptr_type == KIND_ARRAY && lval2->ptr_type == KIND_ARRAY) {
+            /* A folded difference retags the left side as int. The right
+               side still carries the array. */
+            Type *at = NULL;
+            if (lval->ltype && lval->ltype->ptr && lval->ltype->ptr->kind == KIND_ARRAY)
+                at = lval->ltype->ptr;
+            else if (lval2->ltype && lval2->ltype->ptr)
+                at = lval2->ltype->ptr;
+            scale_ptr_diff(lval, (at && at->size > 0) ? at->size : 1);
         } else if (lval->ptr_type == KIND_STRUCT && lval2->ptr_type == KIND_STRUCT) {
             /* A folded difference retags the left side as int. The right
                side still carries the struct, so the size is still there. */

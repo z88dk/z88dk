@@ -1210,6 +1210,36 @@ static void skip_pointer_cast_to_string(void)
  */
 static int init_leaf(Type *type, int dump);
 
+/* Byte step of a static pointer sum. A cast on the operand of + or -
+   is that addition's type. A cast outside parentheses is not: the
+   caller passes a null leading cast, and the symbol's element size
+   applies, including an incomplete array. &object, &member and
+   &array step by the addressed type. The array is not decayed, so
+   that step is the whole array. A non-positive size stays one byte. */
+static int init_ptr_step(Type *symbol, Type *addr_type, int gotref,
+                         Type *leading_cast, Type *trailing_cast)
+{
+    Type *cast = NULL;
+    Type *elem = NULL;
+    int step;
+
+    if (leading_cast && ispointer(leading_cast))
+        cast = leading_cast;
+    else if (trailing_cast && ispointer(trailing_cast))
+        cast = trailing_cast;
+    if (cast)
+        elem = cast->ptr;
+    else if (gotref && addr_type) {
+        step = addr_type->size;
+        return step > 0 ? step : 1;
+    } else if (symbol && symbol->ptr &&
+               (ispointer(symbol) || symbol->kind == KIND_ARRAY))
+        elem = symbol->ptr;
+    if (elem == NULL || elem->size <= 0)
+        return 1;
+    return elem->size;
+}
+
 /* An unsigned-char leaf is stored truncated, the same as a plain
    assignment. The shift-xor short form may fire while the leaf is
    parsed. A nested leaf saves and restores the outer flag. */
@@ -1312,6 +1342,7 @@ static int init_leaf(Type *type, int dump)
         SYMBOL *ptr;
         int   gotref;
         int   leaf_at;
+        Type *leading_cast = NULL;
 
         if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof")) {
             int retry = nc_auto && nc_scalar(type);
@@ -1339,6 +1370,7 @@ static int init_leaf(Type *type, int dump)
             if ( ch() && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
+                leading_cast = ctype;
             } else {
                 lptr = klptr;
             }
@@ -1405,13 +1437,17 @@ again:
                                 break;                                
                             }
                         }
-                    } else if ( cmatch('+') ) {                      
+                    } else if ( cmatch('+') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = value;
+                            /* parencount > 0: the cast sits outside the sum.
+                               += keeps a member offset already accumulated. */
+                            offset += (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
+                                parencount ? NULL : leading_cast, trailing_cast);
                         }
-                    } else if ( cmatch('-') ) {                      
+                    } else if ( cmatch('-') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = value * -1;
+                            offset -= (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
+                                parencount ? NULL : leading_cast, trailing_cast);
                         }
                     } 
                     defword();

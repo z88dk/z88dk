@@ -1486,11 +1486,19 @@ void size_of(LVALUE* lval)
     } /* type, string, or plain name */
     if ( brackets )
         needchar(')');
-    /* sizeof yields an int. The expression path does not set this above. */
-    lval->ltype = type_int;
+    /* sizeof yields size_t. On this target that is unsigned int.
+       The expression path does not set the type above.
+       A both-constant fold subtracts through zdouble unless the exact
+       integer is set, so (sizeof(int) - 3) < 0 would stay true. */
+    lval->ltype = type_uint;
     lval->is_const = 1;
     lval->val_type = KIND_INT;
     lval->ptr_type = KIND_NONE;
+    if (lval->const_val >= 0) {
+        lval->int_const_valid = 1;
+        lval->int_const_val = (uint64_t)lval->const_val;
+        NormaliseIntegerConstant(lval);
+    }
     vconst(lval->const_val);
 }
 

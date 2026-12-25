@@ -690,6 +690,12 @@ void prestep(
         case KIND_STRUCT:
             zadd_const(lval, n * lval->ltype->ptr->tag->size);
             break;
+        case KIND_ARRAY:
+            if (lval->ltype && lval->ltype->ptr && lval->ltype->ptr->size > 0)
+                zadd_const(lval, n * lval->ltype->ptr->size);
+            else
+                (*step)(lval);
+            break;
         case KIND_LONG:
         case KIND_ACCUM32:
             zadd_const(lval, n * 4);
@@ -811,6 +817,16 @@ void poststep(
             break;
         case KIND_STRUCT:
             nstep(lval, n * lval->ltype->ptr->tag->size, unstep);
+            break;
+        case KIND_ARRAY:
+            if (lval->ltype && lval->ltype->ptr && lval->ltype->ptr->size > 0)
+                nstep(lval, n * lval->ltype->ptr->size, unstep);
+            else {
+                (*step)(lval);
+                store(lval);
+                if (unstep)
+                    (*unstep)(lval);
+            }
             break;
         case KIND_LONG:
         case KIND_ACCUM32:
@@ -1108,6 +1124,14 @@ int constexpr(double *val, Kind *type, int flag)
  */
 void cscale(Type *type, int* val)
 {
+    /* A pointer to an array steps by the whole array. size/len is the
+       element, so int (*)[3] used to add 2. An incomplete array keeps
+       the size/len formula below. */
+    if (ispointer(type) && type->ptr && type->ptr->kind == KIND_ARRAY
+        && type->ptr->size > 0) {
+        *val *= type->ptr->size;
+        return;
+    }
     if ( type->size == -1 || ispointer(type)) { 
         // It's an array of unknown length
         *val *= type->ptr->size / type->ptr->len;
