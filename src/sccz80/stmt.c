@@ -782,6 +782,20 @@ void doreturn(char type)
         zdouble val;
         int    vconst;
         Type   *type_ptr;
+        Type   *rt = currfn->ctype->return_type;
+        int     saved_tr = c_trunc_uchar;
+        int     saved_tr_p = c_trunc_uchar_paren;
+        int     saved_tr_c = c_trunc_uchar_call;
+
+        /* The return truncates to unsigned char after the expression.
+           _Bool becomes 0 or 1, which is not that truncation. */
+        c_trunc_uchar = 0;
+        if (rt->kind == KIND_CHAR && rt->isunsigned && !rt->isbool
+            && rt->bit_size == 0 && !ispointer(rt)) {
+            c_trunc_uchar = 1;
+            c_trunc_uchar_paren = paren_nest;
+            c_trunc_uchar_call = call_nest;
+        }
 
         while (1) {
             setstage(&before, &start);
@@ -796,6 +810,9 @@ void doreturn(char type)
                 lval.const_val = val;
                 apply_hex_constant(&lval);
                 load_constant(&lval);
+                c_trunc_uchar = saved_tr;
+                c_trunc_uchar_paren = saved_tr_p;
+                c_trunc_uchar_call = saved_tr_c;
                 gen_leave_function(currfn->ctype->return_type->kind, type);
                 return;
             }
@@ -804,6 +821,9 @@ void doreturn(char type)
             clearstage(before, start);
             inbyte();
         }
+        c_trunc_uchar = saved_tr;
+        c_trunc_uchar_paren = saved_tr_p;
+        c_trunc_uchar_call = saved_tr_c;
         /* The last expression is still staged. Convert it before the flush
            so a trailing complement is still the last line. */
         if (before == NULL) {

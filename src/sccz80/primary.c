@@ -166,6 +166,16 @@ int primary(LVALUE* lval)
              * this way and it's safer... we're not GNU after all!
              */
             if (!rcmatch('(')) {
+                /* A discarded count fold must not create the symbol. */
+                if (c_fold_hold) {
+                    lval->symbol = NULL;
+                    lval->ltype = type_int;
+                    lval->val_type = KIND_INT;
+                    lval->is_const = 0;
+                    lval->ptr_type = KIND_NONE;
+                    lval->indirect_kind = KIND_NONE;
+                    return 0;
+                }
                 errorfmt("Unknown symbol: %s", 1, sname);
                 lval->symbol = addglb(sname, type_int, ID_VARIABLE, KIND_INT, 0, EXTERNAL);
                 lval->ltype = type_int;
@@ -176,6 +186,16 @@ int primary(LVALUE* lval)
             } else {
                 /* assume it's a function we haven't seen yet */
                 /* NB value set to 0 */
+                /* A discarded count fold must not create the function. */
+                if (c_fold_hold) {
+                    lval->symbol = NULL;
+                    lval->ltype = type_int;
+                    lval->val_type = KIND_INT;
+                    lval->is_const = 0;
+                    lval->ptr_type = KIND_NONE;
+                    lval->indirect_kind = KIND_NONE;
+                    return 0;
+                }
                 warningfmt("implicit-function-definition", "Implicit definition of function '%s' it will return an int. Prototype it explicitly if this is not what you want.", sname);
                 ptr = addglb(sname, default_function(sname), 0, KIND_INT, 0, STATIK);
                 ptr->size = 0;
@@ -912,8 +932,26 @@ void smartstore(LVALUE* lval)
 }
 
 
+/* The object this load reads, not the type of a later dereference.
+   Member parsing sets vol_read, then replaces the aggregate type
+   with the member. The member's own type is not the volatile read. */
+static int load_is_volatile(const LVALUE *lval)
+{
+    if (lval->vol_read)
+        return 1;
+    if (lval->ltype && lval->ltype->isvolatile)
+        return 1;
+    if (lval->symbol && lval->symbol->ctype && lval->symbol->ctype->isvolatile)
+        return 1;
+    return 0;
+}
+
 void rvalue(LVALUE* lval)
 {
+    if (load_is_volatile(lval)) {
+        lval->vol_read = 1;
+        c_vol_loads++;
+    }
     if ( lval->symbol && lval->symbol->isassigned == NO && buffer_fps_num == 0 ) {
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }

@@ -312,6 +312,9 @@ void blanks(void)
 {
     while (1) {
         while (ch() == 0) {
+            /* A discarded count fold must not read the next line. */
+            if (c_fold_hold)
+                return;
             preprocess();
             if (eof)
                 break;

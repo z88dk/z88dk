@@ -129,6 +129,7 @@ void warningfmt(const char *category, const char *fmt, ...)
 {
     int pass = 0;
 
+    if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
 
     if ( c_warning_all ) {
@@ -164,6 +165,7 @@ void warningfmt(const char *category, const char *fmt, ...)
 
 void errorva(int fatal, const char *fmt, va_list ap)
 {
+    if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
     if ( c_old_diagnostic_fmt ) {
         fprintf(stderr, "sccz80:%s L:%d Error:", Filename, lineno);

@@ -143,6 +143,16 @@ extern void zor(LVALUE *);
 extern void zor_const(LVALUE *lval, int64_t value);
 extern void zxor(LVALUE *);
 extern void zxor_const(LVALUE *lval, int64_t value);
+/* 8-bit byte shift when the high byte is dead. A count of 1 may
+   still be the GF xor. A closed shift of 1..7 is plain adds. */
+extern void clear_uchar_shift1(void);
+extern int  uchar_shift_const(int64_t *v);
+extern int  fold_heir8_const(int64_t *v);
+extern void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
+                              char *stage_after, int zsp_after, int op_lo, int op_hi);
+extern int  take_uchar_shift_xor(LVALUE *lval);
+extern int  take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
+                                   int n, int op_lo, int op_hi, LVALUE *lval);
 extern void zand(LVALUE *);
 extern void zand_const(LVALUE *lval, int64_t value);
 extern void asr(LVALUE *);
@@ -364,6 +374,10 @@ extern int      constexpr(double *val, Kind *valtype, int flag);
 extern int      constexpr_exact(double *val, uint64_t *ival, int *ival_valid,
                                 Kind *valtype, int flag, int *isunsigned);
 extern void     set_unary_minus(int on);
+/* Warnings for one integer token at lptr. extra_minus is how many
+   unary minuses heira would already have counted. Does not emit code
+   and does not keep the source position. */
+extern void     diagnose_integer_token(int extra_minus);
 extern void     cscale(Type *type, int *val);
 extern int      docast(LVALUE *lval,LVALUE *dest_lval);
 extern void     NormaliseIntegerConstant(LVALUE *lval);

@@ -18,6 +18,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
     int all_const = 1;
     int const_result = opstr[0] == '&' ? 1 : 0;
     int saved_uchar = c_uchar_cast;
+    int saved_tr = c_trunc_uchar;
 
     hits = 0;
     while (1) {
@@ -37,6 +38,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             /* A later &&/|| operand is tested, not truncated. 200+56 is
                true as an int and false once the low byte is kept. */
             c_uchar_cast = 0;
+            c_trunc_uchar = 0;
             if (hits == 0) {
                 hits = 1;
                 droplab = getlabel();
@@ -69,9 +71,11 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 lval->int_const_val = (uint64_t)const_result;
             }
             c_uchar_cast = saved_uchar;
+            c_trunc_uchar = saved_tr;
             return (0);
         } else {
             c_uchar_cast = saved_uchar;
+            c_trunc_uchar = saved_tr;
             return k;
         }
     }
@@ -586,6 +590,1574 @@ static void set_exact_integer_result(LVALUE *left, uint64_t value)
 
 
 /*
+ * (x << 1) ^ (((x >> 7) & 1) * C) on an 8-bit lvalue, when the high
+ * byte is dead. C is whatever integer constant is written there.
+ * The carry out of add a,a is bit 7. A cast, an unsigned-char return,
+ * or a plain unsigned-char store discards the high byte the 16-bit
+ * shift would have kept. Any other shape leaves the ordinary ladder.
+ */
+#define SX_MAX 48
+
+static int shift1_on;
+static LVALUE shift1_src;
+static char *shift1_load;
+static char *shift1_after;
+static int shift1_zload;
+static int shift1_zafter;
+static int shift1_end;
+static int64_t shift1_c;
+static int shift1_line;
+
+/* Literals the take will skip. Recorded only while matching the
+   right-hand side, and dropped again when that attempt fails. */
+#define SX_DIAG_MAX 16
+static int sx_diag_on;
+static int sx_diag_n;
+static int sx_diag_at[SX_DIAG_MAX];
+static int sx_diag_minus[SX_DIAG_MAX];
+static int sx_uminus;
+
+static int sx_rollback(int mark)
+{
+    sx_diag_n = mark;
+    return -1;
+}
+
+static int sx_sp(int i)
+{
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    return i;
+}
+
+static int sx_hex(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* Integer suffix glued to the digits. A float or fixed marker is not
+   this pattern; leave it for the ordinary parser. */
+static int sx_suffix(int *ip)
+{
+    int i = *ip;
+
+    if (line[i] == 'u' || line[i] == 'U') {
+        i++;
+        if (line[i] == 'l' || line[i] == 'L') {
+            i++;
+            if (line[i] == line[i - 1])
+                i++;
+        }
+    } else if (line[i] == 'l' || line[i] == 'L') {
+        char c = line[i];
+
+        i++;
+        if (line[i] == c)
+            i++;
+        if (line[i] == 'u' || line[i] == 'U')
+            i++;
+    } else if (line[i] == 's' || line[i] == 'S')
+        i++;
+    if (line[i] == 'f' || line[i] == 'F' || line[i] == 'k' || line[i] == '.')
+        return -1;
+    *ip = i;
+    return 0;
+}
+
+/* One integer literal, the same bases number() accepts. No leading
+   minus: that is a unary operator outside the literal. One leading
+   plus is the sign number() itself consumes. */
+static int sx_lit(int i, int64_t *val)
+{
+    uint64_t mag = 0;
+    int digits = 0;
+    int start;
+
+    i = sx_sp(i);
+    start = i;
+    if (line[i] == '+') {
+        i = sx_sp(i + 1);
+        if (line[i] == '+' || line[i] == '-')
+            return -1;
+    }
+    if (line[i] == '-')
+        return -1;
+    if (line[i] == '0' && (line[i + 1] == 'x' || line[i + 1] == 'X')) {
+        int h;
+
+        if (sx_hex(line[i + 2]) < 0)
+            return -1;
+        i += 2;
+        while ((h = sx_hex(line[i])) >= 0) {
+            mag = mag * 16u + (unsigned)h;
+            digits++;
+            i++;
+        }
+    } else if (line[i] == '0' && (line[i + 1] == 'b' || line[i + 1] == 'B')
+               && (line[i + 2] == '0' || line[i + 2] == '1')) {
+        i += 2;
+        while (line[i] == '0' || line[i] == '1') {
+            mag = mag * 2u + (unsigned)(line[i] - '0');
+            digits++;
+            i++;
+        }
+    } else if (line[i] == '0' && isdigit((unsigned char)line[i + 1])) {
+        int j = i + 1;
+        int bad = 0;
+
+        while (isdigit((unsigned char)line[j])) {
+            if (line[j] >= '8')
+                bad = 1;
+            j++;
+        }
+        if (bad) {
+            while (isdigit((unsigned char)line[i])) {
+                mag = mag * 10u + (unsigned)(line[i] - '0');
+                digits++;
+                i++;
+            }
+        } else {
+            digits++;
+            i++;
+            while (isdigit((unsigned char)line[i])) {
+                mag = mag * 8u + (unsigned)(line[i] - '0');
+                digits++;
+                i++;
+            }
+        }
+    } else if (isdigit((unsigned char)line[i])) {
+        while (isdigit((unsigned char)line[i])) {
+            mag = mag * 10u + (unsigned)(line[i] - '0');
+            digits++;
+            i++;
+        }
+    } else
+        return -1;
+    if (!digits)
+        return -1;
+    if (line[i] == '.' || line[i] == 'f' || line[i] == 'F' || line[i] == 'k')
+        return -1;
+    if (sx_suffix(&i) < 0)
+        return -1;
+    if (isalnum((unsigned char)line[i]) || line[i] == '_' || line[i] == '$')
+        return -1;
+    /* number() warns from this column. A failed caller rolls the note back. */
+    if (sx_diag_on && sx_diag_n < SX_DIAG_MAX) {
+        sx_diag_at[sx_diag_n] = start;
+        sx_diag_minus[sx_diag_n] = sx_uminus;
+        sx_diag_n++;
+    }
+    *val = (int64_t)mag;
+    return i;
+}
+
+static int sx_exact(int i, int64_t want, int depth)
+{
+    int64_t v;
+    int n;
+    int mark = sx_diag_n;
+
+    if (depth > SX_MAX)
+        return sx_rollback(mark);
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_exact(i + 1, want, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        n = sx_sp(n);
+        if (line[n] != ')')
+            return sx_rollback(mark);
+        return n + 1;
+    }
+    n = sx_lit(i, &v);
+    if (n < 0 || v != want)
+        return sx_rollback(mark);
+    return n;
+}
+
+/* heir8's count: + and - over * / %, parentheses, and one leading
+   sign. A name, a cast, or a postfix is not this constant. */
+static int sx_sum(int i, int64_t *val, int depth);
+
+static int sx_primary(int i, int64_t *val, int depth)
+{
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_sum(i + 1, val, depth + 1);
+        if (n < 0)
+            return -1;
+        n = sx_sp(n);
+        if (line[n] != ')')
+            return -1;
+        n++;
+    } else {
+        n = sx_lit(i, val);
+        if (n < 0)
+            return -1;
+    }
+    n = sx_sp(n);
+    if (line[n] == '+' && line[n + 1] == '+')
+        return -1;
+    if (line[n] == '-' && line[n + 1] == '-')
+        return -1;
+    if (line[n] == '[' || line[n] == '(' || line[n] == '.')
+        return -1;
+    if (line[n] == '-' && line[n + 1] == '>')
+        return -1;
+    return n;
+}
+
+static int sx_unary(int i, int64_t *val, int depth)
+{
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_sp(i);
+    if (line[i] == '+' && line[i + 1] != '+' && line[i + 1] != '=')
+        return sx_unary(i + 1, val, depth + 1);
+    if (line[i] == '-' && line[i + 1] != '-' && line[i + 1] != '=' && line[i + 1] != '>') {
+        n = sx_unary(i + 1, val, depth + 1);
+        if (n < 0)
+            return -1;
+        *val = (int64_t)(0 - (uint64_t)*val);
+        return n;
+    }
+    return sx_primary(i, val, depth + 1);
+}
+
+static int sx_product(int i, int64_t *val, int depth)
+{
+    int64_t v;
+    int64_t r;
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    n = sx_unary(i, &v, depth + 1);
+    if (n < 0)
+        return -1;
+    for (;;) {
+        int m = sx_sp(n);
+        char op = line[m];
+
+        if ((op != '*' && op != '/' && op != '%') || line[m + 1] == '=')
+            break;
+        n = sx_unary(m + 1, &r, depth + 1);
+        if (n < 0)
+            return -1;
+        if (op == '*')
+            v = (int64_t)((uint64_t)v * (uint64_t)r);
+        else if (r == 0 || (v == INT64_MIN && r == -1))
+            return -1;
+        else if (op == '/')
+            v = v / r;
+        else
+            v = v % r;
+    }
+    *val = v;
+    return n;
+}
+
+static int sx_sum(int i, int64_t *val, int depth)
+{
+    int64_t v;
+    int64_t r;
+    int n;
+
+    if (depth > SX_MAX)
+        return -1;
+    n = sx_product(i, &v, depth + 1);
+    if (n < 0)
+        return -1;
+    for (;;) {
+        int m = sx_sp(n);
+        char op = line[m];
+
+        if (op == '+' && line[m + 1] != '+' && line[m + 1] != '=') {
+            n = sx_product(m + 1, &r, depth + 1);
+            if (n < 0)
+                return -1;
+            v = (int64_t)((uint64_t)v + (uint64_t)r);
+            continue;
+        }
+        if (op == '-' && line[m + 1] != '-' && line[m + 1] != '=' && line[m + 1] != '>') {
+            n = sx_product(m + 1, &r, depth + 1);
+            if (n < 0)
+                return -1;
+            v = (int64_t)((uint64_t)v - (uint64_t)r);
+            continue;
+        }
+        break;
+    }
+    *val = v;
+    return n;
+}
+
+int uchar_shift_const(int64_t *v)
+{
+    int n;
+
+    if (!v)
+        return 0;
+    if (line[lptr] != '<' || line[lptr + 1] != '<' || line[lptr + 2] == '=')
+        return 0;
+    /* The count is the whole heir8 expression, not the leading digit. */
+    n = sx_sum(lptr + 2, v, 0);
+    if (n >= 0)
+        return 1;
+    /* A cast or a parenthesised ternary is outside this parser.
+       A bare name is left for the real parse, so the fold does not
+       declare it. */
+    n = sx_sp(lptr + 2);
+    if (line[n] != '(')
+        return 0;
+    return fold_heir8_const(v);
+}
+
+static int sx_const(int i, int64_t *val, int depth)
+{
+    int n;
+    int64_t v;
+    int mark = sx_diag_n;
+
+    if (depth > SX_MAX)
+        return sx_rollback(mark);
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_const(i + 1, val, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        n = sx_sp(n);
+        if (line[n] != ')')
+            return sx_rollback(mark);
+        return n + 1;
+    }
+    /* One unary minus, the same token heira consumes. `--` is not that. */
+    if (line[i] == '-' && line[i + 1] != '-' && line[i + 1] != '=' && line[i + 1] != '>') {
+        sx_uminus++;
+        n = sx_const(i + 1, &v, depth + 1);
+        sx_uminus--;
+        if (n < 0)
+            return sx_rollback(mark);
+        *val = (int64_t)(0 - (uint64_t)v);
+        return n;
+    }
+    return sx_lit(i, val);
+}
+
+/* A '(' that groups. A call follows a name, a ')', or a ']'. */
+static int sx_grouping_open(int i)
+{
+    int j = i;
+
+    while (j > 0 && (line[j - 1] == ' ' || line[j - 1] == '\t'))
+        j--;
+    if (j == 0)
+        return 1;
+    if (an(line[j - 1]) || line[j - 1] == ')' || line[j - 1] == ']')
+        return 0;
+    return 1;
+}
+
+/* Operand text. Spaces are ignored. Grouping parentheses are ignored
+   only when they do not change precedence: (a+b)*c and a+b*c are
+   different reads, and (*pp)[i] is not *pp[i]. A call parenthesis is
+   not grouping. The node table is local; if the operand does not fit,
+   the short form stays wide. */
+#define SX_NODES 192
+#define SX_ATOM  1
+#define SX_UN    2
+#define SX_BIN   3
+#define SX_POST  4
+#define SX_IDX   1
+#define SX_DOT   2
+#define SX_ARROW 3
+#define SX_SHL   128
+#define SX_SHR   129
+#define SX_LE    130
+#define SX_GE    131
+#define SX_EQEQ  132
+#define SX_NEQ   133
+#define SX_LAND  134
+#define SX_LOR   135
+#define SX_PREC_LOR   1
+#define SX_PREC_LAND  2
+#define SX_PREC_BOR   3
+#define SX_PREC_BXOR  4
+#define SX_PREC_BAND  5
+#define SX_PREC_EQ    6
+#define SX_PREC_REL   7
+#define SX_PREC_SHIFT 8
+#define SX_PREC_ADD   9
+#define SX_PREC_MUL   10
+#define SX_PREC_UN    11
+
+struct sx_node {
+    unsigned char kind;
+    unsigned char prec;
+    unsigned char op;
+    short child;
+    short extra;
+    int lo;
+    int hi;
+};
+
+static int sx_get(int i, int hi, char *c)
+{
+    if (i < 0)
+        return 0;
+    if (hi >= 0) {
+        if (i >= hi)
+            return 0;
+    } else if (line[i] == 0)
+        return 0;
+    *c = line[i];
+    return 1;
+}
+
+static int sx_sp_lim(int i, int hi)
+{
+    char c;
+
+    while (sx_get(i, hi, &c) && (c == ' ' || c == '\t'))
+        i++;
+    return i;
+}
+
+static int sx_suffix_lim(int *ip, int hi)
+{
+    int i = *ip;
+    char c;
+    char mark;
+
+    if (!sx_get(i, hi, &c))
+        return 0;
+    if (c == 'u' || c == 'U') {
+        i++;
+        if (sx_get(i, hi, &c) && (c == 'l' || c == 'L')) {
+            mark = c;
+            i++;
+            if (sx_get(i, hi, &c) && c == mark)
+                i++;
+        }
+    } else if (c == 'l' || c == 'L') {
+        mark = c;
+        i++;
+        if (sx_get(i, hi, &c) && c == mark)
+            i++;
+        if (sx_get(i, hi, &c) && (c == 'u' || c == 'U'))
+            i++;
+    } else if (c == 's' || c == 'S')
+        i++;
+    else
+        return 0;
+    if (sx_get(i, hi, &c) && (c == 'f' || c == 'F' || c == 'k' || c == '.'))
+        return -1;
+    *ip = i;
+    return 0;
+}
+
+/* One identifier or integer token. A float marker declines. */
+static int sx_atom_end(int i, int hi)
+{
+    char c;
+    char c0;
+    int hexdigs;
+
+    if (!sx_get(i, hi, &c))
+        return -1;
+    if (alpha(c)) {
+        i++;
+        while (sx_get(i, hi, &c) && an(c))
+            i++;
+        return i;
+    }
+    if (!isdigit((unsigned char)c))
+        return -1;
+    c0 = c;
+    if (c0 == '0' && sx_get(i + 1, hi, &c) && (c == 'x' || c == 'X')) {
+        i += 2;
+        hexdigs = 0;
+        while (sx_get(i, hi, &c) && sx_hex(c) >= 0) {
+            hexdigs++;
+            i++;
+        }
+        if (hexdigs == 0)
+            return -1;
+    } else if (c0 == '0' && sx_get(i + 1, hi, &c) && (c == 'b' || c == 'B')
+               && sx_get(i + 2, hi, &c) && (c == '0' || c == '1')) {
+        i += 2;
+        while (sx_get(i, hi, &c) && (c == '0' || c == '1'))
+            i++;
+    } else {
+        while (sx_get(i, hi, &c) && isdigit((unsigned char)c))
+            i++;
+    }
+    if (sx_suffix_lim(&i, hi) < 0)
+        return -1;
+    if (sx_get(i, hi, &c) && (c == 'f' || c == 'F' || c == 'k' || c == '.'
+                              || an(c) || c == '$'))
+        return -1;
+    return i;
+}
+
+static int sx_unary_op(int i, int hi)
+{
+    char c;
+    char d;
+
+    if (!sx_get(i, hi, &c))
+        return 0;
+    d = 0;
+    sx_get(i + 1, hi, &d);
+    if (c == '+' && d != '+' && d != '=')
+        return 1;
+    if (c == '-' && d != '-' && d != '=' && d != '>')
+        return 1;
+    if (c == '*' && d != '=')
+        return 1;
+    if (c == '&' && d != '&' && d != '=')
+        return 1;
+    if (c == '!' && d != '=')
+        return 1;
+    if (c == '~')
+        return 1;
+    return 0;
+}
+
+/* 0 when i is not a binary operator. Assignment declines. */
+static int sx_binop(int i, int hi, int *prec, int *op, int *len)
+{
+    char c;
+    char d;
+    char e;
+
+    if (!sx_get(i, hi, &c))
+        return 0;
+    d = 0;
+    sx_get(i + 1, hi, &d);
+    if (c == '&' && d == '&') {
+        *prec = SX_PREC_LAND;
+        *op = SX_LAND;
+        *len = 2;
+        return 1;
+    }
+    if (c == '|' && d == '|') {
+        *prec = SX_PREC_LOR;
+        *op = SX_LOR;
+        *len = 2;
+        return 1;
+    }
+    if (c == '<' && d == '<') {
+        e = 0;
+        if (sx_get(i + 2, hi, &e) && e == '=')
+            return 0;
+        *prec = SX_PREC_SHIFT;
+        *op = SX_SHL;
+        *len = 2;
+        return 1;
+    }
+    if (c == '>' && d == '>') {
+        e = 0;
+        if (sx_get(i + 2, hi, &e) && e == '=')
+            return 0;
+        *prec = SX_PREC_SHIFT;
+        *op = SX_SHR;
+        *len = 2;
+        return 1;
+    }
+    if (c == '<' && d == '=') {
+        *prec = SX_PREC_REL;
+        *op = SX_LE;
+        *len = 2;
+        return 1;
+    }
+    if (c == '>' && d == '=') {
+        *prec = SX_PREC_REL;
+        *op = SX_GE;
+        *len = 2;
+        return 1;
+    }
+    if (c == '=' && d == '=') {
+        *prec = SX_PREC_EQ;
+        *op = SX_EQEQ;
+        *len = 2;
+        return 1;
+    }
+    if (c == '!' && d == '=') {
+        *prec = SX_PREC_EQ;
+        *op = SX_NEQ;
+        *len = 2;
+        return 1;
+    }
+    if (d == '=' || (c == '-' && d == '>') || (c == '+' && d == '+')
+        || (c == '-' && d == '-'))
+        return 0;
+    if (c == '*' || c == '/' || c == '%') {
+        *prec = SX_PREC_MUL;
+        *op = (unsigned char)c;
+        *len = 1;
+        return 1;
+    }
+    if (c == '+' || c == '-') {
+        *prec = SX_PREC_ADD;
+        *op = (unsigned char)c;
+        *len = 1;
+        return 1;
+    }
+    if (c == '<' || c == '>') {
+        *prec = SX_PREC_REL;
+        *op = (unsigned char)c;
+        *len = 1;
+        return 1;
+    }
+    if (c == '&') {
+        *prec = SX_PREC_BAND;
+        *op = '&';
+        *len = 1;
+        return 1;
+    }
+    if (c == '^') {
+        *prec = SX_PREC_BXOR;
+        *op = '^';
+        *len = 1;
+        return 1;
+    }
+    if (c == '|') {
+        *prec = SX_PREC_BOR;
+        *op = '|';
+        *len = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static int sx_postfix_at(int i)
+{
+    i = sx_sp(i);
+    if (line[i] == '[' || line[i] == '.' || line[i] == '(')
+        return 1;
+    if (line[i] == '-' && line[i + 1] == '>')
+        return 1;
+    return 0;
+}
+
+static int sx_node_new(struct sx_node *nd, int *np)
+{
+    int id;
+    struct sx_node *n;
+
+    if (*np >= SX_NODES)
+        return -1;
+    id = *np;
+    *np += 1;
+    n = &nd[id];
+    n->kind = 0;
+    n->prec = 0;
+    n->op = 0;
+    n->child = -1;
+    n->extra = -1;
+    n->lo = 0;
+    n->hi = 0;
+    return id;
+}
+
+static int sx_parse_expr(struct sx_node *nd, int *np, int *id,
+                         int i, int hi, int min_prec, int depth);
+
+static int sx_parse_unary(struct sx_node *nd, int *np, int *id,
+                          int i, int hi, int depth)
+{
+    int child;
+    int node;
+    int e;
+    char c;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_sp_lim(i, hi);
+    if (sx_unary_op(i, hi)) {
+        if (!sx_get(i, hi, &c))
+            return -1;
+        e = sx_parse_unary(nd, np, &child, i + 1, hi, depth + 1);
+        if (e < 0)
+            return -1;
+        node = sx_node_new(nd, np);
+        if (node < 0)
+            return -1;
+        nd[node].kind = SX_UN;
+        nd[node].op = (unsigned char)c;
+        nd[node].child = (short)child;
+        *id = node;
+        return e;
+    }
+    if (!sx_get(i, hi, &c))
+        return -1;
+    if (c == '(') {
+        int name;
+
+        if (!sx_grouping_open(i))
+            return -1;
+        e = sx_parse_expr(nd, np, id, i + 1, hi, 0, depth + 1);
+        if (e < 0)
+            return -1;
+        e = sx_sp_lim(e, hi);
+        if (!sx_get(e, hi, &c) || c != ')')
+            return -1;
+        i = e + 1;
+        for (;;) {
+            i = sx_sp_lim(i, hi);
+            if (!sx_get(i, hi, &c))
+                break;
+            if (c == '[') {
+                int idx;
+
+                e = sx_parse_expr(nd, np, &idx, i + 1, hi, 0, depth + 1);
+                if (e < 0)
+                    return -1;
+                e = sx_sp_lim(e, hi);
+                if (!sx_get(e, hi, &c) || c != ']')
+                    return -1;
+                node = sx_node_new(nd, np);
+                if (node < 0)
+                    return -1;
+                nd[node].kind = SX_POST;
+                nd[node].op = SX_IDX;
+                nd[node].child = (short)*id;
+                nd[node].extra = (short)idx;
+                *id = node;
+                i = e + 1;
+                continue;
+            }
+            if (c == '-' && sx_get(i + 1, hi, &c) && c == '>') {
+                name = sx_sp_lim(i + 2, hi);
+                if (!sx_get(name, hi, &c) || !alpha(c))
+                    return -1;
+                e = sx_atom_end(name, hi);
+                if (e < 0)
+                    return -1;
+                node = sx_node_new(nd, np);
+                if (node < 0)
+                    return -1;
+                nd[node].kind = SX_ATOM;
+                nd[node].lo = name;
+                nd[node].hi = e;
+                child = node;
+                node = sx_node_new(nd, np);
+                if (node < 0)
+                    return -1;
+                nd[node].kind = SX_POST;
+                nd[node].op = SX_ARROW;
+                nd[node].child = (short)*id;
+                nd[node].extra = (short)child;
+                *id = node;
+                i = e;
+                continue;
+            }
+            if (c == '.') {
+                if (sx_get(i + 1, hi, &c) && c == '.')
+                    return -1;
+                name = sx_sp_lim(i + 1, hi);
+                if (!sx_get(name, hi, &c) || !alpha(c))
+                    return -1;
+                e = sx_atom_end(name, hi);
+                if (e < 0)
+                    return -1;
+                node = sx_node_new(nd, np);
+                if (node < 0)
+                    return -1;
+                nd[node].kind = SX_ATOM;
+                nd[node].lo = name;
+                nd[node].hi = e;
+                child = node;
+                node = sx_node_new(nd, np);
+                if (node < 0)
+                    return -1;
+                nd[node].kind = SX_POST;
+                nd[node].op = SX_DOT;
+                nd[node].child = (short)*id;
+                nd[node].extra = (short)child;
+                *id = node;
+                i = e;
+                continue;
+            }
+            if (c == '(')
+                return -1;
+            break;
+        }
+        return i;
+    }
+    e = sx_atom_end(i, hi);
+    if (e < 0)
+        return -1;
+    node = sx_node_new(nd, np);
+    if (node < 0)
+        return -1;
+    nd[node].kind = SX_ATOM;
+    nd[node].lo = i;
+    nd[node].hi = e;
+    *id = node;
+    i = e;
+    for (;;) {
+        i = sx_sp_lim(i, hi);
+        if (!sx_get(i, hi, &c))
+            break;
+        if (c == '[') {
+            int idx;
+
+            e = sx_parse_expr(nd, np, &idx, i + 1, hi, 0, depth + 1);
+            if (e < 0)
+                return -1;
+            e = sx_sp_lim(e, hi);
+            if (!sx_get(e, hi, &c) || c != ']')
+                return -1;
+            node = sx_node_new(nd, np);
+            if (node < 0)
+                return -1;
+            nd[node].kind = SX_POST;
+            nd[node].op = SX_IDX;
+            nd[node].child = (short)*id;
+            nd[node].extra = (short)idx;
+            *id = node;
+            i = e + 1;
+            continue;
+        }
+        if (c == '-' && sx_get(i + 1, hi, &c) && c == '>') {
+            int name = sx_sp_lim(i + 2, hi);
+
+            if (!sx_get(name, hi, &c) || !alpha(c))
+                return -1;
+            e = sx_atom_end(name, hi);
+            if (e < 0)
+                return -1;
+            node = sx_node_new(nd, np);
+            if (node < 0)
+                return -1;
+            nd[node].kind = SX_ATOM;
+            nd[node].lo = name;
+            nd[node].hi = e;
+            child = node;
+            node = sx_node_new(nd, np);
+            if (node < 0)
+                return -1;
+            nd[node].kind = SX_POST;
+            nd[node].op = SX_ARROW;
+            nd[node].child = (short)*id;
+            nd[node].extra = (short)child;
+            *id = node;
+            i = e;
+            continue;
+        }
+        if (c == '.') {
+            int name;
+
+            if (sx_get(i + 1, hi, &c) && c == '.')
+                return -1;
+            name = sx_sp_lim(i + 1, hi);
+            if (!sx_get(name, hi, &c) || !alpha(c))
+                return -1;
+            e = sx_atom_end(name, hi);
+            if (e < 0)
+                return -1;
+            node = sx_node_new(nd, np);
+            if (node < 0)
+                return -1;
+            nd[node].kind = SX_ATOM;
+            nd[node].lo = name;
+            nd[node].hi = e;
+            child = node;
+            node = sx_node_new(nd, np);
+            if (node < 0)
+                return -1;
+            nd[node].kind = SX_POST;
+            nd[node].op = SX_DOT;
+            nd[node].child = (short)*id;
+            nd[node].extra = (short)child;
+            *id = node;
+            i = e;
+            continue;
+        }
+        if (c == '(')
+            return -1;
+        break;
+    }
+    return i;
+}
+
+static int sx_parse_expr(struct sx_node *nd, int *np, int *id,
+                         int i, int hi, int min_prec, int depth)
+{
+    int left;
+    int right;
+    int node;
+
+    if (depth > SX_MAX)
+        return -1;
+    i = sx_parse_unary(nd, np, &left, i, hi, depth + 1);
+    if (i < 0)
+        return -1;
+    for (;;) {
+        int prec;
+        int op;
+        int len;
+        int m = sx_sp_lim(i, hi);
+
+        if (!sx_binop(m, hi, &prec, &op, &len) || prec < min_prec)
+            break;
+        i = sx_parse_expr(nd, np, &right, m + len, hi, prec + 1, depth + 1);
+        if (i < 0)
+            return -1;
+        node = sx_node_new(nd, np);
+        if (node < 0)
+            return -1;
+        nd[node].kind = SX_BIN;
+        nd[node].prec = (unsigned char)prec;
+        nd[node].op = (unsigned char)op;
+        nd[node].child = (short)left;
+        nd[node].extra = (short)right;
+        left = node;
+    }
+    *id = left;
+    return i;
+}
+
+static int sx_match_atom(int lo, int hi_tok, int *ip)
+{
+    int start;
+    int e;
+    int n;
+    int k;
+
+    start = sx_sp(*ip);
+    e = sx_atom_end(start, -1);
+    n = hi_tok - lo;
+    if (e < 0 || n < 0 || e - start != n)
+        return 0;
+    for (k = 0; k < n; k++) {
+        if (line[start + k] != line[lo + k])
+            return 0;
+    }
+    *ip = e;
+    return 1;
+}
+
+static int sx_match_node(const struct sx_node *nd, int id, int *ip,
+                         int ctx, int depth)
+{
+    int r;
+    char c;
+
+    if (id < 0 || depth > SX_MAX)
+        return 0;
+    r = sx_sp(*ip);
+    if (line[r] == '(' && sx_grouping_open(r)) {
+        int inner = sx_sp(r + 1);
+
+        if (sx_match_node(nd, id, &inner, 0, depth + 1)) {
+            inner = sx_sp(inner);
+            if (line[inner] == ')') {
+                *ip = inner + 1;
+                return 1;
+            }
+        }
+    }
+    if (nd[id].kind == SX_BIN && nd[id].prec < ctx)
+        return 0;
+    r = sx_sp(*ip);
+    if (nd[id].kind == SX_ATOM)
+        return sx_match_atom(nd[id].lo, nd[id].hi, ip);
+    if (nd[id].kind == SX_UN) {
+        if (line[r] != (char)nd[id].op)
+            return 0;
+        c = line[r + 1];
+        if ((nd[id].op == '+' && (c == '+' || c == '='))
+            || (nd[id].op == '-' && (c == '-' || c == '=' || c == '>'))
+            || (nd[id].op == '*' && c == '=')
+            || (nd[id].op == '&' && (c == '&' || c == '='))
+            || (nd[id].op == '!' && c == '='))
+            return 0;
+        r++;
+        if (!sx_match_node(nd, nd[id].child, &r, SX_PREC_UN, depth + 1))
+            return 0;
+        /* Postfix binds to the operand. (*pp)[i] is not *pp[i]. */
+        if (sx_postfix_at(r))
+            return 0;
+        {
+            int p = sx_sp(r);
+
+            if ((line[p] == '+' && line[p + 1] == '+')
+                || (line[p] == '-' && line[p + 1] == '-'))
+                return 0;
+        }
+        *ip = r;
+        return 1;
+    }
+    if (nd[id].kind == SX_BIN) {
+        int prec;
+        int op;
+        int len;
+        int m;
+
+        if (!sx_match_node(nd, nd[id].child, &r, nd[id].prec, depth + 1))
+            return 0;
+        if (sx_postfix_at(r))
+            return 0;
+        m = sx_sp(r);
+        if (!sx_binop(m, -1, &prec, &op, &len) || op != nd[id].op)
+            return 0;
+        r = m + len;
+        if (!sx_match_node(nd, nd[id].extra, &r, nd[id].prec + 1, depth + 1))
+            return 0;
+        if (sx_postfix_at(r))
+            return 0;
+        *ip = r;
+        return 1;
+    }
+    if (nd[id].kind == SX_POST) {
+        if (!sx_match_node(nd, nd[id].child, &r, SX_PREC_UN, depth + 1))
+            return 0;
+        r = sx_sp(r);
+        if (nd[id].op == SX_IDX) {
+            if (line[r] != '[')
+                return 0;
+            r++;
+            if (!sx_match_node(nd, nd[id].extra, &r, 0, depth + 1))
+                return 0;
+            r = sx_sp(r);
+            if (line[r] != ']')
+                return 0;
+            *ip = r + 1;
+            return 1;
+        }
+        if (nd[id].op == SX_DOT) {
+            if (line[r] != '.')
+                return 0;
+            r = sx_sp(r + 1);
+            if (!sx_match_atom(nd[nd[id].extra].lo, nd[nd[id].extra].hi, &r))
+                return 0;
+            *ip = r;
+            return 1;
+        }
+        if (nd[id].op == SX_ARROW) {
+            if (line[r] != '-' || line[r + 1] != '>')
+                return 0;
+            r = sx_sp(r + 2);
+            if (!sx_match_atom(nd[nd[id].extra].lo, nd[nd[id].extra].hi, &r))
+                return 0;
+            *ip = r;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int sx_eq(int i, int lo, int hi, int *out)
+{
+    struct sx_node nd[SX_NODES];
+    int np = 0;
+    int id = -1;
+    int end;
+    int r;
+
+    if (i < 0 || lo < 0 || lo >= hi)
+        return 0;
+    end = sx_parse_expr(nd, &np, &id, lo, hi, 0, 0);
+    if (end < 0 || id < 0)
+        return 0;
+    if (sx_sp_lim(end, hi) != hi)
+        return 0;
+    r = i;
+    if (!sx_match_node(nd, id, &r, 0, 0))
+        return 0;
+    if (sx_postfix_at(r))
+        return 0;
+    *out = r;
+    return 1;
+}
+
+/* No call, assignment, or increment. A grouping parenthesis does not
+   hide a call: a '(' after a name, ')' or ']' is still a call.
+   Precedence belongs to sx_eq. Index arithmetic is fine. */
+static int sx_pure(int lo, int hi)
+{
+    int n = 0;
+    int i;
+    int depth = 0;
+    char prev = 0;
+
+    if (lo < 0 || hi < lo)
+        return 0;
+    for (i = lo; i < hi; i++) {
+        char c = line[i];
+
+        if (c == ' ' || c == '\t')
+            continue;
+        if (c == 0)
+            return 0;
+        if (++n > 160)
+            return 0;
+        if (c == '(') {
+            if (an(prev) || prev == ')' || prev == ']')
+                return 0;
+            depth++;
+            prev = c;
+            continue;
+        }
+        if (c == ')') {
+            if (depth == 0)
+                return 0;
+            depth--;
+            prev = c;
+            continue;
+        }
+        if (c == '=' || c == '?' || c == ',' || c == '\'' || c == '"')
+            return 0;
+        if (c == '+' && line[i + 1] == '+')
+            return 0;
+        if (c == '-' && line[i + 1] == '-')
+            return 0;
+        prev = c;
+    }
+    return depth == 0 && n > 0;
+}
+
+/* A named volatile object in the operand. A member, an index, or a
+   pointer loaded while the lvalue was parsed is vol_read. */
+static int sx_volatile_span(int lo, int hi)
+{
+    int i;
+
+    if (lo < 0 || hi < lo)
+        return 1;
+    for (i = lo; i < hi; i++) {
+        char name[NAMESIZE];
+        int n = 0;
+        int at;
+        SYMBOL *p;
+
+        if (!alpha(line[i]) || (i > lo && an(line[i - 1])))
+            continue;
+        at = i;
+        while (at < hi && an(line[at]) && n < NAMESIZE - 1)
+            name[n++] = line[at++];
+        if (at < hi && an(line[at]))
+            continue;
+        name[n] = 0;
+        i = at - 1;
+        p = findloc(name);
+        if (!p)
+            p = findstc(name);
+        if (!p)
+            p = findglb(name);
+        if (p && p->ctype && p->ident != ID_MACRO && p->storage != TYPDEF
+            && p->ctype->isvolatile)
+            return 1;
+    }
+    return 0;
+}
+
+static int sx_byte_lvalue(const LVALUE *v, int lo, int hi)
+{
+    if (!v || !v->ltype || v->is_const || v->cast_type || v->ptr_type)
+        return 0;
+    if (v->val_type != KIND_CHAR || v->ltype->kind != KIND_CHAR)
+        return 0;
+    if (v->ltype->bit_size || v->ltype->isvolatile || ispointer(v->ltype))
+        return 0;
+    if (v->flags & FARACC)
+        return 0;
+    if (v->symbol && v->symbol->ctype && v->symbol->ctype->isvolatile)
+        return 0;
+    if (v->symbol && (v->symbol->type == KIND_PORT8 || v->symbol->type == KIND_PORT16))
+        return 0;
+    /* The final byte is not volatile. A volatile member, pointer, or
+       index was loaded to form it. The source reads that object twice. */
+    if (v->vol_read)
+        return 0;
+    if (sx_volatile_span(lo, hi))
+        return 0;
+    return sx_pure(lo, hi);
+}
+
+static int sx_shr(int i, int lo, int hi, int depth)
+{
+    int n;
+    int mark = sx_diag_n;
+
+    if (depth > SX_MAX)
+        return sx_rollback(mark);
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_shr(i + 1, lo, hi, depth + 1);
+        if (n >= 0) {
+            n = sx_sp(n);
+            if (line[n] == ')')
+                return n + 1;
+        }
+    }
+    if (!sx_eq(i, lo, hi, &n))
+        return sx_rollback(mark);
+    n = sx_sp(n);
+    if (line[n] != '>' || line[n + 1] != '>' || line[n + 2] == '=')
+        return sx_rollback(mark);
+    n = sx_exact(n + 2, 7, depth + 1);
+    if (n < 0)
+        return sx_rollback(mark);
+    return n;
+}
+
+static int sx_bit(int i, int lo, int hi, int bare_ok, int depth)
+{
+    int n;
+    int m;
+    int mark = sx_diag_n;
+
+    if (depth > SX_MAX)
+        return sx_rollback(mark);
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        n = sx_bit(i + 1, lo, hi, bare_ok, depth + 1);
+        if (n >= 0) {
+            n = sx_sp(n);
+            if (line[n] == ')') {
+                m = sx_sp(n + 1);
+                /* `&` after the group is the mask. Closing here would
+                   hide `(x >> 7) & 1`. */
+                if (line[m] != '&')
+                    return n + 1;
+            }
+        }
+        sx_diag_n = mark;
+    }
+    n = sx_shr(i, lo, hi, depth + 1);
+    if (n < 0)
+        return sx_rollback(mark);
+    n = sx_sp(n);
+    if (line[n] == '&' && line[n + 1] != '&' && line[n + 1] != '=') {
+        n = sx_exact(n + 1, 1, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        /* `1 * C` binds to the literal. `(bit) * C` is the parenthesised form. */
+        m = sx_sp(n);
+        if (line[m] == '*' || line[m] == '/' || line[m] == '%')
+            return sx_rollback(mark);
+        return n;
+    }
+    /* No mask. Unsigned char and _Bool promote to 0..255, so >> 7 is
+       0 or 1. A signed >> 7 is an arithmetic shift. */
+    if (!bare_ok)
+        return sx_rollback(mark);
+    m = sx_sp(n);
+    if (line[m] == '&')
+        return sx_rollback(mark);
+    return n;
+}
+
+static int sx_mul(int i, int lo, int hi, int64_t *c, int *had, int bare_ok, int depth)
+{
+    int n;
+    int mark = sx_diag_n;
+
+    if (depth > SX_MAX)
+        return sx_rollback(mark);
+    i = sx_sp(i);
+    if (line[i] == '(') {
+        int inner_had = 0;
+
+        n = sx_mul(i + 1, lo, hi, c, &inner_had, bare_ok, depth + 1);
+        if (n >= 0) {
+            n = sx_sp(n);
+            if (line[n] == ')') {
+                n++;
+                /* A star outside this group belongs to this term when
+                   the inside did not already multiply. A second star,
+                   `(bit * C) * D`, stays for the closer to reject. */
+                if (!inner_had) {
+                    int m = sx_sp(n);
+
+                    if (line[m] == '*' && line[m + 1] != '=') {
+                        n = sx_const(m + 1, c, depth + 1);
+                        if (n < 0)
+                            return sx_rollback(mark);
+                        inner_had = 1;
+                    }
+                }
+                if (had)
+                    *had = inner_had;
+                return n;
+            }
+        }
+        sx_diag_n = mark;
+    }
+    n = sx_bit(i, lo, hi, bare_ok, depth + 1);
+    if (n < 0)
+        return sx_rollback(mark);
+    n = sx_sp(n);
+    if (line[n] == '*' && line[n + 1] != '=') {
+        n = sx_const(n + 1, c, depth + 1);
+        if (n < 0)
+            return sx_rollback(mark);
+        if (had)
+            *had = 1;
+        return n;
+    }
+    *c = 1;
+    if (had)
+        *had = 0;
+    return n;
+}
+
+static int sx_cast_closes(int i)
+{
+    int depth;
+
+    if (!c_uchar_cast || call_nest != c_uchar_cast_call)
+        return 0;
+    depth = paren_nest;
+    if (depth <= c_uchar_cast_paren)
+        return 0;
+    while (depth > c_uchar_cast_paren) {
+        i = sx_sp(i);
+        if (line[i] != ')')
+            return 0;
+        depth--;
+        i++;
+        i = sx_sp(i);
+        if (line[i] == '+' && line[i + 1] == '+')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '-')
+            return 0;
+        if (line[i] == '[' || line[i] == '(' || line[i] == '.')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '>')
+            return 0;
+        if (depth > c_uchar_cast_paren && line[i] != ')')
+            return 0;
+    }
+    return 1;
+}
+
+static int sx_trunc_closes(int i)
+{
+    int depth;
+
+    if (!c_trunc_uchar || call_nest != c_trunc_uchar_call)
+        return 0;
+    depth = paren_nest;
+    if (depth < c_trunc_uchar_paren)
+        return 0;
+    while (depth > c_trunc_uchar_paren) {
+        i = sx_sp(i);
+        if (line[i] != ')')
+            return 0;
+        depth--;
+        i++;
+        i = sx_sp(i);
+        if (line[i] == '+' && line[i + 1] == '+')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '-')
+            return 0;
+        if (line[i] == '[' || line[i] == '(' || line[i] == '.')
+            return 0;
+        if (line[i] == '-' && line[i + 1] == '>')
+            return 0;
+    }
+    i = sx_sp(i);
+    /* `}` ends a brace initialiser. A non-uchar leaf clears the flag
+       before its expression is parsed, so an int member stays wide. */
+    return line[i] == 0 || line[i] == ';' || line[i] == ',' || line[i] == '}';
+}
+
+static void sx_emit(int64_t c)
+{
+    int low = (int)((uint64_t)c & 0xffu);
+
+    ol("ld\ta,l");
+    ol("add\ta,a");
+    if (low != 0) {
+        int lab = getlabel();
+
+        opjumpr("nc,", lab);
+        ot("xor\t");
+        outdec(low);
+        nl();
+        postlabel(lab);
+    }
+    ol("ld\tl,a");
+    ol("ld\th,0");
+}
+
+/* n adds, carry discarded. The shift is the whole truncated value. */
+static void sx_emit_adds(int n)
+{
+    int i;
+
+    ol("ld\ta,l");
+    for (i = 0; i < n; i++)
+        ol("add\ta,a");
+    ol("ld\tl,a");
+    ol("ld\th,0");
+}
+
+void clear_uchar_shift1(void)
+{
+    shift1_on = 0;
+    sx_diag_n = 0;
+}
+
+/* The take sets lptr past these tokens, so number() would not see
+   them. Read each one now. The value stays the one sx_lit folded. */
+static void sx_diagnose_skipped(void)
+{
+    int i;
+    int saved = lptr;
+
+    for (i = 0; i < sx_diag_n; i++) {
+        lptr = sx_diag_at[i];
+        diagnose_integer_token(sx_diag_minus[i]);
+    }
+    sx_diag_n = 0;
+    lptr = saved;
+}
+
+void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
+                       char *stage_after, int zsp_after, int op_lo, int op_hi)
+{
+    int mul_at;
+    int end;
+    int64_t c;
+    int i;
+
+    shift1_on = 0;
+    sx_diag_n = 0;
+    /* A call argument is copied by echoing source. The take rewinds
+       lptr across the unread right operand, so that copy loses text. */
+    if (c_shiftxor_hold)
+        return;
+    if (!src || stage_load == NULL || stage_after == NULL || stage_after < stage_load)
+        return;
+    if (!sx_byte_lvalue(src, op_lo, op_hi))
+        return;
+    i = sx_sp(lptr);
+    while (line[i] == ')') {
+        i++;
+        i = sx_sp(i);
+    }
+    if (line[i] != '^' || line[i + 1] == '=' || line[i + 1] == '^')
+        return;
+    mul_at = i + 1;
+    sx_diag_on = 1;
+    /* _Bool is an unsigned char. A signed byte needs the & 1 mask:
+       its arithmetic >> 7 is -1 when the value is negative. */
+    end = sx_mul(mul_at, op_lo, op_hi, &c, NULL,
+                 src->ltype->isunsigned || src->ltype->isbool, 0);
+    sx_diag_on = 0;
+    if (end < 0) {
+        sx_diag_n = 0;
+        return;
+    }
+    shift1_src = *src;
+    shift1_load = stage_load;
+    shift1_after = stage_after;
+    shift1_zload = zsp_load;
+    shift1_zafter = zsp_after;
+    shift1_end = end;
+    shift1_c = c;
+    shift1_line = lineno;
+    shift1_on = 1;
+}
+
+int take_uchar_shift_xor(LVALUE *lval)
+{
+    if (!shift1_on)
+        return 0;
+    if (stagenext != shift1_after || Zsp != shift1_zafter || lineno != shift1_line
+        || !(sx_cast_closes(shift1_end) || sx_trunc_closes(shift1_end))) {
+        shift1_on = 0;
+        sx_diag_n = 0;
+        return 0;
+    }
+    stagenext = shift1_load;
+    *stagenext = 0;
+    Zsp = shift1_zload;
+    rvalue(&shift1_src);
+    sx_emit(shift1_c);
+    sx_diagnose_skipped();
+    lptr = shift1_end;
+    lval->symbol = NULL;
+    lval->ltype = type_int;
+    lval->indirect_kind = KIND_NONE;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 0;
+    lval->const_val = 0;
+    lval->int_const_valid = 0;
+    lval->hex_valid = 0;
+    lval->binop = zxor;
+    lval->stage_add = NULL;
+    lval->val_type = KIND_INT;
+    lval->oldval_kind = KIND_INT;
+    lval->flags = FLAGS_NONE;
+    lval->cast_type = NULL;
+    lval->offset = 0;
+    lval->base_offset = 0;
+    lval->vol_read = 0;
+    shift1_on = 0;
+    return 1;
+}
+
+/* Rewind the wide shift and emit n byte adds. The count was already
+   parsed, so lptr stays. A GF note still owns a following xor. */
+int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
+                           int n, int op_lo, int op_hi, LVALUE *lval)
+{
+    LVALUE loaded;
+
+    if (shift1_on || c_shiftxor_hold)
+        return 0;
+    if (!src || !lval || stage_load == NULL || n < 1 || n > 7)
+        return 0;
+    if (!sx_byte_lvalue(src, op_lo, op_hi))
+        return 0;
+    if (!(sx_cast_closes(lptr) || sx_trunc_closes(lptr)))
+        return 0;
+    stagenext = stage_load;
+    *stagenext = 0;
+    Zsp = zsp_load;
+    loaded = *src;
+    rvalue(&loaded);
+    sx_emit_adds(n);
+    lval->symbol = NULL;
+    lval->ltype = type_int;
+    lval->indirect_kind = KIND_NONE;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 0;
+    lval->const_val = 0;
+    lval->int_const_valid = 0;
+    lval->hex_valid = 0;
+    lval->binop = NULL;
+    lval->stage_add = NULL;
+    lval->val_type = KIND_INT;
+    lval->oldval_kind = KIND_INT;
+    lval->flags = FLAGS_NONE;
+    lval->cast_type = NULL;
+    lval->offset = 0;
+    lval->base_offset = 0;
+    lval->vol_read = 0;
+    return 1;
+}
+
+/*
  * binary plunge to lower level (not for +/-)
  */
 void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval),
@@ -604,6 +2176,13 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     Type  *cmp_left = NULL;
     Type  *cmp_right = NULL;
     struct fold_types fold_types = {0};
+
+    /* The left of this operator is not the bare x<<1 we recorded,
+       unless this is the xor and the stage is still that shift. */
+    if (oper != zxor)
+        clear_uchar_shift1();
+    else if (take_uchar_shift_xor(lval))
+        return;
 
     savesp = Zsp;
     setstage(&before, &start);
@@ -1221,6 +2800,8 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     struct fold_types fold_types = {0};
 
     lhs_val_type = lval->val_type;
+    /* An add means the recorded shift is not the whole left side. */
+    clear_uchar_shift1();
     setstage(&before, &start);
     if (lval->is_const) {
         int doconst_oper = 0;

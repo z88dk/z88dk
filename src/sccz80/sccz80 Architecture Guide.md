@@ -331,7 +331,8 @@ This is the single most important structure in the compiler and the one reviews
 should understand first. An `LVALUE` is simultaneously:
 
 * the operand being computed — `symbol`, `ltype`, `val_type`, `offset`,
-  `indirect_kind`, `ptr_type`, `is_const` / `const_val` / `int_const_val`;
+  `indirect_kind`, `ptr_type`, `is_const` / `const_val` / `int_const_val`,
+  and `vol_read` when a volatile object was loaded to form the lvalue;
 * the *pending operation* — `binop`, a function pointer to the operator that should
   be emitted once both operands exist;
 * a *deferred store* — `stage_add` and `stage_add_ltype` hold the address of a
@@ -655,6 +656,68 @@ as the address byte and the add is `ld a,e` / `add a,l` / `ld l,a`. The
 cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
 256, so the truncated result matches. copt cannot make this choice. The
 cast is not a fixed instruction window around the add.
+
+An unsigned-char cast, an unsigned-char return, or a plain `=` into
+unsigned char of `(x << 1) ^ (((x >> 7) & 1) * C)` emits `ld a,l` /
+`add a,a` / `jp nc` / `xor` of the low byte of C, then `ld l,a` /
+`ld h,0`. Z80-class targets use `jr nc` (`opjumpr`). x is an 8-bit
+lvalue, unsigned char, signed char, or `_Bool`, spelled the same on
+both sides, with no call, assignment, or increment. Grouping
+parentheses are ignored only when they do not change precedence,
+on either side and around the whole expression. Parentheses that
+group a looser operator stay in the comparison, so `r[(a+b)*c]`
+and `r[a+b*c]` are different reads and stay wide. A postfix after
+a unary is the same kind of boundary: `(*pp)[i]` is not `*pp[i]`,
+and a following call, `.`, `->`, `++` or `--` stays with the
+operand that the parentheses name. A `(` after a
+name, `)` or `]` is a call and stays wide. C is the integer
+constant written there. The shift count is the whole expression
+`heir8` reads, and that constant must equal 1. `x << 1 * 2`,
+`x << 1 / 2` and `x << 1 % 1` are other counts and stay on the
+16-bit ladder. A count the hand parser cannot read, and that
+starts with `(`, is folded by a discarded `heir8` parse. That
+fold reads no further line and declares no symbol. `(int)1`,
+`2 - 1` and `(1?1:0)` are the integer 1. `(int)1 + 1` is 2.
+A variable count stays on the 16-bit ladder. A wider operand, a live high byte, or any other
+shape keeps the 16-bit shift and multiply. The carry out of the byte
+add is bit 7, and the cast or the store discards the high byte a 16-bit
+shift would have kept. copt cannot make this choice: the high byte is
+still live for an `int` use of the same operators.
+
+That same byte, shifted left by a constant 1 to 7, shortens when the
+shift itself is the truncated value. The code is `ld a,l`, that many
+`add a,a`, then `ld l,a` / `ld h,0`. The carry is discarded. A count
+of 0, or of 8 or more, stays on the 16-bit ladder. `(unsigned char)(x << 2) ^ y`
+shortens the cast. The xor is an ordinary xor. `(x << 2) ^ bit` does
+not shorten: the xor is part of the value, and the high byte is live.
+The GF multiply may be absent, and then it is 1. An unsigned char or
+`_Bool` may omit `& 1`, because `>> 7` is 0 or 1. A signed char without
+`& 1` stays on the 16-bit ladder: an arithmetic shift of a negative
+value is -1. A second multiply after that term stays wide.
+
+A declaration initialiser uses that flag too. An automatic scalar
+sets it around its initialiser expression, and each unsigned-char
+leaf of an aggregate or a designated initialiser sets it for that
+leaf. The expression may end at `;`, `,`, or the closing `}` of that
+leaf. A constant global or static initialiser is still folded. The
+short form is the code compiled for a run-time leaf. An int member
+clears the flag, so the same brace does not shorten it.
+
+The truncation flag is cleared around every operand that reads that
+high byte, the same sites that clear the unsigned-char cast flag:
+a later `&&`/`||` operand, either arm of `?:`, the right operand of
+`==`, `!=`, an ordered comparison, a shift, `/` or `%`, a decimal
+`+`, `-` or `*`, unary `!`, and every cast operand. An unsigned-char
+cast of that operand still shortens, through the cast flag. A call
+argument stays wide. The short form rewinds the source pointer, and
+the argument copy still has to echo that text. The integer literals in
+that skipped span are still read by `number()`, so a bad octal digit or
+an out-of-range constant warns as it would on the wide ladder. A volatile
+object read while forming the operand stays wide. That includes the name,
+a volatile member, a volatile pointer load, and a volatile index. A
+non-volatile member of a volatile aggregate counts as that read, including
+when the access is only the subscript index. The source reads that object
+twice, and the short form would read it once.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The

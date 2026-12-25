@@ -72,6 +72,12 @@ int nxtlab, /* next avail label # */
     c_uchar_cast_call, /* call_nest saved when that cast was entered; the close scan requires the current call depth to match */
     c_skip_uchar_extend, /* non-zero only around the right-hand load of a cast-add candidate; that load omits ld h,0 */
     c_skipped_uchar_extend, /* set by that load when ld h,0 was omitted; plnge2b copies it to choose the 8-bit add, then clears it */
+    c_trunc_uchar, /* non-zero while a value is parsed that is returned or stored as unsigned char, so the high byte is dead; saved, cleared and restored around an operand that reads the full int */
+    c_trunc_uchar_paren, /* paren_nest saved when that return or store was entered */
+    c_trunc_uchar_call, /* call_nest saved when that return or store was entered */
+    c_shiftxor_hold, /* non-zero while a call argument is parsed; the short shift-xor must not rewind that copy */
+    c_fold_hold, /* non-zero while a shift count is folded and discarded; no diagnostic, no new line, no new symbol */
+    c_vol_loads, /* loads of a volatile object, including an lvalue already marked vol_read; a subscript index is its own expression, and the element lvalue records a change in this count */
     stmt_nest, /* statement recursion */
     unary_nest, /* cast and unary recursion */
     errcnt, /* # errors in compilation */

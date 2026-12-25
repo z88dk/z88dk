@@ -12,8 +12,8 @@ test_bool.bin: CFLAGS += -I../../../include
 OPT_CODE_SPEED := $(if $(filter sccz80,$(COMPILER)),-Cc--opt-code-speed=all)
 
 TARGET_Z80N = test_z80n_rshift.bin test_z80n_lshift.bin test_z80n_selfstruct.bin test_z80n_bytefast.bin
-TARGET_8080 = test_8080_bitfields.bin test_8080_rshift.bin test_8080_lshift.bin test_8080_compare.bin test_8080_compare0.bin test_8080_compare_const.bin test_8080_compare_mconst.bin test_8080_compare_castconst.bin test_8080_signcmp.bin test_8080_ptrinc.bin test_8080_mult.bin test_8080_division.bin test_8080_bitwise.bin test_8080_selfstruct.bin test_8080_decrement.bin test_8080_switch64.bin test_8080_switchbyte.bin test_8080_castadd.bin test_8080_callee2.bin test_8080_constlit.bin test_8080_castnest.bin test_8080_divzero.bin test_8080_conv.bin test_8080_fastcall_callee.bin test_8080_widen_llong.bin test_8080_bytefast.bin
-TARGET_8085 = test_8085_bitfields.bin test_8085_rshift.bin test_8085_lshift.bin test_8085_compare.bin test_8085_compare0.bin test_8085_compare_const.bin test_8085_compare_mconst.bin test_8085_compare_castconst.bin test_8085_signcmp.bin test_8085_ptrinc.bin test_8085_mult.bin test_8085_division.bin test_8085_bitwise.bin test_8085_selfstruct.bin test_8085_decrement.bin test_8085_switch64.bin test_8085_switchbyte.bin test_8085_castadd.bin test_8085_callee2.bin test_8085_constlit.bin test_8085_castnest.bin test_8085_divzero.bin test_8085_conv.bin test_8085_fastcall_callee.bin test_8085_widen_llong.bin test_8085_bytefast.bin
+TARGET_8080 = test_8080_bitfields.bin test_8080_rshift.bin test_8080_lshift.bin test_8080_compare.bin test_8080_compare0.bin test_8080_compare_const.bin test_8080_compare_mconst.bin test_8080_compare_castconst.bin test_8080_signcmp.bin test_8080_ptrinc.bin test_8080_mult.bin test_8080_division.bin test_8080_bitwise.bin test_8080_selfstruct.bin test_8080_decrement.bin test_8080_switch64.bin test_8080_switchbyte.bin test_8080_castadd.bin test_8080_shiftxor.bin test_8080_callee2.bin test_8080_constlit.bin test_8080_castnest.bin test_8080_divzero.bin test_8080_conv.bin test_8080_fastcall_callee.bin test_8080_widen_llong.bin test_8080_bytefast.bin
+TARGET_8085 = test_8085_bitfields.bin test_8085_rshift.bin test_8085_lshift.bin test_8085_compare.bin test_8085_compare0.bin test_8085_compare_const.bin test_8085_compare_mconst.bin test_8085_compare_castconst.bin test_8085_signcmp.bin test_8085_ptrinc.bin test_8085_mult.bin test_8085_division.bin test_8085_bitwise.bin test_8085_selfstruct.bin test_8085_decrement.bin test_8085_switch64.bin test_8085_switchbyte.bin test_8085_castadd.bin test_8085_shiftxor.bin test_8085_callee2.bin test_8085_constlit.bin test_8085_castnest.bin test_8085_divzero.bin test_8085_conv.bin test_8085_fastcall_callee.bin test_8085_widen_llong.bin test_8085_bytefast.bin
 # longinit.c is the 8085 LDSI offset lock. The z80 wildcard runs it on
 # sccz80 and 80cc. The extra 8085 binary is sccz80: the guard is in the
 # sccz80 copt rules.
@@ -21,7 +21,7 @@ ifeq ($(COMPILER),sccz80)
 TARGET_8085 += test_8085_longinit.bin
 endif
 TARGET_VM1 = test_vm1_bitfields.bin test_vm1_rshift.bin test_vm1_lshift.bin test_vm1_compare.bin test_vm1_compare0.bin test_vm1_compare_const.bin test_vm1_compare_mconst.bin test_vm1_compare_castconst.bin test_vm1_signcmp.bin test_vm1_ptrinc.bin test_vm1_mult.bin test_vm1_division.bin test_vm1_bitwise.bin test_vm1_selfstruct.bin test_vm1_decrement.bin test_vm1_switch64.bin test_vm1_callee2.bin test_vm1_constlit.bin test_vm1_castnest.bin test_vm1_divzero.bin test_vm1_conv.bin test_vm1_fastcall_callee.bin test_vm1_widen_llong.bin test_vm1_bytefast.bin
-TARGET_GBZ80 = test_gbz80_rshift.bin test_gbz80_lshift.bin test_gbz80_compare.bin test_gbz80_compare0.bin test_gbz80_compare_const.bin test_gbz80_compare_mconst.bin test_gbz80_compare_castconst.bin test_gbz80_signcmp.bin test_gbz80_ptrinc.bin test_gbz80_mult.bin test_gbz80_division.bin test_gbz80_bitfields.bin test_gbz80_bitwise.bin test_gbz80_uminus.bin test_gbz80_loops.bin test_gbz80_selfstruct.bin test_gbz80_decrement.bin test_gbz80_switch64.bin test_gbz80_switchbyte.bin test_gbz80_castadd.bin test_gbz80_callee2.bin test_gbz80_constlit.bin test_gbz80_castnest.bin test_gbz80_divzero.bin test_gbz80_conv.bin test_gbz80_fastcall_callee.bin test_gbz80_widen_llong.bin test_gbz80_bytefast.bin
+TARGET_GBZ80 = test_gbz80_rshift.bin test_gbz80_lshift.bin test_gbz80_compare.bin test_gbz80_compare0.bin test_gbz80_compare_const.bin test_gbz80_compare_mconst.bin test_gbz80_compare_castconst.bin test_gbz80_signcmp.bin test_gbz80_ptrinc.bin test_gbz80_mult.bin test_gbz80_division.bin test_gbz80_bitfields.bin test_gbz80_bitwise.bin test_gbz80_uminus.bin test_gbz80_loops.bin test_gbz80_selfstruct.bin test_gbz80_decrement.bin test_gbz80_switch64.bin test_gbz80_switchbyte.bin test_gbz80_castadd.bin test_gbz80_shiftxor.bin test_gbz80_callee2.bin test_gbz80_constlit.bin test_gbz80_castnest.bin test_gbz80_divzero.bin test_gbz80_conv.bin test_gbz80_fastcall_callee.bin test_gbz80_widen_llong.bin test_gbz80_bytefast.bin
 # enumfixed.c is a fixed underlying type. The = lines above replace an earlier +=.
 ifeq ($(COMPILER),sccz80)
 TARGET_8080 += test_8080_enumfixed.bin
@@ -153,7 +153,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_boolbad
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_boolbad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -974,6 +974,85 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/dec2.opt" $$fn; \
 	done
 
+# (x << 1) ^ (((x >> 7) & 1) * C) when the operand is 8-bit and the
+# high byte is dead. One guard per wrong-fire family, plus the firing
+# lock. A bad octal digit and an out-of-range literal are not probed:
+# this harness has no expect-warning step.
+.PHONY: test_shiftxor_asm
+test_shiftxor_asm: shiftxor.c
+	@set -e; \
+	d=/tmp/shiftxor-asm-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ && $$0 !~ /^[.]_auto_/ { exit } p { print }' "$$1"; }; \
+	saw() { body "$$1" "$$2" | awk -v imm="$$3" 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ ("^[[:space:]]*xor[[:space:]]+" imm "$$") { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
+	has_wide() { body "$$1" "$$2" | grep -q '[[:space:]]add[[:space:]]\+hl,hl$$'; }; \
+	no_short() { if body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { ok = 1; exit } { g = 0 } END { exit ok ? 0 : 1 }'; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
+	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
+	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
+	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
+	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
+	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27'; \
+	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed'; \
+	check_fire() { \
+	  for spec in $$fires; do \
+	    fn=$${spec%%:*}; imm=$${spec##*:}; \
+	    if saw "$$1" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn ($$2)"; exit 1; fi; \
+	  done; \
+	}; \
+	check_wide() { \
+	  for fn in $$wides; do \
+	    no_short "$$1" $$fn; \
+	    if [ "$$2" = wide ]; then \
+	      if has_wide "$$1" $$fn; then :; else echo "$$fn lost add hl,hl"; exit 1; fi; \
+	    fi; \
+	  done; \
+	}; \
+	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
+	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
+	check_fire "$$d/o0.opt" -O0; \
+	check_fire "$$d/o2.opt" -O2; \
+	check_wide "$$d/o0.opt" wide; \
+	check_wide "$$d/o2.opt" nowide; \
+	if adds "$$d/o0.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O0"; exit 1; fi; \
+	if adds "$$d/o2.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O2"; exit 1; fi; \
+	no_br "$$d/o0.opt" shl_plain; \
+	no_br "$$d/o2.opt" shl_plain; \
+	  once "$$d/o0.opt" idx_op 'ld[[:space:]]\+hl,_buf$$'; \
+	once "$$d/o0.opt" mem_op 'ld[[:space:]]\+hl,_gst$$'; \
+	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
+	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
+	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
+	twice "$$d/o0.opt" v_arrow_ptr 'ld[[:space:]]+hl,\(_vmem_p\)$$'; \
+	twice "$$d/o0.opt" v_agg_idx 'ld[[:space:]]+hl,\(_vcell\)$$'; \
+	for cpu in 8080 8085 gbz80; do \
+	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/$$cpu.opt"; \
+	  if [ "$$cpu" = gbz80 ]; then \
+	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; \
+	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
+	  else \
+	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; \
+	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; then echo "$$cpu used jr"; exit 1; fi; \
+	  fi; \
+	  check_fire "$$d/$$cpu.opt" $$cpu; \
+	  check_wide "$$d/$$cpu.opt" nowide; \
+	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
+	  no_br "$$d/$$cpu.opt" shl_plain; \
+	done; \
+	printf '%s\n' \
+	  'struct bytecell { unsigned char m; };' \
+	  'unsigned char bad_dot(struct bytecell *p){return (p->m << 1) ^ (((*p.m >> 7) & 1) * 27);}' \
+	  > "$$d/dotbad.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$d/dotbad.c" -o "$$d/dotbad.o"; then \
+	  echo "accepted *p.m on a pointer"; exit 1; \
+	fi; \
+	printf '%s\n' \
+	  'unsigned char bad_call(unsigned char (*fp)(unsigned char)){return ((*fp)(1) << 1) ^ (((*fp(1) >> 7) & 1) * 27);}' \
+	  > "$$d/callbad.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$d/callbad.c" -o "$$d/callbad.o"; then \
+	  echo "accepted *fp(args) on a function pointer"; exit 1; \
+	fi
+
 # Decimal cast-add reads HL. -lm supplies the float runtime. Both
 # optimisation levels discriminate sums 0, 4, 256 and 400.
 test_castdec.bin: $(SOURCES) castdec.c
@@ -1106,6 +1185,26 @@ test_gbz80_fastcall_callee.bin: $(SOURCES) fastcall_callee.c
 ifneq ($(filter $(COMPILER),sdcc 80cc),)
 test_stddefc23.bin: CFLAGS += -std=c23
 endif
+
+# Decimal guards in shiftxor.c need the float library. Both levels
+# run on z80. The 8080 binary is the other-CPU spot.
+test_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile,-O0 -lm,)
+	$(runtest)
+	$(call compile,-O2 -lm,)
+	$(runtest)
+
+test_8080_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_8080,-O0 -lm,)
+	$(runtest_8080)
+
+test_8085_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_8085,-lm,)
+	$(runtest_8085)
+
+test_gbz80_shiftxor.bin: $(SOURCES) shiftxor.c
+	$(call compile_gbz80,-lm,)
+	$(runtest_gbz80)
 
 test_%.bin: $(SOURCES) %.c
 	$(compile)

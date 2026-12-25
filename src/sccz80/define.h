@@ -488,6 +488,7 @@ struct lvalue_s {
         Type *cast_type;
         int  offset;
         int  base_offset;               /* Where the variable is located on the stack */
+        unsigned char vol_read;         /* a volatile object was loaded to form this lvalue */
 } ;
 
 /* Enable optimisations that are longer than the conventional sequence */
