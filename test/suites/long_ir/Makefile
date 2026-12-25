@@ -604,6 +604,12 @@ hlpinflip_asm.ok: hlpinflip_asm.asm
 	@tr -s '\t\n ' ' ' < $< | grep -qE 'pop hl push hl ld a,c sub l' && { echo "bound reloaded with pop hl; push hl"; exit 1; } || true
 	@touch $@
 all: hlpinflip_asm.ok
+# long and long long multiplies in one program; on the r800 they share its hardware routine
+$(call longir,mulmix,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r800 r2ka kc160,-lm)
+mulmix_asm.ok: mulmix_r800.bin
+	@grep -E '^l0_mulu_32_32x32 ' mulmix_r800.map | grep -q r800 || { echo "long long multiply not in hardware on r800"; exit 1; }
+	@touch $@
+all: mulmix_asm.ok
 # a call through a fastcall pointer: arguments in BC, on both the ret and the index register route
 $(call longir,fnptrbc,std fp 8080 8085 gbz80 vm1 r4k r6k ez80 z80n z180 r800 r2ka kc160 kc160_fp r2ka_fp,-lm)
 $(call longir,fnptrbc_idx,std fp r4k ez80,-lm -Cc--opt-disable=fnptr-ret,fnptrbc.c)
