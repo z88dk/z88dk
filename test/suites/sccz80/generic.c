@@ -161,21 +161,11 @@ static void test_generic(void)
     Assert(_Generic((void)0, void: 1, default: 0) == 1, "void expression");
 
     /* The operand may cross a line. A column saved without the line
-       lands on the next line and the operand is not parsed. */
+       lands on the next line and the operand is not parsed.
+       The far and near shapes are in farsplit.c. */
     {
-        int far = 4;
-        int near_ = 2;
         int one;
 
-        one = _Generic(
-            far + near_, int: 1, default: 0);
-        Assert(one == 1, "controlling expression on the next line");
-        one = _Generic(
-            far, int: 1, default: 0);
-        Assert(one == 1, "controlling name on the next line");
-        one = _Generic(far
-            + near_, int: 1, long: 2, default: 3);
-        Assert(one == 1, "controlling sum split after the name");
         one = f_int(_Generic(
             int, int: 1, default: 0));
         Assert(one == 2, "type name on the next line inside a call");
