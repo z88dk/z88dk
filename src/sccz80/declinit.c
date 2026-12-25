@@ -1211,9 +1211,10 @@ static void skip_pointer_cast_to_string(void)
 static int init_leaf(Type *type, int dump);
 
 /* Byte step of a static pointer sum. A pointer cast is the type of
-   the addition; the first cast written is the outer one. With no
-   cast, the symbol's element size applies, including an incomplete
-   array. A non-positive element size stays one byte. */
+   the addition; the first cast written is the outer one. A cast
+   outside parentheses is not that type: the caller passes NULL and
+   the symbol's element size applies, including an incomplete array.
+   A non-positive element size stays one byte. */
 static int init_ptr_step(Type *symbol, Type *leading_cast, Type *trailing_cast)
 {
     Type *cast = NULL;
@@ -1432,11 +1433,12 @@ again:
                         }
                     } else if ( cmatch('+') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = (int)value * init_ptr_step(ptype, leading_cast, trailing_cast);
+                            /* parencount > 0: the cast sits outside the sum. */
+                            offset = (int)value * init_ptr_step(ptype, parencount ? NULL : leading_cast, trailing_cast);
                         }
                     } else if ( cmatch('-') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = (int)value * -init_ptr_step(ptype, leading_cast, trailing_cast);
+                            offset = (int)value * -init_ptr_step(ptype, parencount ? NULL : leading_cast, trailing_cast);
                         }
                     } 
                     defword();
