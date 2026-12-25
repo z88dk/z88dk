@@ -149,8 +149,9 @@ endif
 # initscaleaddr.c steps &object, &member and &array. 80cc uses the symbol.
 # bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
 # fields as unsigned int.
+# fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))

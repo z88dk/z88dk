@@ -1407,6 +1407,24 @@ static Type *decay_array_parameter(Type *param)
     return ptr;
 }
 
+/* A parameter declared as a function adjusts to a pointer to that
+   function (C90 6.7.1). The name and the qualifiers stay on the
+   pointer. make_pointer leaves the name empty, and an empty name is
+   then invented as an unnamed parameter. */
+static Type *decay_function_parameter(Type *param)
+{
+    Type *ptr;
+
+    if (param == NULL || param->kind != KIND_FUNC)
+        return param;
+    ptr = make_pointer(param);
+    ptr->namespace = param->namespace;
+    ptr->isconst = param->isconst;
+    ptr->isvolatile = param->isvolatile;
+    strcpy(ptr->name, param->name);
+    return ptr;
+}
+
 Type *parse_parameter_list(Type *return_type)
 {
     Type *func;
@@ -1458,8 +1476,9 @@ Type *parse_parameter_list(Type *return_type)
         if ( param->kind == KIND_VOID ) {
             break;
         }
-        /* An array parameter becomes a pointer as function argument */
-        param = decay_array_parameter(param);
+        /* An array parameter becomes a pointer. A function parameter
+           becomes a pointer to that function. */
+        param = decay_function_parameter(decay_array_parameter(param));
         if ( param->kind == KIND_ELLIPSES) {
             if ( array_len(func->parameters)  ) {
                 array_add(func->parameters, param);    
@@ -2529,7 +2548,7 @@ void declare_func_kr(void)
             }
         }
 
-        param = decay_array_parameter(param);
+        param = decay_function_parameter(decay_array_parameter(param));
 
         if ( check_existing_parameter(func, param) == 0 ) 
             array_add(func->parameters, param);
@@ -2569,7 +2588,7 @@ static void handle_kr_type_parameters(Type *func)
         if ( param == NULL ) {
             break;
         }
-        param = decay_array_parameter(param);
+        param = decay_function_parameter(decay_array_parameter(param));
         if ( param->kind == KIND_STRUCT ) {
             Type *ptr = make_pointer(param);            
             warningfmt("conversion","Cannot pass a struct by value, converting to pointer to struct");
