@@ -147,6 +147,26 @@ static int test_r14_union_outer(void)
 
 enum E { A = 1 };
 
+/* A prototype parameter tag ends with the declarator. The later
+   definition is a new file-scope tag. */
+void proto_ps(struct PS { int a; } *p);
+struct PS { int b; int c; } gx_ps;
+
+static int def_fd(struct FD { int a; } *p)
+{
+    struct FD q;
+
+    q.a = 3;
+    (void)p;
+    return q.a == 3 ? 0 : 1;
+}
+
+/* The definition's parameter tag is not visible here. */
+struct FD { int b; int c; } gx_fd;
+
+enum TagE { TagA = 1 };
+struct TagS { int a; };
+
 static int test_r14_enum(void)
 {
     enum E;
@@ -186,6 +206,63 @@ static int test_t03(void)
     return (E == 5 && x == 1) ? 0 : 1;
 }
 
+static int test_proto_redef(void)
+{
+    gx_ps.b = 1;
+    gx_ps.c = 2;
+    return (gx_ps.b + gx_ps.c == 3 && sizeof gx_ps == 2 * sizeof(int)) ? 0 : 1;
+}
+
+static int test_block_proto(void)
+{
+    void pf(struct PB { int a; } *p);
+    struct PB { int b; int c; } x;
+
+    (void)pf;
+    x.b = 1;
+    x.c = 2;
+    return x.b + x.c == 3 ? 0 : 1;
+}
+
+static int test_def_tag_hidden(void)
+{
+    gx_fd.b = 1;
+    gx_fd.c = 2;
+    if (sizeof gx_fd != 2 * sizeof(int))
+        return 1;
+    return def_fd(0) == 0 ? 0 : 2;
+}
+
+static int test_struct_over_enum(void)
+{
+    {
+        struct TagE;
+        struct TagE *p;
+        struct TagE { int x; } s;
+
+        s.x = 5;
+        p = &s;
+        if (p->x != 5 || sizeof s != sizeof(int))
+            return 1;
+    }
+    return TagA == 1 ? 0 : 2;
+}
+
+static int test_enum_over_struct(void)
+{
+    struct TagS s;
+
+    s.a = 7;
+    {
+        enum TagS;
+        enum TagS { TagQ = 4 };
+
+        if (TagQ != 4)
+            return 1;
+    }
+    return (s.a == 7 && sizeof s == sizeof(int)) ? 0 : 2;
+}
+
 static int test_t05_inner(void)
 {
     enum E x = A;
@@ -216,6 +293,11 @@ void test_tagblock(void)
     Assert(test_r14_enum_sib() == 0, "a sibling enum use keeps the outer enum");
     Assert(test_t03() == 0, "an enum tag and a variable share a name");
     Assert(test_t05_inner() == 0, "an inner enum restores the outer enumerator");
+    Assert(test_proto_redef() == 0, "a prototype parameter tag does not leak");
+    Assert(test_block_proto() == 0, "a block prototype tag does not leak");
+    Assert(test_def_tag_hidden() == 0, "a definition parameter tag stays in the body");
+    Assert(test_struct_over_enum() == 0, "a bare struct forward hides an outer enum");
+    Assert(test_enum_over_struct() == 0, "a bare enum forward hides an outer struct");
 }
 
 int suite_tagblock(void)

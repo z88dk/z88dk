@@ -314,6 +314,13 @@ static struct tag_undo *tag_undo;
 static int tag_undo_n;
 static int tag_undo_max;
 
+/* A parameter list has its own tag scope (C90 6.1.2.1). 0 means none is
+   waiting. A definition keeps it until the function ends. A prototype
+   drops it when the declarator is not a body. */
+static int param_tag_block;
+static int cast_decl_depth;
+static int in_struct_body;
+
 /* `struct S;`, `union U;` and `enum E;` name no declarator. That starts
    a tag in this block. A use such as `struct S *p` keeps the visible tag.
    File scope has no inner block to open. */
@@ -368,6 +375,27 @@ void tag_leave_block(int block)
         if (u->outer)
             HASH_ADD_STR(tag_hash, name, u->outer);
     }
+}
+
+static void close_param_tag_scope(void)
+{
+    if (param_tag_block == 0)
+        return;
+    tag_leave_block(param_tag_block);
+    param_tag_block = 0;
+}
+
+/* keep: this list may be the parameter list of a function definition.
+   The tags stay visible until close_param_tag_scope(). */
+static void finish_param_tag_scope(int keep, int own_scope, int saved_block)
+{
+    if (keep) {
+        param_tag_block = own_scope;
+        current_block = saved_block;
+        return;
+    }
+    tag_leave_block(own_scope);
+    current_block = saved_block;
 }
 
 void add_tag(Type *type)
@@ -465,7 +493,7 @@ static void publish_struct_size(Type *tag)
 
 
 
-static Type *parse_decl_tail(Type *base_type);
+static Type *parse_decl_tail(Type *base_type, int named_fn);
 static Type *parse_decl(char name[], Type *base_type);
 
 void free_type(void *data)
@@ -644,7 +672,10 @@ static Type *parse_enum(Type *type)
             ptr = prev;
         else if (prev && !defining && prev->kind != KIND_STRUCT && !bare_tag_decl())
             ptr = prev;
-        else if (!defining && prev && prev->kind == KIND_STRUCT) {
+        /* A bare `enum E;` in this block hides an outer struct or union.
+           gcc -std=c90 rejects that forward enum. sccz80 already accepts
+           a bare enum, so the same shape applies here. */
+        else if (!defining && prev && prev->kind == KIND_STRUCT && (here || !bare_tag_decl())) {
             errorfmt("Enum tag '%s' is a struct or union tag", 1, sname);
             return type;
         } else if (prev && here && defining) {
@@ -802,7 +833,9 @@ Type *parse_struct(Type *type, char isstruct)
         } else if (prev && here && defining) {
             multidef(sname);
             return NULL;
-        } else if (!defining && prev) {
+        /* A bare `struct E;` hides an outer enum. A use, or the same
+           block, still conflicts. The new weak tag is the else branch. */
+        } else if (!defining && prev && (here || !bare_tag_decl())) {
             multidef(sname);
             return NULL;
         } else {
@@ -831,6 +864,8 @@ Type *parse_struct(Type *type, char isstruct)
         Type *base_type = NULL;
         int   saw_inline = 0;
         needchar('{');
+        /* A member declarator is not a function definition. */
+        in_struct_body++;
         do {
             DeclSpecs field;
             int       cont;
@@ -897,6 +932,7 @@ Type *parse_struct(Type *type, char isstruct)
             needchar(',');
         } while ( 1 );
         needchar('}');
+        in_struct_body--;
         if ( isstruct ) {
             size = align_struct(str);
         }
@@ -1622,15 +1658,27 @@ static Type *decay_function_parameter(Type *param)
     return ptr;
 }
 
-Type *parse_parameter_list(Type *return_type)
+Type *parse_parameter_list(Type *return_type, int named_fn)
 {
     Type *func;
     Type *param;
     int   iskr = 0;
     SYMBOL *scope_mark = locptr;
+    int   saved_block;
+    int   own_scope;
+    int   keep;
 
     needchar('(');
     param_scope_depth++;
+    /* The direct parameter list of a named file-scope declarator may be
+       a definition. Every other list ends with this declarator. */
+    saved_block = current_block;
+    own_scope = ++scope_block;
+    keep = named_fn && param_scope_depth == 1
+        && ncmp == 0 && infunc == 0 && cast_decl_depth == 0 && in_struct_body == 0;
+    if (keep && param_tag_block)
+        close_param_tag_scope();
+    current_block = own_scope;
 
     if ( rcmatch(')') ) {
         cmatch(')');
@@ -1642,6 +1690,7 @@ Type *parse_parameter_list(Type *return_type)
         func->return_type = return_type;
         func->parameters = array_init(free_type);
         parse_trailing_modifiers(func);
+        finish_param_tag_scope(keep, own_scope, saved_block);
         param_scope_depth--;
         return func;
     }
@@ -1718,6 +1767,7 @@ Type *parse_parameter_list(Type *return_type)
     }
 
     locptr = scope_mark;
+    finish_param_tag_scope(keep, own_scope, saved_block);
     param_scope_depth--;
     return func;
 }
@@ -1756,7 +1806,7 @@ Type *parse_decl_array(Type *base_type)
     /* A further [] is the element, not the outermost array. */
     saved = param_array_depth;
     param_array_depth = 0;
-    t = parse_decl_tail(base_type);
+    t = parse_decl_tail(base_type, 0);
     param_array_depth = saved;
     if ( t->kind == KIND_ARRAY && t->len == -1 && len == -1 ) {
         UT_string *str;
@@ -1775,7 +1825,7 @@ Type *parse_decl_array(Type *base_type)
     return t;
 }
 
-Type *parse_decl_func(Type *base_type)
+Type *parse_decl_func(Type *base_type, int named_fn)
 {
     if ( base_type->kind == KIND_FUNC ) {
         errorfmt("Can't define a function returning a function",1);
@@ -1793,16 +1843,16 @@ Type *parse_decl_func(Type *base_type)
     }
 
 
-    return parse_parameter_list(base_type);
+    return parse_parameter_list(base_type, named_fn);
 }
 
 
-Type *parse_decl_tail(Type *base_type)
+Type *parse_decl_tail(Type *base_type, int named_fn)
 {    
     if ( rcmatch('['))
         return parse_decl_array(base_type);
     if ( rcmatch('('))
-        return parse_decl_func(base_type);
+        return parse_decl_func(base_type, named_fn);
     return base_type;
 }
 
@@ -1858,14 +1908,14 @@ Type *parse_decl(char name[], Type *base_type)
         if (symname(name) == 0)
             illname(name);
         needchar(')');
-        return parse_decl_tail(base_type);
+        return parse_decl_tail(base_type, 1);
     }
 
     if ( rcmatch('(') ) {
         needchar('(');
         if ( rcmatch('*') == 0 ) { // Function parameters
             /* Check for argument list */
-            Type *function_type = parse_decl_func(base_type);
+            Type *function_type = parse_decl_func(base_type, 0);
             if ( function_type != NULL ) 
                 return function_type;
         } else {
@@ -1880,7 +1930,7 @@ Type *parse_decl(char name[], Type *base_type)
                to an array. A parameter list in the tail raises the depth. */
             saved_param_array = param_array_depth;
             param_array_depth = 0;
-            tail = parse_decl_tail(base_type);
+            tail = parse_decl_tail(base_type, 0);
             param_array_depth = saved_param_array;
             *stub = *tail;
             FREENULL(tail);
@@ -1921,9 +1971,10 @@ Type *parse_decl(char name[], Type *base_type)
 
     if ( symname(name) ) {
         // TODO, if we're casting then we shouldn't have a name
-    } 
-    
-    return parse_decl_tail(base_type);
+        return parse_decl_tail(base_type, 1);
+    }
+
+    return parse_decl_tail(base_type, 0);
 }
 
 /** \brief Parse an expression as used for a cast or a sizeof operation
@@ -1932,7 +1983,9 @@ Type *parse_expr_type(void)
 {
     Type *type;
 
+    cast_decl_depth++;
     type = dodeclare2(NULL, MODE_CAST, NULL);
+    cast_decl_depth--;
 
     if ( type && strlen(type->name)) {
         warningfmt("invalid-cast-syntax","We're not expecting name '%s' with cast expression",type->name);
@@ -2227,6 +2280,7 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         blanks();
         if ( strlen(type->name) == 0 ) {
             // Struct defined
+            close_param_tag_scope();
             needchar(';');
             return type;
         }
@@ -2245,6 +2299,8 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             declfunc(type, storage);
             return type;
         }
+        /* Not a definition: parameter tags end with this declarator. */
+        close_param_tag_scope();
 
         // A file static sized by its initialiser gets its record once sized; other globals get theirs at the end of the file
         int pending = storage == LSTATIC && debug_size_pending(type);
@@ -2714,6 +2770,8 @@ void declare_func_kr(void)
     Type  *func;
     enum storage_type storage = STATIK;
     int    typed_param = 0;
+    int    saved_block;
+    int    own_scope;
 
     if ( kr_pending_storage == (int)LSTATIC )
         storage = LSTATIC;
@@ -2724,6 +2782,13 @@ void declare_func_kr(void)
         return;
     }
     needchar('(');
+
+    /* Same parameter-tag scope as a typed declarator. `{` keeps it. */
+    saved_block = current_block;
+    own_scope = ++scope_block;
+    if (param_tag_block)
+        close_param_tag_scope();
+    current_block = own_scope;
 
     func = CALLOC(1,sizeof(*func));    
     func->kind = KIND_FUNC;
@@ -2781,6 +2846,7 @@ void declare_func_kr(void)
 
         if (typed_param == 0)
             func->funcattrs.oldstyle = 1;
+        finish_param_tag_scope(0, own_scope, saved_block);
         sym = addglb(func->name, func, ID_VARIABLE, func->kind, 0, storage);
         if (sym != NULL) {
             sym->isassigned = 1;
@@ -2790,6 +2856,7 @@ void declare_func_kr(void)
         return;
     }
     handle_kr_type_parameters(func);
+    finish_param_tag_scope(1, own_scope, saved_block);
     // And start the function
     declfunc(func, storage);
 }
@@ -3231,6 +3298,7 @@ static void declfunc(Type *functype, enum storage_type storage)
             errorfmt("Function '%s' was already defined at %s", 1, functype->name, currfn->declared_location);
             junk();
             currfn = NULL;
+            close_param_tag_scope();
             return;
         }
         if ( storage == LSTATIC && currfn->storage != LSTATIC) {
@@ -3252,6 +3320,7 @@ static void declfunc(Type *functype, enum storage_type storage)
             utstring_free(output);
             if ( currfn->ctype->kind != KIND_FUNC ) {
                 currfn = NULL;
+                close_param_tag_scope();
                 return;
             }
         }
@@ -3514,6 +3583,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     Zsp = 0;
     infunc = 0; /* not in fn. any more */
     currfn = NULL;
+    close_param_tag_scope();
     current_block = 0;
     /* Body setup re-adds these parameters above STARTLOC, and the next
        declarator — a prototype, or `T x` at file scope — is parsed before
