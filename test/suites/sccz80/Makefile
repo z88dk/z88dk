@@ -128,7 +128,7 @@ endif
 # constmul127.c is the Z80N loss case. * 127 stays call l_mult. It has no main.
 # stdcorder_r2l.c is the -set-r2l-by-default lock. The wildcard would
 # compile it without that switch.
-CFILES := $(filter-out calllimit.c declbad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c,$(CFILES))
+CFILES := $(filter-out calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -140,6 +140,7 @@ ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
+# unaryplus_bad.c diagnoses pointer, array and struct unary +.
 # 80cc still rejects unary + and still types sizeof as signed int.
 # initscalecast.c scales a static sum by the cast type. 80cc uses the symbol.
 # bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
@@ -167,6 +168,7 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad
+all: test_unaryplus_bad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -214,6 +216,13 @@ test_calllimit: calllimit.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o calllimit.o > calllimit.output 2>&1
 	grep -F "Too many arguments in a call, the limit is 98" calllimit.output
 	rm -f calllimit.o calllimit.output
+
+# Pointer, array, function, void and struct unary + are not arithmetic.
+.PHONY: test_unaryplus_bad
+test_unaryplus_bad: unaryplus_bad.c
+	-zcc +test -vn -c -compiler=sccz80 $< -o unaryplus_bad.o > unaryplus_bad.output 2>&1
+	test `grep -c -F "Unary + operator is not valid for a non-arithmetic operand" unaryplus_bad.output` -eq 5
+	rm -f unaryplus_bad.o unaryplus_bad.output
 
 .PHONY: test_declbad
 test_declbad: declbad.c

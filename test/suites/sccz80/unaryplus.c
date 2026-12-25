@@ -10,7 +10,6 @@ void test_unary_plus(void)
     char sc;
     unsigned char uc;
     int x;
-    int *p;
     int n;
 
     Assert(+5 == 5, "+5");
@@ -26,9 +25,6 @@ void test_unary_plus(void)
     Assert(sizeof(+sc) == sizeof(int), "sizeof(+char) is int");
     Assert(sizeof(+uc) == sizeof(int), "sizeof(+uchar) is int");
     Assert(sizeof(+1.0) == sizeof(1.0), "float unary plus keeps the float width");
-
-    p = &x;
-    Assert(+p == p, "pointer unary plus keeps the address");
 
     Assert(PLUS_ENUM == 1, "enum +1");
     n = 1;
