@@ -20,7 +20,8 @@ have one definition and one later read, by a byte ADD, SUB, AND, OR or XOR in th
 for others), with nothing between that uses the stack, is wide, or touches another parked value.
 
 The function is then rendered again. The slots come back if that render asks for a parked
-byte's slot, if the pushes and pops differ in number, or if the function is not smaller.
+byte's slot, if the pushes and pops differ in number, or if the function is not smaller. Without
+`--opt-code-size` they also come back if the tick estimate went up.
 
 Same CPUs as ADR 0050.
 
@@ -28,9 +29,13 @@ Gate: `--opt-disable=byte-park` (byte-identical output with it off).
 
 ## Cost
 
-One more render for a function with a candidate. The worst tick changes in the repository
-benchmarks were on r800: bitfieldbench +0.9 % (-5 bytes) and localbench +0.7 % (fp -21 bytes);
-z180 loses 0.3 % on the same two.
+One more render for a function with a candidate.
+
+A park is cheaper than its slot, but it can make the code around it dearer. The pop takes HL, so
+bytes that were read by stepping one slot address (`dec hl`) need the address formed again, and a
+word at the top of the stack that was read with `pop hl; push hl` is no longer there. Judged on
+size alone, localbench and bitfieldbench lost 0.3 % to 0.9 % on r800 and z180. With the tick test no
+benchmark on any CPU is more than 0.1 % slower. Gate for the test: `--opt-disable=byte-park-ticks`.
 
 ## Across a call
 

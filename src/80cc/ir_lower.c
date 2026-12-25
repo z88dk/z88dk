@@ -6727,6 +6727,7 @@ static int   dsd_ncand;
    to whichever render it picks. */
 static long rearb_bias;
 static long render_size(FILE *fp);
+static long slot0_ticks(FILE *render, const Func *f);
 static void note_wide_def(int v);      /* IR_WIDENOSLOT probe: fwd (defined with rec state) */
 static void note_wide_noslot(int v);   /* IR_WIDENOSLOT probe: fwd (defined with rec state) */
 /* [dead-store] write-context depth: >0 while lowering a store function body,
@@ -12176,6 +12177,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     dsd_ncand = 0;
     int bpk_done = 0;        /* [byte-park] 1 = parked, not yet accepted, 2 = settled */
     long bpk_pre = 0;        /* render size before the park */
+    long bpk_pre_t = 0;      /* ...and its tick estimate */
     int bpk_dropped = 0;
     int *bpk_slots = NULL, bpk_frame = 0;
     rearb_bias = 0;
@@ -12416,7 +12418,8 @@ static int ir_lower_func_body(FILE *out, Func *f)
         goto deadframe_retry;
     }
     /* [byte-park] Keep the parks only if every one was popped by its reader and the
-       function got smaller; otherwise put the slots back. */
+       function got smaller, and no slower unless size is what was asked for;
+       otherwise put the slots back. */
     if (bpk_home && rout != out) {
         int bad = rc != 0 || bpk_viol || bpk_pushes != bpk_pops;
         /* Give the bytes that did not work their slots back and keep the others. */
@@ -12444,6 +12447,10 @@ static int ir_lower_func_body(FILE *out, Func *f)
         if (!bad && bpk_done == 1) {
             long pos = ftell(rout);
             bad = render_size(rout) >= bpk_pre;
+            /* The pop takes HL, so a slot address the code was stepping along may have
+               to be formed again: smaller, and slower in a loop. */
+            if (!bad && !c_opt_code_size && !opt_disabled("byte-park-ticks"))
+                bad = slot0_ticks(rout, f) > bpk_pre_t;
             fseek(rout, pos, SEEK_SET);
         }
         if (bad) {
@@ -12591,6 +12598,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
             if (ir_byte_park_pick(f, bpk_use, bpk_wr, bpk_home, fp_active(f))) {
                 bpk_done = 1;
                 bpk_pre = render_size(rout);
+                bpk_pre_t = slot0_ticks(rout, f);
                 ir_assign_slots(f);
                 L.cur_frameless = frameless_ok(f);
                 free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
