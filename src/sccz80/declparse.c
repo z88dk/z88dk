@@ -292,20 +292,76 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds);
 
 Type *find_enum(const char *name)
 {
-    SYMBOL *ptr = findglb(name);
+    Type *t = find_tag(name);
 
-    if ( ptr && ptr->ident == ID_ENUM ) {
-        return ptr->ctype;
-    }
+    /* Struct and union tags share this table. An enum tag is the rest. */
+    if (t && t->kind != KIND_STRUCT)
+        return t;
     return NULL;
 }
 
 static Type *tag_hash = NULL;
 
+/* A tag introduced in a block hides the outer one until the block ends.
+   File scope (current_block 0) is not undone. */
+struct tag_undo {
+    char name[NAMESIZE];
+    Type *outer;
+    int block;
+};
+
+static struct tag_undo *tag_undo;
+static int tag_undo_n;
+static int tag_undo_max;
+
+/* The newest binding of this name was made in the block now open. */
+static int tag_bound_here(const char *name)
+{
+    int i;
+
+    for (i = tag_undo_n - 1; i >= 0; i--) {
+        if (strcmp(tag_undo[i].name, name) == 0)
+            return tag_undo[i].block == current_block;
+    }
+    return current_block == 0;
+}
+
+/* Install t under its name. outer was the visible tag, or NULL. */
+static void shadow_tag(Type *t, Type *outer)
+{
+    struct tag_undo *u;
+
+    if (outer)
+        HASH_DEL(tag_hash, outer);
+    HASH_ADD_STR(tag_hash, name, t);
+    if (current_block == 0)
+        return;
+    if (tag_undo_n == tag_undo_max) {
+        tag_undo_max = tag_undo_max ? tag_undo_max * 2 : 16;
+        tag_undo = REALLOC(tag_undo, tag_undo_max * sizeof(*tag_undo));
+    }
+    u = &tag_undo[tag_undo_n++];
+    strcpy(u->name, t->name);
+    u->outer = outer;
+    u->block = current_block;
+}
+
+void tag_leave_block(int block)
+{
+    while (tag_undo_n > 0 && tag_undo[tag_undo_n - 1].block == block) {
+        struct tag_undo *u = &tag_undo[--tag_undo_n];
+        Type *cur = find_tag(u->name);
+
+        if (cur)
+            HASH_DEL(tag_hash, cur);
+        if (u->outer)
+            HASH_ADD_STR(tag_hash, name, u->outer);
+    }
+}
+
 void add_tag(Type *type)
 {
-    // addglb
-    HASH_ADD_STR(tag_hash, name, type);   
+    shadow_tag(type, NULL);
 }
 
 Type *find_tag(const char *name)
@@ -553,17 +609,35 @@ static Type *parse_enum(Type *type)
         }
     }
 
-    if ( (ptr = find_enum(sname)) == NULL ) {
-        ptr = make_enum(sname);
-        if ( underlying )
-            apply_enum_underlying(ptr, underlying);
-        addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
+    {
+        Type *prev = find_tag(sname);
+        int here = prev && tag_bound_here(sname);
+        int defining = rcmatch('{');
 
-        // Forward definition
-        if ( rcmatch(';')) {
-            return ptr;
+        /* A tag in this block is the one to complete. An outer tag is
+           only reused when this declaration does not define a new one. */
+        if (prev && here && prev->kind != KIND_STRUCT)
+            ptr = prev;
+        else if (prev && !defining && prev->kind != KIND_STRUCT)
+            ptr = prev;
+        else if (!defining && prev && prev->kind == KIND_STRUCT) {
+            errorfmt("Enum tag '%s' is a struct or union tag", 1, sname);
+            return type;
+        } else if (prev && here && defining) {
+            errorfmt("Redefinition of enum '%s'", 1, sname);
+            junk();
+            return type;
+        } else {
+            ptr = make_enum(sname);
+            if (underlying)
+                apply_enum_underlying(ptr, underlying);
+            shadow_tag(ptr, prev);
+            underlying = NULL;
+            if (rcmatch(';'))
+                return ptr;
         }
-    } else if ( underlying ) {
+    }
+    if ( underlying ) {
         if ( array_len(ptr->fields) == 0 )
             apply_enum_underlying(ptr, underlying);
         else
@@ -571,9 +645,7 @@ static Type *parse_enum(Type *type)
     }
 
     if ( array_len(ptr->fields) && rcmatch('{')) {
-        // Redefinition
-        SYMBOL *sym = findglb(sname);
-        errorfmt("Redefinition of enum '%s', previously defined at %s",1, sname, sym->declared_location);
+        errorfmt("Redefinition of enum '%s'", 1, sname);
         junk();
     } else if ( array_len(ptr->fields) == 0 && rcmatch('{')) {
         int32_t  value = 0;        
@@ -665,28 +737,46 @@ Type *parse_struct(Type *type, char isstruct)
     static int num_structs;
 
     if ( symname(sname) ) {
-        str = find_tag(sname);
-        if ( str && str->weak == 0) {
-            if (rcmatch('{')) {
-                multidef(sname);
-                return NULL;
-            } 
+        Type *prev = find_tag(sname);
+        int here = prev && tag_bound_here(sname);
+        int defining = rcmatch('{');
+
+        if (prev && here && prev->kind == KIND_STRUCT) {
+            str = prev;
+            if (str->weak == 0) {
+                if (defining) {
+                    multidef(sname);
+                    return NULL;
+                }
+                type->kind = KIND_STRUCT;
+                type->size = str->size;
+                type->tag = str;
+                type->isstruct = isstruct;
+                return type;
+            }
+            /* A weak tag in this block is completed below. */
+        } else if (prev && !defining && prev->kind == KIND_STRUCT) {
             type->kind = KIND_STRUCT;
-            type->size = str->size;
-            type->tag = str;
+            type->size = prev->size;
+            type->tag = prev;
             type->isstruct = isstruct;
             return type;
-        } else if ( str == NULL ) {
+        } else if (prev && here && defining) {
+            multidef(sname);
+            return NULL;
+        } else if (!defining && prev) {
+            multidef(sname);
+            return NULL;
+        } else {
             str = CALLOC(1,sizeof(*str));
             str->kind = KIND_STRUCT;
             str->weak = 1;
-            str->size = -1;            
-            str->fields = array_init(free_type);  
+            str->size = -1;
+            str->fields = array_init(free_type);
             str->isstruct = isstruct;
             strcpy(str->name, sname);
-            add_tag(str);    
+            shadow_tag(str, prev);
         }
-        // It's a weak reference we should define it 
     } else {
         // Anonymous struct
         str = CALLOC(1,sizeof(*str));

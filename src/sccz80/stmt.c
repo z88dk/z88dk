@@ -299,6 +299,7 @@ void compound(void)
     while (cmatch('}') == 0)
         statement(); /* do one */
     --ncmp; /* close current level */
+    tag_leave_block(current_block);
     current_block = savblock;
     if (lastst != STRETURN) {
         modstk(stkstor[ncmp], KIND_NONE, NO, YES); /* delete local variable space */
@@ -531,6 +532,7 @@ void dofor(void)
         discardbuffer(buf4);
     }
     --ncmp;
+    tag_leave_block(current_block);
     current_block = savblock;
     modstk(savedsp, KIND_NONE, NO, YES);
     Zsp = savedsp;
