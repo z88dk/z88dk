@@ -35,6 +35,7 @@ typedef struct {
     int banked;            /* leading __banked: FARACC on the declarator */
     int consumed;          /* a bad statement was diagnosed and skipped */
     int saw_inline;        /* function specifier; not a storage class */
+    int long_double;       /* long double or double long was the type */
 } DeclSpecs;
 
 static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
@@ -46,6 +47,7 @@ static void init_specs(DeclSpecs *ds, int permit_storage, int allow_at)
     ds->banked = 0;
     ds->consumed = 0;
     ds->saw_inline = 0;
+    ds->long_double = 0;
 }
 
 /* A later declarator in the same declaration keeps the specifier. */
@@ -128,11 +130,38 @@ static int amatch_type(Type *type, DeclSpecs *ds, char *lit)
     return amatch(lit);
 }
 
+/* A type-specifier keyword, as a whole token. longitude and integer
+   are names. typeof is a name unless '(' follows, so it is not here. */
+static int take_type_specifier_keyword(void)
+{
+    static char *words[] = {
+        "signed", "unsigned", "char", "short", "int", "long",
+        "float", "double", "void", "_Bool", "_Accum", "_Float16",
+        "struct", "union", "enum",
+        NULL
+    };
+    char **w;
+
+    blanks();
+    for (w = words; *w != NULL; w++) {
+        if (astreq(line + lptr, *w))
+            return amatch(*w);
+    }
+    return 0;
+}
+
 static Type *end_specs(Type *type, DeclSpecs *ds)
 {
     if (type != NULL)
         while (take_qual_or_storage(type, ds))
             ;
+    /* Qualifiers already belong to the object. A type keyword after
+       long double is not the declarator name. */
+    if (ds != NULL && ds->long_double && take_type_specifier_keyword()) {
+        errorfmt("Type specifier cannot follow long double", 0);
+        while (take_type_specifier_keyword())
+            ;
+    }
     return type;
 }
 
@@ -879,7 +908,8 @@ static int consume_misplaced_modifier(void)
    2: char, short, int, or long was seen.
    short and long do not combine. A second int is only the old `int int`.
    One long and then double is long double, the same type as double.
-   A sign, short, int, char, or a second long leaves double as a name. */
+   A sign, short, int, char, or a second long leaves double as a name.
+   A type specifier after long double is an error, not a name. */
 static int parse_int_specs(Type *type, DeclSpecs *ds)
 {
     int nsigned = 0, nunsigned = 0, nchar = 0, nshort = 0, nint = 0, nlong = 0;
@@ -956,6 +986,7 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
         /* C90 long double. Same size and precision as double. */
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
+        ds->long_double = 1;
     } else if (nlong >= 2) {
         type->kind = KIND_LONGLONG;
         type->size = 8;
@@ -1118,10 +1149,10 @@ static Type *parse_type(DeclSpecs *ds)
             type->kind = KIND_DOUBLE;
             type->size = c_fp_size;
             /* double long is long double. One long only, and only when
-               no integer specifier was already seen. A second long, a
-               sign, or int stays in the declarator and is diagnosed. */
-            if (typed == 0)
-                amatch_type(type, ds, "long");
+               no integer specifier was already seen. A sign or int
+               before double leaves a following long as a name. */
+            if (typed == 0 && amatch_type(type, ds, "long"))
+                ds->long_double = 1;
         } else if ( amatch_type(type, ds, "_Float16")) {
             type->kind = KIND_FLOAT16;
             type->size = 2;

@@ -183,7 +183,7 @@ Any other word in this group is a 16-bit `int`. `short` is in that group.
 `short` and `long` do not combine. A sign word alone does not finish the type.
 `float`, a typedef, or `_Accum` can still apply. `int _Accum` and
 `short _Accum` are 16 bits. One `long` and then `_Accum` is 32 bits.
-`long double` and `double long` are `double` (the same size). `unsigned long double` and `long long double` are not that type.
+`long double` and `double long` are `double` (the same size). A type-specifier keyword after either spelling is an error, not a declarator name. A longer identifier, such as `longitude`, stays a name. `unsigned long double` and `long long double` are not that type.
 
 `end_specs` still accepts a qualifier, one storage class, and `inline` after
 the type word. `static int const x` and `int static const x` both set `isconst`.
