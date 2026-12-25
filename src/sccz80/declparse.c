@@ -481,6 +481,19 @@ Type *make_constant(const char *name, int64_t value)
     strcpy(type->name, name);
     type->value = value;
 
+    /* A constant in a block hides an outer constant or local of the
+       same name. The block pops it with the other locals. File scope
+       stays in the global table. */
+    if (ncmp > 0) {
+        ptr = addloc(type->name, type, ID_VARIABLE, KIND_ENUM, 0);
+        if (ptr && ptr->ctype && ptr->ctype->kind == KIND_ENUM) {
+            ptr->ctype = type;
+            ptr->type = KIND_ENUM;
+            ptr->size = (int)value;
+            ptr->isassigned = 1;
+        }
+        return type;
+    }
     ptr = addglb(type->name, type, ID_VARIABLE, KIND_ENUM, 0, STATIK);
     ptr->size = value;
     ptr->isassigned = 1;

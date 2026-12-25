@@ -158,8 +158,9 @@ endif
 # implicit.c is an omitted type. 80cc still rejects that declaration.
 # subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
 # tagblock.c is a block-scope tag. 80cc still keeps one tag scope.
+# enumcscope.c is a block-scope enumerator. 80cc still keeps the outer value.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

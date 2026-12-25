@@ -92,6 +92,18 @@ int primary(LVALUE* lval)
                 vconst(0);
                 return 0;
             }
+            /* An enumerator is a constant, not a stack slot. The same
+               check on a global is below. */
+            if (ptr->ctype && ptr->ctype->kind == KIND_ENUM) {
+                lval->symbol = NULL;
+                lval->ltype = type_int;
+                lval->val_type = KIND_INT;
+                lval->indirect_kind = KIND_NONE;
+                lval->is_const = 1;
+                lval->const_val = ptr->size;
+                lval->flags = FLAGS_NONE;
+                return 0;
+            }
             lval->base_offset = getloc(ptr, 0);
             lval->offset = 0;
             lval->symbol = ptr;

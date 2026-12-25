@@ -2,8 +2,8 @@
 #include <stdlib.h>
 
 /* A tag in a block hides an outer tag of the same name.
-   Enumerators are a separate binding: an inner A that replaces
-   an outer A stays replaced until that binding is undone.
+   An enumerator declared in that block hides an outer A and
+   then goes away with the block.
    80cc still has one tag scope, so this file is not on that leg. */
 
 struct S { int a; };
@@ -82,8 +82,9 @@ static int test_t05_inner(void)
             return 1;
         (void)x;
     }
-    /* A is still 2 here. Restoring the outer enumerator is separate. */
-    return A == 2 ? 0 : 2;
+    if (A != 1)
+        return 2;
+    return 0;
 }
 
 void test_tagblock(void)
@@ -92,7 +93,7 @@ void test_tagblock(void)
     Assert(test_g06() == 0, "nested blocks each define struct Local");
     Assert(test_m15() == 0, "a forward use keeps the outer struct");
     Assert(test_t03() == 0, "an enum tag and a variable share a name");
-    Assert(test_t05_inner() == 0, "an inner enum tag accepts new enumerators");
+    Assert(test_t05_inner() == 0, "an inner enum restores the outer enumerator");
 }
 
 int suite_tagblock(void)

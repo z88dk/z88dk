@@ -1517,7 +1517,11 @@ again:
         }
 
         if (symname(sname) ) {
-            if ((ptr = findglb(sname))) {
+            /* A block enumerator hides a global of the same name. */
+            ptr = findloc(sname);
+            if (ptr == NULL || ptr->ctype == NULL || ptr->ctype->kind != KIND_ENUM)
+                ptr = findglb(sname);
+            if (ptr) {
                 Type *ptype = ptr->ctype;
 
                 /* Actually found sommat..very good! */
