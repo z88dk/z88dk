@@ -1378,9 +1378,12 @@ void size_of(LVALUE* lval)
         /* A call copies each token and parses the copy. Keep this
            look-ahead out of that copy until the operand is a type-name.
            `(far + near)` and `(far * near)` are expressions.
-           sizeof far and sizeof *far name an object. sizeof(far) is
-           that object when far is in scope, and far int when it is not.
-           sizeof(far int) is the type either way. */
+           sizeof far and sizeof *far name an object when one is in
+           scope. With no object, sizeof far, sizeof int, and
+           sizeof typeof(long) are the type, parentheses or not.
+           sizeof(far) is that object when far is in scope, and far int
+           when it is not. sizeof(far int) is the type either way.
+           A closing parenthesis is required only when sizeof wrote one. */
         buffer_fps_num = 0;
         save_errs = spec_errs;
         spec_quiet++;
@@ -1393,7 +1396,7 @@ void size_of(LVALUE* lval)
         bad = spec_errs != save_errs;
         spec_quiet--;
         object = cast_spec_is_object();
-        keep = type != NULL && brackets && deref == 0 && !named && closed
+        keep = type != NULL && deref == 0 && !named && (brackets ? closed : 1)
             && object == 0 && bad == 0;
         /* Stars were already counted. The expression parse starts at
            the name, so a leading * stays on the symbol path. */

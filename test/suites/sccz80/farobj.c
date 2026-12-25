@@ -91,6 +91,30 @@ static int sized_deref(long *far)
     return sizeof(*far);
 }
 
+/* No parentheses. The name is the object, not the type word. */
+static int sized_long_word(long far, int near)
+{
+    (void)near;
+    return sizeof far;
+}
+
+static int sized_char_word(char far)
+{
+    return sizeof far;
+}
+
+static int sized_deref_word(long *far)
+{
+    return sizeof *far;
+}
+
+static int sized_arr_word(void)
+{
+    int far[3];
+
+    return sizeof far;
+}
+
 struct FarBig {
     long a[4];
 };
@@ -188,6 +212,14 @@ static void test_paren_values(void)
     Assert(spec_auto() == 45, "(auto) object");
     Assert(spec_banked() == 5, "(__banked) object");
     Assert(spec_register() == 4, "(register) object");
+    Assert(sized_long_word(4, 2) == 4, "sizeof far is the long");
+    Assert(sized_char_word(4) == 1, "sizeof far is the char");
+    {
+        long v = 1;
+
+        Assert(sized_deref_word(&v) == 4, "sizeof *far");
+    }
+    Assert(sized_arr_word() == 6, "sizeof far is the array");
 }
 
 static void test_static_enum(void)

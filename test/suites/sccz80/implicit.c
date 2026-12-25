@@ -113,6 +113,13 @@ void test_implicit(void)
         Assert((__banked) n == 4 && (auto) n == 4, "implicit banked and auto casts");
         Assert((far int) n == 4 && sizeof(far int) == 2, "explicit far int");
         Assert(sizeof(far int *) == 3 && p == 0, "far pointer cast");
+        /* No parentheses. These are types: nothing named far is in scope. */
+        Assert(sizeof int == 2 && sizeof long == 4, "sizeof int and long");
+        Assert(sizeof char == 1 && sizeof unsigned == 2, "sizeof char and unsigned");
+        Assert(sizeof far int == 2 && sizeof far char == 1, "sizeof far int and far char");
+        Assert(sizeof far int * == 3, "sizeof far int *");
+        Assert(sizeof typeof(long) == 4, "sizeof typeof(long)");
+        Assert(sizeof far == 2 && sizeof(far) == 2, "sizeof far with no object");
     }
 }
 
