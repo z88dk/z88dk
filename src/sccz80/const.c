@@ -1349,7 +1349,6 @@ void size_of(LVALUE* lval)
     int          deref = 0;
     int     brackets = 0;
     int      applied = 0;
-    int       type_at = 0;
     int       as_expr = 0;
 
     if ( rcmatch('(')) {
@@ -1367,29 +1366,58 @@ void size_of(LVALUE* lval)
     lval->ltype = type_int;
     lval->ptr_type = KIND_NONE;
 
-    type_at = lptr;
     {
         int save_fps = buffer_fps_num;
+        int save_errs;
+        int named = 0;
+        int closed = 0;
+        int bad;
+        int object;
+        int keep;
 
         /* A call copies each token and parses the copy. Keep this
            look-ahead out of that copy until the operand is a type-name.
-           `(far + near)` and `(far * near)` are expressions. */
+           `(far + near)` and `(far * near)` are expressions.
+           sizeof far and sizeof *far name an object. sizeof(far) is
+           that object when far is in scope, and far int when it is not.
+           sizeof(far int) is the type either way. */
         buffer_fps_num = 0;
+        save_errs = spec_errs;
+        spec_quiet++;
+        line_spec_begin();
         type = parse_expr_type();
-        as_expr = type != NULL && brackets
-            && (type->name[0] != 0 || !rcmatch(')'));
+        if (type != NULL) {
+            named = type->name[0] != 0;
+            closed = rcmatch(')');
+        }
+        bad = spec_errs != save_errs;
+        spec_quiet--;
+        object = cast_spec_is_object();
+        keep = type != NULL && brackets && deref == 0 && !named && closed
+            && object == 0 && bad == 0;
+        /* Stars were already counted. The expression parse starts at
+           the name, so a leading * stays on the symbol path. */
+        as_expr = brackets && deref == 0 && keep == 0
+            && (type != NULL || bad);
         buffer_fps_num = save_fps;
+        /* sizeof(int[n]) parsed a type and failed. Report that, rather
+           than an expression that starts at the type keyword. An
+           in-scope object stays on the expression path. */
+        if (bad && object == 0 && type != NULL && keep == 0) {
+            line_spec_reject();
+            type = parse_expr_type();
+            as_expr = 0;
+        } else if (keep) {
+            line_spec_copy();
+            line_spec_accept();
+        } else {
+            line_spec_reject();
+            type = NULL;
+        }
     }
     if (as_expr) {
-        lptr = type_at;
         size_of_expression(lval);
     } else if ( type != NULL ) {
-        if (lptr >= type_at) {
-            int i;
-
-            for (i = 0; i < buffer_fps_num; i++)
-                fprintf(buffer_fps[i], "%.*s", lptr - type_at, line + type_at);
-        }
         if ( deref && type->kind != KIND_PTR ) {
             UT_string *str;
             utstring_new(str);

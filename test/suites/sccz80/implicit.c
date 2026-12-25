@@ -103,6 +103,17 @@ void test_implicit(void)
     Assert(kradd(2, 3) == 5 && krst(4) == 5, "implicit-int K&R");
     Assert(bf() == 4, "block-scope extern f();");
     Assert(fv() == 3 && fvdef() == 6, "f(void) is an empty parameter list");
+    {
+        int n = 4;
+        far char *p = (far char *)0;
+
+        /* No object uses these specifier words. Each cast is far int,
+           const int, __banked int, or auto int. */
+        Assert((far) n == 4 && (const) n == 4, "implicit far and const casts");
+        Assert((__banked) n == 4 && (auto) n == 4, "implicit banked and auto casts");
+        Assert((far int) n == 4 && sizeof(far int) == 2, "explicit far int");
+        Assert(sizeof(far int *) == 3 && p == 0, "far pointer cast");
+    }
 }
 
 int suite_implicit(void)

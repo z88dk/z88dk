@@ -143,7 +143,8 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 # fnptrstar.c is the sccz80 call through (*pp). 80cc locks that in long_ir.
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
+# farobj.c and farcall.c are the specifier-word object locks. 80cc reserves far.
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c farobj.c farcall.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.

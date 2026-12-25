@@ -57,7 +57,12 @@ void test_unary_paren_sum(void)
     int near = 2;
 
     matrix->e[10] = -(far + near) / (far - near);
+    matrix->e[14] = -(far * near * 2) / ((far - near));
     Assert(matrix->e[10] == -3, "unary minus keeps a parenthesised sum");
+    Assert(matrix->e[14] == -8, "unary minus keeps a parenthesised product");
+    /* `(far)` is the parameter. A cast would drop it and yield -5. */
+    Assert(matrix->e[10] + matrix->e[14] + (far) + (near + far) == -1,
+           "parenthesised specifier word is the object");
 }
 
 int suite_subcomm(void)

@@ -42,6 +42,14 @@ static void test_typeof(void)
     }
     Assert(n == 0, "typeof operand is not evaluated");
     Assert(_Generic(typeof(nullptr), void *: 1, int: 2, default: 0) == 1, "typeof of nullptr is void *");
+    {
+        long far = 4;
+        int near_ = 2;
+        typeof(far
+            + near_) split = 7;
+
+        Assert(sizeof(split) == sizeof(long) && split == 7, "typeof sum split after the name");
+    }
     (void)cp;
 }
 

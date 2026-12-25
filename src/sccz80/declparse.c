@@ -5,6 +5,7 @@
 
 static void declfunc(Type *type, enum storage_type storage);
 static void handle_kr_type_parameters(Type *func);
+static void note_spec_word(const char *w);
 
 Type   *type_void = &(Type){ KIND_VOID, 1, 0, .len=1 };
 Type   *type_carry = &(Type){ KIND_CARRY, 1, 0, .len=1 };
@@ -93,11 +94,13 @@ static int take_qual_or_storage(Type *type, DeclSpecs *ds)
     if (amatch("const")) {
         if (type)
             type->isconst = 1;
+        note_spec_word("const");
         return 1;
     }
     if (amatch("volatile")) {
         if (type)
             type->isvolatile = 1;
+        note_spec_word("volatile");
         return 1;
     }
     /* C99 function specifier. It may repeat and it is not a storage class.
@@ -106,18 +109,22 @@ static int take_qual_or_storage(Type *type, DeclSpecs *ds)
        definition. */
     if (swallow("inline")) {
         ds->saw_inline = 1;
+        note_spec_word("inline");
         return 1;
     }
     if (amatch("extern")) {
         set_storage(ds, EXTERNAL);
+        note_spec_word("extern");
         return 1;
     }
     if (amatch("static")) {
         set_storage(ds, LSTATIC);
+        note_spec_word("static");
         return 1;
     }
     if (amatch("typedef")) {
         set_storage(ds, TYPDEF);
+        note_spec_word("typedef");
         return 1;
     }
     return 0;
@@ -321,6 +328,38 @@ static int tag_undo_max;
 static int param_tag_block;
 static int cast_decl_depth;
 static int in_struct_body;
+
+/* One specifier word that implied int, per cast nesting level.
+   `(far) + near` is the object when `far` is in scope. `(far) x`
+   stays a cast when that name is not an object. `(far int)` is a
+   type either way: an explicit type keyword is not this word. */
+enum { CAST_OBJ_MAX = 8 };
+static char cast_obj_word[CAST_OBJ_MAX][NAMESIZE];
+static char cast_obj_locked[CAST_OBJ_MAX];
+static char cast_obj_finished[NAMESIZE];
+static int *spec_nwords;
+static char *spec_oneword;
+
+static void note_spec_word(const char *w)
+{
+    if (spec_nwords == NULL || w == NULL || w[0] == 0)
+        return;
+    if (*spec_nwords == 0 && spec_oneword != NULL)
+        strcpy(spec_oneword, w);
+    (*spec_nwords)++;
+}
+
+static void publish_cast_obj(int implied, int nwords, const char *one)
+{
+    int d = cast_decl_depth;
+
+    if (d <= 0 || d >= CAST_OBJ_MAX || cast_obj_locked[d])
+        return;
+    cast_obj_locked[d] = 1;
+    cast_obj_word[d][0] = 0;
+    if (implied && nwords == 1 && one != NULL && one[0] != 0)
+        strcpy(cast_obj_word[d], one);
+}
 
 /* `struct S;`, `union U;` and `enum E;` name no declarator. That starts
    a tag in this block. A use such as `struct S *p` keeps the visible tag.
@@ -1288,6 +1327,16 @@ static Type *parse_type(DeclSpecs *ds)
 {
     Type *type = CALLOC(1,sizeof(*type));
     int   typed = 0;
+    int   nwords = 0;
+    int   implied = 0;
+    char  one[NAMESIZE];
+    int  *saved_n = spec_nwords;
+    char *saved_one = spec_oneword;
+    Type *result = NULL;
+
+    one[0] = 0;
+    spec_nwords = &nwords;
+    spec_oneword = one;
 
 
     type->len = 1;
@@ -1300,14 +1349,21 @@ static Type *parse_type(DeclSpecs *ds)
         if (take_qual_or_storage(type, ds))
             continue;
         /* Hints only. The local is still an ordinary stack slot. */
-        if (swallow("auto") || swallow("register")) {
+        if (swallow("auto")) {
             ds->saw_auto = 1;
+            note_spec_word("auto");
+            continue;
+        }
+        if (swallow("register")) {
+            ds->saw_auto = 1;
+            note_spec_word("register");
             continue;
         }
         if (parse_namespace(type))
             continue;
         if (ds->banked == 0 && amatch("__banked")) {
             ds->banked = 1;
+            note_spec_word("__banked");
             continue;
         }
         if (ds->allow_at && ds->ataddress < 0 && amatch("__at")) {
@@ -1333,13 +1389,17 @@ static Type *parse_type(DeclSpecs *ds)
             type->kind = KIND_PORT16;
         }
         match("__at");
-        return end_specs(type, ds);
+        result = end_specs(type, ds);
+        goto spec_out;
     }
 
-    if (amatch_type(type, ds, "far")) 
+    if (amatch_type(type, ds, "far")) {
         type->isfar = 1;
-    else if ( amatch_type(type, ds, "near"))
+        note_spec_word("far");
+    } else if ( amatch_type(type, ds, "near")) {
         type->isfar = 0;
+        note_spec_word("near");
+    }
 
     /* 2 = char/short/int/long/_Bool already stored. 1 = a sign word; the old
        type chain still runs. 0 = no integer specifier. */
@@ -1372,7 +1432,8 @@ static Type *parse_type(DeclSpecs *ds)
 
             if ( en == NULL ) {
                 FREENULL(type);
-                return NULL;
+                result = NULL;
+                goto spec_out;
             }
             /* A definition returns the shared tag. Its isconst is synthetic.
                This declaration keeps only the qualifier written on it. */
@@ -1384,11 +1445,14 @@ static Type *parse_type(DeclSpecs *ds)
                 type->isconst = wasconst;
                 type->isvolatile |= wasvolatile;
             }
-            return end_specs(type, ds);
+            result = end_specs(type, ds);
+            goto spec_out;
         } else if ( amatch_type(type, ds, "struct")) {
-            return end_specs(parse_struct(type, 1), ds);
+            result = end_specs(parse_struct(type, 1), ds);
+            goto spec_out;
         } else if ( amatch_type(type, ds, "union")) {
-            return end_specs(parse_struct(type, 0), ds);
+            result = end_specs(parse_struct(type, 0), ds);
+            goto spec_out;
         } else if ( typed == 0 && take_typeof_spec() ) {
             /* A sign or a length word was not already read. unsigned typeof
                stays a syntax error, not a quiet typeof. */
@@ -1402,19 +1466,30 @@ static Type *parse_type(DeclSpecs *ds)
             type->isconst |= wasconst;
             type->isvolatile |= wasvolatile;
             type->isfar |= wasfar;
-            return end_specs(type, ds);
+            result = end_specs(type, ds);
+            goto spec_out;
         } else if ( chase_typedef(type) < 0 && typed == 0 ) {
             /* Keep the qualifiers already stored on type. */
             if (specs_imply_int(type, ds) == 0) {
                 FREENULL(type);
-                return NULL;
+                result = NULL;
+                goto spec_out;
             }
             type->kind = KIND_INT;
             type->size = 2;
+            /* Trailing const is counted by end_specs. Two words are a
+               type (`far const`), not the object named far. */
+            implied = 1;
         }
     }
 
-    return end_specs(type, ds);
+    result = end_specs(type, ds);
+spec_out:
+    if (result != NULL)
+        publish_cast_obj(implied, nwords, one);
+    spec_nwords = saved_n;
+    spec_oneword = saved_one;
+    return result;
 }
 
 static void parse_trailing_modifiers(Type *type)
@@ -2003,9 +2078,19 @@ Type *parse_decl(char name[], Type *base_type)
 Type *parse_expr_type(void)
 {
     Type *type;
+    int d;
 
     cast_decl_depth++;
+    d = cast_decl_depth;
+    if (d > 0 && d < CAST_OBJ_MAX) {
+        cast_obj_word[d][0] = 0;
+        cast_obj_locked[d] = 0;
+    }
     type = dodeclare2(NULL, MODE_CAST, NULL);
+    if (d > 0 && d < CAST_OBJ_MAX)
+        strcpy(cast_obj_finished, cast_obj_word[d]);
+    else
+        cast_obj_finished[0] = 0;
     cast_decl_depth--;
 
     /* A declarator name is left on the type. parse_abstract_type rejects
@@ -2013,30 +2098,74 @@ Type *parse_expr_type(void)
     return type;
 }
 
+/* 1 when the type just parsed was implied from one specifier word and
+   that word names an object, enumerator, or function in scope.
+   A typedef is a type-name. The caller rejects the cast. */
+int cast_spec_is_object(void)
+{
+    char name[NAMESIZE];
+    SYMBOL *sym;
+
+    if (cast_obj_finished[0] == 0)
+        return 0;
+    strcpy(name, cast_obj_finished);
+    sym = findloc(name);
+    if (sym == NULL)
+        sym = findstc(name);
+    if (sym == NULL)
+        sym = findglb(name);
+    if (sym == NULL)
+        return 0;
+    if (sym->storage == TYPDEF)
+        return 0;
+    if (sym->ident == ID_MACRO || sym->ident == ID_GOTOLABEL)
+        return 0;
+    return 1;
+}
+
 /* A speculative type-name. The type is returned only when it has no
    declarator name and `closer` is the next token. That token stays.
    `(far + near)` and `(far * near)` restore the cursor and return NULL.
+   A lone specifier word that names an in-scope object is that object:
+   `(far) + near` is a sum, `(far) x` is a cast only when `far` is not.
    A call copies each token and parses the copy. This look-ahead must
-   not copy until the type-name is kept, or the copy contains it twice. */
+   not copy until the type-name is kept, or the copy contains it twice.
+   The line is saved with the column. A controlling expression that
+   starts on the next line, or a name split before its operator, is
+   put back on the line where the look-ahead started.
+   Diagnostics belong to the expression parse that follows a rejection. */
 Type *parse_abstract_type(int closer)
 {
-    int saved = lptr;
     int save_fps = buffer_fps_num;
+    int save_errs;
+    int bad;
     Type *type;
-    int i;
 
     buffer_fps_num = 0;
+    save_errs = spec_errs;
+    spec_quiet++;
+    line_spec_begin();
     type = parse_expr_type();
-    if (type != NULL && type->name[0] == 0 && rcmatch((char)closer)) {
+    bad = spec_errs != save_errs;
+    spec_quiet--;
+    if (type != NULL && bad == 0 && cast_spec_is_object() == 0
+        && type->name[0] == 0 && rcmatch((char)closer)) {
         buffer_fps_num = save_fps;
-        if (lptr >= saved) {
-            for (i = 0; i < buffer_fps_num; i++)
-                fprintf(buffer_fps[i], "%.*s", lptr - saved, line + saved);
-        }
+        line_spec_copy();
+        line_spec_accept();
         return type;
     }
+    /* An explicit type that failed (a variable-length array, a bad
+       bound) is not an expression. Report that failure. A specifier
+       word that names an object stays an expression: `(far(1))`. */
+    if (bad && type != NULL && cast_spec_is_object() == 0) {
+        buffer_fps_num = save_fps;
+        line_spec_reject();
+        parse_expr_type();
+        return NULL;
+    }
     buffer_fps_num = save_fps;
-    lptr = saved;
+    line_spec_reject();
     return NULL;
 }
 

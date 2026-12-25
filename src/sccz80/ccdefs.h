@@ -236,6 +236,7 @@ extern void       adopt_param_tag_scope(int body_block);
 extern Type      *find_tag_field(Type *tag, const char *fieldname, int *bias);
 extern Type      *parse_expr_type(void);
 extern Type      *parse_abstract_type(int closer);
+extern int        cast_spec_is_object(void);
 extern void       diagnose_incomplete_array_cast(Type *type);
 extern Type      *default_function(const char *name);
 extern Type      *default_function_with_type(const char *name, Type *return_type);
@@ -352,6 +353,10 @@ extern void     set_temporary_input(FILE *temp);
 extern void     restore_input(void);
 extern void     push_buffer_fp(FILE *fp);
 extern void     pop_buffer_fp(void);
+extern void     line_spec_begin(void);
+extern void     line_spec_accept(void);
+extern void     line_spec_reject(void);
+extern void     line_spec_copy(void);
 
 /* primary.c */
 extern int      primary(LVALUE *lval);

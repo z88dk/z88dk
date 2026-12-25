@@ -21,6 +21,41 @@ static int iflevel = 0; /* current #if nest level */
    Negative of the same level: an arm was chosen, so #else stays shut. */
 static int skiplevel = 0;
 
+/* A cast look-ahead calls preprocess(), which replaces line[]. The
+   saved column is then an offset into the new line. Each frame keeps
+   the line it started on. Lines read while it is open are pushed
+   back on rejection, in order, so the next preprocess() returns them
+   instead of reading the file again. */
+struct spec_saved {
+    char *text;
+    int lineno;
+    int at_eof;
+};
+
+struct line_spec {
+    char *base;
+    int base_lptr;
+    int base_lineno;
+    int base_eof;
+    struct spec_saved *got;
+    int got_n;
+    int got_cap;
+    struct line_spec *outer;
+};
+
+struct line_push {
+    char *text;
+    int lineno;
+    int lptr;
+    int at_eof;
+    struct line_push *next;
+};
+
+static struct line_spec *spec_top;
+static struct line_push *push_head;
+static int spec_hold_eof;
+static int line_epoch;
+
 
 void junk(void)
 {
@@ -120,6 +155,13 @@ void vinline(void)
             if (inpt2 != NULL) {
                 fclose(unit);
                 endinclude();
+            } else if (spec_top != NULL) {
+                /* Closing here cannot be undone. A rejected look-ahead
+                   still has this line to re-read, and a pipe has no
+                   seek. preprocess() closes the file once nothing
+                   pushed remains. */
+                eof = 1;
+                spec_hold_eof = 1;
             } else {
                 /* A spawned preprocessor is a pipe. fclose would drop
                    the child without its status, so a failed ucpp could
@@ -137,10 +179,10 @@ void vinline(void)
             }
         }
         if (lptr) {
-            if (c_intermix_ccode && cmode && pstack == NULL) {
+            if (c_intermix_ccode && cmode && pstack == NULL && spec_top == NULL) {
                 gen_comment(line);
             }
-            if (c_cline_directive || c_intermix_ccode) {
+            if ((c_cline_directive || c_intermix_ccode) && spec_top == NULL) {
                 while ( lptr-- ) {
                     if ( !isspace(lptr)) break;
                 }
@@ -148,6 +190,7 @@ void vinline(void)
                     gen_emit_line(lineno);
             }
             lptr = 0;
+            line_epoch++;
             return;
         }
     }
@@ -384,11 +427,217 @@ void keepch(char c)
         ++mptr;
 }
 
+static char *spec_dup(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *p = MALLOC(n);
+
+    if (p == NULL) {
+        fprintf(stderr, "Out of memory\n");
+        ccabort();
+    }
+    memcpy(p, s, n);
+    return p;
+}
+
+static void spec_add(struct line_spec *f, char *text, int ln, int at_eof)
+{
+    if (f->got_n == f->got_cap) {
+        int cap = f->got_cap ? f->got_cap * 2 : 4;
+        struct spec_saved *got = realloc(f->got, (size_t)cap * sizeof(*got));
+
+        if (got == NULL) {
+            fprintf(stderr, "Out of memory\n");
+            ccabort();
+        }
+        f->got = got;
+        f->got_cap = cap;
+    }
+    f->got[f->got_n].text = text;
+    f->got[f->got_n].lineno = ln;
+    f->got[f->got_n].at_eof = at_eof;
+    f->got_n++;
+}
+
+static void line_spec_note(void)
+{
+    spec_add(spec_top, spec_dup(line), lineno, eof);
+}
+
+static void push_saved(char *text, int ln, int at_lptr, int at_eof)
+{
+    struct line_push *p = MALLOC(sizeof(*p));
+
+    if (p == NULL) {
+        fprintf(stderr, "Out of memory\n");
+        ccabort();
+    }
+    p->text = text;
+    p->lineno = ln;
+    p->lptr = at_lptr;
+    p->at_eof = at_eof;
+    p->next = push_head;
+    push_head = p;
+}
+
+static void close_held_input(void)
+{
+    spec_hold_eof = 0;
+    if (input == NULL) {
+        eof = 1;
+        return;
+    }
+    if (input_is_pipe) {
+        if (cpp_close(input) != 0) {
+            fprintf(stderr, "Preprocessor failed for %s\n", Filename);
+            errcnt++;
+        }
+    } else {
+        fclose(input);
+    }
+    input = NULL;
+    eof = 1;
+}
+
+static int line_push_pop(void)
+{
+    struct line_push *p = push_head;
+    size_t n;
+
+    if (p == NULL)
+        return 0;
+    push_head = p->next;
+    n = strlen(p->text);
+    if (n >= LINESIZE)
+        n = LINESIZE - 1;
+    memcpy(line, p->text, n);
+    line[n] = 0;
+    lptr = p->lptr;
+    lineno = p->lineno;
+    eof = p->at_eof;
+    FREENULL(p->text);
+    FREENULL(p);
+    return 1;
+}
+
+static void free_spec(struct line_spec *f)
+{
+    int i;
+
+    if (f == NULL)
+        return;
+    FREENULL(f->base);
+    for (i = 0; i < f->got_n; i++)
+        FREENULL(f->got[i].text);
+    FREENULL(f->got);
+    FREENULL(f);
+}
+
+void line_spec_begin(void)
+{
+    struct line_spec *f = MALLOC(sizeof(*f));
+
+    if (f == NULL) {
+        fprintf(stderr, "Out of memory\n");
+        ccabort();
+    }
+    memset(f, 0, sizeof(*f));
+    f->base = spec_dup(line);
+    f->base_lptr = lptr;
+    f->base_lineno = lineno;
+    f->base_eof = eof;
+    f->outer = spec_top;
+    spec_top = f;
+}
+
+void line_spec_accept(void)
+{
+    struct line_spec *f = spec_top;
+    struct line_spec *outer;
+    int i;
+
+    if (f == NULL)
+        return;
+    outer = f->outer;
+    spec_top = outer;
+    if (outer != NULL) {
+        for (i = 0; i < f->got_n; i++) {
+            spec_add(outer, f->got[i].text, f->got[i].lineno, f->got[i].at_eof);
+            f->got[i].text = NULL;
+        }
+    }
+    free_spec(f);
+}
+
+void line_spec_reject(void)
+{
+    struct line_spec *f = spec_top;
+    size_t n;
+    int i;
+
+    if (f == NULL)
+        return;
+    spec_top = f->outer;
+    for (i = f->got_n - 1; i >= 0; i--) {
+        push_saved(f->got[i].text, f->got[i].lineno, 0, f->got[i].at_eof);
+        f->got[i].text = NULL;
+    }
+    n = strlen(f->base);
+    if (n >= LINESIZE)
+        n = LINESIZE - 1;
+    memcpy(line, f->base, n);
+    line[n] = 0;
+    lptr = f->base_lptr;
+    lineno = f->base_lineno;
+    eof = f->base_eof;
+    free_spec(f);
+}
+
+void line_spec_copy(void)
+{
+    struct line_spec *f = spec_top;
+    int n;
+    int i;
+
+    if (f == NULL || buffer_fps_num == 0)
+        return;
+    if (f->got_n == 0) {
+        if (lptr <= f->base_lptr)
+            return;
+        n = lptr - f->base_lptr;
+        for (i = 0; i < buffer_fps_num; i++)
+            fprintf(buffer_fps[i], "%.*s", n, line + f->base_lptr);
+        return;
+    }
+    for (i = 0; i < buffer_fps_num; i++) {
+        int g;
+
+        fprintf(buffer_fps[i], "%s\n", f->base + f->base_lptr);
+        for (g = 0; g < f->got_n - 1; g++)
+            fprintf(buffer_fps[i], "%s\n", f->got[g].text);
+        if (lptr > 0)
+            fprintf(buffer_fps[i], "%.*s", lptr, line);
+    }
+}
+
 /* Preprocessing is minimal - we need an external preprocessor */
 void preprocess(void)
 {
+    int epoch;
+
+    if (line_push_pop()) {
+        if (spec_top != NULL && line[0] != 0)
+            line_spec_note();
+        return;
+    }
+    if (spec_hold_eof && spec_top == NULL) {
+        close_held_input();
+        return;
+    }
+    epoch = line_epoch;
     ifline();
-    return;
+    if (spec_top != NULL && line_epoch != epoch && line[0] != 0)
+        line_spec_note();
 }
 
 void addmac(void)
