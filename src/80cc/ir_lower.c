@@ -6615,14 +6615,18 @@ static int autopush_frameless(const Func *f)
     if (c_debug_adb_defc) return 0;   /* -debug: the records need the IX frame base */
     if (!f || f->is_naked || f->is_interrupt || f->uses_acc) return 0;
     if (f->flags & SDCCCALL1) return 0;
-    if (frame_has_saved_iy(f)) return 0;
+    /* Asked several times for every op (fp_active), so the cheap tests go first
+       and nothing here scans the vregs unless a register argument was pushed. */
+    if (f->frame_size <= 0) return 0;
     int ab = 0;
-    for (int v = 0; v < f->n_vregs; v++)
-        if (f->vregs[v].flags & IR_VREG_AUTOPUSH) {
-            int w = f->vregs[v].width;
+    int r[2] = { ir_fastcall_arg_vreg(f), ir_fastcall_de_arg_vreg(f) };
+    for (int i = 0; i < 2; i++)
+        if (r[i] >= 0 && (f->vregs[r[i]].flags & IR_VREG_AUTOPUSH)) {
+            int w = f->vregs[r[i]].width;
             ab += (w == 1) ? 2 : (w > 0 ? w : 2);  /* a byte pushes hl → 2 */
         }
-    return ab > 0 && f->frame_size == ab;   /* the push IS the whole frame */
+    return ab > 0 && f->frame_size == ab   /* the push IS the whole frame */
+        && !frame_has_saved_iy(f);
 }
 
 static int fp_offset_fits(int off)
