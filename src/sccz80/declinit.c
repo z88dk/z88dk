@@ -1210,6 +1210,29 @@ static void skip_pointer_cast_to_string(void)
  */
 static int init_leaf(Type *type, int dump);
 
+/* Byte step of a static pointer sum. A pointer cast is the type of
+   the addition; the first cast written is the outer one. With no
+   cast, the symbol's element size applies, including an incomplete
+   array. A non-positive element size stays one byte. */
+static int init_ptr_step(Type *symbol, Type *leading_cast, Type *trailing_cast)
+{
+    Type *cast = NULL;
+    Type *elem = NULL;
+
+    if (leading_cast && ispointer(leading_cast))
+        cast = leading_cast;
+    else if (trailing_cast && ispointer(trailing_cast))
+        cast = trailing_cast;
+    if (cast)
+        elem = cast->ptr;
+    else if (symbol && symbol->ptr &&
+             (ispointer(symbol) || symbol->kind == KIND_ARRAY))
+        elem = symbol->ptr;
+    if (elem == NULL || elem->size <= 0)
+        return 1;
+    return elem->size;
+}
+
 /* An unsigned-char leaf is stored truncated, the same as a plain
    assignment. The shift-xor short form may fire while the leaf is
    parsed. A nested leaf saves and restores the outer flag. */
@@ -1312,6 +1335,7 @@ static int init_leaf(Type *type, int dump)
         SYMBOL *ptr;
         int   gotref;
         int   leaf_at;
+        Type *leading_cast = NULL;
 
         if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof")) {
             int retry = nc_auto && nc_scalar(type);
@@ -1339,6 +1363,7 @@ static int init_leaf(Type *type, int dump)
             if ( ch() && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
+                leading_cast = ctype;
             } else {
                 lptr = klptr;
             }
@@ -1405,13 +1430,13 @@ again:
                                 break;                                
                             }
                         }
-                    } else if ( cmatch('+') ) {                      
+                    } else if ( cmatch('+') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = value;
+                            offset = (int)value * init_ptr_step(ptype, leading_cast, trailing_cast);
                         }
-                    } else if ( cmatch('-') ) {                      
+                    } else if ( cmatch('-') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = value * -1;
+                            offset = (int)value * -init_ptr_step(ptype, leading_cast, trailing_cast);
                         }
                     } 
                     defword();

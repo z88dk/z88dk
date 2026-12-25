@@ -141,8 +141,9 @@ CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.
 endif
 # unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
 # 80cc still rejects unary + and still types sizeof as signed int.
+# initscalecast.c scales a static sum by the cast type. 80cc uses the symbol.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
