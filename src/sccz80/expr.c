@@ -364,13 +364,26 @@ static void materialise_omitted_true(LVALUE *cond)
     cond->is_const = 0;
 }
 
+/* A parenthesis or a ?: arm is inside the operand, so + and - there
+   are not further steps of the address. */
+static int heir1_inside(LVALUE *lval)
+{
+    int saved = c_addroff_term;
+    int k;
+
+    c_addroff_term = 0;
+    k = heir1(lval);
+    c_addroff_term = saved;
+    return k;
+}
+
 /* GNU ?: (N3804). An omitted middle operand reuses the condition value.
    The true path does not evaluate it again. */
 static void conditional_true_arm(int omitted, LVALUE *cond, LVALUE *arm)
 {
     if (omitted)
         *arm = *cond;
-    else if (heir1(arm))
+    else if (heir1_inside(arm))
         rvalue(arm);
 }
 
@@ -406,7 +419,7 @@ int heir1a(LVALUE* lval)
                 // Only consider the true clause
                 /* evaluate 'true' expression */
                 if (!omitted) {
-                    if (heir1(lval))
+                    if (heir1_inside(lval))
                         rvalue(lval);
                 }
 
@@ -417,7 +430,7 @@ int heir1a(LVALUE* lval)
                 setstage(&before,&start);
                 needchar(':');
                 /* evaluate 'false' expression */
-                if (heir1(&lval2))
+                if (heir1_inside(&lval2))
                     rvalue(&lval2);
                 clearstage(before, 0);
             } else {
@@ -426,7 +439,7 @@ int heir1a(LVALUE* lval)
                 clearstage(before,0);  // Dump true stage
                 needchar(':');
                 /* evaluate 'false' expression */
-                if (heir1(lval))
+                if (heir1_inside(lval))
                     rvalue(lval);
                 if ( lval->is_const ) {
                     clearstage(before, 0);
@@ -465,7 +478,7 @@ int heir1a(LVALUE* lval)
         }
         needchar(':');
         /* evaluate 'false' expression */
-        if (heir1(lval))
+        if (heir1_inside(lval))
             rvalue(lval);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
@@ -812,6 +825,9 @@ int heir8(LVALUE* lval)
         return k;
     if (nch() == '=')
         return k;
+    /* This + or - is the next step of a static address. */
+    if (c_addroff_term)
+        return k;
     if (k)
         rvalue(lval);
     while (1) {
@@ -824,19 +840,23 @@ int heir8(LVALUE* lval)
     }
 }
 
-/* One additive operand: multiplication, casts, sizeof, and
-   parentheses. A + or - outside those parentheses stays for the
-   caller, so p - 1 - 1 is two steps and not a subtracted (1 - 1). */
+/* One +/- operand of a static address. Shifts, bitwise operators
+   and ?: stay in the operand, as they did when the tail was one
+   constexpr. A + or - outside parentheses stays for the caller, so
+   p - 1 - 1 is two steps and not a subtracted (1 - 1). */
 int constexpr_term(double *val, Kind *type)
 {
     char *before, *start;
     LVALUE lval = {0};
     int savesp = Zsp;
+    int saved_term = c_addroff_term;
 
     setstage(&before, &start);
     clear_uchar_shift1();
-    if (heir9(&lval) && lval.ltype)
+    c_addroff_term = 1;
+    if (heir1a(&lval) && lval.ltype)
         rvalue(&lval);
+    c_addroff_term = saved_term;
     *val = lval.const_val;
     if (type)
         *type = lval.ltype ? lval.ltype->kind : KIND_NONE;

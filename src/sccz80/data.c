@@ -78,6 +78,7 @@ int nxtlab, /* next avail label # */
     c_shiftxor_hold, /* non-zero while a call argument is parsed; the short shift-xor must not rewind that copy */
     c_fold_hold, /* non-zero while a shift count is folded and discarded; no diagnostic, no new line, no new symbol */
     c_vol_loads, /* loads of a volatile object, including an lvalue already marked vol_read; a subscript index is its own expression, and the element lvalue records a change in this count */
+    c_addroff_term, /* non-zero while one static-address +/- operand is parsed; a + or - at that level belongs to the address; parentheses and ?: arms clear it */
     stmt_nest, /* statement recursion */
     unary_nest, /* cast and unary recursion */
     errcnt, /* # errors in compilation */

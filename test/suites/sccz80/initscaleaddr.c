@@ -49,6 +49,10 @@ int *ad_ms = &ad_aa.v[1] + 1;
 char *ad_sm = "abcd" - 1 + 2;
 char *ad_sc = (int *)"wxyz" + 1;
 char *ad_sa = &"hello"[1] + 2;
+int *ad_sh = ad_a + 1<<1;
+int *ad_bor = ad_a + 1|2;
+int *ad_cnd = ad_a + 1 ? 2 : 0;
+char *ad_ssh = "abcd" + 1<<1;
 
 void test_init_addr_scale(void)
 {
@@ -81,6 +85,10 @@ void test_init_addr_scale(void)
     Assert(ad_sm[0] == 'b', "string - 1 + 2 reads b");
     Assert(ad_sc[0] == 'y', "int cast of a string steps by sizeof int");
     Assert(ad_sa[0] == 'l', "&string[1] + 2 reads l");
+    Assert(ad_sh == &ad_a[2] && *ad_sh == 30, "a + 1<<1 is two elements");
+    Assert(ad_bor == &ad_a[3] && *ad_bor == 40, "a + 1|2 is three elements");
+    Assert(ad_cnd == &ad_a[2] && *ad_cnd == 30, "a + 1 ? 2 : 0 is two elements");
+    Assert(ad_ssh[0] == 'c', "string + 1<<1 reads c");
 }
 
 int suite_initscaleaddr(void)

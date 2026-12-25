@@ -28,7 +28,12 @@ int primary(LVALUE* lval)
         enter_paren_nest();
         /* A parenthesis hides the comma from the caller. The caller
            drops a constant result, and that drop took the earlier
-           operand with it. (i++, 7) must increment. (1, 2) stays 2. */
+           operand with it. (i++, 7) must increment. (1, 2) stays 2.
+           It also hides an address step: (1 - 1) is one operand. */
+        {
+        int saved_term = c_addroff_term;
+
+        c_addroff_term = 0;
         for (;;) {
             setstage(&before, &start);
             k = heir1(lval);
@@ -44,6 +49,8 @@ int primary(LVALUE* lval)
         if (!pure) {
             lval->is_const = 0;
             lval->int_const_valid = 0;
+        }
+        c_addroff_term = saved_term;
         }
         leave_paren_nest();
         return k;

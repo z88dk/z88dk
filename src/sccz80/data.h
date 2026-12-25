@@ -76,6 +76,10 @@ extern int c_fold_hold;
 /* Loads of a volatile object. A subscript index is its own expression,
    so the element lvalue records a change in this count. */
 extern int c_vol_loads;
+/* Non-zero while one static-address +/- operand is parsed.
+   A + or - at that level belongs to the address. Parentheses and
+   the arms of ?: clear it, so a + inside them stays in the operand. */
+extern int c_addroff_term;
 extern int stmt_nest;     /* statement recursion */
 extern int unary_nest;    /* cast and unary recursion */
 extern int errcnt;
