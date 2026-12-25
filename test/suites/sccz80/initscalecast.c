@@ -15,6 +15,11 @@ long *cast_sum = (long *)(cast_a + 1);
 char *cast_csum = (char *)(cast_a + 2);
 long *cast_nest = ((long *)cast_a + 1);
 int *cast_paren = (cast_a + 2);
+char *cast_inner = (char *)((int *)cast_a + 2);
+long *cast_inner_l = (long *)((int *)cast_a + 1);
+char *cast_dblparen = (char *)((cast_a + 2));
+int *cast_round = (int *)((char *)cast_a + 3);
+int *cast_paren_int = ((int *)cast_a + 2);
 
 void test_init_cast_scale(void)
 {
@@ -27,6 +32,11 @@ void test_init_cast_scale(void)
     Assert((char *)cast_csum - (char *)cast_a == 4, "char cast of sum is 4");
     Assert((char *)cast_nest - (char *)cast_a == 4, "nested long cast is 4");
     Assert(cast_paren == &cast_a[2], "paren sum is &a[2]");
+    Assert((char *)cast_inner - (char *)cast_a == 4, "char cast of an int sum is 4");
+    Assert((char *)cast_inner_l - (char *)cast_a == 2, "long cast of an int sum is 2");
+    Assert((char *)cast_dblparen - (char *)cast_a == 4, "double parentheses keep the int step");
+    Assert((char *)cast_round - (char *)cast_a == 3, "int cast of a char sum is 3");
+    Assert((char *)cast_paren_int - (char *)cast_a == 4, "parenthesised int cast is 4");
 }
 
 int suite_initscalecast(void)

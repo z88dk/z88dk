@@ -1210,15 +1210,18 @@ static void skip_pointer_cast_to_string(void)
  */
 static int init_leaf(Type *type, int dump);
 
-/* Byte step of a static pointer sum. A pointer cast is the type of
-   the addition; the first cast written is the outer one. A cast
-   outside parentheses is not that type: the caller passes NULL and
-   the symbol's element size applies, including an incomplete array.
-   A non-positive element size stays one byte. */
-static int init_ptr_step(Type *symbol, Type *leading_cast, Type *trailing_cast)
+/* Byte step of a static pointer sum. A cast on the operand of + or -
+   is that addition's type. A cast outside parentheses is not: the
+   caller passes a null leading cast, and the symbol's element size
+   applies, including an incomplete array. &object, &member and
+   &array step by the addressed type. The array is not decayed, so
+   that step is the whole array. A non-positive size stays one byte. */
+static int init_ptr_step(Type *symbol, Type *addr_type, int gotref,
+                         Type *leading_cast, Type *trailing_cast)
 {
     Type *cast = NULL;
     Type *elem = NULL;
+    int step;
 
     if (leading_cast && ispointer(leading_cast))
         cast = leading_cast;
@@ -1226,8 +1229,11 @@ static int init_ptr_step(Type *symbol, Type *leading_cast, Type *trailing_cast)
         cast = trailing_cast;
     if (cast)
         elem = cast->ptr;
-    else if (symbol && symbol->ptr &&
-             (ispointer(symbol) || symbol->kind == KIND_ARRAY))
+    else if (gotref && addr_type) {
+        step = addr_type->size;
+        return step > 0 ? step : 1;
+    } else if (symbol && symbol->ptr &&
+               (ispointer(symbol) || symbol->kind == KIND_ARRAY))
         elem = symbol->ptr;
     if (elem == NULL || elem->size <= 0)
         return 1;
@@ -1433,12 +1439,15 @@ again:
                         }
                     } else if ( cmatch('+') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            /* parencount > 0: the cast sits outside the sum. */
-                            offset = (int)value * init_ptr_step(ptype, parencount ? NULL : leading_cast, trailing_cast);
+                            /* parencount > 0: the cast sits outside the sum.
+                               += keeps a member offset already accumulated. */
+                            offset += (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
+                                parencount ? NULL : leading_cast, trailing_cast);
                         }
                     } else if ( cmatch('-') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            offset = (int)value * -init_ptr_step(ptype, parencount ? NULL : leading_cast, trailing_cast);
+                            offset -= (int)value * init_ptr_step(ptype, as_struct_ptype, gotref,
+                                parencount ? NULL : leading_cast, trailing_cast);
                         }
                     } 
                     defword();

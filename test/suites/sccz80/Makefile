@@ -143,10 +143,11 @@ endif
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
 # 80cc still rejects unary + and still types sizeof as signed int.
 # initscalecast.c scales a static sum by the cast type. 80cc uses the symbol.
+# initscaleaddr.c steps &object, &member and &array. 80cc uses the symbol.
 # bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
 # fields as unsigned int.
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c bfpromote.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c,$(CFILES))
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
