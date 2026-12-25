@@ -268,6 +268,11 @@ Size across the corpus before implementing.
   left by 8-n, and signed 9 to 14 shift the high byte in A. `--opt-code-size` keeps the call where it
   is shorter. Benchmarks: -2.9 % ticks over the 41, eight faster by 4 to 28 %, none slower. In 144
   real files that had such a call, code grows 0.4 %. Variable counts still call. Test `shrinline`.
+- **IY saved around fastcall pointer calls (25/12/2026, fix).** A call through a `__z88dk_fastcall`,
+  `__z88dk_fastcall(1)` or `__sdcccall(1)` pointer loads its target into the idx2 register. With SP
+  frames that is IX, which `frame_has_saved_ix` already saved for it; with an IX frame it is IY, which
+  nothing saved, so a caller's value homed in IY was lost. `frame_has_saved_iy` now covers it. Wrong
+  code on z80, z180, ez80 and r800 in the default mode, in earlier versions too. Test `fnptrsave`.
 - **A keeps its value when only HL changes (24/12/2026, `keep-a`).** `invalidate_hl_cache` dropped the
   A belief too, so `*p++ = c` stored A, stepped p through HL and reloaded A. vemit already drops the
   belief on a line that writes A. Two things it cannot see: `__asm` text, which bypasses it, so
