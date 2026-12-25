@@ -17,6 +17,17 @@ static const sc = 8;
 decl2();
 declkr();
 int declb();
+fv(void);
+
+int fv(void)
+{
+    return 3;
+}
+
+fvdef(void)
+{
+    return 6;
+}
 
 impl()
 {
@@ -91,6 +102,7 @@ void test_implicit(void)
     Assert(knr(3, 4) == 12 && knrc(65) == 65 && knrh() == 9, "typed K&R definitions");
     Assert(kradd(2, 3) == 5 && krst(4) == 5, "implicit-int K&R");
     Assert(bf() == 4, "block-scope extern f();");
+    Assert(fv() == 3 && fvdef() == 6, "f(void) is an empty parameter list");
 }
 
 int suite_implicit(void)

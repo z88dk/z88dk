@@ -2722,6 +2722,12 @@ void declare_func_kr(void)
             }
         }
 
+        /* `f(void)` is an empty list, as in a prototype. The ')' stays
+           for the loop test. A void after a real parameter is not this. */
+        if (param && param->kind == KIND_VOID && array_len(func->parameters) == 0
+            && rcmatch(')'))
+            continue;
+
         param = decay_function_parameter(decay_array_parameter(param));
 
         if ( check_existing_parameter(func, param) == 0 ) 
