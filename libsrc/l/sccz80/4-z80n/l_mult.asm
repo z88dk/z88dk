@@ -18,19 +18,20 @@ PUBLIC  l_mult_0
 
 .l_mult
 .l_mult_u
-    ld a,d                      ; a = xh
-    ld d,h                      ; d = yh
-    ld h,a                      ; h = xh
+    ; h = yh, d = xh
     ld c,e                      ; c = xl
-    ld b,l                      ; b = yl
-    mul de                      ; yh * yl
-    ex de,hl
-    mul de                      ; xh * yl
-    add hl,de                   ; add cross products
-    ld de,bc
-    mul de                      ; yl * xl
-    ld a,l                      ; cross products lsb
-    add a,d                     ; add to msb final
-    ld h,a
-    ld l,e                      ; hl = final
+    ld e,l                      ; e = yl
+    ; xh*yh is not relevant for 16b result at all
+    mul de                      ; yl * xh
+    ld a,e                      ; part of r:8:15
+    ld e,c
+    ld d,h
+    mul de                      ; yh * xl
+    add a,e                     ; second part of r:8:15
+    ld e,c
+    ld d,l
+    mul de                      ; xl*yl (e = r:0:7)
+    add a,d                     ; third/last part of r:8:15, ae = result
+    ld h,a                      ; load result into hl
+    ld l,e
     ret
