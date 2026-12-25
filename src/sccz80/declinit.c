@@ -38,6 +38,14 @@ static int see_wide_string(void)
     return ch() == 'L' && nch() == '"';
 }
 
+/* A wide string is 16-bit integer units. short stays KIND_INT.
+   A pointer, a struct or a union is also 2 bytes on Z80 and is not
+   a wide unit. An enum object is KIND_INT, so it stays with int. */
+static int wide_int_element(Type *elem)
+{
+    return elem != NULL && elem->size == 2 && elem->kind == KIND_INT;
+}
+
 /* 1 when a comma, then a designator, is next. The comma stays with the
    enclosing list. A look-ahead that reads another line is rewound; the
    same hold keeps a pipe from being closed at end of file. */
@@ -936,8 +944,7 @@ static int str_init2(Type *tag, int implied, int elide)
                 } else if (cmatch('{')) {
                     agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
                     needchar('}');
-                } else if (!ispointer(ptr->ptr) && ptr->ptr->size == 2 &&
-                           see_wide_string()) {
+                } else if (wide_int_element(ptr->ptr) && see_wide_string()) {
                     /* A wide string is the whole array, not one element. */
                     init(ptr, 1);
                 } else {
@@ -1132,8 +1139,7 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
                 } else if (cmatch('{')) {
                     size += agg_init(type->ptr, isflexible);
                     needchar('}');
-                } else if (!ispointer(type->ptr->ptr) &&
-                           type->ptr->ptr->size == 2 && see_wide_string()) {
+                } else if (wide_int_element(type->ptr->ptr) && see_wide_string()) {
                     size += init(type->ptr, 1);
                 } else {
                     size += agg_init2(type->ptr, isflexible, 0, 1);
@@ -1160,9 +1166,8 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
                 needbrace = 1;
             /* { L"..." } is the whole array of 16-bit integers, the
                same way { "..." } is the whole char array. An array of
-               pointers is a list of addresses, not those units. */
-            if (type->kind == KIND_ARRAY && !ispointer(type->ptr) &&
-                type->ptr->size == 2 && see_wide_string())
+               pointers, structs or unions is a list, not those units. */
+            if (type->kind == KIND_ARRAY && wide_int_element(type->ptr) && see_wide_string())
                 size += init(type, 1);
             else if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR &&
                 (rcmatch('"') || see_wide_string()))
@@ -1481,9 +1486,8 @@ static int init_leaf(Type *type, int dump)
             if (type->ptr != NULL && type->ptr->isbool)
                 errorfmt("Cannot initialise a _Bool array from a string", 1);
             /* A wide string initialises an array of 16-bit integers.
-               A pointer element is not that array. */
-            if (elem == 2 && (type->ptr == NULL || ispointer(type->ptr) ||
-                              type->ptr->size != 2)) {
+               A pointer, struct or union element is not that array. */
+            if (elem == 2 && !wide_int_element(type->ptr)) {
                 errorfmt("Cannot initialise an array from a wide string", 1);
                 gltptr = lit_mark;
                 if (type->size > 0) {
@@ -1536,9 +1540,9 @@ static int init_leaf(Type *type, int dump)
             int extra = 0;
 
             /* An explicit pointer cast is the conversion. The step
-               then follows that cast, including into a char *. */
-            if (elem == 2 && str_cast == NULL &&
-                (type->ptr == NULL || type->ptr->size != 2))
+               then follows that cast, including into a char *.
+               Without a cast the target is a 16-bit integer. */
+            if (elem == 2 && str_cast == NULL && !wide_int_element(type->ptr))
                 errorfmt("Cannot initialise a pointer from a wide string", 1);
             /* "ab" is an address constant. At file scope "ab" + n is
                that address plus a scaled step. An automatic initialiser
