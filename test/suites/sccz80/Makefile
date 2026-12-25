@@ -139,6 +139,10 @@ CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
+# unaryplus.c is C90 unary +. 80cc still rejects the operator.
+ifeq ($(COMPILER),80cc)
+CFILES := $(filter-out unaryplus.c,$(CFILES))
+endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out labelstmt.c critical_leave.c,$(CFILES))
 endif

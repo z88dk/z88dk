@@ -1017,6 +1017,15 @@ static int heira_impl(LVALUE *lval)
         NormaliseIntegerConstant(lval);
         lval->stage_add = NULL;
         return 0;
+    } else if (cmatch('+')) {
+        /* Unary +. `++` was consumed above. Integral promotion only:
+           char becomes signed int, and no operation is emitted. */
+        if (heira(lval))
+            rvalue(lval);
+        promote_unary_integer(lval);
+        NormaliseIntegerConstant(lval);
+        lval->stage_add = NULL;
+        return 0;
     } else if (cmatch('-')) {
         set_unary_minus(1);
         if (heira(lval))
