@@ -2210,6 +2210,7 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
         if (count >= 1 && count <= 4 && !(op->imm & IR_SHR_ARITH)
             && g_hc.home_is_word && g_hc.func_whome >= 0
             && op->dst == g_hc.func_whome && op->src[0] == g_hc.func_whome
+            && byte_home_holds(op->dst)      /* a parameter may not be loaded yet */
             && !opt_disabled("de-shift-inplace")
             && (cb_shift_cpu() || IS_Z80N())) {
             for (int k = 0; k < count; k++) {

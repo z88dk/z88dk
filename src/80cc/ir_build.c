@@ -3917,6 +3917,16 @@ static const char *mult16_helper(void)
     return opt_disabled("mult-unsigned") ? "l_mult" : "l_mult_u";
 }
 
+static int trunc_to_width(Builder *b, int v, int w)
+{
+    if (b->f->vregs[v].width <= w) return v;
+    int t = new_temp(b, w);
+    b->f->vregs[t].width = (int16_t)w;
+    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+    cv->dst = t; cv->src[0] = v;
+    return t;
+}
+
 /* Integer compound *= /= %= RMW: load lvalue, l_mult/l_long_mult/l_div,
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
@@ -3973,14 +3983,28 @@ static int build_compound_muldiv(Builder *b, Node *n)
     int rhs_v = build_expr(b, n->right);
     if (rhs_v < 0) return -1;
 
-    /* Widen or truncate rhs to match element width. */
-    int rhs_w = b->f->vregs[rhs_v].width;
-    if (rhs_w != elem_w) {
+    /* The width to work in. A product's low bytes do not depend on the high ones, so
+       a multiply works in the element's width. A quotient does: divide in the
+       promoted type (`c /= 300` on a char) and truncate the result. */
+    int rhs_w = b->f->vregs[rhs_v].width, calc_w = elem_w;
+    if (n->ast_type != OP_AMULT) {
+        if (calc_w < 2) calc_w = 2;
+        if (rhs_w > calc_w && rhs_w <= 4) calc_w = rhs_w;
+    }
+    int num_v = lhs_v;         /* the left operand in that width */
+    if (calc_w != elem_w) {
+        num_v = new_temp(b, calc_w);
+        b->f->vregs[num_v].width = (int16_t)calc_w;
+        Op *cv = ir_op_emit(cur_bb(b), n->left->type && n->left->type->isunsigned
+                                       ? IR_CONV_ZX : IR_CONV_SX);
+        cv->dst = num_v; cv->src[0] = lhs_v;
+    }
+    if (rhs_w != calc_w) {
         int unsigned_rhs = !n->right->type || n->right->type->isunsigned;
-        int tmp = new_temp(b, elem_w);
-        b->f->vregs[tmp].width = (int16_t)elem_w;
+        int tmp = new_temp(b, calc_w);
+        b->f->vregs[tmp].width = (int16_t)calc_w;
         Op *cv = ir_op_emit(cur_bb(b),
-                            (rhs_w > elem_w) ? IR_CONV_TRUNC
+                            (rhs_w > calc_w) ? IR_CONV_TRUNC
                             : unsigned_rhs   ? IR_CONV_ZX : IR_CONV_SX);
         cv->dst = tmp; cv->src[0] = rhs_v;
         rhs_v = tmp;
@@ -3993,21 +4017,21 @@ static int build_compound_muldiv(Builder *b, Node *n)
     const char *helper;
     int n_stacked = 0, ret_in_de = 0;
     int *args = calloc(2, sizeof(int));
-    if (elem_w == 4) {
+    if (calc_w == 4) {
         if (n->ast_type == OP_AMULT)
             helper = unsigned_op ? "l_long_mult_u" : "l_long_mult";
         else if (n->ast_type == OP_ADIV)
             helper = unsigned_op ? "l_long_div_u" : "l_long_div";
         else
             helper = unsigned_op ? "l_long_mod_u" : "l_long_mod";
-        args[0] = lhs_v; args[1] = rhs_v; n_stacked = 1;
+        args[0] = num_v; args[1] = rhs_v; n_stacked = 1;
     } else if (n->ast_type == OP_AMULT) {
         helper = mult16_helper();
-        args[0] = lhs_v; args[1] = rhs_v;
+        args[0] = num_v; args[1] = rhs_v;
     } else {
         helper = unsigned_op ? "l_div_u" : "l_div";
-        args[0] = rhs_v; args[1] = lhs_v;
-        if (unsigned_op && elem_w == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
+        args[0] = rhs_v; args[1] = num_v;
+        if (unsigned_op && calc_w == 2 && !IS_808x() && !IS_GBZ80() && !IS_KC160()
             && !opt_disabled("div-byte-const") && n->right
             && n->right->ast_type == AST_LITERAL
             && node_int_value(n->right) >= 2 && node_int_value(n->right) <= 255) {
@@ -4015,16 +4039,16 @@ static int build_compound_muldiv(Builder *b, Node *n)
                plain `x / K` takes (HL = dividend, E = divisor). Not kc160: its
                helper is the `div hl,a` instruction, 8-bit quotient only. */
             helper = "l_divu_16_16x8";
-            args[0] = lhs_v;
+            args[0] = num_v;
             args[1] = rhs_v;
         }
         if (n->ast_type == OP_AMOD) ret_in_de = 1;
     }
 
-    int udiv_k = (n->ast_type != OP_AMULT && elem_w == 2)
-                 ? udiv_const_inline_k(n->right, elem_w) : 0;
+    int udiv_k = (n->ast_type != OP_AMULT && calc_w == 2)
+                 ? udiv_const_inline_k(n->right, calc_w) : 0;
     if (udiv_k) {
-        int res = build_udiv_const16(b, lhs_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op);
+        int res = trunc_to_width(b, build_udiv_const16(b, num_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op), elem_w);
         free(args);
         if (is_local) {
             ir_emit_mov(cur_bb(b), lhs_v, res);
@@ -4045,8 +4069,8 @@ static int build_compound_muldiv(Builder *b, Node *n)
         }
     }
 
-    int dst = new_temp(b, elem_w);
-    b->f->vregs[dst].width = (int16_t)elem_w;
+    int dst = new_temp(b, calc_w);
+    b->f->vregs[dst].width = (int16_t)calc_w;
     Op *call = ir_op_emit(cur_bb(b), IR_HCALL);
     call->dst = dst;
     HelperInfo *hi = calloc(1, sizeof(HelperInfo));
@@ -4057,6 +4081,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
     hi->ret_vreg  = dst;
     hi->ret_in_de = ret_in_de;
     call->hcall   = hi;
+    dst = trunc_to_width(b, dst, elem_w);
 
     if (is_local) {
         ir_emit_mov(cur_bb(b), lhs_v, dst);

@@ -197,6 +197,7 @@ static void park_read(FILE *out, const Func *f, int v, const char *reg)
     int keep = !opt_disabled("stack-spill-multi") && L.n_park > 0
                && cur_op_idx < L.park_last[L.n_park - 1];
     L.pv_expect_pop = 1;          /* [IR_PARK_VERIFY] this pop is the park's */
+    if (f->vregs[v].width == 1) bpk_pops++;
     ss_note_reload(f, v);
     emit_sp(out, -2, "pop\t%s", reg);
     if (keep) {
@@ -205,6 +206,23 @@ static void park_read(FILE *out, const Func *f, int v, const char *reg)
     } else {
         L.n_park--;
     }
+}
+
+/* [byte-park] Pop a parked byte as a word into `pair` and leave the byte in the low
+   register. Returns the half it was pushed in without moving it when `move` is 0. */
+static const char *park_byte_pop(FILE *out, const Func *f, int v, const char *pair, int move)
+{
+    int lo = L.park_lo[L.n_park - 1];
+    int de = pair[0] == 'd';
+    park_read(out, f, v, pair);
+    if (lo || !move) return lo ? (de ? "e" : "l") : (de ? "d" : "h");
+    emit(out, de ? "ld\te,d" : "ld\tl,h");
+    return de ? "e" : "l";
+}
+
+static int byte_is_parked(const Func *f, int v)
+{
+    return v >= 0 && f->vregs[v].width == 1 && vreg_is_pr_stack(f, v) && stack_parked(v);
 }
 
 /* A read fused into an earlier op's lowering leaves its park still resident
@@ -223,6 +241,10 @@ static void park_drop_dead(FILE *out, int op_idx)
     }
     while (L.n_park > 0 && L.park_last[L.n_park - 1] < op_idx
            && L.cur_sp_adjust == L.park_adj[L.n_park - 1]) {
+        if (bpk_home && bpk_home[L.park_v[L.n_park - 1]]) {               /* never read */
+            bpk_home[L.park_v[L.n_park - 1]] = 2;
+            bpk_viol = 1;
+        }
         emit_sp(out, -2, "inc\tsp");
         emit(out, "inc\tsp");
         if (L.pv_n > 0) { L.pv_n--; }
@@ -238,6 +260,7 @@ static void park_note_push(int v)
         L.park_v[L.n_park] = v;
         L.park_adj[L.n_park] = L.cur_sp_adjust;
         L.park_last[L.n_park] = park_last_use(v, &L.park_nreads[L.n_park]);
+        L.park_lo[L.n_park] = 0;
         L.n_park++;
     }
 }
@@ -563,6 +586,13 @@ static void emit_hl_to_idx_word(FILE *out, const Func *f, int vreg_id)
 
 static void load_to_hl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
 {
+    if (sp_adj == 0 && byte_is_parked(f, vreg_id)) {      /* [byte-park] */
+        pending_spill_resolve();
+        park_byte_pop(out, f, vreg_id, "hl", 1);
+        emit(out, "ld\th,0");
+        hl_about_to_change(vreg_id);
+        return;
+    }
     /* Stack-transient spill (IR_PR_STACK): the value was parked at TOS by a
        `push` at its def; pop it here (its single use). Checked FIRST — before the
        HL-cache hit — so a stale cache_hl(dst) left by a direct-store producer
@@ -991,6 +1021,12 @@ plain:
    After: rs.de = vreg_id; HL holds whatever DE was (junk). */
 static void load_to_de(FILE *out, const Func *f, int vreg_id)
 {
+    if (byte_is_parked(f, vreg_id)) {                     /* [byte-park] */
+        park_byte_pop(out, f, vreg_id, "de", 1);
+        emit(out, "ld\td,0");
+        cache_de(vreg_id);
+        return;
+    }
     /* Stack-transient spill parked at TOS: pop straight into DE (its single use).
        Checked FIRST — before the DE-cache hit — so a stale cache_de(dst) can't
        skip the balancing pop. Doesn't disturb HL. See load_to_hl_adj. */
@@ -1261,6 +1297,12 @@ static void load_to_de(FILE *out, const Func *f, int vreg_id)
    (2 extra bytes), letting the caller keep a cached value in HL. */
 static void load_to_de_preserve_hl(FILE *out, const Func *f, int vreg_id)
 {
+    if (byte_is_parked(f, vreg_id)) {                     /* [byte-park] */
+        park_byte_pop(out, f, vreg_id, "de", 1);
+        emit(out, "ld\td,0");
+        cache_de(vreg_id);
+        return;
+    }
     /* Stack-transient parked at TOS: `pop de` takes it, leaving HL untouched —
        exactly this function's contract. Checked FIRST (before the DE-cache hit)
        so a stale cache_de(dst) can't skip the balancing pop. (The generic push-hl
@@ -1789,6 +1831,18 @@ static void load_byte_to_a(FILE *out, const Func *f, int vreg_id)
     /* Stack-transient word parked at TOS: pop into HL, low byte → A. Before the
        A-cache hit so a stale a_has can't skip the pop. */
     if (vreg_is_pr_stack(f, vreg_id) && stack_parked(vreg_id)) {
+        if (f->vregs[vreg_id].width == 1) {      /* [byte-park] */
+            if (L.park_lo[L.n_park - 1]) {       /* `push hl`, the byte in L */
+                pending_spill_resolve();
+                park_read(out, f, vreg_id, "hl");
+                emit(out, "ld\ta,l");
+                hl_about_to_change(-1);
+            } else {
+                park_read(out, f, vreg_id, "af");
+            }
+            cache_a(vreg_id);
+            return;
+        }
         park_read(out, f, vreg_id, "hl");
         emit(out, "ld\ta,l");
         cache_a(vreg_id);
@@ -1946,10 +2000,20 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
 {
     const char *sreg = g_store_src;
     g_store_src = NULL;
+    /* [byte-park] The byte is in L already: park HL, A is not touched. */
+    if (sreg && !strcmp(sreg, "l") && vreg_is_pr_stack(f, vreg_id) && !fp_active(f)) {
+        L.pv_expect_push = 1; L.pv_next_vreg = vreg_id;
+        emit_sp(out, 2, "push\thl");
+        park_note_push(vreg_id);
+        if (L.n_park > 0) L.park_lo[L.n_park - 1] = 1;
+        bpk_pushes++;
+        return;
+    }
     if (sreg) {
         /* register source: only the plain frame-slot store avoids A */
         const VReg *sv = &f->vregs[vreg_id];
         if (!opt_disabled("byte-store-reg") && fp_active(f) && !L.cur_frameless
+            && !vreg_is_pr_stack(f, vreg_id)
             && !(sv->flags & (IR_VREG_VOLATILE | IR_VREG_DEAD_SPILL | IR_VREG_NO_SLOT))
             && idxhalf_phys(f, vreg_id) == IR_PR_NONE
             && byte_home_phys(f, vreg_id) == IR_PR_NONE
@@ -1965,6 +2029,16 @@ static void store_a_byte_impl(FILE *out, const Func *f, int vreg_id)
             }
         }
         emit(out, "ld\ta,%s", sreg);
+    }
+    /* [byte-park] Parked on the stack. A is not advertised as holding it, so the
+       reader goes through the loader that pops. */
+    if (vreg_is_pr_stack(f, vreg_id)) {
+        L.pv_expect_push = 1; L.pv_next_vreg = vreg_id;
+        emit_sp(out, 2, "push\taf");
+        park_note_push(vreg_id);
+        invalidate_a_cache();
+        bpk_pushes++;
+        return;
     }
     /* [dead-store] Dead spill: the slot is written but never read (proven by
        the read/write split, coalescing-checked). Skip the store entirely — A
@@ -3310,6 +3384,8 @@ static int cmp_bytewise_mem_shape_ok(const Func *f, const Op *o)
     /* Remat constants have no reliable slot content — read via rematerialisation,
        not a byte-walk. See op_is_ixd_slot / load_binop_operands. */
     if (g_hc.remat_def && (g_hc.remat_def[s0] || g_hc.remat_def[s1])) return 0;
+    /* Also asked before the slots are assigned, when there are none to read. */
+    if (!f->vreg_spill_slot || slot_off(f, s0) < 0 || slot_off(f, s1) < 0) return 0;
     int ix0 = slot_ix_off(f, s0), ix1 = slot_ix_off(f, s1);
     if (!fp_offset_fits(ix0) || !fp_offset_fits(ix0 + 1)) return 0;
     if (!fp_offset_fits(ix1) || !fp_offset_fits(ix1 + 1)) return 0;

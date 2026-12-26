@@ -974,11 +974,12 @@ static int vreg_slot_deferrable(const Func *f, int v)
 }
 
 /* Pass-1 hooks: note a slot reload / store of a deferrable vreg at the
-   op currently being lowered. */
+   op currently being lowered. Pass 2 notes its reads again, so that the check
+   after it judges what pass 2 did and not what pass 1 did. */
 static void ss_note_reload(const Func *f, int v)
 {
     rec_note(REC_SLOT, v);   /* B4: this value was recovered from a slot */
-    if (L.ss_phase != 1 || L.ss_cur_g < 0 || !vreg_slot_deferrable(f, v)) return;
+    if (L.ss_phase == 0 || L.ss_cur_g < 0 || !vreg_slot_deferrable(f, v)) return;
     int *slot = &L.ss_op_reload[L.ss_cur_g * 2];
     if (slot[0] == v || slot[1] == v) return;       /* dedup */
     if (slot[0] < 0) { slot[0] = v; return; }
@@ -997,7 +998,7 @@ static void ss_note_store(const Func *f, int v)
 static void ss_note_cache_read(const Func *f, int v)
 {
     rec_note(REC_REG, v);   /* B4: this value was recovered from a register */
-    if (L.ss_phase != 1 || L.ss_cur_g < 0 || !vreg_slot_deferrable(f, v)) return;
+    if (L.ss_phase == 0 || L.ss_cur_g < 0 || !vreg_slot_deferrable(f, v)) return;
     int *slot = &L.ss_op_cacheread[L.ss_cur_g * 2];
     if (slot[0] == v || slot[1] == v) return;       /* dedup */
     if (slot[0] < 0) { slot[0] = v; return; }
