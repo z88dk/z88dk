@@ -8792,6 +8792,9 @@ int ir_opt_reduce_coalesce(Func *f)
             int nu = ir_op_uses(o, u, (int)(sizeof u / sizeof u[0]));
             for (int k = 0; k < nu; k++)
                 if (u[k] >= 0 && u[k] < nv) use_cnt[u[k]]++;
+            /* `t + t` is listed once, but is two operands */
+            if (o->src[0] >= 0 && o->src[0] < nv && o->src[0] == o->src[1])
+                use_cnt[o->src[0]]++;
             if (o->dst >= 0 && o->dst < nv)
                 if (def_cnt[o->dst]++ == 0) { def_bb[o->dst] = b; def_idx[o->dst] = j; }
         }
@@ -8886,6 +8889,8 @@ int ir_opt_reassoc_reduction(Func *f)
             int nu = ir_op_uses(o, u, (int)(sizeof u / sizeof u[0]));
             for (int k = 0; k < nu; k++)
                 if (u[k] >= 0 && u[k] < nv) use_cnt[u[k]]++;
+            if (o->src[0] >= 0 && o->src[0] < nv && o->src[0] == o->src[1])
+                use_cnt[o->src[0]]++;                /* two operands */
             if (o->dst >= 0 && o->dst < nv) {
                 if (def_cnt[o->dst]++ == 0) { def_bb[o->dst] = b; def_idx[o->dst] = j; }
             }

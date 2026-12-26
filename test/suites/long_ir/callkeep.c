@@ -13,6 +13,7 @@
      - a XOR of a constant and a char took the high byte from the char
      - DE was still believed to hold a word after a long was loaded over it (Rabbit)
      - BC was restored over a call's char result in B
+     - `t + t`, for a value t used nowhere else, had one operand renamed
      - an unsigned compare in a function whose slots were not assigned yet crashed 80cc */
 #include "test.h"
 
@@ -171,6 +172,9 @@ NI u16 result_in_b(u8 p)
     return 1;
 }
 
+NI u16 four_times(u16 a) { u16 v = a; v = (v + v) + (v + v); return v; }
+NI u16 four_times_byte(void) { u16 v = gb[2]; v = (v + v) + (v + v); return v; }
+
 NI u8 cmp_no_slots(u32 p)
 {
     u8 v = (u8)p;
@@ -234,6 +238,8 @@ static void test_bytes(void)
     gb[0] = gb[1] = 0;
     result_in_b(7);
     Assert(gb[0] == 36 && gb[1] == 36, "char result of a call");
+    gb[2] = 10;
+    Assert(four_times(7) == 28 && four_times_byte() == 40, "sum added to itself");
 }
 
 static void test_compare(void)
