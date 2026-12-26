@@ -65,34 +65,34 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-28,498 lines in 27 files. 21 of those files are C. The counts are the sources
+26,562 lines in 27 files. 21 of those files are C. The counts are the sources
 beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
 | file | lines | role |
 |---|---:|---|
 | `codegen.c` | 6,578 | instruction emission |
-| `declparse.c` | 3,936 | declarations and specifiers |
-| `const.c` | 2,545 | literals, `sizeof`, folding |
-| `plunge.c` | 3,231 | binary expressions |
-| `primary.c` | 1,318 | primaries |
+| `declparse.c` | 3,920 | declarations and specifiers |
+| `const.c` | 2,502 | literals, `sizeof`, folding |
+| `plunge.c` | 1,654 | binary expressions |
+| `primary.c` | 1,297 | primaries |
 | `main.c` | 1,403 | options, CPU, driver |
-| `expr.c` | 1,640 | expression precedence |
-| `stmt.c` | 1,203 | statements |
-| `callfunc.c` | 640 | call arguments |
-| `declinit.c` | 2,020 | initialisers |
-| `io.c` | 342 | character source |
+| `expr.c` | 1,448 | expression precedence |
+| `stmt.c` | 1,183 | statements |
+| `callfunc.c` | 634 | call arguments |
+| `declinit.c` | 2,001 | initialisers |
+| `io.c` | 339 | character source |
 | `cdbfile.c` | 368 | debug records |
 | `preproc.c` | 749 | directives left after ucpp |
 | `goto.c` | 285 | goto and labels |
-| `error.c` | 210 | diagnostics |
+| `error.c` | 208 | diagnostics |
 | `lex.c` | 152 | scanner |
 | `sym.c` | 187 | symbol table |
-| `data.c` | 141 | data and bss |
+| `data.c` | 135 | data and bss |
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
 | `misc.c` | 176 | small helpers |
 | `while.c` | 77 | loop helper |
-| headers | 1,203 | `define.h` 513, `ccdefs.h` 430, `data.h` 128, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
+| headers | 1,172 | `define.h` 517, `ccdefs.h` 416, `data.h` 107, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
 
 ---
 
@@ -426,8 +426,8 @@ This is the single most important structure in the compiler and the one reviews
 should understand first. An `LVALUE` is simultaneously:
 
 * the operand being computed — `symbol`, `ltype`, `val_type`, `offset`,
-  `indirect_kind`, `ptr_type`, `is_const` / `const_val` / `int_const_val`,
-  and `vol_read` when a volatile object was loaded to form the lvalue;
+  `indirect_kind`, `ptr_type`, and `is_const` / `const_val` /
+  `int_const_val`;
 * the *pending operation* — `binop`, a function pointer to the operator that should
   be emitted once both operands exist;
 The deferred store (`stage_add`, `stage_add_ltype`) is gone. Its reader was
@@ -747,67 +747,12 @@ cast's `ld h,0` clears H. The low byte of the int sum is the sum mod
 256, so the truncated result matches. copt cannot make this choice. The
 cast is not a fixed instruction window around the add.
 
-An unsigned-char cast, an unsigned-char return, or a plain `=` into
-unsigned char of `(x << 1) ^ (((x >> 7) & 1) * C)` emits `ld a,l` /
-`add a,a` / `jp nc` / `xor` of the low byte of C, then `ld l,a` /
-`ld h,0`. Z80-class targets use `jr nc` (`opjumpr`). x is an 8-bit
-lvalue, unsigned char, signed char, or `_Bool`, spelled the same on
-both sides, with no call, assignment, or increment. Grouping
-parentheses are ignored only when they do not change precedence,
-on either side and around the whole expression. Parentheses that
-group a looser operator stay in the comparison, so `r[(a+b)*c]`
-and `r[a+b*c]` are different reads and stay wide. A postfix after
-a unary is the same kind of boundary: `(*pp)[i]` is not `*pp[i]`,
-and a following call, `.`, `->`, `++` or `--` stays with the
-operand that the parentheses name. A `(` after a
-name, `)` or `]` is a call and stays wide. C is the integer
-constant written there. The shift count is the whole expression
-`heir8` reads, and that constant must equal 1. `x << 1 * 2`,
-`x << 1 / 2` and `x << 1 % 1` are other counts and stay on the
-16-bit ladder. A count the hand parser cannot read, and that
-starts with `(`, is folded by a discarded `heir8` parse. That
-fold reads no further line and declares no symbol. `(int)1`,
-`2 - 1` and `(1?1:0)` are the integer 1. `(int)1 + 1` is 2.
-A variable count stays on the 16-bit ladder. A wider operand, a live high byte, or any other
-shape keeps the 16-bit shift and multiply. The carry out of the byte
-add is bit 7, and the cast or the store discards the high byte a 16-bit
-shift would have kept. copt cannot make this choice: the high byte is
-still live for an `int` use of the same operators.
-
-That same byte, shifted left by a constant 1 to 7, shortens when the
-shift itself is the truncated value. The code is `ld a,l`, that many
-`add a,a`, then `ld l,a` / `ld h,0`. The carry is discarded. A count
-of 0, or of 8 or more, stays on the 16-bit ladder. `(unsigned char)(x << 2) ^ y`
-shortens the cast. The xor is an ordinary xor. `(x << 2) ^ bit` does
-not shorten: the xor is part of the value, and the high byte is live.
-The GF multiply may be absent, and then it is 1. An unsigned char or
-`_Bool` may omit `& 1`, because `>> 7` is 0 or 1. A signed char without
-`& 1` stays on the 16-bit ladder: an arithmetic shift of a negative
-value is -1. A second multiply after that term stays wide.
-
-A declaration initialiser uses that flag too. An automatic scalar
-sets it around its initialiser expression, and each unsigned-char
-leaf of an aggregate or a designated initialiser sets it for that
-leaf. The expression may end at `;`, `,`, or the closing `}` of that
-leaf. A constant global or static initialiser is still folded. The
-short form is the code compiled for a run-time leaf. An int member
-clears the flag, so the same brace does not shorten it.
-
-The truncation flag is cleared around every operand that reads that
-high byte, the same sites that clear the unsigned-char cast flag:
-a later `&&`/`||` operand, either arm of `?:`, the right operand of
-`==`, `!=`, an ordered comparison, a shift, `/` or `%`, a decimal
-`+`, `-` or `*`, unary `!`, and every cast operand. An unsigned-char
-cast of that operand still shortens, through the cast flag. A call
-argument stays wide. The short form rewinds the source pointer, and
-the argument copy still has to echo that text. The integer literals in
-that skipped span are still read by `number()`, so a bad octal digit or
-an out-of-range constant warns as it would on the wide ladder. A volatile
-object read while forming the operand stays wide. That includes the name,
-a volatile member, a volatile pointer load, and a volatile index. A
-non-volatile member of a volatile aggregate counts as that read, including
-when the access is only the subscript index. The source reads that object
-twice, and the short form would read it once.
+An unsigned-char `(x << 1) ^ (((x >> 7) & 1) * C)` stays on the 16-bit
+ladder. A bare `(x << 1) ^ (x >> 7)` stays on that ladder. A truncated
+`x << n` stays on that ladder. The shift is the ordinary `asl` or `asr`.
+The mask, the multiply, and the xor stay the ordinary operators. A cast,
+a return, or a store into unsigned char discards the high byte after
+that ladder.
 
 `sccz80_rules.1` folds a static right-hand `ld hl,_sym` / `ld l,(hl)`
 when that load is followed by the byte-add tail and `ld h,0`. The
