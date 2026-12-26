@@ -37,8 +37,7 @@ void changesuffix(char *name, size_t cap, const char *suffix)
 
     len = strlen(name);
     if (len >= cap) {
-        fprintf(stderr, "File name is too long\n");
-        exit(1);
+        host_fatal("File name is too long", 0);
     }
     j = len;
     while (j && name[j - 1] != '.')
@@ -51,10 +50,20 @@ void changesuffix(char *name, size_t cap, const char *suffix)
     if (suffix == NULL)
         suffix = "";
     if (len + strlen(suffix) >= cap) {
-        fprintf(stderr, "File name is too long\n");
-        exit(1);
+        host_fatal("File name is too long", 0);
     }
     memcpy(name + len, suffix, strlen(suffix) + 1);
+}
+
+/* Host failure. abort_compile selects ccabort, which closes the input
+   and prints "Compilation aborted". Otherwise this is a bare exit(1). */
+void host_fatal(const char *message, int abort_compile)
+{
+    fprintf(stderr, "%s\n", message);
+    if (abort_compile)
+        ccabort();
+    else
+        exit(1);
 }
 
 /* errorfmt is dropped while an argument is being copied, so these

@@ -195,8 +195,7 @@ void DoLibHeader(void)
             n = strlen(src);
         }
         if (n >= sizeof(filen)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
         memcpy(filen, src, n);
         filen[n] = '\0';

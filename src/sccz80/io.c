@@ -48,8 +48,7 @@ int symname(char* sname)
     k = 0;
     while (an(ch())) {
         if (k >= (NAMESIZE - 1)) {
-            fprintf(stderr, "Symbol name is too long\n");
-            ccabort();
+            host_fatal("Symbol name is too long", 1);
         }
         sname[k++] = gch();
     }
