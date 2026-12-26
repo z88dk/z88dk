@@ -5,7 +5,12 @@
      - `s.f = 1.5` and `s.q = 5` stored two bytes, and a read loaded two
      - `s.f++` stepped the bits of the float
      - a union read in one width after a store in another gave the older value
-   An int assigned to another element of a float array, `fa[1] = i`, was stored as 0. */
+   An int assigned to another element of a float array, `fa[1] = i`, was stored as 0.
+   The first member of the first struct in an array, and `a[0][0]`, had the same trouble:
+     - in a local array every one was stored as two bytes, and an assignment operator
+       or a step on one worked on two bytes of the variable
+     - in a global array an int stored in a float member was not converted
+   So did the first member through a global pointer, `p->q = x`, for a long long. */
 #include "test.h"
 #include <string.h>
 #ifndef NI
@@ -26,7 +31,12 @@ u8 ca[4], m1[2][3];
 u32 la[2], m4[2][3];
 u16 wa[3];
 float fa[4], f2[2][3];
-int i300 = 300, one = 1;
+struct A { u8 c; int i; } ;
+struct M { long l; u8 z; };
+struct Q { long long q; u8 z; } sq[2], *pq = sq;
+struct F af[2], a2[2][2];
+int i300 = 300, one = 1, m5 = -5;
+long big = -70000L;
 u8 c200 = 200;
 float g = 2.5;
 
@@ -102,6 +112,76 @@ static void test_float_arrays(void)
     f2[0][0]++; (*fa)--; Assert(T10(f2[0][0]) == 3010 && T10(fa[0]) == 1990, "steps");
 }
 
+static void test_array_of_structs(void)
+{
+    FILL(af); af[0].f = m5; Assert(T10(af[0].f) == -50 && af[0].z == 0x81, "int to float");
+    af[0].f = 9; Assert(T10(af[0].f) == 90, "constant to float");
+    af[0].f = c200; Assert(T10(af[0].f) == 2000, "byte to float");
+    a2[0][0].f = i300; Assert(T10(a2[0][0].f) == 3000, "2D");
+}
+
+static void test_local_arrays(void)
+{
+    struct A k[2]; struct M m[2]; struct F s[2], s2[2][2]; struct Q q[2];
+    long ll[2][2]; long long lq[2][2]; float lf[2][2]; char lc[2][2];
+
+    k[0].i = 77; k[0].c = i300; Assert(k[0].c == 44 && k[0].i == 77, "byte");
+    FILL(m); m[0].l = m5; Assert(m[0].l == -5 && m[0].z == 0x81, "int to long");
+    m[0].l = big; Assert(m[0].l == -70000L, "long");
+    m[0].l = g; Assert(m[0].l == 2 && m[0].z == 0x81, "float to long");
+    FILL(s); s[0].f = m5; Assert(T10(s[0].f) == -50 && s[0].z == 0x81, "int to float");
+    s[0].f = g; Assert(T10(s[0].f) == 25, "float");
+    s2[0][0].f = c200; Assert(T10(s2[0][0].f) == 2000, "2D");
+    FILL(q); q[0].q = big; Assert(q[0].q == -70000L && q[0].z == 0x81, "long long");
+    ll[0][0] = m5; Assert(ll[0][0] == -5, "long element");
+    lq[0][0] = big; Assert(lq[0][0] == -70000L, "long long element");
+    lf[0][0] = m5; Assert(T10(lf[0][0]) == -50, "float element");
+    lc[0][1] = 7; lc[0][0] = i300; Assert(lc[0][0] == 44 && lc[0][1] == 7, "byte element");
+}
+
+static void test_local_operators(void)
+{
+    struct C k[2]; struct M m[2]; struct F s[2]; struct Q q[2]; union U u[2];
+    long ll[2][2]; float lf[2]; u8 lc[2][2]; int li[2][2];
+
+    FILL(k); k[0].c += 200; Assert(k[0].c == 0x49 && k[0].d == 0x81, "byte +=");
+    k[0].c++; k[0].c *= 3; k[0].c >>= 1; --k[0].c; Assert(k[0].c == 0x6e && k[0].d == 0x81, "byte");
+    FILL(m); m[0].l = big; m[0].l += m5; m[0].l++; Assert(m[0].l == -70004L, "long +=");
+    m[0].l *= 3; m[0].l >>= 2; Assert(m[0].l == -52503L, "long *=");
+    Assert(m[0].l-- == -52503L && m[0].l == -52504L && m[0].z == 0x81, "long --");
+    m[0].l /= 7; m[0].l ^= 0x10001L; Assert(m[0].l == -73035L && m[0].z == 0x81, "long /=");
+    FILL(s); s[0].f = 1.5; s[0].f += m5; s[0].f++; s[0].f *= 4; Assert(T10(s[0].f) == -100, "float");
+    s[0].f--; s[0].f /= 2; Assert(T10(s[0].f) == -55 && s[0].z == 0x81, "float /=");
+    FILL(q); q[0].q = big; q[0].q += m5; ++q[0].q; Assert(q[0].q == -70004L && q[0].z == 0x81, "long long");
+    ll[0][0] = big; ll[0][0] += m5; (**ll)++; Assert(ll[0][0] == -70004L, "long element");
+    FILL(lc); lc[0][0] += 200; lc[0][0]++; Assert(lc[0][0] == 0x4a && lc[0][1] == 0x81, "byte element");
+    li[0][1] = 5; li[0][0] = 300; li[0][0] -= 7; li[0][0]++; Assert(li[0][0] == 294 && li[0][1] == 5, "int element");
+    lf[0] = 2.5; lf[0] += 1; (*lf)++; Assert(T10(lf[0]) == 45, "float element");
+    u[0].l = 0x112233ffUL; u[0].b += 2; Assert(u[0].l == 0x11223301UL, "union");
+}
+
+/* a step on a float that is not a variable by name was refused */
+static void test_float_steps(void)
+{
+    struct F s[2], *p = s; float loc[3], *f = loc;
+
+    p->f = 1.5; s[1].f = 7.5; p->z = 9; p->h = 2.5; loc[0] = 3.5; loc[1] = 4.5; loc[2] = 5.5;
+    Assert(T10(p->f++) == 15 && T10(p->f) == 25 && p->z == 9, "p->f++");
+    Assert(T10(--p->h) == 15 && T10(s[0].h) == 15, "--p->h");
+    s[one].f--; Assert(T10(s[1].f) == 65, "s[i].f--");
+    (*f)++; ++f[1]; loc[one + 1]--;
+    Assert(T10(loc[0]) == 45 && T10(loc[1]) == 55 && T10(loc[2]) == 45, "elements");
+    f2[one][one] = 2.5; f2[one][one]++; Assert(T10(f2[1][1]) == 35, "2D");
+}
+
+static void test_long_long_pointer(void)
+{
+    FILL(sq); pq->q = 70000UL; Assert(sq[0].q == 70000UL && sq[0].z == 0x81, "constant");
+    FILL(sq); (pq + 0)->q = big; Assert(sq[0].q == -70000L && sq[0].z == 0x81, "long");
+    FILL(sq); pq->q = (long long)big + big; Assert(sq[0].q == -140000L, "sum");
+    FILL(sq); pq->q = c200; Assert(sq[0].q == 200 && sq[0].z == 0x81, "byte");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -111,5 +191,10 @@ int main(int argc, char *argv[])
     suite_add_test(test_union);
     suite_add_test(test_float);
     suite_add_test(test_float_arrays);
+    suite_add_test(test_array_of_structs);
+    suite_add_test(test_local_arrays);
+    suite_add_test(test_local_operators);
+    suite_add_test(test_float_steps);
+    suite_add_test(test_long_long_pointer);
     return suite_run();
 }
