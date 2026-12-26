@@ -199,6 +199,7 @@ ez80, rabbit, gbz80, 8080, 8085, kc160).
 | [0190](0190-constant-count-copy-and-fill-loops.md) | A constant-count copy or fill loop becomes a block operation |
 | [0191](0191-end-pointer-test-is-a-pick.md) | The end-pointer loop test is a pick: lower with and without it, keep the cheaper |
 | [0192](0192-i64-in-place.md) | **Parked, not merged** — long long add/sub/and/or/xor on operand addresses |
+| [0193](0193-park-a-byte-on-the-stack.md) | A byte spilled and read back once rides the stack (`push af` .. `pop hl`), also across a call |
 
 Derived from the `*_PLAN.md` working notes: 0006 ← MULTICPU_IR, 0007 ← KIND_WIDTH,
 0008 ← IVSR, 0009 ← the long-long/double accumulator design. Transient

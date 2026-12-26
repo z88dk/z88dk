@@ -2550,7 +2550,8 @@ static const PatternDef ir_patterns_late[] = {
             .imm_pred = IR_IMM_ANY, .width = 2 },
           { .kind = IR_AND, .dst = SB_T, .src0 = SB_W,
             .imm_pred = IR_IMM_ANY, .width = 2 },
-          { .kind = IR_ADD, .dst = IR_MS_ANY, .src0 = SB_V, .src1 = SB_T },
+          /* a sum narrowed to a byte has no BIASNEG */
+          { .kind = IR_ADD, .dst = IR_MS_ANY, .src0 = SB_V, .src1 = SB_T, .width = 2 },
       },
       .check = sbias_check, .apply = sbias_apply },
 

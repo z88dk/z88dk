@@ -4661,6 +4661,129 @@ static void ir_stack_spill(Func *f, const int *bb_first_op, const int *def_kind,
 }
 
 
+/* [byte-park-call] Readers besides a two-operand byte ALU op that take a parked byte. */
+static int byte_park_reader_ok(const Func *f, const Op *o, int v)
+{
+    if (o->src[0] != v) return 0;
+    switch (o->kind) {
+    case IR_CONV_ZX: case IR_CONV_SX: case IR_MOV:
+        return o->dst >= 0 && f->vregs[o->dst].width <= 4;
+    case IR_RET:
+        return 1;
+    case IR_ST_MEM:
+        return !(o->mem.kind == IR_MEM_VREG && o->mem.base == v);
+    default:
+        return is_cmp_op(o->kind) && o->src[1] < 0;
+    }
+}
+
+/* The stack is as it was after this call, and the call returns once. */
+static int call_keeps_park(const Func *f, const Op *o)
+{
+    const CallInfo *ci = o->call;
+    /* setjmp returns again after the byte was popped and its cell reused. Nothing
+       sets returns_twice yet, so go by the name (<setjmp.h> uses l_setjmp). */
+    if (ci && ci->target) {
+        const char *n = ir_sym_name(ci->target);
+        size_t len = n ? strlen(n) : 0;
+        if (len >= 6 && !strcmp(n + len - 6, "setjmp")) return 0;
+    }
+    return ci && !f->has_setjmp && !ci->returns_twice && !ci->noreturn && !ci->tail
+        && !ci->is_critical && !ci->far_fnptr;
+}
+
+/* [byte-park] The byte counterpart of ir_stack_spill, run on facts the first render
+   recorded: `use[v]` counts slot accesses, `wr[v]` the stores among them. A byte
+   written to its slot once and read back once, later in the same block, by a byte
+   ALU op can ride the stack instead (`push af` .. `pop hl; op h`). Sets the homes
+   to IR_PR_STACK, marks them in `parked` and returns how many. sp mode only, on
+   the CPUs that park words (ADR 0050). */
+int ir_byte_park_pick(Func *f, const int *use, const int *wr, char *parked, int fp)
+{
+    if (!f->vreg_to_phys || opt_disabled("byte-park")) return 0;
+    if (!((c_cpu == CPU_Z80 || IS_R800()) || IS_Z80N() || c_cpu == CPU_Z180
+          || IS_808x() || IS_GBZ80())) return 0;
+    int n = 0;
+    for (int v = 0; v < f->n_vregs; v++) {
+        const VReg *vr = &f->vregs[v];
+        if (vr->width != 1 || f->vreg_to_phys[v] != IR_PR_SPILL) continue;
+        if (wr[v] < 1 || use[v] <= wr[v]) continue;
+        if (vr->flags & (IR_VREG_PARAM | IR_VREG_PARAM_IN_PLACE | IR_VREG_ADDR_TAKEN
+                         | IR_VREG_VOLATILE | IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL
+                         | IR_VREG_SLOT_UNUSED | IR_VREG_CALL_SPLIT
+                         | IR_VREG_AUTOPUSH | IR_VREG_CD_COUNTER))
+            continue;
+        int b = vreg_single_bb(f, v);
+        if (b < 0) continue;
+        const BB *bb = &f->bbs[b];
+        if (bb->live_in && ir_bitset_get((const BitSet *)bb->live_in, v)) continue;
+        if (bb->live_out && ir_bitset_get((const BitSet *)bb->live_out, v)) continue;
+        int lo = -1, hi = -1, ok = 1;
+        for (int j = 0; j < bb->n_ops && ok; j++) {
+            const Op *o = &bb->ops[j];
+            int u[16], nu = ir_op_uses(o, u, (int)(sizeof u / sizeof u[0])), c = 0;
+            for (int k = 0; k < nu; k++) if (u[k] == v) c++;
+            if (c) { if (lo < 0 || hi >= 0 || c > 1) ok = 0; hi = j; }
+            if (o->dst == v) { if (lo >= 0) ok = 0; lo = j; }
+        }
+        if (!ok || lo < 0 || hi <= lo + 1) continue;
+        OpKind dk = bb->ops[lo].kind;
+        int wide_ok = !opt_disabled("byte-park-call");
+        if ((dk == IR_CALL && !wide_ok) || dk == IR_HCALL || dk == IR_ASM || dk == IR_LD_IMM)
+            continue;
+        const Op *uo = &bb->ops[hi];
+        int alu = uo->kind == IR_AND || uo->kind == IR_OR || uo->kind == IR_XOR
+               || uo->kind == IR_ADD || uo->kind == IR_SUB;
+        if (alu) {
+            if (uo->dst < 0 || f->vregs[uo->dst].width != 1 || uo->src[0] < 0
+                || (uo->src[1] < 0 && !wide_ok))
+                continue;
+            /* With an IX frame HL may be busy, and a second operand pops into HL. */
+            if (fp && uo->src[1] >= 0) continue;
+        } else if (!wide_ok || !byte_park_reader_ok(f, uo, v)) {
+            continue;
+        }
+        /* The byte must be at the top of the stack when it is read: nothing in
+           between may use the stack, touch another parked value, or be wide
+           (long operands stage through the stack). */
+        int args = 0;      /* arguments pushed since lo and not yet taken by a call */
+        for (int j = lo + 1; j <= hi && ok; j++) {
+            const Op *o = &bb->ops[j];
+            if (wide_ok && j < hi && o->kind == IR_PUSH_ARG) {
+                args++;
+            } else if (wide_ok && j < hi && o->kind == IR_CALL && call_keeps_park(f, o)) {
+                /* A call that takes arguments pushed before lo would find the byte
+                   among them. */
+                args -= o->call->pre_pushed;
+                if (args < 0) ok = 0;
+            } else if (stack_spill_span_hazard(o->kind) && !(j == hi && o->kind == IR_RET))
+                ok = 0;
+            if (j == hi && args != 0) ok = 0;
+            int r[16 + 8], nr = ir_op_uses(o, r, 16);
+            nr += ir_op_defs(o, r + nr, 8);
+            for (int k = 0; k < nr; k++)
+                if (r[k] >= 0 && r[k] != v
+                    && ((f->vregs[r[k]].width > 2
+                         && !(j == hi && (o->kind == IR_CONV_ZX || o->kind == IR_CONV_SX)))
+                        || f->vreg_to_phys[r[k]] == IR_PR_STACK))
+                    ok = 0;
+        }
+        /* A park already open at lo may be the def's own source. */
+        if (ok) {
+            const Op *o = &bb->ops[lo];
+            int r[16], nr = ir_op_uses(o, r, 16);
+            for (int k = 0; k < nr; k++)
+                if (r[k] >= 0 && f->vregs[r[k]].width > 2) ok = 0;
+        }
+        if (!ok) continue;
+        f->vreg_to_phys[v] = IR_PR_STACK;
+        parked[v] = 1;
+        n++;
+    }
+    return n;
+}
+
+
 /* G0 (opt-in IR_GRAPH_PROBE, INERT — no codegen effect). The first stage of the
    interference/pressure-aware allocator (src/80cc/GRAPH_ALLOC_PLAN.md): build the
    grounded per-(access-kind × register × target × mode) benefit and REPORT where it

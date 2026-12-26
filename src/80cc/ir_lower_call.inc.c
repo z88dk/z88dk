@@ -636,12 +636,14 @@ static int gen_call(FILE *out, Func *f, const Op *op)
     if (ci->abi != IR_ABI_CALLEE && pushed_bytes > 0 && !ci->noreturn) {
         if ((IS_RABBIT() || IS_GBZ80()) && pushed_bytes >= 4) {
             emit_add_sp_chain(out, pushed_bytes);
+            L.pv_depth -= pushed_bytes / 2;      /* [IR_PARK_VERIFY] no pop to count */
         } else if (!opt_disabled("call-sp-cleanup")
                    && pushed_bytes >= 12
                    && !call_return_uses_hl(f, ci, sc1)) {
             emit(out, "ld\thl,%d", pushed_bytes);
             emit(out, "add\thl,sp");
             emit(out, "ld\tsp,hl");
+            L.pv_depth -= pushed_bytes / 2;
         } else {
             int n = pushed_bytes;
             for (; n >= 2; n -= 2)
@@ -654,6 +656,8 @@ static int gen_call(FILE *out, Func *f, const Op *op)
        stack is rebalanced now (our pops, or the callee's cleanup). */
     if (pre)
         L.cur_sp_adjust -= pushed_bytes;
+    if (ci->abi == IR_ABI_CALLEE)
+        L.pv_depth -= pushed_bytes / 2;      /* [IR_PARK_VERIFY] popped by the callee */
 
     if (ci->is_critical)
         emit(out, (IS_RABBIT()) ? "ipres" : "ei");
@@ -732,8 +736,11 @@ static int gen_call(FILE *out, Func *f, const Op *op)
             /* Byte return: value in HL (low byte in L, char-widened by the
                callee). store_hl writes 2 bytes and would overrun a 1-byte
                slot, so store the low byte via A. */
-            emit(out, "ld\ta,l");
-            if (L.la.cur_dst_dead || vreg_in_register_pool(f, ci->ret_vreg)) {
+            int park = !L.la.cur_dst_dead && vreg_is_pr_stack(f, ci->ret_vreg);
+            if (!park) emit(out, "ld\ta,l");
+            if (park) {
+                store_byte_from_reg(out, f, ci->ret_vreg, "l");
+            } else if (L.la.cur_dst_dead || vreg_in_register_pool(f, ci->ret_vreg)) {
                 cache_a(ci->ret_vreg);
                 /* Byte index-half home (IYL/IYH…) survives the call but is NOT
                    kept live by the A belief across a BB edge — a later block
@@ -1729,6 +1736,17 @@ static int hcall_vreg_used_after(const HelperInfo *hi, int idx)
     return 0;
 }
 
+/* A byte result a routine left in L. */
+static void commit_l_byte(FILE *out, const Func *f, int v)
+{
+    if (L.la.cur_dst_dead || vreg_in_register_pool(f, v)) {
+        emit(out, "ld\ta,l");
+        cache_a(v);
+    } else {
+        store_byte_from_reg(out, f, v, "l");
+    }
+}
+
 static int gen_hcall(FILE *out, Func *f, const Op *op)
 {
     HelperInfo *hi = op->hcall;
@@ -1907,6 +1925,8 @@ static int gen_hcall(FILE *out, Func *f, const Op *op)
             store_dehl_finalize(out, f, hi->ret_vreg);
         else if (f->vregs[hi->ret_vreg].width == 2 && !opt_disabled("hcall-commit"))
             commit_hl_result(out, f, hi->ret_vreg);   /* dead-aware, keeps HL */
+        else if (f->vregs[hi->ret_vreg].width == 1)
+            commit_l_byte(out, f, hi->ret_vreg);      /* a word store overruns the slot */
         else
             store_hl(out, f, hi->ret_vreg);
     }

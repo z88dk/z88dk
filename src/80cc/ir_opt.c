@@ -19,6 +19,14 @@ extern int ir_cpu_const_store_ok(int width);
 #include <stdint.h>
 #include <limits.h>
 
+/* A parameter has a value on entry, so a def in the body is its second. A pass that looks
+   for values with one def starts its counts here, before it counts the ops. */
+static void count_entry_defs(const Func *f, int *ndef)
+{
+    for (int v = 0; v < f->n_vregs; v++)
+        if (f->vregs[v].flags & IR_VREG_PARAM) ndef[v]++;
+}
+
 /* Shadow entry: the most recent IR_ST_MEM at this address; the stored
    vreg is the value live there until invalidated.
 
@@ -1217,6 +1225,7 @@ int ir_opt_licm(Func *f)
         free(pre_header);
         return 0;
     }
+    count_entry_defs(f, def_count);
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++) {
@@ -1552,6 +1561,25 @@ static int hoist_loop_members(const Func *f, const char *dom, int h, char *mem, 
     return size;
 }
 
+/* May the first n ops of bb run twice in a row with the result of once? Not when one of
+   them writes a value that it, or an op before it, read on the way in. */
+static int header_repeatable(const BB *bb, int n)
+{
+    for (int j = 0; j < n; j++) {
+        int d[16], nd = ir_op_defs(&bb->ops[j], d, 16);
+        for (int k = 0; k < nd; k++) {
+            int written = 0;
+            for (int i = 0; i <= j && !written; i++) {
+                int u[16], nu = ir_op_uses(&bb->ops[i], u, 16);
+                for (int q = 0; q < nu; q++) if (u[q] == d[k]) return 0;
+                int e[16], ne = ir_op_defs(&bb->ops[i], e, 16);
+                for (int q = 0; q < ne; q++) if (e[q] == d[k]) written = 1;
+            }
+        }
+    }
+    return 1;
+}
+
 /* Try the loop with header h; returns 1 if a call moved out of it. */
 static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
                            const int *dcnt, const int *dbb, const int *didx,
@@ -1609,7 +1637,10 @@ static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
                 OpKind k = hb->ops[j].kind;
                 if (k == IR_CALL || k == IR_HCALL || k == IR_SWITCH) plain = 0;
             }
-            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2])
+            /* The copy runs as well as the header itself, so running the test twice must be
+               the same as once: `while (n--)` steps n in it. */
+            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2]
+                && header_repeatable(hb, hn - 2))
                 t_in = mem[l1] ? l1 : l2;
         }
     }
@@ -1676,6 +1707,7 @@ static int licm_calls_once(Func *f)
     if (in_loop && hdr && end && stk && order && size && dcnt && dbb && didx
         && in_defs && mem) {
         licm_find_loops_dom(f, in_loop, hdr, end, &dom);
+        count_entry_defs(f, dcnt);
         for (int b = 0; b < n; b++)
             for (int j = 0; j < f->bbs[b].n_ops; j++) {
                 int defs[16];
@@ -3495,6 +3527,7 @@ static void cse_sym_canon(const Func *f, CseAlias *a)
     int nv = f->n_vregs;
     int *ndef = calloc((size_t)nv, sizeof(int));
     if (!ndef) return;
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int defs[8];
@@ -6030,8 +6063,10 @@ static int shr_result_byte_wide(const Func *f, const Op *op)
    buys, and without one there is nothing to win, only a zero-extend to pay at
    every wide reader. Tying the clause to this keeps divbench (byte-masked ANDs
    with no shift behind them) from narrowing for no gain. */
+static int v_defs_not_complete(const Func *f, int v);
 static int v_is_const_shr(const Func *f, int v)
 {
+    if (v_defs_not_complete(f, v)) return 0;
     int seen = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         const BB *bb = &f->bbs[b];
@@ -6053,6 +6088,7 @@ static int v_is_const_shr(const Func *f, int v)
 /* True when every definition of v is a logical right shift (any count). */
 static int v_is_logical_shr(const Func *f, int v)
 {
+    if (v_defs_not_complete(f, v)) return 0;
     int seen = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         const BB *bb = &f->bbs[b];
@@ -6112,6 +6148,7 @@ static int narrow_shr_kind(const Func *f, const Op *op)
    in the read-modify-write sequence. */
 static int v_is_literal_imm(const Func *f, int v)
 {
+    if (v_defs_not_complete(f, v)) return 0;
     int seen = 0;
     int64_t value = 0;
     if (v < 0 || v >= f->n_vregs) return 0;
@@ -6138,14 +6175,30 @@ static int narrow_def_kind(const Func *f, const Op *op)
         || narrow_shr_kind(f, op);
 }
 
-/* The provers below read a vreg's value off its definitions. A parameter has
-   an incoming value with no definition, and an address-taken or volatile
-   vreg can be rewritten through memory, so neither is proved by its defs. */
-static int v_defs_not_complete(const Func *f, int v)
+/* Can v get a value that no op in the function defines? */
+static int v_set_elsewhere(const Func *f, int v)
 {
     return v < 0 || v >= f->n_vregs
         || (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_ADDR_TAKEN
                                  | IR_VREG_VOLATILE));
+}
+
+/* The provers below read a vreg's value off its definitions. A parameter has
+   an incoming value with no definition, and an address-taken or volatile
+   vreg can be rewritten through memory, so neither is proved by its defs. Nor
+   is one that an op steps on the side (`while (v--)`: the op's dst is the old
+   value), as the provers look at each op's dst. */
+static int v_defs_not_complete(const Func *f, int v)
+{
+    if (v_set_elsewhere(f, v)) return 1;
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (o->dst == v || (o->src[0] != v && o->mem.base != v)) continue;
+            int d[8], nd = ir_op_defs(o, d, 8);
+            for (int k = 0; k < nd; k++) if (d[k] == v) return 1;
+        }
+    return 0;
 }
 
 /* True if EVERY def of v is an AND with an immediate mask whose high byte
@@ -6521,12 +6574,22 @@ static int sd_cb_in_guarded_loop(const Func *f, int cb, int v)
 
 static int v_nonneg_iv(const Func *f, int v)
 {
-    if (v_defs_not_complete(f, v)) return 0;
+    if (v_set_elsewhere(f, v)) return 0;
     int seen_init = 0, seen_step = 0, seen_dec = 0;
     for (int b = 0; b < f->n_bbs; b++) {
         const BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++) {
             const Op *op = &bb->ops[j];
+            /* `i++` with its old value used only makes i larger; any other change
+               on the side, `i--` above all, is not known to keep it from going
+               negative. */
+            if (op->dst != v && op->kind == IR_POSTSTEP && op->src[0] == v && op->imm > 0) {
+                seen_step = 1; continue;
+            }
+            if (op->dst != v && (op->src[0] == v || op->mem.base == v)) {
+                int d[8], nd = ir_op_defs(op, d, 8);
+                for (int k = 0; k < nd; k++) if (d[k] == v) return 0;
+            }
             if (op->dst != v) continue;
             if (op->kind == IR_LD_IMM) {
                 if (op->imm < 0) return 0;
@@ -6551,18 +6614,23 @@ static int v_nonneg_iv(const Func *f, int v)
     return seen_init && (seen_step || seen_dec);
 }
 
-/* The step immediate of a non-negative IV (0 if not one / unknown). */
+/* The largest step immediate of a non-negative IV (0 if not one / unknown). */
 static long v_iv_step(const Func *f, int v)
 {
+    long most = 0;
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *op = &f->bbs[b].ops[j];
-            if (op->dst != v) continue;
-            if ((op->kind == IR_ADD || op->kind == IR_INC)
-                && op->src[0] == v && op->src[1] == -1)
-                return op->imm ? op->imm : 1;
+            if (op->src[0] != v) continue;
+            long k = 0;
+            if (op->dst == v && (op->kind == IR_ADD || op->kind == IR_INC)
+                && op->src[1] == -1)
+                k = op->imm ? op->imm : 1;
+            else if (op->kind == IR_POSTSTEP)
+                k = op->imm;
+            if (k > most) most = k;
         }
-    return 0;
+    return most;
 }
 
 
@@ -6587,33 +6655,40 @@ static int cs_compare_bounds_loop(const Func *f, int cb, int v)
     int *in_loop = calloc((size_t)n, sizeof(int));
     int *hdr = calloc((size_t)n, sizeof(int));
     int *end = calloc((size_t)n, sizeof(int));
+    int *stk = calloc((size_t)n, sizeof(int));
+    char *mem = malloc((size_t)n), *dom = NULL;
     int ok = 0;
-    if (in_loop && hdr && end) {
-        licm_find_loops((Func *)f, in_loop, hdr, end);
-        if (in_loop[cb] && hdr[cb] >= 0) {
-            int lo = hdr[cb], hi = end[cb];
+    if (in_loop && hdr && end && stk && mem) {
+        licm_find_loops_dom((Func *)f, in_loop, hdr, end, &dom);
+        /* The loop's own blocks, not a range of ids: an exit block may be numbered
+           between them. */
+        if (dom && in_loop[cb] && hdr[cb] >= 0
+            && hoist_loop_members(f, dom, hdr[cb], mem, stk) > 0 && mem[cb]) {
             /* the step must live in the same loop */
             int step_in = 0;
-            for (int b2 = lo; b2 <= hi && b2 < n; b2++)
+            for (int b2 = 0; b2 < n; b2++) {
+                if (!mem[b2]) continue;
                 for (int j2 = 0; j2 < f->bbs[b2].n_ops; j2++) {
                     const Op *o2 = &f->bbs[b2].ops[j2];
-                    if (o2->dst == v && o2->src[0] == v
-                        && (o2->kind == IR_ADD || o2->kind == IR_INC))
+                    if (o2->src[0] == v
+                        && (o2->kind == IR_POSTSTEP
+                            || (o2->dst == v
+                                && (o2->kind == IR_ADD || o2->kind == IR_INC))))
                         step_in = 1;
                 }
+            }
             /* and this BB must be able to LEAVE the loop */
             int exits = 0;
             const BB *cbb = &f->bbs[cb];
             int ns = ir_bb_n_succ((BB *)cbb);
             for (int sI = 0; sI < ns; sI++) {
                 int sid = ir_bb_succ_at((BB *)cbb, sI);
-                if (sid < 0 || sid >= n) continue;
-                if (sid < lo || sid > hi || !in_loop[sid]) exits = 1;
+                if (sid >= 0 && sid < n && !mem[sid]) exits = 1;
             }
             ok = step_in && exits;
         }
     }
-    free(in_loop); free(hdr); free(end);
+    free(in_loop); free(hdr); free(end); free(stk); free(mem); free(dom);
     return ok;
 }
 
@@ -6702,6 +6777,7 @@ int ir_opt_byte_cleanup(Func *f)
     int *ndef = calloc((size_t)(nv > 0 ? nv : 1), sizeof *ndef);
     const Op **def = calloc((size_t)(nv > 0 ? nv : 1), sizeof *def);
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
@@ -7174,15 +7250,14 @@ static int cbn_single_def(const Func *f, int v, int *ob, int *oj)
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++)
             if (f->bbs[b].ops[j].dst == v) { n++; *ob = b; *oj = j; }
-    return n == 1;
+    return n == 1 && !v_defs_not_complete(f, v);
 }
 
 /* A word vreg with at least one def, all of them constants in [0,255]. */
 static int cbn_const_word(const Func *f, int v)
 {
     if (v < 0 || v >= f->n_vregs || f->vregs[v].width != 2) return 0;
-    if (f->vregs[v].flags & (IR_VREG_PARAM | IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
-        return 0;
+    if (v_defs_not_complete(f, v)) return 0;
     if (debug_named_local(f, v)) return 0;
     int seen = 0;
     for (int b = 0; b < f->n_bbs; b++)
@@ -7311,6 +7386,22 @@ static int vreg_word_value_uses(const Func *f, int v)
     return n;
 }
 
+static OpKind cs_unsigned_of(OpKind k);
+/* May v, a word of value 0..255, be a byte for the signed compares that read it? A byte
+   compare takes bit 7 for the sign, so each must be one that can turn unsigned: against
+   a constant that fits a byte as well. */
+static int byte_signed_cmps_ok(const Func *f, int v)
+{
+    for (int b = 0; b < f->n_bbs; b++)
+        for (int j = 0; j < f->bbs[b].n_ops; j++) {
+            const Op *o = &f->bbs[b].ops[j];
+            if (!cs_is_signed_cmp(o->kind) || (o->src[0] != v && o->src[1] != v)) continue;
+            if (o->src[0] != v || o->src[1] != -1 || o->imm_sym
+                || o->imm < 0 || o->imm > 255) return 0;
+        }
+    return 1;
+}
+
 /* Is every def of v an OR of two values that each fit a byte? The result
    then fits a byte too, so v may be byte-wide whatever reads it; a wide reader
    zero-extends. */
@@ -7404,7 +7495,7 @@ int ir_opt_narrow_byte(Func *f)
             if (f->vregs[d].width != 2) continue;
             if (debug_named_local(f, d)) continue;   /* its record keeps the declared width */
             int low_only = demands_low_byte_only(f, d);
-            int of_bytes = !low_only && bitop_of_bytes(f, d);
+            int of_bytes = !low_only && bitop_of_bytes(f, d) && byte_signed_cmps_ok(f, d);
             if (low_only || of_bytes) {
                 /* bitop_of_bytes proves the value is 0..255. A reader that
                    widens it with CONV_SX would sign-extend the narrowed byte
@@ -7415,6 +7506,9 @@ int ir_opt_narrow_byte(Func *f)
                         for (int j2 = 0; j2 < bb2->n_ops; j2++)
                             if (bb2->ops[j2].kind == IR_CONV_SX && bb2->ops[j2].src[0] == d)
                                 bb2->ops[j2].kind = IR_CONV_ZX;
+                            else if (cs_is_signed_cmp(bb2->ops[j2].kind)
+                                     && bb2->ops[j2].src[0] == d)
+                                bb2->ops[j2].kind = cs_unsigned_of(bb2->ops[j2].kind);
                     }
                 f->vregs[d].width = 1;
                 f->vregs[d].kind  = KIND_CHAR;   /* keep kind/width consistent */
@@ -8030,6 +8124,7 @@ int ir_opt_bswap_fold(Func *f)
     int *ndef = calloc((size_t)nv, sizeof(int));
     const Op **def = calloc((size_t)nv, sizeof(const Op *));
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
@@ -8149,6 +8244,7 @@ static int mulu32_const_once(Func *f)
     int *ndef = calloc((size_t)nv, sizeof(int));
     const Op **def = calloc((size_t)nv, sizeof(const Op *));
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
@@ -9068,6 +9164,8 @@ int ir_opt_tail_forward(Func *f)
             continue;
         if (ret->src[0] >= 0 && ret->src[0] != ci->ret_vreg) continue;
         if (ret->src[0] >= 0 && ci->ret_vreg < 0) continue;
+        /* a callee that returns a byte leaves the rest of HL undefined */
+        if (ret->src[0] >= 0 && f->vregs[ci->ret_vreg].width < f->ret_width) continue;
 
         /* the arguments are this function's last n parameters, untouched */
         int n = ci->n_args;
@@ -9374,8 +9472,13 @@ int ir_opt_insert_long_pushes(Func *f, int allow_regular)
                        src[0] absorb it directly via the option-B
                        fastpath. SHL/SHR/NOT/NEG/MOV are single-source
                        and need the POP to materialize DEHL. SUB now has
-                       a bytewise stack consumer for either operand order. */
-                    if (use_op->kind == IR_ADD
+                       a bytewise stack consumer for either operand order.
+                       With a constant operand (src[1] == -1), or the same value
+                       twice, there is no such fastpath: it loads the value,
+                       so it needs the POP. */
+                    if (use_op->src[1] < 0 || use_op->src[1] == dst)
+                        absorbs = 0;
+                    else if (use_op->kind == IR_ADD
                      || use_op->kind == IR_AND || use_op->kind == IR_OR
                      || use_op->kind == IR_XOR
                      || use_op->kind == IR_SUB)

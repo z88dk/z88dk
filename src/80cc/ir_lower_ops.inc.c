@@ -1757,9 +1757,10 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
     }
     /* `while (n--)` on a word in its frame slot: step and zero test together. The low byte
        is tested first, and the high byte is touched only when the low byte borrows:
-           ld a,(n); or a; jr nz,L; ld a,(n+1); or a; jp z,exit; dec (n+1); L: dec (n)
+           ld a,(n); dec (n); or a; jr nz,L; or (n+1); jp z,exit; dec (n+1); L:
        about 55 T a pass against 95-105 T for the load, step, store and test through HL. On
-       the exit edge n stays 0 instead of wrapping to 0xFFFF, so n must be dead there. The lines
+       the exit edge only the low byte has stepped, so n must be dead there. At the top of the
+       stack `pop hl; ld a,h; or l; dec hl; push hl` is shorter and faster still. The lines
        tagged `;cold` run once in 256 passes; render_ticks leaves them out of the estimate. */
     if (op->imm == -1 && x >= 0 && x < f->n_vregs && f->vregs[x].width == 2
         && op->dst >= 0 && f->vregs[op->dst].width == 2
@@ -1778,34 +1779,46 @@ static int gen_poststep(FILE *out, Func *f, const Op *op)
             && (L.rs.de >= 0 || L.rs.dehl >= 0 || L.cur_func_ehome >= 0 || g_hc.func_whome >= 0);
         if (xb && !de_busy && find_unique_use(f, op->dst) == bz && xb->live_in
             && !ir_bitset_get((const BitSet *)xb->live_in, x)) {
-            int n = L.cmp_label_counter++;
-            ss_note_reload(f, x);
-            if (fp) {
+            int tos = !opt_disabled("poststep-test-tos")
+                && (fp_tos_slot(f, x)
+                    || (!fp_active(f) && tos_pushpop_ok(f) && L.cur_sp_adjust == 0
+                        && slot_off(f, x) == 0));
+            int n = tos ? 0 : L.cmp_label_counter++;
+            if (tos) {
+                if (L.lazy_spill_on && L.pending_spill_v >= 0) pending_spill_resolve();
+                ss_note_reload(f, x);
+                emit_pop_hl(out);
+                emit(out, "ld\ta,h");
+                emit(out, "or\tl");
+                emit(out, "dec\thl");
+                emit(out, "push\thl");
+                emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
+                invalidate_hl_cache();
+            } else if (fp) {
                 int d = slot_ix_off(f, x);
+                ss_note_reload(f, x);
                 emit(out, "ld\ta,(%s%+d)", frame_reg(), d);
+                emit(out, "dec\t(%s%+d)", frame_reg(), d);
                 emit(out, "or\ta");
                 emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
-                emit(out, "ld\ta,(%s%+d)\t;cold", frame_reg(), d + 1);
-                emit(out, "or\ta\t;cold");
+                emit(out, "or\t(%s%+d)\t;cold", frame_reg(), d + 1);
                 emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
                 emit(out, "dec\t(%s%+d)\t;cold", frame_reg(), d + 1);
                 fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
-                emit(out, "dec\t(%s%+d)", frame_reg(), d);
                 if (hl_has(x)) invalidate_hl_cache();
             } else {
+                ss_note_reload(f, x);
                 emit(out, "ld\thl,%d", slot_off(f, x) + L.cur_sp_adjust);
                 emit(out, "add\thl,sp");
                 emit(out, "ld\ta,(hl)");
+                emit(out, "dec\t(hl)");
                 emit(out, "or\ta");
                 emit(out, "jr\tnz,L_f%d_pd_%d", L.func_emit_idx, n);
                 emit(out, "inc\thl\t;cold");
-                emit(out, "ld\ta,(hl)\t;cold");
-                emit(out, "or\ta\t;cold");
+                emit(out, "or\t(hl)\t;cold");
                 emit(out, "jp\tz,L_f%d_bb_%d", L.func_emit_idx, bz->label);
                 emit(out, "dec\t(hl)\t;cold");
-                emit(out, "dec\thl\t;cold");
                 fprintf(out, "L_f%d_pd_%d:\n", L.func_emit_idx, n);
-                emit(out, "dec\t(hl)");
                 invalidate_hl_cache();
             }
             if (de_has(x)) invalidate_de_cache();
@@ -2340,6 +2353,13 @@ static int crit_slotless_bc_at(const Func *f, int v, int g)
     return !(f->vregs[v].flags & (IR_VREG_BC_PACK | IR_VREG_CALL_SPLIT));
 }
 
+/* Does v hold a value before op g? A range that starts at g is normally g's own result, but
+   a parameter has its value on entry, and its range starts at op 0 all the same. */
+static int range_enters(const Func *f, int v, const LiveRange *lr, int g)
+{
+    return lr->start < g || (lr->start == g && g == 0 && (f->vregs[v].flags & IR_VREG_PARAM));
+}
+
 static int crit_live_plain_bc(const Func *f)
 {
     int g;
@@ -2362,7 +2382,7 @@ static int crit_live_plain_bc(const Func *f)
         if (!crit_slotless_bc_at(f, v, g)) continue;
         lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
@@ -2512,7 +2532,7 @@ static int bc_tenant_live_here(const Func *f)
         if (!bc_plain_tenant(f, v)) continue;
         const LiveRange *lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
@@ -2530,7 +2550,7 @@ static int bc_any_home_live_across_here(const Func *f)
         if (p != IR_PR_BC && p != IR_PR_C && p != IR_PR_B) continue;
         const LiveRange *lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
@@ -2562,8 +2582,17 @@ static int bc_tenant_live_to_call(const Func *f)
             else if (o->kind == IR_CALL && o->call && o->call->pre_pushed > 0
                      && --depth == 0) {
                 int e = bc_op_global_index(f, cur_bb, j);
-                if (e >= lo) hi = e;
-                break;
+                if (e < lo) break;
+                /* Only a tenant read after the call wants BC back. One that ends in
+                   an argument does not, and the restore would come after a byte
+                   result has been put in B or C. */
+                for (int v = 0; v < f->n_vregs; v++) {
+                    if (!bc_plain_tenant(f, v)) continue;
+                    const LiveRange *lr = ir_live_range(f, v);
+                    if (!lr || lr->start < 0) return 1;
+                    if (range_enters(f, v, lr, e) && lr->end > e) return 1;
+                }
+                return 0;
             }
         }
     }
@@ -3031,6 +3060,13 @@ static int byte_to_reg_direct_ex(FILE *out, const Func *f, int v, const char *r,
     /* A already holds the byte: a slot reload is pointless, and if lazy spill
        elided the store it reads a slot that was never written. */
     if (a_has(v)) return 0;
+    if (byte_is_parked(f, v) && (*r == 'l' || *r == 'e')) {        /* [byte-park] */
+        if (*r == 'l') pending_spill_resolve();
+        park_byte_pop(out, f, v, *r == 'l' ? "hl" : "de", 1);
+        if (*r == 'l') hl_about_to_change(-1);
+        else           invalidate_de_cache();
+        return 1;
+    }
     if (opt_disabled("byte-direct-l") || (check_soon && read_again_soon(f, v))) return 0;
     if (check_soon == 2 && opt_disabled("byte-direct-st")) return 0;
     if (!(pack8_direct_ok(f, v) || pack8_sp_direct_ok(f, v))) return 0;
@@ -3286,6 +3322,9 @@ static const char *idx_deref_reg(const Func *f, const Op *op, int width);
 /* A word->byte truncation whose only reader is the byte store right after it,
    with the word resident in BC and no offset or post-step: the store writes C
    itself (`ld (hl),c`), so the truncation emits nothing. */
+/* The truncation last left to its store. The store goes by this and does not ask again:
+   a truncation that was not fused may itself have put the word in BC. */
+static const Op *trunc_fused;
 static int trunc_fuses_to_store(const Func *f, const Op *tr, const Op *st)
 {
     if (!tr || !st || opt_disabled("trunc-store-bc")) return 0;
@@ -3347,10 +3386,13 @@ static int gen_conv_trunc(FILE *out, Func *f, const Op *op)
     int src_w = f->vregs[op->src[0]].width;
     int dst_w = f->vregs[op->dst].width;
     const Op *br = byte_remat_of(f, op->dst);
+    trunc_fused = NULL;
     if (dst_w == 1 && br && br->kind == IR_LD_IMM) return 0;
     if (cur_bb && cur_op_idx + 1 < cur_bb->n_ops
-        && trunc_fuses_to_store(f, op, &cur_bb->ops[cur_op_idx + 1]))
+        && trunc_fuses_to_store(f, op, &cur_bb->ops[cur_op_idx + 1])) {
+        trunc_fused = op;
         return 0;
+    }
     if ((src_w == 1 || src_w == 2) && dst_w == 1) {
         /* 2→1 narrow, or 1→1 no-op trunc (e.g. `(signed char)(char_expr)`
            where the expr was already evaluated at byte width, or a
@@ -3482,6 +3524,14 @@ static int pack8_sp_direct_ok(const Func *f, int v)
    division by 2^k (mask = 2^k - 1), added only when the value is negative. */
 static int gen_biasneg(FILE *out, Func *f, const Op *op)
 {
+    if (op->dst >= 0 && op->src[0] >= 0 && f->vregs[op->dst].width == 2
+        && f->vregs[op->src[0]].width == 1) {
+        /* Narrowed since: a word that fits a byte is never negative, so there is
+           nothing to add. */
+        load_to_hl(out, f, op->src[0]);
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
     if (op->dst < 0 || op->src[0] < 0 || f->vregs[op->dst].width != 2
         || f->vregs[op->src[0]].width != 2 || op->imm < 1 || op->imm > 15) {
         fprintf(stderr, "ir_lower: BIASNEG needs a word and a mask of 1..15\n");
@@ -3851,6 +3901,14 @@ static int alu_mem_prefix_ok(const char *p)
 static void byte_alu_operand_emit(FILE *out, const Func *f,
                                   const char *prefix, int m)
 {
+    /* [byte-park] HL is free here in sp mode: the slot read below takes it for the
+       address. With an IX frame the caller may still hold a value in it. */
+    if (!fp_active(f) && byte_is_parked(f, m)) {
+        pending_spill_resolve();
+        emit(out, "%s%s", prefix, park_byte_pop(out, f, m, "hl", 0));
+        hl_about_to_change(-1);
+        return;
+    }
     if (a_has(m))  { emit(out, "%sa", prefix); return; }
     /* Index-half home as an ALU source (add a,iyl / sub iyl / cp iyl …): the
        half is always valid and A is always the other operand, so no prefix
@@ -6718,7 +6776,7 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
            is one: only a byte-sized destination may take a byte store. */
         int dst_byte = kind_scalar_width(op->mem.elem) <= 1;
         if (src_w == 1 && dst_byte && cur_bb && cur_op_idx > 0
-            && trunc_fuses_to_store(f, &cur_bb->ops[cur_op_idx - 1], op)) {
+            && trunc_fused == &cur_bb->ops[cur_op_idx - 1]) {
             if (vreg_in_pr_de(f, op->mem.base) && !hl_has(op->mem.base)) {
                 emit(out, "ld\ta,c");               /* the DE pointer home: HL and DE stay */
                 invalidate_a_cache();
@@ -9724,12 +9782,15 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         /* rs.hl = src[0] unchanged. */
         return 0;
     }
+    /* The loader may put the operands the other way round. */
+    int swapped = op->src[0] != op->src[1] && (hl_has(op->src[1]) || de_has(op->src[0]));
     emit(out, "ld\ta,l");
     emit(out, "%s\te", mnem);
     emit(out, "ld\tl,a");
     if (op->imm & IR_BIT_HI0) {
         /* The second operand's high byte is zero. */
         if (op->kind == IR_AND) emit(out, "ld\th,0");
+        else if (swapped)       emit(out, "ld\th,d");
     } else {
         emit(out, "ld\ta,h");
         emit(out, "%s\td", mnem);
