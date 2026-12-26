@@ -3964,6 +3964,23 @@ static int build_div_exceeds(Builder *b, int l, int width, int want_rem)
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
 {
+    /* A bit-field: the plain operation on its value, then a store into the field. The
+       paths below work on the whole storage unit and would change its neighbours. */
+    if (n->left->type && n->left->type->bit_size > 0) {
+        Type *bft = n->left->type;
+        Node *val = n->left, *bin;
+        int res;
+
+        if (bft->kind == KIND_INT && bft->isunsigned && bft->bit_size < 16)
+            val = ast_cast(type_int, val);
+        bin = ast_binop(n->ast_type == OP_AMULT ? OP_MULT
+                        : n->ast_type == OP_ADIV ? OP_DIV : OP_MOD, val, n->right);
+        ast_normalize_types(bin);
+        res = build_expr(b, bin);
+        if (res < 0) return -1;
+        res = trunc_to_width(b, res, 2);
+        return emit_bitfield_store(b, n->left->operand, bft, res, bft->isunsigned);
+    }
 
     int is_local  = (n->left->operand->ast_type == AST_LOCAL_VAR);
     int is_global = (n->left->operand->ast_type == AST_GLOBAL_VAR);

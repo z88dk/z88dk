@@ -8845,7 +8845,10 @@ static int gen_mul(FILE *out, Func *f, const Op *op)
 {
     int uns = (op->imm != 0);
 
-    if (f->vregs[op->src[0]].width == 2) {
+    /* narrow-byte may have made one operand of a word multiply a byte: that is still
+       a word multiply. */
+    if (f->vregs[op->src[0]].width == 2
+        || ((IS_KC160() || IS_R800()) && f->vregs[op->src[1]].width == 2)) {
         /* kc160/r800 16x16 -> low 16, or (r800 only) the full 32-bit widening
            product straight from the instruction - dst width tells them
            apart (emit_ir_mul's width-4 caller is the narrow-mul widening
