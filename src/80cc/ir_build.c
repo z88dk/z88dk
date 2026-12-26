@@ -741,6 +741,13 @@ static int deref_is_volatile(const Node *n)
     return 0;
 }
 
+/* Does this read count, however often it is made and whether or not it is used? The
+   parser gives the tree the type of what is read, with its qualifiers. */
+static int load_is_volatile(const Node *n)
+{
+    return n->type && n->type->isvolatile;
+}
+
 /* A __far pointer (KIND_CPTR): every access through it routes via an
    lp_* runtime helper (paging the bank in/out). Detected on the pointer
    node's own type. */
@@ -5390,6 +5397,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             op->dst = v;
             op->mem.kind = IR_MEM_SYM;
             op->mem.sym  = n->operand->sym;
+            op->mem.volatile_ = load_is_volatile(n);
             /* Reading a __far pointer VARIABLE: its 3-byte value loads with
                the 4th byte zeroed (DEHL far-ptr invariant). */
             if (n->type && n->type->kind == KIND_CPTR) {
@@ -5416,6 +5424,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 op->dst = dv; op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v; op->mem.elem = KIND_DOUBLE;
                 op->mem.bank_fn = bf;
+                op->mem.volatile_ = load_is_volatile(n);
                 return dv;
             }
             if (n->type && is_acc_int_kind(n->type->kind)) {
@@ -5425,6 +5434,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 op->dst = dv; op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v; op->mem.elem = KIND_LONGLONG;
                 op->mem.bank_fn = bf;
+                op->mem.volatile_ = load_is_volatile(n);
                 return dv;
             }
             int elem_w = type_width(n->type);
@@ -5441,6 +5451,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             if (op->mem.elem == KIND_CPTR)
                 b->f->vregs[dst].kind = KIND_CPTR;
             op->mem.bank_fn = bf;
+            op->mem.volatile_ = load_is_volatile(n);
             return dst;
         }
         return build_fail("OP_DEREF without operand");

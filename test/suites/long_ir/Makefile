@@ -3201,6 +3201,32 @@ addrinit_reject.ok: addrinit_reject.c
 	done
 	@rm -f addrinit_reject.o
 	@touch $@
+# volread_asm: count the accesses to a volatile in each function, `name_N`, and check
+# that each wait is still a loop. See the comment in the source. The gameboy loads
+# a pointer variable through HL, so the reads through one are not counted there.
+VOLREAD = volread_z80 volread_z80fp volread_z80o3 volread_8080 volread_gbz80
+volread_z80.asm:   VRF = -Cc-fomit-frame-pointer
+volread_z80fp.asm: VRF = -Cc-fframe-pointer
+volread_z80o3.asm: VRF = -O3
+volread_8080.asm:  VRF = -clib=8080
+volread_gbz80.asm: VRF = -clib=gbz80
+$(addsuffix .asm,$(VOLREAD)): volread_asm.c
+	zcc +test -vn -compiler=80cc $(VRF) -a $< -o $@
+$(addsuffix .ok,$(VOLREAD)): %.ok: %.asm
+	@awk 'function check(  want) { \
+	    if (fn == "") return; \
+	    seen++; want = fn; sub(/.*_/, "", want); \
+	    if (n != want + 0 && !("$*" ~ /gbz80/ && fn ~ /^reg.*(ptr|drop|over)/)) { print "$<: " fn " has " n " accesses"; bad = 1 } \
+	    if (fn ~ /wait/ && !loop) { print "$<: " fn " is not a loop"; bad = 1 } } \
+	  /^\._/ { check(); fn = $$1 ~ /^\._(wait|read|write|reg)_/ ? substr($$1, 3) : ""; n = loop = 0; split("", lab); next } \
+	  fn == "" { next } \
+	  /^L_.*:/ { sub(/:.*/, "", $$1); lab[$$1] = 1; next } \
+	  !/^\t[a-z]+\t/ || /^\tdef/ { next } \
+	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
+	  $$1 ~ /^(jp|jr|djnz)$$/ { t = $$2; sub(/.*,/, "", t); if (t in lab) loop = 1 } \
+	  END { check(); if (seen != 27) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
+	@touch $@
+all: $(addsuffix .ok,$(VOLREAD))
 # Incomplete-type diagnostics: the default file must build, and each
 # -DCASE=n must be turned away with the named diagnostic.
 all: parserdiag.ok

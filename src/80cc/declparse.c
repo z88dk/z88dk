@@ -779,6 +779,22 @@ static int peek_ident(char *sname)
     return 1;
 }
 
+/* Take the type a typedef names. What was written before the name still applies:
+   `volatile uint8_t`, `far uint8_t`, or a named address space. */
+static void take_typedef(Type *type, const Type *named)
+{
+    Type before = *type;
+
+    *type = *named;
+    type->isconst |= before.isconst;
+    type->isvolatile |= before.isvolatile;
+    type->isfar |= before.isfar;
+    if ( before.namespace )
+        type->namespace = before.namespace;
+    if ( type->tag && type->size == -1 )
+        type->size = type->tag->size;
+}
+
 static int chase_typedef(Type *type)
 {
     SYMBOL *ptr;
@@ -803,23 +819,13 @@ static int chase_typedef(Type *type)
     /* A typedef declared in a block hides the file's, innermost first. */
     for ( ptr = locptr - 1; ptr >= STARTLOC; ptr-- ) {
         if ( ptr->storage == TYPDEF && !ptr->out_of_scope && amatch(ptr->name) ) {
-            char wasconst = type->isconst;
-
-            *type = *ptr->ctype;
-            type->isconst |= wasconst;
-            if ( type->tag && type->size == -1 )
-                type->size = type->tag->size;
+            take_typedef(type, ptr->ctype);
             return 0;
         }
     }
     for ( ptr = symtab; ptr != NULL; ptr = ptr->hh.next ) {
         if (ptr->storage == TYPDEF && amatch(ptr->name)) {
-            char wasconst = type->isconst;
-            /* So we've identified it, we should copy it */
-            *type = *ptr->ctype;
-            type->isconst |= wasconst;
-            if ( type->tag && type->size == -1) 
-                type->size = type->tag->size;
+            take_typedef(type, ptr->ctype);
             return 0;
         }
     }
@@ -1028,6 +1034,7 @@ static Type *parse_type(void)
     if (swallow(KW_SFR)) {
         blanks();
         type->kind = KIND_PORT8;
+        type->isvolatile = 1;       /* each access to a port counts */
 
         if ( swallow(KW_BANKED)) {
             type->kind = KIND_PORT16;

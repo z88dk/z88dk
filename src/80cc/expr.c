@@ -25,8 +25,8 @@ static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
 static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
-static Type      *qualify_member(Type *type);
-static int        member_parent_const(Type *view);
+static Type      *qualify_member(Type *type, int isconst, int isvolatile);
+static Type      *member_parent(Type *view);
 
 /* A structure takes only a value of its own type (N3346); anything else is a constraint violation. */
 void check_struct_compat(Type *to, Type *from, const char *what)
@@ -773,10 +773,10 @@ int heira(LVALUE *lval)
     return k;
 }
 
-/* C 6.5.2.3: a member of a const aggregate has that member's
-   const-qualified type. The qualifier sits on an array's element.
+/* C 6.5.2.3: a member of a const or volatile aggregate has that member's
+   type with the qualifier. The qualifier sits on an array's element.
    The shared field type is left unchanged. */
-static Type *qualify_member(Type *type)
+static Type *qualify_member(Type *type, int isconst, int isvolatile)
 {
     Type *copy;
 
@@ -785,26 +785,23 @@ static Type *qualify_member(Type *type)
     if (type->kind == KIND_ARRAY) {
         copy = CALLOC(1, sizeof(*copy));
         *copy = *type;
-        copy->ptr = qualify_member(type->ptr);
+        copy->ptr = qualify_member(type->ptr, isconst, isvolatile);
         return copy;
     }
-    if (type->isconst)
+    if (type->isconst >= isconst && type->isvolatile >= isvolatile)
         return type;
     copy = CALLOC(1, sizeof(*copy));
     *copy = *type;
-    copy->isconst = 1;
+    copy->isconst |= isconst;
+    copy->isvolatile |= isvolatile;
     return copy;
 }
 
-/* A pointer's own const does not const-qualify the pointee:
-   `struct S * const p` may still assign through p->x. */
-static int member_parent_const(Type *view)
+/* The aggregate a member is taken from, for its qualifiers. Those of a pointer do not
+   apply to what it points to: `struct S * const p` may still assign through p->x. */
+static Type *member_parent(Type *view)
 {
-    if (view == NULL)
-        return 0;
-    if (ispointer(view))
-        return view->ptr && view->ptr->isconst;
-    return view->isconst;
+    return view != NULL && ispointer(view) ? view->ptr : view;
 }
 
 int heirb(LVALUE* lval)
@@ -989,14 +986,17 @@ int heirb(LVALUE* lval)
                 Type *str = lval->ltype;
                 Type *member_type;
                 int   name_result;
-                int   parent_const;
+                Type *parent;
+                int   parent_const, parent_volatile;
 
                 // If there's a cast active, then use the cast type
                 if ( lval->cast_type ) {
                     str = lval->cast_type;
                 }
                 /* Before member lookup drops the aggregate type. */
-                parent_const = member_parent_const(str);
+                parent = member_parent(str);
+                parent_const = parent && parent->isconst;
+                parent_volatile = parent && parent->isvolatile;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {
@@ -1064,7 +1064,8 @@ int heirb(LVALUE* lval)
                 lval->node = ast_binop(OP_ADD, lval->node, ast_literal(type_int,member_type->offset));
                 lval->offset = member_type->offset;
                 lval->symbol = NULL;
-                lval->ltype = parent_const ? qualify_member(member_type) : member_type;
+                lval->ltype = parent_const || parent_volatile
+                            ? qualify_member(member_type, parent_const, parent_volatile) : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
                 if (ispointer(lval->ltype) || lval->ltype->kind == KIND_ARRAY) {
