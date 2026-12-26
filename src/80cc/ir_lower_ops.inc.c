@@ -2582,8 +2582,17 @@ static int bc_tenant_live_to_call(const Func *f)
             else if (o->kind == IR_CALL && o->call && o->call->pre_pushed > 0
                      && --depth == 0) {
                 int e = bc_op_global_index(f, cur_bb, j);
-                if (e >= lo) hi = e;
-                break;
+                if (e < lo) break;
+                /* Only a tenant read after the call wants BC back. One that ends in
+                   an argument does not, and the restore would come after a byte
+                   result has been put in B or C. */
+                for (int v = 0; v < f->n_vregs; v++) {
+                    if (!bc_plain_tenant(f, v)) continue;
+                    const LiveRange *lr = ir_live_range(f, v);
+                    if (!lr || lr->start < 0) return 1;
+                    if (range_enters(f, v, lr, e) && lr->end > e) return 1;
+                }
+                return 0;
             }
         }
     }

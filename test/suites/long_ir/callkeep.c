@@ -12,6 +12,7 @@
      - an OR of two chars was compared as a signed byte
      - a XOR of a constant and a char took the high byte from the char
      - DE was still believed to hold a word after a long was loaded over it (Rabbit)
+     - BC was restored over a call's char result in B
      - an unsigned compare in a function whose slots were not assigned yet crashed 80cc */
 #include "test.h"
 
@@ -153,6 +154,23 @@ NI u16 low_word(void)
     return (u16)((u16)a + (u16)b);
 }
 
+/* a char result kept in B, where BC was saved for an argument already pushed */
+NI u8 twice_plus(u8 a, u8 b) { return (u8)(a * 3 + b); }
+NI u16 result_in_b(u8 p)
+{
+    u8 a = get8();
+    u8 n = (u8)0;
+    n &= 7; n += 3;
+    while (n--) {
+        u8 i;
+        for (i = 0; i < a; i++) {
+            p = (u8)twice_plus((u8)a, (u8)a);
+            gb[(u8)(!i) & 7] = (u8)p;
+        }
+    }
+    return 1;
+}
+
 NI u8 cmp_no_slots(u32 p)
 {
     u8 v = (u8)p;
@@ -212,6 +230,10 @@ static void test_bytes(void)
     Assert(last == 65527u, "xor of a constant and a char, no carry");
     seq = 0;
     Assert(low_word() == 66, "low word of a long");
+    seq = 0;
+    gb[0] = gb[1] = 0;
+    result_in_b(7);
+    Assert(gb[0] == 36 && gb[1] == 36, "char result of a call");
 }
 
 static void test_compare(void)
