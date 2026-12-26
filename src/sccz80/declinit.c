@@ -1386,10 +1386,12 @@ static int init_add_offset(int step)
 }
 
 /* Byte step of a decayed string literal. A cast written directly
-   in front of the quotes selects that pointer's target. */
+   in front of the quotes selects that element: a pointer's target,
+   or an array's element. (char[4])L"AB" + 2 is two bytes. */
 static int init_str_decay_step(Type *cast)
 {
-    if (cast && ispointer(cast) && cast->ptr && cast->ptr->size > 0)
+    if (cast && cast->ptr && cast->ptr->size > 0 &&
+        (ispointer(cast) || cast->kind == KIND_ARRAY))
         return cast->ptr->size;
     /* A wide string decays to int *. One step is one code unit. */
     if (literal_elem_size() == 2)

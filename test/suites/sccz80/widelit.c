@@ -33,6 +33,8 @@ struct W wobj = { L"AB", 9 };
 struct W wbr = { { L"AB" }, 7 };
 int *pw[2] = { L"AB" };
 char *cq = (char *)L"AB" + 2;
+char *wca = (char[4])L"AB" + 2;
+long *wlp = (long[2])L"ABCDEFGH" + 1;
 int *pa = &L"AB"[1];
 char *ca = (char *)&L"AB"[1];
 
@@ -41,6 +43,7 @@ static void test_wide(void)
     const int *q = L"abc";
     const int *cat = L"AB" L"CD";
     int *ip = L"ab";
+    static char *wc3 = (char[4])L"AB" + 2;
     short *sp = L"cd";
     char *cq2 = (char *)(L"AB") + 2;
     char *cq3 = ((char *)L"AB") + 2;
@@ -112,6 +115,8 @@ static void test_wide(void)
     assertEqual(pw[0][1], 'B');
     assertEqual((int)pw[1], 0);
     assertEqual(cq[0], 'B');
+    assertEqual(wca[0], 'B');
+    assertEqual(((char *)wlp)[0], 'C');
     assertEqual(pa[0], 'B');
     assertEqual(ca[0], 'B');
     assertEqual(cq2[0], 'B');
@@ -119,6 +124,7 @@ static void test_wide(void)
     assertEqual(cq4[0], 'B');
     assertEqual(cq5[0], 'B');
     assertEqual(lpb[0], 'A');
+    assertEqual(wc3[0], 'B');
     assertEqual(ip[0], 'a');
     assertEqual(sp[0], 'c');
     assertEqual(L"\400"[0], 256);
