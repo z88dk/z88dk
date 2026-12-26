@@ -991,6 +991,10 @@ static int heira_impl(LVALUE *lval)
             buffer_fps_num = save_fps_num;
             if (!in_discarded_call_argument())
                 diagnose_incomplete_array_cast(ctype);
+            /* The real cast, not a look-ahead: (char *)(L"...") and
+               (char *)&L"..."[1] both convert the wide string. */
+            if (ispointer(ctype) || ctype->kind == KIND_ARRAY)
+                wide_ptr_cast_expr_note();
             /* The operand is parsed next. An unsigned-char cast is visible
                to the + inside it; any other cast hides an outer one. */
             {

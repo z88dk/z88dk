@@ -46,6 +46,7 @@ static int  wide_string_bytes(void);
 /* Width of the last string literal. A wide string is 16-bit units. */
 static int lit_elem = 1;
 static int wide_lit_expr = 0;
+static int wide_ptr_cast_expr = 0;
 
 int literal_elem_size(void)
 {
@@ -55,11 +56,22 @@ int literal_elem_size(void)
 void wide_lit_expr_reset(void)
 {
     wide_lit_expr = 0;
+    wide_ptr_cast_expr = 0;
 }
 
 int wide_lit_expr_seen(void)
 {
     return wide_lit_expr;
+}
+
+void wide_ptr_cast_expr_note(void)
+{
+    wide_ptr_cast_expr = 1;
+}
+
+int wide_ptr_cast_expr_seen(void)
+{
+    return wide_ptr_cast_expr;
 }
 static int  fnumber(LVALUE *val);
 static int  number(LVALUE *lval);

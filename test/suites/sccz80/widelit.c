@@ -40,6 +40,11 @@ static void test_wide(void)
     const int *cat = L"AB" L"CD";
     int *ip = L"ab";
     short *sp = L"cd";
+    char *cq2 = (char *)(L"AB") + 2;
+    char *cq3 = ((char *)L"AB") + 2;
+    char *cq4 = (char *)&L"AB"[1];
+    char *cq5 = (char *)(L"AB" + 1);
+    char *lpb = (char *)((long *)(L"AB") + 1) - 4;
     static int local[] = L"Z";
     int step = (L"ab" + 1)[0];
     int cat2 = (L"AB" L"CD")[2];
@@ -105,6 +110,11 @@ static void test_wide(void)
     assertEqual(pw[0][1], 'B');
     assertEqual((int)pw[1], 0);
     assertEqual(cq[0], 'B');
+    assertEqual(cq2[0], 'B');
+    assertEqual(cq3[0], 'B');
+    assertEqual(cq4[0], 'B');
+    assertEqual(cq5[0], 'B');
+    assertEqual(lpb[0], 'A');
     assertEqual(ip[0], 'a');
     assertEqual(sp[0], 'c');
     assertEqual(L"\400"[0], 256);

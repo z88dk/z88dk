@@ -204,9 +204,12 @@ extern int        storeq(int length, unsigned char *queue,int32_t *val);
 extern int        qstr(double *val);
 /* 1 after a narrow string, 2 after a wide string. */
 extern int        literal_elem_size(void);
-/* Set while an expression parses L"...". Cleared by the caller. */
+/* Set while an expression parses L"...". Cleared by the caller.
+   A pointer or array cast in that expression is noted beside it. */
 extern void       wide_lit_expr_reset(void);
 extern int        wide_lit_expr_seen(void);
+extern void       wide_ptr_cast_expr_note(void);
+extern int        wide_ptr_cast_expr_seen(void);
 extern void       stowlit(int value, int size);
 extern unsigned char litchar(void);
 extern void       size_of(LVALUE *lval);
