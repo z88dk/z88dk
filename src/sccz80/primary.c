@@ -684,6 +684,9 @@ void result(LVALUE* lval, LVALUE* lval2)
 {
     if (lval->ptr_type && lval2->ptr_type) {
         lval->ptr_type = KIND_NONE; /* ptr-ptr => int */
+        lval->wide_lit = 0;
+        lval->wide_conv = 0;
+        lval->wide_elem = 0;
         if (lval->val_type == KIND_CPTR) {
             lval->val_type = KIND_LONG;
             lval->ltype = type_long;
@@ -697,6 +700,9 @@ void result(LVALUE* lval, LVALUE* lval2)
         lval->ltype = lval2->ltype;
         lval->indirect_kind = lval2->indirect_kind;
         lval->ptr_type = lval2->ptr_type;
+        lval->wide_lit = lval2->wide_lit;
+        lval->wide_conv = lval2->wide_conv;
+        lval->wide_elem = lval2->wide_elem;
     }
 }
 

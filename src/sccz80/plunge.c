@@ -57,6 +57,9 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             lval->ltype = type_int;
             lval->indirect_kind = KIND_NONE;
             lval->ptr_type = lval->is_const = 0;
+            lval->wide_lit = 0;
+            lval->wide_conv = 0;
+            lval->wide_elem = 0;
             lval->const_val = 0;
             lval->stage_add = NULL;
             lval->binop = dummy;
@@ -2194,6 +2197,10 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     Type  *cmp_right = NULL;
     struct fold_types fold_types = {0};
 
+    /* Comparisons, shifts and bitwise results are not the wide string. */
+    lval->wide_lit = 0;
+    lval->wide_conv = 0;
+    lval->wide_elem = 0;
     /* The left of this operator is not the bare x<<1 we recorded,
        unless this is the xor and the stage is still that shift. */
     if (oper != zxor)
@@ -3172,6 +3179,14 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     }
 
     
+    /* Pointer minus pointer is an integer. Adding two pointers is not
+       the wide-string address either. An integer offset keeps it. */
+    if (lval->ptr_type && lval2->ptr_type) {
+        lval->wide_lit = 0;
+        lval->wide_conv = 0;
+        lval->wide_elem = 0;
+    }
+
     if (oper == zsub && lval->ptr_type) {
         if (lval->ptr_type == KIND_INT && lval2->ptr_type == KIND_INT) {
             scale_ptr_diff(lval,2);  /* Divide by two */

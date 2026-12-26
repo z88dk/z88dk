@@ -17,18 +17,22 @@ static int nc_runtime;
 static int nc_opaque;
 static int nc_saw_bf;
 
-/* A designator is '.' then a member name. Blanks may sit between the dot
-   and the name, and the name may start with '_', as symname() accepts. */
+/* A designator is '.' then a member name. Blanks, including a line
+   break, may sit between the dot and the name. The look-ahead rewinds.
+   The name may start with '_', as symname() accepts. */
 static int see_designator(void)
 {
-    int p;
+    int yes = 0;
 
     if (!rcmatch('.'))
         return 0;
-    p = lptr + 1;
-    while (line[p] == ' ' || line[p] == '\t')
-        p++;
-    return alpha(line[p]);
+    line_spec_begin();
+    lptr++;
+    blanks();
+    if (alpha(ch()) || ch() == '_')
+        yes = 1;
+    line_spec_reject();
+    return yes;
 }
 
 /* L immediately followed by a quote is a wide string, not the name L. */
@@ -780,8 +784,15 @@ static int str_init2(Type *tag, int implied, int elide)
     cap = startbuffer(1);
 
     /* After a designator the list can name an earlier field again, so it may
-       run on past the last field. */
-    for (i = 0; i < num_fields || (designated && !implied); i++) {
+       run on past the last field. A union has one positional member; a
+       designator after that member still names a union member. */
+    for (i = 0; ; i++) {
+        if (i >= num_fields && !(designated && !implied)) {
+            if (tag->isstruct || implied || elide || nelem == 0)
+                break;
+            if (!comma_then_designator() && !see_designator())
+                break;
+        }
         int chain = 0;
         int rec_start;
         int dot_pos;
@@ -1149,9 +1160,12 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
 
                 if (cmatch('{'))
                     needbrace = 1;
-                if (rcmatch('"') || see_wide_string())
+                if (rcmatch('"') || see_wide_string()) {
                     size += init(type->ptr, 1);
-                else if (needbrace)
+                    /* {"ab",} — the string is the whole row. */
+                    if (needbrace)
+                        cmatch(',');
+                } else if (needbrace)
                     size += agg_init(type->ptr, isflexible);
                 else
                     size += agg_init2(type->ptr, isflexible, 0, 1);
@@ -1257,37 +1271,110 @@ int agg_init(Type *type, int isflexible)
     return agg_init2(type, isflexible, 0, 0);
 }
 
+/* One literal piece at lptr: "..." or L"...". An incomplete piece
+   is not a string. The caller rewinds the line. */
+static int skip_string_piece(void)
+{
+    if (ch() == 'L' && nch() == '"')
+        lptr++;
+    if (ch() != '"')
+        return 0;
+    lptr++;
+    while (ch() && ch() != '"') {
+        if (ch() == '\\' && nch())
+            lptr++;
+        if (ch())
+            lptr++;
+    }
+    if (ch() != '"')
+        return 0;
+    lptr++;
+    blanks();
+    return 1;
+}
+
+/* Parentheses that wrap only the literal at lptr. (L"AB") is 1.
+   L"AB" is 0. Adjacent pieces are one literal: L"AB" L"CD" is 0
+   and (L"AB" L"CD") is 1. (L"AB" + 1) is not a wrap. The tokens
+   stay put. */
+static int string_wrap_count(void)
+{
+    int wraps = 0;
+    int i;
+    int ok = 1;
+
+    line_spec_begin();
+    while (ok && rcmatch('(')) {
+        lptr++;
+        wraps++;
+    }
+    if (!skip_string_piece())
+        ok = 0;
+    else {
+        /* L"AB" L"CD" is one operand. qstr() still rejects a wide
+           piece next to a narrow piece. */
+        while (ok && (ch() == '"' || (ch() == 'L' && nch() == '"'))) {
+            if (!skip_string_piece())
+                ok = 0;
+        }
+        for (i = 0; ok && i < wraps; i++) {
+            if (ch() != ')')
+                ok = 0;
+            else {
+                lptr++;
+                blanks();
+            }
+        }
+    }
+    line_spec_reject();
+    return ok ? wraps : -1;
+}
+
+/* Closing parentheses still to read after the literal. */
+static int str_wraps;
+
 /*
  * A cast to a pointer type in front of a string literal is an address
  * constant for a static initialiser. qstr() handles the literal itself,
- * so drop the cast before the literal is looked for.
+ * so drop the cast before the literal is looked for. Parentheses around
+ * the literal count: (char *)(L"AB") is the same cast.
  */
 static Type *skip_pointer_cast_to_string(void)
 {
     Type *found = NULL;
+    int save;
+    Type *ctype;
+    int wraps;
 
-    for (;;) {
-        int save = lptr;
-        Type *ctype;
-
-        if (!rcmatch('('))
-            return found;
-        lptr++;
-        if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
-            lptr = save;
-            return found;
-        }
-        needchar(')');
-        /* A wide string is L immediately followed by a quote. */
-        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) &&
-            (rcmatch('"') || (ch() == 'L' && nch() == '"'))) {
-            diagnose_incomplete_array_cast(ctype);
-            found = ctype;
-            continue;
-        }
+    str_wraps = 0;
+    if (!rcmatch('('))
+        return found;
+    save = lptr;
+    lptr++;
+    if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
         lptr = save;
         return found;
     }
+    needchar(')');
+    blanks();
+    if (!(ispointer(ctype) || ctype->kind == KIND_ARRAY)) {
+        lptr = save;
+        return found;
+    }
+    wraps = string_wrap_count();
+    if (wraps < 0) {
+        lptr = save;
+        return found;
+    }
+    diagnose_incomplete_array_cast(ctype);
+    str_wraps = wraps;
+    while (wraps > 0) {
+        needchar('(');
+        blanks();
+        wraps--;
+    }
+    found = ctype;
+    return found;
 }
 
 /*
@@ -1372,15 +1459,34 @@ static int init_add_offset(int step)
 }
 
 /* Byte step of a decayed string literal. A cast written directly
-   in front of the quotes selects that pointer's target. */
+   in front of the quotes selects that element: a pointer's target,
+   or an array's element. (char[4])L"AB" + 2 is two bytes. */
 static int init_str_decay_step(Type *cast)
 {
-    if (cast && ispointer(cast) && cast->ptr && cast->ptr->size > 0)
+    if (cast && cast->ptr && cast->ptr->size > 0 &&
+        (ispointer(cast) || cast->kind == KIND_ARRAY))
         return cast->ptr->size;
     /* A wide string decays to int *. One step is one code unit. */
     if (literal_elem_size() == 2)
         return 2;
     return 1;
+}
+
+/* &L"..." may initialise void * and a pointer to an array of
+   wide units. int (*)[3] and short (*)[3] are that array. A
+   2-byte target stays accepted, including a 2-byte struct. */
+static int wide_addr_target(Type *type)
+{
+    Type *to;
+
+    if (type == NULL || !ispointer(type))
+        return 0;
+    to = type->ptr;
+    if (to == NULL || to->kind == KIND_VOID || to->size == 2)
+        return 1;
+    if (to->kind == KIND_ARRAY && wide_int_element(to->ptr))
+        return 1;
+    return 0;
 }
 
 /* &"lit"[i] +/- n. A subscript is a character index. A later +/-
@@ -1404,6 +1510,13 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     }
     sz++;
     elem = literal_elem_size();
+    /* &L"..." is still a wide string. A char * or a long * needs a cast.
+       void *, int *, short *, and a pointer to an array of those
+       units take the address. An explicit cast is the conversion. */
+    if (elem == 2 && ispointer(type) && !wide_addr_target(type) &&
+        !(leading && (ispointer(leading) || leading->kind == KIND_ARRAY)) &&
+        !(trailing && (ispointer(trailing) || trailing->kind == KIND_ARRAY)))
+        errorfmt("Cannot initialise a pointer from a wide string", 1);
     while (rcmatch('[')) {
         double val;
         Kind vt;
@@ -1481,6 +1594,10 @@ static int init_leaf(Type *type, int dump)
     if ((sz = qstr(&value)) != -1) {
         int elem = literal_elem_size();
 
+        while (str_wraps > 0) {
+            needchar(')');
+            str_wraps--;
+        }
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             if (type->ptr != NULL && type->ptr->isbool)

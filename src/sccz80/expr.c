@@ -45,6 +45,9 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
     note_hex_constant(&lval);
+    /* The initialiser check reads this value. A cast inside sizeof or
+       on another operand is not the value. */
+    wide_ptr_cast_expr_set(lval.wide_conv);
     return lval.ltype ? lval.ltype->kind : KIND_NONE;
 }
 
@@ -387,6 +390,27 @@ static void conditional_true_arm(int omitted, LVALUE *cond, LVALUE *arm)
         rvalue(arm);
 }
 
+/* Either arm can be the value. It is a wide string when one arm is.
+   It is converted only when every wide arm was converted. A constant
+   condition keeps only the live arm, so this is for the run-time form. */
+static void merge_wide_arms(LVALUE *false_arm, const LVALUE *true_arm)
+{
+    int conv = 1;
+
+    if (!false_arm->wide_lit && !true_arm->wide_lit) {
+        false_arm->wide_lit = 0;
+        false_arm->wide_conv = 0;
+        false_arm->wide_elem = 0;
+        return;
+    }
+    if (false_arm->wide_lit && !false_arm->wide_conv)
+        conv = 0;
+    if (true_arm->wide_lit && !true_arm->wide_conv)
+        conv = 0;
+    false_arm->wide_lit = 1;
+    false_arm->wide_conv = conv;
+}
+
 /*
  * heir1a - conditional operator
  */
@@ -507,6 +531,7 @@ int heir1a(LVALUE* lval)
             postlabel(endlab);
         /* result cannot be a constant, even if second expression is */
         lval->is_const = 0;
+        merge_wide_arms(lval, &lval2);
         c_uchar_cast = saved_uchar;
         c_trunc_uchar = saved_tr;
         return 0;
@@ -954,6 +979,15 @@ static void promote_unary_integer(LVALUE *lval)
     }
 }
 
+/* ~ ! + - * and ++ yield a new value. The wide-string address does not
+   survive them. & and a pointer cast keep it. */
+static void drop_wide_lit(LVALUE *lval)
+{
+    lval->wide_lit = 0;
+    lval->wide_conv = 0;
+    lval->wide_elem = 0;
+}
+
 static int heira_impl(LVALUE *lval);
 
 int heira(LVALUE *lval)
@@ -1016,6 +1050,14 @@ static int heira_impl(LVALUE *lval)
                 c_uchar_cast_call = saved_call;
                 c_trunc_uchar = saved_tr;
             }
+            /* A pointer or array cast converts a wide string only when
+               that string is the operand. (char *)(L"AB"), (char *)&L"AB"[1]
+               and (char *)(L"AB" + 1) do. A cast of 0 does not. An integer
+               cast drops the address. */
+            if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && lval->wide_lit)
+                lval->wide_conv = 1;
+            else if (!(ispointer(ctype) || ctype->kind == KIND_ARRAY))
+                drop_wide_lit(lval);
             /* A value that still needs a load keeps one cast. Apply that
                cast, then apply this cast. The result is in the primary. */
             if (k == 1 && lval->cast_type) {
@@ -1040,13 +1082,16 @@ static int heira_impl(LVALUE *lval)
 
     if (match("++")) {
         prestep(lval, 1, inc);
+        drop_wide_lit(lval);
         return 0;
     } else if (match("--")) {
         prestep(lval, -1, dec);
+        drop_wide_lit(lval);
         return 0;
     } else if (cmatch('~')) {
         if (heira(lval))
             rvalue(lval);
+        drop_wide_lit(lval);
         if ( kind_is_floating(lval->val_type) )
             errorfmt("Unary ~ operator is not valid for floating point",1);
         if ( kind_is_fixed(lval->val_type) )
@@ -1074,6 +1119,7 @@ static int heira_impl(LVALUE *lval)
             rvalue(lval);
         c_uchar_cast = saved_uchar;
         c_trunc_uchar = saved_tr;
+        drop_wide_lit(lval);
         lneg(lval);
         lval->binop = lneg;
         lval->const_val = !lval->const_val;
@@ -1090,6 +1136,7 @@ static int heira_impl(LVALUE *lval)
            do once that is diagnosed. */
         if (heira(lval))
             rvalue(lval);
+        drop_wide_lit(lval);
         promote_unary_integer(lval);
         if (!unary_plus_arithmetic(lval->ltype)) {
             errorfmt("Unary + operator is not valid for a non-arithmetic operand", 0);
@@ -1104,6 +1151,7 @@ static int heira_impl(LVALUE *lval)
         if (heira(lval))
             rvalue(lval);
         set_unary_minus(0);
+        drop_wide_lit(lval);
         promote_unary_integer(lval);
         neg(lval);
         lval->const_val = -lval->const_val;
@@ -1117,6 +1165,7 @@ static int heira_impl(LVALUE *lval)
     } else if (cmatch('*')) { /* unary * */
         if (heira(lval))
             rvalue(lval);
+        drop_wide_lit(lval);
         if (lval->ltype->ptr == NULL ) {
             errorfmt("Can't dereference", 0);
             junk();
@@ -1136,11 +1185,23 @@ static int heira_impl(LVALUE *lval)
             return 1;
         }
     } else if (cmatch('&')) {
+        /* & of a wide-string element is that string's address again.
+           The element itself is not. */
         if (heira(lval) == 0) {
+            if (lval->wide_elem) {
+                lval->wide_lit = 1;
+                lval->wide_conv = 0;
+                lval->wide_elem = 0;
+            }
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;
             return 0;
+        }
+        if (lval->wide_elem) {
+            lval->wide_lit = 1;
+            lval->wide_conv = 0;
+            lval->wide_elem = 0;
         }
         lval->ltype = make_pointer(lval->ltype);
         lval->ptr_type = lval->ltype->ptr->kind;
@@ -1160,9 +1221,11 @@ static int heira_impl(LVALUE *lval)
 
     if (match("++")) {
         poststep(k, lval, 1, inc, dec);
+        drop_wide_lit(lval);
         return 0;
     } else if (match("--")) {
         poststep(k, lval, -1, dec, inc);
+        drop_wide_lit(lval);
         return 0;
     }
     return k;
@@ -1420,6 +1483,12 @@ int heirb(LVALUE* lval)
                 }
                 ptr = deref(lval, YES);
                 k = lval->ltype->kind == KIND_ARRAY ? 0 : 1;
+                /* The element is not the string address. & restores it. */
+                if (lval->wide_lit) {
+                    lval->wide_elem = 1;
+                    lval->wide_lit = 0;
+                    lval->wide_conv = 0;
+                }
             } else if (cmatch('(')) {
                 Type *return_type = type_void;
                 int   flags = 0;
@@ -1462,6 +1531,7 @@ int heirb(LVALUE* lval)
                 lval->ptr_type = KIND_NONE;
                 lval->val_type = lval->ltype->kind;
                 lval->symbol = NULL;
+                drop_wide_lit(lval);
                 // Function returing pointer
                 if ( ispointer(lval->ltype) ) {
                     lval->val_type = lval->ltype->kind;
@@ -1473,6 +1543,8 @@ int heirb(LVALUE* lval)
              * pointer to the struct thing..*/
             else if ((direct = cmatch('.')) || match("->")) {
                 Type *str = lval->ltype;
+
+                drop_wide_lit(lval);
                 Type *member_type;
                 int   name_result;
                 int   bias = 0;

@@ -669,39 +669,6 @@ int ispointer(Type *type)
     return type->kind == KIND_PTR || type->kind == KIND_CPTR;
 }
 
-/* 1 when a pointer cast is written in front of L"...". The tokens stay.
-   An automatic scalar initialiser parses the cast itself. */
-static int see_cast_before_wide(void)
-{
-    int yes = 0;
-
-    line_spec_begin();
-    for (;;) {
-        Type *ctype;
-
-        if (!rcmatch('('))
-            break;
-        lptr++;
-        if (!ch() || (ctype = parse_abstract_type(')')) == NULL)
-            break;
-        if (!rcmatch(')'))
-            break;
-        lptr++;
-        if (!(ispointer(ctype) || ctype->kind == KIND_ARRAY))
-            break;
-        blanks();
-        if (ch() == 'L' && nch() == '"') {
-            yes = 1;
-            break;
-        }
-        if (ch() != '(')
-            break;
-    }
-    line_spec_reject();
-    return yes;
-}
-
-
 /* The tag keeps the underlying integer. A later declarator copies the tag. */
 static void apply_enum_underlying(Type *ptr, Type *underlying)
 {
@@ -2432,13 +2399,16 @@ int declare_local(int local_static, int permit_storage)
                         setstage(&before, &start);
                         {
                             /* A wide string is not a char * or a long *.
-                               A cast in front is the conversion. */
-                            int saw_cast = see_cast_before_wide();
-
+                               void * takes it. A pointer to an array does
+                               not, on an automatic. The cast has to convert
+                               that string. A cast in sizeof, on another
+                               arm, or on another argument does not. */
                             wide_lit_expr_reset();
                             expr = expression(&vconst, &val, &expr_type);
-                            if (!saw_cast && wide_lit_expr_seen() && ispointer(type) &&
-                                (type->ptr == NULL || type->ptr->size != 2))
+                            if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
+                                ispointer(type) && type->ptr != NULL &&
+                                type->ptr->kind != KIND_VOID &&
+                                type->ptr->size != 2)
                                 errorfmt("Cannot initialise a pointer from a wide string", 1);
                         }
                         c_trunc_uchar = saved_tr;
