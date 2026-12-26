@@ -373,12 +373,7 @@ struct gototab_s {
 
 /* Defines for debugging */
 
-#define DBG_CAST1 1
-#define DBG_CAST2 2
-
 #define DBG_ARG1  11
-#define DBG_ARG2  12
-#define DBG_ARG3  13
 
 #define DBG_GOTO  14
 
@@ -440,10 +435,6 @@ struct gototab_s {
    touches the flags, and its table lists MF among them. A push/pop pair is
    still fine: MF pushed is MF popped. */
 #define CPU_POP_AF_IS_SAFE() (!IS_KR580VM1())
-
-
-
-#define INLINE_ALL   255
 
 struct parser_stack;
 
@@ -511,15 +502,6 @@ enum maths_mode {
     MATHS_AM9511  // AM9511 math processor format
 };
 
-
-
-#define dump_type(type) do { \
-        UT_string *output; \
-        utstring_new(output); \
-        type_describe(type,output); \
-        printf("%s\n", utstring_body(output)); \
-        utstring_free(output); \
-    } while (0)
 
 
 extern UT_string *debug_utstr;
