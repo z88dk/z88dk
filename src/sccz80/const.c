@@ -2342,6 +2342,88 @@ static void decompose_float(double raw, struct fp_decomposed *fs)
 }
 
 
+/* The list only grows, and only `written` changes on an element already
+   in it. A hit drops the tail and puts those flags back. A miss keeps
+   the elements the ordinary parse still references. */
+void bigconst_mark_save(struct bigconst_mark *m)
+{
+    elem_t *elem;
+    elem_t *tail = NULL;
+    int n = 0;
+
+    LL_FOREACH(bigconst_queue, elem) {
+        tail = elem;
+        n++;
+    }
+    m->n = n;
+    m->tail = tail;
+    m->flags = NULL;
+    if (n == 0)
+        return;
+    m->flags = MALLOC((size_t)n);
+    if (m->flags == NULL) {
+        fprintf(stderr, "Out of memory saving the big-constant queue\n");
+        ccabort();
+    }
+    n = 0;
+    LL_FOREACH(bigconst_queue, elem)
+        m->flags[n++] = (unsigned char)(elem->written ? 1 : 0);
+}
+
+void bigconst_mark_restore(struct bigconst_mark *m)
+{
+    elem_t *elem;
+    elem_t *tail = m->tail;
+    elem_t *next;
+    int i;
+
+    if (m->n == 0) {
+        if (tail != NULL) {
+            fprintf(stderr, "Big-constant snapshot is empty but has a tail\n");
+            ccabort();
+        }
+        elem = bigconst_queue;
+        bigconst_queue = NULL;
+        while (elem != NULL) {
+            next = elem->next;
+            free(elem);
+            elem = next;
+        }
+    } else {
+        i = 0;
+        for (elem = bigconst_queue; elem != NULL && elem != tail; elem = elem->next)
+            i++;
+        if (elem != tail || tail == NULL || i + 1 != m->n) {
+            fprintf(stderr, "Big-constant queue changed shape during a speculative parse\n");
+            ccabort();
+        }
+        i = 0;
+        for (elem = bigconst_queue; ; elem = elem->next) {
+            elem->written = m->flags[i];
+            i++;
+            if (elem == tail)
+                break;
+        }
+        elem = tail->next;
+        tail->next = NULL;
+        while (elem != NULL) {
+            next = elem->next;
+            free(elem);
+            elem = next;
+        }
+    }
+    FREENULL(m->flags);
+    m->n = 0;
+    m->tail = NULL;
+}
+
+void bigconst_mark_keep(struct bigconst_mark *m)
+{
+    FREENULL(m->flags);
+    m->n = 0;
+    m->tail = NULL;
+}
+
 elem_t *get_elem_for_fa(unsigned char fa[], double value) 
 {
     elem_t  *elem;

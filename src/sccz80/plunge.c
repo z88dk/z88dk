@@ -19,10 +19,17 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
     int const_result = opstr[0] == '&' ? 1 : 0;
     int saved_uchar = c_uchar_cast;
     int saved_tr = c_trunc_uchar;
+    int pending_sx = 0;
 
     hits = 0;
     while (1) {
         k = plnge1(heir, lval);
+        /* The operator is recorded after its right operand. a&&b&&c is
+           a, b, LAND, c, LAND. A lone operand emits nothing. */
+        if (pending_sx) {
+            sx_ev_bin(pending_sx);
+            pending_sx = 0;
+        }
         if (k == 0 && lval->is_const) {
             int value = lval->const_val != 0;
             if (opstr[0] == '&')
@@ -35,6 +42,7 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
         if (streq(line + lptr, opstr) == 2) {
             inbyte();
             inbyte();
+            pending_sx = (opstr[0] == '&') ? SXOP_LAND : SXOP_LOR;
             /* A later &&/|| operand is tested, not truncated. 200+56 is
                true as an int and false once the low byte is kept. */
             c_uchar_cast = 0;
@@ -613,16 +621,6 @@ static void set_exact_integer_result(LVALUE *left, uint64_t value)
  * shift would have kept. Any other shape leaves the ordinary ladder.
  */
 #define SX_MAX 48
-
-static int shift1_on;
-static LVALUE shift1_src;
-static char *shift1_load;
-static char *shift1_after;
-static int shift1_zload;
-static int shift1_zafter;
-static int shift1_end;
-static int64_t shift1_c;
-static int shift1_line;
 
 /* Literals the take will skip. Recorded only while matching the
    right-hand side, and dropped again when that attempt fails. */
@@ -2026,9 +2024,459 @@ static void sx_emit_adds(int n)
     ol("ld\th,0");
 }
 
+/* One reduction step. Identity constants compare by spelling, so 1 and
+   0x1 stay different operands. The skeleton below compares the value. */
+#define SX_EV_MAX   192
+#define SX_EV_POISON 1
+#define SX_EV_IDENT  2
+#define SX_EV_CONST  3
+#define SX_EV_UNARY  4
+#define SX_EV_BIN    5
+#define SX_EV_INDEX  6
+#define SX_EV_DOT    7
+#define SX_EV_ARROW  8
+
+struct sx_ev {
+    unsigned char kind;
+    unsigned char op;
+    int64_t val;
+    char text[NAMESIZE];
+};
+
+struct sx_cand {
+    int on;
+    int bare;
+    LVALUE src;
+    char *load;
+    char *after;
+    int zload;
+    int zafter;
+    int line;
+    int ev_n;
+    struct sx_ev ev[SX_EV_MAX];
+};
+
+/* Parser state the real right-hand parse can touch.
+   On a hit, restore only the rows marked restore, and do it before
+   rvalue and sx_emit so the short form's label number matches a take
+   that never parsed this side. On a miss the parse is the ordinary
+   one: restore nothing.
+   lptr       keep. It is the right-hand start, then the parser's end.
+   lineno     decline if a new line was read. The old scan was one line.
+   Zsp        not restored from here. A hit sets Zsp from cand.zload.
+   paren_nest decline if the side did not balance.
+   call_nest  decline if the side did not balance.
+   errcnt     accept. number() warned. Do not diagnose the same literal
+              again, and do not roll a real diagnostic back.
+   nxtlab     restore. On a hit the only getlabel() calls are the
+              bigconst elements freed below. &&, ||, ?: and calls
+              poison, so a hit cannot have taken those labels.
+   litptr     restore. storeq only appends, and a string poisons, so a
+              hit abandons no live literal. Bytes below litptr are not
+              written.
+   gltptr     restore. stowlit only appends on this path. A string or a
+              float poisons. Initialiser rewinds of gltptr are not this
+              skeleton.
+   litlab     restore. It is set once per function. The parse does not
+              move it.
+   bigconst_queue
+              restore on a hit. The mark keeps the element count, the
+              tail pointer and every written flag. Appended elements
+              are freed and the tail next pointer is cleared. An empty
+              queue's head is cleared. A miss keeps the queue.
+              fold_heir8_const does not do this. Its discarded count
+              already leaks on the parent, and closing that leak would
+              change the parent's output.
+   c_vol_loads decline if a volatile load ran. The wide code stays.
+   eof        decline.
+   unary_nest decline.
+   c_trunc_*  decline if any of the three differ. The close test reads
+              the pre-parse flags, which are the globals when they match.
+   c_uchar_cast* same as the trunc flags.
+   c_shiftxor_hold restore. A call argument must stay wide on the replay.
+   c_skip_uchar_extend / c_skipped_uchar_extend restore.
+   c_fold_hold restore. The right-hand side is not a discarded count.
+   c_addroff_term restore.
+   spec_quiet restore.
+   spec_errs  decline. A suppressed diagnostic is not undone by rewinding
+              the stage.
+   buffer_fps_num decline. Restoring the count would not undo bytes
+              already written to those files.
+   need_floatpack restore. A discarded float must not pull the library.
+   locptr     decline. Do not drop a symbol the side declared.
+   glbcnt     decline, for the same reason.
+   line[]     not copied. A new line advances lineno, and that declines.
+   c_fold_hold also suppresses events: the count fold parses and throws
+   the code away, and those events are not part of the operand. */
+struct sx_snap {
+    int lptr;
+    int lineno;
+    int zsp;
+    int paren;
+    int call;
+    int errcnt;
+    int nxtlab;
+    int litptr;
+    int gltptr;
+    int litlab;
+    int vol;
+    int eof;
+    int unary;
+    int tr;
+    int tr_p;
+    int tr_c;
+    int cast;
+    int cast_p;
+    int cast_c;
+    int hold;
+    int skip;
+    int skipped;
+    int fold;
+    int addroff;
+    int squiet;
+    int serrs;
+    int fps;
+    int floatpack;
+    SYMBOL *locptr;
+    int glbcnt;
+    struct bigconst_mark bq;
+};
+
+static int sx_depth;
+static int sx_ev_n;
+static int sx_ovf;
+static struct sx_ev sx_evs[SX_EV_MAX];
+static struct sx_cand sx_note;
+
+static void sx_ev_settext(struct sx_ev *ev, const char *s, int n)
+{
+    if (s == NULL || n <= 0 || n >= NAMESIZE) {
+        ev->kind = SX_EV_POISON;
+        ev->text[0] = 0;
+        return;
+    }
+    memcpy(ev->text, s, (size_t)n);
+    ev->text[n] = 0;
+}
+
+static void sx_ev_push(int kind, int op, int64_t val, const char *text, int ntext)
+{
+    struct sx_ev *ev;
+
+    if (c_fold_hold || sx_depth <= 0)
+        return;
+    if (sx_ovf)
+        return;
+    if (unary_nest > SX_MAX)
+        kind = SX_EV_POISON;
+    if (sx_ev_n >= SX_EV_MAX) {
+        sx_ovf = 1;
+        return;
+    }
+    ev = &sx_evs[sx_ev_n++];
+    ev->kind = (unsigned char)kind;
+    ev->op = (unsigned char)op;
+    ev->val = val;
+    ev->text[0] = 0;
+    if (kind == SX_EV_IDENT || kind == SX_EV_CONST
+        || kind == SX_EV_DOT || kind == SX_EV_ARROW)
+        sx_ev_settext(ev, text, ntext);
+}
+
+int sx_rec_enter(void)
+{
+    int base;
+
+    if (c_fold_hold)
+        return sx_ev_n;
+    if (sx_depth == 0) {
+        sx_ev_n = 0;
+        sx_ovf = 0;
+    }
+    base = sx_ev_n;
+    sx_depth++;
+    return base;
+}
+
+void sx_rec_leave(void)
+{
+    if (c_fold_hold)
+        return;
+    if (sx_depth > 0)
+        sx_depth--;
+}
+
+int sx_ev_mark(void)
+{
+    return sx_ev_n;
+}
+
+void sx_ev_ident(const char *name)
+{
+    int n = 0;
+
+    if (name != NULL)
+        n = (int)strlen(name);
+    sx_ev_push(SX_EV_IDENT, 0, 0, name, n);
+}
+
+void sx_ev_const(int64_t val, const char *spell, int nspell)
+{
+    sx_ev_push(SX_EV_CONST, 0, val, spell, nspell);
+}
+
+void sx_ev_unary(int op)
+{
+    sx_ev_push(SX_EV_UNARY, op, 0, NULL, 0);
+}
+
+void sx_ev_bin(int op)
+{
+    sx_ev_push(SX_EV_BIN, op, 0, NULL, 0);
+}
+
+void sx_ev_index(void)
+{
+    sx_ev_push(SX_EV_INDEX, 0, 0, NULL, 0);
+}
+
+void sx_ev_member(int arrow, const char *name)
+{
+    int n = 0;
+
+    if (name != NULL)
+        n = (int)strlen(name);
+    sx_ev_push(arrow ? SX_EV_ARROW : SX_EV_DOT, 0, 0, name, n);
+}
+
+void sx_ev_poison(void)
+{
+    sx_ev_push(SX_EV_POISON, 0, 0, NULL, 0);
+}
+
+static int sx_ev_eq(const struct sx_ev *a, const struct sx_ev *b)
+{
+    if (a->kind != b->kind || a->op != b->op)
+        return 0;
+    if (a->kind == SX_EV_IDENT || a->kind == SX_EV_CONST
+        || a->kind == SX_EV_DOT || a->kind == SX_EV_ARROW)
+        return strcmp(a->text, b->text) == 0;
+    return 1;
+}
+
+/* Shift count and mask, the old sx_exact: the constant, then one
+   optional unary +. A minus stays wide, including - -7, whose value
+   is 7. Events are innermost first. Grouping has no event. */
+static int sx_pull_exact(const struct sx_ev *ev, int n, int *ip, int64_t *val)
+{
+    int i = *ip;
+
+    if (i >= n || ev[i].kind != SX_EV_CONST)
+        return 0;
+    *val = ev[i].val;
+    i++;
+    if (i < n && ev[i].kind == SX_EV_UNARY) {
+        if (ev[i].op != '+')
+            return 0;
+        i++;
+        if (i < n && ev[i].kind == SX_EV_UNARY)
+            return 0;
+    }
+    *ip = i;
+    return 1;
+}
+
+/* Multiplier, the old sx_const plus sx_lit. One optional + directly
+   on the constant, then any number of unary -. + -27 and + +27 stay
+   wide: the extra sign is not the literal's own plus. - negates in
+   unsigned so the signed minimum is defined. */
+static int sx_pull_mulconst(const struct sx_ev *ev, int n, int *ip, int64_t *val)
+{
+    int i = *ip;
+    int64_t v;
+
+    if (i >= n || ev[i].kind != SX_EV_CONST)
+        return 0;
+    v = ev[i].val;
+    i++;
+    if (i < n && ev[i].kind == SX_EV_UNARY && ev[i].op == '+')
+        i++;
+    while (i < n && ev[i].kind == SX_EV_UNARY && ev[i].op == '-') {
+        v = (int64_t)(0 - (uint64_t)v);
+        i++;
+    }
+    if (i < n && ev[i].kind == SX_EV_UNARY)
+        return 0;
+    *ip = i;
+    *val = v;
+    return 1;
+}
+
+/* Left events, then >> 7, an optional & 1, and an optional * C.
+   C defaults to 1. bare is an unsigned or bool left, whose >> 7 is
+   already 0 or 1. Anything left over is not this pattern. */
+static int sx_match_rhs(const struct sx_ev *left, int nL,
+                        const struct sx_ev *rhs, int nR, int bare, int64_t *c)
+{
+    int i;
+    int try;
+    int64_t v = 0;
+
+    if (nL <= 0 || nL > nR)
+        return 0;
+    for (i = 0; i < nR; i++) {
+        if (rhs[i].kind == SX_EV_POISON)
+            return 0;
+    }
+    for (i = 0; i < nL; i++) {
+        if (left[i].kind == SX_EV_POISON)
+            return 0;
+        if (!sx_ev_eq(&left[i], &rhs[i]))
+            return 0;
+    }
+    if (!sx_pull_exact(rhs, nR, &i, &v) || v != 7)
+        return 0;
+    if (i >= nR || rhs[i].kind != SX_EV_BIN || rhs[i].op != SXOP_SHR)
+        return 0;
+    i++;
+    try = i;
+    if (sx_pull_exact(rhs, nR, &try, &v) && v == 1
+        && try < nR && rhs[try].kind == SX_EV_BIN && rhs[try].op == SXOP_AND)
+        i = try + 1;
+    else if (!bare)
+        return 0;
+    try = i;
+    if (sx_pull_mulconst(rhs, nR, &try, &v)
+        && try < nR && rhs[try].kind == SX_EV_BIN && rhs[try].op == SXOP_MUL) {
+        i = try + 1;
+        *c = v;
+    } else
+        *c = 1;
+    return i == nR;
+}
+
+static void sx_snap_save(struct sx_snap *s)
+{
+    s->lptr = lptr;
+    s->lineno = lineno;
+    s->zsp = Zsp;
+    s->paren = paren_nest;
+    s->call = call_nest;
+    s->errcnt = errcnt;
+    s->nxtlab = nxtlab;
+    s->litptr = litptr;
+    s->gltptr = gltptr;
+    s->litlab = litlab;
+    s->vol = c_vol_loads;
+    s->eof = eof;
+    s->unary = unary_nest;
+    s->tr = c_trunc_uchar;
+    s->tr_p = c_trunc_uchar_paren;
+    s->tr_c = c_trunc_uchar_call;
+    s->cast = c_uchar_cast;
+    s->cast_p = c_uchar_cast_paren;
+    s->cast_c = c_uchar_cast_call;
+    s->hold = c_shiftxor_hold;
+    s->skip = c_skip_uchar_extend;
+    s->skipped = c_skipped_uchar_extend;
+    s->fold = c_fold_hold;
+    s->addroff = c_addroff_term;
+    s->squiet = spec_quiet;
+    s->serrs = spec_errs;
+    s->fps = buffer_fps_num;
+    s->floatpack = need_floatpack;
+    s->locptr = locptr;
+    s->glbcnt = glbcnt;
+    bigconst_mark_save(&s->bq);
+}
+
+static void sx_snap_restore_hit(struct sx_snap *s)
+{
+    bigconst_mark_restore(&s->bq);
+    nxtlab = s->nxtlab;
+    litptr = s->litptr;
+    gltptr = s->gltptr;
+    litlab = s->litlab;
+    c_vol_loads = s->vol;
+    c_shiftxor_hold = s->hold;
+    c_skip_uchar_extend = s->skip;
+    c_skipped_uchar_extend = s->skipped;
+    c_fold_hold = s->fold;
+    c_addroff_term = s->addroff;
+    spec_quiet = s->squiet;
+    need_floatpack = s->floatpack;
+}
+
+static int sx_snap_declines(const struct sx_snap *s)
+{
+    if (lineno != s->lineno || eof != s->eof)
+        return 1;
+    if (paren_nest != s->paren || call_nest != s->call || unary_nest != s->unary)
+        return 1;
+    if (c_vol_loads != s->vol)
+        return 1;
+    if (spec_errs != s->serrs || buffer_fps_num != s->fps)
+        return 1;
+    if (locptr != s->locptr || glbcnt != s->glbcnt)
+        return 1;
+    if (c_trunc_uchar != s->tr || c_trunc_uchar_paren != s->tr_p
+        || c_trunc_uchar_call != s->tr_c)
+        return 1;
+    if (c_uchar_cast != s->cast || c_uchar_cast_paren != s->cast_p
+        || c_uchar_cast_call != s->cast_c)
+        return 1;
+    return 0;
+}
+
+/* 1: stage rewound and the short form emitted. 0: the parse stands.
+   Either way the big-constant mark is released here. */
+static int sx_commit(const struct sx_cand *cand, struct sx_snap *snap,
+                     int base, const LVALUE *keep, LVALUE *lval)
+{
+    int end;
+    int64_t c = 1;
+
+    end = sx_ev_n;
+    if (sx_ovf || sx_snap_declines(snap)
+        || base < 0 || end < base || end > SX_EV_MAX
+        || lptr < snap->lptr || !sx_pure(snap->lptr, lptr)
+        || sx_volatile_span(snap->lptr, lptr)
+        || !(sx_cast_closes(lptr) || sx_trunc_closes(lptr))
+        || !sx_match_rhs(cand->ev, cand->ev_n, sx_evs + base, end - base, cand->bare, &c)) {
+        bigconst_mark_keep(&snap->bq);
+        return 0;
+    }
+    sx_snap_restore_hit(snap);
+    stagenext = cand->load;
+    *stagenext = 0;
+    Zsp = cand->zload;
+    {
+        LVALUE loaded = cand->src;
+        rvalue(&loaded);
+    }
+    sx_emit(c);
+    *lval = *keep;
+    lval->symbol = NULL;
+    lval->ltype = type_int;
+    lval->indirect_kind = KIND_NONE;
+    lval->ptr_type = KIND_NONE;
+    lval->is_const = 0;
+    lval->const_val = 0;
+    lval->int_const_valid = 0;
+    lval->hex_valid = 0;
+    lval->binop = zxor;
+    lval->val_type = KIND_INT;
+    lval->flags = FLAGS_NONE;
+    lval->cast_type = NULL;
+    lval->offset = 0;
+    lval->base_offset = 0;
+    lval->vol_read = 0;
+    return 1;
+}
+
 void clear_uchar_shift1(void)
 {
-    shift1_on = 0;
+    sx_note.on = 0;
     sx_diag_n = 0;
 }
 
@@ -2048,17 +2496,16 @@ static void sx_diagnose_skipped(void)
 }
 
 void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
-                       char *stage_after, int zsp_after, int op_lo, int op_hi)
+                       char *stage_after, int zsp_after, int op_lo, int op_hi,
+                       int ev_base, int ev_end)
 {
-    int mul_at;
-    int end;
-    int64_t c;
     int i;
+    int n;
 
-    shift1_on = 0;
+    sx_note.on = 0;
     sx_diag_n = 0;
-    /* A call argument is copied by echoing source. The take rewinds
-       lptr across the unread right operand, so that copy loses text. */
+    /* A call argument is copied, then parsed again. Either pass would
+       rewind lptr across text the copy still has to echo. */
     if (c_shiftxor_hold)
         return;
     if (!src || stage_load == NULL || stage_after == NULL || stage_after < stage_load)
@@ -2072,62 +2519,26 @@ void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
     }
     if (line[i] != '^' || line[i + 1] == '=' || line[i + 1] == '^')
         return;
-    mul_at = i + 1;
-    sx_diag_on = 1;
-    /* _Bool is an unsigned char. A signed byte needs the & 1 mask:
-       its arithmetic >> 7 is -1 when the value is negative. */
-    end = sx_mul(mul_at, op_lo, op_hi, &c, NULL,
-                 src->ltype->isunsigned || src->ltype->isbool, 0);
-    sx_diag_on = 0;
-    if (end < 0) {
-        sx_diag_n = 0;
+    /* The xor plunge clears this buffer. The copy is the left operand. */
+    if (sx_ovf || ev_base < 0 || ev_end < ev_base || ev_end > sx_ev_n)
         return;
+    n = ev_end - ev_base;
+    if (n <= 0 || n > SX_EV_MAX)
+        return;
+    for (i = 0; i < n; i++) {
+        if (sx_evs[ev_base + i].kind == SX_EV_POISON)
+            return;
+        sx_note.ev[i] = sx_evs[ev_base + i];
     }
-    shift1_src = *src;
-    shift1_load = stage_load;
-    shift1_after = stage_after;
-    shift1_zload = zsp_load;
-    shift1_zafter = zsp_after;
-    shift1_end = end;
-    shift1_c = c;
-    shift1_line = lineno;
-    shift1_on = 1;
-}
-
-int take_uchar_shift_xor(LVALUE *lval)
-{
-    if (!shift1_on)
-        return 0;
-    if (stagenext != shift1_after || Zsp != shift1_zafter || lineno != shift1_line
-        || !(sx_cast_closes(shift1_end) || sx_trunc_closes(shift1_end))) {
-        shift1_on = 0;
-        sx_diag_n = 0;
-        return 0;
-    }
-    stagenext = shift1_load;
-    *stagenext = 0;
-    Zsp = shift1_zload;
-    rvalue(&shift1_src);
-    sx_emit(shift1_c);
-    sx_diagnose_skipped();
-    lptr = shift1_end;
-    lval->symbol = NULL;
-    lval->ltype = type_int;
-    lval->indirect_kind = KIND_NONE;
-    lval->ptr_type = KIND_NONE;
-    lval->is_const = 0;
-    lval->const_val = 0;
-    lval->int_const_valid = 0;
-    lval->hex_valid = 0;
-    lval->binop = zxor;
-    lval->val_type = KIND_INT;
-    lval->flags = FLAGS_NONE;
-    lval->cast_type = NULL;
-    lval->offset = 0;
-    lval->base_offset = 0;
-    lval->vol_read = 0;
-    shift1_on = 0;
-    return 1;
+    sx_note.ev_n = n;
+    sx_note.bare = src->ltype->isunsigned || src->ltype->isbool;
+    sx_note.src = *src;
+    sx_note.load = stage_load;
+    sx_note.after = stage_after;
+    sx_note.zload = zsp_load;
+    sx_note.zafter = zsp_after;
+    sx_note.line = lineno;
+    sx_note.on = 1;
 }
 
 /* Rewind the wide shift and emit n byte adds. The count was already
@@ -2137,7 +2548,7 @@ int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
 {
     LVALUE loaded;
 
-    if (shift1_on || c_shiftxor_hold)
+    if (sx_note.on || c_shiftxor_hold)
         return 0;
     if (!src || !lval || stage_load == NULL || n < 1 || n > 7)
         return 0;
@@ -2193,12 +2604,30 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     lval->wide_lit = 0;
     lval->wide_conv = 0;
     lval->wide_elem = 0;
-    /* The left of this operator is not the bare x<<1 we recorded,
-       unless this is the xor and the stage is still that shift. */
+    /* The recorded x<<1 belongs to this xor only while the stage still
+       ends on that shift. The right-hand side is parsed for real. A hit
+       rewinds to the byte load. A miss keeps the code just parsed.
+       Clearing the note first lets an inner xor arm its own candidate. */
+    if (oper == zxor && sx_note.on) {
+        if (stagenext != sx_note.after || Zsp != sx_note.zafter || lineno != sx_note.line)
+            sx_note.on = 0;
+        else {
+            struct sx_cand cand = sx_note;
+            struct sx_snap snap;
+            LVALUE keep = *lval;
+            int base;
+
+            sx_note.on = 0;
+            sx_snap_save(&snap);
+            base = sx_rec_enter();
+            plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+            sx_rec_leave();
+            sx_commit(&cand, &snap, base, &keep, lval);
+            return;
+        }
+    }
     if (oper != zxor)
         clear_uchar_shift1();
-    else if (take_uchar_shift_xor(lval))
-        return;
 
     savesp = Zsp;
     setstage(&before, &start);

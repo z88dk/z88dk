@@ -148,9 +148,48 @@ extern void zxor_const(LVALUE *lval, int64_t value);
 extern void clear_uchar_shift1(void);
 extern int  uchar_shift_const(int64_t *v);
 extern int  fold_heir8_const(int64_t *v);
+/* Frontier of bigconst_queue across a discarded parse.
+   flags is allocated when n > 0. Exactly one of restore or keep frees it. */
+struct bigconst_mark {
+    int n;
+    void *tail;
+    unsigned char *flags;
+};
+extern void bigconst_mark_save(struct bigconst_mark *m);
+extern void bigconst_mark_restore(struct bigconst_mark *m);
+extern void bigconst_mark_keep(struct bigconst_mark *m);
+/* Reduction-order events for one shift-xor operand. Grouping emits none. */
+#define SXOP_ADD  1
+#define SXOP_SUB  2
+#define SXOP_MUL  3
+#define SXOP_DIV  4
+#define SXOP_MOD  5
+#define SXOP_SHL  6
+#define SXOP_SHR  7
+#define SXOP_AND  8
+#define SXOP_OR   9
+#define SXOP_XOR  10
+#define SXOP_EQ   11
+#define SXOP_NE   12
+#define SXOP_LT   13
+#define SXOP_GT   14
+#define SXOP_LE   15
+#define SXOP_GE   16
+#define SXOP_LAND 17
+#define SXOP_LOR  18
+extern int  sx_rec_enter(void);
+extern void sx_rec_leave(void);
+extern int  sx_ev_mark(void);
+extern void sx_ev_ident(const char *name);
+extern void sx_ev_const(int64_t val, const char *spell, int nspell);
+extern void sx_ev_unary(int op);
+extern void sx_ev_bin(int op);
+extern void sx_ev_index(void);
+extern void sx_ev_member(int arrow, const char *name);
+extern void sx_ev_poison(void);
 extern void note_uchar_shift1(const LVALUE *src, char *stage_load, int zsp_load,
-                              char *stage_after, int zsp_after, int op_lo, int op_hi);
-extern int  take_uchar_shift_xor(LVALUE *lval);
+                              char *stage_after, int zsp_after, int op_lo, int op_hi,
+                              int ev_base, int ev_end);
 extern int  take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
                                    int n, int op_lo, int op_hi, LVALUE *lval);
 extern void zand(LVALUE *);

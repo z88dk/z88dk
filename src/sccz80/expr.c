@@ -73,6 +73,7 @@ int heir1(LVALUE* lval)
     doper = NULL;
     if (cmatch('=')) {
         char *start1, *before1;
+        sx_ev_poison();
         if (k == 0) {
             if ( lval->ltype->kind != KIND_STRUCT ) {
                 needlval();
@@ -209,6 +210,7 @@ int heir1(LVALUE* lval)
         return k;
 
     /* if we get here we have an oper= */
+    sx_ev_poison();
     if (k == 0) {
         needlval();
         return 0;
@@ -425,6 +427,7 @@ int heir1a(LVALUE* lval)
     k = heir2a(lval);
     if (cmatch('?')) {
         int saved_uchar = c_uchar_cast;
+        sx_ev_poison();
         int saved_tr = c_trunc_uchar;
 
         /* Either arm can be widened to the other arm before the cast.
@@ -583,6 +586,12 @@ int heir234(LVALUE* lval, int (*heir)(LVALUE *lval), char opch, void (*oper)(LVA
         if ((ch() == opch) && (nch() != '=') && (nch() != opch)) {
             inbyte();
             plnge2a(heir, lval, &lval2, oper, NULL, constoper, NULL);
+            if (opch == '|')
+                sx_ev_bin(SXOP_OR);
+            else if (opch == '^')
+                sx_ev_bin(SXOP_XOR);
+            else
+                sx_ev_bin(SXOP_AND);
         } else
             return 0;
     }
@@ -617,8 +626,10 @@ int heir5(LVALUE* lval)
     while (1) {
         if (match("==")) {
             plnge2a_wide(heir6, lval, &lval2, zeq, zeq, zeq_const, NULL);
+            sx_ev_bin(SXOP_EQ);
         } else if (match("!=")) {
             plnge2a_wide(heir6, lval, &lval2, zne, zne, zne_const, NULL);
+            sx_ev_bin(SXOP_NE);
         } else
             return 0;
     }
@@ -642,14 +653,18 @@ int heir6(LVALUE* lval)
     while (1) {
         if (match("<=")) {
             plnge2a_wide(heir7, lval, &lval2, zle, zle, zle_const, NULL);
+            sx_ev_bin(SXOP_LE);
         } else if (match(">=")) {
             plnge2a_wide(heir7, lval, &lval2, zge, zge, zge_const, NULL);
+            sx_ev_bin(SXOP_GE);
         } else if (ch() == '<' && nch() != '<') {
             inbyte();
             plnge2a_wide(heir7, lval, &lval2, zlt, zlt, zlt_const, NULL);
+            sx_ev_bin(SXOP_LT);
         } else if (ch() == '>' && nch() != '>') {
             inbyte();
             plnge2a_wide(heir7, lval, &lval2, zgt, zgt, zgt_const, NULL);
+            sx_ev_bin(SXOP_GT);
         } else
             return 0;
     }
@@ -661,10 +676,15 @@ int heir7(LVALUE* lval)
     int k;
     int line0;
     int op0;
+    int ev_base;
+    int ev_end;
 
     line0 = lineno;
     op0 = lptr;
+    ev_base = sx_rec_enter();
     k = plnge1(heir8, lval);
+    sx_rec_leave();
+    ev_end = sx_ev_mark();
     blanks();
     if ((streq(line + lptr, ">>") == 0) && (streq(line + lptr, "<<") == 0))
         return k;
@@ -707,6 +727,7 @@ int heir7(LVALUE* lval)
                 note = 0;
                 shconst = 0;
                 plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
+                sx_ev_bin(SXOP_SHR);
             } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
                 inbyte();
                 inbyte();
@@ -716,11 +737,12 @@ int heir7(LVALUE* lval)
                     shconst = 0;
                 }
                 plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
+                sx_ev_bin(SXOP_SHL);
             } else
                 break;
         }
         if (note && shifts == 1 && lineno == line0)
-            note_uchar_shift1(&src, stage_load, zsp_load, stagenext, Zsp, op0, op1);
+            note_uchar_shift1(&src, stage_load, zsp_load, stagenext, Zsp, op0, op1, ev_base, ev_end);
         if (shconst && shifts == 1 && lineno == line0)
             take_uchar_shift_plain(&src, stage_load, zsp_load, (int)shn, op0, op1, lval);
     }
@@ -858,8 +880,10 @@ int heir8(LVALUE* lval)
     while (1) {
         if (cmatch('+')) {
             plnge2b_if_decimal(heir9, lval, &lval2, zadd);
+            sx_ev_bin(SXOP_ADD);
         } else if (cmatch('-')) {
             plnge2b_if_decimal(heir9, lval, &lval2, zsub);
+            sx_ev_bin(SXOP_SUB);
         } else
             return 0;
     }
@@ -908,10 +932,13 @@ int heir9(LVALUE* lval)
     while (1) {
         if (cmatch('*')) {
             plnge2a_if_decimal(heira, lval, &lval2, mult, mult, mult_const, mult_dconst);
+            sx_ev_bin(SXOP_MUL);
         } else if (cmatch('/')) {
             plnge2a_wide(heira, lval, &lval2, zdiv, zdiv, zdiv_const, zdiv_dconst);
+            sx_ev_bin(SXOP_DIV);
         } else if (cmatch('%')) {
             plnge2a_wide(heira, lval, &lval2, zmod, zmod, zmod_const, NULL);
+            sx_ev_bin(SXOP_MOD);
         } else
             return 0;
     }
@@ -1025,6 +1052,7 @@ static int heira_impl(LVALUE *lval)
             buffer_fps_num = save_fps_num;
             if (!in_discarded_call_argument())
                 diagnose_incomplete_array_cast(ctype);
+            sx_ev_poison();
             /* The operand is parsed next. An unsigned-char cast is visible
                to the + inside it; any other cast hides an outer one. */
             {
@@ -1080,16 +1108,19 @@ static int heira_impl(LVALUE *lval)
     buffer_fps_num = save_fps_num;
 
     if (match("++")) {
+        sx_ev_poison();
         prestep(lval, 1, inc);
         drop_wide_lit(lval);
         return 0;
     } else if (match("--")) {
+        sx_ev_poison();
         prestep(lval, -1, dec);
         drop_wide_lit(lval);
         return 0;
     } else if (cmatch('~')) {
         if (heira(lval))
             rvalue(lval);
+        sx_ev_unary('~');
         drop_wide_lit(lval);
         if ( kind_is_floating(lval->val_type) )
             errorfmt("Unary ~ operator is not valid for floating point",1);
@@ -1117,6 +1148,7 @@ static int heira_impl(LVALUE *lval)
             rvalue(lval);
         c_uchar_cast = saved_uchar;
         c_trunc_uchar = saved_tr;
+        sx_ev_unary('!');
         drop_wide_lit(lval);
         lneg(lval);
         lval->binop = lneg;
@@ -1133,6 +1165,7 @@ static int heira_impl(LVALUE *lval)
            do once that is diagnosed. */
         if (heira(lval))
             rvalue(lval);
+        sx_ev_unary('+');
         drop_wide_lit(lval);
         promote_unary_integer(lval);
         if (!unary_plus_arithmetic(lval->ltype)) {
@@ -1146,6 +1179,7 @@ static int heira_impl(LVALUE *lval)
         if (heira(lval))
             rvalue(lval);
         set_unary_minus(0);
+        sx_ev_unary('-');
         drop_wide_lit(lval);
         promote_unary_integer(lval);
         neg(lval);
@@ -1159,6 +1193,7 @@ static int heira_impl(LVALUE *lval)
     } else if (cmatch('*')) { /* unary * */
         if (heira(lval))
             rvalue(lval);
+        sx_ev_unary('*');
         drop_wide_lit(lval);
         if (lval->ltype->ptr == NULL ) {
             errorfmt("Can't dereference", 0);
@@ -1177,9 +1212,12 @@ static int heira_impl(LVALUE *lval)
             return 1;
         }
     } else if (cmatch('&')) {
+        int took;
         /* & of a wide-string element is that string's address again.
            The element itself is not. */
-        if (heira(lval) == 0) {
+        took = heira(lval);
+        sx_ev_unary('&');
+        if (took == 0) {
             if (lval->wide_elem) {
                 lval->wide_lit = 1;
                 lval->wide_conv = 0;
@@ -1212,10 +1250,12 @@ static int heira_impl(LVALUE *lval)
     k = heirb(lval);
 
     if (match("++")) {
+        sx_ev_poison();
         poststep(k, lval, 1, inc, dec);
         drop_wide_lit(lval);
         return 0;
     } else if (match("--")) {
+        sx_ev_poison();
         poststep(k, lval, -1, dec, inc);
         drop_wide_lit(lval);
         return 0;
@@ -1355,6 +1395,7 @@ int heirb(LVALUE* lval)
                     if (base.ltype == NULL ||
                         (!ispointer(base.ltype) && base.ltype->kind != KIND_ARRAY)) {
                         errorfmt("Can't subscript", 0);
+                        sx_ev_poison();
                         junk();
                         needchar(']');
                         return 0;
@@ -1366,6 +1407,7 @@ int heirb(LVALUE* lval)
                     rvalue(lval);
                 } else if (comm == 0 && !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
                     errorfmt("Can't subscript", 0);
+                    sx_ev_poison();
                     junk();
                     needchar(']');
                     return 0;
@@ -1481,7 +1523,9 @@ int heirb(LVALUE* lval)
                     lval->wide_lit = 0;
                     lval->wide_conv = 0;
                 }
+                sx_ev_index();
             } else if (cmatch('(')) {
+                sx_ev_poison();
                 Type *return_type = type_void;
                 int   flags = 0;
                 if ( ispointer(lval->ltype) ) {
@@ -1534,6 +1578,7 @@ int heirb(LVALUE* lval)
             /* Handle structures... come in here with lval holding the previous
              * pointer to the struct thing..*/
             else if ((direct = cmatch('.')) || match("->")) {
+                int wrote_dot = direct;
                 Type *str = lval->ltype;
 
                 drop_wide_lit(lval);
@@ -1581,14 +1626,17 @@ int heirb(LVALUE* lval)
 
                 if (str == NULL ) {
                     errorfmt("Non struct type can't take member", 1);
+                    sx_ev_poison();
                     junk();
                     return 0;
                 }
                 if (name_result == 0 || (member_type = find_tag_field(str, sname, &bias)) == NULL) {
                     errorfmt("Unknown member: '%s' of struct '%s'", 1, sname, str->name);
+                    sx_ev_poison();
                     junk();
                     return 0;
                 }
+                sx_ev_member(wrote_dot ? 0 : 1, sname);
 
                 /*
                  * Here, we're trying to chase our member up, we have to be careful

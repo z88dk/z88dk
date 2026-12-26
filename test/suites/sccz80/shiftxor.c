@@ -470,6 +470,91 @@ unsigned char p_group_ok(unsigned char **pp, int i)
     return ((*pp)[i] << 1) ^ ((((*(pp))[i] >> 7) & 1) * 27);
 }
 
+/* Long-long constants in the skeleton. The short form must not keep
+   the rodata label the speculative load allocated. */
+unsigned char ull_mul(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 27ULL));
+}
+
+unsigned char ll_mul(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 27LL));
+}
+
+/* 32-bit long. This one does not use the 64-bit constant queue. */
+unsigned char l_mul(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 27L));
+}
+
+unsigned char ull_pow(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 8ULL));
+}
+
+unsigned char ll_shr(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7LL) & 1) * 27));
+}
+
+unsigned char ll_and(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1LL) * 27));
+}
+
+/* Low byte 0: the short form has no branch label of its own. */
+unsigned char ll_wide0(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 4294967296LL));
+}
+
+unsigned char ll_byte0(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 256LL));
+}
+
+/* The same bits as the multipliers above, after those functions. */
+unsigned long long ll_sink;
+
+void ull_store(void)
+{
+    ll_sink = 27ULL;
+}
+
+/* Unary minus chains on the multiplier. */
+unsigned char uminus2(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * - -27));
+}
+
+unsigned char uminus3(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * - - -27));
+}
+
+unsigned char uplus_minus(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * - +27));
+}
+
+unsigned char uminus_paren(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * (- -27)));
+}
+
+/* A minus chain on the shift or the mask stays wide. The value is
+   still 7 and 1. */
+unsigned char shr_mminus(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> - -7) & 1) * 27));
+}
+
+unsigned char and_mminus(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & - -1) * 27));
+}
+
 static void test_guards(void)
 {
     unsigned char b0[4];
@@ -631,6 +716,31 @@ static void test_guards(void)
         assertEqual(idx_assoc(row, 3), slow(0x80, 27u));
     }
     assertEqual(p_group_ok(ptrs, 1), slow(0x80u, 27u));
+
+    assertEqual(ull_mul(0x80), slow(0x80, 27u));
+    assertEqual(ull_mul(0x7f), slow(0x7f, 27u));
+    assertEqual(ll_mul(0x80), slow(0x80, 27u));
+    assertEqual(ll_mul(0), slow(0, 27u));
+    assertEqual(l_mul(0x80), slow(0x80, 27u));
+    assertEqual(ull_pow(0x80), slow(0x80, 8u));
+    assertEqual(ull_pow(0x7f), slow(0x7f, 8u));
+    assertEqual(ll_shr(0x80), slow(0x80, 27u));
+    assertEqual(ll_and(0x80), slow(0x80, 27u));
+    assertEqual(ll_wide0(0x80), ref_shl(0x80, 1u));
+    assertEqual(ll_wide0(0x3f), ref_shl(0x3f, 1u));
+    assertEqual(ll_byte0(0x80), ref_shl(0x80, 1u));
+    assertEqual(ll_byte0(0x3f), ref_shl(0x3f, 1u));
+    ull_store();
+    assertEqual((int)ll_sink, 27);
+
+    assertEqual(uminus2(0x80), slow(0x80, 27u));
+    assertEqual(uminus2(0x7f), slow(0x7f, 27u));
+    assertEqual(uminus3(0x80), slow(0x80, 229u));
+    assertEqual(uminus3(0x7f), slow(0x7f, 229u));
+    assertEqual(uplus_minus(0x80), slow(0x80, 229u));
+    assertEqual(uminus_paren(0x80), slow(0x80, 27u));
+    assertEqual(shr_mminus(0x80), slow(0x80, 27u));
+    assertEqual(and_mminus(0x80), slow(0x80, 27u));
 }
 
 int suite_shiftxor(void)

@@ -40,6 +40,7 @@ int primary(LVALUE* lval)
             k = heir1(lval);
             if (!cmatch(','))
                 break;
+            sx_ev_poison();
             if (lval->is_const) {
                 if (before)
                     clearstage(before, NULL);
@@ -62,6 +63,7 @@ int primary(LVALUE* lval)
     /* L'...' and L"..." are literals. symname() would take the L. */
     blanks();
     if (ch() == 'L' && (nch() == '\'' || nch() == '"')) {
+        sx_ev_poison();
         if (constant(lval) == 0) {
             errorfmt("Invalid expression", 0);
             vconst(0);
@@ -73,13 +75,16 @@ int primary(LVALUE* lval)
 
     if (symname(sname)) {
         if (strcmp(sname, "sizeof") == 0) {
+            sx_ev_poison();
             size_of(lval);
             return (0);
         } else if (strcmp(sname, "_Generic") == 0 && rcmatch('(')) {
             /* '(' keeps the selection operator. A variable of this name
                stays an ordinary primary. */
+            sx_ev_poison();
             return generic_selection(lval);
         } else if ( strcmp(sname, "__builtin_offsetof") == 0 ) {
+            sx_ev_poison();
             offset_of(lval);
             return(0);
         } else if (strcmp(sname, "nullptr") == 0 &&
@@ -100,6 +105,7 @@ int primary(LVALUE* lval)
             lval->val_type = KIND_INT;
             lval->flags = FLAGS_NONE;
             vconst(0);
+            sx_ev_ident("nullptr");
             return 0;
         } else if ((ptr = findloc(sname))) {
             if (ptr->storage == TYPDEF) {
@@ -110,6 +116,7 @@ int primary(LVALUE* lval)
                 lval->is_const = 1;
                 lval->const_val = 0;
                 vconst(0);
+                sx_ev_poison();
                 return 0;
             }
             /* An enumerator is a constant, not a stack slot. The same
@@ -122,6 +129,7 @@ int primary(LVALUE* lval)
                 lval->is_const = 1;
                 lval->const_val = ptr->size;
                 lval->flags = FLAGS_NONE;
+                sx_ev_ident(sname);
                 return 0;
             }
             /* A block-scope extern is not a stack slot. offset.p is the
@@ -149,9 +157,12 @@ int primary(LVALUE* lval)
                 /* djm pointer? */
                 lval->ptr_type = lval->ltype->kind == KIND_ARRAY ? lval->ltype->ptr->kind : ptr->type;
                 lval->val_type = KIND_PTR;
+                sx_ev_ident(sname);
                 return (0);
-            } else
+            } else {
+                sx_ev_ident(sname);
                 return (1);
+            }
         }
         /* djm search for local statics */
         ptr = findstc(sname);
@@ -170,6 +181,7 @@ primary_file_object:
                     lval->is_const = 1;
                     lval->const_val = ptr->size;
                     lval->flags = FLAGS_NONE;
+                    sx_ev_ident(sname);
                     return (0);
                 }
                 lval->symbol = ptr;
@@ -181,6 +193,7 @@ primary_file_object:
                     lval->ptr_type = ptr->ctype->ptr->kind;
                 }
                 if (lval->ltype->kind != KIND_ARRAY && lval->ltype->kind != KIND_STRUCT ) {
+                    sx_ev_ident(sname);
                     return (1);
                 }
                 /* Handle arrays... */
@@ -192,6 +205,7 @@ primary_file_object:
                     if ( ptr->ctype->flags & FARACC ) { lval->flags |= FARACC; }
                     lval->ptr_type = lval->ltype->ptr->kind;
                 }
+                sx_ev_ident(sname);
                 return (0);
             } else {
                 lval->symbol = ptr;
@@ -199,6 +213,7 @@ primary_file_object:
                 lval->val_type = KIND_INT;
                 lval->ptr_type = KIND_NONE;
                 lval->indirect_kind = KIND_NONE;
+                sx_ev_ident(sname);
                 return 1;
             }
         } else {
@@ -215,6 +230,7 @@ primary_file_object:
                     lval->is_const = 0;
                     lval->ptr_type = KIND_NONE;
                     lval->indirect_kind = KIND_NONE;
+                    sx_ev_ident(sname);
                     return 0;
                 }
                 errorfmt("Unknown symbol: %s", 1, sname);
@@ -223,6 +239,7 @@ primary_file_object:
                 lval->val_type = KIND_INT;
                 lval->ptr_type = KIND_NONE;
                 lval->indirect_kind = KIND_NONE;
+                sx_ev_ident(sname);
 	            return(1);
             } else {
                 /* assume it's a function we haven't seen yet */
@@ -235,6 +252,7 @@ primary_file_object:
                     lval->is_const = 0;
                     lval->ptr_type = KIND_NONE;
                     lval->indirect_kind = KIND_NONE;
+                    sx_ev_ident(sname);
                     return 0;
                 }
                 warningfmt("implicit-function-definition", "Implicit definition of function '%s' it will return an int. Prototype it explicitly if this is not what you want.", sname);
@@ -251,19 +269,42 @@ primary_file_object:
         lval->indirect_kind = KIND_NONE;
         lval->val_type = ptr->type ; /* Null function, always int */
         lval->flags = ptr->flags;
+        sx_ev_ident(sname);
         return (0);
     }
-    if (constant(lval)) {
-        // lval->ltype is set by constant()
-        lval->symbol = NULL;
-        lval->indirect_kind = KIND_NONE;
-        return (0);
-    } else {
-        errorfmt("Invalid expression", 0);
-        vconst(0);
-        junk();
-        return (0);
+    blanks();
+    {
+        int cs = lptr;
+
+        if (constant(lval)) {
+            int n = lptr - cs;
+            int i;
+            int bad = 0;
+
+            /* lval->ltype is set by constant() */
+            lval->symbol = NULL;
+            lval->indirect_kind = KIND_NONE;
+            if (!lval->int_const_valid || n <= 0 || n >= NAMESIZE)
+                bad = 1;
+            if (kind_is_floating(lval->val_type) || kind_is_fixed(lval->val_type))
+                bad = 1;
+            for (i = 0; i < n && !bad; i++) {
+                char c = line[cs + i];
+                if (c == '\'' || c == '"' || c == '.')
+                    bad = 1;
+            }
+            if (bad)
+                sx_ev_poison();
+            else
+                sx_ev_const((int64_t)lval->int_const_val, line + cs, n);
+            return (0);
+        }
     }
+    errorfmt("Invalid expression", 0);
+    sx_ev_poison();
+    vconst(0);
+    junk();
+    return (0);
 }
 
 
