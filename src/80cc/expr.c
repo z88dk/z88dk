@@ -557,6 +557,20 @@ SYMBOL *deref(LVALUE* lval, char isaddr)
     return lval->symbol;
 }
 
+/* `&x`, once lval has the pointer type. The tree is typed from it: for `&a[1]` the
+   operand is `a + 2`, which has the type of the whole array, and `&a[3] - &a[1]`
+   was divided by that. */
+static Node *address_node(LVALUE *lval)
+{
+    Node *addr;
+
+    if (lval->node == NULL)
+        return NULL;
+    addr = ast_uop(OP_ADDR, lval->node);
+    addr->type = lval->ltype;
+    return addr;
+}
+
 int heira(LVALUE *lval)
 {
     int k;
@@ -682,7 +696,8 @@ int heira(LVALUE *lval)
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            if (fn_ptr) return 0;
+            /* `*p` of a pointer to an array is that array: its address, not a load */
+            if (fn_ptr || lval->ltype->kind == KIND_ARRAY) return 0;
         }
         /* No OP_DEREF wrap here: the rvalue(lval) above already added one
            when it loaded the operand's pointer value, and the next rvalue()
@@ -715,7 +730,7 @@ int heira(LVALUE *lval)
                lvalue. Legacy emit doesn't change here (heira's result is
                already an address), but the AST shape would otherwise be
                indistinguishable from an rvalue use. */
-            if (lval->node) lval->node = ast_uop(OP_ADDR, lval->node);
+            lval->node = address_node(lval);
             return 0;
         }
         lval->ltype = make_pointer(lval->ltype);
@@ -729,12 +744,12 @@ int heira(LVALUE *lval)
                emit anything (the address is already what an lvalue
                denotes), but the AST should still wrap with OP_ADDR so
                the shape is unambiguous. */
-            if (lval->node) lval->node = ast_uop(OP_ADDR, lval->node);
+            lval->node = address_node(lval);
             return 0;
         }
         /* global & non-array */
         lval->indirect_kind = lval->symbol->ctype->kind;
-        lval->node = ast_uop(OP_ADDR, lval->node);
+        lval->node = address_node(lval);
         return 0;
     }
 

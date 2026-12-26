@@ -1167,6 +1167,7 @@ divconst_off.bin: $(SOURCES) divconst.c
 all: divconst_off.bin
 $(call longir,callkeep,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,blockscope,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,ptrrow,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,parambyte,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,bytediv,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,bytepark,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
