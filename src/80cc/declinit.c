@@ -1423,6 +1423,15 @@ again:
                         as_struct_ptype = member;
                     }
 
+                    /* The value of an object, or an element reached through a pointer
+                       object, is not known until run time. An array or a function is
+                       its own address. */
+                    if ( ispointer(type) && !complit && as_struct_ptype
+                         && as_struct_ptype->kind != KIND_FUNC && as_struct_ptype->kind != KIND_ARRAY
+                         && (!gotref || rcmatch('[') || rmatch2("->")) ) {
+                        errorfmt("Initialiser element is not a compile-time constant",1);
+                    }
+
                     if ( rcmatch('[')) {
                         if ( gotref == 0 ) {
                             errorfmt("Initialiser element is not a compile-time constant",1);

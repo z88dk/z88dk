@@ -337,6 +337,26 @@ static void decay_array(LVALUE *lval)
         lval->node = ast_cast(make_pointer(lval->ltype->ptr), lval->node);
 }
 
+/* The tree of a sum. The type that decay_array() put on an array operand goes round
+   the whole sum, so that `p->array + 1` still folds to one offset. */
+static Node *sum_node(int ast_type, LVALUE *lval, LVALUE *lval2)
+{
+    Node *l = lval->node, *r = lval2->node, *sum;
+    Type *type = NULL;
+
+    if (l && l->ast_type == OP_CAST && lval->ltype->kind == KIND_ARRAY
+        && lval2->ptr_type == KIND_NONE) {
+        type = l->type;
+        l = l->operand;
+    } else if (r && r->ast_type == OP_CAST && lval2->ltype->kind == KIND_ARRAY
+               && lval->ptr_type == KIND_NONE && ast_type == OP_ADD) {
+        type = r->type;
+        r = r->operand;
+    }
+    sum = ast_binop(ast_type, l, r);
+    return type ? ast_cast(type, sum) : sum;
+}
+
 /*
  * binary plunge to lower level (for +/-)
  */
@@ -373,7 +393,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
                 ast_literal(type_int, (zdouble)lval->ltype->ptr->size));
             lval2->const_val *= lval->ltype->ptr->size;
         }
-        lval->node = ast_binop(ast_type, lval->node, lval2->node);
+        lval->node = sum_node(ast_type, lval, lval2);
         rhs_val_type = lval2->val_type;
 
 
@@ -464,7 +484,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
             lval->node = ast_binop(OP_MULT, lval->node,
                 ast_literal(type_int, (zdouble)lval2->ltype->ptr->size));
         }
-        lval->node = ast_binop(ast_type, lval->node, lval2->node);
+        lval->node = sum_node(ast_type, lval, lval2);
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
             /* constant on right */
