@@ -3730,20 +3730,17 @@ static void declfunc(Type *functype, enum storage_type storage)
 
     prefix();
     outname(currfn->name, dopref(currfn));
-    col(); /* print function name */
     if (dopref(currfn) == NO) {
         nl();
         GlobalPrefix(); outname(currfn->name, YES); nl();
         prefix();
         outname(currfn->name, YES);
-        col();
         // And now the clang version
         nl();
         GlobalPrefix(); outstr("__"); outname(currfn->name, YES); ;nl();
         prefix();
         outstr("__");
         outname(currfn->name, YES);
-        col();
     }
     nl();
     reset_namespace();

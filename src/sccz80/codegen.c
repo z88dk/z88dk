@@ -5765,12 +5765,6 @@ void printlabel(int label)
     outfmt("i_%d", label);
 }
 
-/* Print a label suffix */
-void col(void)
-{
-    //outstr(":");
-}
-
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */

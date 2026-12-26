@@ -111,7 +111,6 @@ int initials(const char *dropname, Type *type)
     }
     prefix();
     outname(dropname, YES);
-    col();
     nl();
 
     if (cmatch('{')) {
@@ -181,7 +180,6 @@ void emit_implicit_func(SYMBOL *sym)
     gen_switch_section(get_section_name(sym->ctype ? sym->ctype->namespace : NULL, c_rodata_section));
     prefix();
     outname(sym->name, YES);
-    col();
     nl();
     defmesg();
     outstr(text);

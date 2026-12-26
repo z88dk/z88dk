@@ -76,7 +76,6 @@ void postlabel(int label)
 {
     prefix();
     printlabel(label);
-    col();
     nl();
 }
 

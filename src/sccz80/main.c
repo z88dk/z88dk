@@ -754,7 +754,6 @@ void dumpvars(void)
             if ( ptr->bss_section ) gen_switch_section(ptr->bss_section);
             prefix();
             outname(ptr->name, 1);
-            col();
             defstorage();
             outdec(ptr->ctype->size);
             nl();
@@ -782,7 +781,6 @@ void dumplits(
             gen_switch_section(c_rodata_section); // gen_switch_section("text");
             prefix();
             queuelabel(queuelab);
-            col();
             nl();
         }
         k = 0;

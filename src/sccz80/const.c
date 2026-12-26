@@ -2429,7 +2429,6 @@ void write_constant_queue(void)
             gen_switch_section(c_rodata_section);
             prefix();
             queuelabel(elem->litlab);
-            col();
             nl();
             if ( elem->kind == KIND_DOUBLE) {
                 if ( c_double_strings ) {
