@@ -364,3 +364,23 @@ Do not write these onto the wiki until they merge.
 | https://github.com/z88dk/z88dk/pull/3318 | Draft. 80cc as the default compiler. Not merged. | Do not say 80cc is the default. sccz80 stays the default in the README and on `Compilers`. |
 | https://github.com/z88dk/z88dk/pull/2850 | Still open. The earlier Vz200 row still applies. | `Platform---VZ200`. No edit until merge. |
 | https://github.com/z88dk/z88dk/pull/2155 | Still open. Host debugger. The earlier row still applies. | No platform page. |
+
+## Parsed patches — product commits `71b52c6ee4`..`3e7b1f9af0`
+
+Added **2026-12-26**. Product HEAD is `3e7b1f9af08bfe47a8130bd4b449fc1ac83d2850` (merge of #3453). Wiki clone at the start of this pass is `b86b73c`. Page sentences from this pass are the wiki commit recorded in the report for `fm/z88dk-docs-c90c99`. That commit is local. It is not on a remote.
+
+The hunk is the fact. A subject is only a filter. Rows below are the language merges that change a compiler sentence. The rest of this range is the skip line.
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `8a9e47a69b` (#3445), first-parent diff in `src/sccz80` | `declinit.c`, `expr.c`, `plunge.c`, and `primary.c` change static offsets, pointer scale, unary plus, `sizeof`, and narrow unsigned bit-field promotion. | [sccz80](Compiler---sccz80) gaps. The old "rejected" list is not restated. Checked with the wiki commit for this pass. |
+| `e0f88c5e2a` (#3447), first-parent diff in `src/sccz80` | `declparse.c` accepts `long double` as `double`. The same diff adjusts a function parameter to a pointer, a K&R struct parameter, a label that is a typedef name, and an incomplete tentative array. The guide changes four lines. | `Compiler---sccz80` and the architecture guide section 3. `long double` is not a rejected C99 item. Checked with this pass. |
+| `4079ded233` (#3449), first-parent diff in `src/sccz80` | `declparse.c` and `expr.c` add block tags, enumerator scope, implicit int, a static string address offset, and an integer subscript on the left of the brackets. The guide changes eight lines. | `Compiler---sccz80`. No page stated the old rejection as the current rule. Checked with this pass. |
+| `3e7b1f9af0` (#3453), first-parent diff in `src/sccz80` | `const.c` and `declinit.c` accept an unbraced subaggregate and a wide literal of 16-bit code units. | `Compiler---sccz80`. Wide literals leave the rejected list. Checked with this pass. |
+| This pass, guide section 3b | The guide's rejected list still named `_Bool`, wide literals, character UCN escapes, and digraphs. Probes on `3e7b1f9af0` accept those. Digraphs are rewritten by `z88dk-ucpp`. Remaining gaps are struct return, `auto`/`register` after the type, identifier UCN, multi-file `inline`, a second partial designator, the three complex headers, and classic `stdarg`. | Architecture guide section 3a and section 3b. `Compilers` standards cell. `Compiler-support` sccz80 sentence. |
+
+### Skipped
+
+| Source | Why it was left closed |
+|--------|------------------------|
+| `71b52c6ee4`..`3e7b1f9af0`, except the four merges above | 80cc code generation, sccz80 peepholes, host tools, and tests. No platform page states the old behaviour. `-compiler=x80cc` was already a section on `Compiler-support`. This pass adds the accepted names to `Tool---zcc`. The help paste now matches `zcc +test -h`, which still prints `script`. |

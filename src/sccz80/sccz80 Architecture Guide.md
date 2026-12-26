@@ -5,7 +5,8 @@ is the model to keep. Later work maintains that model. It does not add a
 pass, a frame pointer, or a second declaration grammar.
 
 sccz80 is not a C99 compiler. The features it accepts beyond C90, and the
-features it rejects, are in section 3a. z88dk-ucpp implements C99
+features it rejects, are in section 3a. Section 3b names the C90 and C99
+gaps that remain. z88dk-ucpp implements C99
 preprocessing for this compiler, and it also performs some C23 preprocessor
 work. That work is not switched off for sccz80. zcc -std= does not change
 sccz80 or that preprocessor. __STDC_VERSION__ stays 199901L.
@@ -225,8 +226,11 @@ Accepted:
 - A flexible array member, including `arr[0]`, as the last member.
 - `for (int i = ...)`. A storage class in that position is an error.
 - A declaration may follow a statement in the same block.
-- A scalar may be initialised with `{expr}`, or with `{}`. The empty form is
-  zero. File scope accepts both.
+- A scalar may be initialised with `{expr}`. That form is C90. An empty
+  `{}` is also accepted. The empty form is zero. File scope accepts both.
+- `_Bool`. A stored non-zero value becomes 1. A stored zero stays 0.
+- A wide character literal and a wide string literal. The prefix is `L`.
+  The code unit is 16 bits. `sizeof(L'A')` is 2. `sizeof(L"AB")` is 6.
 - A known-size automatic aggregate may initialise scalar leaves at run time.
   An unsized aggregate, a non-constant bitfield, and a compound literal stay
   rejected.
@@ -264,23 +268,106 @@ Rejected:
   a flexible array member (`[]` and `[0]`), a parameter written
   `int a[]`, and an incomplete `extern int a[]` stay accepted.
 - Compound literals.
-- `_Bool` and `_Complex`.
-- Wide literals, universal character names as characters, and digit
-  separators in a C token. A digit separator inside `#if` is the
+- `_Complex`.
+- Universal character names in identifiers. A `\u` or `\U` escape in a
+  character or string literal is accepted. The bytes are UTF-8.
+  Section 3b states why an identifier still rejects the escape.
+- Digit separators in a C token. A digit separator inside `#if` is the
   preprocessor's, and the token that reaches sccz80 is unchanged.
 - `constexpr`, a `0o` octal prefix, a `u8` string prefix, `_Thread_local`, a
   declaration in `if`, `typeof_unqual`,
   `auto` as type inference, and `_Alignof`. `_Alignof` is an ordinary
   identifier.
-- Digraph spellings. ucpp tokenises them and its text output keeps the
-  digraph. sccz80 rejects that spelling.
 - C99 inline substitution, and a file-scope `_Static_assert`.
+  Section 3b states the inline rule. A statement `_Static_assert` is
+  accepted, as the list above says.
 
 z88dk-ucpp also accepts C23 preprocessor forms on this path (`#elifdef`,
 `#elifndef`, `#embed`, `__COUNTER__`, `__VA_OPT__`, `__has_include`,
 `__has_embed`, `__has_c_attribute`, an omitted variadic argument). `-std=`
-does not turn them off for sccz80. Phase-1 universal character names are not
+does not turn them off for sccz80. z88dk-ucpp rewrites a digraph to the
+matching punctuator. The forms are `<%`, `%>`, `<:`, `:>`, `%:`, and `%:%:`.
+A zcc compile accepts those forms. Phase-1 universal character names are not
 applied unless the preprocessor is given that switch. zcc does not pass it.
+
+## 3b. Gaps that remain
+
+The C90 forms closed by parts 1 to 4 are accepted on this tree. The parser
+still emits code as it reads. It does not keep a function body for a later
+pass. A struct return and classic stdarg are shared call conventions. The
+other gaps are forms this compiler keeps.
+
+### Struct and union return
+
+A function that returns a struct or a union returns a pointer. The compiler
+warns and converts the type. `HL` holds the pointer. There is no hidden
+result pointer. An assignment of that call to a struct object is rejected.
+The diagnostic is `Cannot assign to aggregate`. A `long long` return is a
+different rule. Section 12 states the pointer model.
+
+The call is emitted while the parser reads it. The argument order is the
+library convention. 80cc, zsdcc, and the libraries share it. A value return
+would change every caller. The compiler has no stored function body to
+rewrite.
+
+### `auto` and `register` after the type
+
+`auto` and `register` before the type word are storage classes. After the
+type word the same spellings are names. `int register` declares an object
+named `register`. `register int x` is still storage.
+
+Headers in this tree use `register` as a name. The reader keeps that
+spelling. This is a deliberate C90 deviation.
+
+### Universal character names in identifiers
+
+A `\u` or `\U` escape in a character or string literal is accepted. The
+bytes are UTF-8. `"caf\u00e9"` is six bytes. `'\u0041'` is 65. The same
+escape in an identifier is rejected.
+
+The lexer turns an identifier into one assembler symbol as it reads the
+name. It has no later pass that encodes a universal character name.
+
+### `inline` in more than one file
+
+`inline` may repeat. It is not a storage class. The compiler does not
+replace a call with the function body. A non-static inline function is an
+external definition in that file. Two files that each define it fail at
+link. A `static inline` function stays in its own file.
+
+The definition is emitted when the parser sees it. The compiler does not
+choose one file to own the external copy.
+
+### Partial designators for one member
+
+A designator may name a member out of order. One chain, such as `.a.x`, is
+accepted. A braced member, `.a = { .x = 1, .y = 2 }`, is accepted. A second
+partial designator for the same member is an error. The diagnostic is
+`Partial designated initialisers for the same member are not supported`.
+A later full designator for that member replaces the earlier value.
+
+Each partial initialiser is already text in a buffer. The compiler does not
+merge two such texts into one member.
+
+### Absent complex headers
+
+`<tgmath.h>`, `<fenv.h>`, and `<complex.h>` are not in the include tree.
+A compile that includes one of them stops. The diagnostic names the missing
+file. `_Complex` is rejected. `__STDC_NO_COMPLEX__` is predefined as 1.
+
+A complex value needs a kind the code generator does not have. Those
+headers would use that kind.
+
+### Classic `stdarg`
+
+Classic `<stdarg.h>` does not follow ISO variadic rules. The function
+`two(int a, int b, ...)` is called as `two(11, 22, 1, 2, 3, -1)`. `a` reads
+as 3 and `b` reads as -1. The first `va_arg` reads 22. The sccz80 suite
+locks those values. The same call under 80cc prints the same three numbers.
+
+Arguments are pushed in library order as the call is parsed. The header
+walks that stack. A fix changes sccz80, 80cc, and the classic library
+together.
 
 ---
 
