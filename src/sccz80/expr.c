@@ -1598,7 +1598,7 @@ int heirb(LVALUE* lval)
                     rvalue(lval);
                 }
 
-                debug(DBG_FAR1, "prev=%s name=%s flags %d oflags %d", lval->symbol->name, ptr->name, lval->flags, lval->oflags);
+                debug(DBG_FAR1, "prev=%s name=%s flags %d", lval->symbol->name, ptr->name, lval->flags);
                 flags = member_type->flags;
 
                 // We need to acccess via FARACC if:
