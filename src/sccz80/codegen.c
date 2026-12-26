@@ -4375,12 +4375,6 @@ void eq0(LVALUE* lval, int label)
 {
     check_lastop_was_comparison(lval);
     switch (lval->val_type) {
-#ifdef CHARCOMP0
-    case KIND_CHAR:
-        ol("ld\ta,l");
-        ol("and\ta");
-        break;
-#endif
     case KIND_LONGLONG:
         callrts("l_i64_eq0");
         break;

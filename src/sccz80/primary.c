@@ -1033,12 +1033,6 @@ void rvalue(LVALUE* lval)
         gen_load_indirect(lval);
     }
     if (lval->cast_type ) docast(lval, lval);
-#if DEBUG_SIGN
-    if (lval->ltype->isunsigned ) 
-        ol("; unsigned");
-    else
-        ol("; signed");
-#endif
 }
 
 /* Check the comparison range, try to determine always true/false conditions */
