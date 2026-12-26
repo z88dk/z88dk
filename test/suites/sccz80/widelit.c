@@ -40,6 +40,14 @@ char *ca = (char *)&L"AB"[1];
 char *cfp = (char *)(L"AB") + 2;
 char *cfdeep = (char *)(((L"AB"))) + 2;
 char *cfarr[2] = { (char *)(L"AB") + 2, 0 };
+/* Adjacent wide pieces are one literal. The cast converts that
+   literal, and + 2 is two bytes, so the pointer lands on 'B'. */
+#define WIDE_CAT L"AB" L"CD"
+char *ccat = (char *)L"AB" L"CD" + 2;
+char *ccatq = (char *)L"AB" L"CD";
+char *ccat_arr[2] = { (char *)L"AB" L"CD" + 2, 0 };
+char *ccat_mac = (char *)WIDE_CAT + 2;
+char *ccat_wrap = (char *)(L"AB" L"CD") + 2;
 void *vp = &L"AB"[1];
 const void *cvp = &L"AB"[1];
 void *vps[1] = { &L"AB"[1] };
@@ -67,6 +75,9 @@ static void test_wide(void)
     char *csz = (char *)(L"AB" + sizeof((char *)0));
     char *cdeep = (char *)((((L"AB")))) + 2;
     char *ctern = (char *)(L"AB" ? L"AB" : L"CD");
+    static char *ccat_st = (char *)L"AB" L"CD" + 2;
+    char *ccat_auto = (char *)L"AB" L"CD" + 2;
+    char *ccat_autoq = (char *)L"AB" L"CD";
     void *avp = &L"AB"[1];
     const void *acvp = &L"AB"[0];
     static int local[] = L"Z";
@@ -147,6 +158,25 @@ static void test_wide(void)
     assertEqual(cfdeep[0], 'B');
     assertEqual(cfarr[0][0], 'B');
     assertEqual((int)cfarr[1], 0);
+    assertEqual(ccat[0], 'B');
+    assertEqual(ccat[-2], 'A');
+    assertEqual(ccatq[0], 'A');
+    assertEqual(ccatq[2], 'B');
+    assertEqual(ccatq[4], 'C');
+    assertEqual(ccatq[6], 'D');
+    assertEqual(ccatq[8], 0);
+    assertEqual(ccat_arr[0][0], 'B');
+    assertEqual((int)ccat_arr[1], 0);
+    assertEqual(ccat_mac[0], 'B');
+    assertEqual(ccat_mac[-2], 'A');
+    assertEqual(ccat_wrap[0], 'B');
+    assertEqual(ccat_st[0], 'B');
+    assertEqual(ccat_st[-2], 'A');
+    assertEqual(ccat_auto[0], 'B');
+    assertEqual(ccat_auto[-2], 'A');
+    assertEqual(ccat_autoq[0], 'A');
+    assertEqual(ccat_autoq[4], 'C');
+    assertEqual(ccat_autoq[8], 0);
     assertEqual(cfst[0], 'B');
     assertEqual(ccomma[0], 'A');
     assertEqual(csz[0], 0);

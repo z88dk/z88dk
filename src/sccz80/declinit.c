@@ -1271,8 +1271,32 @@ int agg_init(Type *type, int isflexible)
     return agg_init2(type, isflexible, 0, 0);
 }
 
-/* Parentheses that wrap only the string at lptr. (L"AB") is 1.
-   L"AB" is 0. (L"AB" + 1) is not a wrap. The tokens stay put. */
+/* One literal piece at lptr: "..." or L"...". An incomplete piece
+   is not a string. The caller rewinds the line. */
+static int skip_string_piece(void)
+{
+    if (ch() == 'L' && nch() == '"')
+        lptr++;
+    if (ch() != '"')
+        return 0;
+    lptr++;
+    while (ch() && ch() != '"') {
+        if (ch() == '\\' && nch())
+            lptr++;
+        if (ch())
+            lptr++;
+    }
+    if (ch() != '"')
+        return 0;
+    lptr++;
+    blanks();
+    return 1;
+}
+
+/* Parentheses that wrap only the literal at lptr. (L"AB") is 1.
+   L"AB" is 0. Adjacent pieces are one literal: L"AB" L"CD" is 0
+   and (L"AB" L"CD") is 1. (L"AB" + 1) is not a wrap. The tokens
+   stay put. */
 static int string_wrap_count(void)
 {
     int wraps = 0;
@@ -1284,32 +1308,21 @@ static int string_wrap_count(void)
         lptr++;
         wraps++;
     }
-    if (ch() == 'L' && nch() == '"')
-        lptr++;
-    if (ch() != '"')
+    if (!skip_string_piece())
         ok = 0;
     else {
-        lptr++;
-        while (ch() && ch() != '"') {
-            if (ch() == '\\' && nch())
-                lptr++;
-            if (ch())
-                lptr++;
-        }
-        if (ch() != '"')
-            ok = 0;
-        else {
-            lptr++;
-            blanks();
-            if (ch() == '"' || (ch() == 'L' && nch() == '"'))
+        /* L"AB" L"CD" is one operand. qstr() still rejects a wide
+           piece next to a narrow piece. */
+        while (ok && (ch() == '"' || (ch() == 'L' && nch() == '"'))) {
+            if (!skip_string_piece())
                 ok = 0;
-            for (i = 0; ok && i < wraps; i++) {
-                if (ch() != ')')
-                    ok = 0;
-                else {
-                    lptr++;
-                    blanks();
-                }
+        }
+        for (i = 0; ok && i < wraps; i++) {
+            if (ch() != ')')
+                ok = 0;
+            else {
+                lptr++;
+                blanks();
             }
         }
     }
