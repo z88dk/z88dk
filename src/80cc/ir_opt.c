@@ -19,6 +19,14 @@ extern int ir_cpu_const_store_ok(int width);
 #include <stdint.h>
 #include <limits.h>
 
+/* A parameter has a value on entry, so a def in the body is its second. A pass that looks
+   for values with one def starts its counts here, before it counts the ops. */
+static void count_entry_defs(const Func *f, int *ndef)
+{
+    for (int v = 0; v < f->n_vregs; v++)
+        if (f->vregs[v].flags & IR_VREG_PARAM) ndef[v]++;
+}
+
 /* Shadow entry: the most recent IR_ST_MEM at this address; the stored
    vreg is the value live there until invalidated.
 
@@ -1217,6 +1225,7 @@ int ir_opt_licm(Func *f)
         free(pre_header);
         return 0;
     }
+    count_entry_defs(f, def_count);
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
         for (int j = 0; j < bb->n_ops; j++) {
@@ -1552,6 +1561,25 @@ static int hoist_loop_members(const Func *f, const char *dom, int h, char *mem, 
     return size;
 }
 
+/* May the first n ops of bb run twice in a row with the result of once? Not when one of
+   them writes a value that it, or an op before it, read on the way in. */
+static int header_repeatable(const BB *bb, int n)
+{
+    for (int j = 0; j < n; j++) {
+        int d[16], nd = ir_op_defs(&bb->ops[j], d, 16);
+        for (int k = 0; k < nd; k++) {
+            int written = 0;
+            for (int i = 0; i <= j && !written; i++) {
+                int u[16], nu = ir_op_uses(&bb->ops[i], u, 16);
+                for (int q = 0; q < nu; q++) if (u[q] == d[k]) return 0;
+                int e[16], ne = ir_op_defs(&bb->ops[i], e, 16);
+                for (int q = 0; q < ne; q++) if (e[q] == d[k]) written = 1;
+            }
+        }
+    }
+    return 1;
+}
+
 /* Try the loop with header h; returns 1 if a call moved out of it. */
 static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
                            const int *dcnt, const int *dbb, const int *didx,
@@ -1609,7 +1637,10 @@ static int licm_calls_loop(Func *f, const char *dom, int h, const char *mem,
                 OpKind k = hb->ops[j].kind;
                 if (k == IR_CALL || k == IR_HCALL || k == IR_SWITCH) plain = 0;
             }
-            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2])
+            /* The copy runs as well as the header itself, so running the test twice must be
+               the same as once: `while (n--)` steps n in it. */
+            if (plain && l1 >= 0 && l1 < n && l2 >= 0 && l2 < n && mem[l1] != mem[l2]
+                && header_repeatable(hb, hn - 2))
                 t_in = mem[l1] ? l1 : l2;
         }
     }
@@ -1676,6 +1707,7 @@ static int licm_calls_once(Func *f)
     if (in_loop && hdr && end && stk && order && size && dcnt && dbb && didx
         && in_defs && mem) {
         licm_find_loops_dom(f, in_loop, hdr, end, &dom);
+        count_entry_defs(f, dcnt);
         for (int b = 0; b < n; b++)
             for (int j = 0; j < f->bbs[b].n_ops; j++) {
                 int defs[16];
@@ -3495,6 +3527,7 @@ static void cse_sym_canon(const Func *f, CseAlias *a)
     int nv = f->n_vregs;
     int *ndef = calloc((size_t)nv, sizeof(int));
     if (!ndef) return;
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int defs[8];
@@ -6702,6 +6735,7 @@ int ir_opt_byte_cleanup(Func *f)
     int *ndef = calloc((size_t)(nv > 0 ? nv : 1), sizeof *ndef);
     const Op **def = calloc((size_t)(nv > 0 ? nv : 1), sizeof *def);
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
@@ -8030,6 +8064,7 @@ int ir_opt_bswap_fold(Func *f)
     int *ndef = calloc((size_t)nv, sizeof(int));
     const Op **def = calloc((size_t)nv, sizeof(const Op *));
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             const Op *o = &f->bbs[b].ops[j];
@@ -8149,6 +8184,7 @@ static int mulu32_const_once(Func *f)
     int *ndef = calloc((size_t)nv, sizeof(int));
     const Op **def = calloc((size_t)nv, sizeof(const Op *));
     if (!ndef || !def) { free(ndef); free(def); return 0; }
+    count_entry_defs(f, ndef);
     for (int b = 0; b < f->n_bbs; b++)
         for (int j = 0; j < f->bbs[b].n_ops; j++) {
             int d[8]; int nd = ir_op_defs(&f->bbs[b].ops[j], d, 8);
@@ -9374,8 +9410,13 @@ int ir_opt_insert_long_pushes(Func *f, int allow_regular)
                        src[0] absorb it directly via the option-B
                        fastpath. SHL/SHR/NOT/NEG/MOV are single-source
                        and need the POP to materialize DEHL. SUB now has
-                       a bytewise stack consumer for either operand order. */
-                    if (use_op->kind == IR_ADD
+                       a bytewise stack consumer for either operand order.
+                       With a constant operand (src[1] == -1), or the same value
+                       twice, there is no such fastpath: it loads the value,
+                       so it needs the POP. */
+                    if (use_op->src[1] < 0 || use_op->src[1] == dst)
+                        absorbs = 0;
+                    else if (use_op->kind == IR_ADD
                      || use_op->kind == IR_AND || use_op->kind == IR_OR
                      || use_op->kind == IR_XOR
                      || use_op->kind == IR_SUB)

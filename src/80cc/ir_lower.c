@@ -12173,6 +12173,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     int dsd_retry = 0;       /* [dead-slot-drop] 1 = dropped, 2 = restored */
     dsd_narrow_only = 0;
     int ssr_off = 0, ssr_viol = 0;   /* [ss-evidence] fallen back / to fall back */
+    char *ss_keep = NULL; int ss_nkeep = 0, ss_tries = 0;   /* stores the check found live, by op number */
     long dsd_pre = 0;        /* render size before the drop */
     dsd_ncand = 0;
     int bpk_done = 0;        /* [byte-park] 1 = parked, not yet accepted, 2 = settled */
@@ -12364,10 +12365,16 @@ static int ir_lower_func_body(FILE *out, Func *f)
             signed char *store_dead = L.ss_pinned ? NULL
                 : ss_compute_dead(f, op_base, total_ops, op_store,
                                   op_reload, op_cacheread);
+            /* A store an earlier attempt dropped and then found it needed. */
+            if (store_dead && ss_keep && ss_nkeep == total_ops)
+                for (int g = 0; g < total_ops; g++)
+                    if (ss_keep[g]) store_dead[g] = 0;
             /* [ss-evidence] Pass 2 records its own reads: a store it
                dropped must still be dead by them. */
-            if (ssr_mode)
+            if (ssr_mode) {
                 memset(ssr_read, 0, (size_t)ssr_nops * SSR_K * 2 * sizeof(int));
+                for (int i = 0; i < osz * 2; i++) op_reload[i] = op_cacheread[i] = -1;
+            }
             /* Pass 2: skip the dead stores. */
             L.ss_store_dead = store_dead;
             L.ss_phase = store_dead ? 2 : 0;
@@ -12377,11 +12384,19 @@ static int ir_lower_func_body(FILE *out, Func *f)
             L.ss_phase = 0;
             L.ss_store_dead = NULL;
             if (rc == 0 && ssr_mode && store_dead) {
-                signed char *chk = ssr_bail ? NULL
+                signed char *chk = (ssr_bail || L.ss_pinned) ? NULL
                     : ss_compute_dead(f, op_base, total_ops, op_store,
                                       op_reload, op_cacheread);
                 for (int g = 0; g < total_ops; g++)
-                    if (store_dead[g] && (!chk || !chk[g])) { ssr_viol = 1; break; }
+                    if (store_dead[g] && (!chk || !chk[g])) {
+                        ssr_viol = 1;
+                        if (ss_nkeep != total_ops) {
+                            free(ss_keep);
+                            ss_keep = calloc((size_t)osz, 1);
+                            ss_nkeep = ss_keep ? total_ops : 0;
+                        }
+                        if (ss_keep) ss_keep[g] = 1;
+                    }
                 free(chk);
             }
             free(store_dead);
@@ -12402,7 +12417,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
        again with the store kept by the conservative rule. */
     if (ssr_viol && rout != out) {
         ssr_viol = 0;
-        ssr_off = 1;
+        ssr_off = !ss_keep || ++ss_tries >= 4;   /* checked again, unless it does not settle */
         free(bb_hl_out_p1); bb_hl_out_p1 = NULL;
         fclose(rout);
         if (!opt_disabled("hlpin-reset")) hlpin_off = 0;   /* [hl-pin] this retry may remove what the pin tripped on */
@@ -12737,6 +12752,7 @@ static int ir_lower_func_body(FILE *out, Func *f)
     free(dsd_drop); dsd_drop = NULL; dsd_drop_nv = 0;
     free(bpk_home); bpk_home = NULL;
     free(bpk_slots);
+    free(ss_keep);
     /* [IR_IX_VERIFY] sp-mode INDEX-preservation completeness check (debug-gated):
        if the render touched IX/IY but frame_has_saved_ix/iy decided NOT to save
        it, the caller's callee-saved index reg is clobbered — a hole in the save

@@ -3384,6 +3384,8 @@ static int cmp_bytewise_mem_shape_ok(const Func *f, const Op *o)
     /* Remat constants have no reliable slot content — read via rematerialisation,
        not a byte-walk. See op_is_ixd_slot / load_binop_operands. */
     if (g_hc.remat_def && (g_hc.remat_def[s0] || g_hc.remat_def[s1])) return 0;
+    /* Also asked before the slots are assigned, when there are none to read. */
+    if (!f->vreg_spill_slot || slot_off(f, s0) < 0 || slot_off(f, s1) < 0) return 0;
     int ix0 = slot_ix_off(f, s0), ix1 = slot_ix_off(f, s1);
     if (!fp_offset_fits(ix0) || !fp_offset_fits(ix0 + 1)) return 0;
     if (!fp_offset_fits(ix1) || !fp_offset_fits(ix1 + 1)) return 0;

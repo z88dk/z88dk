@@ -2353,6 +2353,13 @@ static int crit_slotless_bc_at(const Func *f, int v, int g)
     return !(f->vregs[v].flags & (IR_VREG_BC_PACK | IR_VREG_CALL_SPLIT));
 }
 
+/* Does v hold a value before op g? A range that starts at g is normally g's own result, but
+   a parameter has its value on entry, and its range starts at op 0 all the same. */
+static int range_enters(const Func *f, int v, const LiveRange *lr, int g)
+{
+    return lr->start < g || (lr->start == g && g == 0 && (f->vregs[v].flags & IR_VREG_PARAM));
+}
+
 static int crit_live_plain_bc(const Func *f)
 {
     int g;
@@ -2375,7 +2382,7 @@ static int crit_live_plain_bc(const Func *f)
         if (!crit_slotless_bc_at(f, v, g)) continue;
         lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
@@ -2525,7 +2532,7 @@ static int bc_tenant_live_here(const Func *f)
         if (!bc_plain_tenant(f, v)) continue;
         const LiveRange *lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
@@ -2543,7 +2550,7 @@ static int bc_any_home_live_across_here(const Func *f)
         if (p != IR_PR_BC && p != IR_PR_C && p != IR_PR_B) continue;
         const LiveRange *lr = ir_live_range(f, v);
         if (!lr || lr->start < 0) return 1;
-        if (lr->start < g && lr->end > g) return 1;
+        if (range_enters(f, v, lr, g) && lr->end > g) return 1;
     }
     return 0;
 }
