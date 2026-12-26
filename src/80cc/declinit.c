@@ -1006,68 +1006,34 @@ static SYMBOL *init_compound_literal(int gotref)
    parenthesis belong to an outer expression init() does not parse. */
 static int init_inner(Type *type, int dump, Node **out_node);
 
-/* An address constant: a file-scope object or a function, or a string literal
-   (`str`, `off` is its place in the pool), plus a byte offset. With neither it is
-   the fixed address `off`. */
-typedef struct {
-    SYMBOL *sym;
-    int     str;
-    int32_t off;
-} AddrConst;
-
-/* Is the tree an address constant? The parser has scaled every offset by its type.
-   `addr` is set for the operand of `&`: there a scalar stands for its address, and
-   elsewhere for its value. */
-static int address_constant(Node *n, int addr, AddrConst *out)
+/* Emit the word of an address constant, and its tree for the caller. */
+static void init_address(const ConstValue *cv, Type *type, int dump, Node **out_node)
 {
-    if ( n == NULL )
-        return 0;
-    switch ( n->ast_type ) {
-    case AST_GLOBAL_VAR: {
-        Type *t = n->sym ? n->sym->ctype : NULL;
-
-        if ( t == NULL || t->isfar )
-            return 0;
-        if ( !addr && t->kind != KIND_ARRAY && t->kind != KIND_FUNC && t->kind != KIND_STRUCT )
-            return 0;
-        out->sym = n->sym;
-        out->off = 0;
-        return 1;
-    }
-    case AST_STR_LIT:
-        out->str = 1;
-        out->off = (int32_t)n->zval;
-        return 1;
-    case AST_LITERAL:
-        if ( n->type == NULL || (!kind_is_integer(n->type->kind) && n->type->kind != KIND_PTR) )
-            return 0;
-        out->off = (int32_t)n->zval;
-        return 1;
-    case OP_ADDR:
-        return address_constant(n->operand, 1, out);
-    case OP_DEREF:
-        return addr && address_constant(n->operand, 0, out);
-    case OP_CAST:
-        return n->type && n->type->kind == KIND_PTR && address_constant(n->operand, addr, out);
-    case OP_ADD:
-    case OP_SUB: {
-        Node *base = n->left, *step = n->right ? ast_fold_constants(n->right) : NULL;
-
-        if ( n->ast_type == OP_ADD && base && base->ast_type == AST_LITERAL ) {
-            step = base;
-            base = n->right;
+    if ( dump ) {
+        defword();
+        if ( cv->sym == NULL ) {
+            printlabel(litlab);
+            outfmt("+%d", cv->off);
+        } else {
+            outname(cv->sym->name, dopref(cv->sym));
+            outfmt(" + %d", cv->off);
         }
-        if ( step == NULL || step->ast_type != AST_LITERAL || !address_constant(base, 0, out) )
-            return 0;
-        out->off += (n->ast_type == OP_SUB ? -1 : 1) * (int32_t)step->zval;
-        return 1;
+        nl();
     }
-    default:
-        return 0;
+    if ( out_node == NULL )
+        return;
+    if ( cv->sym == NULL ) {
+        *out_node = ast_str_lit(cv->off);
+    } else {
+        *out_node = ast_uop(OP_ADDR, ast_global_var(cv->sym, cv->sym->name));
+        if ( cv->off != 0 )
+            *out_node = ast_binop(OP_ADD, *out_node, ast_literal(type_int, (zdouble)cv->off));
     }
+    if ( type->kind != KIND_PTR )
+        *out_node = ast_cast(type, *out_node);
 }
 
-/* Could a pointer's initialiser be an address constant? A name must be known, as the
+/* Could an initialiser be an address constant? A name must be known, as the
    expression parser declares one that is not, and compound literals go elsewhere. */
 static int address_init_ahead(void)
 {
@@ -1183,52 +1149,30 @@ static int init_inner(Type *type, int dump, Node **out_node)
     }
 
     /* An address constant is parsed as any other expression, so casts, members and
-       subscripts scale as they do in code. What it does not cover is parsed below. */
-    if ( type->kind == KIND_PTR && !type->isfar && address_init_ahead() ) {
-        int              save = lptr, save_line = lineno, con;
-        zdouble          zv;
-        Type            *et;
-        AddrConst        ac = { NULL, 0, 0 };
-        struct nodepair *pair = expression(&con, &zv, &et);
+       subscripts scale as they do in code. An address cast to a 16-bit integer is one
+       too. What this does not cover is parsed below. */
+    if ( !type->isfar
+         && (type->kind == KIND_PTR
+             || ((type->kind == KIND_INT || type->kind == KIND_SHORT) && !type->isbool
+                 && tk_peek_kind_at_lptr() == TK_LPAREN))
+         && address_init_ahead() ) {
+        int        save = lptr, save_line = lineno;
+        ConstValue cv;
+        int        what = constexpr_value(&cv);
 
-        if ( pair && address_constant(pair->node, 0, &ac) ) {
-            if ( dump ) {
-                defword();
-                if ( ac.str ) {
-                    printlabel(litlab);
-                    outfmt("+%d", ac.off);
-                } else if ( ac.sym == NULL ) {
-                    outdec(ac.off & 0xffff);
-                } else {
-                    outname(ac.sym->name, dopref(ac.sym));
-                    outfmt(" + %d", ac.off);
-                }
-                nl();
-            }
-            if ( out_node ) {
-                if ( ac.str ) {
-                    *out_node = ast_str_lit(ac.off);
-                } else if ( ac.sym == NULL ) {
-                    *out_node = ast_literal(type, (zdouble)(ac.off & 0xffff));
-                } else {
-                    *out_node = ast_uop(OP_ADDR, ast_global_var(ac.sym, ac.sym->name));
-                    if ( ac.off != 0 )
-                        *out_node = ast_binop(OP_ADD, *out_node, ast_literal(type_int, (zdouble)ac.off));
-                }
-            }
+        if ( what == CONST_ADDRESS && (type->kind == KIND_PTR || kind_is_integer(cv.kind)) ) {
+            init_address(&cv, type, dump, out_node);
             return type->size;
         }
         /* The operator look-ahead may have read the next line: no going back then */
+        if ( what == CONST_NUMBER && (type->kind == KIND_PTR || save_line != lineno) ) {
+            zvalue = cv.val;
+            exact_value = cv.exact;
+            value = (double)cv.exact;
+            ivalue = cv.ival;
+            goto constdecl;
+        }
         if ( save_line != lineno ) {
-            Node *folded = pair && pair->node ? ast_fold_constants(pair->node) : NULL;
-
-            if ( folded && folded->ast_type == AST_LITERAL ) {
-                zvalue = folded->zval;
-                exact_value = folded->zval;
-                value = (double)folded->zval;
-                ivalue = node_int_bits(folded);
-                goto constdecl;
-            }
             errorfmt("Expecting a constant expression for static initialisation", 1);
             junk();
             return type->size;

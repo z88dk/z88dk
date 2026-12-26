@@ -352,6 +352,18 @@ extern int      const_object_lvalue(LVALUE *lval);
 extern void     rvalue(LVALUE *lval);
 extern void     rvalue_updated(LVALUE *lval);
 extern struct nodepair *test(int label, int parens);
+/* What a constant expression is worth: see constexpr_value() */
+enum { CONST_NONE, CONST_NUMBER, CONST_ADDRESS };
+typedef struct {
+    SYMBOL     *sym;            /* an address: the symbol, or NULL for a string literal */
+    int32_t     off;            /* and the offset, or the place in the string pool */
+    zdouble     val;            /* a number */
+    uint64_t    ival;
+    long double exact;
+    Kind        kind;
+    char        decimal_only;   /* a number that only `exact` holds in full */
+} ConstValue;
+extern int      constexpr_value(ConstValue *out);
 extern int      constexpr(double *val, Kind *valtype, int flag);
 extern int      constexpr_z(zdouble *val, Kind *valtype, int flag);
 extern int      constexpr_z_exact(zdouble *val, uint64_t *ival, Kind *valtype,
