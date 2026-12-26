@@ -3004,7 +3004,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
     // Validate that structs are not weak if we have an instance
     if ( type->kind == KIND_STRUCT ) {
         if ( type->tag->weak && mode == MODE_NONE ) {
-            errorfmt("Cannot not declare an instance of incompletely defined struct '%s'",1,type->tag->name);
+            errorfmt("Cannot declare an instance of incompletely defined struct '%s'",1,type->tag->name);
         }
         if ( type->size == -1 ) {
             type->size = type->len * type->tag->size;
