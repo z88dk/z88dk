@@ -14,6 +14,7 @@ static zdouble   CalcStand(Kind left_kind, zdouble left, void (*oper)(LVALUE *),
 static void     nstep(LVALUE *lval, int n, void (*unstep)(LVALUE *lval));
 static void     store(LVALUE *lval);
 static void     diagnose_const_modify(LVALUE *lval);
+static void     save_stacked_pointer(LVALUE *lval);
 
 int primary(LVALUE* lval)
 {
@@ -699,6 +700,14 @@ void result(LVALUE* lval, LVALUE* lval2)
     }
 }
 
+/* addstk returns 0 when the operand type was not stored. */
+static void save_stacked_pointer(LVALUE *lval)
+{
+    if (addstk(lval) == 0)
+        errorfmt("Expression has too many stacked operands", 1);
+    gen_save_pointer(lval);
+}
+
 /*
  * prestep - preincrement or predecrement lvalue
  */
@@ -715,8 +724,7 @@ void prestep(
 
         if (lval->indirect_kind) {
             saved = 1;
-            addstk(lval);
-            gen_save_pointer(lval);
+            save_stacked_pointer(lval);
         }
         rvalue(lval);  // Load the parameter
         //intcheck(lval, lval);
@@ -804,8 +812,7 @@ static void bury_old_under_far(void)
 static void poststep_bool(LVALUE *lval, void (*step)(LVALUE *lval))
 {
     if (lval->indirect_kind) {
-        addstk(lval);
-        gen_save_pointer(lval);
+        save_stacked_pointer(lval);
     }
     rvalue(lval);
     zpush();
@@ -844,8 +851,7 @@ void poststep(
         poststep_bool(lval, step);
     } else {
         if (lval->indirect_kind) {
-            addstk(lval);
-            gen_save_pointer(lval);
+            save_stacked_pointer(lval);
         }
         rvalue(lval);
         switch (lval->ptr_type) {
@@ -949,8 +955,7 @@ void smartpush(LVALUE* lval, char* before)
 {
    // outfmt(";%s Indirect kind %d kind %d flags %d\n",lval->ltype->name,lval->ltype->kind, lval->indirect_kind,lval->flags);
     if ( lval->ltype->size != 2 || lval->symbol == NULL || lval->symbol->storage != STKLOC || lval->ltype->kind == KIND_STRUCT )  {
-        addstk(lval);
-        gen_save_pointer(lval);
+        save_stacked_pointer(lval);
     } else {
         switch ((lval->symbol->offset.i) - Zsp) {
         case 0:
@@ -959,8 +964,7 @@ void smartpush(LVALUE* lval, char* before)
                 clearstage(before, 0);
             break;
         default:
-            addstk(lval);
-            gen_save_pointer(lval);
+            save_stacked_pointer(lval);
         }
     }
 }
