@@ -2382,19 +2382,6 @@ int declare_local(int local_static, int permit_storage)
                         load_constant(&lval);
                         gen_store_to_tos(type->kind);
                     } else {
-                        /* Same truncation as plain = into unsigned char.
-                           init() covers aggregate and file-scope leaves. */
-                        int saved_tr = c_trunc_uchar;
-                        int saved_tr_p = c_trunc_uchar_paren;
-                        int saved_tr_c = c_trunc_uchar_call;
-
-                        c_trunc_uchar = 0;
-                        if (type->kind == KIND_CHAR && type->isunsigned && !type->isbool
-                            && type->bit_size == 0 && !ispointer(type)) {
-                            c_trunc_uchar = 1;
-                            c_trunc_uchar_paren = paren_nest;
-                            c_trunc_uchar_call = call_nest;
-                        }
                         setstage(&before, &start);
                         {
                             /* A wide string is not a char * or a long *.
@@ -2410,9 +2397,6 @@ int declare_local(int local_static, int permit_storage)
                                 type->ptr->size != 2)
                                 errorfmt("Cannot initialise a pointer from a wide string", 1);
                         }
-                        c_trunc_uchar = saved_tr;
-                        c_trunc_uchar_paren = saved_tr_p;
-                        c_trunc_uchar_call = saved_tr_c;
 
                         if ( expr_type->kind == KIND_VOID ) {
                             warningfmt("void","Assigning from a void expression");
