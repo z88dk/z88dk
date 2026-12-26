@@ -65,7 +65,7 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-28,498 lines in 27 files. 21 of those files are C. The counts are the sources
+28,712 lines in 27 files. 21 of those files are C. The counts are the sources
 beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
@@ -73,11 +73,11 @@ file. It emits the instructions.
 |---|---:|---|
 | `codegen.c` | 6,578 | instruction emission |
 | `declparse.c` | 3,936 | declarations and specifiers |
-| `const.c` | 2,545 | literals, `sizeof`, folding |
-| `plunge.c` | 3,231 | binary expressions |
-| `primary.c` | 1,318 | primaries |
+| `const.c` | 2,627 | literals, `sizeof`, folding |
+| `plunge.c` | 3,129 | binary expressions |
+| `primary.c` | 1,376 | primaries |
 | `main.c` | 1,403 | options, CPU, driver |
-| `expr.c` | 1,640 | expression precedence |
+| `expr.c` | 1,688 | expression precedence |
 | `stmt.c` | 1,203 | statements |
 | `callfunc.c` | 640 | call arguments |
 | `declinit.c` | 2,020 | initialisers |
@@ -85,14 +85,14 @@ file. It emits the instructions.
 | `cdbfile.c` | 368 | debug records |
 | `preproc.c` | 749 | directives left after ucpp |
 | `goto.c` | 285 | goto and labels |
-| `error.c` | 210 | diagnostics |
+| `error.c` | 286 | diagnostics |
 | `lex.c` | 152 | scanner |
 | `sym.c` | 187 | symbol table |
 | `data.c` | 141 | data and bss |
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
 | `misc.c` | 176 | small helpers |
 | `while.c` | 77 | loop helper |
-| headers | 1,203 | `define.h` 513, `ccdefs.h` 430, `data.h` 128, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
+| headers | 1,255 | `define.h` 518, `ccdefs.h` 477, `data.h` 128, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
 
 ---
 
@@ -764,9 +764,10 @@ name, `)` or `]` is a call and stays wide. C is the integer
 constant written there. The shift count is the whole expression
 `heir8` reads, and that constant must equal 1. `x << 1 * 2`,
 `x << 1 / 2` and `x << 1 % 1` are other counts and stay on the
-16-bit ladder. A count the hand parser cannot read, and that
-starts with `(`, is folded by a discarded `heir8` parse. That
-fold reads no further line and declares no symbol. `(int)1`,
+16-bit ladder. A small scan of `+`, `-`, `*`, `/` and `%` reads
+that count. A discarded `heir8` parse folds a count that scan
+cannot read when the count starts with `(`. That fold reads no
+further line and declares no symbol. `(int)1`,
 `2 - 1` and `(1?1:0)` are the integer 1. `(int)1 + 1` is 2.
 A variable count stays on the 16-bit ladder. A wider operand, a live high byte, or any other
 shape keeps the 16-bit shift and multiply. The carry out of the byte
@@ -799,11 +800,37 @@ a later `&&`/`||` operand, either arm of `?:`, the right operand of
 `==`, `!=`, an ordered comparison, a shift, `/` or `%`, a decimal
 `+`, `-` or `*`, unary `!`, and every cast operand. An unsigned-char
 cast of that operand still shortens, through the cast flag. A call
-argument stays wide. The short form rewinds the source pointer, and
-the argument copy still has to echo that text. The integer literals in
-that skipped span are still read by `number()`, so a bad octal digit or
-an out-of-range constant warns as it would on the wide ladder. A volatile
-object read while forming the operand stays wide. That includes the name,
+argument stays wide.
+
+The real parser records operand events while it reads. That same
+parser reads the right-hand side of `^` as a speculative parse. The
+compiler saves a snapshot first. The snapshot includes the
+big-constant queue. A hit restores the rows that snapshot marks for
+restore, including the big-constant queue. It rewinds the staged
+load and emits the short form. A miss keeps the parse and restores
+nothing.
+
+Warnings and non-fatal errors from that parse are held. Each held
+line is printed once, in source order. An error is counted when its
+line is printed. A miss prints every held line. A hit drops the
+repeated operand, so that operand's errors are not counted, and
+prints the skeleton-literal diagnostics once. Those literals are the
+shift count, the mask, and the multiplier.
+
+A line that does not fit the hold declines the match. The hold is
+128 lines. A line of 1024 bytes or more does not fit. While the
+speculation's start line is still the current line, the snapshot is
+restored and the ordinary parse prints each diagnostic once. A fatal
+error, the error ceiling, and end of file are raised by that ordinary
+parse. When the start line has already been read past, the held lines
+are printed in order and later diagnostics print as they are raised.
+The match declines. A nested speculative parse keeps its own start
+line. Each level prints its own diagnostics once. An inner line is
+kept when the outer level declines, and an outer line is kept when
+the inner level overflows.
+
+A volatile object read while forming the operand stays wide. That
+includes the name,
 a volatile member, a volatile pointer load, and a volatile index. A
 non-volatile member of a volatile aggregate counts as that read, including
 when the access is only the subscript index. The source reads that object
