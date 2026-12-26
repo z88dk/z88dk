@@ -290,11 +290,11 @@ static void widen_primary_to(const LVALUE *v, int width)
     if (w >= width)
         return;
     if (width <= 32)
-        zconvert_to_long(0, KIND_INT, uns);
+        zconvert_to_long(KIND_INT, uns);
     else if (w >= 32)
-        zconvert_to_llong(0, KIND_LONG, uns);
+        zconvert_to_llong(KIND_LONG, uns);
     else
-        zconvert_to_llong(0, KIND_INT, uns);
+        zconvert_to_llong(KIND_INT, uns);
 }
 
 /* C90 6.3.15: both arithmetic arms use the usual arithmetic type.
@@ -506,12 +506,12 @@ int heir1a(LVALUE* lval)
             rvalue(lval);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
-            zconvert_to_decimal(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned);
+            zconvert_to_decimal(lval->val_type, lval2.val_type, lval->ltype->isunsigned);
             postlabel(endlab);
         } else if (lval2.val_type != lval->val_type && kind_is_decimal(lval->val_type)) {
             gen_jp_label(skiplab = getlabel(),0);
             postlabel(endlab);
-            zconvert_to_decimal(lval2.val_type, lval->val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned);
+            zconvert_to_decimal(lval2.val_type, lval->val_type, lval->ltype->isunsigned);
             postlabel(skiplab);
         } else if (arith_integer(&lval2) && arith_integer(lval)) {
             join_conditional(lval, &lval2, endlab);

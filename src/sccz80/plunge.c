@@ -2224,7 +2224,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
              }
 
             if ( lval2->val_type != lval->val_type ) {  // TODO, always?
-                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
             }
@@ -2386,7 +2386,7 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
                  // Convert to a float (if operator is valid for floats). fixed point allow more operators
                  if ( !kind_is_decimal(lval->val_type)) {
-                     zconvert_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, lval2->ltype->isunsigned);
+                     zconvert_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned);
                      lval->val_type = lval2->val_type;
                      lval->ltype = lval2->ltype;
                  }
@@ -2882,7 +2882,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
             // Floatconstant +/- lvalue
             if ( lval2->val_type != lval->val_type ) {
-                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
             }
@@ -2915,7 +2915,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             /* `2LL - x` for an int x. The right-hand value is already in
                the primary. A 16-bit subtract sign-extends the wrong result:
                2 - (-32768) is 32770. Widen, then push this constant. */
-            zconvert_to_llong(lval2->ltype->isunsigned, lval2->val_type,
+            zconvert_to_llong(lval2->val_type,
                               lval2->ltype->isunsigned);
             set_common_integer(lval, lval->ltype, lval2->ltype);
             doconst_oper = 0;
@@ -3077,13 +3077,13 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 if (lval->ptr_type == KIND_NONE && lval->ltype && lval2->ltype) {
                     if (lval2->val_type == KIND_LONGLONG
                         && lval->val_type != KIND_LONGLONG) {
-                        zconvert_to_llong(lval->ltype->isunsigned, lval->val_type,
+                        zconvert_to_llong(lval->val_type,
                                           lval->ltype->isunsigned);
                         set_common_integer(lval, lval->ltype, lval2->ltype);
                     } else if (lval2->val_type == KIND_LONG
                                && lval->val_type != KIND_LONG
                                && lval->val_type != KIND_CPTR) {
-                        zconvert_to_long(lval2->ltype->isunsigned, lval->val_type,
+                        zconvert_to_long(lval->val_type,
                                          lval->ltype->isunsigned);
                         set_common_integer(lval, lval->ltype, lval2->ltype);
                     } else if (integer_operand(lval) && integer_operand(lval2)) {

@@ -98,14 +98,14 @@ extern void gen_push_frame(void);
 extern void gen_push_float(Kind typeToPush);
 extern void gen_push_primary(LVALUE *lval);
 
-extern int zinterruptoffset(SYMBOL *sym);
+extern int zinterruptoffset(void);
 extern void gen_interrupt_enter(SYMBOL *func);
 extern void gen_interrupt_leave(SYMBOL *func);
 
 extern void gen_critical_enter(void);
 extern void gen_critical_leave(void);
 extern void gen_shortcall(Type *functype, int rst, int value);
-extern void gen_bankedcall(SYMBOL *sym, Type* functype);
+extern void gen_bankedcall(SYMBOL *sym);
 extern void gen_hl_call(Type *functype, int module, int address);
 extern void gen_emit_line(int);
 
@@ -192,8 +192,8 @@ extern void gen_builtin_memset(int32_t c, int32_t s);
 extern void gen_builtin_memcpy(int32_t src, int32_t n);
 extern void gen_address(SYMBOL *ptr);
 
-extern void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned);
-extern void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromunsigned);
+extern void zconvert_to_long(Kind from, unsigned char fromunsigned);
+extern void zconvert_to_llong(Kind from, unsigned char fromunsigned);
 
 
 /* const.c */

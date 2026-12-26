@@ -3650,7 +3650,7 @@ static void declfunc(Type *functype, enum storage_type storage)
         where += 2;
 
     if ( functype->flags & INTERRUPT ) {
-        where += zinterruptoffset(currfn);
+        where += zinterruptoffset();
     }
 
 

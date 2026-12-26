@@ -965,7 +965,10 @@ void gen_push_float(Kind typeToPush)
     }
 }
 
-/* Push an argument for a function pointer call: regular or far pointer */
+/* Push an argument for a direct call. The one-byte sdcc char push is
+ * this path. A function pointer uses push_function_argument_fnptr and
+ * keeps the word push.
+ */
 int gen_push_function_argument(Kind expr, Type *type, int push_sdccchar)
 {
     if (expr == KIND_DOUBLE) {
@@ -1009,7 +1012,7 @@ int gen_push_function_argument(Kind expr, Type *type, int push_sdccchar)
  * For int/long sized parameters, we need to leave the parameter in the registers for the last
  * argument
  */
-int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int push_sdccchar, int is_last_argument)
+int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int is_last_argument)
 {
     if (expr == KIND_LONG || expr == KIND_CPTR || ( c_fp_size == 4 && expr == KIND_DOUBLE)) {
         if (is_last_argument == 0 || (functype->flags & FASTCALL) == 0 ) {
@@ -1184,7 +1187,7 @@ void gen_hl_call(Type *functype, int module, int address)
     outfmt("\tcall\t%d\n", address);
 }
 
-void gen_bankedcall(SYMBOL *sym, Type* functype)
+void gen_bankedcall(SYMBOL *sym)
 {
     if (sym->ctype->return_type->kind == KIND_LONGLONG) {
         ol("ld\tbc,__i64_acc");
@@ -3954,7 +3957,7 @@ void asl(LVALUE* lval)
     }
 }
 
-void asl_16bit_const(LVALUE *lval, int value)
+void asl_16bit_const(int value)
 {
     switch ( value ) {
         case 0:
@@ -4135,7 +4138,7 @@ void asl_const(LVALUE *lval, int64_t value64)
         default: //  5 bytes
             value &= 31;
             if (  value >= 16 ) {
-                asl_16bit_const(lval, value - 16);
+                asl_16bit_const(value - 16);
                 swap();
                 ot("ld\thl,"); outdec(0); nl();
             } else {
@@ -4155,7 +4158,7 @@ void asl_const(LVALUE *lval, int64_t value64)
             Zsp += 8;
         }
     } else {
-        asl_16bit_const(lval, value);
+        asl_16bit_const(value);
     }
 }
 
@@ -5544,7 +5547,7 @@ void gen_conv_to_bool_decimal(Kind from)
     }
     gen_push_float(KIND_DOUBLE);
     vconst(0);
-    zconvert_to_decimal(KIND_INT, KIND_DOUBLE, 1, 0);
+    zconvert_to_decimal(KIND_INT, KIND_DOUBLE, 1);
     dcallrts("fne", KIND_DOUBLE);
     Zsp += c_fp_size;
 }
@@ -6033,7 +6036,7 @@ void gen_intrinsic_out(SYMBOL *sym)
 }
 
 
-int zinterruptoffset(SYMBOL *sym)
+int zinterruptoffset(void)
 {
     if ( IS_808x() || IS_GBZ80() ) {
         return 8;
@@ -6287,11 +6290,11 @@ void gen_load_constant_as_float(double val, Kind to, unsigned char isunsigned)
         if ( val >= INT16_MIN && val <= UINT16_MAX &&
             (c_speed_optimisation & OPT_DOUBLE_CONST) == 0 && fmod(val,1) == 0.0 ) {
             vconst(val);
-            zconvert_to_decimal(KIND_INT,to, isunsigned, 0);
+            zconvert_to_decimal(KIND_INT,to, isunsigned);
         } else if ( val >= INT32_MIN && val <= UINT32_MAX &&
             (c_speed_optimisation & OPT_DOUBLE_CONST) == 0 && fmod(val,1) == 0.0) {
             vlongconst(val);
-            zconvert_to_decimal(KIND_LONG,to, isunsigned, 0);
+            zconvert_to_decimal(KIND_LONG,to, isunsigned);
         } else {
             lval.val_type = to;
             lval.const_val = val;
@@ -6302,14 +6305,14 @@ void gen_load_constant_as_float(double val, Kind to, unsigned char isunsigned)
 
 // Convert the value that's on the stack to a double and restore stack to appropriate state
 // We have a float in the primary register
-void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned, unsigned char float_unsigned, int operator_is_commutative)
+void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned, int operator_is_commutative)
 {
     if ( float_kind == KIND_FLOAT16 || float_kind == KIND_ACCUM16) {
         if ( stacked_kind == KIND_LONG ) {
             pop("de");      // LSW
             ex_sp_hl();  // hl = MSW, stack = float
             swap();
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative) ex_sp_hl();
         } else if ( stacked_kind == KIND_LONGLONG) {
             /* Pop the longlong into the accumulator */
@@ -6320,12 +6323,12 @@ void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned ch
             /* Push the float */
             push("hl");
             /* And convert */
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative)  ex_sp_hl();
         } else {
             // 2 bytes on stack
             ex_sp_hl();
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative)  ex_sp_hl();
         }
     } else if ( stacked_kind == KIND_LONGLONG ) {
@@ -6340,20 +6343,20 @@ void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned ch
         /* Push the float */
         gen_push_float(float_kind);
         /* And convert the long */
-        zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+        zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
         if (!operator_is_commutative) gen_swap_float(float_kind);
     } else {
         dpush_under(stacked_kind);
         pop("hl");
         if (stacked_kind == KIND_LONG)
             zpop();
-        zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+        zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
         if (!operator_is_commutative) gen_swap_float(float_kind);
     }
 }
 
 
-void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned, unsigned char toissigned)
+void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned)
 {
    if ( from == to ) {
        return;
@@ -6402,7 +6405,7 @@ void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned, unsigned 
    else dcallrts("sint2f",to);
 }
 
-void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {
+void zconvert_to_llong(Kind from, unsigned char fromunsigned) {
     if (fromunsigned == NO) {
         if (from == KIND_LONG) callrts("l_i64_slong2i64");
         else callrts("l_i64_sint2i64");
@@ -6441,7 +6444,7 @@ void zwiden_stack_to_llong(LVALUE *lval)
     push("de");
 }
 
-void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {
+void zconvert_to_long(Kind from, unsigned char fromunsigned) {
     if ( from == KIND_LONGLONG ) {
         if (fromunsigned) {
             callrts("l_i64_u64_toi32");

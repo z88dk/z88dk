@@ -449,7 +449,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     }
 
     if (kind_is_decimal(t1)) {
-        zconvert_to_decimal(t2, t1, isunsigned2, isunsigned1);
+        zconvert_to_decimal(t2, t1, isunsigned2);
     } else {
         if (kind_is_decimal(t2)) {
             zconvert_from_decimal(t2, t1, isunsigned1);
@@ -459,7 +459,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
 
     if (t1 == KIND_LONGLONG) {
         if (t2 != KIND_LONGLONG ) {
-            zconvert_to_llong(isunsigned1, t2, isunsigned2);
+            zconvert_to_llong(t2, isunsigned2);
         }
         return;
     }
@@ -469,7 +469,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     /* Check to see if constant or not... */
     if (t1 == KIND_LONG) {
         if (t2 != KIND_LONG ) {
-            zconvert_to_long(isunsigned1, t2, isunsigned2);
+            zconvert_to_long(t2, isunsigned2);
         }
         return;
     }
@@ -477,7 +477,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     if ( t2 == KIND_LONGLONG ) {
         if ( t1 != KIND_LONGLONG && !kind_is_decimal(t1)) {
             /* Low 32 bits land in DEHL. A char destination masks the low byte. */
-            zconvert_to_long(isunsigned1, t2, isunsigned2);
+            zconvert_to_long(t2, isunsigned2);
             if (t1 == KIND_CHAR && !isconst) {
                 if (isunsigned1 == NO)
                     gen_conv_sint2char();
@@ -517,7 +517,7 @@ int widen_if_float(LVALUE* lval, LVALUE* lval2, int operator_is_commutative)
             // Both are floating but different types
             if ( lval->val_type == KIND_DOUBLE) {
                 // RHS is _Float16 or fixed, LHS is double, promote RHS
-                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
                 return 1;
@@ -526,25 +526,25 @@ int widen_if_float(LVALUE* lval, LVALUE* lval2, int operator_is_commutative)
             // Fall thrrough
         }
         if (lval->val_type != lval2->val_type ) {
-            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, lval2->ltype->isunsigned, operator_is_commutative);
+            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, operator_is_commutative);
             lval->val_type = lval2->val_type; /* type of result */
             lval->ltype = lval2->ltype;
         }
         return 1;
     } else if (kind_is_floating(lval->val_type)) {
-        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
         lval2->val_type = lval->val_type;
         lval2->ltype = lval->ltype;
         return 1;
     } else if ( kind_is_fixed(lval2->val_type) ) {
         if (lval->val_type != lval2->val_type ) {
-            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, lval2->ltype->isunsigned, operator_is_commutative);
+            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, operator_is_commutative);
             lval->val_type = lval2->val_type; /* type of result */
             lval->ltype = lval2->ltype;
         }
         return 1;
     } else if ( kind_is_fixed(lval->val_type) ) {
-        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
         lval2->val_type = lval->val_type;
         lval2->ltype = lval->ltype;
         return 1;
@@ -589,7 +589,7 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
 
     if (lval->val_type == KIND_LONGLONG) {
         if (lval2->val_type != KIND_LONGLONG )
-            zconvert_to_llong(lval->ltype->isunsigned, lval2->val_type, lval2->ltype->isunsigned);
+            zconvert_to_llong(lval2->val_type, lval2->ltype->isunsigned);
         if (plain_integer(lval) && plain_integer(lval2))
             set_common_integer(lval, lval->ltype, lval2->ltype);
         else if (lval->ltype->kind != KIND_LONGLONG) {
@@ -625,7 +625,7 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
 
     if (lval->val_type == KIND_LONG || lval->val_type == KIND_CPTR ) {
         if (lval2->val_type != KIND_LONG && lval2->val_type != KIND_CPTR)
-            zconvert_to_long(lval->ltype->isunsigned, lval2->val_type, lval2->ltype->isunsigned);
+            zconvert_to_long(lval2->val_type, lval2->ltype->isunsigned);
         if (lval->val_type == KIND_LONG && plain_integer(lval) && plain_integer(lval2))
             set_common_integer(lval, lval->ltype, lval2->ltype);
         else if ( lval->val_type == KIND_LONG ) {
