@@ -213,7 +213,7 @@ int heir1(LVALUE* lval)
     lval3.const_val = lval->const_val;
     lval3.is_const = lval->is_const;
     Node *compound_lvalue_node = lval->node;       /* the object, before it is read */
-    rvalue(lval);
+    rvalue_updated(lval);
     Node *compound_lhs_node = lval->node;
     if ( lval3.ltype && lval3.ltype->isbool && !ast_has_side_effects(compound_lvalue_node) ) {
         /* b op= x on a bool is b = (bool)(b op x): the result is 0 or 1 again */

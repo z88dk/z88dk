@@ -349,7 +349,7 @@ void offset_of(LVALUE *lval)
     needchar(')');
     if ( foundit ) {
         lval->is_const = 1;
-        lval->ltype = type_int;
+        lval->ltype = type_uint;
         lval->val_type = KIND_INT;
         /* Build an AST literal so the offset is a foldable node
            (e.g. `__builtin_offsetof(S,f) + 10`). */
@@ -661,7 +661,7 @@ void size_of(LVALUE* lval)
         brackets = 1;
         needchar('(');
     }
-    lval->ltype = type_int;
+    lval->ltype = type_uint;
     lval->ptr_type = KIND_NONE;
 
     if ( (type = parse_expr_type()) != NULL && (!brackets || rcmatch(')')) ) {
@@ -712,7 +712,7 @@ void size_of(LVALUE* lval)
     lval->is_const = 1;
     lval->val_type = KIND_INT;
     lval->ptr_type = KIND_NONE;
-    lval->ltype = type_int;
+    lval->ltype = type_uint;
     lval->node = ast_literal(lval->ltype, lval->const_val);
     /* The sizeof value is emitted from the AST_LITERAL node. */
 }
@@ -772,7 +772,7 @@ void count_of(LVALUE* lval)
     lval->is_const = 1;
     lval->val_type = KIND_INT;
     lval->ptr_type = KIND_NONE;
-    lval->ltype = type_int;
+    lval->ltype = type_uint;
     lval->node = ast_literal(lval->ltype, lval->const_val);
 }
 

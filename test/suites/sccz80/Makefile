@@ -147,11 +147,9 @@ endif
 ifneq ($(COMPILER),sccz80)
 CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
-# unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
+# unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
-# 80cc still rejects unary + and still types sizeof as signed int.
-# bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
-# fields as unsigned int.
+# 80cc still rejects unary +.
 # fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
 # labeltd.c is a label in the typedef namespace. 80cc still rejects it.
 # knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
@@ -171,7 +169,7 @@ endif
 # widelit_false_*.c are casts that do not convert the wide string.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.
