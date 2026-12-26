@@ -58,6 +58,18 @@ int primary(LVALUE* lval)
 
     memset(lval, 0, sizeof(LVALUE));
 
+    /* L'...' and L"..." are literals. symname() would take the L. */
+    blanks();
+    if (ch() == 'L' && (nch() == '\'' || nch() == '"')) {
+        if (constant(lval) == 0) {
+            errorfmt("Invalid expression", 0);
+            vconst(0);
+        }
+        lval->symbol = NULL;
+        lval->indirect_kind = KIND_NONE;
+        return 0;
+    }
+
     if (symname(sname)) {
         if (strcmp(sname, "sizeof") == 0) {
             size_of(lval);

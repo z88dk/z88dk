@@ -40,6 +40,27 @@ static int  hex(char c);
 static int  hex_float_span(char *s, char **end);
 static int  pstr(LVALUE *lval);
 static int  tstr(int32_t *val);
+static int  wide_unit(void);
+static int  wide_string_bytes(void);
+
+/* Width of the last string literal. A wide string is 16-bit units. */
+static int lit_elem = 1;
+static int wide_lit_expr = 0;
+
+int literal_elem_size(void)
+{
+    return lit_elem;
+}
+
+void wide_lit_expr_reset(void)
+{
+    wide_lit_expr = 0;
+}
+
+int wide_lit_expr_seen(void)
+{
+    return wide_lit_expr;
+}
 static int  fnumber(LVALUE *val);
 static int  number(LVALUE *lval);
 
@@ -88,8 +109,14 @@ int constant(LVALUE* lval)
     } else if (tstr(&val)) {
         lval->const_val = val;
         lval->is_const = 0; /* string address not constant */
-        lval->ltype = make_pointer(c_default_unsigned ? type_uchar : type_char);
-        lval->ptr_type = KIND_CHAR; 
+        /* wchar_t is a 16-bit int, so a wide string decays to int *. */
+        if (lit_elem == 2) {
+            lval->ltype = make_pointer(type_int);
+            lval->ptr_type = KIND_INT;
+        } else {
+            lval->ltype = make_pointer(c_default_unsigned ? type_uchar : type_char);
+            lval->ptr_type = KIND_CHAR;
+        }
         lval->val_type = KIND_INT;
         lval->flags = FLAGS_NONE;
         immedlit(litlab,lval->const_val);
@@ -674,14 +701,77 @@ int hex(char c)
 
 static void raw_string_eol(void);
 
+/* One code unit of a wide literal. A simple escape is the same byte
+   as a narrow literal. An octal escape is at most three digits and
+   keeps the 16-bit value (narrow litchar keeps the low 8 bits).
+   Hex consumes every following digit. A universal character name is
+   the code point, not UTF-8. The value has to fit in 16 bits. */
+static int wide_unit(void)
+{
+    if (ch() == '\\' && nch() >= '0' && nch() <= '7') {
+        int i = 3;
+        int oct = 0;
+
+        gch();
+        while (i-- > 0 && ch() >= '0' && ch() <= '7')
+            oct = (oct << 3) + gch() - '0';
+        return oct;
+    }
+    if (ch() == '\\' && nch() != 0 &&
+        (nch() == 'x' || nch() == 'u' || nch() == 'U')) {
+        gch();
+        if (ch() == 'u' || ch() == 'U') {
+            unsigned long cp = read_ucn();
+
+            if (cp > 0xFFFFUL)
+                errorfmt("universal character name does not fit a wide character", 1);
+            return (int)(cp & 0xFFFFUL);
+        }
+        gch();
+        {
+            unsigned long v = 0;
+            int digits = 0;
+            int ovf = 0;
+
+            while (hex(ch())) {
+                int d = ch();
+
+                gch();
+                d = (d <= '9') ? (d - '0') : ((d & 95) - '7');
+                if (v > (ULONG_MAX >> 4))
+                    ovf = 1;
+                else
+                    v = (v << 4) + (unsigned)d;
+                if (v > 0xFFFFUL)
+                    ovf = 1;
+                digits++;
+            }
+            if (digits == 0)
+                warningfmt("parser", "Hex escape sequence out of range");
+            if (ovf)
+                errorfmt("hex escape does not fit a wide character", 1);
+            return (int)(v & 0xFFFFUL);
+        }
+    }
+    return (unsigned char)litchar();
+}
+
 int pstr(LVALUE *lval)
 {
     int k;
+    int wide = 0;
 
     lval->val_type = KIND_INT;
     if ( c_default_unsigned ) {
         lval->ltype = type_uint;
     } else {
+        lval->ltype = type_int;
+    }
+    /* The L of a wide character is not an identifier. */
+    if (ch() == 'L' && nch() == '\'') {
+        wide = 1;
+        gch();
+        /* wchar_t is a 16-bit int, including when char is unsigned. */
         lval->ltype = type_int;
     }
     if (cmatch('\'')) {
@@ -691,7 +781,11 @@ int pstr(LVALUE *lval)
                 raw_string_eol();
                 break;
             }
-            k = (k & 255) * 256 + litchar();
+            /* A multi-character wide constant keeps the last unit. */
+            if (wide)
+                k = wide_unit();
+            else
+                k = (k & 255) * 256 + litchar();
         }
         gch();
         lval->const_val = k;
@@ -715,14 +809,38 @@ static void raw_string_eol(void)
 int tstr(int32_t* val)
 {
     int k = 0;
+    int wide = 0;
 
+    blanks();
+    if (ch() == 'L' && nch() == '"') {
+        wide = 1;
+        gch();
+    }
     if (cmatch('"') == 0)
         return (0);
-    do {
+    if (wide)
+        wide_lit_expr = 1;
+    lit_elem = wide ? 2 : 1;
+    /* for(;;), not do-while: a wide continuation has already consumed
+       the next opening quote, and do-while continue would test cmatch('"')
+       against the first unit of that piece. */
+    for (;;) {
         while (ch() != '"') {
             if (ch() == 0) {
                 raw_string_eol();
                 break;
+            }
+            if (wide) {
+                int u = wide_unit();
+
+                /* Room for this unit and the terminating wchar_t 0. */
+                if (k + 4 >= LITABSZ) {
+                    fprintf(stderr, "Literal Queue Overflow\n");
+                    ccabort();
+                }
+                tempq[k++] = (unsigned char)u;
+                tempq[k++] = (unsigned char)(u >> 8);
+                continue;
             }
             /* A universal character name is its UTF-8 bytes, not one mangled byte. */
             if (peek_ucn()) {
@@ -748,9 +866,33 @@ int tstr(int32_t* val)
             k++; /* counter */
         }
         gch();
-    } while (cmatch('"'));
-    tempq[k] = 0;
-    k++;
+        if (wide) {
+            blanks();
+            if (ch() == 'L' && nch() == '"') {
+                gch();
+                if (cmatch('"') == 0)
+                    break;
+                continue;
+            }
+            if (ch() == '"')
+                errorfmt("Cannot concatenate a wide string with a string", 1);
+            break;
+        }
+        if (cmatch('"') == 0)
+            break;
+    }
+    if (wide == 0) {
+        blanks();
+        if (ch() == 'L' && nch() == '"')
+            errorfmt("Cannot concatenate a string with a wide string", 1);
+    }
+    if (wide) {
+        tempq[k++] = 0;
+        tempq[k++] = 0;
+    } else {
+        tempq[k] = 0;
+        k++;
+    }
     return (storeq(k, tempq, val));
 }
 
@@ -773,7 +915,8 @@ int storeq(int length, unsigned char* queue, int32_t* val)
                          * correctly
                          */
     while (len >= j) {
-        if (strncmp((char*)queue, (char*)litq + j, k) == 0) {
+        /* memcmp, not strncmp: a wide literal holds interior NUL bytes. */
+        if (memcmp(queue, litq + j, k) == 0) {
             *val = j - 1;
             return (1);
         } /*success!*/
@@ -796,11 +939,43 @@ int storeq(int length, unsigned char* queue, int32_t* val)
 int qstr(double *val)
 {
     int cnt = 0;
+    int wide = 0;
 
+    blanks();
+    if (ch() == 'L' && nch() == '"') {
+        wide = 1;
+        gch();
+    }
     if (cmatch('"') == 0)
         return (-1);
 
+    lit_elem = wide ? 2 : 1;
     *val = gltptr;
+    if (wide) {
+        for (;;) {
+            while (ch() != '"') {
+                if (ch() == 0) {
+                    raw_string_eol();
+                    break;
+                }
+                cnt++;
+                stowlit(wide_unit(), 2);
+            }
+            gch();
+            blanks();
+            if (ch() == 'L' && nch() == '"') {
+                gch();
+                if (cmatch('"') == 0)
+                    break;
+                continue;
+            }
+            if (ch() == '"')
+                errorfmt("Cannot concatenate a wide string with a string", 1);
+            break;
+        }
+        stowlit(0, 2);
+        return (cnt);
+    }
     do {
         while (ch() != '"') {
             if (ch() == 0) {
@@ -823,6 +998,10 @@ int qstr(double *val)
         }
         gch();
     } while (cmatch('"') || (cmatch('\\') && cmatch('"')));
+
+    blanks();
+    if (ch() == 'L' && nch() == '"')
+        errorfmt("Cannot concatenate a string with a wide string", 1);
 
     if (gltptr >= LITABSZ) {
         fprintf(stderr, "Literal Queue Overflow\n");
@@ -1102,6 +1281,14 @@ static int sizeof_is_expression(int brackets)
         p++;
     }
     sname[k] = 0;
+    /* L"..." is sized as a string. L'...' in parentheses is an
+       expression. Without parentheses it is one constant, so
+       sizeof L'A' + 1 stays (sizeof L'A') + 1. */
+    if (strcmp(sname, "L") == 0 && (line[p] == '"' || line[p] == '\'')) {
+        if (line[p] == '"')
+            return 0;
+        return brackets;
+    }
     if (sizeof_type_word(sname))
         return 0;
     /* No parentheses: the operand is one unary expression (sizeof n + 1). */
@@ -1339,6 +1526,39 @@ static void size_of_expression(LVALUE *lval)
         errorfmt("sizeof of incomplete type", 1);
 }
 
+/* Bytes in a wide string, including the terminating 0. Adjacent
+   L"..." pieces are one literal. A following narrow string is an error. */
+static int wide_string_bytes(void)
+{
+    int units = 0;
+
+    gch();
+    if (cmatch('"') == 0)
+        return 2;
+    for (;;) {
+        while (ch() != '"') {
+            if (ch() == 0) {
+                raw_string_eol();
+                break;
+            }
+            wide_unit();
+            units++;
+        }
+        gch();
+        blanks();
+        if (ch() == 'L' && nch() == '"') {
+            gch();
+            if (cmatch('"') == 0)
+                break;
+            continue;
+        }
+        if (ch() == '"')
+            errorfmt("Cannot concatenate a wide string with a string", 1);
+        break;
+    }
+    return (units + 1) * 2;
+}
+
 /* Perform a sizeof (works on variables as well */
 void size_of(LVALUE* lval)
 {
@@ -1467,9 +1687,22 @@ void size_of(LVALUE* lval)
             /* But correct the opening quotes */
             length--;
         } while (1);
+        blanks();
+        if (ch() == 'L' && nch() == '"')
+            errorfmt("Cannot concatenate a string with a wide string", 1);
         lval->const_val = length;
         if ( deref ) 
             lval->const_val = 1;
+    } else if (ch() == 'L' && nch() == '\'') {
+        LVALUE lit = {0};
+
+        /* One wide character. The size is wchar_t, not the value. */
+        pstr(&lit);
+        lval->const_val = 2;
+    } else if (ch() == 'L' && nch() == '"') {
+        lval->const_val = wide_string_bytes();
+        if (deref)
+            lval->const_val = 2;
     } else if (symname(sname)) { /* Size of an object */
         Type *type;
         if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {

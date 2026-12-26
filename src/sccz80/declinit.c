@@ -7,8 +7,8 @@
 static void output_double_string_load(double value);
 static int init(Type *type, int dump);
 static int agg_init(Type *type, int isflexible);
-static int agg_init2(Type *type, int isflexible, int implied);
-static int str_init2(Type *tag, int implied);
+static int agg_init2(Type *type, int isflexible, int implied, int elide);
+static int str_init2(Type *tag, int implied, int elide);
 static void emit_zero_bytes(int n);
 
 /* Defined with the run-time leaf buffer. initials() reads them. */
@@ -29,6 +29,62 @@ static int see_designator(void)
     while (line[p] == ' ' || line[p] == '\t')
         p++;
     return alpha(line[p]);
+}
+
+/* L immediately followed by a quote is a wide string, not the name L. */
+static int see_wide_string(void)
+{
+    blanks();
+    return ch() == 'L' && nch() == '"';
+}
+
+/* A wide string is 16-bit integer units. short stays KIND_INT.
+   A pointer, a struct or a union is also 2 bytes on Z80 and is not
+   a wide unit. An enum object is KIND_INT, so it stays with int. */
+static int wide_int_element(Type *elem)
+{
+    return elem != NULL && elem->size == 2 && elem->kind == KIND_INT;
+}
+
+/* 1 when a comma, then a designator, is next. The comma stays with the
+   enclosing list. A look-ahead that reads another line is rewound; the
+   same hold keeps a pipe from being closed at end of file. */
+static int comma_then_designator(void)
+{
+    int yes = 0;
+
+    line_spec_begin();
+    if (rcmatch(',')) {
+        lptr++;
+        blanks();
+        if (rcmatch('[') || see_designator())
+            yes = 1;
+    }
+    line_spec_reject();
+    return yes;
+}
+
+/* `{0}` and `{0,}` on a sized array of structs is the whole image, so
+   the loader can zero it with one defs. A longer list stays with elision.
+   The closing brace is left for the caller. */
+static int take_lone_zero_closer(void)
+{
+    line_spec_begin();
+    blanks();
+    if (ch() == '0' && !an(nch()) && nch() != '.') {
+        lptr++;
+        blanks();
+        if (ch() == ',') {
+            lptr++;
+            blanks();
+        }
+        if (ch() == '}') {
+            line_spec_accept();
+            return 1;
+        }
+    }
+    line_spec_reject();
+    return 0;
 }
 
 
@@ -685,11 +741,14 @@ static void unshield_ellipsis(int p)
  * Pads out to the size of the structure.
  * `implied` is 1 when a designator chain (.a.b, .a[2]) already selected this
  * aggregate: parse one element and do not eat the comma that follows it.
+ * `elide` is 1 when this aggregate has no braces of its own (C90 6.5.7).
+ * Members are taken from the enclosing list. The comma after the last
+ * member stays with that list, and a designator there belongs to it.
  * Each element is captured. Out-of-order designators are replayed by offset.
  * Backward bitfield designators stay rejected: a packed unit cannot be patched
  * from a per-member text span. Overlapping bits in that unit are rejected too.
  */
-static int str_init2(Type *tag, int implied)
+static int str_init2(Type *tag, int implied, int elide)
 {
     int sz = 0;
     Type   *ptr;
@@ -732,11 +791,17 @@ static int str_init2(Type *tag, int implied)
         if (rcmatch('}'))
             break;
         if (nelem != 0) {
+            /* An elided member list does not own the comma in front of
+               a designator. That designator names the enclosing object. */
+            if (elide && comma_then_designator())
+                break;
             if (!cmatch(','))
                 break;
             if (rcmatch('}'))
                 break;
         }
+        if (elide && (see_designator() || rcmatch('[')))
+            break;
         if (ptr == NULL && !see_designator()) {
             if (!rcmatch('}'))
                 errorfmt("Too many initialisers for structure", 1);
@@ -866,29 +931,38 @@ static int str_init2(Type *tag, int implied)
                 nc_base += ptr->offset;
             if (ptr->kind == KIND_STRUCT) {
                 if (chain) {
-                    str_init2(ptr->tag, 1);
-                } else {
-                    needchar('{');
+                    str_init2(ptr->tag, 1, 0);
+                } else if (cmatch('{')) {
                     str_init(ptr->tag);
                     needchar('}');
+                } else {
+                    str_init2(ptr->tag, 0, 1);
                 }
             } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR) {
                 if (chain) {
-                    agg_init2(ptr, 0, 1);
-                } else {
-                    needchar('{');
+                    agg_init2(ptr, 0, 1, 0);
+                } else if (cmatch('{')) {
                     agg_init(ptr, ptr->size == -1 && i == num_fields - 1);
                     needchar('}');
+                } else if (wide_int_element(ptr->ptr) && see_wide_string()) {
+                    /* A wide string is the whole array, not one element. */
+                    init(ptr, 1);
+                } else {
+                    agg_init2(ptr, ptr->size == -1 && i == num_fields - 1, 0, 1);
                 }
             } else if (ptr->kind == KIND_ARRAY && ptr->ptr->kind == KIND_CHAR) {
+                /* A string is the whole array. Braces are that array's
+                   list. Anything else is one character per enclosing
+                   element, and the string is not split into characters. */
                 if (chain) {
-                    agg_init2(ptr, 0, 1);
-                } else if (rcmatch('{')) {
-                    needchar('{');
+                    agg_init2(ptr, 0, 1, 0);
+                } else if (cmatch('{')) {
                     agg_init(ptr, 0);
                     needchar('}');
-                } else {
+                } else if (rcmatch('"') || see_wide_string()) {
                     init(ptr, 1);
+                } else {
+                    agg_init2(ptr, 0, 0, 1);
                 }
             } else {
                 init(ptr, 1);
@@ -901,7 +975,7 @@ static int str_init2(Type *tag, int implied)
         if (implied)
             break;
     }
-    if (!implied)
+    if (!implied && !elide)
         swallow(",");
 
     /* Union members share offset 0, so a later designator replaces the
@@ -962,7 +1036,7 @@ static int str_init2(Type *tag, int implied)
 
 int str_init(Type *tag)
 {
-    return str_init2(tag, 0);
+    return str_init2(tag, 0, 0);
 }
 
 
@@ -971,17 +1045,19 @@ int str_init(Type *tag)
  *
  * Designators: `[3] = x`, `[1 ... 4] = x` (GNU range) and chains such as
  * `[2].f = x` or `[1][2] = x`. A chain parses one element of the selected
- * aggregate (`implied`). Elements are captured, then laid out by index when
- * they arrived out of order or as a range.
+ * aggregate (`implied`). `elide` is 1 when this array has no braces of its
+ * own: take elements from the enclosing list, and leave the comma after
+ * the last one. A full array stops before that comma. Elements are
+ * captured, then laid out by index when they arrived out of order or as
+ * a range.
  */
-static int agg_init2(Type *type, int isflexible, int implied)
+static int agg_init2(Type *type, int isflexible, int implied, int elide)
 {
     int done = 0;
     int cur = 0;
     int maxcur = 0;
     int size = 0;
     int esz = type->ptr ? type->ptr->size : 0;
-    int designated = 0;
     int reorder = 0;
     InitSpans recs = {0};
     t_buffer *cap = startbuffer(1);
@@ -1023,7 +1099,6 @@ static int agg_init2(Type *type, int isflexible, int implied)
             needchar(']');
             if (lo < 0 || hi < lo || (type->len > 0 && hi >= type->len))
                 errorfmt("Array designator is out of range", 1);
-            designated = 1;
             if (lo < cur || hi > lo)
                 reorder = 1;
             else if (lo > cur) {
@@ -1043,45 +1118,43 @@ static int agg_init2(Type *type, int isflexible, int implied)
             nc_base += lo * esz;
         rec_start = bufferlen(cap);
         if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_STRUCT) {
+            if (!chain && done == 0 && type->len > 0 && take_lone_zero_closer()) {
+                if (nc_auto)
+                    nc_base = saved_base;
+                break;
+            }
             if (chain) {
-                size += str_init2(type->ptr->tag, 1);
-            } else {
-                if (rcmatch('0') && !designated) {
-                    needchar('0');
-                    if (rcmatch('}')) {
-                        if (nc_auto)
-                            nc_base = saved_base;
-                        break;
-                    }
-                } else if (done == 0 || designated) {
-                    needchar('{');
-                } else if (cmatch('{') == 0) {
-                    if (nc_auto)
-                        nc_base = saved_base;
-                    break;
-                }
+                size += str_init2(type->ptr->tag, 1, 0);
+            } else if (cmatch('{')) {
                 size += str_init(type->ptr->tag);
                 needchar('}');
+            } else {
+                size += str_init2(type->ptr->tag, 0, 1);
             }
             cur++;
         } else if (type->ptr && type->ptr->kind == KIND_ARRAY) {
             if (type->ptr->ptr->kind != KIND_CHAR) {
                 if (chain) {
-                    size += agg_init2(type->ptr, isflexible, 1);
-                } else {
-                    needchar('{');
+                    size += agg_init2(type->ptr, isflexible, 1, 0);
+                } else if (cmatch('{')) {
                     size += agg_init(type->ptr, isflexible);
                     needchar('}');
+                } else if (wide_int_element(type->ptr->ptr) && see_wide_string()) {
+                    size += init(type->ptr, 1);
+                } else {
+                    size += agg_init2(type->ptr, isflexible, 0, 1);
                 }
             } else {
                 char needbrace = 0;
 
                 if (cmatch('{'))
                     needbrace = 1;
-                if (rcmatch('"'))
+                if (rcmatch('"') || see_wide_string())
                     size += init(type->ptr, 1);
-                else
+                else if (needbrace)
                     size += agg_init(type->ptr, isflexible);
+                else
+                    size += agg_init2(type->ptr, isflexible, 0, 1);
                 if (needbrace)
                     needchar('}');
             }
@@ -1091,7 +1164,13 @@ static int agg_init2(Type *type, int isflexible, int implied)
 
             if (cmatch('{'))
                 needbrace = 1;
-            if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR && rcmatch('"'))
+            /* { L"..." } is the whole array of 16-bit integers, the
+               same way { "..." } is the whole char array. An array of
+               pointers, structs or unions is a list, not those units. */
+            if (type->kind == KIND_ARRAY && wide_int_element(type->ptr) && see_wide_string())
+                size += init(type, 1);
+            else if (type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR &&
+                (rcmatch('"') || see_wide_string()))
                 size += init(type, 1);
             else
                 size += init(type->ptr, 1);
@@ -1123,6 +1202,12 @@ static int agg_init2(Type *type, int isflexible, int implied)
             maxcur = cur;
         done++;
         if (implied)
+            break;
+        /* The enclosing list owns the comma after a full elided array,
+           and the comma in front of a designator. */
+        if (elide && type->len > 0 && cur >= type->len && !rcmatch('['))
+            break;
+        if (elide && comma_then_designator())
             break;
         if (cmatch(',') == 0)
             break;
@@ -1169,7 +1254,7 @@ static int agg_init2(Type *type, int isflexible, int implied)
 
 int agg_init(Type *type, int isflexible)
 {
-    return agg_init2(type, isflexible, 0);
+    return agg_init2(type, isflexible, 0, 0);
 }
 
 /*
@@ -1193,7 +1278,9 @@ static Type *skip_pointer_cast_to_string(void)
             return found;
         }
         needchar(')');
-        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) && rcmatch('"')) {
+        /* A wide string is L immediately followed by a quote. */
+        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) &&
+            (rcmatch('"') || (ch() == 'L' && nch() == '"'))) {
             diagnose_incomplete_array_cast(ctype);
             found = ctype;
             continue;
@@ -1290,6 +1377,9 @@ static int init_str_decay_step(Type *cast)
 {
     if (cast && ispointer(cast) && cast->ptr && cast->ptr->size > 0)
         return cast->ptr->size;
+    /* A wide string decays to int *. One step is one code unit. */
+    if (literal_elem_size() == 2)
+        return 2;
     return 1;
 }
 
@@ -1305,6 +1395,7 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     int offset = 0;
     int did = 0;
     int step;
+    int elem;
 
     sz = qstr(&value);
     if (sz < 0) {
@@ -1312,6 +1403,7 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
         return 2;
     }
     sz++;
+    elem = literal_elem_size();
     while (rcmatch('[')) {
         double val;
         Kind vt;
@@ -1319,7 +1411,8 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
         needchar('[');
         constexpr(&val, &vt, 1);
         needchar(']');
-        offset += (int)val;
+        /* A subscript of a wide string is a wchar_t index. */
+        offset += (int)val * elem;
         did = 1;
     }
     if (parencount == 0 && leading && ispointer(leading) &&
@@ -1329,14 +1422,14 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
              trailing->ptr && trailing->ptr->size > 0)
         step = trailing->ptr->size;
     else if (did)
-        step = 1;
+        step = elem;
     else if (sz > 0)
-        step = sz;
+        step = sz * elem;
     else
         step = 1;
     offset += init_add_offset(step);
     ivalue = 0;
-    storeq(sz, glbq + (int)value, &ivalue);
+    storeq(sz * elem, glbq + (int)value, &ivalue);
     gltptr = 0;
     defword();
     printlabel(litlab);
@@ -1386,10 +1479,23 @@ static int init_leaf(Type *type, int dump)
 
     str_cast = skip_pointer_cast_to_string();
     if ((sz = qstr(&value)) != -1) {
+        int elem = literal_elem_size();
+
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             if (type->ptr != NULL && type->ptr->isbool)
                 errorfmt("Cannot initialise a _Bool array from a string", 1);
+            /* A wide string initialises an array of 16-bit integers.
+               A pointer, struct or union element is not that array. */
+            if (elem == 2 && !wide_int_element(type->ptr)) {
+                errorfmt("Cannot initialise an array from a wide string", 1);
+                gltptr = lit_mark;
+                if (type->size > 0) {
+                    dumpzero(1, type->size);
+                    return type->size;
+                }
+                return 0;
+            }
             /* Inline string bytes are not a scalar leaf. A run-time sibling
                cannot rebuild them from the side buffer. */
             if (nc_auto)
@@ -1403,17 +1509,25 @@ static int init_leaf(Type *type, int dump)
                 /* sz counts the terminating NUL. As in C, the array holds the first len characters and no NUL: for an
                    exact fit (`char a[3] = "abc";`) that is all of them, and for a longer string it is the start of it. */
                 sz = type->len;
-                gltptr = sz;
+                /* A narrow string starts at the front of the queue.
+                   A wide string may start later; keep only its units. */
+                if (elem == 1)
+                    gltptr = sz;
+                else
+                    gltptr = (int)value + sz * elem;
             }
-            dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
+            if (elem == 2)
+                dumplits(2, NO, gltptr - (int)value, glblab, glbq + (int)value);
+            else
+                dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
             gltptr = 0;
             if ( type->len != -1 ) {
                 dumpzero(type->size/ type->len, type->len - sz);
                 return type->size;
             }
-            type->size = sz;
+            type->size = sz * elem;
             type->len = sz;
-            return sz;
+            return type->size;
         } else if ( type->kind != KIND_PTR) {
             UT_string  *str;
             utstring_new(str);
@@ -1425,6 +1539,11 @@ static int init_leaf(Type *type, int dump)
             int32_t ivalue = value;
             int extra = 0;
 
+            /* An explicit pointer cast is the conversion. The step
+               then follows that cast, including into a char *.
+               Without a cast the target is a 16-bit integer. */
+            if (elem == 2 && str_cast == NULL && !wide_int_element(type->ptr))
+                errorfmt("Cannot initialise a pointer from a wide string", 1);
             /* "ab" is an address constant. At file scope "ab" + n is
                that address plus a scaled step. An automatic initialiser
                with an operator is still the run-time tail. */
@@ -1437,8 +1556,9 @@ static int init_leaf(Type *type, int dump)
                 gltptr = queued;
             } else if (!nc_auto)
                 extra = init_add_offset(init_str_decay_step(str_cast));
-            /* Store the literals in the queue! */
-            storeq(sz, glbq, &ivalue);
+            /* Store the literals in the queue! A wide string is
+               2 bytes per unit and may not start at the front. */
+            storeq(sz * elem, elem == 2 ? glbq + (int)value : glbq, &ivalue);
             gltptr = 0;
             defword();
             printlabel(litlab);
@@ -1508,12 +1628,25 @@ again:
         }
 
 
-        if (gotref && rcmatch('"')) {
+        if (gotref && (rcmatch('"') || (ch() == 'L' && nch() == '"'))) {
             int n = init_amp_string(type, leading_cast, trailing_cast, parencount);
 
             while (parencount--)
                 needchar(')');
             return n;
+        }
+
+        /* L'...' is an integer constant. symname() would take the L. */
+        blanks();
+        if (ch() == 'L' && nch() == '\'') {
+            if (constexpr_exact(&value, &int_value, &int_value_valid,
+                                &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                goto constdecl;
+            gltptr = lit_mark;
+            if (nc_auto && nc_try_runtime(type, leaf_start, dump))
+                return type->size;
+            errorfmt("Expecting a constant expression for static initialisation\n", 1);
+            return type->size > 0 ? type->size : 0;
         }
 
         if (symname(sname) ) {
