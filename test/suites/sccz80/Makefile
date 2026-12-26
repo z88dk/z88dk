@@ -161,20 +161,17 @@ endif
 # implicit.c is an omitted type. 80cc still rejects that declaration.
 # subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
 # tagblock.c is a block-scope tag. 80cc still keeps one tag scope.
-# enumcscope.c is a block-scope enumerator. 80cc still keeps the outer value.
 # braceelide.c is C90 brace elision, including a char array written as
 # characters. 80cc accepts the int forms and still rejects that char list.
 # widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
 # 80cc still rejects the L prefix.
-# externshadow.c is a block extern that hides an automatic, including an
-# array and a function. 80cc still subscripts and calls that automatic.
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c t17_ptrarray.c externshadow.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

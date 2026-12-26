@@ -206,8 +206,10 @@ void attr_skip_parens(void);
 
 Type *find_enum(const char *name)
 {
-    SYMBOL *ptr = findglb(name);
+    SYMBOL *ptr = stc_find_tag(name, 0);
 
+    if ( ptr == NULL )
+        ptr = findglb(name);
     if ( ptr && ptr->ident == ID_ENUM ) {
         return ptr->ctype;
     }
@@ -288,7 +290,16 @@ Type *make_constant(const char *name, int64_t value)
     strcpy(type->name, name);
     type->value = value;
 
-    ptr = addglb(type->name, type, ID_VARIABLE, KIND_ENUM, 0, STATIK);
+    /* An enumerator declared in a block hides outer names until the block ends */
+    if ( ncmp > 0 ) {
+        ptr = stc_find_here(name);
+        if ( ptr == NULL )
+            ptr = stc_new_symbol(type->name, type, ID_VARIABLE, KIND_ENUM, 0);
+        else if ( ptr->type != KIND_ENUM || ptr->size != value )
+            multidef(name);
+    } else {
+        ptr = addglb(type->name, type, ID_VARIABLE, KIND_ENUM, 0, STATIK);
+    }
     ptr->size = value;
     ptr->isassigned = 1;
 
@@ -344,9 +355,33 @@ int ispointer(Type *type)
 
 static Type *parse_type(void);
 
+/* The key of an enum tag declared in a block. Enums are compared by key, so a tag
+   that is used again in the file gets a number: `E`, then `E_1`. */
+static char *block_enum_key(const char *name)
+{
+    typedef struct { char *key; UT_hash_handle hh; } UsedKey;
+    static UsedKey *used;
+    SYMBOL  *file_tag = findglb(name);
+    UsedKey *u;
+    char     buf[NAMESIZE + 16];
+    int      n = file_tag && file_tag->ident == ID_ENUM;
+
+    for ( ;; n++ ) {
+        snprintf(buf, sizeof(buf), n ? "%s_%d" : "%s", name, n);
+        HASH_FIND_STR(used, buf, u);
+        if ( u == NULL )
+            break;
+    }
+    u = CALLOC(1, sizeof(*u));
+    u->key = STRDUP(buf);
+    HASH_ADD_KEYPTR(hh, used, u->key, strlen(u->key), u);
+    return debug_enum_key(buf);
+}
+
 static Type *parse_enum(Type *type)
 {
     Type *ptr;
+    SYMBOL *tsym = NULL;
     Type *underlying = NULL;
     char sname[NAMESIZE];
     static int num_enums_defined = 0;
@@ -381,7 +416,10 @@ static Type *parse_enum(Type *type)
         }
     }
 
-    if ( (ptr = find_enum(sname)) == NULL ) {
+    /* `enum E { ... }` in a block is a new tag there, even if an outer one is visible */
+    int block_tag = ncmp > 0 && rcmatch('{');
+
+    if ( block_tag ? (tsym = stc_find_tag(sname, 1)) == NULL : (ptr = find_enum(sname)) == NULL ) {
         ptr = make_enum(sname);
         if ( underlying ) {
             ptr->kind = underlying->kind;
@@ -389,17 +427,23 @@ static Type *parse_enum(Type *type)
             ptr->isunsigned = underlying->isunsigned;
             ptr->isshort = underlying->isshort;
         }
-        addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
+        if ( block_tag ) {
+            ptr->enum_tag = block_enum_key(sname);
+            stc_new_symbol(sname, ptr, ID_ENUM, type->kind, 1);
+        } else
+            addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
         // Forward definition
         if ( rcmatch(';')) {
             return ptr;
         }
+    } else if ( block_tag ) {
+        ptr = tsym->ctype;
     }
 
     if ( array_len(ptr->fields) && rcmatch('{')) {
         // Redefinition
-        SYMBOL *sym = findglb(sname);
+        SYMBOL *sym = block_tag ? tsym : findglb(sname);
         errorfmt("Redefinition of enum '%s', previously defined at %s",1, sname, sym->declared_location);
         junk();
     } else if ( array_len(ptr->fields) == 0 && rcmatch('{')) {
@@ -2318,6 +2362,7 @@ Node *declare_local(int local_static)
             } else if ( late == EXTERNAL && type != NULL && type->name[0] ) {
                 sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, EXTERNAL);
                 sym->isassigned = 1;
+                stc_declare(type->name, sym);
                 if ( cmatch('=') )
                     errorfmt("a block-scope extern cannot have an initialiser", 0);
                 array_add(arr, ast_decl(sym, NULL));
@@ -2828,6 +2873,8 @@ Type *dodeclare(enum storage_type storage)
 
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
+        if ( infunc && storage == EXTERNAL )
+            stc_declare(type->name, sym);
      
         snprintf(drop_name, sizeof(drop_name), "%s", type->name);
 

@@ -328,7 +328,7 @@ void offset_of(LVALUE *lval)
             if ( tag == NULL ) {
                 SYMBOL *ptr;
                 
-                if (((ptr = findloc(struct_name)) != NULL) || ((ptr = findstc(struct_name)) != NULL) || ((ptr = findglb(struct_name)) != NULL)) {
+                if ((ptr = find_visible(struct_name)) != NULL) {
                     if ( ispointer(ptr->ctype) && ptr->ctype->ptr->kind == KIND_STRUCT ) {
                         tag = ptr->ctype->ptr->tag;
                     } else if ( ptr->ctype->kind == KIND_STRUCT ) {
@@ -734,7 +734,7 @@ void count_of(LVALUE* lval)
         needchar('(');
     }
     if ( (type = parse_expr_type()) == NULL && symname(sname) ) {
-        if (((ptr = findloc(sname)) != NULL) || ((ptr = findstc(sname)) != NULL) || ((ptr = findglb(sname)) != NULL)) {
+        if ((ptr = find_visible(sname)) != NULL) {
             type = ptr->ctype;
             for ( ;; ) {
                 if ( rcmatch('[') && type && (type->kind == KIND_ARRAY || ispointer(type)) ) {

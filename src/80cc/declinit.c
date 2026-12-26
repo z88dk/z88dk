@@ -1261,7 +1261,7 @@ again:
                 constexpr_z_exact(&zvalue, &ivalue, &valtype, 1, &exact_value);
                 value = (double)exact_value;
                 goto constdecl;
-            } else if ((ptr = findglb(sname))) {
+            } else if ((ptr = find_visible(sname)) && ptr->storage != STKLOC) {
                 Type *ptype = ptr->ctype;
 
                 /* Actually found sommat..very good! */

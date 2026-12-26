@@ -82,13 +82,8 @@ int primary_keep_object;
    constant (constexpr, or an implicitly constexpr const, N3833). */
 SYMBOL *find_const_object(const char *name)
 {
-    SYMBOL *ptr = findloc((char *)name);
+    SYMBOL *ptr = find_visible(name);
 
-    if ( ptr && !stc_shadows(name, ptr->level) )
-        return ptr->constexpr_valid ? ptr : NULL;
-    ptr = findstc((char *)name);
-    if ( !ptr )
-        ptr = findglb(name);
     return ptr && ptr->constexpr_valid ? ptr : NULL;
 }
 

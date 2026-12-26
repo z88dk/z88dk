@@ -144,7 +144,9 @@ int use_asm(const char *name)
     return u ? u->asmref : 0;
 }
 
-/* Block-scoped local statics.
+/* Names scoped to a block that are not automatics: local statics, enumerators,
+ * enum tags, and a block `extern`, which names the file-scope object even where
+ * an automatic of an outer block has the same name.
  *
  * The STORAGE of a `static` local is a global (LSTATIC, named
  * st_<fn>_<name>), but C scopes its NAME to the block it is declared in — so
@@ -170,14 +172,14 @@ int use_asm(const char *name)
  */
 typedef struct {
     char    name[NAMESIZE];  /* the name as written in the source */
-    SYMBOL *sym;             /* the global (LSTATIC) that holds it */
+    SYMBOL *sym;             /* what it names */
     int     level;           /* ncmp when declared — the scope key */
+    char    is_tag;          /* an enum tag: a name space of its own */
     char    out_of_scope;
 } StcAlias;
 
-#define MAX_STC_ALIAS 256
-static StcAlias stc_alias[MAX_STC_ALIAS];
-static int      n_stc_alias;
+static StcAlias *stc_alias;
+static int       n_stc_alias, max_stc_alias;
 
 /* Called when a new function body starts, alongside `locptr = STARTLOC`. */
 void stc_reset(void)
@@ -185,15 +187,64 @@ void stc_reset(void)
     n_stc_alias = 0;
 }
 
-/* Record that `sname` in the current block refers to the global `sym`. */
-void stc_declare(const char *sname, SYMBOL *sym)
+static void stc_push(const char *sname, SYMBOL *sym, int is_tag)
 {
-    if (n_stc_alias >= MAX_STC_ALIAS) return;   /* fall back to the legacy name */
+    if (n_stc_alias >= max_stc_alias) {
+        max_stc_alias = max_stc_alias ? max_stc_alias * 2 : 64;
+        stc_alias = REALLOC(stc_alias, max_stc_alias * sizeof(*stc_alias));
+    }
     StcAlias *a = &stc_alias[n_stc_alias++];
     snprintf(a->name, sizeof(a->name), "%s", sname);
     a->sym = sym;
     a->level = ncmp;
+    a->is_tag = is_tag;
     a->out_of_scope = 0;
+}
+
+/* The innermost in-scope entry for a name, or NULL. */
+static StcAlias *stc_find(const char *sname, int is_tag)
+{
+    for (int i = n_stc_alias - 1; i >= 0; i--)
+        if (!stc_alias[i].out_of_scope && stc_alias[i].is_tag == is_tag
+            && strcmp(stc_alias[i].name, sname) == 0)
+            return &stc_alias[i];
+    return NULL;
+}
+
+/* Record that `sname` in the current block refers to `sym`. */
+void stc_declare(const char *sname, SYMBOL *sym)
+{
+    stc_push(sname, sym, 0);
+}
+
+/* A symbol that only the current block sees: an enumerator, or an enum tag. */
+SYMBOL *stc_new_symbol(const char *sname, Type *type, enum ident_type id, Kind kind, int is_tag)
+{
+    SYMBOL *sym = CALLOC(1, sizeof(*sym));
+
+    initialise_sym(sym, (char *)sname, id, kind, LSTATIC);
+    sym->ctype = type;
+    sym->level = ncmp;
+    sym->scope_block = current_block;
+    stc_push(sname, sym, is_tag);
+    return sym;
+}
+
+/* The enum tag a block declares under this name. `here` asks for the current
+   block only. */
+SYMBOL *stc_find_tag(const char *sname, int here)
+{
+    StcAlias *a = stc_find(sname, 1);
+
+    return a && (!here || a->level == ncmp) ? a->sym : NULL;
+}
+
+/* The enumerator the current block already declares under this name. */
+SYMBOL *stc_find_here(const char *sname)
+{
+    StcAlias *a = stc_find(sname, 0);
+
+    return a && a->level == ncmp ? a->sym : NULL;
 }
 
 /* Retire every alias declared DEEPER than the level we are returning to.
@@ -205,36 +256,34 @@ static void stc_leave_scope(void)
             stc_alias[i].out_of_scope = 1;
 }
 
-/* Is there an in-scope local static called `sname` declared DEEPER than
+/* Is there an in-scope entry called `sname` declared DEEPER than
    `level`? primary.c asks before accepting an automatic: it tries findloc
    first, which made an automatic in an OUTER block win over a static in an
    inner one — `int v; { static int v; use(v); }` read the automatic. C says
    the innermost declaration wins whatever its storage. */
 int stc_shadows(const char *sname, int level)
 {
-    for (int i = n_stc_alias - 1; i >= 0; i--)
-        if (!stc_alias[i].out_of_scope && strcmp(stc_alias[i].name, sname) == 0)
-            return stc_alias[i].level > level;
-    return 0;
+    StcAlias *a = stc_find(sname, 0);
+
+    return a && a->level > level;
 }
 
-/* 1 when an in-scope local static was declared under this source name. */
+/* 1 when a block in scope declares this name, other than as an automatic. */
 int stc_named(const char *sname)
 {
-    for (int i = n_stc_alias - 1; i >= 0; i--)
-        if (!stc_alias[i].out_of_scope && strcmp(stc_alias[i].name, sname) == 0)
-            return 1;
-    return 0;
+    return stc_find(sname, 0) != NULL;
 }
 
 SYMBOL *findstc(char* sname)
 {
     char sname2[3 * NAMESIZE]; /* Should be enuff! */
 
-    /* Innermost in-scope declaration wins. */
-    for (int i = n_stc_alias - 1; i >= 0; i--)
-        if (!stc_alias[i].out_of_scope && strcmp(stc_alias[i].name, sname) == 0)
-            return stc_alias[i].sym;
+    /* Innermost in-scope declaration wins. It counts as a use, as in findglb. */
+    StcAlias *a = stc_find(sname, 0);
+    if (a) {
+        a->sym->refs++;
+        return a->sym;
+    }
 
     /* Legacy path: anything that reaches a local static without having gone
        through declare_local still resolves by the derived name. */
@@ -399,6 +448,18 @@ SYMBOL* findloc(char* sname)
         --ptr;
     }
     return 0;
+}
+
+/* The symbol an identifier names here: the innermost declaration, whatever its
+   storage. */
+SYMBOL *find_visible(const char *sname)
+{
+    SYMBOL *ptr = findloc((char *)sname);
+
+    if (ptr && !stc_shadows(sname, ptr->level))
+        return ptr;
+    ptr = findstc((char *)sname);
+    return ptr ? ptr : findglb(sname);
 }
 
 /* Leave a block scope: mark every local declared since `from` out of scope so
