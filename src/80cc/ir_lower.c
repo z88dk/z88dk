@@ -3689,14 +3689,25 @@ static void fold_dead_ld_hl_a(char **lines, char *drop, int n)
 /* [slot-park-de] Frame-pointer mode on the Z80 family, where a word slot access
    is two byte accesses: `ld (ix+d),hl` ... `ld hl,(ix+d)` with D and E untouched
    between them and no other reference to the slot in the function is
-   `ld de,hl` ... `ld hl,de`. Skipped in a function that forms a frame address,
-   since the slot could then be reached through a pointer. */
+   `ld de,hl` ... `ld hl,de`. DE must be dead after the reload: it may hold a
+   cached value, or an earlier slot parked the same way. Skipped in a function
+   that forms a frame address, since the slot could then be reached through a
+   pointer. */
 static int slot_ix_ref(const char *line, int d)
 {
     char a[24], b[24];
     snprintf(a, sizeof a, "(ix%+d)", d);
     snprintf(b, sizeof b, "(ix%+d)", d + 1);
     return strstr(line, a) || strstr(line, b);
+}
+
+/* The `ret` at line k calls through a pointer: the function goes on after it. */
+static int ret_is_dispatch(char **lines, const char *drop, int n, int k)
+{
+    for (k++; k < n; k++)
+        if (!drop[k] && strncmp(lines[k], "\tC_LINE", 7))
+            return lines[k][0] != '\t' && strstr(lines[k], "_fcret_") != NULL;
+    return 0;
 }
 
 static void fold_slot_park_de(char **lines, char *drop, int n)
@@ -3769,14 +3780,18 @@ static void fold_slot_park_de(char **lines, char *drop, int n)
             snprintf(sb, sizeof sb, "\tld\t(ix%+d),hl\n", d);
             if (!strcmp(lines[k], sa)) { dead = 1; break; }
             if (slot_ix_ref(lines[k], d)) break;                  /* read, or a part-word write */
-            if (!strcmp(lines[k], "\tret\n")) { dead = 1; break; }
+            if (!strcmp(lines[k], "\tret\n")) {
+                if (ret_is_dispatch(lines, drop, n, k)) continue;
+                dead = 1;
+                break;
+            }
             if (!strncmp(lines[k], "\tjp", 3) || !strncmp(lines[k], "\tjr", 3)
                 || !strncmp(lines[k], "\tdjnz", 5) || !strncmp(lines[k], "\trst", 4)
                 || !strncmp(lines[k], "\treti", 5) || !strncmp(lines[k], "\tretn", 5)
                 || !strncmp(lines[k], "\tldir", 5) || !strncmp(lines[k], "\tlddr", 5))
                 break;
         }
-        if (!dead) continue;
+        if (!dead || !gbwm_dead_after3(lines, n, drop, found + 1, 0, 0, 1)) continue;
         free(lines[i]);
         lines[i] = strdup("\tld\tde,hl\n");
         free(lines[found]);
