@@ -171,8 +171,7 @@ static void initialise_sym(
     enum storage_type storage)
 {
     if (!copy_fit(ptr->name, sizeof(ptr->name), sname)) {
-        fprintf(stderr, "Symbol name is too long\n");
-        ccabort();
+        host_fatal("Symbol name is too long", 1);
     }
     ptr->ident = id;
     ptr->type = kind;

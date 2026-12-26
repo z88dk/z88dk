@@ -40,8 +40,7 @@ SW_TAB* swnext; /* address of next entry in switch table */
 SW_TAB* swend; /* address of last entry in switch table */
 
 char line[LINESIZE]; /* parsing buffer */
-char mline[LINESIZE]; /* temp macro buffer */
-int lptr, mptr; /* indexes into buffers */
+int lptr; /* index into the parsing buffer */
 char Filename[FILENAME_LEN + 1]; /* original file name */
 char include_name[FILENAME_LEN + 1]; /* file opened by #include */
 

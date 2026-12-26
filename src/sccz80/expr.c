@@ -290,11 +290,11 @@ static void widen_primary_to(const LVALUE *v, int width)
     if (w >= width)
         return;
     if (width <= 32)
-        zconvert_to_long(0, KIND_INT, uns);
+        zconvert_to_long(KIND_INT, uns);
     else if (w >= 32)
-        zconvert_to_llong(0, KIND_LONG, uns);
+        zconvert_to_llong(KIND_LONG, uns);
     else
-        zconvert_to_llong(0, KIND_INT, uns);
+        zconvert_to_llong(KIND_INT, uns);
 }
 
 /* C90 6.3.15: both arithmetic arms use the usual arithmetic type.
@@ -506,12 +506,12 @@ int heir1a(LVALUE* lval)
             rvalue(lval);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
-            zconvert_to_decimal(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned);
+            zconvert_to_decimal(lval->val_type, lval2.val_type, lval->ltype->isunsigned);
             postlabel(endlab);
         } else if (lval2.val_type != lval->val_type && kind_is_decimal(lval->val_type)) {
             gen_jp_label(skiplab = getlabel(),0);
             postlabel(endlab);
-            zconvert_to_decimal(lval2.val_type, lval->val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned);
+            zconvert_to_decimal(lval2.val_type, lval->val_type, lval->ltype->isunsigned);
             postlabel(skiplab);
         } else if (arith_integer(&lval2) && arith_integer(lval)) {
             join_conditional(lval, &lval2, endlab);
@@ -1065,7 +1065,6 @@ static int heira_impl(LVALUE *lval)
                 docast(&cast_lval, lval);
                 lval->symbol = NULL;
                 lval->indirect_kind = KIND_NONE;
-                lval->stage_add = NULL;
                 return 0;
             }
             if ( k == 1 ) { /* Fetch, then cast the loaded value. */
@@ -1103,7 +1102,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = ~lval->int_const_val;
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('!')) {
         int saved_uchar = c_uchar_cast;
@@ -1127,7 +1125,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = lval->int_const_val ? 0 : 1;
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('+')) {
         /* Unary +. `++` was consumed above. Integral promotion only:
@@ -1140,11 +1137,9 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         if (!unary_plus_arithmetic(lval->ltype)) {
             errorfmt("Unary + operator is not valid for a non-arithmetic operand", 0);
-            lval->stage_add = NULL;
             return 0;
         }
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('-')) {
         set_unary_minus(1);
@@ -1160,7 +1155,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = (uint64_t)(0 - lval->int_const_val);
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('*')) { /* unary * */
         if (heira(lval))
@@ -1178,8 +1172,6 @@ static int heira_impl(LVALUE *lval)
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            lval->stage_add = NULL;
-            lval->stage_add_ltype = NULL;
             if (fn_ptr)
                 return 0;
             return 1;
@@ -1606,7 +1598,7 @@ int heirb(LVALUE* lval)
                     rvalue(lval);
                 }
 
-                debug(DBG_FAR1, "prev=%s name=%s flags %d oflags %d", lval->symbol->name, ptr->name, lval->flags, lval->oflags);
+                debug(DBG_FAR1, "prev=%s name=%s flags %d", lval->symbol->name, ptr->name, lval->flags);
                 flags = member_type->flags;
 
                 // We need to acccess via FARACC if:
@@ -1624,7 +1616,6 @@ int heirb(LVALUE* lval)
                 lval->ltype = parent_const ? qualify_member(member_type) : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
-                lval->stage_add = NULL;
                 lval->binop = NULL;
                 if (ispointer(lval->ltype) || lval->ltype->kind == KIND_ARRAY) {
                     lval->ptr_type = lval->ltype->ptr->kind;

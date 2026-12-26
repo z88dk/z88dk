@@ -465,8 +465,7 @@ char *nextarg(int n, char* s, size_t size)
     if (gargv[n][0] == '\0')
         return NULL;
     if (!copy_fit(s, size, gargv[n])) {
-        fprintf(stderr, "File name is too long\n");
-        exit(1);
+        host_fatal("File name is too long", 0);
     }
     return s;
 }
@@ -754,7 +753,6 @@ void dumpvars(void)
             if ( ptr->bss_section ) gen_switch_section(ptr->bss_section);
             prefix();
             outname(ptr->name, 1);
-            col();
             defstorage();
             outdec(ptr->ctype->size);
             nl();
@@ -782,7 +780,6 @@ void dumplits(
             gen_switch_section(c_rodata_section); // gen_switch_section("text");
             prefix();
             queuelabel(queuelab);
-            col();
             nl();
         }
         k = 0;
@@ -898,25 +895,21 @@ static FILE *output_tmpfile(void)
     }
     tmpnam_path = _tempnam(".\\", prefix);
     if (tmpnam_path == NULL) {
-        fprintf(stderr, "Cannot create temporary file\n");
-        exit(1);
+        host_fatal("Cannot create temporary file", 0);
     }
     saved = strdup(tmpnam_path);
     free(tmpnam_path);
     if (saved == NULL) {
-        fprintf(stderr, "Cannot create temporary file\n");
-        exit(1);
+        host_fatal("Cannot create temporary file", 0);
     }
     output_temps = realloc(output_temps, (output_temps_num + 1) * sizeof(output_temps[0]));
     if (output_temps == NULL) {
-        fprintf(stderr, "Cannot create temporary file\n");
-        exit(1);
+        host_fatal("Cannot create temporary file", 0);
     }
     output_temps[output_temps_num++] = saved;
     fp = fopen(saved, "w+");
     if (fp == NULL) {
-        fprintf(stderr, "Cannot create temporary file\n");
-        exit(1);
+        host_fatal("Cannot create temporary file", 0);
     }
     return fp;
 }
@@ -995,14 +988,12 @@ void openout(void)
 
     if ( c_output_file != NULL ) {
         if (!copy_fit(outpath, sizeof(outpath), c_output_file)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
     } else {
         strcpy(Filenorig, filen2);
         if (!copy_fit(outpath, sizeof(outpath), filen2)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
         changesuffix(outpath, sizeof(outpath), extension); /* Change appendix to .asm */
     }
@@ -1022,12 +1013,10 @@ void openout(void)
         }
     }
     if (!copy_fit(output_name, sizeof(output_name), outpath)) {
-        fprintf(stderr, "File name is too long\n");
-        exit(1);
+        host_fatal("File name is too long", 0);
     }
     if ((output = output_tmpfile()) == NULL) {
-        fprintf(stderr, "Cannot create temporary file\n");
-        exit(1);
+        host_fatal("Cannot create temporary file", 0);
     }
     clear(); /* erase line */
 }
@@ -1121,8 +1110,7 @@ void doinclude(void)
     } else {
         /* ignore quotes or angle brackets round file name */
         if (!copy_fit(name, sizeof(name), line + lptr)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
         cp = name;
         if ((*cp == '"' || *cp == '<') && strlen(cp) >= 2) {
@@ -1146,8 +1134,7 @@ void doinclude(void)
             refuse_include_output(cp);
         }
         if (!copy_fit(include_name, FILENAME_LEN + 1, cp)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
         if ((inpt2 = fopen(cp, "r")) == NULL) {
             fprintf(stderr, "Can't open include file: %s\n", cp);
@@ -1397,15 +1384,6 @@ void DispInfo(option *arg, char *val)
     exit(1);
 }
 
-void DispVersion(char* arg)
-{
-    info();
-    exit(1);
-}
-
-
-
-
 /*
  *      This routine called via atexit to clean up memory
  */
@@ -1421,18 +1399,5 @@ void atexit_deallocate(void)
     FREENULL(stage);
     FREENULL(gotoq);
     free_section_names();
-}
-
-void* mymalloc(size_t size)
-{
-    void* ptr;
-
-    if ((ptr = calloc(size, 1)) != NULL)
-        return ptr;
-    else {
-        fprintf(stderr, "Out of memory...\n");
-        exit(1);
-    }
-    return 0; /* Sigh */
 }
 

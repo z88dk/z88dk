@@ -166,8 +166,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
         argnumber++;
         tmpfiles[argnumber] = my_tmpfile();
         if (tmpfiles[argnumber] == NULL) {
-            fprintf(stderr, "Cannot create temporary file\n");
-            ccabort();
+            host_fatal("Cannot create temporary file", 1);
         }
         tmplinenos[argnumber] = lineno;
         push_buffer_fp(tmpfiles[argnumber]);
@@ -366,7 +365,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
             if ( function_pointer_call == 0 ||  fnptr_type->kind == KIND_CPTR ) {
                 nargs += gen_push_function_argument(expr, type,  functype->flags & SDCCDECL && argnumber <= array_len(functype->parameters));
             } else {
-                last_argument_size = push_function_argument_fnptr(expr, type, functype, functype->flags & SDCCDECL && argnumber <= array_len(functype->parameters), tmpfiles[argnumber+1] == NULL);
+                last_argument_size = push_function_argument_fnptr(expr, type, functype, tmpfiles[argnumber+1] == NULL);
                 nargs += last_argument_size;
             }
         }
@@ -405,7 +404,7 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
         } else if ( functype->flags & HL_CALL ) {
             gen_hl_call(functype, functype->funcattrs.hlcall_module, functype->funcattrs.hlcall_addr);
         } else if ( functype->flags & BANKED ) {
-            gen_bankedcall(ptr, functype);
+            gen_bankedcall(ptr);
         } else {
             gen_call(va_arg_count, funcname, ptr);
         }

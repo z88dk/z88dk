@@ -851,8 +851,7 @@ int tstr(int32_t* val)
 
                 /* Room for this unit and the terminating wchar_t 0. */
                 if (k + 4 >= LITABSZ) {
-                    fprintf(stderr, "Literal Queue Overflow\n");
-                    ccabort();
+                    host_fatal("Literal Queue Overflow", 1);
                 }
                 tempq[k++] = (unsigned char)u;
                 tempq[k++] = (unsigned char)(u >> 8);
@@ -866,8 +865,7 @@ int tstr(int32_t* val)
                 gch();
                 n = utf8_bytes(read_ucn(), ub);
                 if (k + n >= LITABSZ - 1) {
-                    fprintf(stderr, "Literal Queue Overflow\n");
-                    ccabort();
+                    host_fatal("Literal Queue Overflow", 1);
                 }
                 for (bi = 0; bi < n; bi++)
                     tempq[k++] = ub[bi];
@@ -875,8 +873,7 @@ int tstr(int32_t* val)
             }
             /* Room for this byte and the terminating NUL. */
             if (k >= LITABSZ - 1) {
-                fprintf(stderr, "Literal Queue Overflow\n");
-                ccabort();
+                host_fatal("Literal Queue Overflow", 1);
             }
             tempq[k] = litchar();
             k++; /* counter */
@@ -943,8 +940,7 @@ int storeq(int length, unsigned char* queue, int32_t* val)
     for (j = 0; j < k; j++) {
         /* Have to dump it in our special queue here for function literals */
         if ((litptr + 1) >= FNMAX) {
-            fprintf(stderr, "Literal Queue Overflow\n");
-            ccabort();
+            host_fatal("Literal Queue Overflow", 1);
         }
         *(litq + litptr) = *(queue + j);
         litptr++;
@@ -1020,8 +1016,7 @@ int qstr(double *val)
         errorfmt("Cannot concatenate a string with a wide string", 1);
 
     if (gltptr >= LITABSZ) {
-        fprintf(stderr, "Literal Queue Overflow\n");
-        ccabort();
+        host_fatal("Literal Queue Overflow", 1);
     }
     glbq[gltptr++] = 0;
     return (cnt);
@@ -1031,8 +1026,7 @@ int qstr(double *val)
 void stowlit(int value, int size)
 {
     if ((gltptr + size) >= LITMAX) {
-        fprintf(stderr, "Literal Queue Overflow\n");
-        ccabort();
+        host_fatal("Literal Queue Overflow", 1);
     }
     putint(value, glbq + gltptr, size);
     gltptr += size;
@@ -2429,7 +2423,6 @@ void write_constant_queue(void)
             gen_switch_section(c_rodata_section);
             prefix();
             queuelabel(elem->litlab);
-            col();
             nl();
             if ( elem->kind == KIND_DOUBLE) {
                 if ( c_double_strings ) {

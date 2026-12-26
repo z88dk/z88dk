@@ -367,8 +367,7 @@ void ifline(void)
                 }
                 nlen = (size_t)(p - start);
                 if (nlen >= sizeof(string)) {
-                    fprintf(stderr, "File name is too long\n");
-                    exit(1);
+                    host_fatal("File name is too long", 0);
                 }
                 if (nlen) {
                     memcpy(string, start, nlen);
@@ -383,8 +382,7 @@ void ifline(void)
                         emitline = 1;
                     }
                     if (!copy_fit(Filename, FILENAME_LEN + 1, string)) {
-                        fprintf(stderr, "File name is too long\n");
-                        exit(1);
+                        host_fatal("File name is too long", 0);
                     }
                 }
                 if ( emitline ) {
@@ -420,21 +418,13 @@ void check_if_nest(void)
     }
 }
 
-void keepch(char c)
-{
-    mline[mptr] = c;
-    if (mptr < MPMAX)
-        ++mptr;
-}
-
 static char *spec_dup(const char *s)
 {
     size_t n = strlen(s) + 1;
     char *p = MALLOC(n);
 
     if (p == NULL) {
-        fprintf(stderr, "Out of memory\n");
-        ccabort();
+        host_fatal("Out of memory", 1);
     }
     memcpy(p, s, n);
     return p;
@@ -447,8 +437,7 @@ static void spec_add(struct line_spec *f, char *text, int ln, int at_eof)
         struct spec_saved *got = realloc(f->got, (size_t)cap * sizeof(*got));
 
         if (got == NULL) {
-            fprintf(stderr, "Out of memory\n");
-            ccabort();
+            host_fatal("Out of memory", 1);
         }
         f->got = got;
         f->got_cap = cap;
@@ -469,8 +458,7 @@ static void push_saved(char *text, int ln, int at_lptr, int at_eof)
     struct line_push *p = MALLOC(sizeof(*p));
 
     if (p == NULL) {
-        fprintf(stderr, "Out of memory\n");
-        ccabort();
+        host_fatal("Out of memory", 1);
     }
     p->text = text;
     p->lineno = ln;
@@ -538,8 +526,7 @@ void line_spec_begin(void)
     struct line_spec *f = MALLOC(sizeof(*f));
 
     if (f == NULL) {
-        fprintf(stderr, "Out of memory\n");
-        ccabort();
+        host_fatal("Out of memory", 1);
     }
     memset(f, 0, sizeof(*f));
     f->base = spec_dup(line);

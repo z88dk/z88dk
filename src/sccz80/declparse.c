@@ -297,16 +297,6 @@ static Type *parse_type(DeclSpecs *ds);
 Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds);
 
 
-Type *find_enum(const char *name)
-{
-    Type *t = find_tag(name);
-
-    /* Struct and union tags share this table. An enum tag is the rest. */
-    if (t && t->kind != KIND_STRUCT)
-        return t;
-    return NULL;
-}
-
 static Type *tag_hash = NULL;
 
 /* A tag introduced in a block hides the outer one until the block ends.
@@ -1507,11 +1497,23 @@ spec_out:
     return result;
 }
 
+/* Default is __smallc unless -set-r2l-by-default. */
+static void apply_default_convention(Type *type)
+{
+    if ( c_use_r2l_calling_convention == NO )
+        type->flags |= SMALLC;
+}
+
+/* main is __stdc: not __smallc, callee, or fastcall. */
+static void force_main_stdc(Type *type)
+{
+    if (strcmp(type->name, "main") == 0 && type->kind == KIND_FUNC)
+        type->flags &= ~(SMALLC|CALLEE|FASTCALL);
+}
+
 static void parse_trailing_modifiers(Type *type)
 {
-    if ( c_use_r2l_calling_convention == NO ) {
-        type->flags |= SMALLC;
-    }
+    apply_default_convention(type);
     char shortcall_hl = 0;
     while (1) {
         if (amatch("__z88dk_fastcall") || amatch("__FASTCALL__")) {
@@ -1525,20 +1527,17 @@ static void parse_trailing_modifiers(Type *type)
                 continue;
             }
             type->flags |= FASTCALL;
-            type->flags &= ~FLOATINGDECL;
         } else if (amatch("__z88dk_callee") || amatch("__CALLEE__")) {
             type->funcattrs.explicit_conv = 1;
             type->flags |= CALLEE;
-            type->flags &= ~FLOATINGDECL;
         } else if (amatch("__z88dk_saveframe") || amatch("__SAVEFRAME__")) {
             type->flags |= SAVEFRAME;
         } else if (amatch("__smallc")) {
             type->funcattrs.explicit_conv = 1;
             type->flags |= SMALLC;
-            type->flags &= ~FLOATINGDECL;
         } else if (amatch("__stdc")) {
             type->funcattrs.explicit_conv = 1;
-            type->flags &= ~(SMALLC|FLOATINGDECL);
+            type->flags &= ~SMALLC;
         } else if (amatch("__naked")) {
             type->flags |= NAKED;
             continue;
@@ -1593,7 +1592,7 @@ static void parse_trailing_modifiers(Type *type)
         } else if ( amatch("__z88dk_sdccdecl")) {
             type->funcattrs.explicit_conv = 1;
             type->flags |= SDCCDECL;
-            type->flags &= ~(SMALLC|FLOATINGDECL);
+            type->flags &= ~SMALLC;
             continue;
         } else if ( amatch("__z88dk_params_offset")) {
             needchar('(');
@@ -2528,10 +2527,7 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             return type;
         }
 
-        // Main is __stdc
-        if ( strcmp(type->name,"main") == 0 && type->kind == KIND_FUNC) {
-            type->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL);
-        }
+        force_main_stdc(type);
 
         if ( type->kind == KIND_FUNC && (type->flags & (FASTCALL|SMALLC)) == FASTCALL && array_len(type->parameters) > 1) {
             warningfmt("incorrect-function-declspec","Cannot define function '%s' as __z88dk_fastcall __stdc when it has more than 1 argument",type->name);
@@ -3001,10 +2997,7 @@ Type *default_function_with_type(const char *name, Type *return_type)
     type->size = 0;
     type->len = 1;
 
-    if ( c_use_r2l_calling_convention == NO ) {
-        type->flags |= SMALLC;
-        type->flags &= ~FLOATINGDECL;
-    }
+    apply_default_convention(type);
     return type;
 }
 
@@ -3097,10 +3090,7 @@ void declare_func_kr(void)
         }
     }
     parse_trailing_modifiers(func);
-    // Main is __stdc
-    if ( strcmp(func->name,"main") == 0 ) {
-        func->flags &= ~(SMALLC|FLOATINGDECL|CALLEE|FASTCALL);
-    }
+    force_main_stdc(func);
     /* `f();` declares the function. `{` or a K&R parameter list defines it.
        An empty list, or only bare names, supplies no parameter types. */
     if (cmatch(';')) {
@@ -3173,10 +3163,10 @@ void flags_describe(Type *type, int32_t flags, UT_string *output)
     if ( flags & SDCCDECL ) {
         utstring_printf(output,"__z88dk_sdccdecl ");
     }
-    if ( (flags & SMALLC) == SMALLC && (flags & FLOATINGDECL) == 0) {
+    if ( (flags & SMALLC) == SMALLC ) {
         utstring_printf(output,"__smallc ");
     }
-    if ( (flags & SMALLC) == 0 && (flags & FLOATINGDECL) == 0) {
+    if ( (flags & SMALLC) == 0 ) {
         utstring_printf(output,"__stdc ");
     }
     if ( flags & FASTCALL ) {
@@ -3660,7 +3650,7 @@ static void declfunc(Type *functype, enum storage_type storage)
         where += 2;
 
     if ( functype->flags & INTERRUPT ) {
-        where += zinterruptoffset(currfn);
+        where += zinterruptoffset();
     }
 
 
@@ -3740,20 +3730,17 @@ static void declfunc(Type *functype, enum storage_type storage)
 
     prefix();
     outname(currfn->name, dopref(currfn));
-    col(); /* print function name */
     if (dopref(currfn) == NO) {
         nl();
         GlobalPrefix(); outname(currfn->name, YES); nl();
         prefix();
         outname(currfn->name, YES);
-        col();
         // And now the clang version
         nl();
         GlobalPrefix(); outstr("__"); outname(currfn->name, YES); ;nl();
         prefix();
         outstr("__");
         outname(currfn->name, YES);
-        col();
     }
     nl();
     reset_namespace();
@@ -3840,7 +3827,6 @@ static void declfunc(Type *functype, enum storage_type storage)
          }
     }
     goto_cleanup();
-    function_appendix(currfn);
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */

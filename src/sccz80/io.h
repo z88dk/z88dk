@@ -21,7 +21,6 @@ extern void outstr(const char *ptr);
 extern void outfmt(const char *fmt,...);
 extern void nl(void);
 extern void tab(void);
-extern void col(void);
 extern void ol(char *ptr);
 extern void ot(char *ptr);
 extern void blanks(void);

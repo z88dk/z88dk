@@ -50,9 +50,6 @@ extern void opjumpr(char *, int);
 
 
 
-extern void function_appendix(SYMBOL *func);
-
-
 extern void gen_critical_reset(void);
 extern int gen_critical_marks(void);
 extern int gen_critical_mark_at(int depth);
@@ -61,10 +58,10 @@ extern void gen_critical_state(int *marks, int *mark_out);
 extern void gen_critical_jump(int target_marks, int target_sp, int target_mark);
 extern void gen_critical_jump_from(int from_marks, int from_sp, const int *from_mark,
                                    int target_marks, int target_sp, int target_mark);
-extern void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned, unsigned char tounsigned);
+extern void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned);
 extern void zconvert_from_decimal(Kind from, Kind to, unsigned char isunsigned);
-extern int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int push_sdccchar, int is_last_argument);
+extern int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int is_last_argument);
 extern void reset_namespace(void);
 extern void zwiden_stack_to_long(LVALUE *lval);
 extern void zwiden_stack_to_llong(LVALUE *lval);
-extern void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned,  unsigned char float_sign, int operator_is_commutative);
+extern void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned, int operator_is_commutative);

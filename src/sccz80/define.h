@@ -182,7 +182,6 @@ enum symbol_flags {
         LIBRARY = 0x80,       /* Lib routine */
         SAVEFRAME = 0x100,    /* Save framepointer */
         SMALLC = 0x200,       /* L->R calling order */
-        FLOATINGDECL = 0x400, /* For a function pointer, the calling convention is floating */
         NAKED = 0x800,        /* Function is naked - don't generate any code */
         CRITICAL = 0x1000,    /* Disable interrupts around the function */
         SDCCDECL = 0x2000,    /* Function uses sdcc convention for chars */
@@ -218,7 +217,6 @@ struct symbol_s {
         char  declared_location[1024];  /* Where it was declared, this will truncated with a silly long path */
         char  *bss_section;      /* Section that this symbol is in */
         int  more ;          /* index of linked entry in dummy_sym */
-        char tag_idx ;       /* index of struct tag in tag table */
         int  size ;          /* djm, storage reqd! */
         char isconst;        /* Set if const, affects the section the data goes into */
         char isassigned;     /* Set if we have assigned to it once */
@@ -324,7 +322,6 @@ struct gototab_s {
 
 #define LINESIZE        65536
 #define LINEMAX         (LINESIZE-1)
-#define MPMAX           LINEMAX
 
 /*  Output staging buffer size */
 
@@ -443,10 +440,6 @@ struct gototab_s {
    still fine: MF pushed is MF popped. */
 #define CPU_POP_AF_IS_SAFE() (!IS_KR580VM1())
 
-
-
-#define INLINE_ALL   255
-
 struct parser_stack;
 
 struct parser_stack {
@@ -475,13 +468,8 @@ struct lvalue_s {
         int hex_exp;                    /* unbiased power of a [0.5, 1) significand */
         uint64_t hex_sig;               /* bit 63 is the leading 1; 0 is zero */
         void (*binop)(LVALUE *lval) ;   /* function address of highest/last binary operator */
-        char *stage_add ;               /* stage addess of "oper 0" code, else 0 */
-        Type *stage_add_ltype;          /* Type at stage_add being set */
         Kind val_type ;                 /* type of value calculated */
-	    Kind oldval_kind;               /* What the valtype was */
         enum symbol_flags flags;        /* As per symbol */
-        char oflags;                    /* Needed for deref of far str*/
-        int type;                       /* type (from symbol table) */
         Type *cast_type;
         int  offset;
         int  base_offset;               /* Where the variable is located on the stack */
@@ -518,15 +506,6 @@ enum maths_mode {
     MATHS_AM9511  // AM9511 math processor format
 };
 
-
-
-#define dump_type(type) do { \
-        UT_string *output; \
-        utstring_new(output); \
-        type_describe(type,output); \
-        printf("%s\n", utstring_body(output)); \
-        utstring_free(output); \
-    } while (0)
 
 
 extern UT_string *debug_utstr;

@@ -240,7 +240,6 @@ primary_file_object:
                 warningfmt("implicit-function-definition", "Implicit definition of function '%s' it will return an int. Prototype it explicitly if this is not what you want.", sname);
                 ptr = addglb(sname, default_function(sname), 0, KIND_INT, 0, STATIK);
                 ptr->size = 0;
-                ptr->flags |= c_use_r2l_calling_convention == YES ? 0 : SMALLC;
                 /* Not a prototype. A later explicit declaration or definition
                    supplies the calling convention. Already-emitted calls keep
                    the default that was used here. */
@@ -424,6 +423,19 @@ int intcheck(LVALUE* lval, LVALUE* lval2)
     return 0;
 }
 
+/* A _Bool constant is 0 or 1. Integer bits follow the folded value.
+ * valid, when supplied, is set: a static initialiser must record the bits.
+ */
+zdouble fold_bool_const(zdouble value, uint64_t *bits, int update_bits, int *valid)
+{
+    value = (value != 0);
+    if (bits != NULL && update_bits)
+        *bits = (value != 0);
+    if (valid != NULL)
+        *valid = 1;
+    return value;
+}
+
 /* Forces result, having type t2, to have type t1.
    A _Bool destination becomes 0 or 1. A constant is folded by the caller. */
 void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, int dest_isbool)
@@ -449,7 +461,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     }
 
     if (kind_is_decimal(t1)) {
-        zconvert_to_decimal(t2, t1, isunsigned2, isunsigned1);
+        zconvert_to_decimal(t2, t1, isunsigned2);
     } else {
         if (kind_is_decimal(t2)) {
             zconvert_from_decimal(t2, t1, isunsigned1);
@@ -459,7 +471,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
 
     if (t1 == KIND_LONGLONG) {
         if (t2 != KIND_LONGLONG ) {
-            zconvert_to_llong(isunsigned1, t2, isunsigned2);
+            zconvert_to_llong(t2, isunsigned2);
         }
         return;
     }
@@ -469,7 +481,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     /* Check to see if constant or not... */
     if (t1 == KIND_LONG) {
         if (t2 != KIND_LONG ) {
-            zconvert_to_long(isunsigned1, t2, isunsigned2);
+            zconvert_to_long(t2, isunsigned2);
         }
         return;
     }
@@ -477,7 +489,7 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     if ( t2 == KIND_LONGLONG ) {
         if ( t1 != KIND_LONGLONG && !kind_is_decimal(t1)) {
             /* Low 32 bits land in DEHL. A char destination masks the low byte. */
-            zconvert_to_long(isunsigned1, t2, isunsigned2);
+            zconvert_to_long(t2, isunsigned2);
             if (t1 == KIND_CHAR && !isconst) {
                 if (isunsigned1 == NO)
                     gen_conv_sint2char();
@@ -517,7 +529,7 @@ int widen_if_float(LVALUE* lval, LVALUE* lval2, int operator_is_commutative)
             // Both are floating but different types
             if ( lval->val_type == KIND_DOUBLE) {
                 // RHS is _Float16 or fixed, LHS is double, promote RHS
-                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+                zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
                 return 1;
@@ -526,25 +538,25 @@ int widen_if_float(LVALUE* lval, LVALUE* lval2, int operator_is_commutative)
             // Fall thrrough
         }
         if (lval->val_type != lval2->val_type ) {
-            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, lval2->ltype->isunsigned, operator_is_commutative);
+            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, operator_is_commutative);
             lval->val_type = lval2->val_type; /* type of result */
             lval->ltype = lval2->ltype;
         }
         return 1;
     } else if (kind_is_floating(lval->val_type)) {
-        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
         lval2->val_type = lval->val_type;
         lval2->ltype = lval->ltype;
         return 1;
     } else if ( kind_is_fixed(lval2->val_type) ) {
         if (lval->val_type != lval2->val_type ) {
-            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, lval2->ltype->isunsigned, operator_is_commutative);
+            zconvert_stacked_to_decimal(lval->val_type, lval2->val_type, lval->ltype->isunsigned, operator_is_commutative);
             lval->val_type = lval2->val_type; /* type of result */
             lval->ltype = lval2->ltype;
         }
         return 1;
     } else if ( kind_is_fixed(lval->val_type) ) {
-        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned, lval->ltype->isunsigned);
+        zconvert_to_decimal(lval2->val_type, lval->val_type, lval2->ltype->isunsigned);
         lval2->val_type = lval->val_type;
         lval2->ltype = lval->ltype;
         return 1;
@@ -589,7 +601,7 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
 
     if (lval->val_type == KIND_LONGLONG) {
         if (lval2->val_type != KIND_LONGLONG )
-            zconvert_to_llong(lval->ltype->isunsigned, lval2->val_type, lval2->ltype->isunsigned);
+            zconvert_to_llong(lval2->val_type, lval2->ltype->isunsigned);
         if (plain_integer(lval) && plain_integer(lval2))
             set_common_integer(lval, lval->ltype, lval2->ltype);
         else if (lval->ltype->kind != KIND_LONGLONG) {
@@ -625,7 +637,7 @@ void widenintegers(LVALUE* lval, LVALUE* lval2)
 
     if (lval->val_type == KIND_LONG || lval->val_type == KIND_CPTR ) {
         if (lval2->val_type != KIND_LONG && lval2->val_type != KIND_CPTR)
-            zconvert_to_long(lval->ltype->isunsigned, lval2->val_type, lval2->ltype->isunsigned);
+            zconvert_to_long(lval2->val_type, lval2->ltype->isunsigned);
         if (lval->val_type == KIND_LONG && plain_integer(lval) && plain_integer(lval2))
             set_common_integer(lval, lval->ltype, lval2->ltype);
         else if ( lval->val_type == KIND_LONG ) {
@@ -1033,12 +1045,6 @@ void rvalue(LVALUE* lval)
         gen_load_indirect(lval);
     }
     if (lval->cast_type ) docast(lval, lval);
-#if DEBUG_SIGN
-    if (lval->ltype->isunsigned ) 
-        ol("; unsigned");
-    else
-        ol("; signed");
-#endif
 }
 
 /* Check the comparison range, try to determine always true/false conditions */
@@ -1241,11 +1247,9 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     }
     /* A constant known only as zdouble is masked here. An exact integer
        is converted after the destination type is installed. */
-    if (lval->cast_type->isbool && dest_lval->is_const) {
-        dest_lval->const_val = dest_lval->const_val != 0;
-        if (dest_lval->int_const_valid)
-            dest_lval->int_const_val = dest_lval->const_val != 0;
-    }
+    if (lval->cast_type->isbool && dest_lval->is_const)
+        dest_lval->const_val = fold_bool_const(dest_lval->const_val, &dest_lval->int_const_val,
+                                               dest_lval->int_const_valid, NULL);
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
         int64_t val = dest_lval->const_val;

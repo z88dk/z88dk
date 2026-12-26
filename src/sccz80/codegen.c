@@ -195,8 +195,7 @@ void DoLibHeader(void)
             n = strlen(src);
         }
         if (n >= sizeof(filen)) {
-            fprintf(stderr, "File name is too long\n");
-            exit(1);
+            host_fatal("File name is too long", 0);
         }
         memcpy(filen, src, n);
         filen[n] = '\0';
@@ -526,7 +525,7 @@ void putstk(LVALUE *lval)
     Type *ctype;
     Kind typeobj = lval->indirect_kind;
 
-    //outfmt("; %s type=%d val_type=%d indirect=%d\n", lval->ltype->name, lval->type, lval->val_type, lval->indirect_kind);
+    //outfmt("; %s val_type=%d indirect=%d\n", lval->ltype->name, lval->val_type, lval->indirect_kind);
     /* Store via long pointer... */
     ctype = retrstk(&flags);
     if ( ctype != NULL ) {
@@ -965,7 +964,10 @@ void gen_push_float(Kind typeToPush)
     }
 }
 
-/* Push an argument for a function pointer call: regular or far pointer */
+/* Push an argument for a direct call. The one-byte sdcc char push is
+ * this path. A function pointer uses push_function_argument_fnptr and
+ * keeps the word push.
+ */
 int gen_push_function_argument(Kind expr, Type *type, int push_sdccchar)
 {
     if (expr == KIND_DOUBLE) {
@@ -1009,7 +1011,7 @@ int gen_push_function_argument(Kind expr, Type *type, int push_sdccchar)
  * For int/long sized parameters, we need to leave the parameter in the registers for the last
  * argument
  */
-int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int push_sdccchar, int is_last_argument)
+int push_function_argument_fnptr(Kind expr, Type *type, Type *functype, int is_last_argument)
 {
     if (expr == KIND_LONG || expr == KIND_CPTR || ( c_fp_size == 4 && expr == KIND_DOUBLE)) {
         if (is_last_argument == 0 || (functype->flags & FASTCALL) == 0 ) {
@@ -1184,7 +1186,7 @@ void gen_hl_call(Type *functype, int module, int address)
     outfmt("\tcall\t%d\n", address);
 }
 
-void gen_bankedcall(SYMBOL *sym, Type* functype)
+void gen_bankedcall(SYMBOL *sym)
 {
     if (sym->ctype->return_type->kind == KIND_LONGLONG) {
         ol("ld\tbc,__i64_acc");
@@ -1858,24 +1860,28 @@ static int const_multiply_shift_add(int32_t value)
     return 1;
 }
 
+/* One-bit left shift of the long in DEHL. Same bytes as the open-coded ladder. */
+static void emit_asl_dehl(void)
+{
+    ol("add\thl,hl");
+    if ( IS_8085() ) {
+        ol("rl\tde");
+    } else if ( IS_8080_CLASS() ) {
+        ol("ld\ta,e");
+        ol("rla");
+        ol("ld\te,a");
+        ol("ld\ta,d");
+        ol("rla");
+        ol("ld\td,a");
+    } else {
+        ol("rl\te");
+        ol("rl\td");
+    }
+}
+
 static void quikmult(int type, int32_t size, char preserve, int is_unsigned)
 {
-#define mult2l() do {             \
-        ol("add\thl,hl");         \
-        if ( IS_8085() ) {        \
-            ol("rl\tde");         \
-        } else if ( IS_8080_CLASS() ) { \
-            ol("ld\ta,e");        \
-            ol("rla");            \
-            ol("ld\te,a");        \
-            ol("ld\ta,d");        \
-            ol("rla");            \
-            ol("ld\td,a");        \
-        } else {                  \
-            ol("rl\te");          \
-            ol("rl\td");          \
-        }                         \
-    } while (0)
+#define mult2l() emit_asl_dehl()
 
      if ( type == KIND_LONG ) {
 
@@ -3954,17 +3960,23 @@ void asl(LVALUE* lval)
     }
 }
 
-void asl_16bit_const(LVALUE *lval, int value)
+/* Z80N bsla of HL by a constant 1..15. Same bytes as the open-coded form. */
+static void emit_z80n_bsla_const(int n)
+{
+    ol("ex\tde,hl");
+    outfmt("\tld\tb,%d\n", n);
+    ol("bsla\tde,b");
+    ol("ex\tde,hl");
+}
+
+void asl_16bit_const(int value)
 {
     switch ( value ) {
         case 0:
             return;
         case 10:  // 7 bytes, 8 + 8 + 4 + 7 = 27T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,10");    // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(10);
             } else if ( !IS_808x()) {
                 ol("sla\tl");
                 ol("sla\tl");
@@ -3998,10 +4010,7 @@ void asl_16bit_const(LVALUE *lval, int value)
             break;
         case 7:
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,7");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(7);
                 break;
             } else if ( c_speed_optimisation & OPT_LSHIFT32  && !IS_808x() ) {
                 ol("rr\th");  // 9 bytes, 8 + 4  + 8 + 7 + 8 = 35T
@@ -4014,29 +4023,20 @@ void asl_16bit_const(LVALUE *lval, int value)
             ol("add\thl,hl");  // 77T
         case 6:
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,6");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(6);
                 break;
             }
             ol("add\thl,hl");  // 66T
             // Fall through
         case 5:  // 5 bytes, 55T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,5");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(5);
                 break;
             }
             ol("add\thl,hl");  // 55T
         case 4:   // 4 bytes, 44T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,4");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(4);
                 break;
             }
             ol("add\thl,hl"); // 44T
@@ -4052,10 +4052,7 @@ void asl_16bit_const(LVALUE *lval, int value)
                 warningfmt("overflow","Left shifting by more than the size of the object");
                 vconst(0);
             } else if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                outfmt("\tld\tb,%d\n", value & 15); // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(value & 15);
             } else {
                 const2(value & 0xffff);
                 swap();
@@ -4099,20 +4096,7 @@ void asl_const(LVALUE *lval, int64_t value64)
             ol("ld\tl,0");
             break;
         case 1: /* 5 bytes, 11 + 8 + 8 = 27T */
-            ol("add\thl,hl");
-            if ( IS_8085() ) {
-                ol("rl\tde");
-            } else if ( IS_8080_CLASS() ) {
-                ol("ld\ta,e");
-                ol("rla");
-                ol("ld\te,a");
-                ol("ld\ta,d");
-                ol("rla");
-                ol("ld\td,a");
-            } else {
-                ol("rl\te");
-                ol("rl\td");
-            }
+            emit_asl_dehl();
             break;
         case 7:
             loada( value );
@@ -4135,7 +4119,7 @@ void asl_const(LVALUE *lval, int64_t value64)
         default: //  5 bytes
             value &= 31;
             if (  value >= 16 ) {
-                asl_16bit_const(lval, value - 16);
+                asl_16bit_const(value - 16);
                 swap();
                 ot("ld\thl,"); outdec(0); nl();
             } else {
@@ -4155,7 +4139,7 @@ void asl_const(LVALUE *lval, int64_t value64)
             Zsp += 8;
         }
     } else {
-        asl_16bit_const(lval, value);
+        asl_16bit_const(value);
     }
 }
 
@@ -4175,7 +4159,6 @@ static void set_int(LVALUE *lval)
 /* Form logical negation of primary register */
 void lneg(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     switch (lval->val_type) {
     case KIND_LONGLONG:
         callrts("l_i64_lneg");
@@ -4376,12 +4359,6 @@ void eq0(LVALUE* lval, int label)
 {
     check_lastop_was_comparison(lval);
     switch (lval->val_type) {
-#ifdef CHARCOMP0
-    case KIND_CHAR:
-        ol("ld\ta,l");
-        ol("and\ta");
-        break;
-#endif
     case KIND_LONGLONG:
         callrts("l_i64_eq0");
         break;
@@ -4532,7 +4509,6 @@ void zeq_const(LVALUE *lval, int64_t value64)
 /* Test for equal */
 void zeq(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -4714,7 +4690,6 @@ void zne_const(LVALUE *lval, int64_t value64)
 /* Test for not equal */
 void zne(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -4932,7 +4907,6 @@ void zlt_const(LVALUE *lval, int64_t value64)
 /* Test for less than*/
 void zlt(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5082,7 +5056,6 @@ void zle_const(LVALUE *lval, int64_t value64)
 /* Test for less than or equal to (signed/unsigned) */
 void zle(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5223,7 +5196,6 @@ void zgt_const(LVALUE *lval, int64_t value64)
 /* Test for greater than (signed/unsigned) */
 void zgt(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5353,7 +5325,6 @@ void zge_const(LVALUE *lval, int64_t value64)
 /* Test for greater than or equal to */
 void zge(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5557,7 +5528,7 @@ void gen_conv_to_bool_decimal(Kind from)
     }
     gen_push_float(KIND_DOUBLE);
     vconst(0);
-    zconvert_to_decimal(KIND_INT, KIND_DOUBLE, 1, 0);
+    zconvert_to_decimal(KIND_INT, KIND_DOUBLE, 1);
     dcallrts("fne", KIND_DOUBLE);
     Zsp += c_fp_size;
 }
@@ -5765,16 +5736,6 @@ void printlabel(int label)
     outfmt("i_%d", label);
 }
 
-/* Print a label suffix */
-void col(void)
-{
-    //outstr(":");
-}
-
-void function_appendix(SYMBOL* func)
-{
-}
-
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */
@@ -5847,19 +5808,25 @@ void gen_builtin_strcpy(void)
 }
 
 
+/* Character is in HL and the buffer is on the stack. Park the character in E. */
+static void builtin_char_from_hl(void)
+{
+    if ( IS_GBZ80() ) {
+        ol("ld\td,h");
+        ol("ld\te,l");
+    } else {
+        ol("ex\tde,hl");
+    }
+    ol("pop\thl");
+    Zsp += 2;
+}
+
 void gen_builtin_strchr(int32_t c)
 {
     int startlabel, endlabel;
     if ( c == -1 ) {
         /* hl = c, stack = buffer */
-        if ( IS_GBZ80() ) {
-            ol("ld\td,h");
-            ol("ld\te,l");
-        } else {
-            ol("ex\tde,hl");
-        }
-        ol("pop\thl");
-        Zsp += 2;
+        builtin_char_from_hl();
     } else {
         /* hl = buffer */
         outstr("\tld\te,"); outdec(c % 256); nl();
@@ -5884,14 +5851,7 @@ void gen_builtin_memset(int32_t c, int32_t s)
 {
     if ( c == -1 ) {
         /* Entry hl = c, on stack = buffer */
-        if ( IS_GBZ80() ) {
-            ol("ld\td,h");
-            ol("ld\te,l");
-        } else {
-            ol("ex\tde,hl");  /* c */
-        }
-        ol("pop\thl");  /* buffer */
-        Zsp += 2;
+        builtin_char_from_hl();
     } else {
         /* hl is buffer - data load happens a bit later*/
     }
@@ -6056,7 +6016,7 @@ void gen_intrinsic_out(SYMBOL *sym)
 }
 
 
-int zinterruptoffset(SYMBOL *sym)
+int zinterruptoffset(void)
 {
     if ( IS_808x() || IS_GBZ80() ) {
         return 8;
@@ -6310,11 +6270,11 @@ void gen_load_constant_as_float(double val, Kind to, unsigned char isunsigned)
         if ( val >= INT16_MIN && val <= UINT16_MAX &&
             (c_speed_optimisation & OPT_DOUBLE_CONST) == 0 && fmod(val,1) == 0.0 ) {
             vconst(val);
-            zconvert_to_decimal(KIND_INT,to, isunsigned, 0);
+            zconvert_to_decimal(KIND_INT,to, isunsigned);
         } else if ( val >= INT32_MIN && val <= UINT32_MAX &&
             (c_speed_optimisation & OPT_DOUBLE_CONST) == 0 && fmod(val,1) == 0.0) {
             vlongconst(val);
-            zconvert_to_decimal(KIND_LONG,to, isunsigned, 0);
+            zconvert_to_decimal(KIND_LONG,to, isunsigned);
         } else {
             lval.val_type = to;
             lval.const_val = val;
@@ -6325,14 +6285,14 @@ void gen_load_constant_as_float(double val, Kind to, unsigned char isunsigned)
 
 // Convert the value that's on the stack to a double and restore stack to appropriate state
 // We have a float in the primary register
-void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned, unsigned char float_unsigned, int operator_is_commutative)
+void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned char isunsigned, int operator_is_commutative)
 {
     if ( float_kind == KIND_FLOAT16 || float_kind == KIND_ACCUM16) {
         if ( stacked_kind == KIND_LONG ) {
             pop("de");      // LSW
             ex_sp_hl();  // hl = MSW, stack = float
             swap();
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative) ex_sp_hl();
         } else if ( stacked_kind == KIND_LONGLONG) {
             /* Pop the longlong into the accumulator */
@@ -6343,12 +6303,12 @@ void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned ch
             /* Push the float */
             push("hl");
             /* And convert */
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative)  ex_sp_hl();
         } else {
             // 2 bytes on stack
             ex_sp_hl();
-            zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+            zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
             if (!operator_is_commutative)  ex_sp_hl();
         }
     } else if ( stacked_kind == KIND_LONGLONG ) {
@@ -6363,20 +6323,20 @@ void zconvert_stacked_to_decimal(Kind stacked_kind, Kind float_kind, unsigned ch
         /* Push the float */
         gen_push_float(float_kind);
         /* And convert the long */
-        zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+        zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
         if (!operator_is_commutative) gen_swap_float(float_kind);
     } else {
         dpush_under(stacked_kind);
         pop("hl");
         if (stacked_kind == KIND_LONG)
             zpop();
-        zconvert_to_decimal(stacked_kind, float_kind, isunsigned, float_unsigned);
+        zconvert_to_decimal(stacked_kind, float_kind, isunsigned);
         if (!operator_is_commutative) gen_swap_float(float_kind);
     }
 }
 
 
-void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned, unsigned char toissigned)
+void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned)
 {
    if ( from == to ) {
        return;
@@ -6425,7 +6385,7 @@ void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned, unsigned 
    else dcallrts("sint2f",to);
 }
 
-void zconvert_to_llong(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {
+void zconvert_to_llong(Kind from, unsigned char fromunsigned) {
     if (fromunsigned == NO) {
         if (from == KIND_LONG) callrts("l_i64_slong2i64");
         else callrts("l_i64_sint2i64");
@@ -6464,7 +6424,7 @@ void zwiden_stack_to_llong(LVALUE *lval)
     push("de");
 }
 
-void zconvert_to_long(unsigned char tounsigned, Kind from, unsigned char fromunsigned) {
+void zconvert_to_long(Kind from, unsigned char fromunsigned) {
     if ( from == KIND_LONGLONG ) {
         if (fromunsigned) {
             callrts("l_i64_u64_toi32");

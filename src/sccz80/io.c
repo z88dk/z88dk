@@ -48,8 +48,7 @@ int symname(char* sname)
     k = 0;
     while (an(ch())) {
         if (k >= (NAMESIZE - 1)) {
-            fprintf(stderr, "Symbol name is too long\n");
-            ccabort();
+            host_fatal("Symbol name is too long", 1);
         }
         sname[k++] = gch();
     }
@@ -76,7 +75,6 @@ void postlabel(int label)
 {
     prefix();
     printlabel(label);
-    col();
     nl();
 }
 
@@ -96,14 +94,6 @@ int numeric(char c)
 int an(char c)
 {
     return alpha(c) || numeric(c);
-}
-
-/* Print a carriage return and a string only to console */
-void pl(char* str)
-{
-    putchar('\n');
-    while (*str)
-        putchar(*str++);
 }
 
 /* buffering code */
@@ -289,11 +279,6 @@ void nl(void)
 void tab(void)
 {
     outbyte('\t');
-}
-
-void bell(void)
-{
-    outbyte(7);
 }
 
 void ol(char* ptr)
