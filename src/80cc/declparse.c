@@ -2285,10 +2285,33 @@ void diagnose_incomplete_array_cast(Type *type)
     }
 }
 
+/* far, near, register and auto are ordinary names once an object has one of them:
+   in an expression the word is then that object. Asked before the word is read, as
+   the line it is on may be gone by the time the type turns out not to be one. */
+static int specifier_word_object(void)
+{
+    static const struct { int kw; const char *name; } words[] = {
+        { KW_FAR, "far" }, { KW_NEAR, "near" }, { KW_REGISTER, "register" }, { KW_AUTO, "auto" }
+    };
+    int kw = tk_peek_kw_at_lptr();
+
+    for ( size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++ ) {
+        if ( words[i].kw == kw ) {
+            SYMBOL *ptr = find_visible(words[i].name);
+
+            return ptr != NULL && ptr->storage != TYPDEF;
+        }
+    }
+    return 0;
+}
+
 Type *parse_expr_type(void)
 {
     int save_in_type_name = decl_in_type_name;
     Type *type;
+
+    if ( specifier_word_object() )
+        return NULL;
     decl_in_type_name = 1;
     {
         int saved_late = decl_allow_late_storage;

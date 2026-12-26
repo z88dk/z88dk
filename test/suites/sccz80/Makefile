@@ -139,11 +139,13 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 # genfloat.c is the folded-float comparison. It is linked -lm, --math32,
 # and --math16 -lm. vm1 has no math16 product.
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
+# farobj.c, farcall.c and farsplit.c use far and near as names. sccz80 and 80cc run them.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out farobj.c farcall.c farsplit.c,$(CFILES))
+endif
 # fnptrstar.c is the sccz80 call through (*pp). 80cc locks that in long_ir.
 ifneq ($(COMPILER),sccz80)
-# farobj.c and farcall.c are the specifier-word object locks. 80cc reserves far.
-# farsplit.c is a far or near operand split across a line. 80cc reserves far.
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c farobj.c farcall.c farsplit.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
