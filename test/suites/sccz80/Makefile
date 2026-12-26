@@ -380,19 +380,25 @@ test_unaryplus_bad: unaryplus_bad.c
 # A hold that cannot store the next line declines. many is 140 warnings
 # on one miss. err is five hit errors plus a two-error miss, and must
 # not abort at 10. The long path is one diagnostic line over 1023 bytes.
-# fatal_many is 130 warnings and then a fatal error. fatal_long is the
-# same fatal on a line over 1023 bytes. nested_long is an outer line
-# move with an inner skeleton warning. Every diagnostic is printed once.
+# hit.c is 960 bytes: the division-by-zero line is then longer than the
+# 1024-byte hold, and /tmp -> /private/tmp still fits in macOS PATH_MAX
+# (1024, including the NUL). A 1000-byte chain of 250-byte names does not
+# open there. cols and order use awk. POSIX sed has no \|, and sh -e
+# exits on grep -c before the count is printed. fatal_many is 130
+# warnings and then a fatal error. fatal_long is the same fatal on a
+# line over 1023 bytes. nested_long is an outer line move with an inner
+# skeleton warning. Every diagnostic is printed once.
 .PHONY: test_sxdiag
 test_sxdiag: sxdiag_many.c sxdiag_err.c
 	@set -e; \
 	d=/tmp/sxdiag-$$$$; \
 	rm -rf "$$d"; mkdir "$$d"; \
 	trap 'rm -rf "$$d"' EXIT; \
-	cols() { sed -n 's/.*:\([0-9][0-9]*\): \(warning\|error\):.*/\1/p' "$$1"; }; \
-	order() { sed -n 's/.*:\([0-9][0-9]*\):\([0-9][0-9]*\): \(warning\|error\):.*/\1 \2/p' "$$1" | awk 'NR > 1 && ($$1+0 < pl || ($$1+0 == pl && $$2+0 < pc)) { exit 1 } { pl = $$1+0; pc = $$2+0 } END { exit NR ? 0 : 1 }'; }; \
+	cols() { awk 'match($$0, /:[0-9]+:[0-9]+: (warning|error):/) { t = substr($$0, RSTART + 1, RLENGTH - 1); split(t, a, ":"); print a[1] }' "$$1"; }; \
+	order() { awk 'match($$0, /:[0-9]+:[0-9]+: (warning|error):/) { t = substr($$0, RSTART + 1, RLENGTH - 1); split(t, a, ":"); line = a[1] + 0; col = a[2] + 0; if (n && (line < pl || (line == pl && col < pc))) bad = 1; pl = line; pc = col; n++ } END { exit (n && !bad) ? 0 : 1 }' "$$1" || { echo "sxdiag out of order: $$1"; exit 1; }; }; \
+	over() { awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$1" || { echo "sxdiag line was not over 1023: $$1"; exit 1; }; }; \
 	zcc +test -vn -compiler=sccz80 -c sxdiag_many.c -o "$$d/many.o" > "$$d/many.err" 2>&1; \
-	n=$$(cols "$$d/many.err" | grep -c .); \
+	n=$$(cols "$$d/many.err" | grep -c . || true); \
 	if [ "$$n" != 140 ]; then echo "sxdiag many count $$n"; exit 1; fi; \
 	if grep -F "Maximum (" "$$d/many.err"; then echo "sxdiag many aborted"; exit 1; fi; \
 	order "$$d/many.err"; \
@@ -403,8 +409,17 @@ test_sxdiag: sxdiag_many.c sxdiag_err.c
 	if [ "$$n" != 7 ]; then echo "sxdiag err count $$n"; cat "$$d/err.err"; exit 1; fi; \
 	if grep -F "Maximum (" "$$d/err.err"; then echo "sxdiag err aborted"; exit 1; fi; \
 	order "$$d/err.err"; \
-	part=$$(awk 'BEGIN { for (i = 0; i < 250; i++) printf "a" }'); \
-	long="$$d/$$part/$$part/$$part/$$part"; \
+	need=$$((960 - 6)); \
+	rest=$$((need - $${#d})); \
+	long=$$d; \
+	while [ "$$rest" -gt 1 ]; do \
+	  take=$$((rest - 1)); \
+	  if [ "$$take" -gt 240 ]; then take=240; fi; \
+	  chunk=$$(awk -v n="$$take" 'BEGIN { for (i = 0; i < n; i++) printf "a" }'); \
+	  long=$$long/$$chunk; \
+	  rest=$$((rest - 1 - take)); \
+	done; \
+	if [ "$$rest" -eq 1 ]; then long=$${long}a; fi; \
 	mkdir -p "$$long"; \
 	printf '%s\n' 'unsigned char hit_long(unsigned char *p, unsigned char i)' \
 	  '{' '    return (p[i / 0] << 1) ^ (((p[i / 0] >> 7) & 1) * 27);' '}' \
@@ -415,7 +430,7 @@ test_sxdiag: sxdiag_many.c sxdiag_err.c
 	zcc +test -vn -compiler=sccz80 -c "$$long/hit.c" -o "$$d/hit.o" > "$$d/hit.err" 2>&1; \
 	n=$$(grep -c -F "Division by zero" "$$d/hit.err" || true); \
 	if [ "$$n" != 2 ]; then echo "sxdiag long hit count $$n"; cat "$$d/hit.err"; exit 1; fi; \
-	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/hit.err"; \
+	over "$$d/hit.err"; \
 	order "$$d/hit.err"; \
 	zcc +test -vn -compiler=sccz80 -O0 -a "$$long/hit.c" -o "$$d/hit.opt"; \
 	if grep -E '^[[:space:]]*(jr|jp)[[:space:]]+nc,' "$$d/hit.opt"; then \
@@ -424,7 +439,7 @@ test_sxdiag: sxdiag_many.c sxdiag_err.c
 	zcc +test -vn -compiler=sccz80 -c "$$long/miss.c" -o "$$d/miss.o" > "$$d/miss.err" 2>&1; \
 	n=$$(grep -c -F "Division by zero" "$$d/miss.err" || true); \
 	if [ "$$n" != 2 ]; then echo "sxdiag long miss count $$n"; cat "$$d/miss.err"; exit 1; fi; \
-	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/miss.err"; \
+	over "$$d/miss.err"; \
 	order "$$d/miss.err"; \
 	awk 'BEGIN { \
 	  printf "%s\n", "unsigned char fatal_many(unsigned char *p, unsigned char i)"; \
@@ -450,7 +465,7 @@ test_sxdiag: sxdiag_many.c sxdiag_err.c
 	fi; \
 	n=$$(grep -c -F "Division by zero" "$$d/fatal_long.err" || true); \
 	if [ "$$n" != 2 ]; then echo "sxdiag fatal long count $$n"; cat "$$d/fatal_long.err"; exit 1; fi; \
-	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/fatal_long.err"; \
+	over "$$d/fatal_long.err"; \
 	grep -F "fatal error:" "$$d/fatal_long.err" >/dev/null; \
 	order "$$d/fatal_long.err"; \
 	printf '%s\n' 'unsigned char nested_long(unsigned char *p, unsigned char *q, unsigned char i, unsigned char j)' \
@@ -462,7 +477,7 @@ test_sxdiag: sxdiag_many.c sxdiag_err.c
 	if [ "$$n" != 1 ]; then echo "sxdiag nested div $$n"; cat "$$d/nested.err"; exit 1; fi; \
 	n=$$(grep -c -F "Invalid digit" "$$d/nested.err" || true); \
 	if [ "$$n" != 1 ]; then echo "sxdiag nested digit $$n"; cat "$$d/nested.err"; exit 1; fi; \
-	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/nested.err"; \
+	over "$$d/nested.err"; \
 	order "$$d/nested.err"; \
 	if grep -E '^[[:space:]]*(jr|jp)[[:space:]]+nc,' "$$d/nested.opt"; then \
 	  echo "sxdiag nested took the short form"; exit 1; \
