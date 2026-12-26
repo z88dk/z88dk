@@ -182,7 +182,6 @@ enum symbol_flags {
         LIBRARY = 0x80,       /* Lib routine */
         SAVEFRAME = 0x100,    /* Save framepointer */
         SMALLC = 0x200,       /* L->R calling order */
-        FLOATINGDECL = 0x400, /* For a function pointer, the calling convention is floating */
         NAKED = 0x800,        /* Function is naked - don't generate any code */
         CRITICAL = 0x1000,    /* Disable interrupts around the function */
         SDCCDECL = 0x2000,    /* Function uses sdcc convention for chars */
