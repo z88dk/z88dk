@@ -6570,6 +6570,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         } else if (n->operand->ast_type == OP_ADD
                 || n->operand->ast_type == OP_SUB
                 || n->operand->ast_type == OP_CAST        /* (*(int *)0x4000)++ */
+                || n->operand->ast_type == OP_ADDR        /* (*(&a[1] + 0))++ */
                 || n->operand->ast_type == AST_LITERAL) {
             addr_node = n->operand;
         }
