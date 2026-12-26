@@ -526,7 +526,7 @@ void putstk(LVALUE *lval)
     Type *ctype;
     Kind typeobj = lval->indirect_kind;
 
-    //outfmt("; %s type=%d val_type=%d indirect=%d\n", lval->ltype->name, lval->type, lval->val_type, lval->indirect_kind);
+    //outfmt("; %s val_type=%d indirect=%d\n", lval->ltype->name, lval->val_type, lval->indirect_kind);
     /* Store via long pointer... */
     ctype = retrstk(&flags);
     if ( ctype != NULL ) {

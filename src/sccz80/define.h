@@ -475,7 +475,6 @@ struct lvalue_s {
         void (*binop)(LVALUE *lval) ;   /* function address of highest/last binary operator */
         Kind val_type ;                 /* type of value calculated */
         enum symbol_flags flags;        /* As per symbol */
-        int type;                       /* type (from symbol table) */
         Type *cast_type;
         int  offset;
         int  base_offset;               /* Where the variable is located on the stack */
