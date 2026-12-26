@@ -169,11 +169,13 @@ endif
 # widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
 # 80cc still rejects the L prefix.
+# externshadow.c is a block extern that hides an automatic, including an
+# array and a function. 80cc still subscripts and calls that automatic.
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c wide_braced_char_ptr_array.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c t17_ptrarray.c externshadow.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

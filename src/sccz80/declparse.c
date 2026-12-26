@@ -2491,6 +2491,45 @@ int declare_local(int local_static, int permit_storage)
     return 1;
 }
 
+/* A block-scope extern names the file-scope object and hides an
+   automatic of the same name. The local is an alias, popped with the
+   block. storage stays EXTERNAL and offset.p designates the global,
+   so the load path does not treat the name as a stack slot.
+   A repeated extern in the same block is the same alias. An automatic
+   already declared in that block is a second declaration. */
+static void push_extern_alias(SYMBOL *global)
+{
+    SYMBOL *alias;
+
+    if (infunc == 0 || global == NULL || global->name[0] == 0)
+        return;
+    alias = findloc(global->name);
+    if (alias != NULL && alias->level == ncmp) {
+        if (alias->storage == EXTERNAL) {
+            alias->ctype = global->ctype;
+            alias->type = global->type;
+            alias->size = global->size;
+            alias->flags = global->flags;
+            alias->isassigned = global->isassigned;
+            alias->isconst = global->isconst;
+            alias->ident = global->ident;
+            alias->offset.p = global;
+            return;
+        }
+        multidef(global->name);
+        return;
+    }
+    alias = addloc(global->name, global->ctype, global->ident, global->type, 0);
+    if (alias == NULL)
+        return;
+    alias->storage = EXTERNAL;
+    alias->size = global->size;
+    alias->flags = global->flags;
+    alias->isassigned = global->isassigned;
+    alias->isconst = global->isconst;
+    alias->offset.p = global;
+}
+
 /* Install the declarators already parsed, then any further names after a comma. */
 static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline)
 {
@@ -2631,6 +2670,10 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         }
 
         sym->isassigned = 1;
+        /* File scope has no local table. Inside a function the alias
+           hides an automatic and ends with the block. */
+        if (infunc)
+            push_extern_alias(sym);
         if ( cmatch(';')) {
              // Maybe not right
             sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));

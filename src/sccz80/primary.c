@@ -123,6 +123,14 @@ int primary(LVALUE* lval)
                 lval->flags = FLAGS_NONE;
                 return 0;
             }
+            /* A block-scope extern is not a stack slot. offset.p is the
+               file-scope object. getloc would read the automatic this
+               declaration hides. */
+            if (ptr->storage != STKLOC) {
+                if (ptr->offset.p != NULL)
+                    ptr = ptr->offset.p;
+                goto primary_file_object;
+            }
             lval->base_offset = getloc(ptr, 0);
             lval->offset = 0;
             lval->symbol = ptr;
@@ -148,6 +156,7 @@ int primary(LVALUE* lval)
         ptr = findstc(sname);
         if (!ptr)
             ptr = findglb(sname);
+primary_file_object:
         if (ptr && ptr->ctype ) {
             if (ptr->ctype->kind != KIND_FUNC && !(ptr->ctype->kind == KIND_PTR && ptr->ctype->ptr->kind == KIND_FUNC) ) {
                 if (ptr->ident == ID_ENUM)
