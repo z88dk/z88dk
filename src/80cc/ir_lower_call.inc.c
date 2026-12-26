@@ -1736,6 +1736,17 @@ static int hcall_vreg_used_after(const HelperInfo *hi, int idx)
     return 0;
 }
 
+/* A byte result a routine left in L. */
+static void commit_l_byte(FILE *out, const Func *f, int v)
+{
+    if (L.la.cur_dst_dead || vreg_in_register_pool(f, v)) {
+        emit(out, "ld\ta,l");
+        cache_a(v);
+    } else {
+        store_byte_from_reg(out, f, v, "l");
+    }
+}
+
 static int gen_hcall(FILE *out, Func *f, const Op *op)
 {
     HelperInfo *hi = op->hcall;
@@ -1914,6 +1925,8 @@ static int gen_hcall(FILE *out, Func *f, const Op *op)
             store_dehl_finalize(out, f, hi->ret_vreg);
         else if (f->vregs[hi->ret_vreg].width == 2 && !opt_disabled("hcall-commit"))
             commit_hl_result(out, f, hi->ret_vreg);   /* dead-aware, keeps HL */
+        else if (f->vregs[hi->ret_vreg].width == 1)
+            commit_l_byte(out, f, hi->ret_vreg);      /* a word store overruns the slot */
         else
             store_hl(out, f, hi->ret_vreg);
     }
