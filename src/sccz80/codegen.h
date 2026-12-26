@@ -50,9 +50,6 @@ extern void opjumpr(char *, int);
 
 
 
-extern void function_appendix(SYMBOL *func);
-
-
 extern void gen_critical_reset(void);
 extern int gen_critical_marks(void);
 extern int gen_critical_mark_at(int depth);

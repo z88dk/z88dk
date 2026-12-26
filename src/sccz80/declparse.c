@@ -3830,7 +3830,6 @@ static void declfunc(Type *functype, enum storage_type storage)
          }
     }
     goto_cleanup();
-    function_appendix(currfn);
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */

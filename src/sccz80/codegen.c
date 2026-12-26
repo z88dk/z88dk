@@ -5771,10 +5771,6 @@ void col(void)
     //outstr(":");
 }
 
-void function_appendix(SYMBOL* func)
-{
-}
-
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */
