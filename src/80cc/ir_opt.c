@@ -492,10 +492,11 @@ int ir_opt_st2ld(Func *f)
                 if (op->mem.kind == IR_MEM_VREG)
                     for (int k = 0; k < n; k++) sh[k].store_origin_op = -1;
                 /* A load of a named object reads what a pending store through
-                   a pointer may have written to it. */
+                   a pointer may have written to it, or a store to it in another
+                   width (a union). */
                 else if (op->mem.kind == IR_MEM_SYM)
                     for (int k = 0; k < n; k++)
-                        if (sh[k].kind == IR_MEM_VREG)
+                        if (sh[k].kind == IR_MEM_VREG || sh[k].sym == op->mem.sym)
                             sh[k].store_origin_op = -1;
                 /* No match — track as an RLE source (origin -1: never
                    dead-store eligible). */
@@ -525,19 +526,21 @@ int ir_opt_st2ld(Func *f)
                     n = 0;
                     continue;
                 }
+                int width = (op->src[0] < f->n_vregs)
+                          ? f->vregs[op->src[0]].width : 0;
                 /* Drop non-matching entries — alias risk, no points-to
-                   analysis. A matching entry gets the new stored vreg. */
+                   analysis. A matching entry gets the new stored vreg. The same
+                   place in another width (a union) is stale now. */
                 int matched = -1;
                 for (int k = 0; k < n; ) {
-                    if (addr_matches(&sh[k], &op->mem)) {
+                    if (matched < 0 && addr_matches(&sh[k], &op->mem)
+                        && sh[k].width == width) {
                         matched = k;
                         k++;
                     } else {
                         drop(sh, &n, k);
                     }
                 }
-                int width = (op->src[0] < f->n_vregs)
-                          ? f->vregs[op->src[0]].width : 0;
                 if (matched >= 0) {
                     /* Dead-store elim (3c): same-width overwrite of a
                        store-origin entry — memory was never read in
