@@ -28,6 +28,10 @@ struct CS cs = {"xyz", 7};
 struct CS cel = {'x', 'y', 'z', 0, 7};
 char grid[2][4] = {"ab", "cd"};
 char flat[2][3] = {'a', 'b', 'c', 'd', 'e', 'f'};
+char grow[2][3] = { {"ab",}, {"cd",} };
+char grow2[2][3] = { {"ab",}, "cd" };
+struct S snl = { 1, .
+    b = 9 };
 
 int md[2][2] = {1, 2, [1][1] = 4};
 int md2[2][2] = {1, [1][0] = 3};
@@ -35,6 +39,7 @@ int md3[2][2] = {1, 2, [1] = {3, 4}};
 
 union U { int a[2]; char c; };
 union U u = {8, 9};
+union U udes = { 1, .c = 'x' };
 
 struct Pair { int a; int b; };
 struct Pair pairs[2] = {1, 2, 3, 4};
@@ -81,6 +86,13 @@ void test_elide(void)
            "a designator stops the elided row");
     Assert(md3[1][0] == 3 && md3[1][1] == 4, "a braced designator is that row");
     Assert(u.a[0] == 8 && u.a[1] == 9, "a union elides its first member");
+    Assert(udes.c == 'x', "a designator after a union member names that member");
+    Assert(grow[0][0] == 'a' && grow[0][2] == 0 && grow[1][0] == 'c' && grow[1][2] == 0,
+           "a string row keeps a trailing comma");
+    Assert(grow2[0][1] == 'b' && grow2[1][0] == 'c' && grow2[1][1] == 'd',
+           "a string row comma still separates the next row");
+    Assert(snl.a[0] == 1 && snl.a[1] == 0 && snl.b == 9,
+           "a designator may break the line after the dot");
     Assert(pairs[1].a == 3 && pairs[1].b == 4, "an array of structs elides");
     Assert(ptail[1].a == 3 && ptail[1].b == 0, "a trailing comma stays in the list");
     Assert(hold.bits.a == 1 && hold.bits.b == 2 && hold.n == 3,

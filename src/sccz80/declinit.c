@@ -17,18 +17,22 @@ static int nc_runtime;
 static int nc_opaque;
 static int nc_saw_bf;
 
-/* A designator is '.' then a member name. Blanks may sit between the dot
-   and the name, and the name may start with '_', as symname() accepts. */
+/* A designator is '.' then a member name. Blanks, including a line
+   break, may sit between the dot and the name. The look-ahead rewinds.
+   The name may start with '_', as symname() accepts. */
 static int see_designator(void)
 {
-    int p;
+    int yes = 0;
 
     if (!rcmatch('.'))
         return 0;
-    p = lptr + 1;
-    while (line[p] == ' ' || line[p] == '\t')
-        p++;
-    return alpha(line[p]);
+    line_spec_begin();
+    lptr++;
+    blanks();
+    if (alpha(ch()) || ch() == '_')
+        yes = 1;
+    line_spec_reject();
+    return yes;
 }
 
 /* L immediately followed by a quote is a wide string, not the name L. */
@@ -780,8 +784,15 @@ static int str_init2(Type *tag, int implied, int elide)
     cap = startbuffer(1);
 
     /* After a designator the list can name an earlier field again, so it may
-       run on past the last field. */
-    for (i = 0; i < num_fields || (designated && !implied); i++) {
+       run on past the last field. A union has one positional member; a
+       designator after that member still names a union member. */
+    for (i = 0; ; i++) {
+        if (i >= num_fields && !(designated && !implied)) {
+            if (tag->isstruct || implied || elide || nelem == 0)
+                break;
+            if (!comma_then_designator() && !see_designator())
+                break;
+        }
         int chain = 0;
         int rec_start;
         int dot_pos;
@@ -1149,9 +1160,12 @@ static int agg_init2(Type *type, int isflexible, int implied, int elide)
 
                 if (cmatch('{'))
                     needbrace = 1;
-                if (rcmatch('"') || see_wide_string())
+                if (rcmatch('"') || see_wide_string()) {
                     size += init(type->ptr, 1);
-                else if (needbrace)
+                    /* {"ab",} — the string is the whole row. */
+                    if (needbrace)
+                        cmatch(',');
+                } else if (needbrace)
                     size += agg_init(type->ptr, isflexible);
                 else
                     size += agg_init2(type->ptr, isflexible, 0, 1);
