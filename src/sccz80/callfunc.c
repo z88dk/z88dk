@@ -194,7 +194,6 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
     saveline = lineno;
     reset_namespace();
 
-    //  if ( ptr == NULL ) ptr = fnptr;
     if ( functype->funcattrs.oldstyle == 0 && functype->funcattrs.hasva == 0 && array_len(functype->parameters) < argnumber  ) {
         errorfmt("Too many arguments to call to function '%s'", 1, functype->name);
     }
@@ -341,12 +340,6 @@ void callfunction(SYMBOL *ptr, Type *fnptr_type)
                     utstring_free(str);
                 }
             }
-            // if ( (protoarg & ( SMALLC << 16)) !=  (packedArgumentType & (SMALLC << 16)) ) {
-            //     warning(W_PARAM_CALLINGCONVENTION_MISMATCH, funcname, argnumber, "__smallc/__stdc");
-            // }
-            // if ( (protoarg & ( CALLEE << 16)) !=  (packedArgumentType & (CALLEE << 16)) ) {
-            //     warning(W_PARAM_CALLINGCONVENTION_MISMATCH, funcname, argnumber, "__z88dk_callee");
-            // }
         }
         /* A long argument stays a long. Default promotions do not narrow it. */
         //clearstage(before,start);
@@ -512,8 +505,6 @@ static Kind ForceArgs(Type *dest, Type *src, int isconst)
             force( dest->kind, src->kind == KIND_PTR ? KIND_INT : KIND_LONG, dest->isunsigned, 1, isconst, dest->isbool);
         }
     } else  if ( !ispointer(src) ) {
-        // Converting int/long to pointer
-        //warningfmt("unknown","Converting int/long to pointer");
         if ( dest->kind == KIND_CPTR && src->kind != KIND_LONG) {
             const2(0);            
         }

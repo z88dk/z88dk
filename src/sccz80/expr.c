@@ -1380,12 +1380,8 @@ int heirb(LVALUE* lval)
                     } else {
                         /* add constant offset to address in primary */
                         clearstage(before, 0);
-                        //        if (lval->symbol->more)
-                        //                cscale(lval->val_type,tagtab+ptr->tag_idx,&val);
-
                         lval->val_type = ((lval->flags & FARACC) || lval->val_type == KIND_CPTR) ? KIND_CPTR : KIND_PTR;
                         zadd_const(lval, val  - lval->offset);
-                     //   lval->val_type = stype;
                         lval->offset = 0;
                     }
                 } else {
