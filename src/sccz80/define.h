@@ -474,8 +474,6 @@ struct lvalue_s {
         int hex_exp;                    /* unbiased power of a [0.5, 1) significand */
         uint64_t hex_sig;               /* bit 63 is the leading 1; 0 is zero */
         void (*binop)(LVALUE *lval) ;   /* function address of highest/last binary operator */
-        char *stage_add ;               /* stage addess of "oper 0" code, else 0 */
-        Type *stage_add_ltype;          /* Type at stage_add being set */
         Kind val_type ;                 /* type of value calculated */
 	    Kind oldval_kind;               /* What the valtype was */
         enum symbol_flags flags;        /* As per symbol */

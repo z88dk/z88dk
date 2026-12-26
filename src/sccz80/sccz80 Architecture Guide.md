@@ -430,14 +430,11 @@ should understand first. An `LVALUE` is simultaneously:
   and `vol_read` when a volatile object was loaded to form the lvalue;
 * the *pending operation* — `binop`, a function pointer to the operator that should
   be emitted once both operands exist;
-* a *deferred store* — `stage_add` and `stage_add_ltype` hold the address of a
-  store whose value is not yet known, so that `x = a + b` can emit an
-  inc/dec or in-place update instead of load/add/store.
-
-That last field is how sccz80 does its only intra-expression optimisation. When an
-expression turns out to be a dead-end constant or a simple update of memory, the
-deferred store is either materialised or dropped. `expr.c` clears `stage_add` and
-`binop` at roughly a dozen points; every one of those is a correctness boundary.
+The deferred store (`stage_add`, `stage_add_ltype`) is gone. Its reader was
+removed on 2018-03-29 (`8d961654bd`, "Remove the range checking for a bit").
+Do not store those fields again. An in-place update of `x = a + b` would be a
+new pass over the stage buffer. `binop` is still cleared at expression
+boundaries, and those clears stay.
 
 ---
 
@@ -504,13 +501,11 @@ sequences with the same semantics is cheap (both operands already exist in known
 places). Deferring a store across a call, reordering side effects, or keeping a
 third value live outside the stack is expensive and usually illegal.
 
-### lvalues, rvalues, and `stage_add`
+### lvalues and rvalues
 
-`getloc` and friends compute an address. Whether that address is then (a) loaded
-into the primary for an rvalue use or (b) held as a pending store address is what
-`stage_add` records. `x++`, `x += n`, and `arr[i] = v` can all avoid the general
-load/modify/store path when the store is provably the only consumer. This is
-narrow by design: it is applied where the parser knows the result is discarded.
+`getloc` and friends compute an address and then load it into the primary for
+an rvalue use. `stage_add` used to hold that address for a deferred store. The
+reader was removed in 2018, and the field is gone. Do not bring the store back.
 
 ### Per-Kind operator surface
 
@@ -830,11 +825,11 @@ than the 16-bit call. Rabbit 4000/6000 keep their native 16-bit ops. The call-si
 helper inlines are separate: they expand the call points and sit behind
 `--opt-code-speed=inlineints`/`all` in `lib/sccz80_inline_common`.
 
-The `inline` keyword is accepted and does not substitute a call. Beyond the
-`stage_add` deferred store (§5) and constant folding in `const.c`, sccz80 does not
-inline, eliminate common subexpressions, optimise loops, or reduce
-strength. Call-site helper inlines stay in `z88dk-copt`. That is
-the design, not an omission to be corrected.
+The `inline` keyword is accepted and does not substitute a call. Beyond
+constant folding in `const.c`, sccz80 does not inline, eliminate common
+subexpressions, optimise loops, or reduce strength. The `stage_add` deferred
+store was removed in 2018 and must not return. Call-site helper inlines stay
+in `z88dk-copt`. That is the design, not an omission to be corrected.
 
 ---
 
@@ -876,9 +871,10 @@ These are the places a change is most likely to go wrong.
   add/sub/mul/div/shift/compare paths with different staging. A fix applied to the
   16-bit path and not the 8-bit or 32-bit path is the single most common shape of
   regression, and it fails silently by producing a plausible wrong value.
-* **The `LVALUE` deferred store and `binop` field.** Correctness depends on every
-  parse path clearing or materialising pending state at the right moment. This is
-  where the narrow-type and comparison bugs of recent history lived.
+* **The `LVALUE` `binop` field.** Correctness depends on every parse path
+  clearing pending operator state at the right moment. The deferred store
+  (`stage_add`) died in 2018 and is not part of this model. This is where the
+  narrow-type and comparison bugs of recent history lived.
 * **Two conversion generations.** `CONVERT_*` ladders and the newer
   `zconvert_*` functions coexist for different kinds. A conversion request that
   reaches the wrong generation takes a path that was never tested for it.

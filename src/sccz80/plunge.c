@@ -61,7 +61,6 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             lval->wide_conv = 0;
             lval->wide_elem = 0;
             lval->const_val = 0;
-            lval->stage_add = NULL;
             lval->binop = dummy;
             if (all_const) {
                 /* Every operand folded, so the whole || or && chain is an
@@ -2124,7 +2123,6 @@ int take_uchar_shift_xor(LVALUE *lval)
     lval->int_const_valid = 0;
     lval->hex_valid = 0;
     lval->binop = zxor;
-    lval->stage_add = NULL;
     lval->val_type = KIND_INT;
     lval->oldval_kind = KIND_INT;
     lval->flags = FLAGS_NONE;
@@ -2166,7 +2164,6 @@ int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
     lval->int_const_valid = 0;
     lval->hex_valid = 0;
     lval->binop = NULL;
-    lval->stage_add = NULL;
     lval->val_type = KIND_INT;
     lval->oldval_kind = KIND_INT;
     lval->flags = FLAGS_NONE;
@@ -2210,7 +2207,6 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
     savesp = Zsp;
     setstage(&before, &start);
-    lval->stage_add = NULL; /* flag as not "..oper 0" syntax */
     if (lval->is_const) {
         /* constant on left not loaded yet */
         lval1_wasconst = 1;
@@ -2223,8 +2219,6 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         save_integer_fold_types(lval, lval2, &fold_types);
         setstage(&before_constlval, &start_constlval);
 
-        lval->stage_add = stagenext;
-        lval->stage_add_ltype = lval2->ltype;
         if ( kind_is_decimal(lval->val_type) && lval2->is_const == 0 ) { // FLOATCONST + lvalue
             if ( kind_is_decimal(lval2->val_type)) {
                 // If the RHS (non constant) is a float, then use its type 
@@ -2378,8 +2372,6 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         if (lval2->is_const) {
 
             /* constant on right, primary loaded */
-            lval->stage_add = start;
-            lval->stage_add_ltype = lval->ltype;  
             lval->const_val = lval2->const_val; 
             lval->int_const_val = lval2->int_const_val;
             lval->int_const_valid = lval2->int_const_valid;
@@ -2624,7 +2616,6 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                    operand constant is still in int_const_val, and a
                    cast would normalise that instead of this result. */
                 lval->binop = NULL;
-                lval->stage_add = NULL;
                 lval->is_const = 1;
                 lval->val_type = KIND_INT;
                 lval->ltype = type_int;
@@ -2632,7 +2623,6 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 return;
             }
         }
-        lval->stage_add = NULL;
 
         // Handle constant on RHS
         if ( lval2->is_const && kind_is_integer(lval->val_type) ) {

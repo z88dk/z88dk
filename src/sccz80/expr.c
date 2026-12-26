@@ -1065,7 +1065,6 @@ static int heira_impl(LVALUE *lval)
                 docast(&cast_lval, lval);
                 lval->symbol = NULL;
                 lval->indirect_kind = KIND_NONE;
-                lval->stage_add = NULL;
                 return 0;
             }
             if ( k == 1 ) { /* Fetch, then cast the loaded value. */
@@ -1103,7 +1102,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = ~lval->int_const_val;
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('!')) {
         int saved_uchar = c_uchar_cast;
@@ -1127,7 +1125,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = lval->int_const_val ? 0 : 1;
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('+')) {
         /* Unary +. `++` was consumed above. Integral promotion only:
@@ -1140,11 +1137,9 @@ static int heira_impl(LVALUE *lval)
         promote_unary_integer(lval);
         if (!unary_plus_arithmetic(lval->ltype)) {
             errorfmt("Unary + operator is not valid for a non-arithmetic operand", 0);
-            lval->stage_add = NULL;
             return 0;
         }
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('-')) {
         set_unary_minus(1);
@@ -1160,7 +1155,6 @@ static int heira_impl(LVALUE *lval)
         if (lval->int_const_valid)
             lval->int_const_val = (uint64_t)(0 - lval->int_const_val);
         NormaliseIntegerConstant(lval);
-        lval->stage_add = NULL;
         return 0;
     } else if (cmatch('*')) { /* unary * */
         if (heira(lval))
@@ -1178,8 +1172,6 @@ static int heira_impl(LVALUE *lval)
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            lval->stage_add = NULL;
-            lval->stage_add_ltype = NULL;
             if (fn_ptr)
                 return 0;
             return 1;
@@ -1624,7 +1616,6 @@ int heirb(LVALUE* lval)
                 lval->ltype = parent_const ? qualify_member(member_type) : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
-                lval->stage_add = NULL;
                 lval->binop = NULL;
                 if (ispointer(lval->ltype) || lval->ltype->kind == KIND_ARRAY) {
                     lval->ptr_type = lval->ltype->ptr->kind;
