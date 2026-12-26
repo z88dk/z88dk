@@ -3313,6 +3313,9 @@ static const char *idx_deref_reg(const Func *f, const Op *op, int width);
 /* A word->byte truncation whose only reader is the byte store right after it,
    with the word resident in BC and no offset or post-step: the store writes C
    itself (`ld (hl),c`), so the truncation emits nothing. */
+/* The truncation last left to its store. The store goes by this and does not ask again:
+   a truncation that was not fused may itself have put the word in BC. */
+static const Op *trunc_fused;
 static int trunc_fuses_to_store(const Func *f, const Op *tr, const Op *st)
 {
     if (!tr || !st || opt_disabled("trunc-store-bc")) return 0;
@@ -3374,10 +3377,13 @@ static int gen_conv_trunc(FILE *out, Func *f, const Op *op)
     int src_w = f->vregs[op->src[0]].width;
     int dst_w = f->vregs[op->dst].width;
     const Op *br = byte_remat_of(f, op->dst);
+    trunc_fused = NULL;
     if (dst_w == 1 && br && br->kind == IR_LD_IMM) return 0;
     if (cur_bb && cur_op_idx + 1 < cur_bb->n_ops
-        && trunc_fuses_to_store(f, op, &cur_bb->ops[cur_op_idx + 1]))
+        && trunc_fuses_to_store(f, op, &cur_bb->ops[cur_op_idx + 1])) {
+        trunc_fused = op;
         return 0;
+    }
     if ((src_w == 1 || src_w == 2) && dst_w == 1) {
         /* 2→1 narrow, or 1→1 no-op trunc (e.g. `(signed char)(char_expr)`
            where the expr was already evaluated at byte width, or a
@@ -3509,6 +3515,14 @@ static int pack8_sp_direct_ok(const Func *f, int v)
    division by 2^k (mask = 2^k - 1), added only when the value is negative. */
 static int gen_biasneg(FILE *out, Func *f, const Op *op)
 {
+    if (op->dst >= 0 && op->src[0] >= 0 && f->vregs[op->dst].width == 2
+        && f->vregs[op->src[0]].width == 1) {
+        /* Narrowed since: a word that fits a byte is never negative, so there is
+           nothing to add. */
+        load_to_hl(out, f, op->src[0]);
+        commit_hl_result(out, f, op->dst);
+        return 0;
+    }
     if (op->dst < 0 || op->src[0] < 0 || f->vregs[op->dst].width != 2
         || f->vregs[op->src[0]].width != 2 || op->imm < 1 || op->imm > 15) {
         fprintf(stderr, "ir_lower: BIASNEG needs a word and a mask of 1..15\n");
@@ -6753,7 +6767,7 @@ static int gen_st_mem(FILE *out, Func *f, const Op *op)
            is one: only a byte-sized destination may take a byte store. */
         int dst_byte = kind_scalar_width(op->mem.elem) <= 1;
         if (src_w == 1 && dst_byte && cur_bb && cur_op_idx > 0
-            && trunc_fuses_to_store(f, &cur_bb->ops[cur_op_idx - 1], op)) {
+            && trunc_fused == &cur_bb->ops[cur_op_idx - 1]) {
             if (vreg_in_pr_de(f, op->mem.base) && !hl_has(op->mem.base)) {
                 emit(out, "ld\ta,c");               /* the DE pointer home: HL and DE stay */
                 invalidate_a_cache();
@@ -9759,12 +9773,15 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         /* rs.hl = src[0] unchanged. */
         return 0;
     }
+    /* The loader may put the operands the other way round. */
+    int swapped = op->src[0] != op->src[1] && (hl_has(op->src[1]) || de_has(op->src[0]));
     emit(out, "ld\ta,l");
     emit(out, "%s\te", mnem);
     emit(out, "ld\tl,a");
     if (op->imm & IR_BIT_HI0) {
         /* The second operand's high byte is zero. */
         if (op->kind == IR_AND) emit(out, "ld\th,0");
+        else if (swapped)       emit(out, "ld\th,d");
     } else {
         emit(out, "ld\ta,h");
         emit(out, "%s\td", mnem);

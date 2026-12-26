@@ -2447,6 +2447,7 @@ static void publish_dehl_from_hl(FILE *out, int vreg_id, int no_bc)
     if (!no_bc)
         emit(out, "ld\tbc,hl");
     hl_about_to_change(vreg_id);
+    L.rs.de = -1;                      /* DE took the high half */
     if (no_bc) L.rs.dehl = -1;
     else {
         cache_dehl(vreg_id);
@@ -2633,6 +2634,7 @@ static void load_to_dehl_adj(FILE *out, const Func *f, int vreg_id, int sp_adj)
            (else a stale tenant leaks into bb_hl_out and a merge carry
            trusts HL holding the wrong vreg). */
         hl_about_to_change(vreg_id);
+        L.rs.de = -1;                  /* DE took the high half */
         cache_dehl(vreg_id);
         L.rs.dehl_stale = 0;
         return;

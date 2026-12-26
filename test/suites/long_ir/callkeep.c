@@ -4,6 +4,14 @@
      - a long copy whose store was dropped was read back from its slot
      - a parameter in BC was not saved when the first thing in the function was a call
      - a pure call hoisted out of `while (n--)` stepped n once too often
+     - a byte pushed by a truncation was not popped by the store after it
+     - a variable set to a constant was read from the register with its old value
+     - v + v on a long read a copy that was not made
+     - a call that returns a char became the tail call of a function that returns an int
+     - a counter stepped by `while (v--)` was taken to fit a byte
+     - an OR of two chars was compared as a signed byte
+     - a XOR of a constant and a char took the high byte from the char
+     - DE was still believed to hold a word after a long was loaded over it (Rabbit)
      - an unsigned compare in a function whose slots were not assigned yet crashed 80cc */
 #include "test.h"
 
@@ -47,6 +55,104 @@ NI u16 loop_pure(u16 p, u8 n) { u8 v = (u8)p; while (n--) p = pure16(); return p
 NI u16 loop_pure_w(u16 p, u16 n) { while (n--) p = pure16(); return p; }
 NI u16 loop_pure_top(u16 p, u16 n) { u16 i = 0; while (i < n) { p = pure16(); i++; } return p + i; }
 
+/* a byte truncated from a word and stored, where truncating it loads the word into BC */
+u8 gb[8];
+NI u16 trunc_store(u8 a, u8 b, int c, signed char d)
+{
+    u8 i = get8();
+    u16 v = (u16)get8();
+    if ((signed char)1 == (signed char)(u8)gw[7]) {
+    } else {
+        gb[i & 7] = (u8)v;
+        v &= 7; v += 3;
+    }
+    c = (int)get8();
+    return v;
+}
+
+/* a variable set to a constant while another register still held its old value */
+u8 g8;
+NI u16 const_over(void)
+{
+    u16 v = (u16)get8();
+    g8 = (u8)v;
+    v = (u16)(v - v);
+    if (v >= (u16)1) {
+    }
+    return (u16)(!v);
+}
+
+/* v + v on a long, as the only reader of a fresh value */
+NI u16 long_double(void) { u32 v = (u32)get8(); v += v; return (u16)v; }
+NI u32 long_div_double(signed char a)
+{
+    u8 i = get8();
+    u32 v = (u32)get8();
+    gb[i & 7] = i;
+    v /= 7;
+    return v + v;
+}
+
+/* a char function's result returned as an int: H is not set by the callee */
+NI u8 get_dirty(void) { static u16 h = 0xAB00; h += 0x100; return get8(); }
+NI int byte_result(signed char a, signed char b, u8 c, u8 d)
+{
+    c = get_dirty();
+    return (int)((u16)255 & (u16)c);
+}
+NI u16 byte_result2(void) { u8 c = get_dirty(); return c; }
+
+/* `while (v--)` leaves v at 0xFFFF, which does not fit a byte */
+NI u16 counted_out(u8 a)
+{
+    u16 v = 3;
+    if ((u8)1 != a) {
+        while (v--) {
+        }
+    }
+    return v >> 4;
+}
+
+/* two chars ORed and compared as an int: 128 and up are not negative */
+NI u8 or_compare(u8 p)
+{
+    u8 a = (u8)p;
+    u8 b = get8();
+    u8 r = 1;
+    if ((int)((u16)a - (u16)a) < (int)((u16)b | (u16)a)) {
+        note((u16)b);
+        r = 2;
+    }
+    return r;
+}
+NI u8 or_compare5(u8 a, u8 b) { return (int)((u16)a | (u16)b) > 5; }
+NI u8 or_compare_int(u8 a, u8 b, int c) { return (int)((u16)a | (u16)b) < c; }
+
+/* a constant with bits in both bytes, XORed with a char: the high byte is the constant's */
+u16 last;
+NI void keep(u16 v) { last = v; }
+NI u8 xor_const(u8 p, u8 n, u8 m)
+{
+    u8 k = get8();
+    int c = -1;
+    do {
+        do {
+            keep((u16)((u16)p - (u16)k) % (u16)((u16)c ^ (u16)p));
+        } while (n && --n);
+    } while (m && --m);
+    note(1);
+    return (u8)(n & 128);
+}
+
+/* the low word of a long added to a word */
+NI u16 low_word(void)
+{
+    int a = (int)get8();
+    u32 b = (u32)get8();
+    gw[1] ^= (u16)a;
+    return (u16)((u16)a + (u16)b);
+}
+
 NI u8 cmp_no_slots(u32 p)
 {
     u8 v = (u8)p;
@@ -88,8 +194,44 @@ static void test_loops(void)
     Assert(loop_pure_top(5, 3) == 0x1237, "test only, three trips");
 }
 
+static void test_bytes(void)
+{
+    seq = 0;
+    Assert(or_compare(127) == 2, "or of chars against 0");
+    seq = 0;
+    Assert(or_compare(200) == 2, "or of chars against 0, large");
+    Assert(or_compare5(128, 1) == 1, "or of chars against a constant");
+    Assert(or_compare5(4, 1) == 0, "or of chars against a constant, small");
+    Assert(or_compare_int(128, 1, 130) == 1, "or of chars against an int");
+    Assert(or_compare_int(128, 1, -130) == 0, "or of chars against a negative int");
+    seq = 0;
+    xor_const(127, 2, 2);
+    Assert(last == 118, "xor of a constant and a char");
+    seq = 0;
+    xor_const(0, 0, 0);
+    Assert(last == 65527u, "xor of a constant and a char, no carry");
+    seq = 0;
+    Assert(low_word() == 66, "low word of a long");
+}
+
 static void test_compare(void)
 {
+    seq = 0;
+    gw[7] = 0;
+    Assert(trunc_store(0, 31, 300, 1) == 4, "truncate and store");
+    Assert(gb[1] == 57, "the byte stored");
+    seq = 0;
+    Assert(const_over() == 1, "constant over an old value");
+    seq = 0;
+    Assert(long_double() == 18, "long added to itself");
+    seq = 0;
+    Assert(long_div_double(1) == 16, "quotient added to itself");
+    seq = 0;
+    Assert(byte_result(1, 2, 3, 4) == 9, "char result as an int");
+    seq = 0;
+    Assert(byte_result2() == 9, "char result widened");
+    Assert(counted_out(0) == 0xFFF, "counter after the loop");
+    Assert(counted_out(1) == 0, "counter without the loop");
     Assert(cmp_no_slots(0x1234567UL) == 0x68, "compiles and returns");
 }
 
@@ -100,6 +242,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_longs);
     suite_add_test(test_params);
     suite_add_test(test_loops);
+    suite_add_test(test_bytes);
     suite_add_test(test_compare);
     return suite_run();
 }

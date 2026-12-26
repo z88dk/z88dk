@@ -14637,6 +14637,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                     && nxt2->src[0] >= 0 && nxt2->src[1] >= 0
                     && f->vregs[nxt2->src[0]].width == 4
                     && f->vregs[nxt2->src[1]].width == 4
+                    && nxt2->src[0] != nxt2->src[1]     /* v + v reads the stash */
                     && (nxt2->src[0] == op->dst
                         || nxt2->src[1] == op->dst))
                     L.la.cur_dehl_dst_no_bc_stash = 1;
@@ -15203,6 +15204,18 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             home_slot_verify_mark_defs(f, op);
             g_def_vreg = -1;
             unsigned de_epoch0 = g_de_epoch;
+            /* A constant or an address goes to dst without reading it, perhaps into
+               another register than the one that holds the old value: no register
+               holds dst any more. */
+            if ((op->kind == IR_LD_IMM || op->kind == IR_LD_SYM || op->kind == IR_LD_STR
+                 || op->kind == IR_LEA)
+                && op->dst >= 0 && !vreg_is_remat(f, op->dst)) {
+                if (L.rs.hl == op->dst) L.rs.hl = -1;
+                if (L.rs.de == op->dst) L.rs.de = -1;
+                if (L.rs.bc == op->dst) L.rs.bc = -1;
+                if (L.rs.a == op->dst) L.rs.a = -1;
+                if (L.rs.dehl == op->dst) L.rs.dehl = -1;
+            }
             if (op->kind == IR_RET && op->imm == IR_RET_UNREACH) {
                 rc = 0;     /* never reached: no epilogue, no ret */
             } else if (op->kind == IR_RET) {
