@@ -7886,6 +7886,11 @@ static int build_assign(Builder *b, Node *n)
                 && (kind_is_floating(n->left->type->ptr->kind)
                     || n->left->type->ptr->kind == KIND_LONGLONG))
                 vk = n->left->type->ptr->kind;
+            /* A _Float16 is stored as any 2-byte element, once it is one. */
+            if (vk == KIND_FLOAT16) {
+                rhs_v = coerce_int_to_float_kind(b, rhs_v, n->right, vk);
+                if (rhs_v < 0) return -1;
+            }
             if (is_acc_float_kind(vk) || vk == KIND_DOUBLE
                 || vk == KIND_FLOAT) {
                 /* Coerce an INTEGER rhs to the float kind (`o[i] = 0` →
