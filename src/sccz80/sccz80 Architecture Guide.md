@@ -294,8 +294,8 @@ applied unless the preprocessor is given that switch. zcc does not pass it.
 
 The C90 forms closed by parts 1 to 4 are accepted on this tree. The parser
 still emits code as it reads. It does not keep a function body for a later
-pass. A struct return and classic stdarg are shared call conventions. The
-other gaps are forms this compiler keeps.
+pass. A struct return is the sccz80 pointer convention. The classic
+libraries share that convention. The other gaps are forms this compiler keeps.
 
 ### Struct and union return
 
@@ -306,9 +306,10 @@ The diagnostic is `Cannot assign to aggregate`. A `long long` return is a
 different rule. Section 12 states the pointer model.
 
 The call is emitted while the parser reads it. The argument order is the
-library convention. 80cc, zsdcc, and the libraries share it. A value return
-would change every caller. The compiler has no stored function body to
-rewrite.
+library convention. sccz80 and the classic libraries use the pointer
+convention. 80cc and zsdcc return the struct by value. A value return in
+sccz80 would change every classic caller. The compiler has no stored
+function body to rewrite.
 
 ### `auto` and `register` after the type
 
@@ -322,8 +323,8 @@ spelling. This is a deliberate C90 deviation.
 ### Universal character names in identifiers
 
 A `\u` or `\U` escape in a character or string literal is accepted. The
-bytes are UTF-8. `"caf\u00e9"` is six bytes. `'\u0041'` is 65. The same
-escape in an identifier is rejected.
+bytes are UTF-8. `"caf\u00e9"` is five bytes, and six bytes with the
+terminator. `'\u0041'` is 65. The same escape in an identifier is rejected.
 
 The lexer turns an identifier into one assembler symbol as it reads the
 name. It has no later pass that encodes a universal character name.
@@ -344,10 +345,12 @@ A designator may name a member out of order. One chain, such as `.a.x`, is
 accepted. A braced member, `.a = { .x = 1, .y = 2 }`, is accepted. A second
 partial designator for the same member is an error. The diagnostic is
 `Partial designated initialisers for the same member are not supported`.
-A later full designator for that member replaces the earlier value.
+A repeated full designator replaces the earlier value when neither
+designator is a chain.
 
 Each partial initialiser is already text in a buffer. The compiler does not
-merge two such texts into one member.
+merge two such texts into one member. In either order, the compiler rejects
+a partial designator and a full designator for one member.
 
 ### Absent complex headers
 
