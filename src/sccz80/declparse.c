@@ -2682,7 +2682,10 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         if (infunc)
             push_extern_alias(sym);
         if ( cmatch(';')) {
-             // Maybe not right
+            /* The declarator ended with no initialiser. The bss name is
+               recorded here. dumpvars skips EXTERNAL, so a pure extern
+               declaration emits no storage. A file-scope extern with
+               '=' is a definition and takes the branch below. */
             sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
             if ( pending ) {
                 debug_write_symbol(sym);
@@ -2701,6 +2704,17 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             }
             continue;
         } 
+
+        /* C89 3.5.7: a block-scope declaration with linkage has no
+           initialiser. File scope is outside this check, so
+           extern int x = 1 there stays a definition. */
+        if (infunc && storage == EXTERNAL && rcmatch('=')) {
+            errorfmt("A block-scope declaration with linkage cannot have an initialiser", 0);
+            while (ch() != ';' && ch() != 0)
+                gch();
+            cmatch(';');
+            return type;
+        }
 
         if ( type->kind == KIND_FUNC ) {
             errorfmt("Cannot initialise function '%s' to a constant", 1, type->name);
