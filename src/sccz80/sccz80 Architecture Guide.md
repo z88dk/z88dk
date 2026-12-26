@@ -5,8 +5,9 @@ is the model to keep. Later work maintains that model. It does not add a
 pass, a frame pointer, or a second declaration grammar.
 
 sccz80 is not a C99 compiler. The features it accepts beyond C90, and the
-features it rejects, are in section 3a. Section 3b names the C90 and C99
-gaps that remain. z88dk-ucpp implements C99
+features it rejects, are in section 3a. Section 3b names the architectural
+and ABI gaps that remain. Section 3a rejects variable-length arrays,
+variably modified types, and compound literals. z88dk-ucpp implements C99
 preprocessing for this compiler, and it also performs some C23 preprocessor
 work. That work is not switched off for sccz80. zcc -std= does not change
 sccz80 or that preprocessor. __STDC_VERSION__ stays 199901L.
@@ -352,14 +353,18 @@ Each partial initialiser is already text in a buffer. The compiler does not
 merge two such texts into one member. In either order, the compiler rejects
 a partial designator and a full designator for one member.
 
-### Absent complex headers
+### Absent C99 maths headers
 
-`<tgmath.h>`, `<fenv.h>`, and `<complex.h>` are not in the include tree.
+`<complex.h>`, `<tgmath.h>`, and `<fenv.h>` are not in the include tree.
 A compile that includes one of them stops. The diagnostic names the missing
-file. `_Complex` is rejected. `__STDC_NO_COMPLEX__` is predefined as 1.
+file.
 
-A complex value needs a kind the code generator does not have. Those
-headers would use that kind.
+`<complex.h>` needs a complex kind. `<tgmath.h>` needs that kind for its
+complex macros. The code generator does not have that kind. `_Complex` is
+rejected. `__STDC_NO_COMPLEX__` is predefined as 1.
+
+`<fenv.h>` is the floating-point environment header. The library has no
+floating-point environment support, so `<fenv.h>` is absent.
 
 ### Classic `stdarg`
 
