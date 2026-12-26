@@ -1404,6 +1404,13 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     }
     sz++;
     elem = literal_elem_size();
+    /* &L"..." is still a wide string. A char * or a long * needs a cast.
+       int * and short * take the address. */
+    if (elem == 2 && ispointer(type) &&
+        (type->ptr == NULL || type->ptr->size != 2) &&
+        !(leading && (ispointer(leading) || leading->kind == KIND_ARRAY)) &&
+        !(trailing && (ispointer(trailing) || trailing->kind == KIND_ARRAY)))
+        errorfmt("Cannot initialise a pointer from a wide string", 1);
     while (rcmatch('[')) {
         double val;
         Kind vt;

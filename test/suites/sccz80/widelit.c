@@ -33,6 +33,8 @@ struct W wobj = { L"AB", 9 };
 struct W wbr = { { L"AB" }, 7 };
 int *pw[2] = { L"AB" };
 char *cq = (char *)L"AB" + 2;
+int *pa = &L"AB"[1];
+char *ca = (char *)&L"AB"[1];
 
 static void test_wide(void)
 {
@@ -110,6 +112,8 @@ static void test_wide(void)
     assertEqual(pw[0][1], 'B');
     assertEqual((int)pw[1], 0);
     assertEqual(cq[0], 'B');
+    assertEqual(pa[0], 'B');
+    assertEqual(ca[0], 'B');
     assertEqual(cq2[0], 'B');
     assertEqual(cq3[0], 'B');
     assertEqual(cq4[0], 'B');
