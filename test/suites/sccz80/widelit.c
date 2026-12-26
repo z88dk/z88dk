@@ -37,6 +37,9 @@ char *wca = (char[4])L"AB" + 2;
 long *wlp = (long[2])L"ABCDEFGH" + 1;
 int *pa = &L"AB"[1];
 char *ca = (char *)&L"AB"[1];
+char *cfp = (char *)(L"AB") + 2;
+char *cfdeep = (char *)(((L"AB"))) + 2;
+char *cfarr[2] = { (char *)(L"AB") + 2, 0 };
 
 static void test_wide(void)
 {
@@ -50,6 +53,11 @@ static void test_wide(void)
     char *cq4 = (char *)&L"AB"[1];
     char *cq5 = (char *)(L"AB" + 1);
     char *lpb = (char *)((long *)(L"AB") + 1) - 4;
+    static char *cfst = (char *)(L"AB") + 2;
+    char *ccomma = (char *)(0, L"AB");
+    char *csz = (char *)(L"AB" + sizeof((char *)0));
+    char *cdeep = (char *)((((L"AB")))) + 2;
+    char *ctern = (char *)(L"AB" ? L"AB" : L"CD");
     static int local[] = L"Z";
     int step = (L"ab" + 1)[0];
     int cat2 = (L"AB" L"CD")[2];
@@ -124,6 +132,15 @@ static void test_wide(void)
     assertEqual(cq4[0], 'B');
     assertEqual(cq5[0], 'B');
     assertEqual(lpb[0], 'A');
+    assertEqual(cfp[0], 'B');
+    assertEqual(cfdeep[0], 'B');
+    assertEqual(cfarr[0][0], 'B');
+    assertEqual((int)cfarr[1], 0);
+    assertEqual(cfst[0], 'B');
+    assertEqual(ccomma[0], 'A');
+    assertEqual(csz[0], 0);
+    assertEqual(cdeep[0], 'B');
+    assertEqual(ctern[0], 'A');
     assertEqual(wc3[0], 'B');
     assertEqual(ip[0], 'a');
     assertEqual(sp[0], 'c');

@@ -64,9 +64,9 @@ int wide_lit_expr_seen(void)
     return wide_lit_expr;
 }
 
-void wide_ptr_cast_expr_note(void)
+void wide_ptr_cast_expr_set(int seen)
 {
-    wide_ptr_cast_expr = 1;
+    wide_ptr_cast_expr = seen ? 1 : 0;
 }
 
 int wide_ptr_cast_expr_seen(void)
@@ -108,6 +108,9 @@ int constant(LVALUE* lval)
     lval->val_type = KIND_INT;
     lval->ltype = type_int;
     lval->is_const = 1; /* assume constant will be found */
+    lval->wide_lit = 0;
+    lval->wide_conv = 0;
+    lval->wide_elem = 0;
     if (fnumber(lval)) {
         load_constant(lval);
         lval->flags = FLAGS_NONE;
@@ -125,6 +128,7 @@ int constant(LVALUE* lval)
         if (lit_elem == 2) {
             lval->ltype = make_pointer(type_int);
             lval->ptr_type = KIND_INT;
+            lval->wide_lit = 1;
         } else {
             lval->ltype = make_pointer(c_default_unsigned ? type_uchar : type_char);
             lval->ptr_type = KIND_CHAR;

@@ -205,10 +205,11 @@ extern int        qstr(double *val);
 /* 1 after a narrow string, 2 after a wide string. */
 extern int        literal_elem_size(void);
 /* Set while an expression parses L"...". Cleared by the caller.
-   A pointer or array cast in that expression is noted beside it. */
+   wide_ptr_cast_expr_set records whether the expression value is a
+   wide string converted by a pointer or array cast. */
 extern void       wide_lit_expr_reset(void);
 extern int        wide_lit_expr_seen(void);
-extern void       wide_ptr_cast_expr_note(void);
+extern void       wide_ptr_cast_expr_set(int seen);
 extern int        wide_ptr_cast_expr_seen(void);
 extern void       stowlit(int value, int size);
 extern unsigned char litchar(void);

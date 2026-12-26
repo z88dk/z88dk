@@ -2399,9 +2399,9 @@ int declare_local(int local_static, int permit_storage)
                         setstage(&before, &start);
                         {
                             /* A wide string is not a char * or a long *.
-                               A pointer or array cast in the expression is
-                               the conversion, including (char *)(L"AB")
-                               and (char *)&L"AB"[1]. */
+                               The cast has to convert that string. A cast
+                               in sizeof, on another arm, or on another
+                               argument does not. */
                             wide_lit_expr_reset();
                             expr = expression(&vconst, &val, &expr_type);
                             if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&

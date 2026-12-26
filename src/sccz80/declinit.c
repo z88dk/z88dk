@@ -1271,37 +1271,97 @@ int agg_init(Type *type, int isflexible)
     return agg_init2(type, isflexible, 0, 0);
 }
 
+/* Parentheses that wrap only the string at lptr. (L"AB") is 1.
+   L"AB" is 0. (L"AB" + 1) is not a wrap. The tokens stay put. */
+static int string_wrap_count(void)
+{
+    int wraps = 0;
+    int i;
+    int ok = 1;
+
+    line_spec_begin();
+    while (ok && rcmatch('(')) {
+        lptr++;
+        wraps++;
+    }
+    if (ch() == 'L' && nch() == '"')
+        lptr++;
+    if (ch() != '"')
+        ok = 0;
+    else {
+        lptr++;
+        while (ch() && ch() != '"') {
+            if (ch() == '\\' && nch())
+                lptr++;
+            if (ch())
+                lptr++;
+        }
+        if (ch() != '"')
+            ok = 0;
+        else {
+            lptr++;
+            blanks();
+            if (ch() == '"' || (ch() == 'L' && nch() == '"'))
+                ok = 0;
+            for (i = 0; ok && i < wraps; i++) {
+                if (ch() != ')')
+                    ok = 0;
+                else {
+                    lptr++;
+                    blanks();
+                }
+            }
+        }
+    }
+    line_spec_reject();
+    return ok ? wraps : -1;
+}
+
+/* Closing parentheses still to read after the literal. */
+static int str_wraps;
+
 /*
  * A cast to a pointer type in front of a string literal is an address
  * constant for a static initialiser. qstr() handles the literal itself,
- * so drop the cast before the literal is looked for.
+ * so drop the cast before the literal is looked for. Parentheses around
+ * the literal count: (char *)(L"AB") is the same cast.
  */
 static Type *skip_pointer_cast_to_string(void)
 {
     Type *found = NULL;
+    int save;
+    Type *ctype;
+    int wraps;
 
-    for (;;) {
-        int save = lptr;
-        Type *ctype;
-
-        if (!rcmatch('('))
-            return found;
-        lptr++;
-        if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
-            lptr = save;
-            return found;
-        }
-        needchar(')');
-        /* A wide string is L immediately followed by a quote. */
-        if ((ispointer(ctype) || ctype->kind == KIND_ARRAY) &&
-            (rcmatch('"') || (ch() == 'L' && nch() == '"'))) {
-            diagnose_incomplete_array_cast(ctype);
-            found = ctype;
-            continue;
-        }
+    str_wraps = 0;
+    if (!rcmatch('('))
+        return found;
+    save = lptr;
+    lptr++;
+    if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
         lptr = save;
         return found;
     }
+    needchar(')');
+    blanks();
+    if (!(ispointer(ctype) || ctype->kind == KIND_ARRAY)) {
+        lptr = save;
+        return found;
+    }
+    wraps = string_wrap_count();
+    if (wraps < 0) {
+        lptr = save;
+        return found;
+    }
+    diagnose_incomplete_array_cast(ctype);
+    str_wraps = wraps;
+    while (wraps > 0) {
+        needchar('(');
+        blanks();
+        wraps--;
+    }
+    found = ctype;
+    return found;
 }
 
 /*
@@ -1504,6 +1564,10 @@ static int init_leaf(Type *type, int dump)
     if ((sz = qstr(&value)) != -1) {
         int elem = literal_elem_size();
 
+        while (str_wraps > 0) {
+            needchar(')');
+            str_wraps--;
+        }
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             if (type->ptr != NULL && type->ptr->isbool)
