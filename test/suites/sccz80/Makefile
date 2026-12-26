@@ -174,7 +174,7 @@ endif
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
-CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
+CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
 CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c t17_ptrarray.c externshadow.c,$(CFILES))
 endif
@@ -339,10 +339,17 @@ test_widelit_ptrarr: widelit_ptrarr.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
 	rm -f widelit_ptrarr.o widelit_ptrarr.output
-test_widelit_amptr: widelit_amptr.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_amptr.o > widelit_amptr.output 2>&1
-	grep -F "Cannot initialise a pointer from a wide string" widelit_amptr.output
-	rm -f widelit_amptr.o widelit_amptr.output
+test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c
+	@set -e; \
+	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_amparrauto; do \
+	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
+	    echo "accepted: $$f"; exit 1; \
+	  fi; \
+	  if ! grep -F "Cannot initialise a pointer from a wide string" $$f.output >/dev/null; then \
+	    echo "missing diagnostic for $$f"; cat $$f.output; exit 1; \
+	  fi; \
+	  rm -f $$f.o $$f.output; \
+	done
 
 # A cast converts a wide string only when that string is the operand.
 test_widelit_false: widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c

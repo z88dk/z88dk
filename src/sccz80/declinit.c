@@ -1459,6 +1459,23 @@ static int init_str_decay_step(Type *cast)
     return 1;
 }
 
+/* &L"..." may initialise void * and a pointer to an array of
+   wide units. int (*)[3] and short (*)[3] are that array. A
+   2-byte target stays accepted, including a 2-byte struct. */
+static int wide_addr_target(Type *type)
+{
+    Type *to;
+
+    if (type == NULL || !ispointer(type))
+        return 0;
+    to = type->ptr;
+    if (to == NULL || to->kind == KIND_VOID || to->size == 2)
+        return 1;
+    if (to->kind == KIND_ARRAY && wide_int_element(to->ptr))
+        return 1;
+    return 0;
+}
+
 /* &"lit"[i] +/- n. A subscript is a character index. A later +/-
    steps by a cast, by one byte after a subscript, or by the whole
    literal while the address is still the array. */
@@ -1481,9 +1498,9 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     sz++;
     elem = literal_elem_size();
     /* &L"..." is still a wide string. A char * or a long * needs a cast.
-       int * and short * take the address. */
-    if (elem == 2 && ispointer(type) &&
-        (type->ptr == NULL || type->ptr->size != 2) &&
+       void *, int *, short *, and a pointer to an array of those
+       units take the address. An explicit cast is the conversion. */
+    if (elem == 2 && ispointer(type) && !wide_addr_target(type) &&
         !(leading && (ispointer(leading) || leading->kind == KIND_ARRAY)) &&
         !(trailing && (ispointer(trailing) || trailing->kind == KIND_ARRAY)))
         errorfmt("Cannot initialise a pointer from a wide string", 1);
