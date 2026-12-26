@@ -241,7 +241,7 @@ int main(int argc, char** argv)
         output = NULL; /* no open units */
 
     currfn = NULL; /* no function yet */
-    macptr = cmode = 1; /* clear macro pool and enable preprocessing */
+    cmode = 1; /* enable preprocessing */
     ncomp = need_floatpack = 0;
     c_default_unsigned = NO;
     nxtlab = 0;/* start numbers at lowest possible */
