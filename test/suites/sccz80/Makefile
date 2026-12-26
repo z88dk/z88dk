@@ -63,7 +63,6 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out nullptr.c,$(CFILES))
 endif
-# generic.c is C11 _Generic plus the C2y type-name operand.
 # generic.c is C11 _Generic plus the C2y type-name operand. sccz80 and 80cc both run it.
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out generic.c,$(CFILES))
@@ -100,7 +99,6 @@ endif
 # critical_leave_asm.c and critical_leave_isr.c are asm locks.
 # critical_into.c is expected to fail.
 # labeldup.c defines one label twice. It is checked separately, not run.
-# constmod.c stores through const. It is checked separately, not run.
 # constmem.c stores through a const aggregate member. It is checked separately, not run.
 # constmem2.c is a const member, and reseating a pointer member.
 # funcblock.c is an inner static named __func__. Local statics are function-scoped.
@@ -505,8 +503,6 @@ test_hexedge: hexedge.c
 	grep -F "$$(printf 'defb\t0,0,0,0,0,0,0,129')" hexedge_mbf64.asm && exit 1 || true
 	rm -f hexedge_z80.asm hexedge_ieee.asm hexedge_mbf32.asm hexedge_mbf64.asm
 
-# A second definition of the same label is a fatal error.
-
 	grep -F "Found K&R declaration" declbad.output && exit 1 || true
 	rm -f declbad.o declbad.output
 
@@ -642,7 +638,6 @@ test_arrcast: arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c
 	-zcc +test -vn -c -compiler=$(COMPILER) arrcast_auto.c -o arrcast_auto.o > arrcast_auto.output 2>&1
 	test `grep -c -F "Cast to incomplete array type" arrcast_auto.output` -eq 3
 	rm -f arrcast.o arrcast_lit.o arrcast_call.o arrcast_auto.o arrcast.output arrcast_lit.output arrcast_call.output arrcast_auto.output
-# A second definition of the same label is a fatal error.
 .PHONY: test_labeldup
 .PHONY: test_ucnchar
 test_ucnchar: ucnchar.c
