@@ -1218,10 +1218,11 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/dec2.opt" $$fn; \
 	done
 
-# (x << 1) ^ (((x >> 7) & 1) * C) when the operand is 8-bit and the
-# high byte is dead. One guard per wrong-fire family, plus the firing
-# lock. A bad octal digit and an out-of-range literal are not probed:
-# this harness has no expect-warning step.
+# An unsigned-char shift stays on the 16-bit ladder, including
+# (x << 1) ^ (((x >> 7) & 1) * C), a bare (x << 1) ^ (x >> 7), and
+# a truncated x << n. z80 -O0 also requires add hl,hl. A bad octal
+# digit and an out-of-range literal are not probed: this harness
+# has no expect-warning step.
 .PHONY: test_shiftxor_asm
 test_shiftxor_asm: shiftxor.c
 	@set -e; \
@@ -1229,21 +1230,10 @@ test_shiftxor_asm: shiftxor.c
 	rm -rf "$$d"; mkdir "$$d"; \
 	trap 'rm -rf "$$d"' EXIT; \
 	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ && $$0 !~ /^[.]_auto_/ { exit } p { print }' "$$1"; }; \
-	saw() { body "$$1" "$$2" | awk -v imm="$$3" 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ ("^[[:space:]]*xor[[:space:]]+" imm "$$") { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
 	has_wide() { body "$$1" "$$2" | grep -q '[[:space:]]add[[:space:]]\+hl,hl$$'; }; \
 	no_short() { if body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { ok = 1; exit } { g = 0 } END { exit ok ? 0 : 1 }'; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
-	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
-	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
-	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
-	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27'; \
-	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed'; \
-	check_fire() { \
-	  for spec in $$fires; do \
-	    fn=$${spec%%:*}; imm=$${spec##*:}; \
-	    if saw "$$1" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn ($$2)"; exit 1; fi; \
-	  done; \
-	}; \
+	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed fire paren_x idx_op mem_op init_local init_struct init_desig cnt_one shl_bare p_idxbase_ok idx_cast shl_plain'; \
 	check_wide() { \
 	  for fn in $$wides; do \
 	    no_short "$$1" $$fn; \
@@ -1254,16 +1244,10 @@ test_shiftxor_asm: shiftxor.c
 	}; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	check_fire "$$d/o0.opt" -O0; \
-	check_fire "$$d/o2.opt" -O2; \
 	check_wide "$$d/o0.opt" wide; \
 	check_wide "$$d/o2.opt" nowide; \
-	if adds "$$d/o0.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O0"; exit 1; fi; \
-	if adds "$$d/o2.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O2"; exit 1; fi; \
-	no_br "$$d/o0.opt" shl_plain; \
-	no_br "$$d/o2.opt" shl_plain; \
-	  once "$$d/o0.opt" idx_op 'ld[[:space:]]\+hl,_buf$$'; \
-	once "$$d/o0.opt" mem_op 'ld[[:space:]]\+hl,_gst$$'; \
+	twice "$$d/o0.opt" idx_op 'ld[[:space:]]+hl,_buf$$'; \
+	twice "$$d/o0.opt" mem_op 'ld[[:space:]]+hl,_gst$$'; \
 	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
 	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
 	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
@@ -1271,17 +1255,7 @@ test_shiftxor_asm: shiftxor.c
 	twice "$$d/o0.opt" v_agg_idx 'ld[[:space:]]+hl,\(_vcell\)$$'; \
 	for cpu in 8080 8085 gbz80; do \
 	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/$$cpu.opt"; \
-	  if [ "$$cpu" = gbz80 ]; then \
-	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; \
-	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
-	  else \
-	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; \
-	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; then echo "$$cpu used jr"; exit 1; fi; \
-	  fi; \
-	  check_fire "$$d/$$cpu.opt" $$cpu; \
 	  check_wide "$$d/$$cpu.opt" nowide; \
-	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
-	  no_br "$$d/$$cpu.opt" shl_plain; \
 	done; \
 	printf '%s\n' \
 	  'struct bytecell { unsigned char m; };' \
