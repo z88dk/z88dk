@@ -364,6 +364,14 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
             && lval2->ltype->ptr->size > 1) {
             lval->node = ast_binop(OP_MULT, lval->node,
                 ast_literal(type_int, (zdouble)lval2->ltype->ptr->size));
+            lval->const_val *= lval2->ltype->ptr->size;
+        }
+        /* `(int *)0x4000 + n`: a constant pointer steps by its element as any other */
+        if (lval->ptr_type != KIND_NONE && lval2->ptr_type == KIND_NONE
+            && lval->ltype && lval->ltype->ptr && lval->ltype->ptr->size > 1) {
+            lval2->node = ast_binop(OP_MULT, lval2->node,
+                ast_literal(type_int, (zdouble)lval->ltype->ptr->size));
+            lval2->const_val *= lval->ltype->ptr->size;
         }
         lval->node = ast_binop(ast_type, lval->node, lval2->node);
         rhs_val_type = lval2->val_type;
@@ -504,7 +512,18 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
         if (ast_type == OP_ADD) 
             lval->const_val += lval2->const_val;
         else if (ast_type == OP_SUB)
+        {
             lval->const_val -= lval2->const_val;
+            /* the difference of two constant pointers is in elements */
+            if (lval->ptr_type != KIND_NONE && lval2->ptr_type != KIND_NONE
+                && lval->ltype && lval->ltype->ptr) {
+                int bytes = (int16_t)(int64_t)lval->const_val;
+                int elem = lval->ltype->ptr->size;
+
+                lval->const_val = elem > 1 ? bytes / elem : bytes;
+                lval->node = ast_literal(type_int, lval->const_val);
+            }
+        }
         else
             lval->const_val = 0;
         // Promote as necessary

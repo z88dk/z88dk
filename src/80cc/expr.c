@@ -560,12 +560,20 @@ SYMBOL *deref(LVALUE* lval, char isaddr)
 /* `&x`, once lval has the pointer type. The tree is typed from it: for `&a[1]` the
    operand is `a + 2`, which has the type of the whole array, and `&a[3] - &a[1]`
    was divided by that. */
-static Node *address_node(LVALUE *lval)
+static Node *address_node(LVALUE *lval, int is_lvalue)
 {
     Node *addr;
+    Kind  of = lval->ltype->ptr->kind;
 
     if (lval->node == NULL)
         return NULL;
+    /* An object at a fixed address, `&((struct S *)0x4000)->b`: the tree is a number,
+       and that is the address. `&5` is no object, and is refused later. */
+    if (is_lvalue || of == KIND_ARRAY || of == KIND_STRUCT) {
+        lval->node = ast_fold_constants(lval->node);
+        if (lval->node->ast_type == AST_LITERAL)
+            return ast_cast(lval->ltype, lval->node);
+    }
     addr = ast_uop(OP_ADDR, lval->node);
     addr->type = lval->ltype;
     return addr;
@@ -730,7 +738,7 @@ int heira(LVALUE *lval)
                lvalue. Legacy emit doesn't change here (heira's result is
                already an address), but the AST shape would otherwise be
                indistinguishable from an rvalue use. */
-            lval->node = address_node(lval);
+            lval->node = address_node(lval, 0);
             return 0;
         }
         lval->ltype = make_pointer(lval->ltype);
@@ -744,12 +752,12 @@ int heira(LVALUE *lval)
                emit anything (the address is already what an lvalue
                denotes), but the AST should still wrap with OP_ADDR so
                the shape is unambiguous. */
-            lval->node = address_node(lval);
+            lval->node = address_node(lval, 1);
             return 0;
         }
         /* global & non-array */
         lval->indirect_kind = lval->symbol->ctype->kind;
-        lval->node = address_node(lval);
+        lval->node = address_node(lval, 1);
         return 0;
     }
 
@@ -866,7 +874,11 @@ int heirb(LVALUE* lval)
                         }
                         lval->offset = val;
                     } else if( lval->is_const ) {
-                        /* Constant offset to cast to pointer constant */
+                        /* Constant offset to cast to pointer constant. The code is
+                           made from the tree, so it takes the offset too. */
+                        if (array_node)
+                            lval->node = ast_binop(OP_ADD, array_node,
+                                                   ast_literal(type_int, val - lval->offset));
                         lval->const_val += (val - lval->offset);
                         lval->offset = 0;
                     } else {

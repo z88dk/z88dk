@@ -1007,7 +1007,8 @@ static SYMBOL *init_compound_literal(int gotref)
 static int init_inner(Type *type, int dump, Node **out_node);
 
 /* An address constant: a file-scope object or a function, or a string literal
-   (`str`, `off` is its place in the pool), plus a byte offset. */
+   (`str`, `off` is its place in the pool), plus a byte offset. With neither it is
+   the fixed address `off`. */
 typedef struct {
     SYMBOL *sym;
     int     str;
@@ -1035,6 +1036,11 @@ static int address_constant(Node *n, int addr, AddrConst *out)
     }
     case AST_STR_LIT:
         out->str = 1;
+        out->off = (int32_t)n->zval;
+        return 1;
+    case AST_LITERAL:
+        if ( n->type == NULL || (!kind_is_integer(n->type->kind) && n->type->kind != KIND_PTR) )
+            return 0;
         out->off = (int32_t)n->zval;
         return 1;
     case OP_ADDR:
@@ -1191,6 +1197,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 if ( ac.str ) {
                     printlabel(litlab);
                     outfmt("+%d", ac.off);
+                } else if ( ac.sym == NULL ) {
+                    outdec(ac.off & 0xffff);
                 } else {
                     outname(ac.sym->name, dopref(ac.sym));
                     outfmt(" + %d", ac.off);
@@ -1200,6 +1208,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
             if ( out_node ) {
                 if ( ac.str ) {
                     *out_node = ast_str_lit(ac.off);
+                } else if ( ac.sym == NULL ) {
+                    *out_node = ast_literal(type, (zdouble)(ac.off & 0xffff));
                 } else {
                     *out_node = ast_uop(OP_ADDR, ast_global_var(ac.sym, ac.sym->name));
                     if ( ac.off != 0 )
