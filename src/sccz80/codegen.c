@@ -1861,24 +1861,28 @@ static int const_multiply_shift_add(int32_t value)
     return 1;
 }
 
+/* One-bit left shift of the long in DEHL. Same bytes as the open-coded ladder. */
+static void emit_asl_dehl(void)
+{
+    ol("add\thl,hl");
+    if ( IS_8085() ) {
+        ol("rl\tde");
+    } else if ( IS_8080_CLASS() ) {
+        ol("ld\ta,e");
+        ol("rla");
+        ol("ld\te,a");
+        ol("ld\ta,d");
+        ol("rla");
+        ol("ld\td,a");
+    } else {
+        ol("rl\te");
+        ol("rl\td");
+    }
+}
+
 static void quikmult(int type, int32_t size, char preserve, int is_unsigned)
 {
-#define mult2l() do {             \
-        ol("add\thl,hl");         \
-        if ( IS_8085() ) {        \
-            ol("rl\tde");         \
-        } else if ( IS_8080_CLASS() ) { \
-            ol("ld\ta,e");        \
-            ol("rla");            \
-            ol("ld\te,a");        \
-            ol("ld\ta,d");        \
-            ol("rla");            \
-            ol("ld\td,a");        \
-        } else {                  \
-            ol("rl\te");          \
-            ol("rl\td");          \
-        }                         \
-    } while (0)
+#define mult2l() emit_asl_dehl()
 
      if ( type == KIND_LONG ) {
 
@@ -4093,20 +4097,7 @@ void asl_const(LVALUE *lval, int64_t value64)
             ol("ld\tl,0");
             break;
         case 1: /* 5 bytes, 11 + 8 + 8 = 27T */
-            ol("add\thl,hl");
-            if ( IS_8085() ) {
-                ol("rl\tde");
-            } else if ( IS_8080_CLASS() ) {
-                ol("ld\ta,e");
-                ol("rla");
-                ol("ld\te,a");
-                ol("ld\ta,d");
-                ol("rla");
-                ol("ld\td,a");
-            } else {
-                ol("rl\te");
-                ol("rl\td");
-            }
+            emit_asl_dehl();
             break;
         case 7:
             loada( value );
