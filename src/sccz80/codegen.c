@@ -3957,6 +3957,15 @@ void asl(LVALUE* lval)
     }
 }
 
+/* Z80N bsla of HL by a constant 1..15. Same bytes as the open-coded form. */
+static void emit_z80n_bsla_const(int n)
+{
+    ol("ex\tde,hl");
+    outfmt("\tld\tb,%d\n", n);
+    ol("bsla\tde,b");
+    ol("ex\tde,hl");
+}
+
 void asl_16bit_const(int value)
 {
     switch ( value ) {
@@ -3964,10 +3973,7 @@ void asl_16bit_const(int value)
             return;
         case 10:  // 7 bytes, 8 + 8 + 4 + 7 = 27T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,10");    // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(10);
             } else if ( !IS_808x()) {
                 ol("sla\tl");
                 ol("sla\tl");
@@ -4001,10 +4007,7 @@ void asl_16bit_const(int value)
             break;
         case 7:
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,7");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(7);
                 break;
             } else if ( c_speed_optimisation & OPT_LSHIFT32  && !IS_808x() ) {
                 ol("rr\th");  // 9 bytes, 8 + 4  + 8 + 7 + 8 = 35T
@@ -4017,29 +4020,20 @@ void asl_16bit_const(int value)
             ol("add\thl,hl");  // 77T
         case 6:
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,6");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(6);
                 break;
             }
             ol("add\thl,hl");  // 66T
             // Fall through
         case 5:  // 5 bytes, 55T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,5");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(5);
                 break;
             }
             ol("add\thl,hl");  // 55T
         case 4:   // 4 bytes, 44T
             if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                ol("ld\tb,4");     // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(4);
                 break;
             }
             ol("add\thl,hl"); // 44T
@@ -4055,10 +4049,7 @@ void asl_16bit_const(int value)
                 warningfmt("overflow","Left shifting by more than the size of the object");
                 vconst(0);
             } else if ( c_cpu == CPU_Z80N ) {  // 6 bytes, 23T
-                ol("ex\tde,hl");   // 1, 4T
-                outfmt("\tld\tb,%d\n", value & 15); // 2, 7T
-                ol("bsla\tde,b");  // 2, 8T
-                ol("ex\tde,hl");   // 1, 4T
+                emit_z80n_bsla_const(value & 15);
             } else {
                 const2(value & 0xffff);
                 swap();
