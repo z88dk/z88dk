@@ -104,6 +104,8 @@ exists (ADR 0010).
 | `fnptr-prepush` | an indirect call through a plain smallc, stdc or callee pointer builds all its arguments, then the target, and pushes the arguments at the call, so the target is parked while HL builds them; a signed `char` argument is zero-extended instead of sign-extended |
 | `port-byte-store` | a store to an `__sfr` port keeps its widened value and goes through HL (`ld a,l` then the store) on every CPU, instead of loading the byte into A |
 | `bool-mul` | a value known to be 0 or 1 times a constant `C` is built as the shift-and-add chain for `C`, not as `(-v) & C` |
+| `div-range` | a division by a constant larger than any value the left side can have (`c / 300` on a char) calls the divide routine, instead of giving 0 (or the left side, for `%`) |
+| `div-pow2-assign` | `x /= 8` and `x %= 8` that reach the IR builder call the divide routine instead of shifting or masking |
 | `hint-width` | a destination hint narrower than the expression's result is used as its home, so a 16-bit local written by a 32-bit expression is relabelled as 4 bytes (a miscompile; for bisecting only) |
 | `inline-opt-cost` | an inline candidate whose raw op count is over the limit is judged on that count, not re-costed on its optimised body (done only when the raw count is within four times the limit) |
 

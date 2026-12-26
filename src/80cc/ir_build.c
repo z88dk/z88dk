@@ -3927,6 +3927,39 @@ static int trunc_to_width(Builder *b, int v, int w)
     return t;
 }
 
+/* `l / K` with K above every value l can have, in magnitude: the quotient is 0 and the
+   remainder is l (`c / 300` on a char). A signed l is not decided when the operation is
+   unsigned: a negative value becomes a large one. */
+static int div_exceeds_range(Node *l, const Node *r, int unsigned_op)
+{
+    if (opt_disabled("div-range") || !l || !r || r->ast_type != AST_LITERAL
+        || !r->type || !is_register_int_kind(r->type->kind))
+        return 0;
+    int64_t k = node_int_value((Node *)r);
+    if (k <= 0) return 0;
+    int m = expr_nonneg_max(l);
+    if (m >= 0) return k > m;
+    if (!l->type || !is_register_int_kind(l->type->kind)) return 0;
+    int w = type_width(l->type);
+    if (w != 1 && w != 2) return 0;
+    if (l->type->isunsigned) return k > (w == 1 ? 255 : 65535);
+    return !unsigned_op && k > (w == 1 ? 128 : 32768);
+}
+
+/* The value of `l / K` or `l % K` for the case above, in a vreg of its own. */
+static int build_div_exceeds(Builder *b, int l, int width, int want_rem)
+{
+    int d = new_temp(b, width);
+    b->f->vregs[d].width = (int16_t)width;
+    if (want_rem) {
+        ir_emit_mov(cur_bb(b), d, l);
+    } else {
+        Op *o = ir_op_emit(cur_bb(b), IR_LD_IMM);
+        o->dst = d; o->imm = 0;
+    }
+    return d;
+}
+
 /* Integer compound *= /= %= RMW: load lvalue, l_mult/l_long_mult/l_div,
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
@@ -4014,6 +4047,13 @@ static int build_compound_muldiv(Builder *b, Node *n)
     if (unsigned_op < 0)
         unsigned_op = (n->type && n->type->isunsigned)
             || (n->left->type && n->left->type->isunsigned);
+    int fold = n->ast_type != OP_AMULT && calc_w <= 4
+        && div_exceeds_range(n->left, n->right, unsigned_op);
+    /* Two operands that are never negative divide the same either way, and the
+       unsigned routines are the cheaper ones. */
+    if (!unsigned_op && n->ast_type != OP_AMULT
+        && expr_nonneg_max(n->left) >= 0 && expr_nonneg_max(n->right) >= 0)
+        unsigned_op = 1;
     const char *helper;
     int n_stacked = 0, ret_in_de = 0;
     int *args = calloc(2, sizeof(int));
@@ -4047,8 +4087,26 @@ static int build_compound_muldiv(Builder *b, Node *n)
 
     int udiv_k = (n->ast_type != OP_AMULT && calc_w == 2)
                  ? udiv_const_inline_k(n->right, calc_w) : 0;
-    if (udiv_k) {
-        int res = trunc_to_width(b, build_udiv_const16(b, num_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op), elem_w);
+    /* A power of two, as in the plain `x / 8`: a shift or a mask, with a bias first
+       where x is signed. */
+    int pow_v = -1, shift;
+    if (!fold && n->ast_type != OP_AMULT && n->right->ast_type == AST_LITERAL
+        && !opt_disabled("div-pow2-assign")
+        && extract_pow2(node_int_value(n->right), &shift) && shift > 0) {
+        if (unsigned_op) {
+            pow_v = new_temp_kind(b, calc_w == 4 ? KIND_LONG : KIND_INT);
+            Op *o = ir_op_emit(cur_bb(b), n->ast_type == OP_AMOD ? IR_AND : IR_SHR);
+            o->dst = pow_v; o->src[0] = num_v; o->src[1] = -1;
+            o->imm = n->ast_type == OP_AMOD ? ((((int64_t)1) << shift) - 1) : shift;
+        } else {
+            pow_v = emit_const_sdiv_sr(b, num_v, shift, calc_w, n->ast_type == OP_AMOD);
+        }
+    }
+    if (fold || udiv_k || pow_v >= 0) {
+        int res = fold ? build_div_exceeds(b, num_v, calc_w, n->ast_type == OP_AMOD)
+                : pow_v >= 0 ? pow_v
+                       : build_udiv_const16(b, num_v, udiv_k, n->ast_type == OP_AMOD, !unsigned_op);
+        res = trunc_to_width(b, res, elem_w);
         free(args);
         if (is_local) {
             ir_emit_mov(cur_bb(b), lhs_v, res);
@@ -8560,6 +8618,10 @@ static int build_muldiv_integer(Builder *b, Node *n)
         unsigned_op = (n->type && n->type->isunsigned)
             || (n->left  && n->left->type  && n->left->type->isunsigned)
             || (n->right && n->right->type && n->right->type->isunsigned);
+    if ((n->ast_type == OP_DIV || n->ast_type == OP_MOD)
+        && !is_flt && !is_fix16 && !is_fix32 && (width == 2 || width == 4)
+        && div_exceeds_range(n->left, n->right, unsigned_op))
+        return build_div_exceeds(b, l, width, n->ast_type == OP_MOD);
     /* Two provably non-negative operands divide the same signed or unsigned,
        and the unsigned form is the cheaper one. */
     if (!unsigned_op && (n->ast_type == OP_DIV || n->ast_type == OP_MOD)
