@@ -338,6 +338,7 @@ extern int      plnge1(int (*heir)(LVALUE* lval), LVALUE *lval);
 extern void     plnge2a(int (*heir)(LVALUE* lval), LVALUE *lval, LVALUE *lval2, void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval), void (*constoper)(LVALUE *lval, int64_t constval), int (*dconstoper)(LVALUE *lval, double const_val, int isrhs));
 extern void     plnge2b(int (*heir)(LVALUE* lval), LVALUE *lval, LVALUE *lval2, void (*oper)(LVALUE *lval));
 extern void     load_constant(LVALUE *lval);
+extern zdouble  fold_bool_const(zdouble value, uint64_t *bits, int update_bits, int *valid);
 
 /* cpp_invoke.c */
 extern void     cpp_add_arg(const char *arg);

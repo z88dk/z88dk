@@ -424,6 +424,19 @@ int intcheck(LVALUE* lval, LVALUE* lval2)
     return 0;
 }
 
+/* A _Bool constant is 0 or 1. Integer bits follow the folded value.
+ * valid, when supplied, is set: a static initialiser must record the bits.
+ */
+zdouble fold_bool_const(zdouble value, uint64_t *bits, int update_bits, int *valid)
+{
+    value = (value != 0);
+    if (bits != NULL && update_bits)
+        *bits = (value != 0);
+    if (valid != NULL)
+        *valid = 1;
+    return value;
+}
+
 /* Forces result, having type t2, to have type t1.
    A _Bool destination becomes 0 or 1. A constant is folded by the caller. */
 void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, int dest_isbool)
@@ -1235,11 +1248,9 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     }
     /* A constant known only as zdouble is masked here. An exact integer
        is converted after the destination type is installed. */
-    if (lval->cast_type->isbool && dest_lval->is_const) {
-        dest_lval->const_val = dest_lval->const_val != 0;
-        if (dest_lval->int_const_valid)
-            dest_lval->int_const_val = dest_lval->const_val != 0;
-    }
+    if (lval->cast_type->isbool && dest_lval->is_const)
+        dest_lval->const_val = fold_bool_const(dest_lval->const_val, &dest_lval->int_const_val,
+                                               dest_lval->int_const_valid, NULL);
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
         int64_t val = dest_lval->const_val;
