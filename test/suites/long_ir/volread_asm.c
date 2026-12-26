@@ -6,13 +6,16 @@
      - `volatile` before a typedef name was lost, so `while (fr < 4) ;` was deleted
      - so was a wait on an __sfr port, and a loop over a volatile local
      - two reads through a pointer or an index were made one
-     - a member of a volatile struct was not volatile */
+     - a member of a volatile struct was not volatile
+     - copt dropped a load of a word that was followed by another
+     - a store in a long by name read it first */
 #include <stdint.h>
 
 typedef struct { uint8_t a; uint16_t b; } regs_t;
 
 extern volatile uint16_t fr;
 extern volatile uint8_t fb, va[4];
+extern volatile uint32_t fl;
 extern uint8_t volatile fp;
 extern volatile regs_t rt;
 extern volatile struct { uint8_t a; uint16_t b; } rs;
@@ -45,6 +48,14 @@ void read_over_2(void)    { uint8_t a = fb; a = fb; g = a; }
 void read_unused_1(void)  { uint8_t a = fb; (void)a; }
 void write_two_2(void)    { fb = g; fb = g; }
 void write_port_2(void)   { port = 1; port = 2; }
+
+void read_word_2(void)    { fr; fr; }
+void read_word_over_2(void) { uint16_t a = fr; a = fr; g = a; }
+void write_word_2(void)   { fr = g; fr = 0; }
+
+/* two lines each, one for a half */
+void read_long_4(void)    { fl; fl; }
+void write_long_4(void)   { fl = g; fl = 0; }
 
 void reg_wait_fixed_1(void) { while (HW & 1) ; }
 void reg_wait_ptr_1(void)   { while (*vp & 1) ; }

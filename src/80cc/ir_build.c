@@ -7102,12 +7102,14 @@ static int storder_on(void)
 
 /* Will build_assign take the pointer/indexed store branch — the only one that
    consumes a pre-built address? Mirrors that branch's own predicate exactly; a
-   pure type test, so it is answerable before anything is emitted. Keep the two
-   in step: a mismatch does not miscompile (the address is simply built and left
-   unused, and DCE drops it) but it silently wastes the reorder. */
+   pure test, so it is answerable before anything is emitted. Keep the two in
+   step: an address built and not used is a wasted reorder, and an extra read
+   when it comes from a volatile. A variable by name and `*p` have branches of
+   their own. */
 static int store_order_lhs_shape(Node *lv)
 {
-    if (!lv->type) return 0;
+    if (!lv->type || lv->ast_type == AST_GLOBAL_VAR || lv->ast_type == OP_DEREF)
+        return 0;
     return ((lv->type->kind == KIND_PTR || lv->type->kind == KIND_ARRAY)
             || is_register_int_kind(lv->type->kind))
         && (lv->type->ptr || is_register_int_kind(lv->type->kind));

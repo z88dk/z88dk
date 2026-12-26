@@ -743,6 +743,18 @@ static int hlm_line_keeps(const char *line)
     return 1;
 }
 
+/* Set while an access to a volatile is lowered. */
+static int vol_access;
+
+/* Is the line a load or a store of memory that has no mark yet? */
+static int line_wants_vol_mark(const char *l)
+{
+    const char *comma = strchr(l, ',');
+
+    return !strncmp(l, "ld\t", 3) && (l[3] == '(' || (comma && comma[1] == '('))
+        && !strstr(l, ";volatile");
+}
+
 static void vemit(FILE *out, const char *fmt, va_list ap)
 {
     if (spill_stats_on < 0) spill_stats_on = getenv("IR_SPILL_STATS") ? 1 : 0;
@@ -887,6 +899,9 @@ static void vemit(FILE *out, const char *fmt, va_list ap)
     }
     fputc('\t', out);
     vfprintf(out, fmt, ap);
+    /* Marked for copt: see vol_stamp(). A line that only fetches the address gets the
+       mark too, which does no harm. */
+    if (vol_access && line_wants_vol_mark(buf)) fputs("\t;volatile", out);
     fputc('\n', out);
 }
 
@@ -8806,8 +8821,15 @@ static int lower_op(FILE *out, Func *f, const Op *op)
     case IR_CMP_UGT: case IR_CMP_ULE:
     case IR_CMP_GT:  case IR_CMP_LE:  return gen_cmp_gt_le(out, f, op);
     case IR_CMP_EQ:  case IR_CMP_NE:  return gen_cmp_eq_ne(out, f, op);
-    case IR_LD_MEM:                   return gen_ld_mem(out, f, op);
-    case IR_ST_MEM:                   return gen_st_mem(out, f, op);
+    case IR_LD_MEM:
+    case IR_ST_MEM: {
+        int rc;
+
+        vol_access = op->mem.volatile_;
+        rc = op->kind == IR_LD_MEM ? gen_ld_mem(out, f, op) : gen_st_mem(out, f, op);
+        vol_access = 0;
+        return rc;
+    }
     case IR_LD_FAR:                   return gen_ld_far(out, f, op);
     case IR_ST_FAR:                   return gen_st_far(out, f, op);
     case IR_LD_FARSYM:                return gen_ld_farsym(out, f, op);

@@ -1172,6 +1172,9 @@ $(call longir,addrinit,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r
 $(call longir,sizeofbits,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,fixedaddr,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,firstmember,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+
+# volvalue: repeated reads and writes through a pointer to a volatile.
+$(call longir,volvalue,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160)
 $(call longir,stepargs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,f16store,std fp,--math32 -lmath16)
 $(call longir,fnptrregs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
@@ -3203,7 +3206,7 @@ addrinit_reject.ok: addrinit_reject.c
 	@touch $@
 # volread_asm: count the accesses to a volatile in each function, `name_N`, and check
 # that each wait is still a loop. See the comment in the source. The gameboy loads
-# a pointer variable through HL, so the reads through one are not counted there.
+# a pointer variable, a word and a long through HL, so those are not counted there.
 VOLREAD = volread_z80 volread_z80fp volread_z80o3 volread_8080 volread_gbz80
 volread_z80.asm:   VRF = -Cc-fomit-frame-pointer
 volread_z80fp.asm: VRF = -Cc-fframe-pointer
@@ -3216,15 +3219,15 @@ $(addsuffix .ok,$(VOLREAD)): %.ok: %.asm
 	@awk 'function check(  want) { \
 	    if (fn == "") return; \
 	    seen++; want = fn; sub(/.*_/, "", want); \
-	    if (n != want + 0 && !("$*" ~ /gbz80/ && fn ~ /^reg.*(ptr|drop|over)/)) { print "$<: " fn " has " n " accesses"; bad = 1 } \
+	    if (n != want + 0 && !("$*" ~ /gbz80/ && fn ~ /^reg.*(ptr|drop|over)|^(read|write)_(word|long)/)) { print "$<: " fn " has " n " accesses"; bad = 1 } \
 	    if (fn ~ /wait/ && !loop) { print "$<: " fn " is not a loop"; bad = 1 } } \
 	  /^\._/ { check(); fn = $$1 ~ /^\._(wait|read|write|reg)_/ ? substr($$1, 3) : ""; n = loop = 0; split("", lab); next } \
 	  fn == "" { next } \
 	  /^L_.*:/ { sub(/:.*/, "", $$1); lab[$$1] = 1; next } \
 	  !/^\t[a-z]+\t/ || /^\tdef/ { next } \
-	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
+	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fl|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
 	  $$1 ~ /^(jp|jr|djnz)$$/ { t = $$2; sub(/.*,/, "", t); if (t in lab) loop = 1 } \
-	  END { check(); if (seen != 27) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
+	  END { check(); if (seen != 32) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
 	@touch $@
 all: $(addsuffix .ok,$(VOLREAD))
 # Incomplete-type diagnostics: the default file must build, and each
