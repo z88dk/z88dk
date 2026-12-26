@@ -643,9 +643,16 @@ Type *make_array(Type *base_type,int32_t len)
     type->flags = base_type->flags;
     type->len = len;
     if ( len > 0 ) {
-        /* The product is stored in a signed int. A wrapped size becomes a negative defs.
-           An incomplete element (size <= 0) is not an overflow. */
-        if (base_type->size > 0 && len > INT32_MAX / base_type->size) {
+        /* An incomplete element has size <= 0. Two of those must not
+           become defs -2. Size -1 is the dump skip. An unsized array
+           (len <= 0) stays on that path and is not diagnosed here. */
+        if (base_type->size <= 0) {
+            type->size = -1;
+            errorfmt("Array element type is incomplete", 0);
+            return type;
+        }
+        /* The product is stored in a signed int. A wrapped size becomes a negative defs. */
+        if (len > INT32_MAX / base_type->size) {
             type->size = -1;
             errorfmt("Array size is too large", 1);
             return type;
