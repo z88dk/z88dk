@@ -41,6 +41,12 @@ TARGET_8085 += test_8085_intmaxfmt.bin
 TARGET_VM1 += test_vm1_intmaxfmt.bin
 TARGET_GBZ80 += test_gbz80_intmaxfmt.bin
 
+# ptrrow.c: a difference of rows is a signed element count. 8080, 8085
+# and gbz80 use the same divide as the z80 run.
+TARGET_8080 += test_8080_ptrrow.bin
+TARGET_8085 += test_8085_ptrrow.bin
+TARGET_GBZ80 += test_gbz80_ptrrow.bin
+
 
 CFILES = $(wildcard *.c)
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.

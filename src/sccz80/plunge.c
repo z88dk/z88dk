@@ -2812,6 +2812,20 @@ static Type *ptr_scale_tag(const LVALUE *lv)
     return NULL;
 }
 
+/* A named array is already an address. A row, m[i] or *(m + i), is an
+   array whose ptr_type was cleared, so + n stepped by bytes and a
+   difference was left in bytes. Give it the element kind. Leave ltype
+   as the array: cscale then uses size/len, the element, and a
+   pointer-to-array keeps its whole-row step. */
+static void decay_array(LVALUE *lval)
+{
+    if (lval->ltype && lval->ltype->kind == KIND_ARRAY && lval->ltype->ptr
+        && lval->ptr_type == KIND_NONE) {
+        lval->ptr_type = lval->ltype->ptr->kind;
+        lval->val_type = KIND_PTR;
+    }
+}
+
 void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval))
 {
     char *before, *start, *before1, *start1;
@@ -2820,6 +2834,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     int byte_add = 0;
     struct fold_types fold_types = {0};
 
+    decay_array(lval);
     lhs_val_type = lval->val_type;
     /* An add means the recorded shift is not the whole left side. */
     clear_uchar_shift1();
@@ -2829,6 +2844,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* constant on left not yet loaded */
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        decay_array(lval2);
 
         rhs_val_type = lval2->val_type;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -3013,6 +3029,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             byte_add = c_skipped_uchar_extend;
             c_skipped_uchar_extend = 0;
         }
+        decay_array(lval2);
 
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {

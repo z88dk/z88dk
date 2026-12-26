@@ -1166,13 +1166,14 @@ static int heira_impl(LVALUE *lval)
             return 0;
         } else {
             /* `*fp` is the function, which decays back to the pointer already
-               loaded: a value, with nothing more to read. Any other `*` gives
-               an lvalue, and a call through it loads the pointer it holds. */
+               loaded: a value, with nothing more to read. `*` of a pointer
+               to an array is that array: its address, not a load of the
+               first element. Any other `*` gives an lvalue. */
             int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            if (fn_ptr)
+            if (fn_ptr || lval->ltype->kind == KIND_ARRAY)
                 return 0;
             return 1;
         }
