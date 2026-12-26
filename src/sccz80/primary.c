@@ -296,7 +296,7 @@ primary_file_object:
             if (bad)
                 sx_ev_poison();
             else
-                sx_ev_const((int64_t)lval->int_const_val, line + cs, n);
+                sx_ev_const((int64_t)lval->int_const_val, line + cs, n, cs);
             return (0);
         }
     }

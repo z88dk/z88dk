@@ -181,7 +181,15 @@ extern int  sx_rec_enter(void);
 extern void sx_rec_leave(void);
 extern int  sx_ev_mark(void);
 extern void sx_ev_ident(const char *name);
-extern void sx_ev_const(int64_t val, const char *spell, int nspell);
+extern void sx_ev_const(int64_t val, const char *spell, int nspell, int at);
+/* 1: the line was stored, or it would not fit and must not be
+   printed yet. The caller does not print it. is_err counts toward
+   errcnt when the line is printed. */
+extern int  sx_diag_hold(const char *text, int col, int is_err);
+/* 1: the caller must not print. A same-line miss replays. */
+extern int  sx_diag_overflow(void);
+extern void sx_diag_check(void);
+extern void sx_diag_flush(void);
 extern void sx_ev_unary(int op);
 extern void sx_ev_bin(int op);
 extern void sx_ev_index(void);

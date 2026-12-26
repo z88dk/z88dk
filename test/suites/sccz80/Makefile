@@ -71,6 +71,9 @@ endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out typeof.c,$(CFILES))
 endif
+# sxdiag_many.c is 140 speculative warnings on a miss. sxdiag_err.c is
+# the hit error count. Both are checked separately, not run.
+CFILES := $(filter-out sxdiag_many.c sxdiag_err.c,$(CFILES))
 # calllimit.c is expected to fail. It is checked separately, not run.
 # parambad.c is the parameter-scope diagnostics. It is checked separately, not run.
 # tagouter.c, taglist.c and tagkr.c reject a parameter tag defined again.
@@ -199,7 +202,7 @@ endif
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
 all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
-all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false
+all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_sxdiag
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
@@ -373,6 +376,97 @@ test_unaryplus_bad: unaryplus_bad.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o unaryplus_bad.o > unaryplus_bad.output 2>&1
 	test `grep -c -F "Unary + operator is not valid for a non-arithmetic operand" unaryplus_bad.output` -eq 5
 	rm -f unaryplus_bad.o unaryplus_bad.output
+
+# A hold that cannot store the next line declines. many is 140 warnings
+# on one miss. err is five hit errors plus a two-error miss, and must
+# not abort at 10. The long path is one diagnostic line over 1023 bytes.
+# fatal_many is 130 warnings and then a fatal error. fatal_long is the
+# same fatal on a line over 1023 bytes. nested_long is an outer line
+# move with an inner skeleton warning. Every diagnostic is printed once.
+.PHONY: test_sxdiag
+test_sxdiag: sxdiag_many.c sxdiag_err.c
+	@set -e; \
+	d=/tmp/sxdiag-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	cols() { sed -n 's/.*:\([0-9][0-9]*\): \(warning\|error\):.*/\1/p' "$$1"; }; \
+	order() { sed -n 's/.*:\([0-9][0-9]*\):\([0-9][0-9]*\): \(warning\|error\):.*/\1 \2/p' "$$1" | awk 'NR > 1 && ($$1+0 < pl || ($$1+0 == pl && $$2+0 < pc)) { exit 1 } { pl = $$1+0; pc = $$2+0 } END { exit NR ? 0 : 1 }'; }; \
+	zcc +test -vn -compiler=sccz80 -c sxdiag_many.c -o "$$d/many.o" > "$$d/many.err" 2>&1; \
+	n=$$(cols "$$d/many.err" | grep -c .); \
+	if [ "$$n" != 140 ]; then echo "sxdiag many count $$n"; exit 1; fi; \
+	if grep -F "Maximum (" "$$d/many.err"; then echo "sxdiag many aborted"; exit 1; fi; \
+	order "$$d/many.err"; \
+	if zcc +test -vn -compiler=sccz80 -c sxdiag_err.c -o "$$d/err.o" > "$$d/err.err" 2>&1; then \
+	  echo "sxdiag err exited 0"; exit 1; \
+	fi; \
+	n=$$(grep -c -F "Unary + operator is not valid for a non-arithmetic operand" "$$d/err.err" || true); \
+	if [ "$$n" != 7 ]; then echo "sxdiag err count $$n"; cat "$$d/err.err"; exit 1; fi; \
+	if grep -F "Maximum (" "$$d/err.err"; then echo "sxdiag err aborted"; exit 1; fi; \
+	order "$$d/err.err"; \
+	part=$$(awk 'BEGIN { for (i = 0; i < 250; i++) printf "a" }'); \
+	long="$$d/$$part/$$part/$$part/$$part"; \
+	mkdir -p "$$long"; \
+	printf '%s\n' 'unsigned char hit_long(unsigned char *p, unsigned char i)' \
+	  '{' '    return (p[i / 0] << 1) ^ (((p[i / 0] >> 7) & 1) * 27);' '}' \
+	  > "$$long/hit.c"; \
+	printf '%s\n' 'unsigned char miss_long(unsigned char *p, unsigned char i, unsigned char j)' \
+	  '{' '    return (p[i / 0] << 1) ^ (p[j / 0]);' '}' \
+	  > "$$long/miss.c"; \
+	zcc +test -vn -compiler=sccz80 -c "$$long/hit.c" -o "$$d/hit.o" > "$$d/hit.err" 2>&1; \
+	n=$$(grep -c -F "Division by zero" "$$d/hit.err" || true); \
+	if [ "$$n" != 2 ]; then echo "sxdiag long hit count $$n"; cat "$$d/hit.err"; exit 1; fi; \
+	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/hit.err"; \
+	order "$$d/hit.err"; \
+	zcc +test -vn -compiler=sccz80 -O0 -a "$$long/hit.c" -o "$$d/hit.opt"; \
+	if grep -E '^[[:space:]]*(jr|jp)[[:space:]]+nc,' "$$d/hit.opt"; then \
+	  echo "sxdiag long hit took the short form"; exit 1; \
+	fi; \
+	zcc +test -vn -compiler=sccz80 -c "$$long/miss.c" -o "$$d/miss.o" > "$$d/miss.err" 2>&1; \
+	n=$$(grep -c -F "Division by zero" "$$d/miss.err" || true); \
+	if [ "$$n" != 2 ]; then echo "sxdiag long miss count $$n"; cat "$$d/miss.err"; exit 1; fi; \
+	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/miss.err"; \
+	order "$$d/miss.err"; \
+	awk 'BEGIN { \
+	  printf "%s\n", "unsigned char fatal_many(unsigned char *p, unsigned char i)"; \
+	  printf "{\n    return (p[i] << 1) ^ ("; \
+	  for (i = 0; i < 65; i++) printf "p[08 / 0] + "; \
+	  printf ");\n}\n"; \
+	}' > "$$d/fatal_many.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$d/fatal_many.c" -o "$$d/fatal_many.o" > "$$d/fatal_many.err" 2>&1; then \
+	  echo "sxdiag fatal many exited 0"; exit 1; \
+	fi; \
+	n=$$(grep -c -F "Division by zero" "$$d/fatal_many.err" || true); \
+	if [ "$$n" != 65 ]; then echo "sxdiag fatal many div $$n"; exit 1; fi; \
+	n=$$(grep -c -F "Invalid digit" "$$d/fatal_many.err" || true); \
+	if [ "$$n" != 65 ]; then echo "sxdiag fatal many digit $$n"; exit 1; fi; \
+	grep -F "fatal error:" "$$d/fatal_many.err" >/dev/null; \
+	grep -F "Compilation aborted" "$$d/fatal_many.err" >/dev/null; \
+	order "$$d/fatal_many.err"; \
+	printf '%s\n' 'unsigned char fatal_long(unsigned char *p, unsigned char i, unsigned char j)' \
+	  '{' '    return (p[i] << 1) ^ (p[j / 0] + p[j / 0] + );' '}' \
+	  > "$$long/fatal.c"; \
+	if zcc +test -vn -compiler=sccz80 -c "$$long/fatal.c" -o "$$d/fatal_long.o" > "$$d/fatal_long.err" 2>&1; then \
+	  echo "sxdiag fatal long exited 0"; exit 1; \
+	fi; \
+	n=$$(grep -c -F "Division by zero" "$$d/fatal_long.err" || true); \
+	if [ "$$n" != 2 ]; then echo "sxdiag fatal long count $$n"; cat "$$d/fatal_long.err"; exit 1; fi; \
+	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/fatal_long.err"; \
+	grep -F "fatal error:" "$$d/fatal_long.err" >/dev/null; \
+	order "$$d/fatal_long.err"; \
+	printf '%s\n' 'unsigned char nested_long(unsigned char *p, unsigned char *q, unsigned char i, unsigned char j)' \
+	  '{' '    return (p[i] << 1) ^ (' \
+	  '        p[j / 0] + ((q[j] << 1) ^ (((q[j] >> 7) & 1) * 08)));' '}' \
+	  > "$$long/nested.c"; \
+	zcc +test -vn -compiler=sccz80 -O0 -a "$$long/nested.c" -o "$$d/nested.opt" > "$$d/nested.err" 2>&1; \
+	n=$$(grep -c -F "Division by zero" "$$d/nested.err" || true); \
+	if [ "$$n" != 1 ]; then echo "sxdiag nested div $$n"; cat "$$d/nested.err"; exit 1; fi; \
+	n=$$(grep -c -F "Invalid digit" "$$d/nested.err" || true); \
+	if [ "$$n" != 1 ]; then echo "sxdiag nested digit $$n"; cat "$$d/nested.err"; exit 1; fi; \
+	awk 'length > 1023 { found = 1 } END { exit found ? 0 : 1 }' "$$d/nested.err"; \
+	order "$$d/nested.err"; \
+	if grep -E '^[[:space:]]*(jr|jp)[[:space:]]+nc,' "$$d/nested.opt"; then \
+	  echo "sxdiag nested took the short form"; exit 1; \
+	fi
 
 .PHONY: test_declbad
 test_declbad: declbad.c

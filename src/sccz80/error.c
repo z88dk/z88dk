@@ -124,6 +124,42 @@ static void warningva(const char *category, const char *fmt, va_list ap)
     fprintf(stderr, " [-W%s]\n", category);
 }
 
+/* The bytes match warningva / errorva. -1: the line does not fit,
+   so the caller prints it immediately. */
+static int format_diagnostic(char *dst, size_t cap, int warning, int fatal,
+                             const char *category, const char *fmt, va_list ap)
+{
+    char msg[768];
+    char filen[FILENAME_MAX + 1];
+    int mn;
+    int n;
+
+    mn = vsnprintf(msg, sizeof msg, fmt, ap);
+    if (mn < 0 || mn >= (int)sizeof msg)
+        return -1;
+    if (warning) {
+        if (c_old_diagnostic_fmt)
+            n = snprintf(dst, cap, "sccz80:%s L:%d Warning:%s [-W%s]\n",
+                         Filename, lineno, msg, category);
+        else {
+            diagnostic_filename(filen, sizeof filen);
+            n = snprintf(dst, cap, "%s:%d:%d: warning: %s [-W%s]\n",
+                         filen, lineno, lptr + 1, msg, category);
+        }
+    } else if (c_old_diagnostic_fmt) {
+        n = snprintf(dst, cap, "sccz80:%s L:%d Error:%s\n",
+                     Filename, lineno, msg);
+    } else {
+        diagnostic_filename(filen, sizeof filen);
+        n = snprintf(dst, cap, "%s:%d:%d: %s: %s\n",
+                     filen, lineno, lptr + 1,
+                     fatal ? "fatal error" : "error", msg);
+    }
+    if (n < 0 || n >= (int)cap)
+        return -1;
+    return n;
+}
+
 
 void warningfmt(const char *category, const char *fmt, ...)
 {
@@ -155,10 +191,25 @@ void warningfmt(const char *category, const char *fmt, ...)
 
     if ( pass ) {
         va_list ap;
+        va_list aq;
+        char buf[1024];
+        int held = 0;
 
         va_start(ap, fmt);
-        warningva(category, fmt, ap);
-        va_end(ap);
+        va_copy(aq, ap);
+        if (format_diagnostic(buf, sizeof buf, 1, 0, category, fmt, aq) >= 0)
+            held = sx_diag_hold(buf, lptr, 0);
+        else
+            held = sx_diag_overflow();
+        va_end(aq);
+        /* A same-line overflow replays the parse. End the list first. */
+        if (held == 0) {
+            warningva(category, fmt, ap);
+            va_end(ap);
+        } else {
+            va_end(ap);
+            sx_diag_check();
+        }
     }
 }
 
@@ -166,6 +217,9 @@ void warningfmt(const char *category, const char *fmt, ...)
 
 void errorva(int fatal, const char *fmt, va_list ap)
 {
+    char buf[1024];
+    int held = 0;
+
     /* A rejected type look-ahead is parsed again as an expression.
        Counting here, without errcnt, is how the caller drops the type. */
     if ( spec_quiet ) {
@@ -174,6 +228,27 @@ void errorva(int fatal, const char *fmt, va_list ap)
     }
     if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
+
+    /* A speculative parse stores the line and counts it when that
+       line is printed. Fatal and interactive errors still print now:
+       the compile may stop before the parse is accepted or declined. */
+    if (!fatal && !c_errstop) {
+        va_list aq;
+
+        va_copy(aq, ap);
+        if (format_diagnostic(buf, sizeof buf, 0, 0, NULL, fmt, aq) >= 0)
+            held = sx_diag_hold(buf, lptr, 1);
+        else
+            held = sx_diag_overflow();
+        va_end(aq);
+    }
+    /* Counted when the line is printed. A hit drops the repeated
+       operand, and that error must not stay in errcnt. A same-line
+       overflow has ended this list in the caller before the replay. */
+    if (held)
+        return;
+    if (fatal || c_errstop)
+        sx_diag_flush();
     if ( c_old_diagnostic_fmt ) {
         fprintf(stderr, "sccz80:%s L:%d Error:", Filename, lineno);
     } else {
@@ -206,5 +281,6 @@ void errorfmt(const char *fmt, int fatal, ...)
     va_start(ap, fatal);
     errorva(fatal, fmt, ap);
     va_end(ap);
+    sx_diag_check();
 }
 

@@ -8,6 +8,7 @@
 
 #include "ccdefs.h"
 #include <limits.h>
+#include <setjmp.h>
 
 /*
  * skim over text adjoining || and && operators
@@ -1103,6 +1104,7 @@ static void sx_emit_adds(int n)
 struct sx_ev {
     unsigned char kind;
     unsigned char op;
+    int at; /* source column of a constant; -1 otherwise */
     int64_t val;
     char text[NAMESIZE];
 };
@@ -1130,8 +1132,21 @@ struct sx_cand {
    Zsp        not restored from here. A hit sets Zsp from cand.zload.
    paren_nest decline if the side did not balance.
    call_nest  decline if the side did not balance.
-   errcnt     accept. number() warned. Do not diagnose the same literal
-              again, and do not roll a real diagnostic back.
+   errcnt     A warning does not change it. A non-fatal error raised
+              while the parse is speculative is counted when its line
+              is printed, not when it is stored. A miss prints every
+              held line and counts those errors once. A hit drops the
+              repeated operand, so those errors are not counted, and
+              prints the skeleton literals (the shift count, the mask
+              and the multiplier). That is the count the old take left.
+              A hold that cannot store the next line declines. While
+              the start line is still in the buffer, every snapshot
+              row is restored and the ordinary parse prints each
+              diagnostic once, in source order. A fatal error, the
+              error ceiling, and end of file are raised by that
+              ordinary parse, so nothing held is left unprinted. When
+              the start line is already gone, the held lines are
+              printed in order and later diagnostics print as raised.
    nxtlab     restore. On a hit the only getlabel() calls are the
               bigconst elements freed below. &&, ||, ?: and calls
               poison, so a hit cannot have taken those labels.
@@ -1212,6 +1227,80 @@ static int sx_ovf;
 static struct sx_ev sx_evs[SX_EV_MAX];
 static struct sx_cand sx_note;
 
+/* Source columns of the skeleton literals accepted by the last match.
+   The shift count, the optional mask and the optional multiplier. */
+static int sx_span_n;
+static int sx_span_at[3];
+static int sx_span_len[3];
+
+/* Diagnostics raised while sx_spec_arm is set are stored, not printed.
+   Nested right-hand parses share this buffer. Each parse owns
+   [mark, end). Each level keeps its own start line. A same-line
+   overflow replays that level. A moved line prints every level. */
+#define SX_DIAG_MAX  128
+#define SX_DIAG_TEXT 1024
+static int sx_spec_arm;
+static int sx_diag_n;
+/* Set when this speculation cannot store the next line. The match
+   declines and the ordinary parse prints the diagnostics. */
+static int sx_diag_ovf;
+/* This level's start line. A later line cannot be parsed again. */
+static int sx_diag_line0;
+static int sx_diag_eof0;
+/* The line buffer has moved and the hold cannot keep order by
+   reparsing. Print the rest as they are raised, and decline. */
+static int sx_diag_live;
+static int sx_diag_force;
+static struct sx_diag {
+    int col;
+    int err;
+    char text[SX_DIAG_TEXT];
+} sx_diag[SX_DIAG_MAX];
+
+/* One speculative level. A same-line overflow longjmps here and the
+   ordinary parse of that level runs. The frame is global so the
+   landing pad does not read a clobbered local. 16 covers nested xor. */
+#define SX_REPLAY_MAX 16
+struct sx_rep {
+    jmp_buf jmp;
+    int spec_arm0;
+    int depth0;
+    int diag_mark;
+    int ovf0;
+    int line0;
+    int eof0;
+    int live;
+    int force;
+    struct sx_snap snap;
+    char *stage_at;
+    int stk_at;
+    int ev_ovf;
+    int ev_base;
+    LVALUE *lval;
+    LVALUE *lval2;
+    LVALUE keep;
+    int (*heir)(LVALUE *lval);
+    void (*oper)(LVALUE *lval);
+    void (*doper)(LVALUE *lval);
+    void (*constoper)(LVALUE *lval, int64_t constval);
+    int (*dconstoper)(LVALUE *lval, double constval, int isrhs);
+};
+static struct sx_rep sx_replay_stk[SX_REPLAY_MAX];
+static int sx_replay_sp;
+static int sx_replay_now;
+
+static void sx_span_add(const struct sx_ev *ev)
+{
+    int n;
+
+    if (sx_span_n >= 3 || ev->at < 0)
+        return;
+    n = (int)strlen(ev->text);
+    sx_span_at[sx_span_n] = ev->at;
+    sx_span_len[sx_span_n] = n;
+    sx_span_n++;
+}
+
 static void sx_ev_settext(struct sx_ev *ev, const char *s, int n)
 {
     if (s == NULL || n <= 0 || n >= NAMESIZE) {
@@ -1223,7 +1312,7 @@ static void sx_ev_settext(struct sx_ev *ev, const char *s, int n)
     ev->text[n] = 0;
 }
 
-static void sx_ev_push(int kind, int op, int64_t val, const char *text, int ntext)
+static void sx_ev_push(int kind, int op, int64_t val, const char *text, int ntext, int at)
 {
     struct sx_ev *ev;
 
@@ -1240,6 +1329,7 @@ static void sx_ev_push(int kind, int op, int64_t val, const char *text, int ntex
     ev = &sx_evs[sx_ev_n++];
     ev->kind = (unsigned char)kind;
     ev->op = (unsigned char)op;
+    ev->at = at;
     ev->val = val;
     ev->text[0] = 0;
     if (kind == SX_EV_IDENT || kind == SX_EV_CONST
@@ -1281,27 +1371,27 @@ void sx_ev_ident(const char *name)
 
     if (name != NULL)
         n = (int)strlen(name);
-    sx_ev_push(SX_EV_IDENT, 0, 0, name, n);
+    sx_ev_push(SX_EV_IDENT, 0, 0, name, n, -1);
 }
 
-void sx_ev_const(int64_t val, const char *spell, int nspell)
+void sx_ev_const(int64_t val, const char *spell, int nspell, int at)
 {
-    sx_ev_push(SX_EV_CONST, 0, val, spell, nspell);
+    sx_ev_push(SX_EV_CONST, 0, val, spell, nspell, at);
 }
 
 void sx_ev_unary(int op)
 {
-    sx_ev_push(SX_EV_UNARY, op, 0, NULL, 0);
+    sx_ev_push(SX_EV_UNARY, op, 0, NULL, 0, -1);
 }
 
 void sx_ev_bin(int op)
 {
-    sx_ev_push(SX_EV_BIN, op, 0, NULL, 0);
+    sx_ev_push(SX_EV_BIN, op, 0, NULL, 0, -1);
 }
 
 void sx_ev_index(void)
 {
-    sx_ev_push(SX_EV_INDEX, 0, 0, NULL, 0);
+    sx_ev_push(SX_EV_INDEX, 0, 0, NULL, 0, -1);
 }
 
 void sx_ev_member(int arrow, const char *name)
@@ -1310,12 +1400,12 @@ void sx_ev_member(int arrow, const char *name)
 
     if (name != NULL)
         n = (int)strlen(name);
-    sx_ev_push(arrow ? SX_EV_ARROW : SX_EV_DOT, 0, 0, name, n);
+    sx_ev_push(arrow ? SX_EV_ARROW : SX_EV_DOT, 0, 0, name, n, -1);
 }
 
 void sx_ev_poison(void)
 {
-    sx_ev_push(SX_EV_POISON, 0, 0, NULL, 0);
+    sx_ev_push(SX_EV_POISON, 0, 0, NULL, 0, -1);
 }
 
 static int sx_ev_eq(const struct sx_ev *a, const struct sx_ev *b)
@@ -1386,6 +1476,7 @@ static int sx_match_rhs(const struct sx_ev *left, int nL,
     int try;
     int64_t v = 0;
 
+    sx_span_n = 0;
     if (nL <= 0 || nL > nR)
         return 0;
     for (i = 0; i < nR; i++) {
@@ -1398,20 +1489,24 @@ static int sx_match_rhs(const struct sx_ev *left, int nL,
         if (!sx_ev_eq(&left[i], &rhs[i]))
             return 0;
     }
+    try = i;
     if (!sx_pull_exact(rhs, nR, &i, &v) || v != 7)
         return 0;
+    sx_span_add(&rhs[try]);
     if (i >= nR || rhs[i].kind != SX_EV_BIN || rhs[i].op != SXOP_SHR)
         return 0;
     i++;
     try = i;
     if (sx_pull_exact(rhs, nR, &try, &v) && v == 1
-        && try < nR && rhs[try].kind == SX_EV_BIN && rhs[try].op == SXOP_AND)
+        && try < nR && rhs[try].kind == SX_EV_BIN && rhs[try].op == SXOP_AND) {
+        sx_span_add(&rhs[i]);
         i = try + 1;
-    else if (!bare)
+    } else if (!bare)
         return 0;
     try = i;
     if (sx_pull_mulconst(rhs, nR, &try, &v)
         && try < nR && rhs[try].kind == SX_EV_BIN && rhs[try].op == SXOP_MUL) {
+        sx_span_add(&rhs[i]);
         i = try + 1;
         *c = v;
     } else
@@ -1471,6 +1566,47 @@ static void sx_snap_restore_hit(struct sx_snap *s)
     need_floatpack = s->floatpack;
 }
 
+/* The hold could not store a line. Put every row back so the ordinary
+   parse starts where this one did. A miss does not use this. */
+static void sx_snap_rewind(struct sx_snap *s, char *stage_at)
+{
+    bigconst_mark_restore(&s->bq);
+    lptr = s->lptr;
+    lineno = s->lineno;
+    Zsp = s->zsp;
+    paren_nest = s->paren;
+    call_nest = s->call;
+    errcnt = s->errcnt;
+    nxtlab = s->nxtlab;
+    litptr = s->litptr;
+    gltptr = s->gltptr;
+    litlab = s->litlab;
+    c_vol_loads = s->vol;
+    eof = s->eof;
+    unary_nest = s->unary;
+    c_trunc_uchar = s->tr;
+    c_trunc_uchar_paren = s->tr_p;
+    c_trunc_uchar_call = s->tr_c;
+    c_uchar_cast = s->cast;
+    c_uchar_cast_paren = s->cast_p;
+    c_uchar_cast_call = s->cast_c;
+    c_shiftxor_hold = s->hold;
+    c_skip_uchar_extend = s->skip;
+    c_skipped_uchar_extend = s->skipped;
+    c_fold_hold = s->fold;
+    c_addroff_term = s->addroff;
+    spec_quiet = s->squiet;
+    spec_errs = s->serrs;
+    buffer_fps_num = s->fps;
+    need_floatpack = s->floatpack;
+    locptr = s->locptr;
+    glbcnt = s->glbcnt;
+    if (stage_at) {
+        stagenext = stage_at;
+        *stagenext = 0;
+    }
+}
+
 static int sx_snap_declines(const struct sx_snap *s)
 {
     if (lineno != s->lineno || eof != s->eof)
@@ -1495,9 +1631,11 @@ static int sx_snap_declines(const struct sx_snap *s)
 /* 1: stage rewound and the short form emitted. 0: the parse stands.
    Either way the big-constant mark is released here. */
 static int sx_commit(const struct sx_cand *cand, struct sx_snap *snap,
-                     int base, const LVALUE *keep, LVALUE *lval)
+                     int base, const LVALUE *keep, LVALUE *lval,
+                     int *span_n, int *span_at, int *span_len)
 {
     int end;
+    int i;
     int64_t c = 1;
 
     end = sx_ev_n;
@@ -1510,13 +1648,27 @@ static int sx_commit(const struct sx_cand *cand, struct sx_snap *snap,
         bigconst_mark_keep(&snap->bq);
         return 0;
     }
+    /* Copy before rvalue. A nested take overwrites sx_span_*. */
+    *span_n = sx_span_n;
+    for (i = 0; i < sx_span_n && i < 3; i++) {
+        span_at[i] = sx_span_at[i];
+        span_len[i] = sx_span_len[i];
+    }
     sx_snap_restore_hit(snap);
     stagenext = cand->load;
     *stagenext = 0;
     Zsp = cand->zload;
     {
+        /* The old take loads this value while lptr is still on the
+           right-hand side. The parse has already moved lptr to the
+           end. Put it back for the load's diagnostics, then restore
+           the end so the caller continues after the expression. */
         LVALUE loaded = cand->src;
+        int at = lptr;
+
+        lptr = snap->lptr;
         rvalue(&loaded);
+        lptr = at;
     }
     sx_emit(c);
     *lval = *keep;
@@ -1627,6 +1779,162 @@ int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
     return 1;
 }
 
+static void sx_diag_emit(int i)
+{
+    fputs(sx_diag[i].text, stderr);
+    if (!sx_diag[i].err)
+        return;
+    ++errcnt;
+    if (errcnt < MAXERRORS)
+        return;
+    fprintf(stderr, "\nMaximum (%d) number of errors reached, aborting!\n", MAXERRORS);
+    ccabort();
+}
+
+/* The length is known before any byte is copied. A line that does not
+   fit, or a full table, declines the match. The same start line is
+   still in the buffer, so the ordinary parse prints the lines. A
+   moved line cannot be read again: the held lines print now, in
+   order, and the rest print as they are raised. */
+int sx_diag_overflow(void)
+{
+    if (sx_spec_arm <= 0)
+        return 0;
+    /* Every depth. An inner parse must not swallow a line the outer
+       parse has already decided to print. */
+    if (sx_diag_live)
+        return 0;
+    if (sx_replay_sp > 0 && lineno == sx_diag_line0 && eof == sx_diag_eof0) {
+        sx_replay_now = 1;
+        return 1;
+    }
+    sx_diag_flush();
+    sx_diag_live = 1;
+    sx_diag_force = 1;
+    return 0;
+}
+
+/* Called after the diagnostic va_list is ended. A pending same-line
+   overflow replays that level and does not return. */
+void sx_diag_check(void)
+{
+    struct sx_rep *fr;
+
+    if (!sx_replay_now || sx_replay_sp <= 0)
+        return;
+    sx_replay_now = 0;
+    fr = &sx_replay_stk[sx_replay_sp - 1];
+    longjmp(fr->jmp, 1);
+}
+
+int sx_diag_hold(const char *text, int col, int is_err)
+{
+    size_t n;
+
+    if (sx_spec_arm <= 0 || text == NULL)
+        return 0;
+    if (sx_diag_live)
+        return 0;
+    n = strlen(text);
+    if (n == 0 || n >= SX_DIAG_TEXT || sx_diag_n >= SX_DIAG_MAX)
+        return sx_diag_overflow();
+    memcpy(sx_diag[sx_diag_n].text, text, n + 1);
+    sx_diag[sx_diag_n].col = col;
+    sx_diag[sx_diag_n].err = is_err;
+    sx_diag_n++;
+    return 1;
+}
+
+void sx_diag_flush(void)
+{
+    int i;
+
+    for (i = 0; i < sx_diag_n; i++)
+        sx_diag_emit(i);
+    sx_diag_n = 0;
+}
+
+static int sx_col_in_spans(int col, int span_n, const int *span_at, const int *span_len)
+{
+    int i;
+
+    for (i = 0; i < span_n && i < 3; i++) {
+        if (span_at[i] < 0 || span_len[i] < 0)
+            continue;
+        if (col >= span_at[i] && col <= span_at[i] + span_len[i])
+            return 1;
+    }
+    return 0;
+}
+
+/* hit: keep skeleton-literal lines and drop the repeated operand.
+   arm still set: an outer speculative parse owns the lines.
+   arm clear: print this parse's lines and remove them. */
+static void sx_diag_finish(int hit, int mark, int end_parse,
+                           int span_n, const int *span_at, const int *span_len)
+{
+    int i;
+    int w;
+    int tail;
+
+    if (mark < 0)
+        mark = 0;
+    if (mark > sx_diag_n)
+        mark = sx_diag_n;
+    if (end_parse < mark)
+        end_parse = mark;
+    if (end_parse > sx_diag_n)
+        end_parse = sx_diag_n;
+    w = end_parse;
+    if (hit) {
+        w = mark;
+        for (i = mark; i < end_parse; i++) {
+            if (!sx_col_in_spans(sx_diag[i].col, span_n, span_at, span_len))
+                continue;
+            if (w != i)
+                sx_diag[w] = sx_diag[i];
+            w++;
+        }
+        tail = sx_diag_n - end_parse;
+        if (tail > 0 && w != end_parse)
+            memmove(&sx_diag[w], &sx_diag[end_parse], (size_t)tail * sizeof sx_diag[0]);
+        sx_diag_n = w + tail;
+    }
+    if (sx_spec_arm > 0)
+        return;
+    for (i = mark; i < w; i++)
+        sx_diag_emit(i);
+    tail = sx_diag_n - w;
+    if (tail > 0)
+        memmove(&sx_diag[mark], &sx_diag[w], (size_t)tail * sizeof sx_diag[0]);
+    sx_diag_n = mark + tail;
+}
+
+/* Abandon this level's speculative parse and run it as an ordinary
+   parse. Parent capture is restored first, so a nested replay is
+   held by the outer level and an outermost replay prints. */
+static void sx_replay_run(struct sx_rep *fr)
+{
+    sx_replay_sp = (int)(fr - sx_replay_stk);
+    sx_replay_now = 0;
+    sx_spec_arm = fr->spec_arm0;
+    sx_depth = fr->depth0;
+    sx_diag_n = fr->diag_mark;
+    sx_diag_ovf = fr->ovf0;
+    sx_diag_line0 = fr->line0;
+    sx_diag_eof0 = fr->eof0;
+    sx_diag_live = fr->live;
+    sx_diag_force = fr->force;
+    sx_ev_n = fr->ev_base;
+    sx_ovf = fr->ev_ovf;
+    sx_note.on = 0;
+    sx_snap_rewind(&fr->snap, fr->stage_at);
+    stkcount = fr->stk_at;
+    *fr->lval = fr->keep;
+    plnge2a(fr->heir, fr->lval, fr->lval2, fr->oper, fr->doper,
+            fr->constoper, fr->dconstoper);
+}
+
 /*
  * binary plunge to lower level (not for +/-)
  */
@@ -1654,7 +1962,11 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     /* The recorded x<<1 belongs to this xor only while the stage still
        ends on that shift. The right-hand side is parsed for real. A hit
        rewinds to the byte load. A miss keeps the code just parsed.
-       Clearing the note first lets an inner xor arm its own candidate. */
+       Clearing the note first lets an inner xor arm its own candidate.
+       Diagnostics from this parse are held until the hit is known.
+       A line that does not fit the hold declines. While the start
+       line is still buffered, the ordinary parse prints each
+       diagnostic once. A moved line prints them as they are raised. */
     if (oper == zxor && sx_note.on) {
         if (stagenext != sx_note.after || Zsp != sx_note.zafter || lineno != sx_note.line)
             sx_note.on = 0;
@@ -1662,14 +1974,124 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             struct sx_cand cand = sx_note;
             struct sx_snap snap;
             LVALUE keep = *lval;
+            char *stage_at;
+            int stk_at;
+            int ovf_at;
+            int ev_ovf;
             int base;
+            int diag_mark;
+            int diag_end;
+            int hit;
+            int span_n = 0;
+            int span_at[3];
+            int span_len[3];
+            int save_line0;
+            int save_eof0;
+            int save_live;
+            int save_force;
+            int armed = 0;
+            struct sx_rep *volatile fr = NULL;
 
             sx_note.on = 0;
             sx_snap_save(&snap);
+            stage_at = stagenext;
+            stk_at = stkcount;
+            ev_ovf = sx_ovf;
+            diag_mark = sx_diag_n;
+            ovf_at = sx_diag_ovf;
+            /* A new outermost capture starts quiet. A nested level
+               keeps the outer live/force flags: the outer owns them. */
+            if (sx_spec_arm == 0) {
+                sx_diag_live = 0;
+                sx_diag_force = 0;
+            }
+            save_line0 = sx_diag_line0;
+            save_eof0 = sx_diag_eof0;
+            save_live = sx_diag_live;
+            save_force = sx_diag_force;
+            sx_diag_line0 = lineno;
+            sx_diag_eof0 = eof;
+            if (sx_replay_sp < SX_REPLAY_MAX) {
+                fr = &sx_replay_stk[sx_replay_sp];
+                fr->spec_arm0 = sx_spec_arm;
+                fr->depth0 = sx_depth;
+                fr->diag_mark = diag_mark;
+                fr->ovf0 = ovf_at;
+                fr->line0 = save_line0;
+                fr->eof0 = save_eof0;
+                fr->live = save_live;
+                fr->force = save_force;
+                fr->snap = snap;
+                fr->stage_at = stage_at;
+                fr->stk_at = stk_at;
+                fr->ev_ovf = ev_ovf;
+                fr->ev_base = sx_ev_n;
+                fr->lval = lval;
+                fr->lval2 = lval2;
+                fr->keep = keep;
+                fr->heir = heir;
+                fr->oper = oper;
+                fr->doper = doper;
+                fr->constoper = constoper;
+                fr->dconstoper = dconstoper;
+                if (setjmp(fr->jmp) != 0) {
+                    sx_replay_run(fr);
+                    return;
+                }
+                sx_replay_sp++;
+                armed = 1;
+            }
+            sx_spec_arm++;
             base = sx_rec_enter();
+            if (fr)
+                fr->ev_base = base;
             plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
             sx_rec_leave();
-            sx_commit(&cand, &snap, base, &keep, lval);
+            sx_spec_arm--;
+            if (armed)
+                sx_replay_sp--;
+            diag_end = sx_diag_n;
+            /* This level's force joins the outer level. Only the
+               outermost clears it, after every held line is out. */
+            if (sx_diag_force)
+                save_force = 1;
+            if (sx_diag_live)
+                save_live = 1;
+            sx_diag_line0 = save_line0;
+            sx_diag_eof0 = save_eof0;
+            sx_diag_live = save_live;
+            sx_diag_force = save_force;
+            if (sx_diag_force) {
+                bigconst_mark_keep(&snap.bq);
+                if (sx_spec_arm == 0) {
+                    sx_diag_flush();
+                    sx_diag_force = 0;
+                    sx_diag_live = 0;
+                }
+                return;
+            }
+            /* Same line: the buffer still holds the source, so the
+               ordinary parse can print what the hold could not store. */
+            if (sx_diag_ovf != ovf_at
+                && lineno == snap.lineno && eof == snap.eof) {
+                sx_diag_n = diag_mark;
+                sx_diag_ovf = ovf_at;
+                sx_ev_n = base;
+                sx_ovf = ev_ovf;
+                sx_snap_rewind(&snap, stage_at);
+                stkcount = stk_at;
+                *lval = keep;
+                plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
+                return;
+            }
+            if (sx_diag_ovf != ovf_at) {
+                bigconst_mark_keep(&snap.bq);
+                if (sx_spec_arm == 0)
+                    sx_diag_finish(0, diag_mark, diag_end, 0, NULL, NULL);
+                return;
+            }
+            hit = sx_commit(&cand, &snap, base, &keep, lval, &span_n, span_at, span_len);
+            sx_diag_finish(hit, diag_mark, diag_end, span_n, span_at, span_len);
             return;
         }
     }
