@@ -121,8 +121,8 @@ endif
 # The 8085 binary above is the LDSI offset lock, sccz80 only.
 # enumfixed.c is a fixed underlying type. This suite runs it on sccz80.
 # 80cc's fixed-enum lock is test/suites/long_ir/enumfixed.c.
-# stdcorder.c is the sccz80 indirect __stdc order, including the two-argument
-# fastcall control. 80cc's fastcall control does not return 34 from this file.
+# stdcorder.c is the indirect __stdc order, including the two-argument fastcall
+# control. sccz80 and 80cc both run it.
 # critical.c is the __critical return suite. sccz80 and 80cc both run it.
 # critical_leave.c is the leave value suite. sccz80 and 80cc both run it.
 # constmul.c is the Z80N constant-multiply listing lock. It has no main.
@@ -139,13 +139,13 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 # genfloat.c is the folded-float comparison. It is linked -lm, --math32,
 # and --math16 -lm. vm1 has no math16 product.
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
-# farobj.c, farcall.c and farsplit.c use far and near as names. sccz80 and 80cc run them.
+# farobj.c, farcall.c and farsplit.c use far and near as names, fnptrstar.c is the
+# call through (*pp), and stdcorder.c is above. sccz80 and 80cc run them all.
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
-CFILES := $(filter-out farobj.c farcall.c farsplit.c,$(CFILES))
+CFILES := $(filter-out farobj.c farcall.c farsplit.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
-# fnptrstar.c is the sccz80 call through (*pp). 80cc locks that in long_ir.
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c fnptrstar.c stdcorder.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.

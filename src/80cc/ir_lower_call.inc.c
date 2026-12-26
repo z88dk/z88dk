@@ -73,6 +73,13 @@ static int push_fnptr_ret(FILE *out, Func *f, const CallInfo *ci, int lbl, int a
     return acc;
 }
 
+/* A = the number of argument words. */
+static void emit_arg_count(FILE *out, int words)
+{
+    if (words == 0) emit(out, "xor\ta");
+    else            emit(out, "ld\ta,%d", words);
+}
+
 static int gen_call(FILE *out, Func *f, const Op *op)
 {
     CallInfo *ci = op->call;
@@ -489,12 +496,12 @@ static int gen_call(FILE *out, Func *f, const Op *op)
 
     /* SMALLC variadic ABI: emit `ld a,bytes/2` (or `xor a` if 0)
        immediately before the call. Stdc and fastcall don't need it. The
-       stuffed pointer (pushed below) is not part of the arg count. */
-    if (ci->is_variadic && ci->abi == IR_ABI_SMALLC) {
-        int n = pushed_bytes / 2;
-        if (n == 0) emit(out, "xor\ta");
-        else        emit(out, "ld\ta,%d", n);
-    }
+       stuffed pointer (pushed below) is not part of the arg count. A near
+       pointer is loaded first, as that load may go through A. */
+    int count_words = (ci->is_variadic && ci->abi == IR_ABI_SMALLC)
+                    ? pushed_bytes / 2 : -1;
+    int count_late = is_indirect && !ci->far_fnptr && !idx_dispatch;
+    if (count_words >= 0 && !count_late) emit_arg_count(out, count_words);
 
     /* long long return: push the hidden result-buffer pointer (&__i64_acc)
        last, so it lands just above the return address (callee param offsets
@@ -515,9 +522,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
            caller-cleanup below. */
         load_to_dehl_adj(out, f, ci->fnptr_vreg,
                          pre ? 0 : pushed_bytes + sp_adj_extra);
-        int argwords = pushed_bytes / 2;
-        if (argwords == 0) emit(out, "xor\ta");
-        else               emit(out, "ld\ta,%d", argwords);
+        emit_arg_count(out, pushed_bytes / 2);
         emit(out, "call\tl_farcall");
     } else if (is_indirect && fc_idx) {
         /* Fastcall / sc1 fnptr: the fnptr is already in ix/iy (loaded above,
@@ -539,6 +544,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
         xf_ret_dispatch = 1;
         emit(out, "ret");
         fprintf(out, "L_f%d_fcret_%d:\n", L.func_emit_idx, fcret_lbl);
+        invalidate_a_cache();          /* the callee's, as after a `call` */
     } else if (is_indirect) {
         /* Load funcptr into HL, `call l_jphl` (the `jp (hl)` thunk): the call
            pushes the return address, l_jphl jumps to HL, the target's `ret`
@@ -547,6 +553,7 @@ static int gen_call(FILE *out, Func *f, const Op *op)
            cur_sp_adjust. */
         load_to_hl_adj(out, f, ci->fnptr_vreg,
                        pre ? 0 : pushed_bytes + sp_adj_extra);
+        if (count_words >= 0) emit_arg_count(out, count_words);
         /* Rabbit 4000+: `call (hl)` (ed ea) replaces the l_jphl thunk. */
         if (IS_RABBIT4K()) emit(out, "call\t(hl)");
         else {
