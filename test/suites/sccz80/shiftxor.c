@@ -363,6 +363,113 @@ unsigned int init_int(unsigned char x)
 
 static unsigned char g_init = (0x80 << 1) ^ (((0x80 >> 7) & 1) * 27);
 
+/* AES spelling. 0x1b is 27. */
+unsigned char aes_body(unsigned char x)
+{
+    return ((x << 1) ^ (((x >> 7) & 1) * 0x1b));
+}
+
+/* The & 1 makes a signed byte safe to shorten. */
+unsigned char signed_mask(signed char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 27));
+}
+
+/* Low 8 bits of -27. The xor immediate is 229. */
+unsigned char c_neg(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * -27));
+}
+
+/* A zero multiplier is the add, with no branch and no xor. */
+unsigned char c_zero(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * 0));
+}
+
+/* The count is the whole additive expression. */
+unsigned char shl_paren_count(unsigned char x)
+{
+    return (unsigned char)((x << (2 - 1)) ^ (((x >> 7) & 1) * 27));
+}
+
+/* 1 + 0 binds as the count, not as a tail on the xor. */
+unsigned char shl_add_outside(unsigned char x)
+{
+    return (unsigned char)((x << 1 + 0) ^ (((x >> 7) & 1) * 27));
+}
+
+/* Outer parentheses on the member are grouping. */
+unsigned char mem_paren(struct bytecell *s)
+{
+    return ((s->m) << 1) ^ (((s->m >> 7) & 1) * 27);
+}
+
+/* A const element is still one read. */
+unsigned char const_x(const unsigned char *p)
+{
+    return (p[0] << 1) ^ (((p[0] >> 7) & 1) * 27);
+}
+
+/* (*s).m and s->m are different spellings. Both reads stay. */
+unsigned char arrow_group(struct bytecell *s)
+{
+    return ((*(s)).m << 1) ^ (((s->m >> 7) & 1) * 27);
+}
+
+/* 20 + 7 is not one literal. The multiply stays wide. */
+unsigned char c_fold(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (((x >> 7) & 1) * (20 + 7)));
+}
+
+/* The + 0 is outside the truncated xor. */
+unsigned char plus_tail(unsigned char x)
+{
+    return (unsigned char)(((x << 1) ^ (((x >> 7) & 1) * 27)) + 0);
+}
+
+/* The constant is on the left of the multiply. */
+unsigned char swapped(unsigned char x)
+{
+    return (unsigned char)((x << 1) ^ (27 * (((x >> 7) & 1))));
+}
+
+/* <<= is an assignment. The shift is not the GF left side. */
+unsigned char assign_op(unsigned char x)
+{
+    return (unsigned char)((x <<= 1) ^ (((x >> 7) & 1) * 27));
+}
+
+/* The (int) cast is the wide lock. The return type is unsigned char. */
+unsigned char wide_cast(unsigned char x)
+{
+    return (unsigned char)(int)((x << 1) ^ (((x >> 7) & 1) * 27));
+}
+
+/* Grouping inside the index does not change the element. */
+unsigned char idx_paren_atom(unsigned char *p, unsigned char i)
+{
+    return (p[(i)] << 1) ^ (((p[i] >> 7) & 1) * 27);
+}
+
+unsigned char idx_paren_sum(unsigned char *p, unsigned char i)
+{
+    return (p[(i + 1)] << 1) ^ (((p[i + 1] >> 7) & 1) * 27);
+}
+
+/* (i + 1) + 2 and i + 1 + 2 are the same element. */
+unsigned char idx_assoc(unsigned char *p, unsigned char i)
+{
+    return (p[i + 1 + 2] << 1) ^ (((p[(i + 1) + 2] >> 7) & 1) * 27);
+}
+
+/* (*(pp))[i] and (*pp)[i] are the same element. */
+unsigned char p_group_ok(unsigned char **pp, int i)
+{
+    return ((*pp)[i] << 1) ^ ((((*(pp))[i] >> 7) & 1) * 27);
+}
+
 static void test_guards(void)
 {
     unsigned char b0[4];
@@ -471,6 +578,59 @@ static void test_guards(void)
     assertEqual(init_int(0x80), (unsigned)slow_wide(0x80, 27u));
     assertEqual(init_int(0x7f), (unsigned)slow_wide(0x7f, 27u));
     assertEqual(g_init, slow(0x80, 27u));
+
+    assertEqual(aes_body(0), slow(0, 27u));
+    assertEqual(aes_body(0x7f), slow(0x7f, 27u));
+    assertEqual(aes_body(0x80), slow(0x80, 27u));
+    assertEqual(signed_mask((signed char)0x80), slow(0x80, 27u));
+    assertEqual(signed_mask(0x7f), slow(0x7f, 27u));
+    assertEqual(signed_mask(-1), slow(0xff, 27u));
+    assertEqual(c_neg(0x80), slow(0x80, 229u));
+    assertEqual(c_neg(0x7f), slow(0x7f, 229u));
+    assertEqual(c_zero(0x80), ref_shl(0x80, 1u));
+    assertEqual(c_zero(0x3f), ref_shl(0x3f, 1u));
+    assertEqual(shl_paren_count(0x80), slow(0x80, 27u));
+    assertEqual(shl_paren_count(0x40), slow(0x40, 27u));
+    assertEqual(shl_add_outside(0x80), slow(0x80, 27u));
+    assertEqual(shl_add_outside(0x40), slow(0x40, 27u));
+    assertEqual(mem_paren(&gst), slow(0x80, 27u));
+    {
+        const unsigned char cx = 0x80;
+
+        assertEqual(const_x(&cx), slow(0x80, 27u));
+    }
+    {
+        struct bytecell cell;
+
+        cell.m = 0x3c;
+        assertEqual(arrow_group(&cell), slow(0x3c, 27u));
+    }
+    assertEqual(c_fold(0x80), slow(0x80, 27u));
+    assertEqual(c_fold(0x7f), slow(0x7f, 27u));
+    assertEqual(plus_tail(0x80), slow(0x80, 27u));
+    assertEqual(swapped(0x80), slow(0x80, 27u));
+    assertEqual(swapped(0x7f), slow(0x7f, 27u));
+    /* 0x40 <<= 1 stores 0x80, then the mask reads that byte. */
+    assertEqual(assign_op(0x40), (unsigned char)(0x80u ^ 27u));
+    assertEqual(assign_op(0x80), 0);
+    assertEqual(wide_cast(0x80), slow(0x80, 27u));
+    assertEqual(wide_cast(0x7f), slow(0x7f, 27u));
+    {
+        unsigned char row[8];
+        unsigned int n;
+
+        for (n = 0; n < 8u; n++)
+            row[n] = 0;
+        row[3] = 0x80;
+        assertEqual(idx_paren_atom(row, 3), slow(0x80, 27u));
+        row[3] = 0;
+        row[4] = 0x7f;
+        assertEqual(idx_paren_sum(row, 3), slow(0x7f, 27u));
+        row[4] = 0;
+        row[6] = 0x80;
+        assertEqual(idx_assoc(row, 3), slow(0x80, 27u));
+    }
+    assertEqual(p_group_ok(ptrs, 1), slow(0x80u, 27u));
 }
 
 int suite_shiftxor(void)

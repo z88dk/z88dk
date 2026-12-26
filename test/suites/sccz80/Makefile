@@ -1241,8 +1241,8 @@ test_shiftxor_asm: shiftxor.c
 	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
 	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
-	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27'; \
-	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed'; \
+	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27 aes_body:27 signed_mask:27 c_neg:229 shl_paren_count:27 shl_add_outside:27 mem_paren:27 const_x:27 idx_paren_atom:27 idx_paren_sum:27 idx_assoc:27 p_group_ok:27'; \
+	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed arrow_group c_fold plus_tail swapped assign_op wide_cast'; \
 	check_fire() { \
 	  for spec in $$fires; do \
 	    fn=$${spec%%:*}; imm=$${spec##*:}; \
@@ -1267,6 +1267,12 @@ test_shiftxor_asm: shiftxor.c
 	if adds "$$d/o2.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O2"; exit 1; fi; \
 	no_br "$$d/o0.opt" shl_plain; \
 	no_br "$$d/o2.opt" shl_plain; \
+	if adds "$$d/o0.opt" c_zero 1; then :; else echo "missing 1 add in c_zero at -O0"; exit 1; fi; \
+	if adds "$$d/o2.opt" c_zero 1; then :; else echo "missing 1 add in c_zero at -O2"; exit 1; fi; \
+	no_br "$$d/o0.opt" c_zero; \
+	no_br "$$d/o2.opt" c_zero; \
+	if body "$$d/o0.opt" c_zero | grep -q '[[:space:]]xor[[:space:]]'; then echo "c_zero kept xor at -O0"; exit 1; fi; \
+	if body "$$d/o2.opt" c_zero | grep -q '[[:space:]]xor[[:space:]]'; then echo "c_zero kept xor at -O2"; exit 1; fi; \
 	  once "$$d/o0.opt" idx_op 'ld[[:space:]]\+hl,_buf$$'; \
 	once "$$d/o0.opt" mem_op 'ld[[:space:]]\+hl,_gst$$'; \
 	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
@@ -1287,6 +1293,9 @@ test_shiftxor_asm: shiftxor.c
 	  check_wide "$$d/$$cpu.opt" nowide; \
 	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
 	  no_br "$$d/$$cpu.opt" shl_plain; \
+	  if adds "$$d/$$cpu.opt" c_zero 1; then :; else echo "$$cpu missing c_zero add"; exit 1; fi; \
+	  no_br "$$d/$$cpu.opt" c_zero; \
+	  if body "$$d/$$cpu.opt" c_zero | grep -q '[[:space:]]xor[[:space:]]'; then echo "$$cpu c_zero kept xor"; exit 1; fi; \
 	done; \
 	printf '%s\n' \
 	  'struct bytecell { unsigned char m; };' \
