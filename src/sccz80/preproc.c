@@ -649,13 +649,13 @@ void addmac(void)
         clear();
         return;
     }
-    addglb(sname, type_void, ID_MACRO, 0, macptr, STATIK);
+    /* c1mode #ifdef and #ifndef only ask whether the name exists.
+       The replacement text is not stored. Consume it so it is not parsed. */
+    addglb(sname, type_void, ID_MACRO, 0, 0, STATIK);
     while (ch() == ' ' || ch() == '\t')
         gch();
-    while (putmac(gch()))
+    while (gch())
         ;
-    if (macptr >= MACMAX)
-        errorfmt("Macro table full", 1 );
 }
 
 /* delete macro from symbol table, but leave entry so hashing still works */
@@ -672,21 +672,13 @@ void delmac(void)
     }
 }
 
-char putmac(char c)
-{
-    if (macptr >= MACMAX)
-        return 0;
-    macq[macptr++] = c;
-    return (c);
-}
-
 int findmac(char* sname)
 {
     SYMBOL *ptr;
-    if ( ( ptr = findglb(sname)) != NULL && ptr->ident == ID_MACRO) {
-        return (ptr->offset.i);
-    }
-    return (0);
+
+    if ((ptr = findglb(sname)) != NULL && ptr->ident == ID_MACRO)
+        return 1;
+    return 0;
 }
 
 /*

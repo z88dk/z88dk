@@ -140,15 +140,18 @@ Type* retrstk(char* flags)
     return (ptr);
 }
 
-/* Insert an item onto the stack */
+/* Insert an item onto the stack.
+   0 means the type was not stored. A push that fits returns 1.
+   Returning the old stkcount made the first push look like failure. */
 
 int addstk(LVALUE* lval)
 {
     if ((stkcount + 1) >= 99)
-        return (0);
+        return 0;
     stkptr[stkcount] = lval->ltype;
     flgstk[stkcount] = lval->flags;
-    return (stkcount++);
+    ++stkcount;
+    return 1;
 }
 
 const char *get_section_name(const char *namespace, const char *section)

@@ -331,11 +331,6 @@ struct gototab_s {
 #define STAGESIZE       7000
 #define STAGELIMIT      (STAGESIZE-1)
 
-/*      Define the macro (define) pool          */
-
-#define MACQSIZE        500
-#define MACMAX          MACQSIZE-1
-
 /*      Define statement types (tokens)         */
 
 #define STIF            1

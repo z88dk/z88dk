@@ -352,7 +352,6 @@ extern void     preprocess(void);
 extern void     check_if_nest(void);
 extern void     addmac(void);
 extern void     delmac(void);
-extern char     putmac(char c);
 extern void     defmac(char *text);
 extern void     set_temporary_input(FILE *temp);
 extern void     restore_input(void);

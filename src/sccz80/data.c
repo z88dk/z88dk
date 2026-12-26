@@ -32,9 +32,6 @@ unsigned char* glbq; /* global literal queue */
 unsigned char* tempq; /* Temp store string lits */
 int gltptr, litptr; /* index of next entry */
 
-char macq[MACQSIZE]; /* macro string buffer */
-int macptr; /* and its index */
-
 char* stage; /* staging buffer */
 char* stagenext; /* next address in stage */
 char* stagelast; /* last address in stage */

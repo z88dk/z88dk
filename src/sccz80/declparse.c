@@ -643,9 +643,16 @@ Type *make_array(Type *base_type,int32_t len)
     type->flags = base_type->flags;
     type->len = len;
     if ( len > 0 ) {
-        /* The product is stored in a signed int. A wrapped size becomes a negative defs.
-           An incomplete element (size <= 0) is not an overflow. */
-        if (base_type->size > 0 && len > INT32_MAX / base_type->size) {
+        /* An incomplete element has size <= 0. Two of those must not
+           become defs -2. Size -1 is the dump skip. An unsized array
+           (len <= 0) stays on that path and is not diagnosed here. */
+        if (base_type->size <= 0) {
+            type->size = -1;
+            errorfmt("Array element type is incomplete", 0);
+            return type;
+        }
+        /* The product is stored in a signed int. A wrapped size becomes a negative defs. */
+        if (len > INT32_MAX / base_type->size) {
             type->size = -1;
             errorfmt("Array size is too large", 1);
             return type;
@@ -2491,6 +2498,45 @@ int declare_local(int local_static, int permit_storage)
     return 1;
 }
 
+/* A block-scope extern names the file-scope object and hides an
+   automatic of the same name. The local is an alias, popped with the
+   block. storage stays EXTERNAL and offset.p designates the global,
+   so the load path does not treat the name as a stack slot.
+   A repeated extern in the same block is the same alias. An automatic
+   already declared in that block is a second declaration. */
+static void push_extern_alias(SYMBOL *global)
+{
+    SYMBOL *alias;
+
+    if (infunc == 0 || global == NULL || global->name[0] == 0)
+        return;
+    alias = findloc(global->name);
+    if (alias != NULL && alias->level == ncmp) {
+        if (alias->storage == EXTERNAL) {
+            alias->ctype = global->ctype;
+            alias->type = global->type;
+            alias->size = global->size;
+            alias->flags = global->flags;
+            alias->isassigned = global->isassigned;
+            alias->isconst = global->isconst;
+            alias->ident = global->ident;
+            alias->offset.p = global;
+            return;
+        }
+        multidef(global->name);
+        return;
+    }
+    alias = addloc(global->name, global->ctype, global->ident, global->type, 0);
+    if (alias == NULL)
+        return;
+    alias->storage = EXTERNAL;
+    alias->size = global->size;
+    alias->flags = global->flags;
+    alias->isassigned = global->isassigned;
+    alias->isconst = global->isconst;
+    alias->offset.p = global;
+}
+
 /* Install the declarators already parsed, then any further names after a comma. */
 static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline)
 {
@@ -2631,8 +2677,15 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
         }
 
         sym->isassigned = 1;
+        /* File scope has no local table. Inside a function the alias
+           hides an automatic and ends with the block. */
+        if (infunc)
+            push_extern_alias(sym);
         if ( cmatch(';')) {
-             // Maybe not right
+            /* The declarator ended with no initialiser. The bss name is
+               recorded here. dumpvars skips EXTERNAL, so a pure extern
+               declaration emits no storage. A file-scope extern with
+               '=' is a definition and takes the branch below. */
             sym->bss_section = STRDUP(get_section_name(sym->ctype->namespace, c_bss_section));
             if ( pending ) {
                 debug_write_symbol(sym);
@@ -2651,6 +2704,17 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             }
             continue;
         } 
+
+        /* C89 3.5.7: a block-scope declaration with linkage has no
+           initialiser. File scope is outside this check, so
+           extern int x = 1 there stays a definition. */
+        if (infunc && storage == EXTERNAL && rcmatch('=')) {
+            errorfmt("A block-scope declaration with linkage cannot have an initialiser", 0);
+            while (ch() != ';' && ch() != 0)
+                gch();
+            cmatch(';');
+            return type;
+        }
 
         if ( type->kind == KIND_FUNC ) {
             errorfmt("Cannot initialise function '%s' to a constant", 1, type->name);
@@ -2940,7 +3004,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
     // Validate that structs are not weak if we have an instance
     if ( type->kind == KIND_STRUCT ) {
         if ( type->tag->weak && mode == MODE_NONE ) {
-            errorfmt("Cannot not declare an instance of incompletely defined struct '%s'",1,type->tag->name);
+            errorfmt("Cannot declare an instance of incompletely defined struct '%s'",1,type->tag->name);
         }
         if ( type->size == -1 ) {
             type->size = type->len * type->tag->size;

@@ -14,8 +14,6 @@ extern unsigned char *glbq;
 extern unsigned char *tempq;
 extern int gltptr;
 extern int litptr;
-extern char macq[];
-extern int macptr;
 extern char *stage;
 extern char *stagenext;
 extern char *stagelast;
