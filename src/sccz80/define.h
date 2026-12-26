@@ -372,7 +372,12 @@ struct gototab_s {
 
 /* Defines for debugging */
 
+#define DBG_CAST1 1
+#define DBG_CAST2 2
+
 #define DBG_ARG1  11
+#define DBG_ARG2  12
+#define DBG_ARG3  13
 
 #define DBG_GOTO  14
 
