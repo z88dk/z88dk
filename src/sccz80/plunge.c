@@ -53,7 +53,6 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             vconst(dropval);
             postlabel(endlab);
             lval->val_type = KIND_INT;
-            lval->oldval_kind = KIND_INT;
             lval->ltype = type_int;
             lval->indirect_kind = KIND_NONE;
             lval->ptr_type = lval->is_const = 0;
@@ -2124,7 +2123,6 @@ int take_uchar_shift_xor(LVALUE *lval)
     lval->hex_valid = 0;
     lval->binop = zxor;
     lval->val_type = KIND_INT;
-    lval->oldval_kind = KIND_INT;
     lval->flags = FLAGS_NONE;
     lval->cast_type = NULL;
     lval->offset = 0;
@@ -2165,7 +2163,6 @@ int take_uchar_shift_plain(const LVALUE *src, char *stage_load, int zsp_load,
     lval->hex_valid = 0;
     lval->binop = NULL;
     lval->val_type = KIND_INT;
-    lval->oldval_kind = KIND_INT;
     lval->flags = FLAGS_NONE;
     lval->cast_type = NULL;
     lval->offset = 0;

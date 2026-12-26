@@ -4175,7 +4175,6 @@ static void set_int(LVALUE *lval)
 /* Form logical negation of primary register */
 void lneg(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     switch (lval->val_type) {
     case KIND_LONGLONG:
         callrts("l_i64_lneg");
@@ -4532,7 +4531,6 @@ void zeq_const(LVALUE *lval, int64_t value64)
 /* Test for equal */
 void zeq(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -4714,7 +4712,6 @@ void zne_const(LVALUE *lval, int64_t value64)
 /* Test for not equal */
 void zne(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -4932,7 +4929,6 @@ void zlt_const(LVALUE *lval, int64_t value64)
 /* Test for less than*/
 void zlt(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5082,7 +5078,6 @@ void zle_const(LVALUE *lval, int64_t value64)
 /* Test for less than or equal to (signed/unsigned) */
 void zle(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5223,7 +5218,6 @@ void zgt_const(LVALUE *lval, int64_t value64)
 /* Test for greater than (signed/unsigned) */
 void zgt(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:
@@ -5353,7 +5347,6 @@ void zge_const(LVALUE *lval, int64_t value64)
 /* Test for greater than or equal to */
 void zge(LVALUE* lval)
 {
-    lval->oldval_kind = lval->val_type;
     lval->ptr_type = KIND_NONE;
     switch (lval->val_type) {
     case KIND_LONGLONG:

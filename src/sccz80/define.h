@@ -475,7 +475,6 @@ struct lvalue_s {
         uint64_t hex_sig;               /* bit 63 is the leading 1; 0 is zero */
         void (*binop)(LVALUE *lval) ;   /* function address of highest/last binary operator */
         Kind val_type ;                 /* type of value calculated */
-	    Kind oldval_kind;               /* What the valtype was */
         enum symbol_flags flags;        /* As per symbol */
         char oflags;                    /* Needed for deref of far str*/
         int type;                       /* type (from symbol table) */
