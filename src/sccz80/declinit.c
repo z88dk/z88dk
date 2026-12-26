@@ -1340,30 +1340,37 @@ static int str_wraps;
 static Type *skip_pointer_cast_to_string(void)
 {
     Type *found = NULL;
-    int save;
     Type *ctype;
     int wraps;
 
     str_wraps = 0;
-    if (!rcmatch('('))
+    /* blanks() reads the next line once this one is spent. Restoring
+       lptr alone leaves that line in the buffer, and the saved column
+       then points at the wrong character. `(unsigned)` then
+       `(int *)BASE + 1` is not a cast of a string. The operand line
+       has to come back for the leaf. */
+    line_spec_begin();
+    if (!rcmatch('(')) {
+        line_spec_reject();
         return found;
-    save = lptr;
+    }
     lptr++;
     if (!ch() || (ctype = parse_abstract_type(')')) == NULL) {
-        lptr = save;
+        line_spec_reject();
         return found;
     }
     needchar(')');
     blanks();
     if (!(ispointer(ctype) || ctype->kind == KIND_ARRAY)) {
-        lptr = save;
+        line_spec_reject();
         return found;
     }
     wraps = string_wrap_count();
     if (wraps < 0) {
-        lptr = save;
+        line_spec_reject();
         return found;
     }
+    line_spec_accept();
     diagnose_incomplete_array_cast(ctype);
     str_wraps = wraps;
     while (wraps > 0) {
@@ -1575,6 +1582,175 @@ static int init(Type *type, int dump)
     return result;
 }
 
+/* 1 when nothing but space remains. blanks() would then replace
+   line[], and an index saved on this line would point at the next. */
+static int init_line_spent(int from)
+{
+    int i = from;
+
+    while (line[i] == ' ' || line[i] == '\t' || line[i] == '\r'
+           || line[i] == '\v' || line[i] == '\f' || line[i] == '\n')
+        i++;
+    return line[i] == 0;
+}
+
+/* The next token is an identifier. The line read to see it is put back. */
+static int init_next_is_name(void)
+{
+    int name;
+
+    line_spec_begin();
+    blanks();
+    name = alpha(ch());
+    line_spec_reject();
+    return name;
+}
+
+/* The next token is a digit or '('. The line read to see it is put back.
+   A pointer cast with that operand is parsed again from the cast, so
+   the tail scales. A name stays on the symbol path. */
+static int init_next_scaled_operand(void)
+{
+    int yes;
+
+    line_spec_begin();
+    blanks();
+    yes = (ch() == '(' || (ch() >= '0' && ch() <= '9'));
+    line_spec_reject();
+    return yes;
+}
+
+/* Read the next source line without losing it. A tail may begin
+   there. The caller rejects the frame, which puts the line back. */
+static int cast_tail_next_line(int *started, int *guard)
+{
+    if (c_fold_hold || eof)
+        return 0;
+    if (*guard >= 100000)
+        return 0;
+    if (*started == 0) {
+        line_spec_begin();
+        *started = 1;
+    }
+    (*guard)++;
+    preprocess();
+    return line[0] != 0;
+}
+
+/* 1 when + or - binds outside the cast operand.
+   `(unsigned)(int *)0x4000 + 1` is that tail: the cast binds
+   tighter than +, and parsing after the cast would scale the
+   pointer. The + in `(unsigned)((int *)0x4000 + 1)` is inside
+   the parentheses. A leading + or - is the operand. ++, --,
+   +=, -= and -> are not the tail. `(unsigned char)300` and
+   `(int[])0` have none, so the cast stays killed and is not
+   parsed again. A newline is whitespace, so the operator may
+   start on the next line. A depth-0 comma, semicolon or brace
+   still ends the scan. */
+static int cast_tail_outside(int from)
+{
+    int i = from;
+    int depth = 0;
+    int have = 0;
+    int started = 0;
+    int guard = 0;
+    int result = 0;
+
+    for (;;) {
+        char c;
+        char n;
+
+        if (line[i] == 0) {
+            if (!cast_tail_next_line(&started, &guard))
+                break;
+            i = 0;
+            continue;
+        }
+        c = line[i];
+        n = line[i + 1];
+
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\f'
+            || c == '\n') {
+            i++;
+            continue;
+        }
+        /* A backslash at the end of the line is a phase-2 splice.
+           It is whitespace: the next line does not start a new operand. */
+        if (c == '\\' && (n == 0 || n == '\n')) {
+            if (n == '\n') {
+                i += 2;
+                continue;
+            }
+            if (!cast_tail_next_line(&started, &guard))
+                break;
+            i = 0;
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            i++;
+            while (line[i] != 0 && line[i] != '\n' && line[i] != c) {
+                if (line[i] == '\\' && line[i + 1] != 0)
+                    i++;
+                i++;
+            }
+            if (line[i] != c)
+                break;
+            i++;
+            have = 1;
+            continue;
+        }
+        if (c == '(' || c == '[') {
+            depth++;
+            have = 0;
+            i++;
+            continue;
+        }
+        if (c == ')' || c == ']') {
+            if (depth == 0)
+                break;
+            depth--;
+            have = 1;
+            i++;
+            continue;
+        }
+        if (c == '+' || c == '-') {
+            if (n == c || n == '=' || (c == '-' && n == '>')) {
+                /* Prefix ++ still wants an operand. Postfix does not. */
+                if (n == c && have)
+                    have = 1;
+                else
+                    have = 0;
+                i += 2;
+                continue;
+            }
+            if (depth == 0 && have) {
+                result = 1;
+                break;
+            }
+            have = 0;
+            i++;
+            continue;
+        }
+        if (depth == 0 && (c == ',' || c == ';' || c == '}'))
+            break;
+        /* ~ ! and unary * & keep the operand pending. A name, a
+           digit or a dot finishes a primary. */
+        if (have == 0 && (c == '~' || c == '!' || c == '*' || c == '&')) {
+            i++;
+            continue;
+        }
+        if (c == '_' || c == '.' || (c >= '0' && c <= '9')
+            || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
+            have = 1;
+        else if (depth == 0)
+            have = 0;
+        i++;
+    }
+    if (started)
+        line_spec_reject();
+    return result;
+}
+
 static int init_leaf(Type *type, int dump)
 {
     double value;
@@ -1689,6 +1865,7 @@ static int init_leaf(Type *type, int dump)
         SYMBOL *ptr;
         int   gotref;
         int   leaf_at;
+        int   cast_at;
         Type *leading_cast = NULL;
 
         if ( rmatch2("sizeof") || rmatch2("__builtin_offsetof")) {
@@ -1708,11 +1885,15 @@ static int init_leaf(Type *type, int dump)
 
         /* First token of the leaf, casts included, on this line. */
         leaf_at = lptr;
+        cast_at = lptr;
 
         // Kill any casts
         if (rcmatch('(') ) {
             Type  *ctype;
             int klptr = lptr;
+
+            /* After blanks(), so this is the '(' on the line that holds it. */
+            cast_at = lptr;
             lptr++;
             if ( ch() && (ctype = parse_abstract_type(')')) != NULL ) {
                 needchar(')');
@@ -1720,6 +1901,42 @@ static int init_leaf(Type *type, int dump)
                 leading_cast = ctype;
             } else {
                 lptr = klptr;
+            }
+        }
+
+        /* A cast that ends this line is decided before cmatch() and the
+           trailing-cast loop call blanks(). blanks() replaces line[] once
+           the line is spent, and an index saved here would point into the
+           next line. `(unsigned)` then `(int *)BASE + 1` would be swallowed
+           as a trailing cast, and the integer cast would be lost.
+           `(int *)` then `0x4000 + 2`, or a parenthesised number, is parsed
+           again from the cast so the tail scales. A name stays on the
+           symbol path. */
+        klptr = lptr;
+        if (leading_cast && init_line_spent(klptr)) {
+            int take = 0;
+
+            if (!ispointer(leading_cast)) {
+                int named = 0;
+
+                if (ispointer(type) || type->kind == KIND_ARRAY)
+                    named = init_next_is_name();
+                if (!named)
+                    take = 1;
+            } else if (init_next_scaled_operand()) {
+                take = 1;
+            }
+            if (take) {
+                /* No tail: kill an integer cast, as `(unsigned char)300`.
+                   A pointer cast is the scale, tail or not. */
+                if (!ispointer(leading_cast) && !cast_tail_outside(klptr))
+                    lptr = klptr;
+                else
+                    lptr = cast_at;
+                if (constexpr_exact(&value, &int_value, &int_value_valid,
+                                    &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                    goto constdecl;
+                goto init_leaf_miss;
             }
         }
 
@@ -1749,6 +1966,41 @@ again:
             while (parencount--)
                 needchar(')');
             return n;
+        }
+
+        /* blanks() reads the next line once this one is spent.
+           cast_tail_outside's index is into this line, so an
+           integer cast whose operand starts there is decided
+           first. `(unsigned)(int *)` then `BASE + 1` is that
+           shape. A pointer destination whose operand is a name
+           still uses the symbol path below. */
+        if (leading_cast && !ispointer(leading_cast) && init_line_spent(lptr)) {
+            int tail = cast_tail_outside(klptr);
+            int named = 0;
+
+            if (ispointer(type) || type->kind == KIND_ARRAY)
+                named = init_next_is_name();
+            if (!named) {
+                lptr = tail ? leaf_at : klptr;
+                if (constexpr_exact(&value, &int_value, &int_value_valid,
+                                    &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                    goto constdecl;
+                goto init_leaf_miss;
+            }
+        }
+
+        /* The trailing cast ends the line. `(int *)(unsigned)` then
+           `0x4000 + 2`, or `(BASE)`, is parsed again from the leading
+           cast, so the tail scales. A name stays on the symbol path.
+           An integer leading cast was decided above, so
+           `(unsigned)(int *)` then `0x4000 + 1` stays that integer add. */
+        if (trailing_cast && leading_cast && ispointer(leading_cast)
+            && init_line_spent(lptr) && init_next_scaled_operand()) {
+            lptr = cast_at;
+            if (constexpr_exact(&value, &int_value, &int_value_valid,
+                                &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                goto constdecl;
+            goto init_leaf_miss;
         }
 
         /* L'...' is an integer constant. symname() would take the L. */
@@ -1877,7 +2129,13 @@ again:
         } else if (rcmatch('}')) {
             lptr = klptr;
             return 0;
-        } else if ( lptr= klptr,
+        } else if ( /* A pointer cast is part of the constant, so
+                      `(int *)0x4000 + 1` is scaled. An integer cast is
+                      too when + or - binds outside it. No such tail
+                      leaves the cast killed. `(int *)(0x4000 + 1)` is
+                      still that sum. */
+                    (lptr = (leading_cast && (ispointer(leading_cast)
+                             || cast_tail_outside(klptr))) ? leaf_at : klptr),
                     constexpr_exact(&value, &int_value, &int_value_valid,
                                     &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL)) {
 constdecl:
@@ -1985,6 +2243,7 @@ constdecl:
                 nc_note_num(type, value, int_value, int_value_valid);
             }
         } else {
+        init_leaf_miss:
             if (nc_auto && nc_scalar(type)) {
                 gltptr = lit_mark;
                 if (nc_try_runtime(type, leaf_start, dump))

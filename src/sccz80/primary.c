@@ -109,6 +109,8 @@ int primary(LVALUE* lval)
                 lval->indirect_kind = KIND_INT;
                 lval->is_const = 1;
                 lval->const_val = 0;
+                lval->int_const_valid = 1;
+                lval->int_const_val = 0;
                 vconst(0);
                 return 0;
             }
@@ -121,6 +123,8 @@ int primary(LVALUE* lval)
                 lval->indirect_kind = KIND_NONE;
                 lval->is_const = 1;
                 lval->const_val = ptr->size;
+                lval->int_const_valid = 1;
+                lval->int_const_val = (uint64_t)(int64_t)ptr->size;
                 lval->flags = FLAGS_NONE;
                 return 0;
             }
@@ -169,6 +173,8 @@ primary_file_object:
                     lval->indirect_kind = KIND_NONE;
                     lval->is_const = 1;
                     lval->const_val = ptr->size;
+                    lval->int_const_valid = 1;
+                    lval->int_const_val = (uint64_t)(int64_t)ptr->size;
                     lval->flags = FLAGS_NONE;
                     return (0);
                 }
@@ -1197,6 +1203,20 @@ void cscale(Type *type, int* val)
 }
 
 
+/* Truncate a decimal constant toward zero. 2^63 is the first magnitude
+   that does not fit in int64_t. long double holds it exactly, and a host
+   double rounds INT64_MAX up to it, so the compare stays defined. */
+static int64_t trunc_decimal_to_int64(zdouble value)
+{
+    const zdouble lim = 9223372036854775808.0L;
+
+    if (value >= lim)
+        return INT64_MAX;
+    if (value < -lim)
+        return INT64_MIN;
+    return (int64_t)value;
+}
+
 /* Store the constant as the value of its current integer type.
    Unsigned keeps the low bits. Signed wraps two's complement and
    is sign-extended, so a later widen still sign-extends. */
@@ -1245,21 +1265,25 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     } else if ( t2 == KIND_CPTR ) {
         t2 = KIND_LONG;
     }
-    /* A constant known only as zdouble is masked here. An exact integer
-       is converted after the destination type is installed. */
+    /* A _Bool constant is 0 or 1 before the integer record.
+       An exact integer is normalised after the destination type
+       is installed. A decimal constant has no integer bits:
+       double, _Float16 and _Accum (a dotted literal, or an f16
+       or k suffix on one) all leave int_const_valid clear.
+       Truncate toward zero and record the bits, or (int)2.5 is
+       a byte add and a constant pointer drops the offset.
+       An integer token with an f or k suffix already has the bits.
+       NormaliseIntegerConstant wraps this value to the destination. */
     if (lval->cast_type->isbool && dest_lval->is_const)
         dest_lval->const_val = fold_bool_const(dest_lval->const_val, &dest_lval->int_const_val,
                                                dest_lval->int_const_valid, NULL);
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
-        int64_t val = dest_lval->const_val;
-        if ( lval->cast_type->kind == KIND_INT ) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint16_t)(val & 0xffff) : (int16_t)(val & 0xffff);
-        } else if ( lval->cast_type->kind == KIND_CHAR) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint8_t)(val & 0xff) : (int8_t)(val & 0xff);
-        } else if ( lval->cast_type->kind == KIND_LONG) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint32_t)(val & 0xffffffff) : (int32_t)(val & 0xffffffff);
-        }
+        int64_t val = trunc_decimal_to_int64(dest_lval->const_val);
+
+        dest_lval->int_const_val = (uint64_t)val;
+        dest_lval->int_const_valid = 1;
+        dest_lval->const_val = (zdouble)val;
     }
 
     force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0, lval->cast_type->isbool); // TODO lconst

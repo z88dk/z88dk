@@ -47,6 +47,12 @@ TARGET_8080 += test_8080_ptrrow.bin
 TARGET_8085 += test_8085_ptrrow.bin
 TARGET_GBZ80 += test_gbz80_ptrrow.bin
 
+# constptr.c: a negative constant pointer step is a signed scale. The
+# folded address is the same word on 8080, 8085 and gbz80.
+TARGET_8080 += test_8080_constptr.bin
+TARGET_8085 += test_8085_constptr.bin
+TARGET_GBZ80 += test_gbz80_constptr.bin
+
 
 CFILES = $(wildcard *.c)
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.

@@ -805,6 +805,8 @@ int pstr(LVALUE *lval)
         }
         gch();
         lval->const_val = k;
+        lval->int_const_val = (uint64_t)(int64_t)k;
+        lval->int_const_valid = 1;
         return (1);
     }
     return (0);
@@ -1211,6 +1213,8 @@ void offset_of(LVALUE *lval)
                 if ( member != NULL ) {
                     foundit = 1;
                     lval->const_val = member->offset + bias;
+                    lval->int_const_val = (uint64_t)(member->offset + bias);
+                    lval->int_const_valid = 1;
                 }
             }
         }
@@ -1502,6 +1506,8 @@ int generic_selection(LVALUE *lval)
     lval->ptr_type = KIND_NONE;
     lval->is_const = 1;
     lval->const_val = 0;
+    lval->int_const_valid = 1;
+    lval->int_const_val = 0;
     vconst(0);
     return 0;
 }
