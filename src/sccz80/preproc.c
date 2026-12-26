@@ -420,13 +420,6 @@ void check_if_nest(void)
     }
 }
 
-void keepch(char c)
-{
-    mline[mptr] = c;
-    if (mptr < MPMAX)
-        ++mptr;
-}
-
 static char *spec_dup(const char *s)
 {
     size_t n = strlen(s) + 1;

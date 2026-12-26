@@ -98,14 +98,6 @@ int an(char c)
     return alpha(c) || numeric(c);
 }
 
-/* Print a carriage return and a string only to console */
-void pl(char* str)
-{
-    putchar('\n');
-    while (*str)
-        putchar(*str++);
-}
-
 /* buffering code */
 
 t_buffer* currentbuffer = NULL;
@@ -289,11 +281,6 @@ void nl(void)
 void tab(void)
 {
     outbyte('\t');
-}
-
-void bell(void)
-{
-    outbyte(7);
 }
 
 void ol(char* ptr)

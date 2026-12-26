@@ -297,16 +297,6 @@ static Type *parse_type(DeclSpecs *ds);
 Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds);
 
 
-Type *find_enum(const char *name)
-{
-    Type *t = find_tag(name);
-
-    /* Struct and union tags share this table. An enum tag is the rest. */
-    if (t && t->kind != KIND_STRUCT)
-        return t;
-    return NULL;
-}
-
 static Type *tag_hash = NULL;
 
 /* A tag introduced in a block hides the outer one until the block ends.

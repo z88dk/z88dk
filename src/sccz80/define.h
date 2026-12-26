@@ -324,7 +324,6 @@ struct gototab_s {
 
 #define LINESIZE        65536
 #define LINEMAX         (LINESIZE-1)
-#define MPMAX           LINEMAX
 
 /*  Output staging buffer size */
 

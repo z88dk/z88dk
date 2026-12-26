@@ -1397,15 +1397,6 @@ void DispInfo(option *arg, char *val)
     exit(1);
 }
 
-void DispVersion(char* arg)
-{
-    info();
-    exit(1);
-}
-
-
-
-
 /*
  *      This routine called via atexit to clean up memory
  */
@@ -1421,18 +1412,5 @@ void atexit_deallocate(void)
     FREENULL(stage);
     FREENULL(gotoq);
     free_section_names();
-}
-
-void* mymalloc(size_t size)
-{
-    void* ptr;
-
-    if ((ptr = calloc(size, 1)) != NULL)
-        return ptr;
-    else {
-        fprintf(stderr, "Out of memory...\n");
-        exit(1);
-    }
-    return 0; /* Sigh */
 }
 
