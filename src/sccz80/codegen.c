@@ -5809,19 +5809,25 @@ void gen_builtin_strcpy(void)
 }
 
 
+/* Character is in HL and the buffer is on the stack. Park the character in E. */
+static void builtin_char_from_hl(void)
+{
+    if ( IS_GBZ80() ) {
+        ol("ld\td,h");
+        ol("ld\te,l");
+    } else {
+        ol("ex\tde,hl");
+    }
+    ol("pop\thl");
+    Zsp += 2;
+}
+
 void gen_builtin_strchr(int32_t c)
 {
     int startlabel, endlabel;
     if ( c == -1 ) {
         /* hl = c, stack = buffer */
-        if ( IS_GBZ80() ) {
-            ol("ld\td,h");
-            ol("ld\te,l");
-        } else {
-            ol("ex\tde,hl");
-        }
-        ol("pop\thl");
-        Zsp += 2;
+        builtin_char_from_hl();
     } else {
         /* hl = buffer */
         outstr("\tld\te,"); outdec(c % 256); nl();
@@ -5846,14 +5852,7 @@ void gen_builtin_memset(int32_t c, int32_t s)
 {
     if ( c == -1 ) {
         /* Entry hl = c, on stack = buffer */
-        if ( IS_GBZ80() ) {
-            ol("ld\td,h");
-            ol("ld\te,l");
-        } else {
-            ol("ex\tde,hl");  /* c */
-        }
-        ol("pop\thl");  /* buffer */
-        Zsp += 2;
+        builtin_char_from_hl();
     } else {
         /* hl is buffer - data load happens a bit later*/
     }
