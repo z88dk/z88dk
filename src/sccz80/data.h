@@ -104,7 +104,6 @@ extern FILE *saveout;
 extern SYMBOL *currfn;
 
 extern int debuglevel;
-extern int c_assembler_type;
 extern int c_double_strings;
 extern int c_standard_escapecodes;
 extern uint32_t scanf_format_option;
