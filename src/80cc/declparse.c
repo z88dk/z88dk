@@ -2480,7 +2480,14 @@ Node *declare_local(int local_static)
                     char newname[NAMESIZE * 2 + 20];
                     Node *init_node = NULL;
 
-                    snprintf(newname, sizeof(newname),"auto_%s_%s",currfn->name, sym->name);
+                    /* Another block of the function can have a local of this name. */
+                    int same = 0;
+                    for ( SYMBOL *o = STARTLOC; o < sym; o++ )
+                        same += strcmp(o->name, sym->name) == 0;
+                    if ( same )
+                        snprintf(newname, sizeof(newname),"auto%d_%s_%s",same,currfn->name, sym->name);
+                    else
+                        snprintf(newname, sizeof(newname),"auto_%s_%s",currfn->name, sym->name);
                     int alloc_size;
                     int prev_nonconst = init_nonconst;
                     init_nonconst = 1;
