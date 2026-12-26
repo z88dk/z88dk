@@ -65,34 +65,34 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-23,884 lines in 27 files. 21 of those files are C. The counts are the sources
+28,498 lines in 27 files. 21 of those files are C. The counts are the sources
 beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
 | file | lines | role |
 |---|---:|---|
-| `codegen.c` | 6,488 | instruction emission |
-| `declparse.c` | 3,138 | declarations and specifiers |
-| `const.c` | 2,082 | literals, `sizeof`, folding |
-| `plunge.c` | 1,441 | binary expressions |
-| `primary.c` | 1,093 | primaries |
-| `main.c` | 1,419 | options, CPU, driver |
-| `expr.c` | 1,003 | expression precedence |
-| `stmt.c` | 982 | statements |
-| `callfunc.c` | 595 | call arguments |
-| `declinit.c` | 1,571 | initialisers |
-| `io.c` | 372 | character source |
+| `codegen.c` | 6,578 | instruction emission |
+| `declparse.c` | 3,936 | declarations and specifiers |
+| `const.c` | 2,545 | literals, `sizeof`, folding |
+| `plunge.c` | 3,231 | binary expressions |
+| `primary.c` | 1,318 | primaries |
+| `main.c` | 1,403 | options, CPU, driver |
+| `expr.c` | 1,640 | expression precedence |
+| `stmt.c` | 1,203 | statements |
+| `callfunc.c` | 640 | call arguments |
+| `declinit.c` | 2,020 | initialisers |
+| `io.c` | 342 | character source |
 | `cdbfile.c` | 368 | debug records |
-| `preproc.c` | 521 | directives left after ucpp |
-| `goto.c` | 226 | goto and labels |
-| `error.c` | 201 | diagnostics |
+| `preproc.c` | 749 | directives left after ucpp |
+| `goto.c` | 285 | goto and labels |
+| `error.c` | 210 | diagnostics |
 | `lex.c` | 152 | scanner |
-| `sym.c` | 141 | symbol table |
-| `data.c` | 126 | data and bss |
+| `sym.c` | 187 | symbol table |
+| `data.c` | 141 | data and bss |
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
-| `misc.c` | 76 | small helpers |
-| `while.c` | 38 | loop helper |
-| headers | 1,149 | `define.h` 536, `ccdefs.h` 392, `data.h` 86, `codegen.h` 70, `io.h` 48, `misc.h` 17 |
+| `misc.c` | 176 | small helpers |
+| `while.c` | 77 | loop helper |
+| headers | 1,203 | `define.h` 513, `ccdefs.h` 430, `data.h` 128, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
 
 ---
 
@@ -395,12 +395,12 @@ Classification is by predicate macro, never by arithmetic on the enum:
 `kind_is_integer`, `kind_is_floating`, `kind_is_fixed`, `kind_is_decimal`. The
 codegen ladder is ordered by width and kind; conversions walk that ladder.
 
-Two generations of code live here and both are live: older code handles
-`char`/`int`/`long` plus the `CONVERT_*` constant ladder in `codegen.c`; newer code
-handles `long long`, the fixed-point accumulators, and float16 through
-`zconvert_to_decimal` / `zconvert_from_decimal` /
-`zconvert_stacked_to_decimal`. When reviewing conversions, check which generation a
-given operator takes — mixing them is where width bugs have historically come from.
+There is no `CONVERT_*` ladder. Integer widening is the width code in
+`codegen.c`. Decimal conversions are `zconvert_to_decimal`,
+`zconvert_from_decimal`, and `zconvert_stacked_to_decimal`. `long` and
+`long long` use `zconvert_to_long` and `zconvert_to_llong`. When reviewing a
+conversion, check which helper the operator calls. Mixing widths is where
+these bugs have historically come from.
 
 ### `Type` — structure and size
 
@@ -557,12 +557,11 @@ The 8080 path has no undocumented opcode and no Z80-only instruction.
 
 **Layer 2 — peephole rules per architecture.** `lib/arch/<cpu>/<cpu>_rules.1`.
 The files that contain rules are `8085`, `gbz80`, `kc160`, `r800`, `rabbit`,
-`z180`, `ez80`, `z80`, `8080`, and `vm1`. z80n loads `lib/arch/z80n/z80n_intrinsic` (nextreg and MMU)
+`z180`, `ez80`, `z80`, `z80n`, `8080`, and `vm1`. z80n loads `lib/arch/z80n/z80n_intrinsic` (nextreg and MMU)
 immediately after `z88dk_intrinsic`, then `lib/arch/z80n/z80n_rules.1` with the
 other CPU peepholes. zsdcc does not load `z80n_intrinsic`.
 `lib/arch/z80n/z80n_peephole` is the testsuite custom file. `z80`,
-`z80_ixiy`, and `z80_strict` share `lib/arch/z80/z80_rules.1`. `z80`, `z80_ixiy`, and `z80_strict` share
-`lib/arch/z80/z80_rules.1`. copt leaves a comment-only file unchanged. zcc
+`z80_ixiy`, and `z80_strict` share `lib/arch/z80/z80_rules.1`. copt leaves a comment-only file unchanged. zcc
 warns when a named rules file is missing. The rules run *after* sccz80 has
 finished, so they can exploit instruction sequences the compiler emitted
 generically.
@@ -576,14 +575,15 @@ generically.
 `src/zcc/zcc.c` `cpu_map[CPU_TYPE_SIZE]` maps each CPU to a tuple:
 
 ```
-{ z80asm flag, sccz80 flag, zsdcc flag, copt index, cpu rules file, lib suffix, sdcc triple }
+{ z80asm -m flag, sccz80 -m flag, zsdcc -m flag, copt -m flag, cpu rules file, lib suffix, ez80-clang triple, cpu intrinsic file, 80cc -m flag }
 ```
 
+Nine fields. The fourth is the `-m` flag passed to copt, not an index.
 That table is the authoritative statement of "what this CPU means to this
 toolchain". Notably it records asymmetries that are real constraints, not
-oversights — for instance zsdcc has no 8080 or 8085 port (`NULL` in the triple
-slot), R800 objects stay z80-stamped so unmodified z80/MSX libraries link, and
-KC160 is built through the z180 triple.
+oversights — for instance zsdcc has no 8080 or 8085 port (`NULL` in the zsdcc
+flag), R800 objects stay z80-stamped so unmodified z80/MSX libraries link, and
+KC160's clang triple is z180.
 
 **Consequence for reviews:** there is no cheap way to add a CPU-specific
 improvement. It lands in `codegen.c` behind a predicate, needs a fallback that is
@@ -622,7 +622,7 @@ From `fill_sccz80_copt_rules()`:
 ```
 lib/z88dk_intrinsic                  always   (intrinsics and RST substitution)
   cpu intrinsics      (z80n: lib/arch/z80n/z80n_intrinsic; other CPUs have none)
-  -O 0:  (nothing)
+  -O 0:  no sccz80_rules file (z88dk_intrinsic and the CPU rules still load)
   -O 1:  lib/sccz80_rules.1
   -O 2:  lib/sccz80_rules.2, lib/sccz80_rules.1
   -O 3+: lib/sccz80_rules.2, lib/sccz80_rules.1, lib/sccz80_rules.3
@@ -864,7 +864,7 @@ These hold the compiler together. A change that violates one is not a local fix.
 
 These are the places a change is most likely to go wrong.
 
-* **`codegen.c` at 6,488 lines.** It is the largest file, and it is where
+* **`codegen.c` at 6,578 lines.** It is the largest file, and it is where
   instruction legality lives. A wrong or missing CPU predicate here is the
   usual shape of a codegen bug.
 * **Parallel operator implementations.** For each width there are near-duplicate
@@ -875,9 +875,10 @@ These are the places a change is most likely to go wrong.
   clearing pending operator state at the right moment. The deferred store
   (`stage_add`) died in 2018 and is not part of this model. This is where the
   narrow-type and comparison bugs of recent history lived.
-* **Two conversion generations.** `CONVERT_*` ladders and the newer
-  `zconvert_*` functions coexist for different kinds. A conversion request that
-  reaches the wrong generation takes a path that was never tested for it.
+* **Conversion helpers.** There is no `CONVERT_*` ladder. Decimal conversions
+  are the `zconvert_*` functions, and `long` / `long long` use
+  `zconvert_to_long` and `zconvert_to_llong`. A conversion that calls the
+  wrong helper takes a path that was never tested for that width.
 * **Rules files versus compiler output.** A rules change can repair or break
   codegen invisibly. Reviewing one without the other gives a false picture.
 * **Library boundary.** Divides, wide multiplies and floating point call into
