@@ -139,6 +139,7 @@ extern void       array_set_byindex(array *arr, int index, void *elem);
 extern Type      *find_tag(const char *name);
 extern Type      *find_tag_field(Type *tag, const char *fieldname);
 extern Type      *parse_expr_type(void);
+extern int compound_literal_ahead(void);
 extern void       diagnose_incomplete_array_cast(Type *type);
 extern int        scan_trailing_storage(void);
 extern int        decl_strip_storage;

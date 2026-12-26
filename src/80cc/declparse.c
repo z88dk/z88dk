@@ -1767,7 +1767,7 @@ static int check_existing_parameter(Type *func, Type *param)
 }
 
 /* A (type){ ... } follows: a compound literal, as opposed to a parenthesised expression */
-static int compound_literal_ahead(void)
+int compound_literal_ahead(void)
 {
     int   save = lptr;
     int   found = 0;
