@@ -206,8 +206,10 @@ void attr_skip_parens(void);
 
 Type *find_enum(const char *name)
 {
-    SYMBOL *ptr = findglb(name);
+    SYMBOL *ptr = stc_find_tag(name, 0);
 
+    if ( ptr == NULL )
+        ptr = findglb(name);
     if ( ptr && ptr->ident == ID_ENUM ) {
         return ptr->ctype;
     }
@@ -288,7 +290,16 @@ Type *make_constant(const char *name, int64_t value)
     strcpy(type->name, name);
     type->value = value;
 
-    ptr = addglb(type->name, type, ID_VARIABLE, KIND_ENUM, 0, STATIK);
+    /* An enumerator declared in a block hides outer names until the block ends */
+    if ( ncmp > 0 ) {
+        ptr = stc_find_here(name);
+        if ( ptr == NULL )
+            ptr = stc_new_symbol(type->name, type, ID_VARIABLE, KIND_ENUM, 0);
+        else if ( ptr->type != KIND_ENUM || ptr->size != value )
+            multidef(name);
+    } else {
+        ptr = addglb(type->name, type, ID_VARIABLE, KIND_ENUM, 0, STATIK);
+    }
     ptr->size = value;
     ptr->isassigned = 1;
 
@@ -344,9 +355,33 @@ int ispointer(Type *type)
 
 static Type *parse_type(void);
 
+/* The key of an enum tag declared in a block. Enums are compared by key, so a tag
+   that is used again in the file gets a number: `E`, then `E_1`. */
+static char *block_enum_key(const char *name)
+{
+    typedef struct { char *key; UT_hash_handle hh; } UsedKey;
+    static UsedKey *used;
+    SYMBOL  *file_tag = findglb(name);
+    UsedKey *u;
+    char     buf[NAMESIZE + 16];
+    int      n = file_tag && file_tag->ident == ID_ENUM;
+
+    for ( ;; n++ ) {
+        snprintf(buf, sizeof(buf), n ? "%s_%d" : "%s", name, n);
+        HASH_FIND_STR(used, buf, u);
+        if ( u == NULL )
+            break;
+    }
+    u = CALLOC(1, sizeof(*u));
+    u->key = STRDUP(buf);
+    HASH_ADD_KEYPTR(hh, used, u->key, strlen(u->key), u);
+    return debug_enum_key(buf);
+}
+
 static Type *parse_enum(Type *type)
 {
     Type *ptr;
+    SYMBOL *tsym = NULL;
     Type *underlying = NULL;
     char sname[NAMESIZE];
     static int num_enums_defined = 0;
@@ -381,7 +416,10 @@ static Type *parse_enum(Type *type)
         }
     }
 
-    if ( (ptr = find_enum(sname)) == NULL ) {
+    /* `enum E { ... }` in a block is a new tag there, even if an outer one is visible */
+    int block_tag = ncmp > 0 && rcmatch('{');
+
+    if ( block_tag ? (tsym = stc_find_tag(sname, 1)) == NULL : (ptr = find_enum(sname)) == NULL ) {
         ptr = make_enum(sname);
         if ( underlying ) {
             ptr->kind = underlying->kind;
@@ -389,17 +427,23 @@ static Type *parse_enum(Type *type)
             ptr->isunsigned = underlying->isunsigned;
             ptr->isshort = underlying->isshort;
         }
-        addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
+        if ( block_tag ) {
+            ptr->enum_tag = block_enum_key(sname);
+            stc_new_symbol(sname, ptr, ID_ENUM, type->kind, 1);
+        } else
+            addglb(sname, ptr,  ID_ENUM, type->kind, 0, LSTATIC);
 
         // Forward definition
         if ( rcmatch(';')) {
             return ptr;
         }
+    } else if ( block_tag ) {
+        ptr = tsym->ctype;
     }
 
     if ( array_len(ptr->fields) && rcmatch('{')) {
         // Redefinition
-        SYMBOL *sym = findglb(sname);
+        SYMBOL *sym = block_tag ? tsym : findglb(sname);
         errorfmt("Redefinition of enum '%s', previously defined at %s",1, sname, sym->declared_location);
         junk();
     } else if ( array_len(ptr->fields) == 0 && rcmatch('{')) {
@@ -1723,7 +1767,7 @@ static int check_existing_parameter(Type *func, Type *param)
 }
 
 /* A (type){ ... } follows: a compound literal, as opposed to a parenthesised expression */
-static int compound_literal_ahead(void)
+int compound_literal_ahead(void)
 {
     int   save = lptr;
     int   found = 0;
@@ -2241,10 +2285,33 @@ void diagnose_incomplete_array_cast(Type *type)
     }
 }
 
+/* far, near, register and auto are ordinary names once an object has one of them:
+   in an expression the word is then that object. Asked before the word is read, as
+   the line it is on may be gone by the time the type turns out not to be one. */
+static int specifier_word_object(void)
+{
+    static const struct { int kw; const char *name; } words[] = {
+        { KW_FAR, "far" }, { KW_NEAR, "near" }, { KW_REGISTER, "register" }, { KW_AUTO, "auto" }
+    };
+    int kw = tk_peek_kw_at_lptr();
+
+    for ( size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++ ) {
+        if ( words[i].kw == kw ) {
+            SYMBOL *ptr = find_visible(words[i].name);
+
+            return ptr != NULL && ptr->storage != TYPDEF;
+        }
+    }
+    return 0;
+}
+
 Type *parse_expr_type(void)
 {
     int save_in_type_name = decl_in_type_name;
     Type *type;
+
+    if ( specifier_word_object() )
+        return NULL;
     decl_in_type_name = 1;
     {
         int saved_late = decl_allow_late_storage;
@@ -2318,6 +2385,7 @@ Node *declare_local(int local_static)
             } else if ( late == EXTERNAL && type != NULL && type->name[0] ) {
                 sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, EXTERNAL);
                 sym->isassigned = 1;
+                stc_declare(type->name, sym);
                 if ( cmatch('=') )
                     errorfmt("a block-scope extern cannot have an initialiser", 0);
                 array_add(arr, ast_decl(sym, NULL));
@@ -2828,6 +2896,8 @@ Type *dodeclare(enum storage_type storage)
 
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
+        if ( infunc && storage == EXTERNAL )
+            stc_declare(type->name, sym);
      
         snprintf(drop_name, sizeof(drop_name), "%s", type->name);
 

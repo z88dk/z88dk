@@ -3992,10 +3992,21 @@ static int prepush_bc_hazard(const Func *f)
     return 0;
 }
 
+/* Can control come back to block i? */
+static int bb_may_repeat(const Func *f, int i)
+{
+    for (int k = i; k < f->n_bbs; k++)
+        for (int s = 0; s < ir_bb_n_succ(&f->bbs[k]); s++) {
+            int to = ir_bb_succ_at(&f->bbs[k], s);
+            if (to >= 0 && to <= i) return 1;
+        }
+    return 0;
+}
+
 /* (c) of the above, per value rather than per function: mark[v] = 1 for a value
    WRITTEN inside an open group and read after the call that closes it, or read
-   before that write (a loop-carried value). Same emitter walk as
-   prepush_bc_hazard. */
+   before that write (a loop-carried value). In a loop the writing op's own read
+   counts, as in `while (n--) f(*p++);`. Same emitter walk as prepush_bc_hazard. */
 static void prepush_straddle_mark(const Func *f, char *mark)
 {
     int nv = f->n_vregs;
@@ -4042,7 +4053,8 @@ static void prepush_straddle_mark(const Func *f, char *mark)
             for (int k = 0; k < nu; k++) {
                 int v = u[k];
                 if (v < 0 || v >= nv || def_at[v] < 0) continue;
-                if (g < def_at[v] || (close_at[v] >= 0 && g > close_at[v]))
+                if (g < def_at[v] || (close_at[v] >= 0 && g > close_at[v])
+                    || (g == def_at[v] && bb_may_repeat(f, i)))
                     mark[v] = 1;
             }
             if (u != ub) free(u);

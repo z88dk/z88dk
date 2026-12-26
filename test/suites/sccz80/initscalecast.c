@@ -3,8 +3,7 @@
 /* A cast on a static pointer sum selects the addition's type.
    (char *) of an int array stays a one-byte step. A cast outside
    parentheses binds to the sum, so the symbol's element size is the
-   step. 80cc still scales from the symbol, so this file is not in
-   the 80cc leg. */
+   step. */
 
 int cast_a[4] = {10, 20, 30, 40};
 char *cast_c = (char *)cast_a + 2;

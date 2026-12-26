@@ -139,22 +139,17 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 # genfloat.c is the folded-float comparison. It is linked -lm, --math32,
 # and --math16 -lm. vm1 has no math16 product.
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
-# fnptrstar.c is the call through (*pp), and stdcorder.c is above.
+# farobj.c, farcall.c and farsplit.c use far and near as names, fnptrstar.c is the
+# call through (*pp), and stdcorder.c is above. sccz80 and 80cc run them all.
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
-CFILES := $(filter-out fnptrstar.c stdcorder.c,$(CFILES))
+CFILES := $(filter-out farobj.c farcall.c farsplit.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 ifneq ($(COMPILER),sccz80)
-# farobj.c and farcall.c are the specifier-word object locks. 80cc reserves far.
-# farsplit.c is a far or near operand split across a line. 80cc reserves far.
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c farobj.c farcall.c farsplit.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
 endif
-# unaryplus.c is C90 unary +. sizeofsign.c is the unsigned sizeof result.
+# unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
-# 80cc still rejects unary + and still types sizeof as signed int.
-# initscalecast.c scales a static sum by the cast type. 80cc uses the symbol.
-# initscaleaddr.c steps &object, &member and &array. 80cc uses the symbol.
-# bfpromote.c is unsigned bit-field promotion. 80cc still promotes those
-# fields as unsigned int.
+# 80cc still rejects unary +.
 # fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
 # labeltd.c is a label in the typedef namespace. 80cc still rejects it.
 # knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
@@ -164,20 +159,17 @@ endif
 # implicit.c is an omitted type. 80cc still rejects that declaration.
 # subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
 # tagblock.c is a block-scope tag. 80cc still keeps one tag scope.
-# enumcscope.c is a block-scope enumerator. 80cc still keeps the outer value.
 # braceelide.c is C90 brace elision, including a char array written as
 # characters. 80cc accepts the int forms and still rejects that char list.
 # widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
 # 80cc still rejects the L prefix.
-# externshadow.c is a block extern that hides an automatic, including an
-# array and a function. 80cc still subscripts and calls that automatic.
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c sizeofsign.c initscalecast.c initscaleaddr.c bfpromote.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c enumcscope.c braceelide.c widelit.c t17_ptrarray.c externshadow.c,$(CFILES))
+CFILES := $(filter-out unaryplus.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

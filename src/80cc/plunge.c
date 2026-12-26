@@ -318,6 +318,45 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
     }
 }
 
+/* An array operand of + or - is the address of its first element. A named array is
+   marked as an address by primary(), but not a row of a 2D array, `m[i]`, and then
+   `m[i] + n` stepped by bytes. The tree of a row or of a member is `base + offset`
+   and has the type of the base; a difference divides by that type's element, so
+   give it the right one. */
+static void decay_array(LVALUE *lval)
+{
+    if (!lval->ltype || lval->ltype->kind != KIND_ARRAY || !lval->ltype->ptr)
+        return;
+    if (lval->ptr_type == KIND_NONE) {
+        lval->ptr_type = lval->ltype->ptr->kind;
+        lval->val_type = KIND_PTR;
+    }
+    if (lval->node && lval->node->ast_type != AST_STR_LIT
+        && !((lval->node->ast_type == AST_GLOBAL_VAR || lval->node->ast_type == AST_LOCAL_VAR)
+             && lval->node->sym && lval->node->sym->ctype == lval->ltype))
+        lval->node = ast_cast(make_pointer(lval->ltype->ptr), lval->node);
+}
+
+/* The tree of a sum. The type that decay_array() put on an array operand goes round
+   the whole sum, so that `p->array + 1` still folds to one offset. */
+static Node *sum_node(int ast_type, LVALUE *lval, LVALUE *lval2)
+{
+    Node *l = lval->node, *r = lval2->node, *sum;
+    Type *type = NULL;
+
+    if (l && l->ast_type == OP_CAST && lval->ltype->kind == KIND_ARRAY
+        && lval2->ptr_type == KIND_NONE) {
+        type = l->type;
+        l = l->operand;
+    } else if (r && r->ast_type == OP_CAST && lval2->ltype->kind == KIND_ARRAY
+               && lval->ptr_type == KIND_NONE && ast_type == OP_ADD) {
+        type = r->type;
+        r = r->operand;
+    }
+    sum = ast_binop(ast_type, l, r);
+    return type ? ast_cast(type, sum) : sum;
+}
+
 /*
  * binary plunge to lower level (for +/-)
  */
@@ -325,12 +364,14 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
 {
     int lhs_val_type, rhs_val_type;
 
+    decay_array(lval);
     lhs_val_type = lval->val_type;
     if (lval->is_const) {
         int doconst_oper = 0;
         /* constant on left not yet loaded */
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        decay_array(lval2);
 
         /* Symmetric `int + ptr` pointer scaling: when RHS is the
            pointer, the LHS integer constant needs scaling by pointee
@@ -343,8 +384,16 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
             && lval2->ltype->ptr->size > 1) {
             lval->node = ast_binop(OP_MULT, lval->node,
                 ast_literal(type_int, (zdouble)lval2->ltype->ptr->size));
+            lval->const_val *= lval2->ltype->ptr->size;
         }
-        lval->node = ast_binop(ast_type, lval->node, lval2->node);
+        /* `(int *)0x4000 + n`: a constant pointer steps by its element as any other */
+        if (lval->ptr_type != KIND_NONE && lval2->ptr_type == KIND_NONE
+            && lval->ltype && lval->ltype->ptr && lval->ltype->ptr->size > 1) {
+            lval2->node = ast_binop(OP_MULT, lval2->node,
+                ast_literal(type_int, (zdouble)lval->ltype->ptr->size));
+            lval2->const_val *= lval->ltype->ptr->size;
+        }
+        lval->node = sum_node(ast_type, lval, lval2);
         rhs_val_type = lval2->val_type;
 
 
@@ -410,6 +459,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
 
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        decay_array(lval2);
         /* Pointer arithmetic: scale the RHS by pointee size before
            the OP_ADD/OP_SUB so the IR emits a plain byte-offset binop
            (`int *p; p + i` → `*(p + i*2)`, `p + 5` → `*(p + 10)`).
@@ -434,7 +484,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
             lval->node = ast_binop(OP_MULT, lval->node,
                 ast_literal(type_int, (zdouble)lval2->ltype->ptr->size));
         }
-        lval->node = ast_binop(ast_type, lval->node, lval2->node);
+        lval->node = sum_node(ast_type, lval, lval2);
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
             /* constant on right */
@@ -482,7 +532,18 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
         if (ast_type == OP_ADD) 
             lval->const_val += lval2->const_val;
         else if (ast_type == OP_SUB)
+        {
             lval->const_val -= lval2->const_val;
+            /* the difference of two constant pointers is in elements */
+            if (lval->ptr_type != KIND_NONE && lval2->ptr_type != KIND_NONE
+                && lval->ltype && lval->ltype->ptr) {
+                int bytes = (int16_t)(int64_t)lval->const_val;
+                int elem = lval->ltype->ptr->size;
+
+                lval->const_val = elem > 1 ? bytes / elem : bytes;
+                lval->node = ast_literal(type_int, lval->const_val);
+            }
+        }
         else
             lval->const_val = 0;
         // Promote as necessary

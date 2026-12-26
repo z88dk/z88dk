@@ -3674,6 +3674,21 @@ static int build_muldiv_float(Builder *b, Node *n, int *handled)
     return -1;
 }
 
+/* The width of a global that an assignment operator updates. The first member of a
+   struct, or the first element of an array, is also written as the bare symbol: the
+   width is then that of the member, not of the symbol. */
+static int global_lvalue_width(const Node *lv, const SYMBOL *g)
+{
+    Kind k = (Kind)g->type;
+    int  w;
+
+    if (g->ctype && lv->type
+        && (g->ctype->kind == KIND_STRUCT || g->ctype->kind == KIND_ARRAY))
+        k = lv->type->kind;
+    w = width_for_kind(k);
+    return w > 0 ? w : 2;
+}
+
 /* Integer compound-assign RMW: load the lvalue (bitfield/local/global/deref),
    combine in place with op k, store back. */
 static int build_compound_int(Builder *b, Node *n, OpKind k)
@@ -3799,8 +3814,7 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
     if (n->left->operand->ast_type == AST_GLOBAL_VAR) {
         SYMBOL *gsym = n->left->operand->sym;
         if (!gsym) return build_fail("compound op= on null global sym");
-        int gv_w = 2;
-        { int w = width_for_kind((Kind)gsym->type); if (w > 0) gv_w = w; }
+        int gv_w = global_lvalue_width(n->left, gsym);
         int loaded_g = new_temp(b, gv_w);
         b->f->vregs[loaded_g].width = (int16_t)gv_w;
         Op *ld_g = ir_op_emit(cur_bb(b), IR_LD_MEM);
@@ -3964,6 +3978,23 @@ static int build_div_exceeds(Builder *b, int l, int width, int want_rem)
    store back. */
 static int build_compound_muldiv(Builder *b, Node *n)
 {
+    /* A bit-field: the plain operation on its value, then a store into the field. The
+       paths below work on the whole storage unit and would change its neighbours. */
+    if (n->left->type && n->left->type->bit_size > 0) {
+        Type *bft = n->left->type;
+        Node *val = n->left, *bin;
+        int res;
+
+        if (bft->kind == KIND_INT && bft->isunsigned && bft->bit_size < 16)
+            val = ast_cast(type_int, val);
+        bin = ast_binop(n->ast_type == OP_AMULT ? OP_MULT
+                        : n->ast_type == OP_ADIV ? OP_DIV : OP_MOD, val, n->right);
+        ast_normalize_types(bin);
+        res = build_expr(b, bin);
+        if (res < 0) return -1;
+        res = trunc_to_width(b, res, 2);
+        return emit_bitfield_store(b, n->left->operand, bft, res, bft->isunsigned);
+    }
 
     int is_local  = (n->left->operand->ast_type == AST_LOCAL_VAR);
     int is_global = (n->left->operand->ast_type == AST_GLOBAL_VAR);
@@ -3982,8 +4013,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
         gsym_md = n->left->operand->sym;
         if (!gsym_md)
             return build_fail("compound *=/div/mod on null global sym");
-        elem_w = 2;
-        { int w = width_for_kind((Kind)gsym_md->type); if (w > 0) elem_w = w; }
+        elem_w = global_lvalue_width(n->left, gsym_md);
         elem_kind = (elem_w == 1) ? KIND_CHAR
                   : (elem_w == 2) ? KIND_INT : KIND_LONG;
         lhs_v = new_temp_kind(b, elem_kind);
@@ -5315,7 +5345,13 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             int fp = emit_far_symaddr(b, n->operand->sym);
             return emit_far_load(b, fp, ek, ew, uns);
         }
-        if (n->operand && n->operand->ast_type == AST_GLOBAL_VAR) {
+        /* A wide value (long long, or a double in the accumulator) that is the first
+           thing in a struct or an array goes through its address, below. */
+        if (n->operand && n->operand->ast_type == AST_GLOBAL_VAR
+            && !(n->operand->sym && n->type
+                 && ((Kind)n->operand->sym->type == KIND_STRUCT
+                     || (Kind)n->operand->sym->type == KIND_ARRAY)
+                 && (is_acc_int_kind(n->type->kind) || is_acc_float_kind(n->type->kind)))) {
             /* Same width sourcing as the bare-AST_GLOBAL_VAR case
                above, so OP_DEREF(global long) keeps its width. For
                ARRAY globals the deref reads ELEMENT 0 (the parser
@@ -5328,7 +5364,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                member read (`g.i[0]`, struct sym, offset 0) to this
                bare-global shape: KIND_STRUCT has no usable elem in
                ctype->ptr. */
-            if (n->type && is_register_int_kind(n->type->kind)) {
+            if (n->type && (is_register_int_kind(n->type->kind)
+                            || is_register_float_kind(n->type->kind))) {
                 int w = type_width(n->type);
                 if (w > 0) gv_w = w;
                 gs = NULL;   /* width resolved; skip sym fallback */
@@ -6398,6 +6435,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            return old (post) / new (pre). Local + global lvalues. */
         {
             Kind lvk = n->operand->type ? n->operand->type->kind : KIND_NONE;
+            /* the first thing in a struct or an array: the step has its type */
+            if ((lvk == KIND_STRUCT || lvk == KIND_ARRAY)
+                && n->operand->ast_type == AST_GLOBAL_VAR && n->type)
+                lvk = n->type->kind;
             int dec = is_acc_float_kind(lvk) || is_register_float_kind(lvk)
                    || lvk == KIND_ACCUM16 || lvk == KIND_ACCUM32;
             if (dec && n->operand->ast_type == AST_LOCAL_VAR && n->operand->sym) {
@@ -6551,7 +6592,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         if (n->operand->ast_type == OP_DEREF && n->operand->operand) {
             addr_node = n->operand->operand;
         } else if (n->operand->ast_type == OP_ADD
-                || n->operand->ast_type == OP_SUB) {
+                || n->operand->ast_type == OP_SUB
+                || n->operand->ast_type == OP_CAST        /* (*(int *)0x4000)++ */
+                || n->operand->ast_type == OP_ADDR        /* (*(&a[1] + 0))++ */
+                || n->operand->ast_type == AST_LITERAL) {
             addr_node = n->operand;
         }
         if (!addr_node)
@@ -7424,15 +7468,23 @@ static int build_assign(Builder *b, Node *n)
        conversion and store the raw integer bits. */
     {
         Kind ldk = n->left->type ? n->left->type->kind : KIND_NONE;
-        /* Only a folded bare register-float array (`f16_arr[0] = 100` /
-           `f32_arr[0] = 100`, n->left is the bare array var) needs unwrapping
-           to the element here. _Accum / acc-double arrays are already scaled
-           by the dst_accum path above (unwrapping them would double-convert),
-           and a deref `*p` carries its pointee kind with its own store-side
-           conversion. */
-        if (ldk == KIND_ARRAY && n->left->type->ptr
-            && is_register_float_kind(n->left->type->ptr->kind))
-            ldk = n->left->type->ptr->kind;
+        /* The first element of a float array (`fa[0] = i`, `f2[0][0] = i`) is the bare
+           array variable: unwrap it to the element. Any other element is an address,
+           and is converted at its store below: doing it here as well stored 0. An
+           _Accum array is scaled by the dst_accum path above. */
+        if (ldk == KIND_ARRAY && n->left->ast_type != AST_GLOBAL_VAR)
+            ldk = KIND_NONE;
+        if (ldk == KIND_ARRAY && n->left->type->ptr) {
+            Type *et = n->left->type->ptr;
+
+            while (et->kind == KIND_ARRAY && et->ptr) et = et->ptr;
+            if (is_register_float_kind(et->kind) || is_acc_float_kind(et->kind))
+                ldk = et->kind;
+        }
+        /* The first member of a struct is the bare struct variable here, and the
+           assignment has the member's type. */
+        if (ldk == KIND_STRUCT && n->left->ast_type == AST_GLOBAL_VAR && n->type)
+            ldk = n->type->kind;
         rhs_v = coerce_int_to_float_kind(b, rhs_v, n->right, ldk);
     }
     /* Symmetric: storing a float/double into an integer lvalue
@@ -7504,7 +7556,8 @@ static int build_assign(Builder *b, Node *n)
            aggregate path above. */
         Kind gk = n->left->sym ? (Kind)n->left->sym->type : KIND_NONE;
         int elem_w;
-        if (n->type && is_register_int_kind(n->type->kind)) {
+        if (n->type && (is_register_int_kind(n->type->kind)
+                        || is_register_float_kind(n->type->kind))) {
             /* OP_ASSIGN's own type IS the stored value type —
                and the only reliable source when the parser folds
                `g.member = X` / `g_arr[0] = X` to a bare-global
@@ -7833,6 +7886,11 @@ static int build_assign(Builder *b, Node *n)
                 && (kind_is_floating(n->left->type->ptr->kind)
                     || n->left->type->ptr->kind == KIND_LONGLONG))
                 vk = n->left->type->ptr->kind;
+            /* A _Float16 is stored as any 2-byte element, once it is one. */
+            if (vk == KIND_FLOAT16) {
+                rhs_v = coerce_int_to_float_kind(b, rhs_v, n->right, vk);
+                if (rhs_v < 0) return -1;
+            }
             if (is_acc_float_kind(vk) || vk == KIND_DOUBLE
                 || vk == KIND_FLOAT) {
                 /* Coerce an INTEGER rhs to the float kind (`o[i] = 0` →

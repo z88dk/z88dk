@@ -1031,6 +1031,15 @@ static int gen_br_cond(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* v is about to be stepped in its home register: a copy of it elsewhere keeps the
+   old value. */
+static void drop_copies_of(int v, PhysReg home)
+{
+    if (L.rs.hl == v) invalidate_hl_cache();
+    if (home != IR_PR_DE && L.rs.de == v) invalidate_de_cache();
+    if (home != IR_PR_BC && L.rs.bc == v) invalidate_bc_cache();
+}
+
 /* Fused byte copy-loop step (`while ((*d++ = *s++))`): load *s into A, store to
    *d, step both pointers by imm (±1), then `or a; jp z` to the exit label. The
    byte rides A across the store (which preserves it) and the test — no temp
@@ -1044,8 +1053,10 @@ static int gen_copy_step_brz(FILE *out, Func *f, const Op *op)
     const char *inc = step > 0 ? "inc" : "dec";
     /* A = *s ; s += step */
     if (vreg_in_pr_bc(f, s)) {
+        drop_copies_of(s, IR_PR_BC);
         emit(out, "ld\ta,(bc)"); emit(out, "%s\tbc", inc); cache_bc(s);
     } else if (vreg_in_pr_de(f, s)) {
+        drop_copies_of(s, IR_PR_DE);
         emit(out, "ld\ta,(de)"); emit(out, "%s\tde", inc); cache_de(s);
     } else {
         load_to_hl(out, f, s);
@@ -1057,8 +1068,10 @@ static int gen_copy_step_brz(FILE *out, Func *f, const Op *op)
     invalidate_a_cache();          /* A holds a transient byte, no vreg claims it */
     /* *d = A ; d += step */
     if (vreg_in_pr_bc(f, d)) {
+        drop_copies_of(d, IR_PR_BC);
         emit(out, "ld\t(bc),a"); emit(out, "%s\tbc", inc); cache_bc(d);
     } else if (vreg_in_pr_de(f, d)) {
+        drop_copies_of(d, IR_PR_DE);
         emit(out, "ld\t(de),a"); emit(out, "%s\tde", inc); cache_de(d);
     } else {
         load_to_hl(out, f, d);
@@ -5720,10 +5733,11 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
             /* PR_BC byte pointer `*p++`/`*p--`: `ld a,(bc); inc/dec bc`
                steps the pointer in place with no HL copy-out/copy-back
                (the old `ld hl,bc; ld a,(hl); inc hl; ld c,l; ld b,h`).
-               `ld a,(bc)` is the direct 16-bit indirect byte load; HL/DE
-               caches are left untouched. Byte-array stride is ±1. */
+               `ld a,(bc)` is the direct 16-bit indirect byte load; HL and DE
+               are left alone. Byte-array stride is ±1. */
             if (vreg_in_pr_bc(f, base)
                 && (op->mem.post_step == 1 || op->mem.post_step == -1)) {
+                drop_copies_of(base, IR_PR_BC);
                 emit(out, "ld\ta,(bc)");               /* A = *p */
                 emit(out, op->mem.post_step > 0 ? "inc\tbc" : "dec\tbc");
                 cache_bc(base);                        /* BC = p±1 (live base) */
@@ -5737,6 +5751,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
                */
             if (vreg_in_pr_de(f, base)
                 && (op->mem.post_step == 1 || op->mem.post_step == -1)) {
+                drop_copies_of(base, IR_PR_DE);
                 emit(out, "ld\ta,(de)");               /* A = *p */
                 emit(out, op->mem.post_step > 0 ? "inc\tde" : "dec\tde");
                 cache_de(base);                        /* DE = p±1 (live base) */
@@ -8845,7 +8860,10 @@ static int gen_mul(FILE *out, Func *f, const Op *op)
 {
     int uns = (op->imm != 0);
 
-    if (f->vregs[op->src[0]].width == 2) {
+    /* narrow-byte may have made one operand of a word multiply a byte: that is still
+       a word multiply. */
+    if (f->vregs[op->src[0]].width == 2
+        || ((IS_KC160() || IS_R800()) && f->vregs[op->src[1]].width == 2)) {
         /* kc160/r800 16x16 -> low 16, or (r800 only) the full 32-bit widening
            product straight from the instruction - dst width tells them
            apart (emit_ir_mul's width-4 caller is the narrow-mul widening

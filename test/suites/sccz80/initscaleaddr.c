@@ -3,7 +3,7 @@
 /* &object, &member and &array in a static initialiser step by the
    addressed type. An array is not decayed, so &array steps by the
    whole array. A cast written on that operand still selects the
-   step. 80cc scales from the symbol, so this file is not in that leg. */
+   step. */
 
 struct AdS { int a; int b; };
 int ad_a[4] = {10, 20, 30, 40};
@@ -44,8 +44,6 @@ int *ad_rowc = &ad_rowm[0][1] + 1;
 struct AdA { int v[3]; };
 struct AdA ad_aa = {{7, 8, 9}};
 int *ad_ms = &ad_aa.v[1] + 1;
-/* 80cc rejects &"s"[i] + n and an int cast step, and it folds
-   "s" - 1 + 2 as one subtraction. Those stay on this sccz80 leg. */
 char *ad_sm = "abcd" - 1 + 2;
 char *ad_sc = (int *)"wxyz" + 1;
 char *ad_sa = &"hello"[1] + 2;

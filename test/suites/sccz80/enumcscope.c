@@ -3,8 +3,7 @@
 
 /* Enumerators have the scope of their declaration. An inner one
    hides an outer enumerator or a local, and the outer binding is
-   still there after the block.
-   80cc still keeps the outer value, so this file is not on that leg. */
+   still there after the block. */
 
 enum E { A = 1 };
 

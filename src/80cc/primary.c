@@ -82,13 +82,8 @@ int primary_keep_object;
    constant (constexpr, or an implicitly constexpr const, N3833). */
 SYMBOL *find_const_object(const char *name)
 {
-    SYMBOL *ptr = findloc((char *)name);
+    SYMBOL *ptr = find_visible(name);
 
-    if ( ptr && !stc_shadows(name, ptr->level) )
-        return ptr->constexpr_valid ? ptr : NULL;
-    ptr = findstc((char *)name);
-    if ( !ptr )
-        ptr = findglb(name);
     return ptr && ptr->constexpr_valid ? ptr : NULL;
 }
 
@@ -634,7 +629,7 @@ static int bitfield_step_rewrite(LVALUE *lval, int ast_type)
 {
     if (!lval->ltype || lval->ltype->bit_size <= 0) return 0;
     int add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
-    rvalue(lval);                       /* -> OP_DEREF carrying the bitfield */
+    rvalue_updated(lval);               /* -> OP_DEREF carrying the bitfield */
     lval->node = ast_binop(add ? OP_AADD : OP_ASUB, lval->node,
                            ast_literal(type_int, 1));
     if (lval->symbol) lval->symbol->isassigned = YES;
@@ -750,7 +745,7 @@ void store(LVALUE* lval)
 }
 
 
-void rvalue(LVALUE* lval)
+static void load_lvalue(LVALUE *lval)
 {
     /* C2y (N3481, Slay Some Earthly Demons XVI): the value of an lvalue of
        incomplete type other than an array is never needed, though its
@@ -775,6 +770,25 @@ void rvalue(LVALUE* lval)
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }
     if (lval->cast_type) docast(lval, lval);
+}
+
+void rvalue(LVALUE* lval)
+{
+    load_lvalue(lval);
+    /* C 6.3.1.1: an unsigned bit-field narrower than int is an int once it is read,
+       as an int holds all its values. A 16-bit one stays unsigned. */
+    if ( lval->ltype && lval->ltype->kind == KIND_INT && lval->ltype->isunsigned
+         && lval->ltype->bit_size > 0 && lval->ltype->bit_size < 16 ) {
+        lval->node = ast_cast(type_int, lval->node);
+        lval->ltype = type_int;
+    }
+}
+
+/* The value of the object an assignment operator writes back to. The tree stays the
+   plain load, which says where the bit-field is. */
+void rvalue_updated(LVALUE *lval)
+{
+    load_lvalue(lval);
 }
 
 #define CHECK(v, min, max) do { \

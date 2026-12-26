@@ -1166,6 +1166,14 @@ divconst_off.bin: $(SOURCES) divconst.c
 	@$(MACHINE)  $@ || { echo "$(RED)" `date +%H:%M:%S` " Test failure $(RESET)" ; exit 1; }
 all: divconst_off.bin
 $(call longir,callkeep,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,blockscope,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,ptrrow,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,addrinit,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,sizeofbits,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,fixedaddr,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,firstmember,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,stepargs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,f16store,std fp,--math32 -lmath16)
 $(call longir,fnptrregs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,parambyte,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,bytediv,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
@@ -3183,6 +3191,15 @@ constnamed_reject.ok: constnamed_reject.c
 	  zcc +test -vn -compiler=80cc -DT_EXPLICIT -Cc--reject=$$r -c $< -o constnamed_reject.o >/dev/null 2>&1 || { echo "constnamed: --reject=$$r broke an explicit constexpr"; exit 1; }; \
 	done
 	@rm -f constnamed_reject.o
+	@touch $@
+all: addrinit_reject.ok
+addrinit_reject.ok: addrinit_reject.c
+	@zcc +test -vn -compiler=80cc -c $< -o addrinit_reject.o >/dev/null 2>&1 || { echo "addrinit_reject: the default does not compile"; exit 1; }
+	@for t in 'p' 'p+1' '&p[2]' 's.z' 'x' 'sp->v' '&sp->n'; do \
+	  out=$$(zcc +test -vn -compiler=80cc "-DBAD=$$t" -c $< -o addrinit_reject.o 2>&1) && { echo "addrinit_reject: $$t compiles but must not"; exit 1; }; \
+	  echo "$$out" | grep -q 'not a compile-time constant' || { echo "addrinit_reject: $$t failed for another reason: $$out"; exit 1; }; \
+	done
+	@rm -f addrinit_reject.o
 	@touch $@
 # Incomplete-type diagnostics: the default file must build, and each
 # -DCASE=n must be turned away with the named diagnostic.
