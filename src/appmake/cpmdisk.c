@@ -1220,6 +1220,7 @@ static void cpm_write_file(disc_handle* h, char *filename, void* data, size_t le
     uint8_t direntry[32];
     int i, j, current_extent;
     int extents_per_entry = h->spec.byte_size_extents ? 16 : 8;
+    size_t entry_size = extents_per_entry * h->spec.extent_size;
 
     directory_offset = find_first_free_directory_entry(h);
     // Now, write the directory entry, we can start from extent 1
@@ -1229,7 +1230,7 @@ static void cpm_write_file(disc_handle* h, char *filename, void* data, size_t le
 
     memcpy(h->image + offset, data, len);
 
-    for (i = 0; i <= (num_extents / extents_per_entry); i++) {
+    for (i = 0; i == 0 || i * extents_per_entry < num_extents; i++) {
         int extents_to_write;
 
         memset(direntry, 0, sizeof(direntry));
@@ -1239,7 +1240,7 @@ static void cpm_write_file(disc_handle* h, char *filename, void* data, size_t le
         direntry[12] = i; // Extent number
         direntry[13] = 0;
         direntry[14] = 0;
-        if (num_extents - (i * extents_per_entry) > extents_per_entry) {
+        if (len - (i * entry_size) >= entry_size) {
             direntry[15] = 0x80;
             extents_to_write = extents_per_entry;
         } else {
