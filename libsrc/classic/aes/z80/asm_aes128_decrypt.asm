@@ -19,16 +19,10 @@
     SECTION code_clib
 
     PUBLIC  asm_aes128_decrypt
-    PUBLIC  asm_aes_invsub
-    PUBLIC  asm_aes_invshift
-    PUBLIC  asm_aes_invmix
     EXTERN  asm_aes_addkey
-    EXTERN  asm_aes_gf_inv
-    EXTERN  asm_aes_xtime
-    EXTERN  asm_aes_mix
-    defc    asm_aes_invsub = aes_invsub
-    defc    asm_aes_invshift = aes_invshift
-    defc    asm_aes_invmix = aes_invmix
+    EXTERN  asm_aes_invshift
+    EXTERN  asm_aes_invsub
+    EXTERN  asm_aes_invmix
 
 asm_aes128_decrypt:
     push    hl
@@ -38,8 +32,8 @@ asm_aes128_decrypt:
     pop     hl
     call    asm_aes_addkey
     push    de
-    call    aes_invshift
-    call    aes_invsub
+    call    asm_aes_invshift
+    call    asm_aes_invsub
     pop     de
     ld      c, 9
 aes_dec_round:
@@ -51,9 +45,9 @@ aes_dec_round:
     pop     hl
     call    asm_aes_addkey
     push    de
-    call    aes_invmix
-    call    aes_invshift
-    call    aes_invsub
+    call    asm_aes_invmix
+    call    asm_aes_invshift
+    call    asm_aes_invsub
     pop     de
     pop     bc
     dec     c
@@ -65,153 +59,3 @@ aes_dec_round:
     ld      de, hl
     pop     hl
     jp      asm_aes_addkey
-
-aes_invsub:
-    push    hl
-    ld      b, 16
-aes_is_b:
-    push    bc
-    ld      a, (hl)
-    call    aes_invsbox
-    ld      (hl+), a
-    pop     bc
-    djnz    aes_is_b
-    pop     hl
-    ret
-
-; A -> A. Tails into the field inverse, which keeps HL.
-aes_invsbox:
-    ld      c, a
-    rrca
-    rrca
-    ld      b, a
-    ld      a, c
-    rrca
-    rrca
-    rrca
-    rrca
-    rrca
-    xor     b
-    ld      b, a
-    ld      a, c
-    rlca
-    xor     b
-    xor     0x05
-    jp      asm_aes_gf_inv
-
-aes_invshift:
-    push    hl
-    ld      de, hl
-    ld      hl, 13
-    add     hl, de
-    ld      c, (hl)
-    ld      hl, 9
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 13
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 5
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 9
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 1
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 5
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 1
-    add     hl, de
-    ld      (hl), c
-    ld      hl, 2
-    add     hl, de
-    ld      c, (hl)
-    ld      hl, 10
-    add     hl, de
-    ld      a, (hl)
-    ld      (hl), c
-    ld      hl, 2
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 6
-    add     hl, de
-    ld      c, (hl)
-    ld      hl, 14
-    add     hl, de
-    ld      a, (hl)
-    ld      (hl), c
-    ld      hl, 6
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 3
-    add     hl, de
-    ld      c, (hl)
-    ld      hl, 7
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 3
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 11
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 7
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 15
-    add     hl, de
-    ld      a, (hl)
-    ld      hl, 11
-    add     hl, de
-    ld      (hl), a
-    ld      hl, 15
-    add     hl, de
-    ld      (hl), c
-    pop     hl
-    ret
-
-; u = xtime(xtime(a0^a2)), v = xtime(xtime(a1^a3)), then forward mix.
-aes_invmix:
-    push    hl
-    ld      b, 4
-aes_im_col:
-    push    bc
-    ld      a, (hl+)
-    ld      e, a
-    ld      a, (hl+)
-    ld      d, a
-    ld      a, (hl+)
-    xor     e
-    call    asm_aes_xtime
-    call    asm_aes_xtime
-    ld      c, a
-    ld      a, (hl)
-    xor     d
-    call    asm_aes_xtime
-    call    asm_aes_xtime
-    ld      b, a
-    ld      a, (hl)
-    xor     b
-    ld      (hl-), a
-    ld      a, (hl)
-    xor     c
-    ld      (hl-), a
-    ld      a, (hl)
-    xor     b
-    ld      (hl-), a
-    ld      a, (hl)
-    xor     c
-    ld      (hl), a
-    inc     hl
-    inc     hl
-    inc     hl
-    inc     hl
-    pop     bc
-    dec     b
-    jp      nz, aes_im_col
-
-    pop     hl
-    jp      asm_aes_mix

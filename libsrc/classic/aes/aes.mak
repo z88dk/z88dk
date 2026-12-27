@@ -1,13 +1,25 @@
 # Classic AES. One object per entry, same split as classic/crc.
 #
-# Round cores stay in the CPU directory. Each public entry is its own
-# file there: <name>.asm is the smallc caller-cleanup preamble and
+# Each round helper is its own file in the CPU directory and is called
+# through EXTERN. <name>.asm is the smallc caller-cleanup preamble and
 # <name>_callee.asm is the smallc callee. Classic SDCC uses those
 # entries. _name is a second label on the same preamble, and ___name
 # is the classic clang alias. There is no right-to-left object.
 
 AES_OBJECTS := \
-	aes_xtime.o \
+	asm_aes_addkey.o \
+	asm_aes_gf_inv.o \
+	asm_aes_gf_mul.o \
+	asm_aes_invmix.o \
+	asm_aes_invsbox.o \
+	asm_aes_invshift.o \
+	asm_aes_invsub.o \
+	asm_aes_mix.o \
+	asm_aes_mixcol.o \
+	asm_aes_sbox.o \
+	asm_aes_shiftrows.o \
+	asm_aes_subbytes.o \
+	asm_aes_xtime.o \
 	asm_aes128_decrypt.o \
 	asm_aes128_encrypt.o \
 	asm_aes128_setkey.o \

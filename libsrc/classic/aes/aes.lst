@@ -1,4 +1,16 @@
-classic/aes/obj/${TYPE}/aes_xtime
+classic/aes/obj/${TYPE}/asm_aes_addkey
+classic/aes/obj/${TYPE}/asm_aes_gf_inv
+classic/aes/obj/${TYPE}/asm_aes_gf_mul
+classic/aes/obj/${TYPE}/asm_aes_invmix
+classic/aes/obj/${TYPE}/asm_aes_invsbox
+classic/aes/obj/${TYPE}/asm_aes_invshift
+classic/aes/obj/${TYPE}/asm_aes_invsub
+classic/aes/obj/${TYPE}/asm_aes_mix
+classic/aes/obj/${TYPE}/asm_aes_mixcol
+classic/aes/obj/${TYPE}/asm_aes_sbox
+classic/aes/obj/${TYPE}/asm_aes_shiftrows
+classic/aes/obj/${TYPE}/asm_aes_subbytes
+classic/aes/obj/${TYPE}/asm_aes_xtime
 classic/aes/obj/${TYPE}/asm_aes128_decrypt
 classic/aes/obj/${TYPE}/asm_aes128_encrypt
 classic/aes/obj/${TYPE}/asm_aes128_setkey
