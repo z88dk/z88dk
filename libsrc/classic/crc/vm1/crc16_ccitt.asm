@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; VM1 CRC-16/CCITT-FALSE. The 8080 register plan: state in HL, source
 ; in DE, count in BC. ld hl,sp+n is ld hl,nn / add hl,sp, not the RS
 ; prefix. ld a,(de+) is ld a,(de) / inc de. djnz is dec b / jp nz.
 ; No pop af: F bit 3 is the data-bank flag.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; asm entry: HL = crc, DE = source, BC = count, and only the return
 ; is on the stack. Returns HL.

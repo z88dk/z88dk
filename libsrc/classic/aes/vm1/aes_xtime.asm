@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; GF(2^8) for AES. Polynomial 0x11b, reduced as xtime: shift, and
 ; xor 0x1b when the high bit was set. No table.
@@ -5,7 +6,6 @@
 ; asm_aes_xtime preserves BC, DE, and HL. The others preserve HL and
 ; destroy BC and DE. The core does not use IX.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; VM1. jr assembles as jp. $18 is sub hl,de. add a,a is
 ; the xtime shift. The core has no index register.

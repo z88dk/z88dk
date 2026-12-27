@@ -1,8 +1,8 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Reflected CRC-32, polynomial 0xEDB88320. Size core: one right-shift
 ; step under an 8-trip djnz, not the unrolled speed sequence.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Z80 family. z180, z80n, ez80, rabbit, kc160, and ixiy assemble this
 ; file. ixiy passes -IXIY, and the source still writes IX.

@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; gbz80 CRC-16/CCITT-FALSE. State in HL, source in DE, count in BC.
 ; ld hl,sp+n is the native F8 form. ld a,(de+) is ld a,(de) / inc de.
 ; djnz is dec b / jr nz. ex (sp),hl is not used. The callee swaps the
 ; buried CRC up with byte stores, then pops it.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; asm entry: HL = crc, DE = source, BC = count, and only the return
 ; is on the stack. Returns HL.

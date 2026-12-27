@@ -1,7 +1,7 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8085 CRC-16/CCITT-FALSE. State in HL, source in DE, count in BC.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Where DE is dead, a stack address is ld de,sp+n / ex de,hl (LDSI).
 ; ld hl,sp+n is only used while DE is live. The source byte is

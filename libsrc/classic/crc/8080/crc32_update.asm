@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8080 CRC-32 size core. State is BC:DE so HL can stay the source
 ; (B is bits 31-24, E is bits 7-0). The count sits in the stack slot
@@ -5,7 +6,6 @@
 ; the optshape size reference. No index registers. The shift is
 ; or a / rra, not a 16-bit rotate.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.

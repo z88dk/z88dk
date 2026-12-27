@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 key schedule into a 176-byte caller context.
 ; Entry: HL = context, DE = 16-byte key. No IX. No static state.
@@ -10,7 +11,6 @@
 ; smallc stack, low address first: ret, key, ctx.
 ; sdccdecl stack: ret, ctx, key.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8085. DE is free at each frame access, so the address is
 ; ld de,sp+n and a word is ld hl,(de) or ld (de),hl. LDSI

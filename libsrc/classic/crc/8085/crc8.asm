@@ -1,8 +1,8 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8085 CRC-8. State in L, source in DE, count in BC. H is cleared
 ; on entry.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Where DE is dead, a stack address is ld de,sp+n / ex de,hl.
 ; The sdccdecl CRC is one byte, so the buffer is at SP+3.

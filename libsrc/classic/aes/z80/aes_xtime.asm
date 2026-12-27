@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; GF(2^8) for AES. Polynomial 0x11b, reduced as xtime: shift, and
 ; xor 0x1b when the high bit was set. No table.
@@ -5,7 +6,6 @@
 ; asm_aes_xtime preserves BC, DE, and HL. The others preserve HL and
 ; destroy BC and DE. The core does not use IX.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Z80 family, also assembled for z180, z80n, ez80, rabbit,
 ; kc160, and ixiy. jr is native. The trip count sits in D.

@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 decrypt, the inverse cipher (not the equivalent inverse).
 ; Entry: HL = block, DE = context. The core does not use IX.
@@ -9,7 +10,6 @@
 ; InvShift row 3 is a left rotate by one, which undoes the forward
 ; left rotate by three.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Z80 family, also assembled for z180, z80n, ez80, rabbit,
 ; kc160, and ixiy. ld hl,sp+n is ld hl,nn / add hl,sp.

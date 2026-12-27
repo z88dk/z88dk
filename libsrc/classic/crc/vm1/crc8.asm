@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; VM1 CRC-8. The 8080 register plan: state in L, source in DE, count
 ; in BC. ld hl,sp+n is ld hl,nn / add hl,sp, not the RS prefix.
 ; ld a,(de+) is ld a,(de) / inc de. djnz is dec b / jp nz.
 ; No pop af: F bit 3 is the data-bank flag. H is cleared on entry.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; smallc passes the CRC as a word. sdccdecl passes one byte at SP+2,
 ; so the buffer sits at SP+3.

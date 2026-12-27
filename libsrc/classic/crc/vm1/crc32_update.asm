@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; VM1 CRC-32 size core. The 8080 register plan: BC:DE state, HL
 ; source, stack count. Not the 8085 ld de,sp+n form (that byte is
 ; the RS prefix here). Discarded stack words use inc sp, never pop af,
 ; because F bit 3 is the data-bank flag.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.

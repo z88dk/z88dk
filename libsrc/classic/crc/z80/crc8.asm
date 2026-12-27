@@ -1,8 +1,8 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; CRC-8, polynomial 0x07, non-reflected. Size core: one add a,a step
 ; under an 8-trip djnz. Init of crc8() is 0xFF. xorout is 0.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Z80 family. z180, z80n, ez80, rabbit, kc160, and ixiy assemble this
 ; file. ixiy passes -IXIY, and the source still writes IX.

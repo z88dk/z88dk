@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 key schedule into a 176-byte caller context.
 ; Entry: HL = context, DE = 16-byte key. No IX. No static state.
@@ -9,7 +10,6 @@
 ; smallc stack, low address first: ret, key, ctx.
 ; sdccdecl stack: ret, ctx, key.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; gbz80. add sp,n opens and closes the frame. ld hl,sp+n
 ; is native. Both force Z to 0. djnz is dec b / jr nz.

@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8080 CRC-16/CCITT-FALSE. State in HL, source in DE, count in BC.
 ; The shift is add hl,hl. The source byte is ld a,(de+), which is
 ; ld a,(de) / inc de. Pair copies are ld hl,bc. Stack addresses are
 ; ld hl,sp+n (ld hl,nn / add hl,sp). djnz is dec b / jp nz.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; asm entry: HL = crc, DE = source, BC = count, and only the return
 ; is on the stack. Returns HL.

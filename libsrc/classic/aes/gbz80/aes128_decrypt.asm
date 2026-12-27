@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 decrypt, the inverse cipher (not the equivalent inverse).
 ; Entry: HL = block, DE = context. The core does not use IX.
@@ -9,7 +10,6 @@
 ; InvShift row 3 is a left rotate by one, which undoes the forward
 ; left rotate by three.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; gbz80. ld hl,sp+n is native and forces Z to 0. (hl+) and
 ; (hl-) on A are native. djnz is dec b / jr nz. Pair copies

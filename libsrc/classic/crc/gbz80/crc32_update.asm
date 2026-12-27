@@ -1,10 +1,10 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; gbz80 CRC-32 size core. State is BC:DE (B is bits 31-24, E is
 ; bits 7-0) and the source stays in HL. The count is a stack slot.
 ; ex (sp),hl is not used. The shift is srl/rr, one step under an
 ; 8-trip counter, matching the optshape size reference.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.

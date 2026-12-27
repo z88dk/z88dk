@@ -1,8 +1,8 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; 8085 CRC-32 size core. Same BC:DE state and stack count as the
 ; 8080 core. The source byte is ld a,(hl+), which is ld a,(hl) / inc hl.
 ;
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; The reflected step is a logical right shift. rl de rotates DE left
 ; through carry (10 cycles). sra hl is an arithmetic shift that copies

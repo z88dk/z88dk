@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 encrypt. Entry: HL = block, DE = context. The block is
 ; updated in place. DE walks the round keys. HL is preserved by every
@@ -8,7 +9,6 @@
 ;
 ; FIPS-197 C.1: 00..0f / 0011..ff -> 69c4e0d86a7b0430d8cdb78070b4c55a.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; gbz80. add sp,n opens and closes the mix frame.
 ; ld hl,sp+n is native. Both force Z to 0. (hl+) and (hl-)

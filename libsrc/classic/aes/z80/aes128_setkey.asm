@@ -1,3 +1,4 @@
+; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; AES-128 key schedule into a 176-byte caller context.
 ; Entry: HL = context, DE = 16-byte key. No IX. No static state.
@@ -9,7 +10,6 @@
 ; smallc stack, low address first: ret, key, ctx.
 ; sdccdecl stack: ret, ctx, key.
 
-; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
 ;
 ; Z80 family, also assembled for z180, z80n, ez80, rabbit,
 ; kc160, and ixiy. ld hl,sp+n is ld hl,nn / add hl,sp.
