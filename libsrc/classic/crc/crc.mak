@@ -1,4 +1,4 @@
-CRC_AFILES := crc32_update.asm
+CRC_AFILES := crc32_update.asm crc16_ccitt.asm crc8.asm
 
 CRC_OBJECTS := $(CRC_AFILES:.asm=.o)
 

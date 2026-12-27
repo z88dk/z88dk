@@ -1,1 +1,3 @@
 classic/crc/obj/${TYPE}/crc32_update
+classic/crc/obj/${TYPE}/crc16_ccitt
+classic/crc/obj/${TYPE}/crc8
