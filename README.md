@@ -31,8 +31,8 @@ It is not usually necessary for a new user to invoke the other tools directly.
 Many tools have a `z88dk-` prefix to avoid clashing with packages that ship tools of the same name. Documentation often omits the prefix when referring to them.
 
 * `zcc` is the toolchain front end. See [Tool — zcc](https://github.com/z88dk/z88dk/wiki/Tool---zcc).
-* `z88dk-sccz80` is z88dk's native C compiler (Small-C lineage). It accepts C90 plus designated initialisers, `?:`, named loops, `_Generic`, `typeof`, hex floats, an empty `{}`, `nullptr` and `_Bool`. Falling off the end of `int main` returns 0. `__STDC_VERSION__` stays `199901L`. It is not a full C11 or C23 compiler. The notes are [`doc/80cc_c23.md`](doc/80cc_c23.md). It is the default for many classic and newlib recipes.
-* `z88dk-80cc` is an alternate compiler (`-compiler=80cc`). The default standard is C23. The feature list is [`doc/80cc_c23.md`](doc/80cc_c23.md). It shares classic library linkage with sccz80. Names for `--opt-disable` are in [`src/80cc/OPTIONS.md`](src/80cc/OPTIONS.md).
+* `z88dk-sccz80` is z88dk's native C compiler (Small-C lineage). It accepts C90 with the architectural and ABI gaps in section 3b of the [sccz80 Architecture Guide](src/sccz80/sccz80%20Architecture%20Guide.md). It also accepts designated initialisers, an omitted `?:` middle operand, named loops, `_Generic`, `typeof`, hex floats, wide literals, `__func__`, an empty `{}`, `nullptr` and `_Bool`. `long double` is `double`, and a statement `_Static_assert` is accepted. Falling off the end of `int main` returns 0. `__STDC_VERSION__` stays `199901L`, and `__STDC_NO_VLA__` is 1. It is not a full C99, C11 or C23 compiler. The notes are [`doc/80cc_c23.md`](doc/80cc_c23.md). It is the default for many classic and newlib recipes.
+* `z88dk-80cc` is an alternate optimising compiler (`-compiler=80cc`). The default standard is C23. It accepts a C90 core and the C99/C11/C23/C2y features in [`doc/80cc_c23.md`](doc/80cc_c23.md). That page lists the remaining C90 gaps. It shares classic library linkage and calling conventions with sccz80. Names for `--opt-disable` are in [`src/80cc/OPTIONS.md`](src/80cc/OPTIONS.md).
 * `z88dk-zcc-multi` builds the assembly file for `-compiler=multi`. zcc compiles each C file with sccz80 and with 80cc. The stitch keeps one function body per name and one string pool (the sccz80 image). An 80cc pool with the same bytes uses that label and the same offsets. A different pool is merged by C string: the bytes from `i_N+off` through the next NUL. The spec is `src/zcc-multi/zcc-compiler-multi.md`.
 * `z88dk-zsdcc` is z88dk's patched [sdcc](https://sdcc.sourceforge.net/). [Our patch](https://github.com/z88dk/z88dk/tree/master/src/zsdcc) integrates sdcc with z88dk libraries and CRTs. Select with `-clib=sdcc_iy` (preferred) or `-clib=sdcc_ix` on targets that define those CLIBs. See [Compilers](https://github.com/z88dk/z88dk/wiki/Compilers).
 * `z88dk-z80asm` is the assembler / linker / librarian (sections, macros, multi-CPU). Not the same project as other tools named “z80asm”. See [Tool — z80asm](https://github.com/z88dk/z88dk/wiki/Tool---z80asm).
@@ -47,7 +47,7 @@ Many tools have a `z88dk-` prefix to avoid clashing with packages that ship tool
 Not normally run by hand:
 
 * `m4` — macro pass for `.asm.m4` / CRT generation.
-* `z88dk-ucpp` — C preprocessor for sccz80 and zsdcc.
+* `z88dk-ucpp` — C preprocessor for sccz80, 80cc and zsdcc.
 * `z88dk-zpragma` — pragma processing.
 * `z88dk-copt` — peephole on **compiler** output (not hand-written `libsrc` asm). See [Tool — copt](https://github.com/z88dk/z88dk/wiki/Tool---copt).
 

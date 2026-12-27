@@ -318,7 +318,7 @@ SYMBOL *findstc(char* sname)
         return a->sym;
     }
 
-    /* Legacy path: anything that reaches a local static without having gone
+    /* Fallback path: anything that reaches a local static without having gone
        through declare_local still resolves by the derived name. */
     snprintf(sname2,sizeof(sname2),"st_%s_%s",currfn ? currfn->name : "", sname);
     return (findglb(sname2));

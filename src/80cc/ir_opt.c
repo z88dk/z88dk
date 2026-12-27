@@ -2602,9 +2602,8 @@ int ir_opt_ivsr(Func *f)
        width-4 vreg (long ops stage through BC) or BC-clobbering op
        (non-char IR_SWITCH, IR_ASM). Mirror that gate here so IVSR fires only
        where BC residency is reachable — a width-4-heavy function would
-       otherwise regress. (Offset stores USED to bar it too — `ld bc,N; add
-       hl,bc` for the offset add — but gen_st_mem now emits that BC-clean, so
-       an array-of-struct write no longer blocks the walking pointer.) */
+       otherwise regress. Offset stores are BC-clean, so an array-of-struct
+       write does not block the walking pointer. */
     for (int v = 0; v < f->n_vregs; v++)
         if (f->vregs[v].width == 4) return 0;
     for (int b = 0; b < f->n_bbs; b++) {

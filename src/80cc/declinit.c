@@ -1310,9 +1310,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
             nl();
             /* AST: a string-pool reference. IR_LD_STR re-emits
                `i_<litlab>+offset` (matching the static defw above);
-               ivalue is the pool offset set by storeq. The old code folded
-               litlab+ivalue into a plain int, losing the label → it lowered
-               to a bogus immediate (e.g. char* field got 17, not &"Hello"). */
+               ivalue is the pool offset set by storeq. The node must keep
+               the label, or it lowers to a bogus immediate (e.g. char*
+               field got 17, not &"Hello"). */
             if (out_node) {
                 *out_node = ast_str_lit(ivalue);
             }
@@ -1339,10 +1339,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
             Type  *ctype;
             int klptr = lptr;
             lptr++;
-            /* Phase L3c-8i: legacy ch() returned the next char (or
-               0 for end-of-line / nothing left). The tokeniser
-               equivalent is "not at EOF" — TK_EOF covers both
-               file-end and the empty-line case. */
+            /* The tokeniser reports TK_EOF at file end and at the empty
+               line state. */
             if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
@@ -1383,10 +1381,8 @@ again:
         if (!complit && rcmatch('(') ) {
             Type  *ctype;
             lptr++;
-            /* Phase L3c-8i: legacy ch() returned the next char (or
-               0 for end-of-line / nothing left). The tokeniser
-               equivalent is "not at EOF" — TK_EOF covers both
-               file-end and the empty-line case. */
+            /* The tokeniser reports TK_EOF at file end and at the empty
+               line state. */
             if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
                 /* constexpr rewinds over this cast and parses it again. */
@@ -1477,14 +1473,9 @@ again:
                         }
                     } else if ( cmatch('+') ) {
                         if ( constexpr(&value, &valtype, 1) ) {
-                            /* `&sym + N` — N is in elements, scale to
-                               bytes by the pointee size. Previously
-                               emitted `_sym + N` (raw byte offset)
-                               regardless of element width, so e.g.
-                               `int *p = arr + 3` emitted `_arr + 3`
-                               instead of `_arr + 6`. The `[N]` branch
-                               above already scales; this branch matches
-                               that behaviour. */
+                            /* `&sym + N` — N is in elements, so scale to
+                               bytes by the pointee size. The `[N]` branch
+                               above scales the same way. */
                             int elem = 1;
                             if (ptype->kind == KIND_ARRAY && ptype->len > 0)
                                 elem = ptype->size / ptype->len;

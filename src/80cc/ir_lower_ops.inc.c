@@ -3983,9 +3983,9 @@ static void byte_alu_operand_emit(FILE *out, const Func *f,
     /* sp-mode: route through emit_byte_slot_addr so an HL that ALREADY holds a
        slot address is reused (exact hit is free, a near slot costs an inc/dec)
        and the address stays advertised for the next same-slot access. The
-       hand-rolled `ld hl,off; add hl,sp` that used to be here always recomputed
-       and then threw the address away via hl_about_to_change(-1), so three
-       accesses to one slot emitted three copies of it. Worst on gbz80/808x,
+       hand-rolled `ld hl,off; add hl,sp` would always recompute and then
+       throw the address away via hl_about_to_change(-1), so three accesses
+       to one slot would emit three copies of it. Worst on gbz80/808x,
        which have no (ix+d) and reach every slot through HL.
        A live address belief implies no pending spill (store_a_byte leans on the
        same invariant), so only resolve when there is none — pending_spill_resolve
@@ -7514,9 +7514,9 @@ static int gen_long_fold(FILE *out, Func *f, const Op *op)
        add hl,(ix+d)        in place of   ld de,(ix+d) / add hl,de
 
    Only the 6000 has it (dd 80/90/a0/b0 d); r3k/r4k/r5k reject the encoding, as
-   does every z80. This belongs in the lowerer rather than copt for the reason
-   the sp-mode copt rules were removed in e766ef09a7: a peephole rewriting a
-   finished sequence cannot see whether the DE it consumes is still wanted.
+   does every z80. This belongs in the lowerer rather than copt: a peephole
+   rewriting a finished sequence cannot see whether the DE it consumes is
+   still wanted.
 
    src[1] only — `sub` is not commutative, and op_is_ixd_slot already encodes
    the hazards (address-taken, volatile, remat slot collision, unspilled, both
@@ -9420,9 +9420,8 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         if (!src0_cached)
             load_to_dehl(out, f, bsrc0);
         /* The LHS now sits in the canonical resting form: DE = high half and
-           BC = low half (the DEHL cache invariant, which is exactly why the
-           old code could `push bc` on the cached path), with HL a redundant
-           copy of the low half. So HL is EXPENDABLE — the value survives its
+           BC = low half (the DEHL cache invariant, so BC holds the low half),
+           with HL a redundant copy of the low half. So HL is EXPENDABLE — the value survives its
            loss — which is what lets the fused path below address the RHS
            through HL and leave the LHS entirely in registers. */
         int src1_inline_pushed = (!fp_active(f)
@@ -9431,14 +9430,10 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
         /* Fused load+op: point HL at the RHS slot and `<op> (hl)` byte-wise
            against the LHS bytes where they already live — C/B (low) and E/D
            (high) — writing each result byte back IN PLACE, so the pair ends in
-           the resting form with no shuffle. This is gen_add's fused shape; the
-           bitop version used to `push de` + `push bc|hl` first, pop the halves
-           back one at a time, stash results in the OPPOSITE halves (E/D then
-           C/B) and normalise with `ld h,a; ld l,c; ex de,hl`. That cost two
-           pushes, two pops and a 3-instruction normalise — ~7 instructions and
-           ~56 cycles — per long AND/OR/XOR, for nothing: the halves only
-           collided because the result was being built swapped. md5's
-           MD5Transform alone carries 224 of these.
+           the resting form with no shuffle. This is gen_add's fused shape;
+           the bitop version writes each result byte in place, so no push,
+           pop or swap is needed for a long AND/OR/XOR. md5's MD5Transform
+           alone carries 224 of these.
            Fires only when the RHS is sp-relative (not fp, where computing HL
            from IX costs more) and not DEHL-cached. Inline-push variant: src[1]
            was parked at TOS by store_dehl_finalize (chain-OR accumulate) and
@@ -9458,8 +9453,7 @@ static int gen_bitop(FILE *out, Func *f, const Op *op)
             }
             /* BC = low result, DE = high result — already canonical. Dropping
                the inline-pushed RHS must NOT go through BC any more: BC now
-               holds the low result (the old code popped after its normalise,
-               when BC was free). Discard through AF instead — A is already
+               holds the low result. Discard through AF instead — A is already
                clobbered by the byte chain and F is irrelevant, so this is the
                one place `pop af` is the right instruction — everywhere except
                the KR580VM1, where F is NOT irrelevant: PSW bit 3 is MF, the

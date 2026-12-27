@@ -3,8 +3,8 @@
 /* Pointer-to-array steps by the whole row. int (*)[3] moves 6 bytes.
    int, long, struct, and pointer controls stay on their own sizes.
    p[1] must stay one row: the old subscript factor and the new scale
-   would otherwise stack. Dereference of the row, *(p+1), does not
-   decay to int * here; that check fails on 80cc as well. */
+   would otherwise stack. *(p+1) is that row, not a load of its
+   first element. */
 
 struct RowS { int a; int b; };
 
@@ -36,6 +36,8 @@ void test_ptrarr(void)
     Assert(p[1][2] == 6, "p[1][2] is 6");
     Assert((char *)p[1] - (char *)p == 6, "p[1] is 6 bytes");
     Assert((char *)p[i] - (char *)p == 6, "p[i] is 6 bytes");
+    Assert((char *)*(p + 1) - (char *)p == 6, "*(p+1) is the row");
+    Assert((*(p + 1))[2] == 6, "*(p+1)[2] is 6");
 
     q = p + 1;
     Assert(q - p == 1, "q-p is one row");

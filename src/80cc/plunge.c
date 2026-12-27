@@ -216,9 +216,9 @@ static void plnge2a_impl(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2,
 
             if (lval2->const_val == 0 && (ast_type == OP_DIV || ast_type == OP_ADIV
                                        || ast_type == OP_MOD || ast_type == OP_AMOD)) {
-                /* Diagnostic moved to ast_opt::ast_fold_constants
-                   so it also fires for const-prop-revealed cases
-                   like `int x = 0; ... y = z / x;`. */
+                /* ast_opt::ast_fold_constants emits the diagnostic, so it also
+                   fires for const-prop-revealed cases like
+                   `int x = 0; ... y = z / x;`. */
                 lval->const_val = 0;
                 return;
             }
@@ -553,10 +553,9 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, int ast_typ
                              (lhs_val_type == KIND_ACCUM32 || rhs_val_type == KIND_ACCUM32) ? KIND_ACCUM32 : KIND_ACCUM16;
             lval->ltype = get_decimal_type(lval->val_type, 0); // TODO sign?
         }
-        /* F1: parser-side `lval->node = ast_literal(...)` removed —
-           ast_fold_constants collapses (OP_ADD/OP_SUB literal literal)
+        /* ast_fold_constants collapses (OP_ADD/OP_SUB literal literal)
            during ast_opt_run. lval->const_val is still maintained for
-           constexpr() (F2 migration). */
+           constexpr(). */
     } else if (lval2->is_const == 0) {
         /* right operand not constant */
         lval->is_const = 0;

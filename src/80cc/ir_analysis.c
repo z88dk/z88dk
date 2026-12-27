@@ -185,10 +185,10 @@ static int op_defs_impl(const Op *op, int *out, int max)
     case IR_LD_MEM:
         n = add_unique(out, n, max, op->dst);
         /* A post-step load (`*p++`) also REDEFINES the base pointer
-           (base += step). The fuse pass dropped the separate INC that
-           used to be base's def, so list it here or liveness/slot
-           allocation would miss the redefinition (and could free or
-           reuse base's slot while it is still the live, bumped pointer). */
+           (base += step). The fused load is the only definition of the
+           stepped base, so list it here or liveness/slot allocation would
+           miss the redefinition (and could free or reuse base's slot while
+           it is still the live, bumped pointer). */
         if (op->mem.post_step != 0 && op->mem.kind == IR_MEM_VREG
             && op->mem.base >= 0)
             n = add_unique(out, n, max, op->mem.base);
@@ -312,11 +312,10 @@ static int op_uses_impl(const Op *op, int *out, int max)
 
 /* The public def/use enumerators return the number of vregs WRITTEN to out[],
    never more. A caller can therefore always iterate the returned count over its
-   own buffer, whatever size that buffer is. This is deliberate: the buffer/count
-   convention used to return the true total even when it exceeded `max`, so a
-   caller with a fixed `int uses[16]` (or `[8]`, in ir_opt.c) read uninitialised
-   stack and then used the result as a vreg index. A call with more distinct
-   argument vregs than the buffer holds is enough to trigger it.
+   own buffer, whatever size that buffer is. A caller with a fixed
+   `int uses[16]` (or `[8]`, in ir_opt.c) must not read past its buffer and
+   use uninitialised stack as a vreg index. A call with more distinct argument
+   vregs than the buffer holds would trigger that if the count exceeded `max`.
 
    A caller that needs the true size asks for it first with ir_op_uses_count /
    ir_op_defs_count, sizes its buffer, then enumerates. ir_analysis.c is the only

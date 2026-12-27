@@ -1101,7 +1101,7 @@ static int consume_misplaced_modifier(void)
     };
     /* __critical is a statement (stmt.c) and a trailing function
        attribute. Swallowing it here eats a block __critical.
-       A leading `__critical` at file scope keeps the old missing-token
+       A leading `__critical` at file scope keeps the missing-token
        diagnostic. That position is not a modifier. */
     static char *plain[] = {
         "__smallc", "__naked", "__stdc", "__nonbanked",
@@ -1136,7 +1136,7 @@ static int consume_misplaced_modifier(void)
 /* C90 integer specifiers, in any order.
    0: none. 1: only signed or unsigned (a later float, typedef, or _Accum still applies).
    2: char, short, int, or long was seen.
-   short and long do not combine. A second int is only the old `int int`.
+   short and long do not combine. A repeated `int` is accepted as `int int`.
    One long and then double is long double, the same type as double.
    A sign, short, int, char, or a second long leaves double as a name.
    A type specifier after long double is an error, not a name. */
@@ -1190,7 +1190,7 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
     if (nunsigned)
         type->isunsigned = 1;
 
-    /* _Accum keeps its old places: int/short _Accum, or one long then _Accum. */
+    /* The _Accum forms are int/short _Accum, or one long then _Accum. */
     if (nchar == 0 && nlong == 1 && nint == 0 && nshort == 0 &&
         amatch_type(type, ds, "_Accum")) {
         type->kind = KIND_ACCUM32;
@@ -2323,7 +2323,7 @@ int declare_local(int local_static, int permit_storage)
                        SP. Run-time stores are buffered while Zsp already
                        names the allocated object, and replayed after the
                        copy. An unsized or flexible tail is sized by the
-                       walk and stays on the old path. */
+                       walk and stays on the run-time store path. */
                     char newname[NAMESIZE * 2 + 20];
                     int fixed = nc_auto_fixed(type);
                     int alloc_size;
@@ -2382,37 +2382,27 @@ int declare_local(int local_static, int permit_storage)
                         load_constant(&lval);
                         gen_store_to_tos(type->kind);
                     } else {
-                        /* Same truncation as plain = into unsigned char.
-                           init() covers aggregate and file-scope leaves. */
-                        int saved_tr = c_trunc_uchar;
-                        int saved_tr_p = c_trunc_uchar_paren;
-                        int saved_tr_c = c_trunc_uchar_call;
-
-                        c_trunc_uchar = 0;
-                        if (type->kind == KIND_CHAR && type->isunsigned && !type->isbool
-                            && type->bit_size == 0 && !ispointer(type)) {
-                            c_trunc_uchar = 1;
-                            c_trunc_uchar_paren = paren_nest;
-                            c_trunc_uchar_call = call_nest;
-                        }
                         setstage(&before, &start);
                         {
-                            /* A wide string is not a char * or a long *.
-                               void * takes it. A pointer to an array does
-                               not, on an automatic. The cast has to convert
-                               that string. A cast in sizeof, on another
-                               arm, or on another argument does not. */
+                            /* L"..." decays to a pointer to one wide unit.
+                               &L"..." is that pointer's address: void *
+                               or a pointer to an array of wide units.
+                               &L"..."[i] is one unit again. A cast on
+                               the string is the conversion. A cast in
+                               sizeof, on another arm, or on another
+                               argument is not. */
                             wide_lit_expr_reset();
                             expr = expression(&vconst, &val, &expr_type);
-                            if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
-                                ispointer(type) && type->ptr != NULL &&
-                                type->ptr->kind != KIND_VOID &&
-                                type->ptr->size != 2)
-                                errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            {
+                                int array_addr = expr_type && ispointer(expr_type) &&
+                                    expr_type->ptr && ispointer(expr_type->ptr);
+
+                                if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
+                                    ispointer(type) &&
+                                    !wide_lit_ptr_target(type, array_addr))
+                                    errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            }
                         }
-                        c_trunc_uchar = saved_tr;
-                        c_trunc_uchar_paren = saved_tr_p;
-                        c_trunc_uchar_call = saved_tr_c;
 
                         if ( expr_type->kind == KIND_VOID ) {
                             warningfmt("void","Assigning from a void expression");
@@ -2928,7 +2918,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         type->value = dval;
 
         /* Words after the address are the cell type, not the port name.
-           `unsigned __sfr` and `__sfr __at ... __banked` keep their old order. */
+           `unsigned __sfr` and `__sfr __at ... __banked` keep their accepted order. */
         while (swallow("const") || swallow("volatile") ||
                swallow("unsigned") || swallow("signed") ||
                swallow("char") || swallow("short") ||
@@ -3510,7 +3500,9 @@ static int get_parameter_size(Type *functype, Type *type)
    The bytes are written on the first use of the address. sizeof only
    needs the type size, so an unused name adds no rodata.
    An initialiser (static const char *p = __func__) does not see it.
-   init() looks up the raw global name, as it does for any local static. */
+   init() looks up the raw global name, as it does for any local static.
+   A file-scope object already using the derived name is another
+   definition. The marker is set only on the array created here. */
 void implicit_func(void)
 {
     char namebuf[NAMESIZE * 2 + 10];
@@ -3523,8 +3515,14 @@ void implicit_func(void)
         return;
     len = strlen(currfn->name);
     snprintf(namebuf, sizeof(namebuf), "st_%s_%s", currfn->name, "__func__");
-    if (findglb(namebuf) != NULL)
+    sym = findglb(namebuf);
+    if (sym != NULL) {
+        /* A compiler-created array (marker set) is this identifier.
+           Anything else with the derived name is a second definition. */
+        if (!sym->implicit_func)
+            multidef("__func__");
         return;
+    }
     elem = CALLOC(1, sizeof(*elem));
     elem->kind = KIND_CHAR;
     elem->size = 1;

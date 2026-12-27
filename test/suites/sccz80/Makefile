@@ -41,6 +41,18 @@ TARGET_8085 += test_8085_intmaxfmt.bin
 TARGET_VM1 += test_vm1_intmaxfmt.bin
 TARGET_GBZ80 += test_gbz80_intmaxfmt.bin
 
+# ptrrow.c: a difference of rows is a signed element count. 8080, 8085
+# and gbz80 use the same divide as the z80 run.
+TARGET_8080 += test_8080_ptrrow.bin
+TARGET_8085 += test_8085_ptrrow.bin
+TARGET_GBZ80 += test_gbz80_ptrrow.bin
+
+# constptr.c: a negative constant pointer step is a signed scale. The
+# folded address is the same word on 8080, 8085 and gbz80.
+TARGET_8080 += test_8080_constptr.bin
+TARGET_8085 += test_8085_constptr.bin
+TARGET_GBZ80 += test_gbz80_constptr.bin
+
 
 CFILES = $(wildcard *.c)
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.
@@ -102,6 +114,8 @@ endif
 # constmem.c stores through a const aggregate member. It is checked separately, not run.
 # constmem2.c is a const member, and reseating a pointer member.
 # funcblock.c is an inner static named __func__. Local statics are function-scoped.
+# funcforge.c is a file-scope object with the derived __func__ name.
+# funcshapes.c is a nested block and a different function. sccz80 only.
 # funcafter.c is file-scope sizeof(__func__) after a function.
 # funcinit.c is an initialiser use of __func__. Initialisers do not see local statics.
 # labelstmt.c is the labelled statement. sccz80 and 80cc both run it.
@@ -132,7 +146,7 @@ endif
 # implconv_*.c locks an implicit declaration yielding to a later
 # convention. The checks need the warning text and, for __smallc,
 # -set-r2l-by-default.
-CFILES := $(filter-out arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
+CFILES := $(filter-out arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -145,7 +159,7 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out farobj.c farcall.c farsplit.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
@@ -161,10 +175,10 @@ endif
 # characters.
 # widelit.c is a C90 wide literal. 80cc refuses its L'' and its casts to an array.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
-# widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
+# widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amp*.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
-CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
+CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
 CFILES := $(filter-out labeltd.c implicit.c widelit.c,$(CFILES))
 endif
@@ -190,7 +204,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
 all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
@@ -329,9 +343,9 @@ test_widelit_ptrarr: widelit_ptrarr.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
 	rm -f widelit_ptrarr.o widelit_ptrarr.output
-test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c
+test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c
 	@set -e; \
-	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_amparrauto; do \
+	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_ampstruct widelit_ampc2 widelit_ampint widelit_ampstruct_auto widelit_ampc2_auto widelit_ampint_auto; do \
 	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \
@@ -413,6 +427,15 @@ test_funcblock: funcblock.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o funcblock.o > funcblock.output 2>&1
 	grep -F "Symbol __func__ is already defined" funcblock.output
 	rm -f funcblock.o funcblock.output
+
+# A file-scope object with the derived name is not __func__.
+.PHONY: test_funcforge
+test_funcforge: funcforge.c
+	@if zcc +test -vn -c -compiler=sccz80 $< -o funcforge.o > funcforge.output 2>&1; then \
+	  echo "forged __func__ global was accepted"; cat funcforge.output; exit 1; \
+	fi
+	grep -F "Symbol __func__ is already defined" funcforge.output
+	rm -f funcforge.o funcforge.output
 
 # File-scope sizeof(__func__) does not use the previous function.
 .PHONY: test_funcafter
@@ -1215,10 +1238,11 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/dec2.opt" $$fn; \
 	done
 
-# (x << 1) ^ (((x >> 7) & 1) * C) when the operand is 8-bit and the
-# high byte is dead. One guard per wrong-fire family, plus the firing
-# lock. A bad octal digit and an out-of-range literal are not probed:
-# this harness has no expect-warning step.
+# An unsigned-char shift stays on the 16-bit ladder, including
+# (x << 1) ^ (((x >> 7) & 1) * C), a bare (x << 1) ^ (x >> 7), and
+# a truncated x << n. z80 -O0 also requires add hl,hl. A bad octal
+# digit and an out-of-range literal are not probed: this harness
+# has no expect-warning step.
 .PHONY: test_shiftxor_asm
 test_shiftxor_asm: shiftxor.c
 	@set -e; \
@@ -1226,21 +1250,10 @@ test_shiftxor_asm: shiftxor.c
 	rm -rf "$$d"; mkdir "$$d"; \
 	trap 'rm -rf "$$d"' EXIT; \
 	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ && $$0 !~ /^[.]_auto_/ { exit } p { print }' "$$1"; }; \
-	saw() { body "$$1" "$$2" | awk -v imm="$$3" 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { a = 1; g = 0; next } a && $$0 ~ /^[[:space:]]*(jr|jp)[[:space:]]+nc,/ { j = 1; a = 0; next } j && $$0 ~ ("^[[:space:]]*xor[[:space:]]+" imm "$$") { ok = 1; exit } { g = 0; a = 0; j = 0 } END { exit ok ? 0 : 1 }'; }; \
 	has_wide() { body "$$1" "$$2" | grep -q '[[:space:]]add[[:space:]]\+hl,hl$$'; }; \
 	no_short() { if body "$$1" "$$2" | awk 'BEGIN { ok = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { ok = 1; exit } { g = 0 } END { exit ok ? 0 : 1 }'; then echo "shift-xor fired in $$2"; exit 1; fi; }; \
-	once() { n=$$(body "$$1" "$$2" | grep -c "$$3" || true); if [ "$$n" != 1 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
 	twice() { n=$$(body "$$1" "$$2" | grep -c -E "$$3" || true); if [ "$$n" != 2 ]; then echo "$$2 has $$n of $$3"; exit 1; fi; }; \
-	adds() { body "$$1" "$$2" | awk -v n="$$3" 'BEGIN { need = n + 0; c = 0 } $$0 ~ /^[[:space:]]*ld[[:space:]]+a,l$$/ { g = 1; c = 0; next } g && $$0 ~ /^[[:space:]]*add[[:space:]]+a,a$$/ { c++; next } g && c == need && $$0 ~ /^[[:space:]]*ld[[:space:]]+l,a$$/ { ok = 1; exit } { g = 0; c = 0 } END { exit ok ? 0 : 1 }'; }; \
-	no_br() { if body "$$1" "$$2" | grep -q '[[:space:]]\(jr\|jp\)[[:space:]]\+nc,'; then echo "$$2 kept a carry branch"; exit 1; fi; }; \
-	fires='fire:27 paren_x:27 idx_op:27 mem_op:27 init_local:27 init_struct:27 init_desig:27 cnt_one:27 shl_bare:1 p_idxbase_ok:27 idx_cast:27'; \
-	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed'; \
-	check_fire() { \
-	  for spec in $$fires; do \
-	    fn=$${spec%%:*}; imm=$${spec##*:}; \
-	    if saw "$$1" $$fn $$imm; then :; else echo "missing shift-xor $$imm in $$fn ($$2)"; exit 1; fi; \
-	  done; \
-	}; \
+	wides='wide_int bang and_r and_l or_r or_l eq_r eq_l ne_r ne_l lt_r lt_l div_op mod_op fmul fdiv boolc vol_ptr v_member_ptr v_member_idx v_agg_idx v_arrow_ptr arg_proto cnt_mul cnt_div cnt_mod cnt_var p_prec p_idxbase_bad p_idxbase_rev p_postinc paren_call init_int shl_signed fire paren_x idx_op mem_op init_local init_struct init_desig cnt_one shl_bare p_idxbase_ok idx_cast shl_plain'; \
 	check_wide() { \
 	  for fn in $$wides; do \
 	    no_short "$$1" $$fn; \
@@ -1251,16 +1264,10 @@ test_shiftxor_asm: shiftxor.c
 	}; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/o0.opt"; \
 	zcc +test -vn -compiler=sccz80 -I../../framework -a shiftxor.c -o "$$d/o2.opt"; \
-	check_fire "$$d/o0.opt" -O0; \
-	check_fire "$$d/o2.opt" -O2; \
 	check_wide "$$d/o0.opt" wide; \
 	check_wide "$$d/o2.opt" nowide; \
-	if adds "$$d/o0.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O0"; exit 1; fi; \
-	if adds "$$d/o2.opt" shl_plain 2; then :; else echo "missing 2 adds in shl_plain at -O2"; exit 1; fi; \
-	no_br "$$d/o0.opt" shl_plain; \
-	no_br "$$d/o2.opt" shl_plain; \
-	  once "$$d/o0.opt" idx_op 'ld[[:space:]]\+hl,_buf$$'; \
-	once "$$d/o0.opt" mem_op 'ld[[:space:]]\+hl,_gst$$'; \
+	twice "$$d/o0.opt" idx_op 'ld[[:space:]]+hl,_buf$$'; \
+	twice "$$d/o0.opt" mem_op 'ld[[:space:]]+hl,_gst$$'; \
 	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
 	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
 	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
@@ -1268,17 +1275,7 @@ test_shiftxor_asm: shiftxor.c
 	twice "$$d/o0.opt" v_agg_idx 'ld[[:space:]]+hl,\(_vcell\)$$'; \
 	for cpu in 8080 8085 gbz80; do \
 	  zcc +test -vn -clib=$$cpu -compiler=sccz80 -I../../framework -O0 -a shiftxor.c -o "$$d/$$cpu.opt"; \
-	  if [ "$$cpu" = gbz80 ]; then \
-	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; \
-	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; then echo "gbz80 used jp"; exit 1; fi; \
-	  else \
-	    body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jp[[:space:]]\+nc,'; \
-	    if body "$$d/$$cpu.opt" fire | grep -q '[[:space:]]jr[[:space:]]\+nc,'; then echo "$$cpu used jr"; exit 1; fi; \
-	  fi; \
-	  check_fire "$$d/$$cpu.opt" $$cpu; \
 	  check_wide "$$d/$$cpu.opt" nowide; \
-	  if adds "$$d/$$cpu.opt" shl_plain 2; then :; else echo "$$cpu missing plain adds"; exit 1; fi; \
-	  no_br "$$d/$$cpu.opt" shl_plain; \
 	done; \
 	printf '%s\n' \
 	  'struct bytecell { unsigned char m; };' \

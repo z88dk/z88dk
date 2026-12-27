@@ -130,7 +130,6 @@ void warningfmt(const char *category, const char *fmt, ...)
     int pass = 0;
 
     if ( spec_quiet ) return;
-    if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
 
     if ( c_warning_all ) {
@@ -172,7 +171,6 @@ void errorva(int fatal, const char *fmt, va_list ap)
         spec_errs++;
         return;
     }
-    if ( c_fold_hold ) return;
     if ( buffer_fps_num ) return;
     if ( c_old_diagnostic_fmt ) {
         fprintf(stderr, "sccz80:%s L:%d Error:", Filename, lineno);

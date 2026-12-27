@@ -109,6 +109,8 @@ int primary(LVALUE* lval)
                 lval->indirect_kind = KIND_INT;
                 lval->is_const = 1;
                 lval->const_val = 0;
+                lval->int_const_valid = 1;
+                lval->int_const_val = 0;
                 vconst(0);
                 return 0;
             }
@@ -121,6 +123,8 @@ int primary(LVALUE* lval)
                 lval->indirect_kind = KIND_NONE;
                 lval->is_const = 1;
                 lval->const_val = ptr->size;
+                lval->int_const_valid = 1;
+                lval->int_const_val = (uint64_t)(int64_t)ptr->size;
                 lval->flags = FLAGS_NONE;
                 return 0;
             }
@@ -169,6 +173,8 @@ primary_file_object:
                     lval->indirect_kind = KIND_NONE;
                     lval->is_const = 1;
                     lval->const_val = ptr->size;
+                    lval->int_const_valid = 1;
+                    lval->int_const_val = (uint64_t)(int64_t)ptr->size;
                     lval->flags = FLAGS_NONE;
                     return (0);
                 }
@@ -207,16 +213,6 @@ primary_file_object:
              * this way and it's safer... we're not GNU after all!
              */
             if (!rcmatch('(')) {
-                /* A discarded count fold must not create the symbol. */
-                if (c_fold_hold) {
-                    lval->symbol = NULL;
-                    lval->ltype = type_int;
-                    lval->val_type = KIND_INT;
-                    lval->is_const = 0;
-                    lval->ptr_type = KIND_NONE;
-                    lval->indirect_kind = KIND_NONE;
-                    return 0;
-                }
                 errorfmt("Unknown symbol: %s", 1, sname);
                 lval->symbol = addglb(sname, type_int, ID_VARIABLE, KIND_INT, 0, EXTERNAL);
                 lval->ltype = type_int;
@@ -227,16 +223,6 @@ primary_file_object:
             } else {
                 /* assume it's a function we haven't seen yet */
                 /* NB value set to 0 */
-                /* A discarded count fold must not create the function. */
-                if (c_fold_hold) {
-                    lval->symbol = NULL;
-                    lval->ltype = type_int;
-                    lval->val_type = KIND_INT;
-                    lval->is_const = 0;
-                    lval->ptr_type = KIND_NONE;
-                    lval->indirect_kind = KIND_NONE;
-                    return 0;
-                }
                 warningfmt("implicit-function-definition", "Implicit definition of function '%s' it will return an int. Prototype it explicitly if this is not what you want.", sname);
                 ptr = addglb(sname, default_function(sname), 0, KIND_INT, 0, STATIK);
                 ptr->size = 0;
@@ -319,7 +305,7 @@ zdouble calc(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return left < 0 ? -1 : 0;
@@ -369,7 +355,7 @@ zdouble calcun(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return 0;
@@ -399,7 +385,7 @@ zdouble CalcStand(
         return (left * right);
     else if (oper == asl) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Left shifting by more than size of object, changed to zero");
             return 0;
@@ -1014,26 +1000,8 @@ void smartstore(LVALUE* lval)
 }
 
 
-/* The object this load reads, not the type of a later dereference.
-   Member parsing sets vol_read, then replaces the aggregate type
-   with the member. The member's own type is not the volatile read. */
-static int load_is_volatile(const LVALUE *lval)
-{
-    if (lval->vol_read)
-        return 1;
-    if (lval->ltype && lval->ltype->isvolatile)
-        return 1;
-    if (lval->symbol && lval->symbol->ctype && lval->symbol->ctype->isvolatile)
-        return 1;
-    return 0;
-}
-
 void rvalue(LVALUE* lval)
 {
-    if (load_is_volatile(lval)) {
-        lval->vol_read = 1;
-        c_vol_loads++;
-    }
     if ( lval->symbol && lval->symbol->isassigned == NO && buffer_fps_num == 0 ) {
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }
@@ -1181,8 +1149,8 @@ int constexpr(double *val, Kind *type, int flag)
 void cscale(Type *type, int* val)
 {
     /* A pointer to an array steps by the whole array. size/len is the
-       element, so int (*)[3] used to add 2. An incomplete array keeps
-       the size/len formula below. */
+       element size, so a complete array uses size here. An incomplete
+       array keeps the size/len formula below. */
     if (ispointer(type) && type->ptr && type->ptr->kind == KIND_ARRAY
         && type->ptr->size > 0) {
         *val *= type->ptr->size;
@@ -1196,6 +1164,20 @@ void cscale(Type *type, int* val)
     *val *= type->size / type->len;
 }
 
+
+/* Truncate a decimal constant toward zero. 2^63 is the first magnitude
+   that does not fit in int64_t. long double holds it exactly, and a host
+   double rounds INT64_MAX up to it, so the compare stays defined. */
+static int64_t trunc_decimal_to_int64(zdouble value)
+{
+    const zdouble lim = 9223372036854775808.0L;
+
+    if (value >= lim)
+        return INT64_MAX;
+    if (value < -lim)
+        return INT64_MIN;
+    return (int64_t)value;
+}
 
 /* Store the constant as the value of its current integer type.
    Unsigned keeps the low bits. Signed wraps two's complement and
@@ -1245,21 +1227,25 @@ int docast(LVALUE* lval, LVALUE *dest_lval)
     } else if ( t2 == KIND_CPTR ) {
         t2 = KIND_LONG;
     }
-    /* A constant known only as zdouble is masked here. An exact integer
-       is converted after the destination type is installed. */
+    /* A _Bool constant is 0 or 1 before the integer record.
+       An exact integer is normalised after the destination type
+       is installed. A decimal constant has no integer bits:
+       double, _Float16 and _Accum (a dotted literal, or an f16
+       or k suffix on one) all leave int_const_valid clear.
+       Truncate toward zero and record the bits, or (int)2.5 is
+       a byte add and a constant pointer drops the offset.
+       An integer token with an f or k suffix already has the bits.
+       NormaliseIntegerConstant wraps this value to the destination. */
     if (lval->cast_type->isbool && dest_lval->is_const)
         dest_lval->const_val = fold_bool_const(dest_lval->const_val, &dest_lval->int_const_val,
                                                dest_lval->int_const_valid, NULL);
     if ( kind_is_integer(lval->cast_type->kind) && dest_lval->is_const
          && !dest_lval->int_const_valid) {
-        int64_t val = dest_lval->const_val;
-        if ( lval->cast_type->kind == KIND_INT ) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint16_t)(val & 0xffff) : (int16_t)(val & 0xffff);
-        } else if ( lval->cast_type->kind == KIND_CHAR) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint8_t)(val & 0xff) : (int8_t)(val & 0xff);
-        } else if ( lval->cast_type->kind == KIND_LONG) {
-            dest_lval->const_val = lval->cast_type->isunsigned ? (uint32_t)(val & 0xffffffff) : (int32_t)(val & 0xffffffff);
-        }
+        int64_t val = trunc_decimal_to_int64(dest_lval->const_val);
+
+        dest_lval->int_const_val = (uint64_t)val;
+        dest_lval->int_const_valid = 1;
+        dest_lval->const_val = (zdouble)val;
     }
 
     force(t1, t2, lval->cast_type->isunsigned, dest_lval->ltype->isunsigned, 0, lval->cast_type->isbool); // TODO lconst

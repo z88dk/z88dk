@@ -120,9 +120,7 @@ void leave_heira_nest(void)
         --unary_nest;
 }
 
-/* These two used to keep track of what goes on stack, and what comes
- * off of stack, guess 100 is enough to be going on with?
- */
+/* These arrays hold the types and flags of pushed operands. */
 
 Type *stkptr[100], *laststk;
 int stkcount;
@@ -150,8 +148,7 @@ Type* retrstk(char* flags)
 }
 
 /* Insert an item onto the stack.
-   0 means the type was not stored. A push that fits returns 1.
-   Returning the old stkcount made the first push look like failure. */
+   0 means the type was not stored. A push that fits returns 1. */
 
 int addstk(LVALUE* lval)
 {

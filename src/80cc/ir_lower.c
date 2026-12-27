@@ -169,9 +169,9 @@ typedef struct {
        while lazy-spill keeps the value in the byte register. */
     int cur_byte_home_vreg, cur_de_byte_home_vreg;
     int cur_de_byte_home_dirty, cur_func_ehome;
-    /* DE-home co-design (cur_de_home): the general (non-accumulate) width-2 vreg
-       the orchestrator elected to keep in DE across a loop — MOVED to g_hc.de_home
-       (step 3a). cur_home_region_lo/hi is the proven BB span it stays resident. */
+    /* DE-home co-design: the general (non-accumulate) width-2 vreg the
+       orchestrator keeps in DE across a loop lives in g_hc.de_home.
+       cur_home_region_lo/hi is the proven BB span it stays resident. */
     int cur_home_region_lo, cur_home_region_hi, cur_home_exit_flush_bb;
     int fc1_fast;   /* __z88dk_fastcall(1) entry places each arg with one push or move */
     int cur_home_exit_lazy;   /* word home's exit block returns: its flush is deferred */
@@ -197,8 +197,8 @@ typedef struct {
        LD_SYM (a compile-time constant / static address), remat_def[v] points at
        that defining op. On a cache-miss load the lowerer re-emits `ld rp,<const>`
        instead of a slot reload (cheaper, and the value is loop-invariant so it
-       never needs spilling). NULL = not rematerializable. MOVED to g_hc.remat_def
-       (step 3a) so the alloc-time proof can see it. */
+       never needs spilling). NULL = not rematerializable. The table is in
+       g_hc.remat_def so the alloc-time proof can see it. */
     int lazy_spill_on, pending_spill_v;
     /* Set by rec_end when the just-rendered function's frame is 100% dead
        (every spill slot went unaccessed). The pass driver reads it to re-lower
@@ -7313,7 +7313,7 @@ static void emit_slot_addr_ofs(FILE *out, const Func *f, int vreg, int adj,
         }
         /* Everyone else reaches the slot through sp even while IX holds the
            frame: `ld hl,N; add hl,sp` is 4 bytes against 7 for `push ix; pop hl;
-           ld de,d; add hl,de`, and it leaves DE ALONE. That `ld de` used to
+           ld de,d; add hl,de`, and it leaves DE alone. The `ld de` would
            destroy the high half of a live DEHL long (long_ir structval
            test_struct_mixed_odd, every Rabbit in fp mode). `adj` counts here,
            unlike in the ix form where it is meaningless.
@@ -7908,8 +7908,7 @@ RegMask op_clobbers(const Func *f, const Op *op)
        l_long_case / l_i64_case call, and all three walk the table through
        HL/DE/BC/A — verified against libsrc/l/sccz80/9-common/l_case.asm,
        .../i32/l_long_case.asm and the gbz80 variant, none of which names an
-       index register (l_long_case's only `ix` is a 2014 comment recording that
-       its IX use was REMOVED). So an IX/IY home survives a switch. */
+       index register. So an IX/IY home survives a switch. */
     case IR_SWITCH:
         return IR_R_ALL & ~IR_R_IX & ~IR_R_IY;
     case IR_CRITICAL_ENTER:
@@ -11043,10 +11042,9 @@ static int ir_lower_func_body(FILE *out, Func *f)
        no BB labels, no trailing `ret`. ir_build has already restricted the
        body to asm blocks and argument-free calls.
 
-       Every op kind is accounted for. This loop used to emit IR_ASM and skip
-       the rest, which would silently DROP a call once one was allowed
-       through. IR_RET is the one deliberate skip — suppressing the epilogue
-       is the point of __naked. */
+       Every op kind is accounted for, so a call cannot slip past this loop.
+       IR_RET is the one deliberate skip — suppressing the epilogue is the
+       point of __naked. */
     if (f->is_naked) {
         L.func_emit_idx++;
         for (int i = 0; i < f->n_bbs; i++) {
@@ -13063,8 +13061,7 @@ static int lower_pipeline(FILE *out, Func *f, int veto, long *size_out)
     int alias_off = 0;
     /* [bb-order-pick] The blocks were renumbered so each follows its forward
        predecessors (ir_opt_bb_order). That lets the lowerer carry HL/BC/DE into
-       blocks it used to enter cold, but it also moves which variable gets
-       slot offset 0. Render the original order too and keep the new one only when
+       those blocks, but it also moves which variable gets slot offset 0. Render the original order too and keep the new one only when
        the tick estimate says it is at least 5% faster (the estimate was wrong in
        sign for a 1.4% gap: lexbench's lex() on the z80). The veto stays on for the
        renders below when the original order is kept. `--opt-disable=bb-order-pick`
@@ -14029,8 +14026,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         wpp_n = 0;                   /* nor does a wide push at its def */
         dpp_n = 0; dpp_next = 0;
         L.pv_depth = 0; L.pv_n = 0;
-        /* BC carry across the BB boundary, the mirror of the HL carry below. The belief used to SURVIVE a boundary
-           unchecked, which is unsound: BC may be taken by a transient deref base or another tenant on some path
+        /* BC carry across the BB boundary, the mirror of the HL carry below. A
+           belief must not survive a boundary unchecked: BC may be taken by a
+           transient deref base or another tenant on some path
            in, and a ranged home (IR_VREG_CALL_SPLIT) is BC-resident only inside its span (histbench: `bins[]++`
            grabbed BC after the multiply span and every later iteration read a STALE multiplicand). Carry only
            when every predecessor is lowered, all agree on bc_out, and the value is live-in; otherwise go cold

@@ -178,14 +178,6 @@ void preprocess(void)
     return;
 }
 
-/* addmac / delmac / defmac / putmac and the macq[] / macptr buffer
-   were sccz80's own macro table — fed by command-line -D/-U,
-   #pragma define/undef, and `#define` directives, queried by
-   `#ifdef` / `#ifndef` and by a few feature-flag checks in main.c
-   (e.g. _FAR_PTR). Now that ucpp owns all macro expansion and
-   sccz80 no longer parses any `#`-conditional directives, the
-   table has no readers — removed. */
-
 /* Source-line cache for -cc (intermix C source as comments). Each
    physical line of input is strdup'd into a per-file table keyed by
    (filename, lineno). The walker (cg2_emit_cline_for) looks up the

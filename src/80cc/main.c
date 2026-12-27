@@ -44,8 +44,7 @@ int c_cline_directive = 0;
 int c_cpu = CPU_Z80;
 int c_params_offset = 2;
 int c_old_diagnostic_fmt = 0;
-/* Function codegen runs through the IR pipeline (ir_build → ir_lower);
-   the legacy emit-while-parsing path and the AST walker are both gone. */
+/* Function codegen runs through the IR pipeline (ir_build → ir_lower). */
 int c_ast_print = 0;         /* 1 = print the AST per function and skip codegen */
 int c_ast_print_types = 0;   /* 1 = decorate print_ast output with type info */
 char *c_zcc_opt = "zcc_opt.def";

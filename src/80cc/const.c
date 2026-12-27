@@ -876,12 +876,10 @@ void dofloat(enum maths_mode mode,double raw, unsigned char fa[])
 
     fp_format_limits(mode, &min_exp, &max_exp, &has_specials);
 
-    /* Range-check BEFORE decomposing. decompose_float() derives the exponent
+    /* Range-check before decomposing. decompose_float() derives the exponent
        from log(x)/log(2) and stores it in a uint8_t, so an Inf gives (int)inf
-       and a NaN gives (int)NaN -- both undefined -- while a merely oversized
-       finite value wraps the exponent field. All three used to emit a
-       plausible-looking wrong number: in the default 48-bit format +Inf came
-       out as -0.25, NaN as 0.5, and 3.4e38 as 0. */
+       and a NaN gives (int)NaN (both undefined), while a merely oversized
+       finite value wraps the exponent field. */
     if ( isnan(raw) || isinf(raw) ) {
         if ( !has_specials ) {
             errorfmt("%s cannot be represented in the selected floating point format",

@@ -32,8 +32,6 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
 {
     LVALUE lval={0};
 
-    /* A shift recorded in an earlier expression is not this one. */
-    clear_uchar_shift1();
     if (heir1(&lval)) {
         rvalue(&lval);
     }
@@ -83,31 +81,14 @@ int heir1(LVALUE* lval)
             smartpush(lval, before);
         setstage(&before1, &start1);
         /* The stored sum is not the cast operand. An inner cast sets the
-           flag again for its own operand. A plain store into unsigned
-           char does drop the high byte; a store into anything else does
-           not, so an outer return flag must not stay set for this RHS. */
+           flag again for its own operand. */
         {
             int saved_uchar = c_uchar_cast;
-            int saved_tr = c_trunc_uchar;
-            int saved_tr_p = c_trunc_uchar_paren;
-            int saved_tr_c = c_trunc_uchar_call;
-            int trunc = lval->ltype && lval->ltype->kind == KIND_CHAR
-                && lval->ltype->isunsigned && !lval->ltype->isbool
-                && lval->ltype->bit_size == 0 && !ispointer(lval->ltype);
 
             c_uchar_cast = 0;
-            c_trunc_uchar = 0;
-            if (trunc) {
-                c_trunc_uchar = 1;
-                c_trunc_uchar_paren = paren_nest;
-                c_trunc_uchar_call = call_nest;
-            }
             if (heir1(&lval2))
                 rvalue(&lval2);
             c_uchar_cast = saved_uchar;
-            c_trunc_uchar = saved_tr;
-            c_trunc_uchar_paren = saved_tr_p;
-            c_trunc_uchar_call = saved_tr_c;
         }
 
         /* If it's a const, then load it with the right type */
@@ -230,17 +211,14 @@ int heir1(LVALUE* lval)
     rvalue(lval);
     {
         int saved_uchar = c_uchar_cast;
-        int saved_tr = c_trunc_uchar;
 
-        /* `+=` stores the int sum. Truncating it first would drop the carry. */
+        /* The right-hand side is not the cast operand. */
         c_uchar_cast = 0;
-        c_trunc_uchar = 0;
         if (oper == zadd || oper == zsub)
             plnge2b(heir1, lval, &lval2, oper);
         else
             plnge2a(heir1, lval, &lval2, oper, doper, constoper, NULL);
         c_uchar_cast = saved_uchar;
-        c_trunc_uchar = saved_tr;
     }
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
@@ -425,12 +403,9 @@ int heir1a(LVALUE* lval)
     k = heir2a(lval);
     if (cmatch('?')) {
         int saved_uchar = c_uchar_cast;
-        int saved_tr = c_trunc_uchar;
 
-        /* Either arm can be widened to the other arm before the cast.
-           The arm is not itself the truncated store. */
+        /* Either arm can be widened to the other arm before the cast. */
         c_uchar_cast = 0;
-        c_trunc_uchar = 0;
         setstage(&before,&start);
         /* evaluate condition expression */
         if (k)
@@ -471,7 +446,6 @@ int heir1a(LVALUE* lval)
             }
             retag_conditional(lval, &lval2);
             c_uchar_cast = saved_uchar;
-            c_trunc_uchar = saved_tr;
             return k;
         }
 
@@ -533,7 +507,6 @@ int heir1a(LVALUE* lval)
         lval->is_const = 0;
         merge_wide_arms(lval, &lval2);
         c_uchar_cast = saved_uchar;
-        c_trunc_uchar = saved_tr;
         return 0;
     } else
         return k;
@@ -550,22 +523,18 @@ int heir2b(LVALUE* lval)
 }
 
 /* Equality, relations, shifts, division and modulo read HL before docast.
-   Clear the cast so a sum in the right operand widens. Clear the
-   truncation flag too: the high byte is the value these operators
-   read. An inner cast sets the cast flag again for its own operand. */
+   Clear the cast so a sum in the right operand widens. An inner cast
+   sets the cast flag again for its own operand. */
 static void plnge2a_wide(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
                          void (*oper)(LVALUE *lval), void (*doper)(LVALUE *lval),
                          void (*constoper)(LVALUE *lval, int64_t constval),
                          int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
 {
     int saved_uchar = c_uchar_cast;
-    int saved_tr = c_trunc_uchar;
 
     c_uchar_cast = 0;
-    c_trunc_uchar = 0;
     plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
     c_uchar_cast = saved_uchar;
-    c_trunc_uchar = saved_tr;
 }
 
 int heir234(LVALUE* lval, int (*heir)(LVALUE *lval), char opch, void (*oper)(LVALUE *lval), void (*constoper)(LVALUE *lval, int64_t value))
@@ -659,11 +628,7 @@ int heir7(LVALUE* lval)
 {
     LVALUE lval2={0};
     int k;
-    int line0;
-    int op0;
 
-    line0 = lineno;
-    op0 = lptr;
     k = plnge1(heir8, lval);
     blanks();
     if ((streq(line + lptr, ">>") == 0) && (streq(line + lptr, "<<") == 0))
@@ -672,59 +637,20 @@ int heir7(LVALUE* lval)
         return k;
     if (streq(line + lptr, "<<="))
         return k;
-    /* This shift is the value, so an x<<1 inside the operand is not
-       the left side of a following xor. */
-    clear_uchar_shift1();
-    {
-        int note = 0;
-        int shifts = 0;
-        int shconst = 0;
-        int64_t shn = 0;
-        LVALUE src = {0};
-        char *stage_load = 0;
-        int zsp_load = 0;
-        int op1 = 0;
-
-        /* 1..7 is a byte add. Count 1 may also be the GF xor, which
-           owns the following operator. A later shift clears both. */
-        if (k && lineno == line0 && stagenext && uchar_shift_const(&shn)
-            && shn >= 1 && shn <= 7) {
-            src = *lval;
-            stage_load = stagenext;
-            zsp_load = Zsp;
-            op1 = lptr;
-            shconst = 1;
-            if (shn == 1)
-                note = 1;
-        }
-        if (k)
-            rvalue(lval);
-        while (1) {
-            if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
-                inbyte();
-                inbyte();
-                shifts++;
-                note = 0;
-                shconst = 0;
-                plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
-            } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
-                inbyte();
-                inbyte();
-                shifts++;
-                if (shifts != 1) {
-                    note = 0;
-                    shconst = 0;
-                }
-                plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
-            } else
-                break;
-        }
-        if (note && shifts == 1 && lineno == line0)
-            note_uchar_shift1(&src, stage_load, zsp_load, stagenext, Zsp, op0, op1);
-        if (shconst && shifts == 1 && lineno == line0)
-            take_uchar_shift_plain(&src, stage_load, zsp_load, (int)shn, op0, op1, lval);
+    if (k)
+        rvalue(lval);
+    while (1) {
+        if ((streq(line + lptr, ">>") == 2) && (streq(line + lptr, ">>=") == 0)) {
+            inbyte();
+            inbyte();
+            plnge2a_wide(heir8, lval, &lval2, asr, NULL, asr_const, NULL);
+        } else if ((streq(line + lptr, "<<") == 2) && (streq(line + lptr, "<<=") == 0)) {
+            inbyte();
+            inbyte();
+            plnge2a_wide(heir8, lval, &lval2, asl, NULL, asl_const, NULL);
+        } else
+            return 0;
     }
-    return 0;
 }
 
 /* Double, float, _Float16 and _Accum (kind_is_decimal) convert an int
@@ -744,15 +670,11 @@ static void plnge2b_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *
                                void (*oper)(LVALUE *lval))
 {
     int saved_uchar = c_uchar_cast;
-    int saved_tr = c_trunc_uchar;
 
-    if (left_is_decimal(lval)) {
+    if (left_is_decimal(lval))
         c_uchar_cast = 0;
-        c_trunc_uchar = 0;
-    }
     plnge2b(heir, lval, lval2, oper);
     c_uchar_cast = saved_uchar;
-    c_trunc_uchar = saved_tr;
 }
 
 static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *lval2,
@@ -761,81 +683,11 @@ static void plnge2a_if_decimal(int (*heir)(LVALUE *lval), LVALUE *lval, LVALUE *
                                int (*dconstoper)(LVALUE *lval, double constval, int isrhs))
 {
     int saved_uchar = c_uchar_cast;
-    int saved_tr = c_trunc_uchar;
 
-    if (left_is_decimal(lval)) {
+    if (left_is_decimal(lval))
         c_uchar_cast = 0;
-        c_trunc_uchar = 0;
-    }
     plnge2a(heir, lval, lval2, oper, doper, constoper, dconstoper);
     c_uchar_cast = saved_uchar;
-    c_trunc_uchar = saved_tr;
-}
-
-/* The integer value of the shift count at lptr ('<<'). The parse
-   is thrown away. The real heir8 still compiles the count. */
-int fold_heir8_const(int64_t *v)
-{
-    char *before, *start;
-    LVALUE count = {0};
-    int saved_lptr = lptr;
-    int saved_lineno = lineno;
-    int saved_zsp = Zsp;
-    int saved_paren = paren_nest;
-    int saved_call = call_nest;
-    int saved_err = errcnt;
-    int saved_lab = nxtlab;
-    int saved_lit = litptr;
-    int saved_glt = gltptr;
-    int saved_vol = c_vol_loads;
-    int saved_eof = eof;
-    int saved_unary = unary_nest;
-    int saved_tr = c_trunc_uchar;
-    int saved_tr_p = c_trunc_uchar_paren;
-    int saved_tr_c = c_trunc_uchar_call;
-    int saved_cast = c_uchar_cast;
-    int saved_cast_p = c_uchar_cast_paren;
-    int saved_cast_c = c_uchar_cast_call;
-    int saved_sx = c_shiftxor_hold;
-    int saved_skip = c_skip_uchar_extend;
-    int saved_skipped = c_skipped_uchar_extend;
-    int saved_hold = c_fold_hold;
-    int ok;
-
-    if (!v)
-        return 0;
-    c_fold_hold = 1;
-    setstage(&before, &start);
-    lptr += 2;
-    heir8(&count);
-    ok = count.is_const && count.int_const_valid;
-    if (ok)
-        *v = count.int_const_val;
-    clearstage(before, 0);
-    clear_uchar_shift1();
-    lptr = saved_lptr;
-    lineno = saved_lineno;
-    Zsp = saved_zsp;
-    paren_nest = saved_paren;
-    call_nest = saved_call;
-    errcnt = saved_err;
-    nxtlab = saved_lab;
-    litptr = saved_lit;
-    gltptr = saved_glt;
-    c_vol_loads = saved_vol;
-    eof = saved_eof;
-    unary_nest = saved_unary;
-    c_trunc_uchar = saved_tr;
-    c_trunc_uchar_paren = saved_tr_p;
-    c_trunc_uchar_call = saved_tr_c;
-    c_uchar_cast = saved_cast;
-    c_uchar_cast_paren = saved_cast_p;
-    c_uchar_cast_call = saved_cast_c;
-    c_shiftxor_hold = saved_sx;
-    c_skip_uchar_extend = saved_skip;
-    c_skipped_uchar_extend = saved_skipped;
-    c_fold_hold = saved_hold;
-    return ok;
 }
 
 int heir8(LVALUE* lval)
@@ -877,7 +729,6 @@ int constexpr_term(double *val, Kind *type)
     int saved_term = c_addroff_term;
 
     setstage(&before, &start);
-    clear_uchar_shift1();
     c_addroff_term = 1;
     if (heir1a(&lval) && lval.ltype)
         rvalue(&lval);
@@ -1031,11 +882,7 @@ static int heira_impl(LVALUE *lval)
                 int saved_uchar = c_uchar_cast;
                 int saved_paren = c_uchar_cast_paren;
                 int saved_call = c_uchar_cast_call;
-                int saved_tr = c_trunc_uchar;
 
-                /* The cast operand is converted before a store truncates.
-                   An unsigned-char cast still shortens through c_uchar_cast. */
-                c_trunc_uchar = 0;
                 if (ctype->kind == KIND_CHAR && ctype->isunsigned
                     && !ispointer(ctype) && ctype->bit_size == 0
                     && !ctype->isbool) {
@@ -1048,7 +895,6 @@ static int heira_impl(LVALUE *lval)
                 c_uchar_cast = saved_uchar;
                 c_uchar_cast_paren = saved_paren;
                 c_uchar_cast_call = saved_call;
-                c_trunc_uchar = saved_tr;
             }
             /* A pointer or array cast converts a wide string only when
                that string is the operand. (char *)(L"AB"), (char *)&L"AB"[1]
@@ -1105,18 +951,13 @@ static int heira_impl(LVALUE *lval)
         return 0;
     } else if (cmatch('!')) {
         int saved_uchar = c_uchar_cast;
-        int saved_tr = c_trunc_uchar;
 
         /* l_lneg tests HL. Clear the cast so the sum widens first.
-           An inner cast sets the flag again for its own operand.
-           A store into unsigned char does not make the tested value
-           a single byte. */
+           An inner cast sets the flag again for its own operand. */
         c_uchar_cast = 0;
-        c_trunc_uchar = 0;
         if (heira(lval))
             rvalue(lval);
         c_uchar_cast = saved_uchar;
-        c_trunc_uchar = saved_tr;
         drop_wide_lit(lval);
         lneg(lval);
         lval->binop = lneg;
@@ -1166,13 +1007,14 @@ static int heira_impl(LVALUE *lval)
             return 0;
         } else {
             /* `*fp` is the function, which decays back to the pointer already
-               loaded: a value, with nothing more to read. Any other `*` gives
-               an lvalue, and a call through it loads the pointer it holds. */
+               loaded: a value, with nothing more to read. `*` of a pointer
+               to an array is that array: its address, not a load of the
+               first element. Any other `*` gives an lvalue. */
             int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            if (fn_ptr)
+            if (fn_ptr || lval->ltype->kind == KIND_ARRAY)
                 return 0;
             return 1;
         }
@@ -1244,24 +1086,6 @@ static Type *qualify_member(Type *type)
     *copy = *type;
     copy->isconst = 1;
     return copy;
-}
-
-/* A pointer's own volatile is the pointer object. The pointee's
-   volatile is the member read. `struct S * volatile p` is the first;
-   `volatile struct S *p` is the second. */
-static int aggregate_volatile(LVALUE *lval, Type *view)
-{
-    if (view == NULL)
-        return 0;
-    if (ispointer(view))
-        return view->ptr && view->ptr->isvolatile;
-    if (view->isvolatile)
-        return 1;
-    if (lval->cast_type == NULL && view->kind == KIND_STRUCT
-        && lval->symbol && lval->symbol->ctype
-        && lval->symbol->ctype->isvolatile)
-        return 1;
-    return 0;
 }
 
 /* A pointer's own const does not const-qualify the pointee:
@@ -1378,30 +1202,17 @@ int heirb(LVALUE* lval)
                     type = idx.ltype;
                 } else if (comm) {
                     int wide = lval->ltype->kind == KIND_CPTR || (lval->flags & FARACC);
-                    int loads = c_vol_loads;
 
                     hoist_pushed_index(wide);
                     con = 0;
                     dval = 0;
                     type = idx.ltype;
-                    if (c_vol_loads != loads || idx.vol_read || (type && type->isvolatile))
-                        lval->vol_read = 1;
                 } else {
                     if (lval->ltype->kind == KIND_CPTR)
                         lpush();
                     else
                         zpush();
-                    {
-                        int loads = c_vol_loads;
-
-                        expression(&con, &dval, &type);
-                        /* The index is a separate expression. Its volatile
-                           load is not the element type. rvalue counts
-                           vol_read, so a non-volatile member of a volatile
-                           aggregate still marks this element. */
-                        if (c_vol_loads != loads || (type && type->isvolatile))
-                            lval->vol_read = 1;
-                    }
+                    expression(&con, &dval, &type);
                 }
                 // TODO: Check valtype
                 val = dval;
@@ -1412,9 +1223,8 @@ int heirb(LVALUE* lval)
                         warningfmt("unknown","Access of array at index %d is greater than size %d", val, lval->ltype->len);
                     }
                     /* A complete pointer-to-array is scaled by cscale as the
-                       whole array. This factor was the old size/len
-                       compensation. Keep it only while the array size
-                       is not positive, or p[1] is scaled twice. */
+                       whole array. Keep this factor only while the array
+                       size is not positive, or p[1] is scaled twice. */
                     if ( ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_ARRAY
                          && lval->ltype->ptr->size <= 0 && lval->ltype->ptr->ptr) {
                         val *= lval->ltype->ptr->size / lval->ltype->ptr->ptr->size;
@@ -1428,9 +1238,18 @@ int heirb(LVALUE* lval)
                         lval->base_offset = getloc(ptr, val);
                         lval->offset = val;
                     } else if( lval->is_const ) {
-                        /* Constant offset to cast to pointer constant */
+                        /* Constant offset to a pointer constant.
+                           int_const_val takes the same byte delta: a
+                           later integer cast copies it back. */
+                        int delta = val - lval->offset;
+
                         clearstage(before1, 0);
-                        lval->const_val += (val - lval->offset);
+                        lval->const_val += delta;
+                        if (lval->int_const_valid)
+                            lval->int_const_val += (uint64_t)(int64_t)delta;
+                        else
+                            lval->int_const_val = (uint64_t)(int64_t)lval->const_val;
+                        lval->int_const_valid = 1;
                         lval->offset = 0;
                     } else {
                         /* add constant offset to address in primary */
@@ -1550,8 +1369,6 @@ int heirb(LVALUE* lval)
                 }
                 /* Before member lookup drops the aggregate type. */
                 parent_const = member_parent_const(lval, str);
-                if (aggregate_volatile(lval, str))
-                    lval->vol_read = 1;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {

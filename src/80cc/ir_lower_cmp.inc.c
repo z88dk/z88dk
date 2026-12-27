@@ -487,12 +487,12 @@ static int gen_cmp_lt_ge(FILE *out, Func *f, const Op *op)
                                klo, khi, sizeof klo);
         int loaded = 0;
         /* cmp_byte_src is a PRE-check: it reports where the operand ALREADY
-           lives, so an operand still in its frame slot reports nothing and this
-           path used to decline — leaving load_binop_operands to stage the
-           constant into DE (`ld de,K` + the same byte-wise subtract off e/d).
-           On 808x/gbz80 there is no `sbc hl,de` to justify that: bring the
-           operand into HL (which the fallback does anyway) and subtract the
-           immediate halves directly. 6B/22c against 7B/26c, and DE stays free
+           lives, so an operand still in its frame slot reports nothing.
+           Without this path, load_binop_operands would stage the constant into
+           DE (`ld de,K` + the same byte-wise subtract off e/d). On 808x/gbz80
+           there is no `sbc hl,de` to justify that: bring the operand into HL
+           (which the fallback does anyway) and subtract the immediate halves
+           directly. 6B/22c against 7B/26c, and DE stays free
            for whatever else wanted it. The already-addressable cases above keep
            priority — they need no load at all. */
         if (!cls && (IS_808x() || IS_GBZ80()

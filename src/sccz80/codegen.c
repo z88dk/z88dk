@@ -6,8 +6,8 @@
  *      $Id: codegen.c,v 1.46 2016-09-19 09:17:50 dom Exp $
  *
  *      21/4/99 djm
- *      Added some conditional code for tests of zero with a char, the
- *      expand char to int code will be removed at optimizatin stage
+ *      Added some conditional code for tests of zero with a char. The
+ *      char-to-int expansion stays in the emitted text.
  *
  *      22/4/99 djm
  *      Major rewrite!! All operations have one single routine now

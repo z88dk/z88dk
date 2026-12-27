@@ -213,7 +213,7 @@ static void load_binop_operands(FILE *out, const Func *f, const Op *op)
                slot read — same as any other cache hit, this must be recorded
                or the dead-store pass conservatively assumes a reload and
                keeps an unneeded spill/park alive for it (missed in both
-               branches below: neither used to call this). */
+               branches below: neither calls this). */
             int other = (cst == op->src[0]) ? op->src[1] : op->src[0];
             ss_note_cache_read(f, other);
             /* A frame-address remat recomputes through HL, so it cannot be sent
