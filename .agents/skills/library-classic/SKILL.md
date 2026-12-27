@@ -74,7 +74,7 @@ Shell may seed **`bios_iobyte`** before handing off to CCP; BIOS copies it to pa
 
 ## Classic call decoration
 
-The header decides the convention. The asm file is a core plus a short preamble. `defc` publishes the C name. The worked example is `pow` in `include/math/math_am9511.h` (included from `include/math.h` when `__MATH_AM9511`). There is no `include/am9511.h`.
+The header decides the convention. `defc` publishes the C name. Put the core and each preamble in their own files (see below). The worked example is `pow` in `include/math/math_am9511.h` (included from `include/math.h` when `__MATH_AM9511`). There is no `include/am9511.h`.
 
 ### Which decoration
 
@@ -128,6 +128,28 @@ The header spells `pow` and `pow_callee`. It does not spell `_pow`.
 - `__z88dk_sdccdecl` is a real sccz80/80cc convention and an empty macro on SDCC (`compiler.h` line 41). The `pow` header does not use it. The ten classic declarations are under `include/arch/`: `AsmCall` (`arch/z80.h`), `subcpu_7508` (`arch/px8.h`), plus `DosCall`, `BiosCall`, and six `Unapi*` functions in `arch/msx/asm.h`.
 
 `__LIB__`, `__z88dk_fastcall`, and `__z88dk_callee` are empty for the IDE and, except `__LLVMZ80`, empty for clang. On sccz80, SDCC, and 80cc they are keywords. See `include/sys/compiler.h`.
+
+### Classic SDCC uses the smallc entry
+
+When SDCC compiles against the classic library, the prototype carries `__smallc`. SDCC then pushes the arguments left to right. The call uses the smallc preamble. The undecorated name and the `_name` spelling are that same preamble.
+
+`memopd` and `_memopd` are one caller-cleanup entry (`libsrc/classic/string/memopd.asm` lines 3–8). `memopd_callee` and `_memopd_callee` are one callee entry (`memopd_callee.asm` lines 6–13).
+
+`include/sys/proto.h` gives sccz80 and SDCC the same argument order. `__ZPROTO2` is lines 26–29. `__ZPROTO3` is lines 40–43. `__ZPROTO4` is lines 67–70. The sccz80 line has `__LIB__` and `__smallc`. The SDCC line has `__smallc` and no `__LIB__`. The callee prototype and the `#define` sit beside the plain name for both compilers (`include/string.h` `strtok`, lines 383–386). `memopd` is that shape written out (lines 422–425). It is not a `__ZPROTO` line.
+
+Do not add a right-to-left preamble for a new classic library function. Do not put `__z88dk_sdccdecl` on a classic library prototype. That name is an empty macro on SDCC (`include/sys/compiler.h` line 41, also clang, `__XCC`, and `__X80CC`). It is a real convention on sccz80 and 80cc. `libsrc/classic/` has no `__z88dk_sdccdecl`. The classic header uses are the ten names under `include/arch/` listed above.
+
+The am9511 SDCC list is the float exception in the table above (`cam32_sdcc_pow`). A new classic function follows `memopd`.
+
+### Separate the preamble files
+
+The linker includes a whole library module when one public name matches. One asm file is one module. Put the core, the caller-cleanup preamble, and the callee preamble in distinct files. An unused preamble then stays out of the link.
+
+`memopd.asm` is only the caller-cleanup preamble. `memopd_callee.asm` holds the callee preamble and `asm_memopd`. A caller-cleanup link still pulls those callee bytes.
+
+Publish each C name from its own `defc` file. `libsrc/math/float/am9511/lam32/c/sccz80/pow.asm` is `defc pow = cam32_sccz80_pow` (lines 2–6). `libsrc/math/float/math32/lm32/c/sccz80/pow.asm` is `defc pow = cm32_sccz80_pow` (lines 2–6) and `defc _pow = pow` (lines 10–11). `cam32_sccz80_pow.asm` is only the preamble (lines 4–12). It jumps to `asm_am9511_pow`.
+
+A preamble that shares the body file links into every consumer of the body. This split is finer than one major function per file in `style-libsrc-layout`. That rule allows callee glue in the core file. Classic asm keeps each preamble in its own file.
 
 ## Agent rules
 
