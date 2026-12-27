@@ -1644,9 +1644,8 @@ static int apply_modifier(Type *type, int kw)
         return 1;
     } else if ( kw == KW_SDCCCALL) {
         /* __sdcccall(N): SDCC's calling-convention ABI selector.
-           (1) = the register convention; (0) is the legacy all-stack +
-           SDCC char convention, which __z88dk_sdccdecl already models —
-           alias to it. */
+           (1) = the register convention; (0) is the all-stack + SDCC char
+           convention, which __z88dk_sdccdecl already models — alias to it. */
         double   val = 1;
         Kind     valtype;
         needchar('(');
@@ -2417,8 +2416,7 @@ Node *declare_local(int local_static)
                blocks. Keep the familiar st_<fn>_<name> for the first and
                number the rest, then record the source name in the alias stack
                (sym.c) so findstc resolves it innermost-first and it retires
-               with its block. Deriving the global name from the source name
-               alone used to reject this outright. */
+               with its block. */
             snprintf(namebuf, sizeof(namebuf),"st_%s_%s", currfn->name, type->name);
             if ( findglb(namebuf) ) {
                 int n = 1;
@@ -2765,7 +2763,7 @@ Node *declare_auto_local(void)
 // Only called for globals
 /* Q3b: emit an AST_DECL for a file-scope global, run it through the
    optimization pipeline, and (in --ast-print mode) print it. The
-   legacy data-section emit has already happened in the caller; this
+   data-section emit has already happened in the caller; this
    adds the AST view alongside. Skipped for EXTERNAL / TYPDEF / KIND_FUNC
    — those don't allocate data. */
 static void emit_global_ast(SYMBOL *sym, Node *init)

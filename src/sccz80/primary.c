@@ -305,7 +305,7 @@ zdouble calc(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return left < 0 ? -1 : 0;
@@ -355,7 +355,7 @@ zdouble calcun(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return 0;
@@ -385,7 +385,7 @@ zdouble CalcStand(
         return (left * right);
     else if (oper == asl) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* Zeroing the count used to keep the original value. */
+        /* A count at or above the width discards the operand. */
         if (right >= width) {
             warningfmt("limited-range", "Left shifting by more than size of object, changed to zero");
             return 0;
@@ -1149,8 +1149,8 @@ int constexpr(double *val, Kind *type, int flag)
 void cscale(Type *type, int* val)
 {
     /* A pointer to an array steps by the whole array. size/len is the
-       element, so int (*)[3] used to add 2. An incomplete array keeps
-       the size/len formula below. */
+       element size, so a complete array uses size here. An incomplete
+       array keeps the size/len formula below. */
     if (ispointer(type) && type->ptr && type->ptr->kind == KIND_ARRAY
         && type->ptr->size > 0) {
         *val *= type->ptr->size;

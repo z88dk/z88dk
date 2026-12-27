@@ -39,9 +39,7 @@ void changesuffix(char *name, size_t cap, const char *suffix)
     memcpy(name + len, suffix, strlen(suffix) + 1);
 }
 
-/* These two used to keep track of what goes on stack, and what comes
- * off of stack, guess 100 is enough to be going on with?
- */
+/* These arrays hold the types and flags of pushed operands. */
 
 Type *stkptr[100], *laststk;
 int stkcount;
@@ -68,11 +66,8 @@ Type* retrstk(char* flags)
     return (ptr);
 }
 
-/* Parser-side push tracker. The legacy emit-while-parsing code
-   pushed lvalues onto the stack and recorded their type / flags in
-   stkptr / flgstk so the matching putstk could pop them back as the
-   right kind. In AST mode the walker maintains its own stack model
-   from the AST, so this is a no-op. */
+/* Parser-side push tracker. The AST walker maintains its own stack
+   model from the AST, so this only counts pushes. */
 int addstk(LVALUE* lval)
 {
     (void)lval;

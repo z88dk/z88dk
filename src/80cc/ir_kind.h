@@ -2,11 +2,9 @@
 #define IR_KIND_H
 
 /* The scalar/aggregate type tag shared by the front end (define.h) and the
-   IR layer (ir.h). Single source of truth: previously the enum lived in
-   define.h while ir.h aliased `typedef int Kind`, so the IR/analysis layer
-   carried the value but not the names and could not reason about it. The
-   enum is dependency-free (pure constants), so including it in ir.h keeps
-   the IR layer free of ccdefs.h. */
+   IR layer (ir.h). Single source of truth. The enum is dependency-free
+   (pure constants), so including it in ir.h keeps the IR layer free of
+   ccdefs.h. */
 typedef enum {
     KIND_NONE,
     KIND_VOID,

@@ -235,7 +235,7 @@ int tk_peek_kw_at_lptr(void)
    swallow(KW_*). */
 int amatch_impl(char* lit, int buffer)
 {
-    (void)buffer;  /* legacy arg-replay buffer machinery is gone */
+    (void)buffer;  /* unused */
     blanks();
     int pos = tk_current_line_start(current_tokeniser) + lptr;
     tk_align_to_buf_pos(current_tokeniser, pos);

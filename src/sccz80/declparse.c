@@ -1101,7 +1101,7 @@ static int consume_misplaced_modifier(void)
     };
     /* __critical is a statement (stmt.c) and a trailing function
        attribute. Swallowing it here eats a block __critical.
-       A leading `__critical` at file scope keeps the old missing-token
+       A leading `__critical` at file scope keeps the missing-token
        diagnostic. That position is not a modifier. */
     static char *plain[] = {
         "__smallc", "__naked", "__stdc", "__nonbanked",
@@ -1136,7 +1136,7 @@ static int consume_misplaced_modifier(void)
 /* C90 integer specifiers, in any order.
    0: none. 1: only signed or unsigned (a later float, typedef, or _Accum still applies).
    2: char, short, int, or long was seen.
-   short and long do not combine. A second int is only the old `int int`.
+   short and long do not combine. A repeated `int` is accepted as `int int`.
    One long and then double is long double, the same type as double.
    A sign, short, int, char, or a second long leaves double as a name.
    A type specifier after long double is an error, not a name. */
@@ -1190,7 +1190,7 @@ static int parse_int_specs(Type *type, DeclSpecs *ds)
     if (nunsigned)
         type->isunsigned = 1;
 
-    /* _Accum keeps its old places: int/short _Accum, or one long then _Accum. */
+    /* The _Accum forms are int/short _Accum, or one long then _Accum. */
     if (nchar == 0 && nlong == 1 && nint == 0 && nshort == 0 &&
         amatch_type(type, ds, "_Accum")) {
         type->kind = KIND_ACCUM32;
@@ -2323,7 +2323,7 @@ int declare_local(int local_static, int permit_storage)
                        SP. Run-time stores are buffered while Zsp already
                        names the allocated object, and replayed after the
                        copy. An unsized or flexible tail is sized by the
-                       walk and stays on the old path. */
+                       walk and stays on the run-time store path. */
                     char newname[NAMESIZE * 2 + 20];
                     int fixed = nc_auto_fixed(type);
                     int alloc_size;
@@ -2918,7 +2918,7 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         type->value = dval;
 
         /* Words after the address are the cell type, not the port name.
-           `unsigned __sfr` and `__sfr __at ... __banked` keep their old order. */
+           `unsigned __sfr` and `__sfr __at ... __banked` keep their accepted order. */
         while (swallow("const") || swallow("volatile") ||
                swallow("unsigned") || swallow("signed") ||
                swallow("char") || swallow("short") ||

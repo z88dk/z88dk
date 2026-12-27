@@ -1,7 +1,7 @@
 /*
  * ir_match.c — declarative IR pattern-matcher engine + production table.
  *
- * One engine owns what each ir_opt_* fusion pass used to hand-roll:
+ * One engine owns the matching that each ir_opt_* fusion pass needs:
  * the scan, the binding, the standard safety conditions, the rewrite
  * plumbing and the NOP/compact step. A pattern contributes only its
  * templates plus (optionally) a check()/apply() escape hatch. Design

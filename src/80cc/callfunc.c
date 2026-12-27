@@ -119,8 +119,8 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
            litq+val+1 is the format text. For a non-literal format (a `char *`
            variable) `val` is not a litq offset — the format is unknowable, so we
            skip it entirely and contribute nothing to the variant selection.
-           (Scanning litq+val+1 on a non-literal used to read uninitialised
-           literal-queue memory: nondeterministic codegen.) The conversions
+           (Scanning litq+val+1 on a non-literal would read uninitialised
+           literal-queue memory and give nondeterministic codegen.) The conversions
            actually needed are almost always requested by the literal format
            strings elsewhere in the program, so the literals pick the right
            printf/scanf variant and the non-literal call rides it. */
@@ -221,9 +221,8 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
     node = ast_function_call(function_pointer_call ? AST_FUNCPTR_CALL : AST_FUNC_CALL, ptr, functype, function_args);
 
     /* Arg evaluation and the call itself are emitted by the walker
-       (cg2_func_call). The legacy tmpfile-replay path below is gone —
-       args live on the AST_FUNC_CALL node and the walker reads them
-       directly. */
+       (cg2_func_call). The args live on the AST_FUNC_CALL node and the
+       walker reads them directly. */
     return node;
 }
 

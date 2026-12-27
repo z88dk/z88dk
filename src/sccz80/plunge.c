@@ -1313,10 +1313,11 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         save_integer_fold_types(lval, lval2, &fold_types);
 
         /* Fold a constant mixed integer/decimal addition before the integer
-           staging path emits a conversion.  That path used to leave an
-           unsigned long conversion in the output for a negative constant.
-           Do not use this shortcut when an integer would lose bits in the
-           host floating type; the exact value must then reach lowering. */
+           staging path emits a conversion. The integer staging path would
+           leave an unsigned long conversion in the output for a negative
+           constant. Do not use this shortcut when an integer would lose bits
+           in the host floating type; the exact value must then reach
+           lowering. */
         if (lval2->is_const
             && (kind_is_decimal(lval->val_type)
                 || kind_is_decimal(lval2->val_type))

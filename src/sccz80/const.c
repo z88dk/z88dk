@@ -475,7 +475,7 @@ int number(LVALUE *lval)
         char *p = line + lptr + 1;
         int bad = 0;
 
-        /* 089 is not octal. Skipping 8 and 9 used to leave zero. */
+        /* 089 is not octal. An 8 or 9 makes the constant decimal. */
         while (numeric(*p)) {
             if (*p >= '8')
                 bad = 1;
@@ -505,10 +505,8 @@ int number(LVALUE *lval)
         accumulate_digit(&mag, &overflow, 10, c - '0');
     }
 typecheck:
-    /* Apply a leading sign consistently to every integer base.  The
-       hexadecimal, binary and octal paths used to consume '-' but leave the
-       magnitude positive, turning e.g. -0x12345678L into an unsigned bit
-       pattern. Negate in unsigned so the signed minimum is defined. */
+    /* Apply a leading sign to the magnitude for every integer base.
+       Negate in unsigned so the signed minimum is defined. */
     bits = (minus < 0) ? (uint64_t)(0 - mag) : mag;
     if (!overflow && mag <= (uint64_t)INT64_MAX)
         sk = (minus < 0) ? -(int64_t)mag : (int64_t)mag;
@@ -537,7 +535,7 @@ typecheck:
        range.  Keep the decision based on the exact integer parse: const_val
        is a zdouble and cannot safely represent every 32/64-bit value on
        hosts where long double is only double.  The explicit sign path stays
-       signed, matching the legacy treatment of -0x... literals. */
+       signed, matching the treatment of -0x... literals. */
     if (!isunsigned && base != 10 && minus >= 0
         && lval->val_type != KIND_LONGLONG) {
         int64_t smax = lval->val_type == KIND_INT ? 32767 : INT32_MAX;

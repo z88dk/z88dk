@@ -168,8 +168,8 @@ static void alloc_note_late_home(Func *f, int v, PhysReg pr)
    resident region will actually form for it. Only the render can answer that,
    so the answer comes back as a REJECTION — and the revert is applied here, by
    the owner of the allocation, from a snapshot that never leaves this file.
-   The lowerer used to take the snapshot array and memcpy it back itself, which
-   made it a second writer of vreg_to_phys.
+   The snapshot stays in this file, so ir_alloc is the only writer of
+   vreg_to_phys.
 
    This is a revert to a saved plan, not a re-arbitration: re-running ir_alloc
    with the value vetoed would re-place everything else too, and that is a
@@ -496,9 +496,8 @@ PhysReg ir_home_assigned(const Func *f, int v)
 }
 
 /* ---- The backing requirement: one owner, one answer -----------------------
-   ir_slots.c used to re-derive these rules, which meant the question "does this
-   value have a slot?" had two implementations that had to agree. It is an
-   allocation fact, so it lives here. The order below is significant: the
+   The rules live here as a single implementation, so the question "does this
+   value have a slot?" has one answer. It is an allocation fact. The order below is significant: the
    register assignment decides first, the clobberable and split homes add a slot
    back, and the three value flags override everything. */
 int ir_home_reg_is_slotbacked(PhysReg pr)
@@ -1206,8 +1205,7 @@ static unsigned idx2_home_realizable(const Func *f, int v,
                 if (f->bbs[b].ops[j].kind == IR_RET) nret++;
         if (n < 6 || n * 4 < 23 + 2 * nret) return 0;
     }
-    /* [IR_IDX2BASE] Admit a deref base at this gate, where it used to be
-       rejected outright. The win is NOT that the pointer derefs more cheaply —
+    /* [IR_IDX2BASE] Admit a deref base at this gate. The win is NOT that the pointer derefs more cheaply —
        it is the EVICTED scalar getting cheaper. adr/0062. Admit only the shape
        that measured positive; the assignment site's grounded idx_ben gate then
        prices it as usual. */
@@ -1252,8 +1250,8 @@ static unsigned idx2_home_realizable(const Func *f, int v,
 /* First def and first read of vreg v in GLOBAL op-index (BB-id order), INT_MAX
    if none. Def = v is an op's dst, or IR_POSTSTEP's src[0] (the in-place stepped
    var). Read = v appears in ir_op_uses. The shared re-expression of the
-   wd_def/wd_read and first_def/first_read scans the residency proposers used to
-   roll individually (RESIDENCY_STEP1A_AUDIT.md, step 1b/1c). Callers derive
+   wd_def/wd_read and first_def/first_read scans the residency proposers share
+   (RESIDENCY_STEP1A_AUDIT.md, step 1b/1c). Callers derive
    "def-first" = (first_def < first_read) and "def-in-entry-BB" via bb0.n_ops.
    NB deliberately mirrors those scans (raw dst + POSTSTEP src[0]) rather than
    ir_op_defs, whose LD_MEM/ST_MEM-post-step and COPY_STEP_BRZ def semantics the
@@ -1857,7 +1855,7 @@ static long bc_call_save_charge(const Func *f, int v, const int *bb_loop_depth,
 
 /* The hotness half, split out from the shape half above.
    `use_count >= 8` is an UNGROUNDED CONSTANT — the only raw count left in the
-   candidate gates, everything else having moved to interval_benefit. It exists
+   candidate gates; everything else uses interval_benefit. It exists
    to mean "in a loop", but it says so by counting static uses, which misses the
    accumulator shape: `s = s OP x` four times over is 4 writes and 4 uses, so it
    fails BOTH gates — bc_home_realizable wants write_count == 1 (write-once) and
@@ -4829,8 +4827,8 @@ static int g0_word_cost(int reg, int kind)
         /*SLOT*/{9,9,9,20}, /*BC*/{4,4,4,4}, /*DE*/{4,4,4,4}, /*IX*/{19,19,10,4}, /*IY*/{19,19,10,4} };
     /* MEASURED 11/9/2026 by z80_cost_bench.py (empty-loop anchored, every body
        `defb` so copt cannot fold it, the sequences the LOWERER emits). The row
-       previously carried "deref/step est" and the estimates were wrong in BOTH
-       DIRECTIONS, which is why the error survived — they cancel in aggregate:
+       holds measured values; earlier estimates were wrong in both directions
+       and cancelled in aggregate:
          SLOT deref 46 -> 52   under-charged: the model UNDER-valued a register
                                home for pointer-ish values (the deref-base case).
          SLOT write 46 -> 41   over-charged.
@@ -5414,10 +5412,9 @@ static long rank_benefit(const Func *f, int v, unsigned allowed,
 
 
 
-/* Index-half homes used to be assigned by the LOWERER, after ir_alloc had
-   returned. That made two owners of vreg_to_phys, and the re-arbitration
-   retry silently erased them: it re-runs ir_alloc and never re-ran this.
-   It is an allocation decision, so it runs as the last step of ir_alloc. */
+/* Index-half homes are assigned as the last step of ir_alloc. This keeps
+   vreg_to_phys under one owner, and the re-arbitration retry repeats the
+   assignment along with the rest of ir_alloc. */
 /* Promote hot, currently-spilled SINGLE-DEF width-1 vregs to free index-register
    halves (PR_IYL/IYH/IXL/IXH) — a slotless, clobber-free extra byte home. Purely
    additive: only takes vregs the allocator left in a slot (IR_PR_SPILL), so it
@@ -6545,22 +6542,17 @@ void ir_alloc(Func *f)
     int has_iy_clobber = 0;
     for (int v = 0; v < f->n_vregs && !has_long; v++)
         if (f->vregs[v].width == 4) has_long = 1;
-    /* Calls used to exclude PR_BC entirely. Task #319 added save/restore
-       around IR_CALL / IR_HCALL in the lowerer, so calls no longer
-       disqualify — they just add a push bc/pop bc pair around each
-       call site when PR_BC is active. has_long and has_bc_clobber
-       still exclude (long ops use BC for low-half staging, and
-       IR_ST_MEM IR_MEM_VREG with offset clobbers BC for the
-       `ld bc,N; add hl,bc` offset add). */
+    /* Calls add a push bc/pop bc pair around each call site when PR_BC is
+       active. has_long and has_bc_clobber still exclude (long ops use BC
+       for low-half staging, and IR_ST_MEM IR_MEM_VREG with offset clobbers
+       BC for the `ld bc,N; add hl,bc` offset add). */
     for (int i = 0; i < f->n_bbs && !(has_bc_clobber && has_iy_clobber); i++) {
         BB *bb = &f->bbs[i];
         for (int j = 0; j < bb->n_ops; j++) {
             const Op *o = &bb->ops[j];
-            /* (Offset stores used to clobber BC via `ld bc,N; add hl,bc` for
-               the offset add and disqualified the whole function from BC
-               residency. gen_st_mem now emits that add BC-clean, avoid_bc=1
-               — inc/dec chain or an A-through add — so an offset store keeps a
-               BC-homed base/value alive and is no longer a clobber.) */
+            /* Offset stores keep BC clean: gen_st_mem emits the offset add
+               with avoid_bc=1 (inc/dec chain or an A-through add), so a
+               BC-homed base/value stays alive. */
             /* A WIDE (double / long long, width>4) LD_MEM/ST_MEM lowers to a
                dload/dstore helper CALL that clobbers BC with no save/restore
                point (unlike IR_CALL/IR_HCALL), so a BC-resident base can't
@@ -6605,11 +6597,9 @@ void ir_alloc(Func *f)
                `is_param || !has_prepushed_call` guard below, not here. */
         }
     }
-    /* A pre-pushed-arg call used to disqualify every non-param BC candidate in
-       the function, because gen_call could only restore the tenant via
-       emit_bc_reload (a slot read) which a slotless LOCAL cannot satisfy. The
-       lowerer now saves BC below the arg block instead, so this is narrowed to
-       the calls that genuinely lose it — see prepush_bc_hazard. */
+    /* The lowerer saves BC below the arg block for a pre-pushed-arg call, so a
+       slotless LOCAL survives it. A call that genuinely loses BC is described
+       by prepush_bc_hazard. */
     int has_prepushed_call = 0;
     for (int i = 0; i < f->n_bbs && !has_prepushed_call; i++)
         for (int j = 0; j < f->bbs[i].n_ops; j++)
@@ -6768,8 +6758,8 @@ void ir_alloc(Func *f)
            unreachable-BB prune's renumbering exposes. A backward walk over the
            full op-level predecessor adjacency gets nesting right regardless of
            block numbering. bb_loop_lo/hi keep the [min,max] id span of the
-           body (a conservative over-approx of the op-index interval used to
-           extend in-loop PR_BC lifetimes — safe if a gap BB creeps in). */
+           body (a conservative over-approx of the op-index interval for
+           in-loop PR_BC lifetimes — safe if a gap BB creeps in). */
         {
             /* Predecessor adjacency (CSR) from complete op-level successors. */
             int *pred_cnt = calloc((size_t)f->n_bbs + 1, sizeof(int));

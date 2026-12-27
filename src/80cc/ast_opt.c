@@ -1946,10 +1946,10 @@ static Node *try_strength_reduce(Node *node)
 }
 
 /* Type-check pass — pure warnings, no rewrites. Emits the type-mismatch
-   diagnostics that legacy plnge2a / plnge2b / force() used to fire at
-   parse time. Runs after const-prop + fold so a literal that came from
-   propagation is treated the same as an explicit literal — i.e. we don't
-   warn about `5 + ptr` when `5` was originally a constant variable.
+   diagnostics at parse-equivalent points. Runs after const-prop + fold so
+   a literal that came from propagation is treated the same as an explicit
+   literal — i.e. we don't warn about `5 + ptr` when `5` was originally a
+   constant variable.
 
    Cases handled:
    1. OP_MULT/OP_DIV/OP_MOD: signedness mismatch between non-literal
@@ -2039,10 +2039,9 @@ static void ast_typecheck_check_node(Node *node)
         Node *l = node->left, *r = node->right;
         if (l && r && l->type && r->type
             && !tc_is_literal(l) && !tc_is_literal(r)) {
-            /* "int + ptr" with ptr being non-char-pointer is suspicious
-               (legacy `dbltest(lval2, lval)` in plnge2b). The reflected
-               `ptr + int` form is the usual indexing pattern and is
-               silent. */
+            /* "int + ptr" with ptr being non-char-pointer is suspicious.
+               The reflected `ptr + int` form is the usual indexing pattern
+               and is silent. */
             int lptr = tc_kind_is_pointer(l->type->kind);
             int rptr = tc_kind_is_pointer(r->type->kind);
             if (!lptr && rptr && r->type->kind != KIND_ARRAY
@@ -5931,7 +5930,7 @@ static int try_reverse_loop(array *stmts, int label_idx)
        `for (iv = init; iv < bound; iv++)` leaves iv == bound on exit; the
        countdown counter is a fresh temp, so without this any later read of
        iv (e.g. `assertEqual(i, 10)`) saw a stale value. Placed at the
-       (now-removed) exit-label slot so it builds into the loop's exit BB,
+       exit-label slot so it builds into the loop's exit BB,
        which the countdown marker already created from info.exit_label. If
        iv is dead afterwards, IR DCE drops the store.
        Skip when iv was declared in the for header (`for (int iv ...)`): it
