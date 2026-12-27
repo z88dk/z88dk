@@ -72,12 +72,70 @@ Shell may seed **`bios_iobyte`** before handing off to CCP; BIOS copies it to pa
 
 ---
 
+## Classic call decoration
+
+The header decides the convention. The asm file is a core plus a short preamble. `defc` publishes the C name. The worked example is `pow` in `include/math/math_am9511.h` (included from `include/math.h` when `__MATH_AM9511`). There is no `include/am9511.h`.
+
+### Which decoration
+
+| Arguments | Decoration on the root the call uses | Example |
+|-----------|--------------------------------------|---------|
+| One argument, at most 4 bytes (char, int, long, 32-bit float, any pointer) | `__z88dk_fastcall`. The value arrives in DEHL (low byte in L). A pointer arrives in HL. | `sin(double_t)` in `math_am9511.h` is fastcall on the plain name. `strlen` uses `strlen_fastcall` plus `#define strlen(x) strlen_fastcall(x)`. |
+| Two or more arguments | `__z88dk_callee`, and keep a plain caller-cleanup prototype beside it. `#define` the plain name to the callee. | `pow` below. |
+| One argument wider than 4 bytes (6-byte genmath `double`, `long long` by value, a struct by value) | No fastcall. Callee is still right when something must pop a stack slot. | `include/math/math_genmath.h` leaves `sin` undecorated. `FLOAT.DOC`: each genmath number is 6 bytes. |
+| No arguments, or a variadic function | Neither. | |
+
+The return register does not choose. Fastcall and callee both return in L, HL, or DEHL. A void one-argument function is still fastcall.
+
+Game Boy SDCC: `include/sys/compiler.h` defines `__z88dk_fastcall` empty when `__SDCC && __GBZ80`. Do not put a fastcall macro on that path. Callee stays.
+
+`__STDC_ABI_ONLY` (clang, `__XCC`, `__X80CC`) means the `#define` to `*_fastcall` / `*_callee` is omitted, as `string.h` and `math_math32.h` do. The plain prototype remains.
+
+### `pow`, both compilers
+
+sccz80 (`math_am9511.h` 56–58):
+
+    extern double_t __LIB__ pow(double_t x,double_t y) __smallc;
+    extern double_t __LIB__ pow_callee(double_t x,double_t y) __smallc __z88dk_callee;
+    #define pow(a,b) pow_callee(a,b)
+
+SDCC (134–136): the same two prototypes and the same `#define`. The SDCC callee is `__z88dk_callee` without `__smallc` (right to left). sccz80 adds `__LIB__` and `__smallc` (left to right). A written call is the callee. The undecorated `pow` stays caller-cleanup so a function pointer can use it.
+
+A one-argument function in that header is fastcall on the plain declaration (`sin`, line 37 and line 115). Use a `*_fastcall` suffix plus a `#define` when the plain symbol must remain a stack entry for `&name` (`string.h` `strlen`, `math_math32.h` `sin`). math32's classic stack bridge versus `sin_fastcall` is `library-math32`. Half-float `defc sinf16 = _m16_sinf` is `library-math16`.
+
+### Preamble and `defc`
+
+The core exports two labels. `asm_am9511_pow` expects the right-hand float in DEHL and the left on the stack. `asm_am9511_pow_callee` pops the left float and joins.
+
+Each compiler has its own preamble, and the `.lst` selects it:
+
+| List | Preamble | defc |
+|------|----------|------|
+| `am9511_sccz80.lst` / `newlibfiles_sccz80.lst` | `cam32_sccz80_pow.asm`, `cam32_sccz80_pow_callee.asm` | `lam32/c/sccz80/pow.asm`: `defc pow = cam32_sccz80_pow` |
+| `am9511_sdcc.lst` / newlib `am32_sdcc.lst` | `cam32_sdcc_pow.asm`, `cam32_sdcc_pow_callee.asm` | `lam32/c/sdcc/pow.asm`: `defc _pow = cam32_sdcc_pow` |
+
+`IF __CLASSIC` in the sccz80 alias file adds `defc _pow_callee = pow_callee` (`lam32/c/sccz80/pow_callee.asm` 10–12). That file has no `___pow_callee`. The three-underscore clang bridge is on the string objects (`libsrc/string/c/sccz80/strlen_fastcall.asm` 20–23: `defc ___strlen_fastcall = strlen_fastcall`). Classic products are assembled `-D__CLASSIC` (`am9511/Makefile`). Newlib sccz80 and newlib SDCC are different lists (`am9511_sccz80.lst` versus `am9511_sdcc_ix.lst`), same split as `string_sccz80.lst` versus `string_sdcc_ix.lst`.
+
+Compiler-generated operators (`l_f32_add`, `___fsadd`, `__fadd`) are not declared in the header. sccz80's `l_f32_add` is `defc`'d to the callee preamble. They are not fastcall roots.
+
+### Underscore
+
+The header spells `pow` and `pow_callee`. It does not spell `_pow`.
+
+- `__LIB__` on sccz80 and 80cc strips the leading underscore (`dopref` / `ir_sym_prefix`). The asm public name is the C name.
+- SDCC always emits one underscore. The classic object supplies `defc _pow_callee = pow_callee`.
+- The classic clang bridge is three underscores where the object publishes it (`defc ___strlen_fastcall = strlen_fastcall`, under `IF __CLASSIC`). `lam32/c/sccz80/pow_callee.asm` does not publish `___pow_callee`.
+- `__z88dk_sdccdecl` is a real sccz80/80cc convention and an empty macro on SDCC (`compiler.h` line 41). The `pow` header does not use it. The ten classic declarations are under `include/arch/`: `AsmCall` (`arch/z80.h`), `subcpu_7508` (`arch/px8.h`), plus `DosCall`, `BiosCall`, and six `Unapi*` functions in `arch/msx/asm.h`.
+
+`__LIB__`, `__z88dk_fastcall`, and `__z88dk_callee` are empty for the IDE and, except `__LLVMZ80`, empty for clang. On sccz80, SDCC, and 80cc they are keywords. See `include/sys/compiler.h`.
+
 ## Agent rules
 
 1. Classic **8080/8085** images must never pull newlib objects (Z80 opcodes / conventions).
 2. Isolation is **list ownership** (`*.lst`), never broad globs over mixed trees.
 3. Line input: **`fgets` → `fgets_cons`**; no `getline`.
 4. Runtime: `libsrc/l/sccz80/7-8085/`, `8-8080/`, `8-gbz80/`, … → crt0 libs in `lib/clibs/`.
+5. Call decoration: header chooses fastcall or callee; see Classic call decoration.
 
 ## Related
 
