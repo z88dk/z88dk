@@ -178,10 +178,10 @@ endif
 # widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
 # 80cc still rejects the L prefix.
-# widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
+# widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amp*.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
-CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
+CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
 CFILES := $(filter-out unaryplus.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
 endif
@@ -346,9 +346,9 @@ test_widelit_ptrarr: widelit_ptrarr.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
 	rm -f widelit_ptrarr.o widelit_ptrarr.output
-test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c
+test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c
 	@set -e; \
-	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_amparrauto; do \
+	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_ampstruct widelit_ampc2 widelit_ampint widelit_ampstruct_auto widelit_ampc2_auto widelit_ampint_auto; do \
 	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \

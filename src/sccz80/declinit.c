@@ -1477,9 +1477,10 @@ static int init_str_decay_step(Type *cast)
     return 1;
 }
 
-/* &L"..." may initialise void * and a pointer to an array of
-   wide units. int (*)[3] and short (*)[3] are that array. A
-   2-byte target stays accepted, including a 2-byte struct. */
+/* &L"..." is the array. void * and a pointer to an array of
+   wide units take that address. int (*)[3] and short (*)[3]
+   are that array. A 2-byte struct, a char array, and a
+   pointer to one unit are not. */
 static int wide_addr_target(Type *type)
 {
     Type *to;
@@ -1487,11 +1488,25 @@ static int wide_addr_target(Type *type)
     if (type == NULL || !ispointer(type))
         return 0;
     to = type->ptr;
-    if (to == NULL || to->kind == KIND_VOID || to->size == 2)
+    if (to == NULL || to->kind == KIND_VOID)
         return 1;
     if (to->kind == KIND_ARRAY && wide_int_element(to->ptr))
         return 1;
     return 0;
+}
+
+/* array_addr is &L"..." with no subscript. Anything else is one
+   wide unit: the decayed literal, or &L"..."[i]. */
+int wide_lit_ptr_target(Type *type, int array_addr)
+{
+    Type *to;
+
+    if (array_addr)
+        return wide_addr_target(type);
+    if (type == NULL || !ispointer(type))
+        return 0;
+    to = type->ptr;
+    return to == NULL || to->kind == KIND_VOID || wide_int_element(to);
 }
 
 /* &"lit"[i] +/- n. A subscript is a character index. A later +/-
@@ -1515,13 +1530,6 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     }
     sz++;
     elem = literal_elem_size();
-    /* &L"..." is still a wide string. A char * or a long * needs a cast.
-       void *, int *, short *, and a pointer to an array of those
-       units take the address. An explicit cast is the conversion. */
-    if (elem == 2 && ispointer(type) && !wide_addr_target(type) &&
-        !(leading && (ispointer(leading) || leading->kind == KIND_ARRAY)) &&
-        !(trailing && (ispointer(trailing) || trailing->kind == KIND_ARRAY)))
-        errorfmt("Cannot initialise a pointer from a wide string", 1);
     while (rcmatch('[')) {
         double val;
         Kind vt;
@@ -1533,6 +1541,12 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
         offset += (int)val * elem;
         did = 1;
     }
+    /* No subscript: the address is the array. A subscript is one
+       wide unit, so int * and short * take it. A cast converts. */
+    if (elem == 2 && ispointer(type) && !wide_lit_ptr_target(type, !did) &&
+        !(leading && (ispointer(leading) || leading->kind == KIND_ARRAY)) &&
+        !(trailing && (ispointer(trailing) || trailing->kind == KIND_ARRAY)))
+        errorfmt("Cannot initialise a pointer from a wide string", 1);
     if (parencount == 0 && leading && ispointer(leading) &&
         leading->ptr && leading->ptr->size > 0)
         step = leading->ptr->size;

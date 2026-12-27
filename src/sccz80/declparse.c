@@ -2384,18 +2384,24 @@ int declare_local(int local_static, int permit_storage)
                     } else {
                         setstage(&before, &start);
                         {
-                            /* A wide string is not a char * or a long *.
-                               void * takes it. A pointer to an array does
-                               not, on an automatic. The cast has to convert
-                               that string. A cast in sizeof, on another
-                               arm, or on another argument does not. */
+                            /* L"..." decays to a pointer to one wide unit.
+                               &L"..." is that pointer's address: void *
+                               or a pointer to an array of wide units.
+                               &L"..."[i] is one unit again. A cast on
+                               the string is the conversion. A cast in
+                               sizeof, on another arm, or on another
+                               argument is not. */
                             wide_lit_expr_reset();
                             expr = expression(&vconst, &val, &expr_type);
-                            if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
-                                ispointer(type) && type->ptr != NULL &&
-                                type->ptr->kind != KIND_VOID &&
-                                type->ptr->size != 2)
-                                errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            {
+                                int array_addr = expr_type && ispointer(expr_type) &&
+                                    expr_type->ptr && ispointer(expr_type->ptr);
+
+                                if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
+                                    ispointer(type) &&
+                                    !wide_lit_ptr_target(type, array_addr))
+                                    errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            }
                         }
 
                         if ( expr_type->kind == KIND_VOID ) {

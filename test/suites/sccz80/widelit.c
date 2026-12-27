@@ -54,9 +54,6 @@ void *vps[1] = { &L"AB"[1] };
 void *vpc = (void *)&L"AB"[1];
 int (*ipa)[3] = &L"AB";
 short (*spa)[3] = &L"AB";
-struct S2 { char a; char b; };
-struct S2 *sp2 = &L"AB";
-char (*pc2)[2] = &L"AB";
 
 static void test_wide(void)
 {
@@ -80,6 +77,10 @@ static void test_wide(void)
     char *ccat_autoq = (char *)L"AB" L"CD";
     void *avp = &L"AB"[1];
     const void *acvp = &L"AB"[0];
+    int (*lipa)[3] = &L"AB";
+    short (*lspa)[3] = &L"AB";
+    static int (*sipa)[3] = &L"AB";
+    static short (*sspa)[3] = &L"AB";
     static int local[] = L"Z";
     int step = (L"ab" + 1)[0];
     int cat2 = (L"AB" L"CD")[2];
@@ -190,8 +191,14 @@ static void test_wide(void)
     assertEqual((*ipa)[1], 'B');
     assertEqual((*spa)[0], 'A');
     assertEqual((*spa)[1], 'B');
-    assertEqual(((char *)sp2)[0], 'A');
-    assertEqual((*pc2)[0], 'A');
+    assertEqual((*lipa)[0], 'A');
+    assertEqual((*lipa)[1], 'B');
+    assertEqual((*lspa)[0], 'A');
+    assertEqual((*lspa)[1], 'B');
+    assertEqual((*sipa)[0], 'A');
+    assertEqual((*sipa)[1], 'B');
+    assertEqual((*sspa)[0], 'A');
+    assertEqual((*sspa)[1], 'B');
     assertEqual(((char *)avp)[0], 'B');
     assertEqual(((char *)acvp)[0], 'A');
     assertEqual(wc3[0], 'B');
