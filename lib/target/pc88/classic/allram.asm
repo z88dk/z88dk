@@ -40,7 +40,7 @@ program:
     INCLUDE "crt/classic/crt_init_heap.inc"
 
 IF (__crt_enable_eidi & 0x02)
-    ld  hl,asm_im1_handler
+    ld  hl,vsync_handler
     ld  ($f302),hl		;vsync interrupt
     ld  a,2			;Enable vsync interrupt only
     out ($e4),a
@@ -58,6 +58,17 @@ __Exit:
 
 l_dcal:
     jp      (hl)
+
+IF (__crt_enable_eidi & 0x02)
+; The interrupt controller takes no more interrupts after one until its level is
+; written again
+vsync_handler:
+    push    af
+    ld      a,2
+    out     ($e4),a
+    pop     af
+    jp      asm_im1_handler
+ENDIF
 
 ; Make im1 init a noop in allram mode
 im1_init:
