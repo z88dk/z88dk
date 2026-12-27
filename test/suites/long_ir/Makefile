@@ -3201,9 +3201,11 @@ constnamed_reject.ok: constnamed_reject.c
 all: cforms_reject.ok
 cforms_reject.ok: cforms_reject.c
 	@zcc +test -vn -compiler=80cc -c $< -o cforms_reject.o >/dev/null 2>&1 || { echo "cforms_reject: the default does not compile"; exit 1; }
-	@for t in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do \
+	@for t in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do \
 	  zcc +test -vn -compiler=80cc -DBAD=$$t -c $< -o cforms_reject.o >/dev/null 2>&1 && { echo "cforms_reject: $$t compiles but must not"; exit 1; }; \
 	done; true
+	@n=`zcc +test -vn -compiler=80cc -DWIDEARGS -c $< -o cforms_reject.o 2>&1 | grep -c 'Converting type'`; \
+	[ $$n = 4 ] || { echo "cforms_reject: $$n warnings for wide arguments, not 4"; exit 1; }
 	@rm -f cforms_reject.o
 	@touch $@
 all: addrinit_reject.ok

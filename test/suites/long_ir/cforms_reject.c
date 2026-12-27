@@ -40,6 +40,23 @@ int c = '';
 void h(struct P { int a; } *p); struct P z;
 #elif BAD == 18
 void h(struct P { int a; } *p); void h(struct P { long a; } *p) { }
+#elif BAD == 19
+void h(void) { char *a[2] = { L"a" }; }
+#elif BAD == 20
+struct { char *s; int n; } w = { L"a", 1 };
+#elif BAD == 21
+int *w = U"ab";
+#elif defined(WIDEARGS)
+/* four warnings: the argument is a wide string, and the parameter points to something else */
+void g(char *p); void u(int *p); void v(void *p); int pf(const char *s, ...);
+void h(void)
+{
+    void (*fp)(char *) = g;
+
+    g(L"ab"); g(L"ab" + 1); fp(u"ab"); pf(L"ab");
+    g((char *)L"ab"); g("ab"); u(L"ab"); v(L"ab"); pf("ab", L"ab");
+}
 #else
+int *wi = L"ab", *we = &L"ab"[1], (*wa)[3] = &L"ab"; void *wv = L"ab"; char *wc = (char *)L"ab" + 2;
 int f(void) { return a->x + 2[n] + +i; }
 #endif

@@ -364,8 +364,10 @@ typedef struct {
     long double exact;
     Kind        kind;
     char        decimal_only;   /* a number that only `exact` holds in full */
+    Node       *tree;           /* as parsed */
 } ConstValue;
 extern int      constexpr_value(ConstValue *out);
+extern int      wide_string_mismatch(Type *type, Node *value);
 extern int      constexpr(double *val, Kind *valtype, int flag);
 extern int      constexpr_z(zdouble *val, Kind *valtype, int flag);
 extern int      constexpr_z_exact(zdouble *val, uint64_t *ival, Kind *valtype,

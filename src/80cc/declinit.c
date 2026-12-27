@@ -1163,6 +1163,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
         Type            *et;
         struct nodepair *pair = expression(&con, &zv, &et);
 
+        if ( pair && wide_string_mismatch(type, pair->node) )
+            errorfmt("Cannot initialise a pointer from a wide string", 1);
+
         if ( pair && pair->node && ast_needs_runtime(pair->node) ) {
             *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
             if ( dump && type->size > 0 ) {
@@ -1213,6 +1216,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
         ConstValue cv;
         int        what = constexpr_value(&cv);
 
+        if ( wide_string_mismatch(type, cv.tree) )
+            errorfmt("Cannot initialise a pointer from a wide string", 1);
         if ( what == CONST_ADDRESS && (type->kind == KIND_PTR || kind_is_integer(cv.kind)) ) {
             init_address(&cv, type, dump, out_node);
             return type->size;
@@ -1245,8 +1250,8 @@ static int init_inner(Type *type, int dump, Node **out_node)
             }
             unsigned char *str_bytes = NULL;
             if (!kind_is_integer(type->ptr->kind) || type->ptr->size != esize)
-                errorfmt("An array of %s elements cannot be initialised from a string literal", 1,
-                         esize == 1 ? "non-character" : "other");
+                errorfmt(esize == 1 ? "An array of non-character elements cannot be initialised from a string literal"
+                                    : "Cannot initialise an array from a wide string", 1);
             if (type->len != -1 && sz - 1 > type->len) {
                 /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");

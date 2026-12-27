@@ -935,6 +935,7 @@ int constexpr_value(ConstValue *out)
 
     memset(out, 0, sizeof(*out));
     out->kind = type ? type->kind : KIND_NONE;
+    out->tree = pair->node;
     if ( out->kind != KIND_STRUCT && address_constant(pair->node, 0, out) )
         return CONST_ADDRESS;
 

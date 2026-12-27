@@ -296,6 +296,56 @@ static Type *string_elem_type(const StrLit *s)
     return c_default_unsigned || s->u8 ? type_uchar : type_char;
 }
 
+/* The size of an element if the value of `n` is a wide string that no cast has converted, or 0.
+   Sets *array for the address of the whole array, `&L"ab"`. */
+static int wide_string_value(Node *n, int *array)
+{
+    int size;
+
+    if (n == NULL)
+        return 0;
+    switch (n->ast_type) {
+    case AST_STR_LIT:
+        return n->type && n->type->ptr && n->type->ptr->size > 1 ? n->type->ptr->size : 0;
+    case OP_ADDR:
+        if (n->operand && n->operand->ast_type == AST_STR_LIT)
+            *array = 1;
+        else if (n->operand && n->operand->ast_type == OP_DEREF)
+            return wide_string_value(n->operand->operand, array);
+        return wide_string_value(n->operand, array);       /* an element is its address already */
+    case OP_ADD:
+    case OP_SUB:
+        size = wide_string_value(n->left, array);
+        return size ? size : wide_string_value(n->right, array);
+    case AST_TERNARY:
+        size = wide_string_value(n->then, array);
+        return size ? size : wide_string_value(n->els, array);
+    case AST_COMPOUND_STMT:      /* a comma expression */
+        return array_len(n->stmts) ? wide_string_value(array_get_byindex(n->stmts, array_len(n->stmts) - 1), array) : 0;
+    default:
+        return 0;
+    }
+}
+
+/* Is `value` a wide string, and `type` a pointer that does not point to its elements? */
+int wide_string_mismatch(Type *type, Node *value)
+{
+    int   array = 0, size;
+    Type *to;
+
+    if (type == NULL || !ispointer(type) || (size = wide_string_value(value, &array)) == 0)
+        return 0;
+    to = type->ptr;
+    if (to == NULL || to->kind == KIND_VOID)
+        return 0;
+    if (array) {
+        if (to->kind != KIND_ARRAY)
+            return 1;
+        to = to->ptr;
+    }
+    return to == NULL || !kind_is_integer(to->kind) || to->size != size;
+}
+
 /* Read a string literal into the pool and merge it with an identical earlier one */
 static int tstr(int32_t *val, StrLit *s)
 {

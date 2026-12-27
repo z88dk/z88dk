@@ -213,6 +213,7 @@ all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genflo
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
+all: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false
 all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad test_casefloat test_sizeofinc test_ucnchar test_desigoverlap
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
@@ -332,21 +333,21 @@ test_longdouble_bad: longdouble_uns.c longdouble_ll.c longdouble_sig.c longdoubl
 # Pointer, array, function, void and struct unary + are not arithmetic.
 .PHONY: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_widelit_false
 test_widelit_bad: widelit_bad.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_bad.o > widelit_bad.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_bad.o > widelit_bad.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_bad.output
 	rm -f widelit_bad.o widelit_bad.output
 test_widelit_autoptr: widelit_autoptr.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_autoptr.o > widelit_autoptr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_autoptr.o > widelit_autoptr.output 2>&1
 	grep -F "Cannot initialise a pointer from a wide string" widelit_autoptr.output
 	rm -f widelit_autoptr.o widelit_autoptr.output
 test_widelit_ptrarr: widelit_ptrarr.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
 	rm -f widelit_ptrarr.o widelit_ptrarr.output
 test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c
 	@set -e; \
 	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_ampstruct widelit_ampc2 widelit_ampint widelit_ampstruct_auto widelit_ampc2_auto widelit_ampint_auto; do \
-	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \
 	  if ! grep -F "Cannot initialise a pointer from a wide string" $$f.output >/dev/null; then \
@@ -356,10 +357,11 @@ test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit
 	done
 
 # A cast converts a wide string only when that string is the operand.
+# In widelit_false_call it is an argument, for which 80cc only warns.
 test_widelit_false: widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c
 	@set -e; \
-	for f in widelit_false_sizeof widelit_false_addptr widelit_false_cond widelit_false_comma widelit_false_sizeof_arr widelit_false_call; do \
-	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
+	for f in widelit_false_sizeof widelit_false_addptr widelit_false_cond widelit_false_comma widelit_false_sizeof_arr $(if $(filter 80cc,$(COMPILER)),,widelit_false_call); do \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \
 	  if ! grep -F "Cannot initialise a pointer from a wide string" $$f.output >/dev/null; then \
@@ -370,7 +372,7 @@ test_widelit_false: widelit_false_sizeof.c widelit_false_addptr.c widelit_false_
 
 .PHONY: test_wide_braced_char_ptr_array
 test_wide_braced_char_ptr_array: wide_braced_char_ptr_array.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o wide_braced_char_ptr_array.o > wide_braced_char_ptr_array.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o wide_braced_char_ptr_array.o > wide_braced_char_ptr_array.output 2>&1
 	grep -F "Cannot initialise a pointer from a wide string" wide_braced_char_ptr_array.output
 	rm -f wide_braced_char_ptr_array.o wide_braced_char_ptr_array.output
 

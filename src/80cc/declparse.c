@@ -2691,6 +2691,8 @@ Node *declare_local(int local_static, int leading)
                         array_add(arr, ast_decl(sym, ast_cast(type, ast_literal(type_int, 0))));
                     } else {
                         pair = expression(&vconst, &val, &expr_type);
+                        if ( wide_string_mismatch(type, pair->node) )
+                            errorfmt("Cannot initialise a pointer from a wide string", 1);
                         if ( braced ) {
                             cmatch(',');
                             needchar('}');

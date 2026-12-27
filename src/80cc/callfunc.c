@@ -104,6 +104,17 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
             Type *ptype = array_get_byindex(functype->parameters, argnumber - 1);
             if (ptype && ptype->isbool && type && !type->isbool && pair->node)
                 pair->node = ast_to_bool(pair->node);
+            if (wide_string_mismatch(ptype, pair->node)) {
+                UT_string *str;
+
+                utstring_new(str);
+                utstring_printf(str, "Converting type: ");
+                type_describe(type, str);
+                utstring_printf(str, " to ");
+                type_describe(ptype, str);
+                warningfmt("incompatible-pointer-types", "%s", utstring_body(str));
+                utstring_free(str);
+            }
         }
         array_add(function_args, pair->node);
 
