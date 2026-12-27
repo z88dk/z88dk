@@ -12,21 +12,18 @@
  *
  * The C name is the same for every compiler. A written call is the
  * callee. The plain symbol stays caller-cleanup, so a function
- * pointer can use it. sccz80 and 80cc declare the callee
- * __smallc __z88dk_callee. SDCC declares it __z88dk_callee.
+ * pointer can use it. The pointer type carries __smallc. Without
+ * that, SDCC pushes right to left. Classic SDCC uses the same
+ * __smallc entries as sccz80 and 80cc. _name is that entry. ___name is the same
+ * entry for the classic clang bridge.
  * The chaining core is asm_<name>_update. A one-shot has no
- * asm_<name> label. Its entries are asm_<name>_smallc,
- * asm_<name>_sdcc, asm_<name>_callee and asm_<name>_sdcc_callee.
- * An update uses the same suffixes: asm_<name>_update_smallc,
- * asm_<name>_update_sdcc, asm_<name>_update_callee and
- * asm_<name>_update_sdcc_callee. Each one-shot entry builds a
- * frame for asm_<name>_update.
- * crc32_update is defc'd to asm_crc32_update_smallc.
- * _crc32_update is defc'd to asm_crc32_update_sdcc.
- * crc32_update_callee is the smallc callee.
- * _crc32_update_callee is the right-to-left callee.
- * crc8_update's SDCC callee keeps the CRC as one byte.
- * The other names follow that.
+ * asm_<name> label. Its caller entry is asm_<name>_smallc and its
+ * callee entry is asm_<name>_callee. An update uses
+ * asm_<name>_update_smallc and asm_<name>_update_callee.
+ * Each one-shot entry builds a frame for asm_<name>_update.
+ * crc32_update, _crc32_update and ___crc32_update are
+ * asm_crc32_update_smallc. The callee names are
+ * asm_crc32_update_callee. The other names follow that.
  *
  * crc16_ccitt is CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xorout 0).
  * "123456789" -> 0x29B1. crc8 is poly 0x07, init 0xFF, xorout 0.
@@ -50,20 +47,20 @@
 
 #ifdef __SDCC
 
-extern uint32_t crc32_update(uint32_t crc, const void *buf, size_t n);
-extern uint32_t crc32_update_callee(uint32_t crc, const void *buf, size_t n) __z88dk_callee;
-extern uint32_t crc32(const void *buf, size_t n);
-extern uint32_t crc32_callee(const void *buf, size_t n) __z88dk_callee;
+extern uint32_t crc32_update(uint32_t crc, const void *buf, size_t n) __smallc;
+extern uint32_t crc32_update_callee(uint32_t crc, const void *buf, size_t n) __smallc __z88dk_callee;
+extern uint32_t crc32(const void *buf, size_t n) __smallc;
+extern uint32_t crc32_callee(const void *buf, size_t n) __smallc __z88dk_callee;
 
-extern uint16_t crc16_ccitt_update(uint16_t crc, const void *buf, size_t n);
-extern uint16_t crc16_ccitt_update_callee(uint16_t crc, const void *buf, size_t n) __z88dk_callee;
-extern uint16_t crc16_ccitt(const void *buf, size_t n);
-extern uint16_t crc16_ccitt_callee(const void *buf, size_t n) __z88dk_callee;
+extern uint16_t crc16_ccitt_update(uint16_t crc, const void *buf, size_t n) __smallc;
+extern uint16_t crc16_ccitt_update_callee(uint16_t crc, const void *buf, size_t n) __smallc __z88dk_callee;
+extern uint16_t crc16_ccitt(const void *buf, size_t n) __smallc;
+extern uint16_t crc16_ccitt_callee(const void *buf, size_t n) __smallc __z88dk_callee;
 
-extern uint8_t crc8_update(uint8_t crc, const void *buf, size_t n);
-extern uint8_t crc8_update_callee(uint8_t crc, const void *buf, size_t n) __z88dk_callee;
-extern uint8_t crc8(const void *buf, size_t n);
-extern uint8_t crc8_callee(const void *buf, size_t n) __z88dk_callee;
+extern uint8_t crc8_update(uint8_t crc, const void *buf, size_t n) __smallc;
+extern uint8_t crc8_update_callee(uint8_t crc, const void *buf, size_t n) __smallc __z88dk_callee;
+extern uint8_t crc8(const void *buf, size_t n) __smallc;
+extern uint8_t crc8_callee(const void *buf, size_t n) __smallc __z88dk_callee;
 
 #ifndef __STDC_ABI_ONLY
 #define crc32_update(crc, buf, n) crc32_update_callee(crc, buf, n)

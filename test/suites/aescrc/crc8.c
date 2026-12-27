@@ -5,15 +5,10 @@
 
 static const char msg[] = "123456789";
 
-#ifndef __SDCC
-extern uint8_t __LIB__ _crc8_update(uint8_t crc, const void *buf, size_t n) __z88dk_sdccdecl;
-extern uint8_t __LIB__ _crc8(const void *buf, size_t n) __z88dk_sdccdecl;
-#endif
-
 static void crc8_known(void)
 {
-    uint8_t (*upd)(uint8_t, const void *, size_t) = &crc8_update;
-    uint8_t (*one)(const void *, size_t) = &crc8;
+    uint8_t (*upd)(uint8_t, const void *, size_t) __smallc = &crc8_update;
+    uint8_t (*one)(const void *, size_t) __smallc = &crc8;
     uint8_t c;
 
     Assert(crc8(msg, 9) == 0xFB, "crc8(\"123456789\")");
@@ -31,15 +26,6 @@ static void crc8_known(void)
            "function pointer update");
     Assert(one(msg, 9) == 0xFB, "function pointer crc8");
     Assert(upd(0x5A, (const void *)0, 0) == 0x5A, "function pointer n=0");
-#ifdef __SDCC
-    Assert(crc8_update(0xFF, msg, 9) == 0xFB, "sdccdecl update");
-    Assert(crc8(msg, 9) == 0xFB, "sdccdecl crc8");
-    Assert(crc8((const void *)0, 0) == 0xFF, "sdccdecl n=0");
-#else
-    Assert(_crc8_update(0xFF, msg, 9) == 0xFB, "sdccdecl update");
-    Assert(_crc8(msg, 9) == 0xFB, "sdccdecl crc8");
-    Assert(_crc8((const void *)0, 0) == 0xFF, "sdccdecl n=0");
-#endif
 }
 
 int test_crc8(void)

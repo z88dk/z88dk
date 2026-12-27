@@ -1,3 +1,15 @@
-classic/crc/obj/${TYPE}/crc32_update
+classic/crc/obj/${TYPE}/asm_crc16_ccitt_update
+classic/crc/obj/${TYPE}/asm_crc32_update
+classic/crc/obj/${TYPE}/asm_crc8_update
 classic/crc/obj/${TYPE}/crc16_ccitt
+classic/crc/obj/${TYPE}/crc16_ccitt_callee
+classic/crc/obj/${TYPE}/crc16_ccitt_update
+classic/crc/obj/${TYPE}/crc16_ccitt_update_callee
+classic/crc/obj/${TYPE}/crc32
+classic/crc/obj/${TYPE}/crc32_callee
+classic/crc/obj/${TYPE}/crc32_update
+classic/crc/obj/${TYPE}/crc32_update_callee
 classic/crc/obj/${TYPE}/crc8
+classic/crc/obj/${TYPE}/crc8_callee
+classic/crc/obj/${TYPE}/crc8_update
+classic/crc/obj/${TYPE}/crc8_update_callee
