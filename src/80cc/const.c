@@ -29,8 +29,18 @@ static elem_t    *bigconst_queue = NULL;
 
 
 static int  pstr(LVALUE *lval);
-static int  tstr(int32_t *val);
-static int  tstr_u8;      /* the literal tstr just read had a u8 prefix */
+
+/* A string literal as read_string() gives it */
+typedef struct {
+    unsigned char *text;
+    int            len;         /* bytes, without the NUL */
+    int            esize;       /* bytes of an element */
+    char           prefix;      /* L, u, U or 0 */
+    char           u8;
+} StrLit;
+
+static int  tstr(int32_t *val, StrLit *s);
+static Type *string_elem_type(const StrLit *s);
 static int  fnumber(LVALUE *val);
 static int  number(LVALUE *lval);
 
@@ -46,6 +56,7 @@ static void decompose_float(double raw, struct fp_decomposed *fs);
 
 int constant(LVALUE* lval)
 {
+    StrLit str;
     int32_t val;
     lval->val_type = KIND_INT;
     lval->ltype = type_int;
@@ -59,15 +70,17 @@ int constant(LVALUE* lval)
                    ? ast_literal_int(lval->ltype, lval->int_const_val)
                    : ast_literal(lval->ltype, lval->const_val);
         return (1);
-    } else if (tstr(&val)) {
+    } else if (tstr(&val, &str)) {
+        Type *elem = string_elem_type(&str);
+
         lval->const_val = val;
         lval->is_const = 0; /* string address not constant */
-        lval->ltype = make_pointer(c_default_unsigned || tstr_u8 ? type_uchar : type_char);
-        lval->ptr_type = KIND_CHAR;
+        lval->ltype = make_pointer(elem);
+        lval->ptr_type = elem->kind;
         lval->val_type = KIND_INT;
         lval->flags = FLAGS_NONE;
         lval->node = ast_str_lit((int)val);
-        if (tstr_u8) lval->node->type = lval->ltype;     /* C23: u8"" is char8_t[], char8_t being unsigned char */
+        if (str.u8 || str.prefix) lval->node->type = lval->ltype;     /* C23: u8"" is char8_t[], char8_t being unsigned char */
         return (1);
     }
     lval->is_const = 0;
@@ -217,7 +230,12 @@ int pstr(LVALUE *lval)
     lptr += span;
     tk_consume(current_tokeniser);
     lval->const_val = tok->num.value;
-    if (tok->num.isunsigned) {
+    if (tok->str_wide) {
+        lval->ltype = tok->str_prefix == 'L' ? type_int : tok->str_prefix == 'u' ? type_uint : type_ulong;
+        lval->val_type = lval->ltype->kind;
+    } else if (tok->num.kind == KIND_INT) {     /* 'ab' */
+        lval->const_val = c_default_unsigned ? (double)(uint16_t)tok->num.value : tok->num.value;
+    } else if (tok->num.isunsigned) {
         /* u8'x' is an unsigned char */
         lval->val_type = KIND_CHAR;
         lval->ltype = type_uchar;
@@ -225,31 +243,69 @@ int pstr(LVALUE *lval)
     return 1;
 }
 
-/* Read a string literal into tempq and merge it with an identical earlier one */
-int tstr(int32_t* val)
+/* Read a string literal. Adjacent literals concatenate across lines; the tokeniser only
+   joins them within one fed line, so walk the TK_STRING tokens here. If one is wide, all
+   of it is. The buffer is good until the next call and ends in a NUL element. */
+static int read_string(StrLit *s)
 {
+    static unsigned char *buf;
+    static int            room;
+
     if (tk_peek_kind_at_lptr() != TK_STRING)
         return 0;
-    int n = 0;
-
-    tstr_u8 = 0;
-    /* Adjacent literals concatenate across lines; the tokeniser only joins
-       them within one fed line, so walk the TK_STRING tokens here. */
+    memset(s, 0, sizeof(*s));
+    s->esize = 1;
     do {
         Token *tok = tk_peek(current_tokeniser, 0);
-        int tlen = tok->text_len;
-        if (tok->str_u8) tstr_u8 = 1;
-        if (n + tlen >= FNMAX) tlen = FNMAX - 1 - n;
-        if (tlen < 0) tlen = 0;
-        for (int i = 0; i < tlen; i++)
-            tempq[n + i] = (unsigned char)tok->text[i];
-        n += tlen;
-        int span = tok->source_end - tok->source_start;
+        int    span = tok->source_end - tok->source_start;
+
+        if (s->len + tok->text_len * 4 + 4 > room || s->len * 4 + 4 > room) {
+            room = (s->len + tok->text_len) * 4 + 256;
+            buf = REALLOC(buf, room);
+        }
+        if (tok->str_u8) s->u8 = 1;
+        if (tok->str_wide && s->esize == 1) {
+            unsigned char *narrow = malloc(s->len + 1);
+
+            memcpy(narrow, buf, s->len);
+            s->esize = tok->str_wide;
+            s->prefix = tok->str_prefix;
+            s->len = tk_widen(buf, narrow, s->len, s->esize);
+            free(narrow);
+        } else if (tok->str_wide && tok->str_prefix != s->prefix)
+            errorfmt("String literals with different prefixes cannot be joined", 1);
+        if (s->esize > 1 && !tok->str_wide)
+            s->len += tk_widen(buf + s->len, (unsigned char *)tok->text, tok->text_len, s->esize);
+        else {
+            memcpy(buf + s->len, tok->text, tok->text_len);
+            s->len += tok->text_len;
+        }
         lptr += span;
         tk_consume(current_tokeniser);
     } while (tk_peek_kind_at_lptr() == TK_STRING);
-    tempq[n] = 0;
-    return storeq(n + 1, tempq, val);
+    memset(buf + s->len, 0, s->esize);
+    s->text = buf;
+    return 1;
+}
+
+/* The type of an element: wchar_t is int, char16_t and char32_t are unsigned */
+static Type *string_elem_type(const StrLit *s)
+{
+    if (s->prefix)
+        return s->prefix == 'L' ? type_int : s->prefix == 'u' ? type_uint : type_ulong;
+    return c_default_unsigned || s->u8 ? type_uchar : type_char;
+}
+
+/* Read a string literal into the pool and merge it with an identical earlier one */
+static int tstr(int32_t *val, StrLit *s)
+{
+    if (!read_string(s))
+        return 0;
+    if (s->len + s->esize > FNMAX) {
+        s->len = (FNMAX - s->esize) / s->esize * s->esize;
+        memset(s->text + s->len, 0, s->esize);
+    }
+    return storeq(s->len + s->esize, s->text, val);
 }
 
 /* Literal queue indices start at 1 internally (miniprintf scan relies on it)
@@ -261,7 +317,8 @@ int storeq(int length, unsigned char* queue, int32_t* val)
     len = litptr - k;
     j = 1;
     while (len >= j) {
-        if (strncmp((char*)queue, (char*)litq + j, k) == 0) {
+        /* the whole of it: a literal can hold a NUL */
+        if (memcmp(queue, litq + j, k) == 0) {
             *val = j - 1;
             return (1);
         }
@@ -278,25 +335,22 @@ int storeq(int length, unsigned char* queue, int32_t* val)
     return (k);
 }
 
-int qstr(double *val)
+/* Read a string literal into glbq for an initialiser. Returns the number of elements
+   without the NUL, or -1 if there is none; `esize` is the size of one. */
+int qstr(double *val, int *esize)
 {
-    if (tk_peek_kind_at_lptr() != TK_STRING)
+    StrLit s;
+
+    if (!read_string(&s))
         return -1;
     *val = gltptr;
-    int cnt = 0;
-    /* adjacent literals concatenate, as in tstr */
-    do {
-        Token *tok = tk_peek(current_tokeniser, 0);
-        for (int i = 0; i < tok->text_len; i++) {
-            stowlit((unsigned char)tok->text[i], 1);
-            cnt++;
-        }
-        int span = tok->source_end - tok->source_start;
-        lptr += span;
-        tk_consume(current_tokeniser);
-    } while (tk_peek_kind_at_lptr() == TK_STRING);
-    glbq[gltptr++] = 0;
-    return cnt;
+    if (esize)
+        *esize = s.esize;
+    if (gltptr + s.len + s.esize >= LITMAX)
+        errorfmt("Literal Queue Overflow", 1);
+    memcpy(glbq + gltptr, s.text, s.len + s.esize);
+    gltptr += s.len + s.esize;
+    return s.len / s.esize;
 }
 
 /* store integer i of size size bytes in global var literal queue */
@@ -670,16 +724,10 @@ void size_of(LVALUE* lval)
         else
             lval->const_val = type->size;
     } else if (tk_peek_kind_at_lptr() == TK_STRING) { /* sizeof("…") */
-        int total = 0;
-        /* Walk consecutive TK_STRING tokens for cross-line concat. */
-        do {
-            Token *tok = tk_peek(current_tokeniser, 0);
-            total += tok->text_len;
-            int span = tok->source_end - tok->source_start;
-            lptr += span;
-            tk_consume(current_tokeniser);
-        } while (tk_peek_kind_at_lptr() == TK_STRING);
-        lval->const_val = total + 1; /* +1 for trailing '\0' */
+        StrLit str;
+
+        read_string(&str);
+        lval->const_val = str.len + str.esize;      /* the NUL as well */
     } else {
         /* An expression: parsed for its type and not evaluated, as typeof does. */
         LVALUE lv = {0};

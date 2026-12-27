@@ -96,6 +96,17 @@ static int label_ends_here(void)
     return tk_peek_kw_at_lptr() == KW_ELSE;
 }
 
+/* `name :` is a label, whatever else the name is: labels have a name space of their own. */
+static int label_ahead(void)
+{
+    Token *colon;
+
+    if (tk_peek_kind_at_lptr() != TK_IDENT)
+        return 0;
+    colon = tk_peek(current_tokeniser, 1);
+    return colon && colon->kind == TK_COLON;
+}
+
 struct nodepair *statement(void)
 {
     array *outer = hoist_take();
@@ -160,8 +171,14 @@ static struct nodepair *statement_inner(void)
             }
         }
         /* Ignore the register and auto keywords! */
-        swallow(KW_REGISTER);
+        int leading = swallow(KW_REGISTER);
         int saw_auto = swallow(KW_AUTO);
+
+        if ( saw_auto && !leading ) {       /* `auto x = 1;` is typed by its value */
+            Token *next = tk_peek_kind_at_lptr() == TK_IDENT ? tk_peek(current_tokeniser, 1) : NULL;
+
+            leading = next && next->kind != TK_ASSIGN;
+        }
 
         /* Check to see if specified as static, and also for far and near */
         locstatic = swallow(KW_STATIC);
@@ -170,7 +187,7 @@ static struct nodepair *statement_inner(void)
             decl_strip_storage = 1;
         }
 
-        node = declare_local(locstatic);
+        node = label_ahead() ? NULL : declare_local(locstatic, leading);
         decl_strip_storage = 0;
         if ( node != NULL ) {
             lastst = st;
@@ -714,7 +731,7 @@ static void selhdr_open(SelHdr *h)
     ++ncmp;
     decl_header_mode = 1;
     decl_header_simple = 0;
-    Node *init = declare_local(0);
+    Node *init = declare_local(0, 0);
     decl_header_mode = 0;
     if (init == NULL) {         /* an ordinary expression: no scope after all */
         --ncmp;
@@ -882,7 +899,7 @@ Node *dofor(void)
     current_block = scope_block; /* the for scope is a block of its own: header, body and the loop's own code */
     ++ncmp;
     if (cmatch(';') == 0) {
-        if ( (init = declare_local(0)) == NULL ) {
+        if ( (init = declare_local(0, 0)) == NULL ) {
             pair = doexpr();
             init = pair->node;
             ns();
@@ -1379,7 +1396,7 @@ Node *dostaticassert(void)
         val = 0;
     }
     if ( cmatch(',') ) {
-        qstr(&global_start);
+        qstr(&global_start, NULL);
         needchar(')');
         if ( val == 0 ) {
             errorfmt("_Static_assert failed: '%s'",1,&glbq[(int)global_start]);

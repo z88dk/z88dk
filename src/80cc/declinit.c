@@ -372,9 +372,9 @@ static int see_designator(void)
     if (!rcmatch('.'))
         return 0;
     p = lptr + 1;
-    while (line[p] == ' ' || line[p] == '\t')
+    while (line[p] == ' ' || line[p] == '\t' || line[p] == '\r' || line[p] == '\n')
         p++;
-    return alpha(line[p]);
+    return alpha(line[p]) || line[p] == 0;      /* the name can be on the next line */
 }
 
 /* The separator in front of the next element. Returns 0 if an elided list ends here. */
@@ -392,9 +392,54 @@ static int elided_comma(int elide)
     return 1;
 }
 
+/* An array of characters, or of wide ones, whose initialiser is a string literal */
+static int string_for_array(Type *type)
+{
+    Token *tok;
+    int    i = 0, esize;
+
+    if ( type->kind != KIND_ARRAY || type->ptr == NULL || !kind_is_integer(type->ptr->kind) )
+        return 0;
+    (void)tk_peek_kind_at_lptr();
+    while ( (tok = tk_peek(current_tokeniser, i)) && tok->kind == TK_LPAREN )
+        i++;
+    if ( tok == NULL )
+        return 0;
+    if ( tok->kind == TK_IDENT && tok->text && strcmp(tok->text, "_Generic") == 0 )
+        return type->ptr->kind == KIND_CHAR;
+    esize = tok->str_wide ? tok->str_wide : 1;
+    return tok->kind == TK_STRING && type->ptr->size == esize;
+}
+
+/* `0 }`: a lone zero for a whole struct */
+static int zero_ends_list(void)
+{
+    Token *tok, *next;
+
+    if ( tk_peek_kind_at_lptr() != TK_NUMBER )
+        return 0;
+    tok = tk_peek(current_tokeniser, 0);
+    next = tk_peek(current_tokeniser, 1);
+    return tok->num.value == 0 && next && next->kind == TK_RBRACE;
+}
+
 int str_init(Type *tag, array **out_list)
 {
     return str_init2(tag, out_list, 0);
+}
+
+/* `, .name`: a union's first member was given by position, and this one replaces it */
+static int comma_designator(void)
+{
+    Token *dot, *name;
+
+    if ( comma_eaten )
+        return see_designator();
+    if ( tk_peek_kind_at_lptr() != TK_COMMA )
+        return 0;
+    dot = tk_peek(current_tokeniser, 1);
+    name = tk_peek(current_tokeniser, 2);
+    return dot && dot->kind == TK_DOT && name && name->kind == TK_IDENT;
 }
 
 static int str_init2(Type *tag, array **out_list, int implied)
@@ -432,7 +477,8 @@ static int str_init2(Type *tag, array **out_list, int implied)
 
     /* After a designator the list can name an earlier field again, so it may
        run on past the last field */
-    for ( i = 0; i < num_fields || (designated && !implied); i++ ) {
+    for ( i = 0; i < num_fields || (designated && !implied)
+                 || (!tag->isstruct && nelem && !implied && !elide && comma_designator()); i++ ) {
         int    chain = 0;           /* designator continues: .a.b = / .a[2] = */
         size_t alen_before;
         size_t rec_start;
@@ -598,7 +644,7 @@ static int str_init2(Type *tag, array **out_list, int implied)
                 ensure_list(out_list);
                 array_add(*out_list, ast_init_list(sub));
             }
-        } else if ( ( ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR ) ) {
+        } else if ( ptr->kind == KIND_ARRAY && ptr->ptr->kind != KIND_CHAR && !string_for_array(ptr) ) {
             array *sub = NULL;
             array **subout = out_list ? &sub : NULL;
             if ( chain ) {
@@ -614,13 +660,15 @@ static int str_init2(Type *tag, array **out_list, int implied)
                 ensure_list(out_list);
                 array_add(*out_list, ast_init_list(sub));
             }
-        } else if ( ptr->kind == KIND_ARRAY && ptr->ptr->kind == KIND_CHAR ) {
-            if ( rcmatch('{')) {
+        } else if ( ptr->kind == KIND_ARRAY ) {
+            if ( rcmatch('{') || (ptr->len > 0 && !string_for_array(ptr)) ) {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
-                needchar('{');
-                agg_init(ptr,0, subout);
-                needchar('}');
+                if ( cmatch('{') ) {
+                    agg_init(ptr,0, subout);
+                    needchar('}');
+                } else
+                    agg_init2(ptr, 0, subout, 2);
                 if (out_list) {
                     ensure_list(out_list);
                     array_add(*out_list, ast_init_list(sub));
@@ -816,15 +864,9 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
             /* array of struct */
             if ( chain ) {
                 /* the designator goes on into the struct: no braces */
-            } else if ( rcmatch('0') ) {
+            } else if ( zero_ends_list() ) {
                 needchar('0');
-                if ( rcmatch('}') ) break;
-                /* AST: a `0` placeholder for an unused struct slot —
-                   represent as an empty init-list. */
-                if (out_list) {
-                    ensure_list(out_list);
-                    array_add(*out_list, ast_init_list(NULL));
-                }
+                break;
             } else if ( !rcmatch('{') && !designated ) {
                 elided_elem = 1;
             } else if  ( done == 0 || designated ) {
@@ -846,7 +888,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
             cur++;
             if ( !chain && !elided_elem ) needchar('}');
         } else if ( type->ptr && type->ptr->kind == KIND_ARRAY) {
-            if ( type->ptr->ptr->kind != KIND_CHAR ) {
+            if ( type->ptr->ptr->kind != KIND_CHAR && !string_for_array(type->ptr) ) {
                 array *sub = NULL;
                 array **subout = out_list ? &sub : NULL;
                 if ( chain ) {
@@ -866,7 +908,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                char needbrace = 0;
                if ( cmatch('{') )
                    needbrace = 1;
-               if ( rcmatch('"') ) {
+               if ( string_for_array(type->ptr) ) {
                    Node *elem = NULL;
                    size += init(type->ptr,1, out_list ? &elem : NULL);
                    if (out_list) {
@@ -876,13 +918,16 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                } else {
                    array *sub = NULL;
                    array **subout = out_list ? &sub : NULL;
-                   size += agg_init(type->ptr, isflexible, subout);
+                   size += agg_init2(type->ptr, isflexible, subout, needbrace || type->ptr->len <= 0 ? 0 : 2);
                    if (out_list) {
                        ensure_list(out_list);
                        array_add(*out_list, ast_init_list(sub));
                    }
                }
-               if ( needbrace ) needchar('}');
+               if ( needbrace ) {
+                   cmatch(',');
+                   needchar('}');
+               }
             }
             cur++;
         } else {
@@ -891,7 +936,7 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                needbrace = 1;
             {
                 Node *elem = NULL;
-                if ( type->kind == KIND_ARRAY && type->ptr->kind == KIND_CHAR && rcmatch('"')) {
+                if ( string_for_array(type) ) {
                     size += init(type,1, out_list ? &elem : NULL);
                 } else {
                     size += init(type->ptr,1, out_list ? &elem : NULL);
@@ -901,7 +946,10 @@ static int agg_init2(Type *type, int isflexible, array **out_list, int implied)
                     array_add(*out_list, elem);
                 }
             }
-            if ( needbrace ) needchar('}');
+            if ( needbrace ) {
+                cmatch(',');
+                needchar('}');
+            }
             cur++;
         }
         for ( int k = lo; k <= hi; k++ )
@@ -1054,6 +1102,10 @@ static int address_init_ahead(void)
         TokenKind k = tk_peek_kind_at_lptr();
 
         ok = k == TK_LPAREN || k == TK_STRING || (amp && k == TK_STAR);
+        if ( amp && k == TK_NUMBER ) {      /* &1[a] */
+            tok = tk_peek(current_tokeniser, 1);
+            ok = tok && tok->kind == TK_LBRACK;
+        }
     }
     lptr = save;
     return ok;
@@ -1093,6 +1145,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
     uint64_t ivalue = 0;
     Kind   valtype;
     int sz = 0; /* number of chars in queue */
+    int esize = 1; /* and the size of one */
     int klptr, parencount;
     Type *trailing_cast = NULL;
     if (out_node) *out_node = NULL;
@@ -1101,7 +1154,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
        function (`{ a, b + 1, f() }`) is a run-time value: it goes into the AST
        list and the static template just holds zero. Anything that folds or is
        an address constant keeps the existing path. */
-    if ( init_nonconst && out_node && !rcmatch('"') && !rcmatch('}') && !rcmatch('{')
+    if ( init_nonconst && out_node && tk_peek_kind_at_lptr() != TK_STRING && !rcmatch('}') && !rcmatch('{')
          && type->kind != KIND_ARRAY && type->kind != KIND_STRUCT ) {
         int              save = lptr;
         int              save_line = lineno;
@@ -1181,7 +1234,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
     }
 
     skip_cast_before_string();
-    if ((sz = qstr(&value)) != -1) {
+    if ((sz = qstr(&value, &esize)) != -1) {
         sz++;
         if ( type->kind == KIND_ARRAY ) {
             /* Dump the literals where they are, padding out as appropriate */
@@ -1191,8 +1244,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 str_parens--;
             }
             unsigned char *str_bytes = NULL;
-            if (type->ptr->kind != KIND_CHAR)
-                errorfmt("An array of non-character elements cannot be initialised from a string literal", 1);
+            if (!kind_is_integer(type->ptr->kind) || type->ptr->size != esize)
+                errorfmt("An array of %s elements cannot be initialised from a string literal", 1,
+                         esize == 1 ? "non-character" : "other");
             if (type->len != -1 && sz - 1 > type->len) {
                 /* Ooops, initialised to long a string! Only more characters than elements is worth saying. */
                 warningfmt("overlong-initialization","Initialisation too long, truncating!");
@@ -1201,12 +1255,12 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 /* sz counts the terminating NUL. As in C, the array holds the first len characters and no NUL: for an
                    exact fit (`char a[3] = "abc";`) that is all of them, and for a longer string it is the start of it. */
                 sz = type->len;
-                gltptr = sz;
+                gltptr = sz * esize;
             }
             /* Capture string-init bytes for AST before dumplits clears glbq. */
             if (out_node) {
-                str_bytes = malloc(sz);
-                memcpy(str_bytes, glbq, sz);
+                str_bytes = malloc(gltptr);
+                memcpy(str_bytes, glbq, gltptr);
             }
             dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
             gltptr = 0;
@@ -1217,7 +1271,13 @@ static int init_inner(Type *type, int dump, Node **out_node)
                    the source-form values). */
                 array *chars = array_init(NULL);
                 for (int k = 0; k < sz; k++) {
-                    array_add(chars, ast_literal(type_int, (zdouble)(int)(str_bytes[k] & 0xff)));
+                    uint32_t v = 0;
+
+                    for (int b = esize - 1; b >= 0; b--)
+                        v = v << 8 | str_bytes[k * esize + b];
+                    array_add(chars, esize == 1 ? ast_literal(type_int, (zdouble)(int)v)
+                                                : ast_literal(type->ptr, type->ptr->isunsigned ? (zdouble)v
+                                                              : esize == 2 ? (zdouble)(int16_t)v : (zdouble)(int32_t)v));
                 }
                 free(str_bytes);
                 *out_node = ast_init_list(chars);
@@ -1227,9 +1287,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 dumpzero(type->size/ type->len, type->len - sz);
                 return type->size;
             }
-            type->size = sz;
+            type->size = sz * esize;
             type->len = sz;
-            return sz;
+            return type->size;
         } else if ( type->kind != KIND_PTR) {
             UT_string  *str;
             utstring_new(str);
@@ -1240,9 +1300,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
         } else {
             int32_t ivalue = value;
             /* Store the literals in the queue! */
-            storeq(sz, glbq, &ivalue);
+            storeq(sz * esize, glbq, &ivalue);
             gltptr = 0;
-            ivalue += string_suffix();      /* "text" + 1, &"text"[1] */
+            ivalue += string_suffix() * esize;      /* "text" + 1, &"text"[1] */
             defword();
             printlabel(litlab);
             outbyte('+');

@@ -952,6 +952,15 @@ Node *ast_fold_constants(Node *node)
            folds too (below); other float and fixed-point casts keep
            their OP_CAST so the walker emits the proper conversion
            helper. */
+        /* `(int)(double)1.5` */
+        if (node->operand && node->operand->ast_type == OP_CAST && node->operand->operand
+            && node->type && kind_is_integer(node->type->kind)
+            && node->operand->type && node->operand->type->kind == KIND_DOUBLE
+            && node->operand->operand->ast_type == AST_LITERAL && node->operand->operand->type
+            && ((kind_is_floating(node->operand->operand->type->kind) && !node->operand->operand->int_literal)
+                || (kind_is_integer(node->operand->operand->type->kind)
+                    && llabs((long long)node_int_value(node->operand->operand)) <= 1 << 24)))
+            node->operand = node->operand->operand;
         if (node->operand
             && node->operand->ast_type == AST_LITERAL
             && node->type

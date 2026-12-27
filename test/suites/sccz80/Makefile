@@ -149,27 +149,24 @@ CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
-# 80cc still rejects unary +.
-# fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
-# labeltd.c is a label in the typedef namespace. 80cc still rejects it.
-# knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
-# longdouble.c accepts double long and folds (long double)1.5. 80cc
-# accepts long double, and still rejects double long.
-# tentarr.c completes a tentative array. 80cc still leaves it incomplete.
-# implicit.c is an omitted type. 80cc still rejects that declaration.
-# subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
-# tagblock.c is a block-scope tag. 80cc still keeps one tag scope.
+# fnparam.c adjusts a function parameter to a pointer.
+# labeltd.c is a label in the typedef namespace. 80cc refuses its `if:`, a keyword.
+# knrstruct.c passes a K&R struct by value.
+# longdouble.c accepts double long and folds (long double)1.5.
+# tentarr.c completes a tentative array.
+# implicit.c is an omitted type. 80cc refuses its `sizeof int` and `(far)n`.
+# subcomm.c is 2[a].
+# tagblock.c is a block-scope tag.
 # braceelide.c is C90 brace elision, including a char array written as
-# characters. 80cc accepts the int forms and still rejects that char list.
-# widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
+# characters.
+# widelit.c is a C90 wide literal. 80cc refuses its L'' and its casts to an array.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
-# 80cc still rejects the L prefix.
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amptr.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_amparrauto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
+CFILES := $(filter-out labeltd.c implicit.c widelit.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.

@@ -312,8 +312,8 @@ static void lex_skip_whitespace_and_comments(Tokeniser *t)
     }
 }
 
-static void lex_char(Tokeniser *t, Token *tok);
-static void lex_string(Tokeniser *t, Token *tok);
+static void lex_char(Tokeniser *t, Token *tok, int prefix);
+static void lex_string(Tokeniser *t, Token *tok, int prefix);
 
 /* The reverse of the mangling in lex_ident: _xHH with HH from 80 to FF is one byte, so
    that __func__ gives the name as it was written. */
@@ -392,21 +392,25 @@ static void lex_ident(Tokeniser *t, Token *tok, int first)
     if (len == 2 && buf[0] == 'u' && buf[1] == '8' && (c == '"' || c == '\'')) {
         tk_getc(t);
         if (c == '"') {
-            lex_string(t, tok);
+            lex_string(t, tok, 0);
             tok->str_u8 = 1;
         } else {
-            lex_char(t, tok);
+            lex_char(t, tok, 0);
             if (tok->num.value < 0 || tok->num.value > 127)
                 errorfmt("A u8 character constant must be a single ASCII character", 1);
             tok->num.isunsigned = 1;
         }
         return;
     }
-    /* L"..." u"..." U"..." and the same for a character constant: wide and Unicode literals are not supported. Say so,
-       rather than letting the prefix be read as an identifier ("Unknown symbol: L"). */
-    if (len == 1 && (buf[0] == 'L' || buf[0] == 'u' || buf[0] == 'U') && (c == '"' || c == '\''))
-        errorfmt("a wide or Unicode %s literal (the %c prefix) is not supported; u8 is", 1,
-                 c == '"' ? "string" : "character", buf[0]);
+    /* L"..." and u"..." have elements of 16 bits, U"..." of 32; character constants the same. */
+    if (len == 1 && (buf[0] == 'L' || buf[0] == 'u' || buf[0] == 'U') && (c == '"' || c == '\'')) {
+        tk_getc(t);
+        if (c == '"')
+            lex_string(t, tok, buf[0]);
+        else
+            lex_char(t, tok, buf[0]);
+        return;
+    }
     /* `__asm` switches to raw-block mode — accumulate everything
        up to the `__endasm` terminator and emit TK_ASM_BLOCK.
        Function-form `asm("…")` / `__asm__("…")` is left alone (the
@@ -749,7 +753,8 @@ static void lex_number(Tokeniser *t, Token *tok, int first)
 
 /* Char literal — single char, simple escapes. Stores the value as a
    TK_CHAR with num.kind = KIND_CHAR. */
-static int lex_escape(Tokeniser *t)
+/* `max`: the largest value an element holds */
+static int64_t lex_escape(Tokeniser *t, uint32_t max)
 {
     int c = tk_getc(t);
     switch (c) {
@@ -768,7 +773,8 @@ static int lex_escape(Tokeniser *t)
     case '"':  return '"';
     case '?':  return '?';  /* literal `?` — disables trigraphs */
     case 'x': {
-        int v = 0, digits = 0;
+        uint32_t v = 0;
+        int digits = 0;
         if (tk_peekc(t) == '{') {
             /* C2y delimited escape: \x{41}, any number of digits. */
             ext_check("delimited-escapes", "c2y", "a delimited escape sequence");
@@ -782,10 +788,10 @@ static int lex_escape(Tokeniser *t)
             }
             if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\x{...} escape", 1);
             else tk_getc(t);
-            if (v > 255) warningfmt("parser", "Hex escape sequence out of range");
-            return v & 0xff;
+            if (v > max) warningfmt("parser", "Hex escape sequence out of range");
+            return v & max;
         }
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < (max == 0xff ? 2 : max == 0xffff ? 4 : 8); i++) {
             int d = tk_peekc(t);
             if (isxdigit(d)) {
                 tk_getc(t);
@@ -804,7 +810,8 @@ static int lex_escape(Tokeniser *t)
     }
     case 'o': {
         /* C2y delimited octal escape: \o{101}. */
-        int v = 0, digits = 0;
+        uint32_t v = 0;
+        int digits = 0;
         if (tk_peekc(t) != '{') {
             warningfmt("parser", "Unknown escape sequence \\%c", c);
             return c;
@@ -820,13 +827,13 @@ static int lex_escape(Tokeniser *t)
         }
         if (tk_peekc(t) != '}' || !digits) errorfmt("malformed \\o{...} escape", 1);
         else tk_getc(t);
-        if (v > 255) warningfmt("parser", "Octal escape sequence out of range");
-        return v & 0xff;
+        if (v > max) warningfmt("parser", "Octal escape sequence out of range");
+        return v & max;
     }
     case '0': case '1': case '2': case '3':
     case '4': case '5': case '6': case '7': {
         /* Octal: 1-3 digits, first already consumed in `c`. */
-        int v = c - '0';
+        uint32_t v = c - '0';
         for (int i = 0; i < 2; i++) {
             int d = tk_peekc(t);
             if (d >= '0' && d <= '7') {
@@ -834,9 +841,9 @@ static int lex_escape(Tokeniser *t)
                 v = v*8 + (d - '0');
             } else break;
         }
-        if (v > 255) {
+        if (v > max) {
             warningfmt("parser", "Octal escape sequence out of range");
-            v &= 0xff;
+            v &= max;
         }
         return v;
     }
@@ -894,12 +901,75 @@ static int utf8_encode(unsigned long cp, char out[4])
     return 4;
 }
 
-static void lex_char(Tokeniser *t, Token *tok)
+/* The code point whose UTF-8 starts with the byte `c`, already read. A byte that starts
+   none is its own value. */
+static uint32_t lex_utf8(Tokeniser *t, int c)
+{
+    int      more = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : 0;
+    uint32_t cp = more ? c & (0x3F >> more) : c;
+
+    while (more-- > 0 && (tk_peekc(t) & 0xC0) == 0x80)
+        cp = cp << 6 | (tk_getc(t) & 0x3F);
+    return cp;
+}
+
+/* Append a code point as elements of `esize` bytes. One past 16 bits is a surrogate pair. */
+int tk_put_wide(unsigned char *out, uint32_t cp, int esize)
+{
+    if (esize == 2 && cp > 0xFFFF) {
+        tk_put_wide(out, 0xD800 + ((cp - 0x10000) >> 10), 2);
+        tk_put_wide(out + 2, 0xDC00 + ((cp - 0x10000) & 0x3FF), 2);
+        return 4;
+    }
+    for (int i = 0; i < esize; i++)
+        out[i] = (unsigned char)(cp >> (8 * i));
+    return esize;
+}
+
+/* The elements of a string of UTF-8 bytes; `out` has room for esize times as many. */
+int tk_widen(unsigned char *out, const unsigned char *text, int len, int esize)
+{
+    int n = 0;
+
+    for (int i = 0; i < len; ) {
+        int      c = text[i++];
+        int      more = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : 0;
+        uint32_t cp = more ? c & (0x3F >> more) : c;
+
+        while (more-- > 0 && i < len && (text[i] & 0xC0) == 0x80)
+            cp = cp << 6 | (text[i++] & 0x3F);
+        n += tk_put_wide(out + n, cp, esize);
+    }
+    return n;
+}
+
+/* The next element of a wide literal, the byte `c` of it already read */
+static uint32_t lex_wide_char(Tokeniser *t, int c, uint32_t max)
+{
+    if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
+        long cp = lex_ucn_value(t, tk_getc(t) == 'u' ? 4 : 8);
+
+        return cp < 0 ? 0 : (uint32_t)cp;
+    }
+    return c == '\\' ? (uint32_t)lex_escape(t, max) : lex_utf8(t, c);
+}
+
+static void lex_char(Tokeniser *t, Token *tok, int prefix)
 {
     int c = tk_getc(t);
-    int v;
+    int64_t v;
 
-    if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
+    tok->str_wide = prefix == 0 ? 0 : prefix == 'U' ? 4 : 2;
+    tok->str_prefix = (char)prefix;
+    if (prefix) {
+        uint32_t max = prefix == 'U' ? 0xffffffff : 0xffff;
+
+        v = lex_wide_char(t, c, max);
+        if (v > max)
+            errorfmt("the character does not fit a %c character constant", 1, prefix);
+        if (prefix == 'L')
+            v = (int16_t)v;     /* wchar_t is int */
+    } else if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
         /* \u00e9 is two bytes in UTF-8: only an ASCII one fits a character constant */
         int  kind = tk_getc(t);
         long cp = lex_ucn_value(t, kind == 'u' ? 4 : 8);
@@ -909,7 +979,7 @@ static void lex_char(Tokeniser *t, Token *tok)
                      kind, kind == 'u' ? 4 : 8, cp, cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);
         v = cp < 0 || cp > 0x7F ? 0 : (int)cp;
     } else {
-        v = (c == '\\') ? lex_escape(t) : c;
+        v = (c == '\\') ? lex_escape(t, 0xff) : c;
         if (c >= 0xC2 && c <= 0xF4) {
             /* the first byte of a multi-byte UTF-8 character: say what is wrong, not just "malformed" */
             int n = 1;
@@ -923,13 +993,27 @@ static void lex_char(Tokeniser *t, Token *tok)
         }
     }
     int close = tk_getc(t);
+    int more = 0;
+
+    /* 'ab' is 'a' * 256 + 'b', of which an int keeps 16 bits; L'ab' is its last character */
+    while (close >= 0 && close != '\'' && close != '\n' && c != '\'') {
+        if (prefix == 'L')
+            v = (int16_t)lex_wide_char(t, close, 0xffff);
+        else if (prefix)
+            break;
+        else
+            v = (int16_t)(((more || v >= 0 ? v : v & 0xff) << 8)
+                          | ((close == '\\' ? lex_escape(t, 0xff) : close) & 0xff));
+        more = 1;
+        close = tk_getc(t);
+    }
     if (close != '\'') {
         errorfmt("malformed character literal", 1);
         while (close >= 0 && close != '\'' && close != '\n') close = tk_getc(t);
     }
     tok->kind = TK_CHAR;
     tok->num.value = v;
-    tok->num.kind = KIND_CHAR;
+    tok->num.kind = more && !prefix ? KIND_INT : KIND_CHAR;
     tok->num.isunsigned = 0;
 }
 
@@ -938,8 +1022,9 @@ static void lex_char(Tokeniser *t, Token *tok)
    / comments; if the next non-blank char is another `"`, consume it
    and keep appending into the same buffer. The parser sees a single
    TK_STRING regardless of how many adjacent literals were written. */
-static void lex_string(Tokeniser *t, Token *tok)
+static void lex_string(Tokeniser *t, Token *tok, int prefix)
 {
+    int wide = prefix == 0 ? 0 : prefix == 'U' ? 4 : 2;
     char buf[TK_STRING_MAX];
     int len = 0;
     for (;;) {
@@ -949,6 +1034,13 @@ static void lex_string(Tokeniser *t, Token *tok)
                 errorfmt("unterminated string literal", 1);
                 t->lineno++;
                 goto done;
+            }
+            if (wide) {
+                uint32_t cp = lex_wide_char(t, c, wide == 4 ? 0xffffffff : 0xffff);
+
+                if (len + 4 <= TK_STRING_MAX)
+                    len += tk_put_wide((unsigned char *)buf + len, cp, wide);
+                continue;
             }
             if (c == '\\' && (tk_peekc(t) == 'u' || tk_peekc(t) == 'U')) {
                 /* a universal character name is written as its UTF-8 bytes, as a u8 literal's characters are */
@@ -964,7 +1056,7 @@ static void lex_string(Tokeniser *t, Token *tok)
                 }
                 continue;
             }
-            int v = (c == '\\') ? lex_escape(t) : c;
+            int v = (c == '\\') ? (int)lex_escape(t, 0xff) : c;
             if (len < TK_STRING_MAX) buf[len++] = (char)v;
         }
         if (c < 0) goto done;
@@ -992,6 +1084,8 @@ static void lex_string(Tokeniser *t, Token *tok)
 done:
     tok->kind = TK_STRING;
     tok->str_u8 = 0;
+    tok->str_wide = wide;
+    tok->str_prefix = (char)prefix;
     tok->text = malloc(len + 1);
     if (tok->text) {
         memcpy(tok->text, buf, len);
@@ -1166,8 +1260,8 @@ again:
     if (c == '.' && isdigit(tk_peekc(t))) {
                                   lex_number(t, tok, c); return;
     }
-    if (c == '\'')             { lex_char(t, tok);      return; }
-    if (c == '"')              { lex_string(t, tok);    return; }
+    if (c == '\'')             { lex_char(t, tok, 0);   return; }
+    if (c == '"')              { lex_string(t, tok, 0); return; }
 
     /* Punctuator dispatch. Each case peeks one (or two) more
        characters to decide between single- and multi-char forms.

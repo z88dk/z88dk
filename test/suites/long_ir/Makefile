@@ -1172,6 +1172,7 @@ $(call longir,addrinit,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r
 $(call longir,sizeofbits,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,fixedaddr,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,wordwalk,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,cforms,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,firstmember,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 
 # volvalue: repeated reads and writes through a pointer to a volatile.
@@ -3196,6 +3197,14 @@ constnamed_reject.ok: constnamed_reject.c
 	done
 	@rm -f constnamed_reject.o
 	@touch $@
+all: cforms_reject.ok
+cforms_reject.ok: cforms_reject.c
+	@zcc +test -vn -compiler=80cc -c $< -o cforms_reject.o >/dev/null 2>&1 || { echo "cforms_reject: the default does not compile"; exit 1; }
+	@for t in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do \
+	  zcc +test -vn -compiler=80cc -DBAD=$$t -c $< -o cforms_reject.o >/dev/null 2>&1 && { echo "cforms_reject: $$t compiles but must not"; exit 1; }; \
+	done; true
+	@rm -f cforms_reject.o
+	@touch $@
 all: addrinit_reject.ok
 addrinit_reject.ok: addrinit_reject.c
 	@zcc +test -vn -compiler=80cc -c $< -o addrinit_reject.o >/dev/null 2>&1 || { echo "addrinit_reject: the default does not compile"; exit 1; }
@@ -3372,10 +3381,10 @@ ucn_diag.bin: ucn_diag_a.c ucn_diag_b.c ucn_diag_c.c ucn_diag_d.c ucn_diag_e.c
 	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
 	done
 
-# wide and Unicode literal prefixes are refused by name, and an out-of-range octal escape is reported
+# an out-of-range octal escape is reported
 all:	strlit_diag.bin
-strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
-	@for t in "a:the L prefix" "b:the u prefix" "c:the U prefix" "d:Octal escape sequence out of range"; do \
+strlit_diag.bin: strlit_diag_d.c
+	@for t in "d:Octal escape sequence out of range"; do \
 	  f=strlit_diag_$${t%%:*}.c; want="$${t#*:}"; \
 	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o strlit_diag.asm 2> strlit_diag.log; \
 	  n=`grep -c "$$want" strlit_diag.log`; \

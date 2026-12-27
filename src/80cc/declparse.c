@@ -210,6 +210,8 @@ Type *find_enum(const char *name)
 
     if ( ptr == NULL )
         ptr = findglb(name);
+    else if ( ptr->ident != ID_ENUM )
+        return NULL;
     if ( ptr && ptr->ident == ID_ENUM ) {
         return ptr->ctype;
     }
@@ -217,16 +219,34 @@ Type *find_enum(const char *name)
 }
 
 static Type *tag_hash = NULL;
+static array *block_tags;       /* the tags declared in blocks, which tag_hash does not have */
 
+/* A tag belongs to the block it is declared in */
 void add_tag(Type *type)
 {
-    // addglb
-    HASH_ADD_STR(tag_hash, name, type);   
+    static int num_block_tags;
+    char  key[NAMESIZE + 16];
+
+    if ( ncmp == 0 || type->name[0] == '0' ) {
+        HASH_ADD_STR(tag_hash, name, type);
+        return;
+    }
+    if ( block_tags == NULL )
+        block_tags = array_init(NULL);
+    array_add(block_tags, type);
+    snprintf(key, sizeof(key), "%s__block%d", type->name, ++num_block_tags);
+    type->debug_tag = STRDUP(key);
+    stc_new_symbol(type->name, type, ID_STRUCT_TAG, KIND_STRUCT, 1);
 }
 
+/* The struct or union tag of this name, innermost first */
 Type *find_tag(const char *name)
 {
     Type *t;
+    SYMBOL *sym = stc_find_tag(name, 0);
+
+    if ( sym )
+        return sym->ident == ID_STRUCT_TAG ? sym->ctype : NULL;
     HASH_FIND_STR(tag_hash, name, t);
 
     return t;
@@ -552,19 +572,26 @@ static void publish_one(Type *node, Type *tag, int depth)
         publish_one(array_get_byindex(node->parameters, i), tag, depth + 1);
 }
 
+static void publish_in_fields(Type *t, Type *tag)
+{
+    size_t i;
+
+    if (t->fields == NULL)
+        return;
+    for (i = 0; i < array_len(t->fields); i++)
+        publish_one(array_get_byindex(t->fields, i), tag, 0);
+}
+
 static void publish_struct_size(Type *tag)
 {
     Type *t;
     SYMBOL *sym;
+    size_t i;
 
-    for (t = tag_hash; t != NULL; t = t->hh.next) {
-        size_t i;
-
-        if (t->fields == NULL)
-            continue;
-        for (i = 0; i < array_len(t->fields); i++)
-            publish_one(array_get_byindex(t->fields, i), tag, 0);
-    }
+    for (t = tag_hash; t != NULL; t = t->hh.next)
+        publish_in_fields(t, tag);
+    for (i = 0; block_tags != NULL && i < array_len(block_tags); i++)
+        publish_in_fields(array_get_byindex(block_tags, i), tag);
     for (sym = symtab; sym != NULL; sym = sym->hh.next)
         publish_one(sym->ctype, tag, 0);
     for (sym = STARTLOC; sym < locptr; sym++)
@@ -574,6 +601,8 @@ static void publish_struct_size(Type *tag)
 /* Same-content test for a redefined tag (C23, N3037): members in the same
    order with the same names, types, offsets and bit-fields. An anonymous
    struct or union is compared by its members, and a named one by identity. */
+static const Type *same_a, *same_b;     /* the tags being compared: they can point to themselves */
+
 static int type_same(const Type *a, const Type *b)
 {
     size_t i;
@@ -600,7 +629,7 @@ static int type_same(const Type *a, const Type *b)
             if (!type_same(array_get_byindex(a->parameters, i), array_get_byindex(b->parameters, i)))
                 return 0;
     }
-    if (a->tag != b->tag) {
+    if (a->tag != b->tag && !(a->tag && a->tag == same_a && b->tag == same_b)) {
         if (a->tag == NULL || b->tag == NULL || a->tag->name[0] != '0' || b->tag->name[0] != '0')
             return 0;
         if (a->tag->isstruct != b->tag->isstruct || !type_same(a->tag, b->tag))
@@ -616,6 +645,18 @@ static int type_same(const Type *a, const Type *b)
                 return 0;
     }
     return 1;
+}
+
+/* C23 (N3037): tags of one name and content are one type, whatever their scopes */
+static int tags_compatible(const Type *a, const Type *b)
+{
+    int same;
+
+    same_a = a;
+    same_b = b;
+    same = a->isstruct == b->isstruct && a->size > 0 && a->name[0] != '0' && type_same(a, b);
+    same_a = same_b = NULL;
+    return same;
 }
 
 /* The braces of a struct or union: reads the members into str and gives it its size */
@@ -704,7 +745,16 @@ Type *parse_struct(Type *type, char isstruct)
     static int num_structs;
 
     if ( symname(sname) ) {
-        str = find_tag(sname);
+        /* `struct S { ... }` and `struct S;` in a block are a new tag there, even if an
+           outer one is visible */
+        if ( ncmp > 0 && (rcmatch('{') || rcmatch(';')) ) {
+            SYMBOL *sym = stc_find_tag(sname, 1);
+
+            if ( sym && sym->ident != ID_STRUCT_TAG )
+                errorfmt("'%s' is already the tag of an enum", 1, sname);
+            str = sym ? sym->ctype : NULL;
+        } else
+            str = find_tag(sname);
         if ( str && str->weak == 0) {
             if (rcmatch('{')) {
                 /* C23 (N3037): a repeat of the same definition is not an error */
@@ -1011,18 +1061,64 @@ static void absorb_trailing_specifiers(Type *type, struct spec_seen *seen)
     }
 }
 
+/* C89: a declaration with a storage class or a qualifier and no type is of int. */
+int decl_implicit_int;      /* the caller read a storage class, or wants an int; for the next parse_type() */
+
+/* A declarator follows, and not the name of a type that nothing declares */
+int implicit_int_declarator(void)
+{
+    Token *tok, *next;
+    int    i = 0;
+
+    (void)tk_peek_kind_at_lptr();
+    while ( (tok = tk_peek(current_tokeniser, i)) && tok->kind == TK_STAR )
+        i++;
+    if ( tok == NULL || tok->kind != TK_IDENT )
+        return 0;
+    next = tk_peek(current_tokeniser, i + 1);
+    if ( next == NULL )
+        return 0;
+    switch ( next->kind ) {
+    case TK_ASSIGN: case TK_SEMI: case TK_COMMA: case TK_LPAREN: case TK_RPAREN: case TK_LBRACK:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* Parse a struct, union or enum specifier. One in a parameter list belongs to the scope of that
+   list, which is as deep as the outermost block of the body. */
+static Type *parse_tagged(Type *type, int kw)
+{
+    static int raised;
+    int   saved_ncmp = ncmp, saved_raised = raised;
+    Type *ret;
+
+    ncmp += param_scope_depth - raised;
+    raised = param_scope_depth;
+    ret = kw == KW_ENUM ? parse_enum(type) : parse_struct(type, kw == KW_STRUCT);
+    ncmp = saved_ncmp;
+    raised = saved_raised;
+    return ret;
+}
+
 static Type *parse_type(void)
 {
     Type *type = CALLOC(1,sizeof(*type));
+    int   implicit_int = decl_implicit_int;
     int   typed = 0;
     struct spec_seen seen = { 0, 0, 0, 0 };
     int   from_typedef = 0;
 
+    decl_implicit_int = 0;
 
     // Determine namespace
     parse_namespace(type);
 
-    if ( swallow(KW_REGISTER) ) decl_saw_register = 1;
+    if ( swallow(KW_REGISTER) ) {
+        decl_saw_register = 1;
+        implicit_int = 1;
+    }
     swallow(KW_AUTO);
     parse_function_specifiers();
 
@@ -1108,7 +1204,7 @@ static Type *parse_type(void)
         }
         if ( swallow(KW_INT) )
             seen.has_int = 1;
-    } else if ( swallow(KW_FLOAT) || swallow(KW_DOUBLE)) {
+    } else if ( swallow(KW_FLOAT) || (swallow(KW_DOUBLE) && (swallow(KW_LONG), 1)) ) {    /* `double long` too */
         type->kind = KIND_DOUBLE;
         type->size = c_fp_size;
     } else if ( (tk_peek_kw_at_lptr() == KW_TYPEOF || tk_peek_kw_at_lptr() == KW_TYPEOF_UNQUAL)
@@ -1166,7 +1262,7 @@ static Type *parse_type(void)
         type->kind = KIND_ELLIPSES;
     } else if ( swallow(KW_ENUM)) {
         char  wasconst = type->isconst, wasvolatile = type->isvolatile;
-        Type *etype = parse_enum(type);
+        Type *etype = parse_tagged(type, KW_ENUM);
 
         /* parse_enum() hands back the enum's one shared type; a qualified use is a copy of it. */
         if ( etype && (wasconst || wasvolatile) ) {
@@ -1179,9 +1275,9 @@ static Type *parse_type(void)
         }
         return etype;
     } else if ( swallow(KW_STRUCT)) {
-        return parse_struct(type, 1);
+        return parse_tagged(type, KW_STRUCT);
     } else if ( swallow(KW_UNION)) {
-        return parse_struct(type, 0);
+        return parse_tagged(type, KW_UNION);
     } else {
         int saw_sign = seen.sign;
         int was_unsigned = type->isunsigned;
@@ -1194,8 +1290,19 @@ static Type *parse_type(void)
             type->explicitly_signed = !was_unsigned;
         }
         if ( chased < 0 && typed == 0 ) {
-            FREENULL(type);
-            return NULL;
+            int bare = decl_in_type_name && rcmatch(')') && (type->isconst || type->isvolatile);   /* `(const)n` */
+
+            if ( !bare && (decl_in_type_name || type->isconstexpr || !(implicit_int || type->isconst || type->isvolatile)
+                 || !implicit_int_declarator()) ) {
+                FREENULL(type);
+                return NULL;
+            }
+            ext_check("implicit-int", "removed-in-c23", "a declaration without a type");
+            type->kind = KIND_INT;
+            type->size = 2;
+            type->isunsigned = c_default_unsigned;
+            if ( implicit_int < 2 || tk_peek(current_tokeniser, 1)->kind != TK_LPAREN )     /* not `main()` */
+                warningfmt("implicit-int", "A declaration without a type, assuming int");
         }
         from_typedef = chased == 0;
     }
@@ -1349,7 +1456,7 @@ static char *attr_message_arg(void)
     if (tk_peek_kind_at_lptr() != TK_LPAREN)
         return NULL;
     tk_match_kind_at_lptr(TK_LPAREN);
-    if (qstr(&mark) >= 0) {
+    if (qstr(&mark, NULL) >= 0) {
         msg = STRDUP((char *)&glbq[(int)mark]);
         gltptr = (int)mark;
     }
@@ -1757,6 +1864,22 @@ static void parse_trailing_modifiers(Type *type)
     }
 }
 
+/* C 6.7.6.3: a parameter that is an array or a function is a pointer. */
+static Type *adjust_parameter(Type *param)
+{
+    Type *ptr;
+
+    if ( param->kind == KIND_ARRAY ) {
+        ptr = make_pointer(param->ptr);
+        ptr->namespace = param->namespace;
+    } else if ( param->kind == KIND_FUNC )
+        ptr = make_pointer(param);
+    else
+        return param;
+    strcpy(ptr->name, param->name);
+    return ptr;
+}
+
 static int check_existing_parameter(Type *func, Type *param)
 {
     int    i;
@@ -1923,6 +2046,7 @@ Type *parse_parameter_list(Type *return_type)
     Type *param;
     int   iskr = 0;
     SYMBOL *scope_mark = locptr;
+    int   names_mark = stc_mark();
 
     needchar('(');
 
@@ -2024,13 +2148,7 @@ Type *parse_parameter_list(Type *return_type)
             }
             break;
         }
-        /* An array parameter becomes a pointer as function argument */
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = adjust_parameter(param);
         if ( param->kind == KIND_ELLIPSES) {
             if ( array_len(func->parameters)  ) {
                 array_add(func->parameters, param);    
@@ -2066,6 +2184,7 @@ Type *parse_parameter_list(Type *return_type)
         needchar(',');
     } while (1);
     needchar(')'); 
+    func->funcattrs.names = stc_take(names_mark, func->funcattrs.names);
     locptr = scope_mark;
     param_scope_depth--;
     parse_trailing_modifiers(func);
@@ -2164,9 +2283,42 @@ static int is_typedef_name(const char *name)
     return 0;
 }
 
+/* `int f(int (int))`: the parentheses hold a parameter list. symname() takes a keyword. */
+static int type_word_ahead(void)
+{
+    switch ( tk_peek_kw_at_lptr() ) {
+    case KW_CHAR: case KW_INT: case KW_SHORT: case KW_LONG: case KW_SIGNED: case KW_UNSIGNED:
+    case KW_FLOAT: case KW_DOUBLE: case KW_FLOAT16: case KW_ACCUM: case KW_VOID: case KW_STRUCT:
+    case KW_UNION: case KW_ENUM: case KW_CONST: case KW_VOLATILE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* `int (a[3])`: the array was made before its element had a type */
+static void size_nested_arrays(Type *type, Type *elem)
+{
+    if ( type == elem || type->kind != KIND_ARRAY )
+        return;
+    size_nested_arrays(type->ptr, elem);
+    if ( type->len >= 0 )
+        type->size = type->len * type->ptr->size;
+}
+
+static int typedef_ahead(void)
+{
+    Token *tok;
+
+    return tk_peek_kind_at_lptr() == TK_IDENT && (tok = tk_peek(current_tokeniser, 0))->text
+           && is_typedef_name(tok->text);
+}
+
 Type *parse_decl(char name[], Type *base_type)
 {
     if ( rcmatch('(') ) {
+        int open = lptr;
+
         needchar('(');
         /* C 6.7.6: a declarator may be parenthesised, `int (a)[3]` or `int (f)(int)`. A name that
            is not a typedef, alone in the parentheses, is that name. */
@@ -2189,25 +2341,29 @@ Type *parse_decl(char name[], Type *base_type)
                     return parse_decl_tail(base_type);
                 }
             }
-            if ( symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
+            if ( !type_word_ahead() && symname(pname) && !is_typedef_name(pname) && cmatch(')') ) {
                 snprintf(name, NAMESIZE, "%s", pname);
                 return parse_decl_tail(base_type);
             }
             lptr = save;
         }
-        if ( rcmatch('*') == 0 ) { // Function parameters
-            /* Check for argument list */
+        /* A parameter list starts with a type or is empty. Anything else is a declarator
+           in parentheses: `(*f)`, `((a))`, `(f(int))`, `(a[3])`. */
+        if ( rcmatch(')') || type_word_ahead() || tk_peek_kind_at_lptr() == TK_KEYWORD
+             || tk_peek_kind_at_lptr() == TK_ELLIPSIS || typedef_ahead() ) {
+            lptr = open;
             Type *function_type = parse_decl_func(base_type);
             if ( function_type != NULL ) 
                 return function_type;
         } else {
-            /* It's a function pointer TODO: name etc */
             Type *stub = CALLOC(1,sizeof(*stub)); 
             Type *t = parse_decl(name, stub); 
             needchar(')');
             Type *tail = parse_decl_tail(base_type);
             *stub = *tail;
-            FREENULL(tail);
+            if ( tail != base_type )        /* which the next declarator uses too */
+                FREENULL(tail);
+            size_nested_arrays(t, stub);
             return t;
         }
     }
@@ -2367,7 +2523,8 @@ int     decl_header_mode;
 int     decl_header_simple;
 SYMBOL *decl_header_sym;
 
-Node *declare_local(int local_static)
+/* `leading`: register or auto was read in front of it */
+Node *declare_local(int local_static, int leading)
 {
     Type *type;
     Type *base_type = NULL;
@@ -2379,6 +2536,7 @@ Node *declare_local(int local_static)
     decl_strip_budget = decl_strip_storage ? 1 : 0;
     decl_leading_storage = local_static;
     decl_list_storage = 0;
+    decl_implicit_int = local_static || leading;
 
     do {
         type = dodeclare2(&base_type, MODE_NONE);
@@ -2831,6 +2989,8 @@ Type *dodeclare(enum storage_type storage)
     decl_late_seen = 0;
     decl_strip_budget = decl_strip_storage ? 1 : 0;
     decl_leading_storage = (storage != STATIK && !decl_strip_storage);
+    if ( storage == LSTATIC || storage == EXTERNAL )
+        decl_implicit_int = 1;
 
     if ( storage == TYPDEF ) mode = MODE_TYPEDEF;
     else if ( storage == EXTERNAL ) mode = MODE_EXTERN;
@@ -3055,6 +3215,15 @@ void check_tentative_definitions(void)
         if ( sym->ctype == NULL )
             continue;
         tag = incomplete_elem_tag(sym->ctype);
+        if ( tag == NULL && sym->ctype->kind == KIND_ARRAY && sym->ctype->len == -1 && !sym->initialised ) {
+            /* C 6.9.2: `int a[];`, never completed, has one element */
+            Type *one = make_array(sym->ctype->ptr, 1);
+
+            warningfmt("incomplete-array", "Array '%s' is assumed to have one element", sym->name);
+            strcpy(one->name, sym->ctype->name);
+            one->namespace = sym->ctype->namespace;
+            sym->ctype = one;
+        }
         if ( tag )
             errorfmt("tentative definition of '%s' has type '%s %s' that is never completed", 0, sym->name, tag->isstruct ? "struct" : "union", tag->name);
     }
@@ -3323,12 +3492,7 @@ void declare_func_kr(void)
             }
         }
 
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = adjust_parameter(param);
 
         if ( check_existing_parameter(func, param) == 0 ) 
             array_add(func->parameters, param);
@@ -3352,6 +3516,7 @@ static void handle_kr_type_parameters(Type *func)
     Type  *param;
     Type  *base_type = NULL;
     SYMBOL *scope_mark = locptr;
+    int    names_mark = stc_mark();
 
     /* A declaration sees the ones before it: `char buf[sizeof n];` after `int n;` */
     param_scope_depth++;
@@ -3365,18 +3530,7 @@ static void handle_kr_type_parameters(Type *func)
         if ( param == NULL ) {
             break;
         }
-        if ( param->kind == KIND_ARRAY ) {
-            Type *ptr = make_pointer(param->ptr);
-            ptr->namespace = param->namespace;
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
-        if ( param->kind == KIND_STRUCT ) {
-            Type *ptr = make_pointer(param);            
-            warningfmt("conversion","Cannot pass a struct by value, converting to pointer to struct");
-            strcpy(ptr->name, param->name);
-            param = ptr;
-        }
+        param = adjust_parameter(param);
         for ( i = 0; i < array_len(func->parameters); i++ ) {
             Type *existing = array_get_byindex(func->parameters,i);
             if ( strcmp( existing->name, param->name) == 0 ) {
@@ -3396,6 +3550,7 @@ static void handle_kr_type_parameters(Type *func)
             base_type = NULL;
         }
     }
+    func->funcattrs.names = stc_take(names_mark, func->funcattrs.names);
     locptr = scope_mark;
     param_scope_depth--;
 }
@@ -3654,7 +3809,7 @@ int type_matches(Type *t1, Type *t2)
     }
 
     if ( t1->tag && t2->tag ) {
-        if ( t1->tag != t2->tag ) 
+        if ( t1->tag != t2->tag && !tags_compatible(t1->tag, t2->tag) )
            return 0;
     }  else if ( t1->tag || t2->tag ) {
        return 0;
@@ -3848,6 +4003,7 @@ static void declfunc(Type *functype, enum storage_type storage)
     // Reset all local variables
     locptr = STARTLOC;
     stc_reset();          /* and the block-scoped local-static aliases */
+    stc_give(functype->funcattrs.names);
     c_fn_local_statics = 0;
     // Setup local variables
     int deferred_fn = storage == LSTATIC && !c_debug_adb_defc

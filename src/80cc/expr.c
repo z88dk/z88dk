@@ -682,6 +682,21 @@ int heira(LVALUE *lval)
         lval->val_type = KIND_INT;
         if (lval->node) lval->node->type = type_int;
         return 0;
+    } else if (cmatch('+')) {
+        /* the value, promoted: no lvalue and never narrower than an int */
+        if (heira(lval))
+            rvalue(lval);
+        if ( lval->ltype == NULL || lval->ltype->ptr || lval->ltype->kind == KIND_STRUCT
+             || lval->ltype->kind == KIND_VOID || lval->ltype->kind == KIND_FUNC ) {
+            errorfmt("Unary + needs an arithmetic operand", 1);
+            return 0;
+        }
+        if ( kind_is_integer(lval->ltype->kind) && lval->ltype->size == 1 ) {
+            cast_lval.cast_type = type_int;
+            docast(&cast_lval, lval);
+        }
+        lval->symbol = NULL;
+        return 0;
     } else if (cmatch('-')) {
         if (heira(lval))
             rvalue(lval);
@@ -801,7 +816,19 @@ static Type *qualify_member(Type *type, int isconst, int isvolatile)
    apply to what it points to: `struct S * const p` may still assign through p->x. */
 static Type *member_parent(Type *view)
 {
-    return view != NULL && ispointer(view) ? view->ptr : view;
+    return view != NULL && (ispointer(view) || view->kind == KIND_ARRAY) ? view->ptr : view;
+}
+
+/* `p++->x`, `p--[1]`: the step is not the end of the postfix expression */
+static int step_then_postfix(void)
+{
+    TokenKind kw = tk_peek_kind_at_lptr();
+    Token    *next;
+
+    if (kw != TK_INC && kw != TK_DEC)
+        return 0;
+    next = tk_peek(current_tokeniser, 1);
+    return next && (next->kind == TK_LBRACK || next->kind == TK_LPAREN || next->kind == TK_DOT || next->kind == TK_ARROW);
 }
 
 int heirb(LVALUE* lval)
@@ -826,12 +853,44 @@ int heirb(LVALUE* lval)
        '>'` two-char check collapses into one kind comparison. */
     {
         TokenKind kw = tk_peek_kind_at_lptr();
-        if (kw != TK_LBRACK && kw != TK_LPAREN && kw != TK_DOT && kw != TK_ARROW)
+        if (kw != TK_LBRACK && kw != TK_LPAREN && kw != TK_DOT && kw != TK_ARROW && !step_then_postfix())
             goto postfix_done;
     }
     while (1) {
+            if ( step_then_postfix() ) {
+                poststep(k, lval, match("++") ? OP_POST_INC : (match("--"), OP_POST_DEC));
+                ptr = lval->symbol = NULL;
+                lval->offset = 0;
+                k = 0;
+            }
+            /* `((int *)i)[2]`, `((fn_t)v)(4)`: the cast makes the pointer that is used */
+            if ( k && lval->cast_type && ispointer(lval->cast_type) && lval->ltype->kind != KIND_FUNC
+                 && (rcmatch('[') || rcmatch('(')) ) {
+                rvalue(lval);
+                k = 0;
+            }
             if (cmatch('[')) {
                 Type *type;
+                Node *swapped = NULL;       /* the index of `i[a]`, read before the array */
+
+                if ( kind_is_integer(lval->ltype->kind) ) {
+                    LVALUE base = {0};
+
+                    if ( k ) rvalue(lval);
+                    k = heir1(&base);
+                    if ( k && base.cast_type ) {
+                        rvalue(&base);
+                        k = 0;
+                    }
+                    if ( ispointer(base.ltype) || base.ltype->kind == KIND_ARRAY ) {
+                        swapped = lval->node;
+                        con = lval->is_const;
+                        dval = lval->const_val;
+                        *lval = base;
+                        ptr = lval->symbol;
+                    } else
+                        k = 0;
+                }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
                 } else if ( !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
@@ -841,8 +900,8 @@ int heirb(LVALUE* lval)
                     return 0;
                 }
                 Node *array_node = lval->node;  /* the array/pointer being indexed */
-                struct nodepair *idx_pair = comma_expression(&con, &dval, &type);
-                Node *idx_node = idx_pair ? idx_pair->node : NULL;
+                struct nodepair *idx_pair = swapped ? NULL : comma_expression(&con, &dval, &type);
+                Node *idx_node = idx_pair ? idx_pair->node : swapped;
                 val = dval;
                 needchar(']');
                 if (con) {
@@ -1010,6 +1069,8 @@ int heirb(LVALUE* lval)
                         direct = 0;
                     }
                     str = str->ptr->tag;
+                } else if ( direct == 0 && str->kind == KIND_ARRAY ) {
+                    str = str->ptr->tag;        /* `a->x` is `a[0].x` */
                 } else {
                     if ( direct == 0 ) {
                         UT_string *us;
@@ -1057,7 +1118,7 @@ int heirb(LVALUE* lval)
                 // 2. Our parent was FARACC
                 if ( lval->ltype->kind == KIND_CPTR ) {
                     flags |= FARACC;
-                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype    ->kind == KIND_STRUCT) ) {
+                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype->kind == KIND_STRUCT || lval->ltype->kind == KIND_ARRAY) ) {
                     flags |= FARACC;
                 }
                 lval->flags = flags;

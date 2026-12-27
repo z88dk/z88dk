@@ -209,7 +209,7 @@ void debug_write_type(Type *type)
     utstring_new(temp);
 
     if ( type->kind == KIND_STRUCT) {
-        utstring_printf(temp,"T:F%.*s$%s",(int)strlen(Filename)-2,Filename+1,type->name);
+        utstring_printf(temp,"T:F%.*s$%s",(int)strlen(Filename)-2,Filename+1,type->debug_tag ? type->debug_tag : type->name);
         utstring_printf(temp,"[");
         for ( i = 0; i < array_len(type->fields); i++) {
             Type *f = array_get_byindex(type->fields, i);
@@ -295,7 +295,7 @@ void write_cdb_type(UT_string *output, Type *type,int comma)
        // utstring_printf(output,"*__far ");
         break;
     case KIND_STRUCT:
-        utstring_printf(output,"%sST%s:S", comma ? "," : "", type->tag ? type->tag->name : type->name);
+        utstring_printf(output,"%sST%s:S", comma ? "," : "", type->tag ? (type->tag->debug_tag ? type->tag->debug_tag : type->tag->name) : type->name);
         break;
     case KIND_FUNC:
         utstring_printf(output,"%sDF", comma ? "," : "");
