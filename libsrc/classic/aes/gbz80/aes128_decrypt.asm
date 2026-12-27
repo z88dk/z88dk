@@ -9,6 +9,12 @@
 ; InvShift row 3 is a left rotate by one, which undoes the forward
 ; left rotate by three.
 
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; gbz80. ld hl,sp+n is native and forces Z to 0. (hl+) and
+; (hl-) on A are native. djnz is dec b / jr nz. Pair copies
+; are ld de,hl. DE walks the round keys. The core has no IX.
+
     SECTION code_clib
 
     PUBLIC  aes128_decrypt
@@ -26,15 +32,6 @@
 
 aes128_decrypt:
 _aes128_decrypt:
-IF __CPU_8085__
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_decrypt
-ELSE
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -43,19 +40,9 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_decrypt
-ENDIF
 
 aes128_decrypt_sdcc:
 _aes128_decrypt_sdcc:
-IF __CPU_8085__
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_decrypt
-ELSE
     ld      hl, sp+4
     ld      c, (hl+)
     ld      b, (hl)
@@ -64,7 +51,6 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_decrypt
-ENDIF
 
 aes128_decrypt_callee:
 _aes128_decrypt_callee:

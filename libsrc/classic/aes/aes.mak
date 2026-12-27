@@ -19,6 +19,26 @@ AES_OBJS := \
 OBJS += $(AES_OBJS)
 CLEAN += classic-aes-clean
 
+# One directory per CPU. z80-family objects assemble classic/aes/z80.
+# These rules are expanded before buildbit so they win the stem tie.
+define aes_cpu_rule
+classic/aes/obj/$(1)/%.o: classic/aes/$(3)/%.asm | classic/aes/obj/$(1)
+	$$(Q)$$(ASSEMBLER) $(2) -I$$(Z88DK_LIB) -Iclassic/aes -D__CLASSIC $$(AFLAGS) -o=$$@ $$<
+endef
+
+$(eval $(call aes_cpu_rule,z80,,z80))
+$(eval $(call aes_cpu_rule,ixiy,-IXIY,z80))
+$(eval $(call aes_cpu_rule,r2ka,-mr2ka,z80))
+$(eval $(call aes_cpu_rule,r4k,-mr4k,z80))
+$(eval $(call aes_cpu_rule,z80n,-mz80n,z80))
+$(eval $(call aes_cpu_rule,z180,-mz180,z80))
+$(eval $(call aes_cpu_rule,ez80_z80,-mez80_z80,z80))
+$(eval $(call aes_cpu_rule,kc160,-mkc160,z80))
+$(eval $(call aes_cpu_rule,8080,-m8080,8080))
+$(eval $(call aes_cpu_rule,8085,-m8085,8085))
+$(eval $(call aes_cpu_rule,vm1,-mvm1,vm1))
+$(eval $(call aes_cpu_rule,gbz80,-mgbz80,gbz80))
+
 $(eval $(call buildbit,classic/aes,z80,test))
 $(eval $(call buildbit,classic/aes,ixiy,test,-Ca-IXIY,-IXIY))
 $(eval $(call buildbit,classic/aes,8080,test,-clib=8080,-m8080))

@@ -5,6 +5,12 @@
 ; asm_aes_xtime preserves BC, DE, and HL. The others preserve HL and
 ; destroy BC and DE. The core does not use IX.
 
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; gbz80. jr is native. add a,a writes Z and C, and the
+; branch tests C. The core has no IX. asm_aes_xtime keeps
+; BC, DE, and HL.
+
     SECTION code_clib
 
     PUBLIC  asm_aes_xtime

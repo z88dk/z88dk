@@ -3,13 +3,17 @@
 ; Entry: HL = context, DE = 16-byte key. No IX. No static state.
 ;
 ; A 10-byte stack frame holds the word temp, rcon, phase, count, and
-; the write pointer. 8085 addresses that frame with ld de,sp+n and
-; reads words with ld hl,(de). Other CPUs use ld hl,sp+n. A negative
-; offset is ld hl,nn / add hl,sp. 8085 LDSI is unsigned, so sp-n is
-; not that sugar.
+; the write pointer. ld hl,sp+n addresses that frame. A negative
+; offset is ld hl,nn / add hl,sp. That add writes C.
 ;
 ; smallc stack, low address first: ret, key, ctx.
 ; sdccdecl stack: ret, ctx, key.
+
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; 8080. ld hl,sp+n is ld hl,nn / add hl,sp and writes C.
+; djnz is dec b / jp nz. (hl+) and (de+) are the byte plus
+; the increment. The core has no index register.
 
     SECTION code_clib
 
@@ -26,15 +30,6 @@
 
 aes128_setkey:
 _aes128_setkey:
-IF __CPU_8085__
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_setkey
-ELSE
     ld      hl, sp+4
     ld      c, (hl+)
     ld      b, (hl)
@@ -43,19 +38,9 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_setkey
-ENDIF
 
 aes128_setkey_sdcc:
 _aes128_setkey_sdcc:
-IF __CPU_8085__
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_setkey
-ELSE
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -64,7 +49,6 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_setkey
-ENDIF
 
 aes128_setkey_callee:
 _aes128_setkey_callee:
@@ -86,114 +70,6 @@ aes_sk_copy:
     ld      hl, -10
     add     hl, sp
     ld      sp, hl
-IF __CPU_8085__
-    ld      de, sp+4
-    ld      a, 1
-    ld      (de+), a
-    xor     a
-    ld      (de+), a
-    ld      a, 40
-    ld      (de), a
-    ld      de, sp+8
-    ld      hl, bc
-    ld      (de), hl
-
-aes85_sk_word:
-    ld      de, sp+8
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, -4
-    add     hl, de
-    ld      de, sp+0
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl)
-    ld      (de), a
-
-    ld      de, sp+5
-    ld      a, (de)
-    or      a
-    jp      nz, aes85_sk_apply
-
-    ld      de, sp+0
-    ld      a, (de)
-    ld      de, sp+7
-    ld      (de), a
-    ld      de, sp+1
-    ld      a, (de)
-    call    asm_aes_sbox
-    ld      c, a
-    ld      de, sp+4
-    ld      a, (de)
-    xor     c
-    ld      de, sp+0
-    ld      (de), a
-    ld      de, sp+2
-    ld      a, (de)
-    call    asm_aes_sbox
-    ld      de, sp+1
-    ld      (de), a
-    ld      de, sp+3
-    ld      a, (de)
-    call    asm_aes_sbox
-    ld      de, sp+2
-    ld      (de), a
-    ld      de, sp+7
-    ld      a, (de)
-    call    asm_aes_sbox
-    ld      de, sp+3
-    ld      (de), a
-    ld      de, sp+4
-    ld      a, (de)
-    call    asm_aes_xtime
-    ld      (de), a
-
-aes85_sk_apply:
-    ld      de, sp+8
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, -16
-    add     hl, de
-    ld      de, sp+0
-    ld      a, (de+)
-    xor     (hl+)
-    ld      (bc), a
-    inc     bc
-    ld      a, (de+)
-    xor     (hl+)
-    ld      (bc), a
-    inc     bc
-    ld      a, (de+)
-    xor     (hl+)
-    ld      (bc), a
-    inc     bc
-    ld      a, (de)
-    xor     (hl)
-    ld      (bc), a
-    inc     bc
-    ld      de, sp+8
-    ld      hl, bc
-    ld      (de), hl
-
-    ld      de, sp+5
-    ld      a, (de)
-    inc     a
-    and     3
-    ld      (de+), a
-    ld      a, (de)
-    dec     a
-    ld      (de), a
-    jp      nz, aes85_sk_word
-
-    ld      hl, 10
-    add     hl, sp
-    ld      sp, hl
-    ret
-ELSE
     ld      hl, sp+4
     ld      (hl), 1
     ld      hl, sp+5
@@ -311,7 +187,6 @@ aes_sk_apply:
     add     hl, sp
     ld      sp, hl
     ret
-ENDIF
 
 IF __CLASSIC
     PUBLIC  ___aes128_setkey

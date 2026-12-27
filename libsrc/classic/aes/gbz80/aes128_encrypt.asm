@@ -8,6 +8,13 @@
 ;
 ; FIPS-197 C.1: 00..0f / 0011..ff -> 69c4e0d86a7b0430d8cdb78070b4c55a.
 
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; gbz80. add sp,n opens and closes the mix frame.
+; ld hl,sp+n is native. Both force Z to 0. (hl+) and (hl-)
+; on A are native. djnz is dec b / jr nz. Pair copies are
+; ld de,hl. DE walks the round keys.
+
     SECTION code_clib
 
     PUBLIC  aes128_encrypt
@@ -25,15 +32,6 @@
 
 aes128_encrypt:
 _aes128_encrypt:
-IF __CPU_8085__
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_encrypt
-ELSE
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -42,19 +40,9 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_encrypt
-ENDIF
 
 aes128_encrypt_sdcc:
 _aes128_encrypt_sdcc:
-IF __CPU_8085__
-    ld      de, sp+2
-    ld      hl, (de)
-    ld      bc, hl
-    ld      de, sp+4
-    ld      hl, (de)
-    ld      de, bc
-    jp      asm_aes128_encrypt
-ELSE
     ld      hl, sp+4
     ld      c, (hl+)
     ld      b, (hl)
@@ -63,7 +51,6 @@ ELSE
     ld      d, (hl)
     ld      hl, bc
     jp      asm_aes128_encrypt
-ENDIF
 
 aes128_encrypt_callee:
 _aes128_encrypt_callee:
@@ -210,85 +197,9 @@ asm_aes_mix:
 ; Stack: a0, a1, a2, a3, t, pad. t = a0^a1^a2^a3.
 ; p0 = a0 ^ t ^ xtime(a0^a1), and the same cycle. p3 uses a3^a0.
 aes_mixcol:
-IF __CPU_8085__
-    ld      bc, hl
-    ld      hl, -4
-    add     hl, sp
-    ld      sp, hl
-    ld      de, sp+0
-    ld      hl, bc
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl+)
-    ld      (de+), a
-    ld      a, (hl)
-    ld      (de), a
-    ld      de, sp+0
-    ld      a, (de+)
-    ld      l, a
-    ld      a, (de+)
-    xor     l
-    ld      l, a
-    ld      a, (de+)
-    xor     l
-    ld      l, a
-    ld      a, (de)
-    xor     l
-    ld      h, a
-    ld      de, sp+0
-    ld      a, (de+)
-    ld      l, a
-    ld      a, (de)
-    xor     l
-    call    asm_aes_xtime
-    xor     l
-    xor     h
-    ld      (bc), a
-    inc     bc
-    ld      de, sp+1
-    ld      a, (de+)
-    ld      l, a
-    ld      a, (de)
-    xor     l
-    call    asm_aes_xtime
-    xor     l
-    xor     h
-    ld      (bc), a
-    inc     bc
-    ld      de, sp+2
-    ld      a, (de+)
-    ld      l, a
-    ld      a, (de)
-    xor     l
-    call    asm_aes_xtime
-    xor     l
-    xor     h
-    ld      (bc), a
-    inc     bc
-    ld      de, sp+3
-    ld      a, (de)
-    ld      l, a
-    ld      de, sp+0
-    ld      a, (de)
-    xor     l
-    call    asm_aes_xtime
-    xor     l
-    xor     h
-    ld      (bc), a
-    inc     bc
-    ld      hl, 4
-    add     hl, sp
-    ld      sp, hl
-    ld      hl, bc
-    ret
-ELSE
     ld      bc, hl
     ld      de, hl
-    ld      hl, -6
-    add     hl, sp
-    ld      sp, hl
+    add     sp, -6
     ld      hl, sp+0
     ld      a, (de+)
     ld      (hl+), a
@@ -349,13 +260,10 @@ ELSE
     ld      hl, 3
     add     hl, bc
     ld      (hl), a
-    ld      hl, 6
-    add     hl, sp
-    ld      sp, hl
+    add     sp, 6
     ld      hl, 4
     add     hl, bc
     ret
-ENDIF
 
 IF __CLASSIC
     PUBLIC  ___aes128_encrypt
