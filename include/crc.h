@@ -16,8 +16,11 @@
  * __smallc __z88dk_callee. SDCC declares it __z88dk_callee.
  * The chaining core is asm_<name>_update. A one-shot has no
  * asm_<name> label. Its entries are asm_<name>_smallc,
- * asm_<name>_sdcc and asm_<name>_callee. Each one builds a frame
- * for asm_<name>_update.
+ * asm_<name>_sdcc, asm_<name>_callee and asm_<name>_sdcc_callee.
+ * An update uses the same suffixes: asm_<name>_update_smallc,
+ * asm_<name>_update_sdcc, asm_<name>_update_callee and
+ * asm_<name>_update_sdcc_callee. Each one-shot entry builds a
+ * frame for asm_<name>_update.
  * crc32_update is defc'd to asm_crc32_update_smallc.
  * _crc32_update is defc'd to asm_crc32_update_sdcc.
  * crc32_update_callee is the smallc callee.
