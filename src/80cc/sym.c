@@ -187,6 +187,31 @@ void stc_reset(void)
     n_stc_alias = 0;
 }
 
+/* The tags and enumerators of a parameter list: hidden when it ends, and in scope again in the
+   body if it is a function definition's. */
+struct scope_names {
+    int      n;
+    StcAlias a[];
+};
+
+int stc_mark(void)
+{
+    return n_stc_alias;
+}
+
+struct scope_names *stc_take(int mark, struct scope_names *into)
+{
+    int had = into ? into->n : 0, n = n_stc_alias - mark;
+
+    if (n <= 0)
+        return into;
+    into = REALLOC(into, sizeof(*into) + (had + n) * sizeof(StcAlias));
+    memcpy(into->a + had, stc_alias + mark, n * sizeof(StcAlias));
+    into->n = had + n;
+    n_stc_alias = mark;
+    return into;
+}
+
 static void stc_push(const char *sname, SYMBOL *sym, int is_tag)
 {
     if (n_stc_alias >= max_stc_alias) {
@@ -199,6 +224,14 @@ static void stc_push(const char *sname, SYMBOL *sym, int is_tag)
     a->level = ncmp;
     a->is_tag = is_tag;
     a->out_of_scope = 0;
+}
+
+void stc_give(const struct scope_names *names)
+{
+    for (int i = 0; names && i < names->n; i++) {
+        stc_push(names->a[i].name, names->a[i].sym, names->a[i].is_tag);
+        stc_alias[n_stc_alias - 1].level = names->a[i].level;
+    }
 }
 
 /* The innermost in-scope entry for a name, or NULL. */
@@ -496,6 +529,23 @@ void sym_undecl_frame(array *arr, SYMBOL *target, int need_undecl)
 }
 
 
+/* `int a[]; int a[4];` in either order: both declarations give the size. The later
+   type is the one an initialiser fills in, so the symbol takes that. */
+static void array_composite(SYMBOL *ptr, Type *type)
+{
+    Type *old = ptr->ctype;
+
+    if (type == NULL || old == NULL || old == type || type->kind != KIND_ARRAY || old->kind != KIND_ARRAY
+        || !type_matches(type, old))
+        return;
+    if (type->len == -1) {
+        type->len = old->len;
+        type->size = old->size;
+    } else if (old->len != -1)
+        return;
+    ptr->ctype = type;
+}
+
 SYMBOL* addglb(
     char* sname, Type *type, enum ident_type id, Kind kind,
     int value, enum storage_type storage)
@@ -512,6 +562,7 @@ SYMBOL* addglb(
          * Useful for those programs which extern everything in header files
          * 
          */
+        array_composite(ptr, type);
         if ((ptr->storage == EXTERNAL && storage != EXTERNAL) ) {
             /* C2y (N3410): one identifier cannot have both external and internal linkage in a file. The
                extern declaration may be one inside a block, with no declaration in sight when it was made. */

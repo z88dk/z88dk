@@ -868,60 +868,116 @@ struct nodepair *test(int label, int parens)
     return pair;
 }
 
-/*
- * evaluate constant expression
- * return TRUE if it is a constant expression
- *
- * F2: builds the AST via expression(), runs ast_fold_constants on
- * the sub-tree, and reads the value from the resulting AST_LITERAL.
- * No longer depends on the parser-side `lval->is_const` /
- * `lval->const_val` tracking — paving the way for F3 to delete
- * those LVALUE fields entirely. Caller contract unchanged.
- */
-/* Full-precision variant: returns the folded constant as a zdouble
-   (long double) so a 64-bit integer literal survives unclipped — the
-   plain `constexpr` truncates to `double`, dropping the low bits of a
-   long long > 2^53 (caller must want the wide value, e.g. a long long
-   initialiser). NB: long double == double on macOS/ARM, so even this is
-   limited there; on x86 it carries the full int64. */
+/* Is the tree an address constant: a file-scope object, a function or a string
+   literal, plus a byte offset? The parser has scaled every offset by its type. `addr`
+   is set for the operand of `&`: there an object stands for its address, and elsewhere
+   for its value, unless it is an array or a function. Asked before the tree is
+   folded, as that makes `s.member + 0` look like `s`. */
+static int address_constant(Node *n, int addr, ConstValue *out)
+{
+    if ( n == NULL )
+        return 0;
+    switch ( n->ast_type ) {
+    case AST_GLOBAL_VAR: {
+        Type *t = n->sym ? n->sym->ctype : NULL;
+
+        if ( t == NULL || t->isfar || (!addr && t->kind != KIND_ARRAY && t->kind != KIND_FUNC) )
+            return 0;
+        out->sym = n->sym;
+        out->off = 0;
+        return 1;
+    }
+    case AST_STR_LIT:
+        out->sym = NULL;
+        out->off = (int32_t)n->zval;
+        return 1;
+    case OP_ADDR:
+        return address_constant(n->operand, 1, out);
+    case OP_DEREF:
+        return addr && address_constant(n->operand, 0, out);
+    case OP_CAST:           /* to another 16-bit type */
+        return n->type && !n->type->isbool
+            && (n->type->kind == KIND_PTR || n->type->kind == KIND_INT || n->type->kind == KIND_SHORT)
+            && address_constant(n->operand, addr, out);
+    case OP_ADD:
+    case OP_SUB: {
+        Node *base = n->left, *step = n->right ? ast_fold_constants(n->right) : NULL;
+
+        if ( n->ast_type == OP_ADD && base && base->ast_type == AST_LITERAL ) {
+            step = base;
+            base = n->right;
+        }
+        if ( base == NULL || step == NULL || step->ast_type != AST_LITERAL )
+            return 0;
+        /* `struct + offset` is a member */
+        if ( !address_constant(base, base->ast_type == AST_GLOBAL_VAR && base->sym && base->sym->ctype
+                                     && base->sym->ctype->kind == KIND_STRUCT, out) )
+            return 0;
+        out->off += (n->ast_type == OP_SUB ? -1 : 1) * (int32_t)step->zval;
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
+/* Parse an expression and evaluate it. CONST_NUMBER: a number, in full precision, as a
+   64-bit literal does not fit a double (nor a long double, where that is one).
+   CONST_ADDRESS: a symbol or a place in the string pool, plus an offset, which only the
+   linker can finish. CONST_NONE: neither, and no error is given. */
+int constexpr_value(ConstValue *out)
+{
+    zdouble valtemp;
+    int     con;
+    Type   *type;
+    struct nodepair *pair = expression(&con, &valtemp, &type);
+    Node   *folded;
+
+    memset(out, 0, sizeof(*out));
+    out->kind = type ? type->kind : KIND_NONE;
+    out->tree = pair->node;
+    out->type = type;
+    if ( out->kind != KIND_STRUCT && address_constant(pair->node, 0, out) )
+        return CONST_ADDRESS;
+
+    /* Enum constants are literals already, and no constant context needs a value
+       from another statement. */
+    folded = ast_fold_constants(pair->node);
+    if ( folded && folded->ast_type == AST_LITERAL ) {
+        out->val = folded->zval;
+        out->exact = (long double)folded->zval;
+        out->ival = node_int_bits(folded);
+        out->kind = folded->type ? folded->type->kind : KIND_INT;
+        return CONST_NUMBER;
+    }
+    if ( ast_eval_decimal_exact(pair->node, &out->exact) ) {
+        out->val = (zdouble)out->exact;
+        out->kind = type ? type->kind : KIND_DOUBLE;
+        out->decimal_only = 1;
+        return CONST_NUMBER;
+    }
+    return CONST_NONE;
+}
+
+/* A constant number, or an error if `flag`. `exactval` is for a caller that can take a
+   decimal the folder leaves alone. */
 int constexpr_z_exact(zdouble *val, uint64_t *ival, Kind *type, int flag,
                       long double *exactval)
 {
-    zdouble valtemp;
-    int con;
-    struct nodepair *pair;
-    Type   *type_ptr;
+    ConstValue cv;
+    int        ok = constexpr_value(&cv) == CONST_NUMBER && (exactval || !cv.decimal_only);
 
-    pair = expression(&con, &valtemp, &type_ptr);
-
-    /* Try to fold the AST sub-tree to a literal. ast_const_propagate
-       isn't needed here: enum-member references already lower to
-       AST_LITERAL at parse time (see the ID_ENUM branch in primary.c);
-       no other parse-time constant context involves cross-statement
-       binding propagation. */
-    Node *folded = ast_fold_constants(pair->node);
-    if (folded && folded->ast_type == AST_LITERAL) {
-        *val  = folded->zval;
-        if (exactval) *exactval = (long double)folded->zval;
-        if (ival)
-            *ival = node_int_bits(folded);
-        *type = folded->type ? folded->type->kind : KIND_INT;
-        return 1;
+    if ( !ok ) {
+        if ( flag )
+            errorfmt("Expecting constant expression", 0);
+        memset(&cv, 0, sizeof(cv));
+        cv.kind = KIND_INT;
     }
-    if (exactval && ast_eval_decimal_exact(pair->node, exactval)) {
-        *val = (zdouble)*exactval;
-        if (ival) *ival = 0;
-        *type = type_ptr ? type_ptr->kind : KIND_DOUBLE;
-        return 1;
-    }
-    if (flag)
-        errorfmt("Expecting constant expression", 0);
-    *val = 0;
-    if (exactval) *exactval = 0;
-    if (ival)
-        *ival = 0;
-    *type = KIND_INT;
-    return 0;
+    *val = cv.val;
+    if ( exactval ) *exactval = cv.exact;
+    if ( ival ) *ival = cv.ival;
+    *type = cv.kind;
+    return ok;
 }
 
 int constexpr_z(zdouble *val, Kind *type, int flag)

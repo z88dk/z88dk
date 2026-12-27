@@ -46,6 +46,7 @@
     EXTERN  __tile_double_table
     EXTERN  l_push_di
     EXTERN  l_pop_ei
+    EXTERN  l_pop_ei_jp
 
     defc    PORT_BLUE = $5C
     defc    PORT_RED = $5D
@@ -395,7 +396,7 @@ g_alu_off:
     out     (PORT_GAM),a
     ld      a,(__pc88_tile_alu)
     out     (PORT_MODE),a
-    jp      l_pop_ei
+    jp      l_pop_ei_jp
 
 g_v1:
     ld      a,PORT_BLUE
@@ -439,7 +440,7 @@ g_back:
     cp      PORT_BLUE + 3
     jr      nz,g_plane
     out     (PORT_RAM),a
-    jp      l_pop_ei
+    jp      l_pop_ei_jp
 
 g_ways:
     defw    g_zero, g_copy, g_cpl, g_ones

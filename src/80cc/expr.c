@@ -25,8 +25,8 @@ static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
 static SYMBOL    *complit_sym;     /* set while heirb() starts from a compound literal */
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
-static Type      *qualify_member(Type *type);
-static int        member_parent_const(Type *view);
+static Type      *qualify_member(Type *type, int isconst, int isvolatile);
+static Type      *member_parent(Type *view);
 
 /* A structure takes only a value of its own type (N3346); anything else is a constraint violation. */
 void check_struct_compat(Type *to, Type *from, const char *what)
@@ -682,6 +682,21 @@ int heira(LVALUE *lval)
         lval->val_type = KIND_INT;
         if (lval->node) lval->node->type = type_int;
         return 0;
+    } else if (cmatch('+')) {
+        /* the value, promoted: no lvalue and never narrower than an int */
+        if (heira(lval))
+            rvalue(lval);
+        if ( lval->ltype == NULL || lval->ltype->ptr || lval->ltype->kind == KIND_STRUCT
+             || lval->ltype->kind == KIND_VOID || lval->ltype->kind == KIND_FUNC ) {
+            errorfmt("Unary + needs an arithmetic operand", 1);
+            return 0;
+        }
+        if ( kind_is_integer(lval->ltype->kind) && lval->ltype->size == 1 ) {
+            cast_lval.cast_type = type_int;
+            docast(&cast_lval, lval);
+        }
+        lval->symbol = NULL;
+        return 0;
     } else if (cmatch('-')) {
         if (heira(lval))
             rvalue(lval);
@@ -730,6 +745,8 @@ int heira(LVALUE *lval)
         k = heira(lval);
         primary_keep_object = 0;
         if (k == 0) {
+            if (lval->node && lval->node->ast_type == AST_STR_LIT && lval->ltype->kind == KIND_PTR && lval->node->ival)
+                lval->ltype = make_array(lval->ltype->ptr, (int)lval->node->ival);
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;
@@ -773,10 +790,10 @@ int heira(LVALUE *lval)
     return k;
 }
 
-/* C 6.5.2.3: a member of a const aggregate has that member's
-   const-qualified type. The qualifier sits on an array's element.
+/* C 6.5.2.3: a member of a const or volatile aggregate has that member's
+   type with the qualifier. The qualifier sits on an array's element.
    The shared field type is left unchanged. */
-static Type *qualify_member(Type *type)
+static Type *qualify_member(Type *type, int isconst, int isvolatile)
 {
     Type *copy;
 
@@ -785,26 +802,35 @@ static Type *qualify_member(Type *type)
     if (type->kind == KIND_ARRAY) {
         copy = CALLOC(1, sizeof(*copy));
         *copy = *type;
-        copy->ptr = qualify_member(type->ptr);
+        copy->ptr = qualify_member(type->ptr, isconst, isvolatile);
         return copy;
     }
-    if (type->isconst)
+    if (type->isconst >= isconst && type->isvolatile >= isvolatile)
         return type;
     copy = CALLOC(1, sizeof(*copy));
     *copy = *type;
-    copy->isconst = 1;
+    copy->isconst |= isconst;
+    copy->isvolatile |= isvolatile;
     return copy;
 }
 
-/* A pointer's own const does not const-qualify the pointee:
-   `struct S * const p` may still assign through p->x. */
-static int member_parent_const(Type *view)
+/* The aggregate a member is taken from, for its qualifiers. Those of a pointer do not
+   apply to what it points to: `struct S * const p` may still assign through p->x. */
+static Type *member_parent(Type *view)
 {
-    if (view == NULL)
+    return view != NULL && (ispointer(view) || view->kind == KIND_ARRAY) ? view->ptr : view;
+}
+
+/* `p++->x`, `p--[1]`: the step is not the end of the postfix expression */
+static int step_then_postfix(void)
+{
+    TokenKind kw = tk_peek_kind_at_lptr();
+    Token    *next;
+
+    if (kw != TK_INC && kw != TK_DEC)
         return 0;
-    if (ispointer(view))
-        return view->ptr && view->ptr->isconst;
-    return view->isconst;
+    next = tk_peek(current_tokeniser, 1);
+    return next && (next->kind == TK_LBRACK || next->kind == TK_LPAREN || next->kind == TK_DOT || next->kind == TK_ARROW);
 }
 
 int heirb(LVALUE* lval)
@@ -829,12 +855,44 @@ int heirb(LVALUE* lval)
        '>'` two-char check collapses into one kind comparison. */
     {
         TokenKind kw = tk_peek_kind_at_lptr();
-        if (kw != TK_LBRACK && kw != TK_LPAREN && kw != TK_DOT && kw != TK_ARROW)
+        if (kw != TK_LBRACK && kw != TK_LPAREN && kw != TK_DOT && kw != TK_ARROW && !step_then_postfix())
             goto postfix_done;
     }
     while (1) {
+            if ( step_then_postfix() ) {
+                poststep(k, lval, match("++") ? OP_POST_INC : (match("--"), OP_POST_DEC));
+                ptr = lval->symbol = NULL;
+                lval->offset = 0;
+                k = 0;
+            }
+            /* `((int *)i)[2]`, `((fn_t)v)(4)`: the cast makes the pointer that is used */
+            if ( k && lval->cast_type && ispointer(lval->cast_type) && lval->ltype->kind != KIND_FUNC
+                 && (rcmatch('[') || rcmatch('(')) ) {
+                rvalue(lval);
+                k = 0;
+            }
             if (cmatch('[')) {
                 Type *type;
+                Node *swapped = NULL;       /* the index of `i[a]`, read before the array */
+
+                if ( kind_is_integer(lval->ltype->kind) ) {
+                    LVALUE base = {0};
+
+                    if ( k ) rvalue(lval);
+                    k = heir1(&base);
+                    if ( k && base.cast_type ) {
+                        rvalue(&base);
+                        k = 0;
+                    }
+                    if ( ispointer(base.ltype) || base.ltype->kind == KIND_ARRAY ) {
+                        swapped = lval->node;
+                        con = lval->is_const;
+                        dval = lval->const_val;
+                        *lval = base;
+                        ptr = lval->symbol;
+                    } else
+                        k = 0;
+                }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
                 } else if ( !ispointer(lval->ltype) && lval->ltype->kind != KIND_ARRAY) {
@@ -844,8 +902,8 @@ int heirb(LVALUE* lval)
                     return 0;
                 }
                 Node *array_node = lval->node;  /* the array/pointer being indexed */
-                struct nodepair *idx_pair = comma_expression(&con, &dval, &type);
-                Node *idx_node = idx_pair ? idx_pair->node : NULL;
+                struct nodepair *idx_pair = swapped ? NULL : comma_expression(&con, &dval, &type);
+                Node *idx_node = idx_pair ? idx_pair->node : swapped;
                 val = dval;
                 needchar(']');
                 if (con) {
@@ -989,14 +1047,17 @@ int heirb(LVALUE* lval)
                 Type *str = lval->ltype;
                 Type *member_type;
                 int   name_result;
-                int   parent_const;
+                Type *parent;
+                int   parent_const, parent_volatile;
 
                 // If there's a cast active, then use the cast type
                 if ( lval->cast_type ) {
                     str = lval->cast_type;
                 }
                 /* Before member lookup drops the aggregate type. */
-                parent_const = member_parent_const(str);
+                parent = member_parent(str);
+                parent_const = parent && parent->isconst;
+                parent_volatile = parent && parent->isvolatile;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {
@@ -1010,6 +1071,8 @@ int heirb(LVALUE* lval)
                         direct = 0;
                     }
                     str = str->ptr->tag;
+                } else if ( direct == 0 && str->kind == KIND_ARRAY ) {
+                    str = str->ptr->tag;        /* `a->x` is `a[0].x` */
                 } else {
                     if ( direct == 0 ) {
                         UT_string *us;
@@ -1057,14 +1120,15 @@ int heirb(LVALUE* lval)
                 // 2. Our parent was FARACC
                 if ( lval->ltype->kind == KIND_CPTR ) {
                     flags |= FARACC;
-                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype    ->kind == KIND_STRUCT) ) {
+                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype->kind == KIND_STRUCT || lval->ltype->kind == KIND_ARRAY) ) {
                     flags |= FARACC;
                 }
                 lval->flags = flags;
                 lval->node = ast_binop(OP_ADD, lval->node, ast_literal(type_int,member_type->offset));
                 lval->offset = member_type->offset;
                 lval->symbol = NULL;
-                lval->ltype = parent_const ? qualify_member(member_type) : member_type;
+                lval->ltype = parent_const || parent_volatile
+                            ? qualify_member(member_type, parent_const, parent_volatile) : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
                 if (ispointer(lval->ltype) || lval->ltype->kind == KIND_ARRAY) {

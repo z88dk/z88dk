@@ -3,7 +3,9 @@
 
     PUBLIC  __vdp_mode2
 
+IF FORsms
     EXTERN  CONSOLE_COLUMNS
+ENDIF
 
 
     INCLUDE "classic/video/tms9918/vdp.inc"
@@ -46,7 +48,11 @@
 
 ; Table adderesses
 mode2_addresses:
-    defb    CONSOLE_COLUMNS             ;columns
+IF FORsms
+    defb    CONSOLE_COLUMNS             ;columns: the Game Gear shows 20
+ELSE
+    defb    32                          ;columns, whatever the console starts with
+ENDIF
     defb    24                          ;rows
     defb    256-1                       ;Graphics w
     defb    192-1                       ;Graphic h

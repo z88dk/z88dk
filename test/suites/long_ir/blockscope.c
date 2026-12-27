@@ -1,9 +1,11 @@
-/* Names declared in a block that are not automatics.
+/* Names declared in a block.
      - `extern` in a block names the file's object, even where a local of an outer
        block has the same name. The local was used
      - an enumerator hides outer names until its block ends. It changed or kept the
        outer value
-     - an enum tag declared again in a block is a new type */
+     - an enum tag declared again in a block is a new type
+     - two blocks can each have an initialised array of one name. Both initialisers
+       had the same label */
 #include "test.h"
 
 int v = 7, w = 8;
@@ -139,6 +141,25 @@ static void test_tag(void)
     Assert(tag_outer_seen() == 4, "seen in an inner block");
 }
 
+static int sum4(const int *p) { return p[0] + p[1] * 10 + p[2] * 100 + p[3] * 1000; }
+static int same_name(int k)
+{
+    int r = 0;
+    { int a[4] = { 1, 2, 3, 4 }; r += sum4(a); }
+    { int a[4] = { 5, 1, 1, 1 }; r += sum4(a); { int a[4] = { 2, k }; r += sum4(a); } r += sum4(a); }
+    { struct { char c; int i[3]; } a = { 1, { 2, 3 } }; r += a.c + a.i[1] + a.i[2]; }
+    return r;
+}
+
+static int clash_x(int k) { int y[4] = { 1, 2, 3 }; y[3] = k; return sum4(y); }
+static int clash(int k) { int x_y[4] = { 4, 5, 6 }; x_y[3] = k; return sum4(x_y); }
+
+static void test_same_name(void)
+{
+    Assert(same_name(1) == 4321 + 1115 + 12 + 1115 + 4, "arrays of one name");
+    Assert(clash_x(7) == 7321 && clash(8) == 8654, "clash_x's y and clash's x_y");
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -146,5 +167,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_extern);
     suite_add_test(test_enum);
     suite_add_test(test_tag);
+    suite_add_test(test_same_name);
     return suite_run();
 }

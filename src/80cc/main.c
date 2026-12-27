@@ -136,7 +136,7 @@ static option  sccz80_opts[] = {
     { 0, "unsigned", OPT_BOOL, "Make all types unsigned", &c_default_unsigned, NULL, 0 },
     { 0, "std", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<standard> The C standard: c89, c99, c11, c17, c23, c2y: The default is c23", NULL, opt_std, 0 },
     { 0, "no-c23", OPT_BOOL_FALSE|OPT_DOUBLE_DASH, "Treat bool, static_assert, constexpr, true, false, nullptr and digit separators as plain identifiers/errors (older code)", &c_c23, NULL, 0 },
-    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers, kr-definition, empty-parameter-list) or a group: gnu (GNU extensions), c23, c2y, removed-in-c23 (features removed in C23 but still accepted with a warning). `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
+    { 0, "reject", OPT_FUNCTION|OPT_STRING|OPT_DOUBLE_DASH, "=<list> Reject named language features (comma-separated) that are accepted by default. A name is one feature (case-ranges, elvis, hex-float, countof, octal-prefix, delimited-escapes, utf8-identifiers, kr-definition, empty-parameter-list, implicit-int) or a group: gnu (GNU extensions), c23, c2y, removed-in-c23 (features removed in C23 but still accepted with a warning). `all` rejects every one. The error says which name to pass.", NULL, opt_reject, 0 },
 
 
     { 0, "", OPT_HEADER, "Code generation options", NULL, NULL, 0 },
@@ -514,6 +514,9 @@ void parse(void)
         } else if (ch() == '#') {
             clear();
             blanks();
+        } else if (implicit_int_declarator()) {     /* `main()`, `x = 3;` */
+            decl_implicit_int = 2;
+            dodeclare(STATIK);
         } else {
             declare_func_kr();
         }

@@ -104,6 +104,7 @@ Node *callfunction(SYMBOL *ptr, Type *fnptr_type)
             Type *ptype = array_get_byindex(functype->parameters, argnumber - 1);
             if (ptype && ptype->isbool && type && !type->isbool && pair->node)
                 pair->node = ast_to_bool(pair->node);
+            check_pointer_conversion("Converting", ptype, type);
         }
         array_add(function_args, pair->node);
 

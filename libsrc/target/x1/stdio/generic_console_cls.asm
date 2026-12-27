@@ -15,6 +15,7 @@
 generic_console_cls:
     ld      bc, DISPLAY
     ld      hl, (__console_w)           ;l = w, h = height
+    ld      e, l
 cls_1:
     ld      a, ' '
     out     (c), a
@@ -25,6 +26,7 @@ cls_1:
     inc     bc
     dec     l
     jr      nz, cls_1
+    ld      l, e                        ;the next row is as wide
     dec     h
     jr      nz, cls_1
     call    asm_get_palette
