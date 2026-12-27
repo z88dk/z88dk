@@ -27,6 +27,12 @@
     defc    _aes128_decrypt = asm_aes128_decrypt_sdcc
 
     PUBLIC  asm_aes128_decrypt
+    PUBLIC  asm_aes_invsub
+    PUBLIC  asm_aes_invshift
+    PUBLIC  asm_aes_invmix
+    defc    asm_aes_invsub = aes_invsub
+    defc    asm_aes_invshift = aes_invshift
+    defc    asm_aes_invmix = aes_invmix
 
     EXTERN  asm_aes_gf_inv
     EXTERN  asm_aes_xtime

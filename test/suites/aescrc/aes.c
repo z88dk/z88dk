@@ -34,6 +34,9 @@ static const uint8_t plain_b[16] = {
 extern void __LIB__ _aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
 extern void __LIB__ _aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
 extern void __LIB__ _aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void __LIB__ _aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
+extern void __LIB__ _aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void __LIB__ _aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
 #endif
 
 static const uint8_t cipher_b[16] = {
@@ -118,10 +121,65 @@ static void aes_key_alias(void)
     Assert(memcmp(block, cipher_c1, 16) == 0, "encrypt after key alias");
 }
 
+/* FIPS-197 appendix C.3. Nr is 14 because the context is 15 round keys. */
+static const uint8_t key_c3[32] = {
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+    0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f
+};
+
+static const uint8_t cipher_c3[16] = {
+    0x8e, 0xa2, 0xb7, 0xca, 0x51, 0x67, 0x45, 0xbf,
+    0xea, 0xfc, 0x49, 0x90, 0x4b, 0x49, 0x60, 0x89
+};
+
+static void aes256_known(void)
+{
+    aes256_ctx ctx;
+    aes256_ctx saved;
+    uint8_t block[16];
+    void (*setk)(aes256_ctx *, const uint8_t *) = aes256_setkey;
+    void (*enc)(const aes256_ctx *, uint8_t *) = aes256_encrypt;
+    void (*dec)(const aes256_ctx *, uint8_t *) = aes256_decrypt;
+
+    aes256_setkey(&ctx, key_c3);
+    memcpy(&saved, &ctx, sizeof saved);
+    load(block, plain_c1);
+    aes256_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "FIPS-197 C.3 encrypt");
+    Assert(memcmp(&ctx, &saved, sizeof saved) == 0, "aes256 encrypt keeps context");
+    aes256_decrypt(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "aes256 decrypt round trip");
+    Assert(memcmp(&ctx, &saved, sizeof saved) == 0, "aes256 decrypt keeps context");
+
+    load(block, plain_c1);
+    setk(&ctx, key_c3);
+    enc(&ctx, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "function pointer aes256");
+    dec(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "function pointer aes256 decrypt");
+
+    load(block, plain_c1);
+#ifdef __SDCC
+    aes256_setkey(&ctx, key_c3);
+    aes256_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "sdccdecl aes256");
+    aes256_decrypt(&ctx, block);
+#else
+    _aes256_setkey(&ctx, key_c3);
+    _aes256_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "sdccdecl aes256");
+    _aes256_decrypt(&ctx, block);
+#endif
+    Assert(memcmp(block, plain_c1, 16) == 0, "sdccdecl aes256 decrypt");
+}
+
 int test_aes(void)
 {
-    suite_setup("AES-128");
+    suite_setup("AES");
     suite_add_test(aes_known);
     suite_add_test(aes_key_alias);
+    suite_add_test(aes256_known);
     return suite_run();
 }

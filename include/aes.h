@@ -23,28 +23,59 @@
  * arguments. SDCC declares it __z88dk_sdccdecl: the symbol is the name
  * with one leading underscore. aes128_encrypt is defc'd to
  * asm_aes128_encrypt_smallc. _aes128_encrypt is defc'd to
- * asm_aes128_encrypt_sdcc. setkey and decrypt follow that.
- * asm_aes128_encrypt is the register core (HL = block, DE = context).
+ * asm_aes128_encrypt_sdcc. setkey, decrypt, and the aes256
+ * names follow that. asm_aes128_encrypt is the register core
+ * (HL = block, DE = context). aes256 uses that core's round
+ * steps. There is no second S-box.
  *
  * FIPS-197 appendix C.1: key 00..0f and block 00112233..ff encrypt to
  * 69c4e0d86a7b0430d8cdb78070b4c55a.
+ *
+ * AES-256 has its own context. The context is 240 bytes. That is
+ * 15 round keys, so Nr is 14. aes128_ctx stays 176 bytes.
+ *
+ * Call aes256_setkey once with a 32-byte key. Then call
+ * aes256_encrypt or aes256_decrypt for each 16-byte block.
+ * The context stays valid until the caller reuses that memory.
+ * encrypt and decrypt do not write the context.
+ * The block is updated in place. The block must not overlap ctx.
+ * setkey copies 32 bytes forward. key == ctx is safe.
+ * A key at or after ctx (key == ctx + n) is safe.
+ * A key in the 31 bytes before ctx is not safe.
+ *
+ * FIPS-197 appendix C.3: key 000102..1f and block 00112233..ff
+ * encrypt to 8ea2b7ca516745bfeafc49904b496089.
+ * Decrypt of that ciphertext returns the plaintext.
+ * A console session for that vector prints these lines.
+ * key 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+ * block 00112233445566778899aabbccddeeff
+ * cipher 8ea2b7ca516745bfeafc49904b496089
+ * plain 00112233445566778899aabbccddeeff
  */
 
 #define AES128_CTX 176
+#define AES256_CTX 240
 
-typedef struct { uint8_t rk[176]; } aes128_ctx;   /* 11 * 16 */
+typedef struct { uint8_t rk[176]; } aes128_ctx;   /* 11 * 16, Nr = 10 */
+typedef struct { uint8_t rk[240]; } aes256_ctx;   /* 15 * 16, Nr = 14 */
 
 #ifdef __SDCC
 
 extern void __LIB__ aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
 extern void __LIB__ aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
 extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void __LIB__ aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
+extern void __LIB__ aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void __LIB__ aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
 
 #else
 
 extern void __LIB__ aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __smallc;
 extern void __LIB__ aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
 extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __smallc;
+extern void __LIB__ aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
 
 #endif
 

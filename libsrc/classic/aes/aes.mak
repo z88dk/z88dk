@@ -1,4 +1,4 @@
-AES_AFILES := aes_xtime.asm aes128_setkey.asm aes128_encrypt.asm aes128_decrypt.asm
+AES_AFILES := aes_xtime.asm aes128_setkey.asm aes128_encrypt.asm aes128_decrypt.asm aes256_setkey.asm aes256_encrypt.asm aes256_decrypt.asm
 
 AES_OBJECTS := $(AES_AFILES:.asm=.o)
 

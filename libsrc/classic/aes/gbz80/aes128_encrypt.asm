@@ -28,6 +28,10 @@
     PUBLIC  asm_aes128_encrypt
     PUBLIC  asm_aes_addkey
     PUBLIC  asm_aes_mix
+    PUBLIC  asm_aes_subbytes
+    PUBLIC  asm_aes_shiftrows
+    defc    asm_aes_subbytes = aes_sub
+    defc    asm_aes_shiftrows = aes_shift
 
     EXTERN  asm_aes_sbox
     EXTERN  asm_aes_xtime
