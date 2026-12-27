@@ -1605,7 +1605,7 @@ static int init_next_scaled_operand(void)
    there. The caller rejects the frame, which puts the line back. */
 static int cast_tail_next_line(int *started, int *guard)
 {
-    if (c_fold_hold || eof)
+    if (eof)
         return 0;
     if (*guard >= 100000)
         return 0;
