@@ -1173,6 +1173,7 @@ $(call longir,sizeofbits,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka
 $(call longir,fixedaddr,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,wordwalk,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,cforms,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,statcast,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,firstmember,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 
 # volvalue: repeated reads and writes through a pointer to a volatile.

@@ -1346,6 +1346,27 @@ static int init_inner(Type *type, int dump, Node **out_node)
             if ( tk_peek_kind_at_lptr() != TK_EOF && (ctype = parse_expr_type()) != NULL ) {
                 needchar(')');
                 diagnose_incomplete_array_cast(ctype);
+                /* A cast in a number is part of its value: `(int)(double)1.5`, `(char)300` */
+                if ( type->kind != KIND_PTR && type->kind != KIND_CPTR && !ispointer(ctype) && ctype->kind != KIND_FUNC
+                     && ctype->kind != KIND_STRUCT && ctype->kind != KIND_ARRAY ) {
+                    int        castend = lptr, save_line = lineno;
+                    ConstValue cv;
+
+                    lptr = klptr;
+                    if ( constexpr_value(&cv) == CONST_NUMBER ) {
+                        zvalue = cv.val;
+                        exact_value = cv.exact;
+                        value = (double)cv.exact;
+                        ivalue = cv.ival;
+                        goto constdecl;
+                    }
+                    if ( save_line != lineno ) {
+                        errorfmt("Expecting a constant expression for static initialisation", 1);
+                        junk();
+                        return type->size;
+                    }
+                    lptr = castend;
+                }
             } else {
                 lptr = klptr;
             }
