@@ -53,6 +53,9 @@ frontend (ir_build.c) → IR
   compile time`). Build BOTH refs into separate dirs, then diff — don't swap `bin/`
   mid-loop. `scripts/refgen.sh <dir>` captures a reference, `scripts/refcmp.sh
   <dir>` re-runs and diffs it.
+- **Fuzz a change to the lowering.** `scripts/fuzz/fuzz.py run --secs 600` compares random programs
+  with the host compiler, on several CPUs for each program. `check`, `reduce` and `bisect` take a
+  failing seed further. It needs clang, and does not write loops such as `while (*p++)` yet.
 - **"byte-identical" needs a named matrix.** These files hold many gates, and a
   refactor can preserve the default path while moving a gated one. It means: the
   whole bench corpus, across every CPU variant, in both sp and fp, at default
