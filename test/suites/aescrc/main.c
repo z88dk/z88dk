@@ -3,6 +3,7 @@
 extern int test_crc32(void);
 extern int test_crc16(void);
 extern int test_crc8(void);
+extern int test_aes(void);
 
 int main(int argc, char *argv[])
 {
@@ -13,5 +14,6 @@ int main(int argc, char *argv[])
     res += test_crc32();
     res += test_crc16();
     res += test_crc8();
+    res += test_aes();
     return res;
 }

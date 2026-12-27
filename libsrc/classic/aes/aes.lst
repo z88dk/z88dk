@@ -1,0 +1,4 @@
+classic/aes/obj/${TYPE}/aes_xtime
+classic/aes/obj/${TYPE}/aes128_setkey
+classic/aes/obj/${TYPE}/aes128_encrypt
+classic/aes/obj/${TYPE}/aes128_decrypt

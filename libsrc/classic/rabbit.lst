@@ -28,6 +28,7 @@ classic/stdio/obj/${TYPE}/ansi/ansifont_f6
 classic/stdio/obj/${TYPE}/ansi/ansifont_f8
 @classic/compress/zx7/zx7.lst
 @classic/crc/crc.lst
+@classic/aes/aes.lst
 compress/zx0/obj/${TYPE}/**/*.o
 compress/zx1/obj/${TYPE}/**/*.o
 compress/zx2/obj/${TYPE}/**/*.o

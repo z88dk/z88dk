@@ -1,0 +1,114 @@
+#include <aes.h>
+#include <stdint.h>
+#include <string.h>
+#include "test.h"
+
+/* FIPS-197 appendix C.1. */
+static const uint8_t key_c1[16] = {
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f
+};
+
+static const uint8_t plain_c1[16] = {
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+    0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff
+};
+
+static const uint8_t cipher_c1[16] = {
+    0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+    0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a
+};
+
+/* FIPS-197 appendix B. */
+static const uint8_t key_b[16] = {
+    0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
+    0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c
+};
+
+static const uint8_t plain_b[16] = {
+    0x32, 0x43, 0xf6, 0xa8, 0x88, 0x5a, 0x30, 0x8d,
+    0x31, 0x31, 0x98, 0xa2, 0xe0, 0x37, 0x07, 0x34
+};
+
+static const uint8_t cipher_b[16] = {
+    0x39, 0x25, 0x84, 0x1d, 0x02, 0xdc, 0x09, 0xfb,
+    0xdc, 0x11, 0x85, 0x97, 0x19, 0x6a, 0x0b, 0x32
+};
+
+static void load(uint8_t *block, const uint8_t *plain)
+{
+    int i;
+
+    for (i = 0; i < 16; i++)
+        block[i] = plain[i];
+}
+
+static void round_trip(const uint8_t *key, const uint8_t *plain,
+                       const uint8_t *cipher, char *tag)
+{
+    aes128_ctx ctx;
+    aes128_ctx saved;
+    uint8_t block[16];
+
+    aes128_setkey(&ctx, key);
+    memcpy(&saved, &ctx, sizeof saved);
+    load(block, plain);
+    aes128_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher, 16) == 0, tag);
+    Assert(memcmp(&ctx, &saved, sizeof saved) == 0, "encrypt keeps context");
+    aes128_decrypt(&ctx, block);
+    Assert(memcmp(block, plain, 16) == 0, "decrypt round trip");
+    Assert(memcmp(&ctx, &saved, sizeof saved) == 0, "decrypt keeps context");
+}
+
+static void aes_known(void)
+{
+    aes128_ctx ctx;
+    uint8_t block[16];
+    void (*setk)(aes128_ctx *, const uint8_t *) = aes128_setkey;
+    void (*enc)(const aes128_ctx *, uint8_t *) = aes128_encrypt;
+    void (*dec)(const aes128_ctx *, uint8_t *) = aes128_decrypt;
+
+    round_trip(key_c1, plain_c1, cipher_c1, "FIPS-197 C.1 encrypt");
+    round_trip(key_b, plain_b, cipher_b, "FIPS-197 B encrypt");
+
+    load(block, plain_c1);
+    setk(&ctx, key_c1);
+    enc(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "function pointer encrypt");
+    dec(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "function pointer decrypt");
+
+    load(block, plain_c1);
+    aes128_setkey_sdcc(&ctx, key_c1);
+    aes128_encrypt_sdcc(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "sdccdecl encrypt");
+    aes128_decrypt_sdcc(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "sdccdecl decrypt");
+}
+
+/* key == ctx is a supported alias. The block stays a separate buffer. */
+static void aes_key_alias(void)
+{
+    aes128_ctx aliased;
+    aes128_ctx separate;
+    uint8_t block[16];
+    int i;
+
+    for (i = 0; i < 16; i++)
+        aliased.rk[i] = key_c1[i];
+    aes128_setkey(&aliased, aliased.rk);
+    aes128_setkey(&separate, key_c1);
+    Assert(memcmp(aliased.rk, separate.rk, AES128_CTX) == 0, "key aliases context");
+    load(block, plain_c1);
+    aes128_encrypt(&aliased, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "encrypt after key alias");
+}
+
+int test_aes(void)
+{
+    suite_setup("AES-128");
+    suite_add_test(aes_known);
+    suite_add_test(aes_key_alias);
+    return suite_run();
+}
