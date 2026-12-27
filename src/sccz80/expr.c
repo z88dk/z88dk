@@ -1007,13 +1007,14 @@ static int heira_impl(LVALUE *lval)
             return 0;
         } else {
             /* `*fp` is the function, which decays back to the pointer already
-               loaded: a value, with nothing more to read. Any other `*` gives
-               an lvalue, and a call through it loads the pointer it holds. */
+               loaded: a value, with nothing more to read. `*` of a pointer
+               to an array is that array: its address, not a load of the
+               first element. Any other `*` gives an lvalue. */
             int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
-            if (fn_ptr)
+            if (fn_ptr || lval->ltype->kind == KIND_ARRAY)
                 return 0;
             return 1;
         }
@@ -1238,9 +1239,18 @@ int heirb(LVALUE* lval)
                         lval->base_offset = getloc(ptr, val);
                         lval->offset = val;
                     } else if( lval->is_const ) {
-                        /* Constant offset to cast to pointer constant */
+                        /* Constant offset to a pointer constant.
+                           int_const_val takes the same byte delta: a
+                           later integer cast copies it back. */
+                        int delta = val - lval->offset;
+
                         clearstage(before1, 0);
-                        lval->const_val += (val - lval->offset);
+                        lval->const_val += delta;
+                        if (lval->int_const_valid)
+                            lval->int_const_val += (uint64_t)(int64_t)delta;
+                        else
+                            lval->int_const_val = (uint64_t)(int64_t)lval->const_val;
+                        lval->int_const_valid = 1;
                         lval->offset = 0;
                     } else {
                         /* add constant offset to address in primary */

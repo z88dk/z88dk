@@ -483,10 +483,12 @@ static int fold_integer_exact(LVALUE *left, LVALUE *right,
         else if (oper == zge) *result = unsigned_op ? (l >= r) : (sl >= sr);
         else return 0;
         /* A comparison result is an int. A pointer difference is a signed
-           element count. A pointer sum keeps its type. Masking a difference
-           to the pointer width loses the sign before scale_ptr_diff divides.
+           element count. Pointer minus integer stays a pointer, so a
+           second step still scales. Masking a difference to the pointer
+           width loses the sign before scale_ptr_diff divides.
            (int *)0 - (int *)10 is -5, not 32763. */
-        if (operator_is_comparison(oper) || oper == zsub)
+        if (operator_is_comparison(oper)
+            || (oper == zsub && left->ptr_type && right->ptr_type))
             set_folded_integer_type(left, 16, 0);
         return 1;
     }
@@ -1237,6 +1239,58 @@ static Type *ptr_scale_tag(const LVALUE *lv)
     return NULL;
 }
 
+/* A named array is already an address. A row, m[i] or *(m + i), is an
+   array whose ptr_type was cleared, so + n stepped by bytes and a
+   difference was left in bytes. Give it the element kind. Leave ltype
+   as the array: cscale then uses size/len, the element, and a
+   pointer-to-array keeps its whole-row step. */
+static void decay_array(LVALUE *lval)
+{
+    if (lval->ltype && lval->ltype->kind == KIND_ARRAY && lval->ltype->ptr
+        && lval->ptr_type == KIND_NONE) {
+        lval->ptr_type = lval->ltype->ptr->kind;
+        lval->val_type = KIND_PTR;
+    }
+}
+
+/* Fold reads int_const_val. scale() is wiped by clearstage, and cscale
+   into const_val alone leaves the element count. Multiply the signed
+   count by the step cscale uses for every other pointer add, and write
+   both fields. Both pointers are a difference, already in bytes. A
+   step of 1, or a non-positive step, stays a byte offset. */
+static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
+{
+    int step;
+    int64_t scaled;
+
+    if (!ptr || !offset || !ptr->ltype || !offset->int_const_valid)
+        return;
+    if (ptr->ptr_type == KIND_NONE || offset->ptr_type != KIND_NONE)
+        return;
+    step = 1;
+    cscale(ptr->ltype, &step);
+    if (step <= 1)
+        return;
+    scaled = integer_signed_value(offset) * (int64_t)step;
+    offset->int_const_val = (uint64_t)scaled;
+    offset->const_val = (zdouble)scaled;
+    offset->hex_valid = 0;
+    /* The count is promoted before it is scaled. Fold then masks by
+       ltype, so a narrow cast would cut the product back: (unsigned char)200
+       steps an int * by 400, and (signed char)-100 by -200. A long count
+       is already wider than int and stays that wide. */
+    if (offset->ltype && kind_is_integer(offset->ltype->kind)) {
+        int width, uns;
+        int cur = offset->ltype->size > 0 ? offset->ltype->size * 8 : 64;
+
+        promoted_integer(offset->ltype, &width, &uns);
+        if (width > cur && width <= 16) {
+            offset->ltype = uns ? type_uint : type_int;
+            offset->val_type = KIND_INT;
+        }
+    }
+}
+
 void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval))
 {
     char *before, *start, *before1, *start1;
@@ -1245,6 +1299,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     int byte_add = 0;
     struct fold_types fold_types = {0};
 
+    decay_array(lval);
     lhs_val_type = lval->val_type;
     setstage(&before, &start);
     if (lval->is_const) {
@@ -1252,6 +1307,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* constant on left not yet loaded */
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        decay_array(lval2);
 
         rhs_val_type = lval2->val_type;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -1436,6 +1492,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             byte_add = c_skipped_uchar_extend;
             c_skipped_uchar_extend = 0;
         }
+        decay_array(lval2);
 
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
@@ -1554,6 +1611,15 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             && !kind_is_decimal(lval->val_type)
             && !kind_is_decimal(lval2->val_type)) {
             uint64_t exact_value;
+
+            /* Add and subtract only. A compare or a bitwise op keeps
+               the integer bits: `(int *)0x4002 == 0x4002` stays equal. */
+            if (oper == zadd || oper == zsub) {
+                if (lval->ptr_type != KIND_NONE && lval2->ptr_type == KIND_NONE)
+                    scale_folded_pointer_offset(lval, lval2);
+                else if (lval2->ptr_type != KIND_NONE && lval->ptr_type == KIND_NONE)
+                    scale_folded_pointer_offset(lval2, lval);
+            }
             if (fold_integer_exact(lval, lval2, oper, &exact_value))
                 set_exact_integer_result(lval, exact_value);
             else
