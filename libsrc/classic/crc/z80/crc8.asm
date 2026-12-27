@@ -17,19 +17,29 @@
 
     PUBLIC  crc8_update
     PUBLIC  _crc8_update
+    PUBLIC  crc8_update_callee
+    PUBLIC  _crc8_update_callee
     PUBLIC  asm_crc8_update_smallc
     PUBLIC  asm_crc8_update_sdcc
     PUBLIC  asm_crc8_update_callee
+    PUBLIC  asm_crc8_update_sdcc_callee
     defc    crc8_update = asm_crc8_update_smallc
     defc    _crc8_update = asm_crc8_update_sdcc
+    defc    crc8_update_callee = asm_crc8_update_callee
+    defc    _crc8_update_callee = asm_crc8_update_sdcc_callee
 
     PUBLIC  crc8
     PUBLIC  _crc8
+    PUBLIC  crc8_callee
+    PUBLIC  _crc8_callee
     PUBLIC  asm_crc8_smallc
     PUBLIC  asm_crc8_sdcc
     PUBLIC  asm_crc8_callee
+    PUBLIC  asm_crc8_sdcc_callee
     defc    crc8 = asm_crc8_smallc
     defc    _crc8 = asm_crc8_sdcc
+    defc    crc8_callee = asm_crc8_callee
+    defc    _crc8_callee = asm_crc8_sdcc_callee
 
     PUBLIC  asm_crc8_update
 
@@ -74,6 +84,44 @@ asm_crc8_update_sdcc:
     ld      l, a
     ld      b, d
     ld      c, e
+    jp      asm_crc8_update
+
+    ; SDCC callee. The CRC is one byte, so buf is at an odd address.
+    ; Not an alias of the smallc word callee. Slide the IX keep up
+    ; by those five argument bytes.
+    ; Same classic object as the smallc callee. No separate list.
+asm_crc8_update_sdcc_callee:
+    pop     de
+    push    ix
+    push    de
+    pop     hl
+    ex      (sp), hl
+    push    hl
+    ld      hl, sp+4
+    ld      a, (hl+)
+    ld      e, (hl+)
+    ld      d, (hl+)
+    push    de
+    pop     ix
+    ld      e, (hl+)
+    ld      d, (hl)
+    ld      l, a
+    ld      b, d
+    ld      c, e
+    push    hl
+    push    bc
+    ld      hl, sp+9
+    ld      de, hl
+    ld      hl, sp+4
+    ld      bc, 4
+    ldir
+    pop     bc
+    pop     hl
+    inc     sp
+    inc     sp
+    inc     sp
+    inc     sp
+    inc     sp
     jp      asm_crc8_update
 
     ; smallc callee. Same 8-byte keep and 6-byte argument block as
@@ -172,6 +220,29 @@ asm_crc8_callee:
     push    hl
     jp      asm_crc8_update_callee
 
+
+    ; SDCC one-shot callee. Pop buf, then n, and build the
+    ; same frame as the smallc callee.
+asm_crc8_sdcc_callee:
+    pop     hl
+    pop     de
+    pop     bc
+    push    hl
+    ld      hl, 0x00FF
+    push    hl
+    push    de
+    push    bc
+    ld      hl, crc8_finish
+    push    hl
+    jp      asm_crc8_update_callee
+
 crc8_finish:
     ret
 
+
+IF __CLASSIC
+    PUBLIC  ___crc8_update
+    PUBLIC  ___crc8
+    defc    ___crc8_update = crc8_update
+    defc    ___crc8 = crc8
+ENDIF

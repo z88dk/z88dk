@@ -22,11 +22,16 @@
 
     PUBLIC  aes256_setkey
     PUBLIC  _aes256_setkey
+    PUBLIC  aes256_setkey_callee
+    PUBLIC  _aes256_setkey_callee
     PUBLIC  asm_aes256_setkey_smallc
     PUBLIC  asm_aes256_setkey_sdcc
     PUBLIC  asm_aes256_setkey_callee
+    PUBLIC  asm_aes256_setkey_sdcc_callee
     defc    aes256_setkey = asm_aes256_setkey_smallc
     defc    _aes256_setkey = asm_aes256_setkey_sdcc
+    defc    aes256_setkey_callee = asm_aes256_setkey_callee
+    defc    _aes256_setkey_callee = asm_aes256_setkey_sdcc_callee
 
     PUBLIC  asm_aes256_setkey
 
@@ -57,6 +62,16 @@ asm_aes256_setkey_callee:
     pop     hl
     pop     de
     pop     bc
+    push    hl
+    ld      hl, bc
+    jp      asm_aes256_setkey
+
+    ; SDCC callee, right to left: ret, context, key.
+    ; Same classic object as the smallc callee. No separate list.
+asm_aes256_setkey_sdcc_callee:
+    pop     hl
+    pop     bc
+    pop     de
     push    hl
     ld      hl, bc
     jp      asm_aes256_setkey

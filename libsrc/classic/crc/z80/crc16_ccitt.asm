@@ -18,19 +18,29 @@
 
     PUBLIC  crc16_ccitt_update
     PUBLIC  _crc16_ccitt_update
+    PUBLIC  crc16_ccitt_update_callee
+    PUBLIC  _crc16_ccitt_update_callee
     PUBLIC  asm_crc16_ccitt_update_smallc
     PUBLIC  asm_crc16_ccitt_update_sdcc
     PUBLIC  asm_crc16_ccitt_update_callee
+    PUBLIC  asm_crc16_ccitt_update_sdcc_callee
     defc    crc16_ccitt_update = asm_crc16_ccitt_update_smallc
     defc    _crc16_ccitt_update = asm_crc16_ccitt_update_sdcc
+    defc    crc16_ccitt_update_callee = asm_crc16_ccitt_update_callee
+    defc    _crc16_ccitt_update_callee = asm_crc16_ccitt_update_sdcc_callee
 
     PUBLIC  crc16_ccitt
     PUBLIC  _crc16_ccitt
+    PUBLIC  crc16_ccitt_callee
+    PUBLIC  _crc16_ccitt_callee
     PUBLIC  asm_crc16_ccitt_smallc
     PUBLIC  asm_crc16_ccitt_sdcc
     PUBLIC  asm_crc16_ccitt_callee
+    PUBLIC  asm_crc16_ccitt_sdcc_callee
     defc    crc16_ccitt = asm_crc16_ccitt_smallc
     defc    _crc16_ccitt = asm_crc16_ccitt_sdcc
+    defc    crc16_ccitt_callee = asm_crc16_ccitt_callee
+    defc    _crc16_ccitt_callee = asm_crc16_ccitt_sdcc_callee
 
     PUBLIC  asm_crc16_ccitt_update
 
@@ -76,6 +86,19 @@ asm_crc16_ccitt_update_sdcc:
     ld      b, (hl)
     pop     hl
     jp      asm_crc16_ccitt_update
+
+    ; SDCC callee, right to left. Rebuild the smallc stack
+    ; (ret, n, buf, crc) and join that callee.
+    ; Same classic object as the smallc callee. No separate list.
+asm_crc16_ccitt_update_sdcc_callee:
+    pop     de
+    pop     hl
+    pop     bc
+    ex      (sp), hl
+    push    bc
+    push    hl
+    push    de
+    jp      asm_crc16_ccitt_update_callee
 
     ; smallc callee. Consume n, buf and the CRC. After the two parks
     ; the keep is crc, n, caller IX, return (8 bytes) and the argument
@@ -181,6 +204,29 @@ asm_crc16_ccitt_callee:
     push    hl
     jp      asm_crc16_ccitt_update_callee
 
+
+    ; SDCC one-shot callee. Pop buf, then n, and build the
+    ; same frame as the smallc callee.
+asm_crc16_ccitt_sdcc_callee:
+    pop     hl
+    pop     de
+    pop     bc
+    push    hl
+    ld      hl, 0xFFFF
+    push    hl
+    push    de
+    push    bc
+    ld      hl, crc16_finish
+    push    hl
+    jp      asm_crc16_ccitt_update_callee
+
 crc16_finish:
     ret
 
+
+IF __CLASSIC
+    PUBLIC  ___crc16_ccitt_update
+    PUBLIC  ___crc16_ccitt
+    defc    ___crc16_ccitt_update = crc16_ccitt_update
+    defc    ___crc16_ccitt = crc16_ccitt
+ENDIF

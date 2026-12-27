@@ -19,11 +19,16 @@
 
     PUBLIC  aes256_encrypt
     PUBLIC  _aes256_encrypt
+    PUBLIC  aes256_encrypt_callee
+    PUBLIC  _aes256_encrypt_callee
     PUBLIC  asm_aes256_encrypt_smallc
     PUBLIC  asm_aes256_encrypt_sdcc
     PUBLIC  asm_aes256_encrypt_callee
+    PUBLIC  asm_aes256_encrypt_sdcc_callee
     defc    aes256_encrypt = asm_aes256_encrypt_smallc
     defc    _aes256_encrypt = asm_aes256_encrypt_sdcc
+    defc    aes256_encrypt_callee = asm_aes256_encrypt_callee
+    defc    _aes256_encrypt_callee = asm_aes256_encrypt_sdcc_callee
 
     PUBLIC  asm_aes256_encrypt
 
@@ -59,6 +64,16 @@ asm_aes256_encrypt_callee:
     push    hl
     ld      hl, de
     ld      de, bc
+    jp      asm_aes256_encrypt
+
+    ; SDCC callee, right to left: ret, context, block.
+    ; Same classic object as the smallc callee. No separate list.
+asm_aes256_encrypt_sdcc_callee:
+    pop     hl
+    pop     de
+    pop     bc
+    push    hl
+    ld      hl, bc
     jp      asm_aes256_encrypt
 
 asm_aes256_encrypt:

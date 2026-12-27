@@ -19,11 +19,16 @@
 
     PUBLIC  aes128_setkey
     PUBLIC  _aes128_setkey
+    PUBLIC  aes128_setkey_callee
+    PUBLIC  _aes128_setkey_callee
     PUBLIC  asm_aes128_setkey_smallc
     PUBLIC  asm_aes128_setkey_sdcc
     PUBLIC  asm_aes128_setkey_callee
+    PUBLIC  asm_aes128_setkey_sdcc_callee
     defc    aes128_setkey = asm_aes128_setkey_smallc
     defc    _aes128_setkey = asm_aes128_setkey_sdcc
+    defc    aes128_setkey_callee = asm_aes128_setkey_callee
+    defc    _aes128_setkey_callee = asm_aes128_setkey_sdcc_callee
 
     PUBLIC  asm_aes128_setkey
 
@@ -54,6 +59,16 @@ asm_aes128_setkey_callee:
     pop     hl
     pop     de
     pop     bc
+    push    hl
+    ld      hl, bc
+    jp      asm_aes128_setkey
+
+    ; SDCC callee, right to left: ret, context, key.
+    ; Same classic object as the smallc callee. No separate list.
+asm_aes128_setkey_sdcc_callee:
+    pop     hl
+    pop     bc
+    pop     de
     push    hl
     ld      hl, bc
     jp      asm_aes128_setkey
@@ -187,3 +202,8 @@ aes_sk_apply:
     ld      sp, hl
     ret
 
+
+IF __CLASSIC
+    PUBLIC  ___aes128_setkey
+    defc    ___aes128_setkey = aes128_setkey
+ENDIF

@@ -20,11 +20,16 @@
 
     PUBLIC  aes128_decrypt
     PUBLIC  _aes128_decrypt
+    PUBLIC  aes128_decrypt_callee
+    PUBLIC  _aes128_decrypt_callee
     PUBLIC  asm_aes128_decrypt_smallc
     PUBLIC  asm_aes128_decrypt_sdcc
     PUBLIC  asm_aes128_decrypt_callee
+    PUBLIC  asm_aes128_decrypt_sdcc_callee
     defc    aes128_decrypt = asm_aes128_decrypt_smallc
     defc    _aes128_decrypt = asm_aes128_decrypt_sdcc
+    defc    aes128_decrypt_callee = asm_aes128_decrypt_callee
+    defc    _aes128_decrypt_callee = asm_aes128_decrypt_sdcc_callee
 
     PUBLIC  asm_aes128_decrypt
     PUBLIC  asm_aes_invsub
@@ -66,6 +71,16 @@ asm_aes128_decrypt_callee:
     push    hl
     ld      hl, de
     ld      de, bc
+    jp      asm_aes128_decrypt
+
+    ; SDCC callee, right to left: ret, context, block.
+    ; Same classic object as the smallc callee. No separate list.
+asm_aes128_decrypt_sdcc_callee:
+    pop     hl
+    pop     de
+    pop     bc
+    push    hl
+    ld      hl, bc
     jp      asm_aes128_decrypt
 
 asm_aes128_decrypt:
@@ -254,3 +269,8 @@ aes_im_col:
     pop     hl
     jp      asm_aes_mix
 
+
+IF __CLASSIC
+    PUBLIC  ___aes128_decrypt
+    defc    ___aes128_decrypt = aes128_decrypt
+ENDIF
