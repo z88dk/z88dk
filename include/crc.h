@@ -22,6 +22,21 @@
  * crc16_ccitt is CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, xorout 0).
  * "123456789" -> 0x29B1. crc8 is poly 0x07, init 0xFF, xorout 0.
  * "123456789" -> 0xFB.
+ *
+ * Call crc32 for one buffer. The result is the PKZIP value.
+ * Call crc32_update to chain buffers. Pass the previous result.
+ * crc32_update does not apply the init or the final XOR.
+ * crc32_update(0xFFFFFFFF, "123456789", 9) returns 0x340BC6D9.
+ * crc32 of an empty buffer returns 0.
+ * An empty update returns the crc argument with no change.
+ * The buffer is read only. n is the number of bytes.
+ * crc16_ccitt and crc8 follow the same call order.
+ * A console session on "123456789" prints these lines.
+ * The second crc32 line is two updates and the final XOR.
+ * crc32 cbf43926
+ * crc32 cbf43926
+ * crc16 29b1
+ * crc8 fb
  */
 
 #ifdef __SDCC

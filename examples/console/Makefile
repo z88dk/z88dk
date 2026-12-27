@@ -114,5 +114,16 @@ LDFLAGS_tiledemo = -lndos
 OUTPUT_BINS += $(foreach target, $(TILEDEMO_TARGETS),  build/$(target)/tiledemo.bin )
 $(eval $(call build_app, $(TILEDEMO_TARGETS), tiledemo.bin, tiledemo.c) )
 
+## AES-256 and CRC console demos. +test is the ticks target.
+AESCRC_TARGETS = test
+LDFLAGS_aes256 = -lndos
+LDFLAGS_crc = -lndos
+
+OUTPUT_BINS += $(foreach target, $(AESCRC_TARGETS),  build/$(target)/aes256.bin )
+$(eval $(call build_app, $(AESCRC_TARGETS), aes256.bin, aes256.c) )
+
+OUTPUT_BINS += $(foreach target, $(AESCRC_TARGETS),  build/$(target)/crc.bin )
+$(eval $(call build_app, $(AESCRC_TARGETS), crc.bin, crc.c) )
+
 binaries: $(OUTPUT_BINS)
 
