@@ -78,8 +78,10 @@ set_mode:
     push    af
     call    z, set_mode_direct
     pop     af
+    push    ix                          ; the caller's, and maybe its frame pointer
     ld      ix, $6f6b                   ; CRTSET
     call    nz, pc88bios
+    pop     ix
     call    generic_console_cls
     and     a
     ret

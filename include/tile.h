@@ -248,6 +248,13 @@ extern void __LIB__ tile16_invalidate(void);
  * text is the tiles 32 to 127, so use 128 and up. tile_set_origin places the map by
  * cell; the clip window and scroll registers are the program's.
  *
+ * With the console's layout the definitions start at $4C00, so those of the tiles 128
+ * to 133 are where the ROM keeps its system variables ($5C00 to $5CB5). While the ROM's
+ * interrupt runs it changes those tiles, and defining them changes its variables: keep
+ * interrupts off (a .nex starts so, and then clock() stands still), or do not use those
+ * ids, or put the definitions elsewhere with $6F, or have RAM at 0 (-zorg=0) and an
+ * interrupt handler of the program's own.
+ *
  * TMS9918 graphics II has two backends, chosen by the front end:
  *
  *   tile_init    a tilemap: a cell is one write to the name table, and the art

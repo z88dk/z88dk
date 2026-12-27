@@ -231,6 +231,36 @@ static void test16_runs(void)
     assertEqual(cell_check(1, 1, art + 10 * 24), 0);
 }
 
+extern const uint8_t _pc88_tile_backend_x2[];
+extern void _pc88_tile_dbl_init(void);
+
+/* A glyph of the doubled backend, on the V1 path: each pixel twice across, in the planes of the ink; and it comes back */
+static void test_doubled_glyph(void)
+{
+    static const uint8_t font[8] = { 0x80, 0x01, 0xAA, 0xFF, 0x00, 0x3C, 0x18, 0x55 };
+    uint8_t p, r, b, v[2];
+    uint16_t want;
+
+    reset();
+    _pc88_tile_dbl_init();
+    tile_backend_install(_pc88_tile_backend_x2);
+    tile_glyph_font(font - 'A' * 8);
+    tile_glyph(3, 2, 'A', 5);                   /* ink blue and green */
+    for (p = 0; p < 3; ++p)
+        for (r = 0; r < 8; ++r) {
+            want = 0;
+            for (b = 0; b < 8; ++b)
+                if (font[r] & (0x80 >> b))
+                    want |= 0xC000u >> (2 * b);
+            if (p == 1)
+                want = 0;
+            plane_get(p, SCREEN + 2 * 640 + r * 80 + 3 * 2, v, 2);
+            assertEqual(v[0], want >> 8);
+            assertEqual(v[1], want & 255);
+        }
+    tile_init(COLS, ROWS, shadow);
+}
+
 static void test_origin_works(void)
 {
     reset();
@@ -255,6 +285,7 @@ int run_all(void)
     suite_add_test(test_art_defined_later);
     suite_add_test(test16_runs);
     suite_add_test(test_origin_works);
+    suite_add_test(test_doubled_glyph);
     return suite_run();
 }
 

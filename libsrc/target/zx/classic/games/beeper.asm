@@ -47,13 +47,14 @@
 ;
 ; ----------------------------------------------------------------
 
+; The caller has interrupts off (bit_open_di) and puts them back (bit_close_ei),
+; as for the other targets. It keeps the state in one place, so doing that here
+; too loses it, and interrupts stay off. The ROM routine turns them on.
+
     EXTERN  call_rom3
-    EXTERN  bit_open_di
-    EXTERN  bit_close_ei
 
 beeper:
 _beeper:
-    call    bit_open_di
     push    ix                          ;save callers ix
   IF    FORts2068
     call    1011
@@ -63,5 +64,4 @@ _beeper:
   ENDIF
     pop     ix                          ;restore callers ix
     di
-    call    bit_close_ei
     ret
