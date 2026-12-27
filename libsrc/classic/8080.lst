@@ -24,6 +24,7 @@ string/obj/${TYPE}/**/*.o
 regex/obj/${TYPE}/**/*.o
 @classic/interrupts/interrupts_8080.lst
 time/obj/${TYPE}/**/*.o
+@classic/crc/crc.lst
 @classic/z80_crt0s/crt0.lst
 
 

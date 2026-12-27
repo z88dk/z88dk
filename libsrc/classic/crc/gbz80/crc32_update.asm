@@ -1,0 +1,221 @@
+;
+; gbz80 CRC-32 size core. State is BC:DE (B is bits 31-24, E is
+; bits 7-0) and the source stays in HL. The count is a stack slot.
+; ex (sp),hl is not used. The shift is srl/rr, one step under an
+; 8-trip counter, matching the optshape size reference.
+;
+; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
+; Returns DEHL.
+
+    SECTION code_clib
+
+    PUBLIC  crc32_update
+    PUBLIC  _crc32_update
+    PUBLIC  crc32_update_callee
+    PUBLIC  _crc32_update_callee
+    PUBLIC  crc32_update_sdcc
+    PUBLIC  _crc32_update_sdcc
+    PUBLIC  crc32
+    PUBLIC  _crc32
+    PUBLIC  crc32_callee
+    PUBLIC  _crc32_callee
+    PUBLIC  crc32_sdcc
+    PUBLIC  _crc32_sdcc
+    PUBLIC  asm_crc32_update
+
+    ; smallc caller-cleanup. Stack: ret, n, buf, crc low, crc high.
+    ; Push a private count and leave the caller's arguments in place.
+crc32_update:
+_crc32_update:
+    ld      hl, sp+2
+    ld      c, (hl+)
+    ld      b, (hl)
+    push    bc
+    ld      hl, sp+6
+    ld      e, (hl+)
+    ld      d, (hl)
+    push    de
+    ld      hl, sp+10
+    call    crc32_load_state
+    pop     hl
+    jp      asm_crc32_update
+
+    ; sdccdecl caller-cleanup. Stack: ret, crc low, crc high, buf, n.
+crc32_update_sdcc:
+_crc32_update_sdcc:
+    ld      hl, sp+8
+    ld      c, (hl+)
+    ld      b, (hl)
+    push    bc
+    ld      hl, sp+8
+    ld      e, (hl+)
+    ld      d, (hl)
+    push    de
+    ld      hl, sp+6
+    call    crc32_load_state
+    pop     hl
+    jp      asm_crc32_update
+
+    ; smallc callee. Consume the argument block. Stack on loop entry
+    ; is count, return and nothing under it.
+crc32_update_callee:
+_crc32_update_callee:
+    pop     hl
+    pop     bc
+    pop     de
+    push    hl
+    push    bc
+    push    de
+    ld      hl, sp+6
+    call    crc32_load_state
+    ; BC:DE is the CRC. Park it and copy n,ret over the CRC words.
+    ; ld hl,sp+n is the native F8 form. (de+) is ld (de),a / inc de.
+    push    de
+    push    bc
+    ld      hl, sp+10
+    ld      de, hl
+    ld      hl, sp+6
+    ld      a, (hl+)
+    ld      (de+), a
+    ld      a, (hl+)
+    ld      (de+), a
+    ld      a, (hl+)
+    ld      (de+), a
+    ld      a, (hl)
+    ld      (de), a
+    pop     bc
+    pop     de
+    pop     hl
+    add     sp, 4
+    jp      asm_crc32_update
+
+    ; HL points at the low byte of the CRC. BC:DE = state. HL is
+    ; walked with inc, so the pointer must not be needed afterwards.
+crc32_load_state:
+    ld      e, (hl+)
+    ld      d, (hl+)
+    ld      c, (hl+)
+    ld      b, (hl)
+    ret
+
+asm_crc32_update:
+    push    hl
+    ld      hl, sp+2
+    ld      a, (hl+)
+    or      (hl)
+    pop     hl
+    jp      z, crc32_store
+crc32_loop:
+    ld      a, (hl+)
+    xor     e
+    ld      e, a
+    ld      a, 8
+crc32_bit:
+    push    af
+    srl     b
+    rr      c
+    rr      d
+    rr      e
+    jr      nc, crc32_nox
+    ld      a, e
+    xor     0x20
+    ld      e, a
+    ld      a, d
+    xor     0x83
+    ld      d, a
+    ld      a, c
+    xor     0xB8
+    ld      c, a
+    ld      a, b
+    xor     0xED
+    ld      b, a
+crc32_nox:
+    pop     af
+    dec     a
+    jr      nz, crc32_bit
+    push    hl
+    ld      hl, sp+2
+    ld      a, (hl)
+    sub     1
+    ld      (hl+), a
+    ld      a, (hl)
+    sbc     a, 0
+    ld      (hl), a
+    dec     hl
+    or      (hl)
+    pop     hl
+    jp      nz, crc32_loop
+
+crc32_store:
+    pop     hl
+    ld      hl, de
+    ld      de, bc
+    ret
+
+crc32:
+_crc32:
+    ld      hl, sp+2
+    ld      c, (hl+)
+    ld      b, (hl+)
+    ld      e, (hl+)
+    ld      d, (hl)
+    jp      crc32_frame
+
+crc32_sdcc:
+_crc32_sdcc:
+    ld      hl, sp+2
+    ld      e, (hl+)
+    ld      d, (hl+)
+    ld      c, (hl+)
+    ld      b, (hl)
+
+crc32_frame:
+    ld      hl, 0xFFFF
+    push    hl
+    push    hl
+    push    de
+    push    bc
+    ld      hl, crc32_finish
+    push    hl
+    jp      crc32_update_callee
+
+crc32_callee:
+_crc32_callee:
+    pop     hl
+    pop     bc
+    pop     de
+    push    hl
+    ld      hl, 0xFFFF
+    push    hl
+    push    hl
+    push    de
+    push    bc
+    ld      hl, crc32_finish
+    push    hl
+    jp      crc32_update_callee
+
+crc32_finish:
+    ld      a, l
+    cpl
+    ld      l, a
+    ld      a, h
+    cpl
+    ld      h, a
+    ld      a, e
+    cpl
+    ld      e, a
+    ld      a, d
+    cpl
+    ld      d, a
+    ret
+
+IF __CLASSIC
+    PUBLIC  ___crc32_update
+    PUBLIC  ___crc32
+    PUBLIC  ___crc32_update_sdcc
+    PUBLIC  ___crc32_sdcc
+    defc    ___crc32_update = crc32_update
+    defc    ___crc32 = crc32
+    defc    ___crc32_update_sdcc = crc32_update_sdcc
+    defc    ___crc32_sdcc = crc32_sdcc
+ENDIF
