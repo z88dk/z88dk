@@ -31,10 +31,10 @@ static void crc32_known(void)
            "function pointer caller-cleanup crc32");
     Assert(upd(0xFFFFFFFFUL, (const void *)0, 0) == 0xFFFFFFFFUL,
            "function pointer n=0");
-    Assert(crc32_update_sdcc(0xFFFFFFFFUL, msg, 9) == 0x340BC6D9UL,
+    Assert(_crc32_update(0xFFFFFFFFUL, msg, 9) == 0x340BC6D9UL,
            "sdccdecl update");
-    Assert(crc32_sdcc(msg, 9) == 0xCBF43926UL, "sdccdecl crc32");
-    Assert(crc32_sdcc((const void *)0, 0) == 0UL, "sdccdecl crc32 n=0");
+    Assert(_crc32(msg, 9) == 0xCBF43926UL, "sdccdecl crc32");
+    Assert(_crc32((const void *)0, 0) == 0UL, "sdccdecl crc32 n=0");
 }
 
 int test_crc32(void)

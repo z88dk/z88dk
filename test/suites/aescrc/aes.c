@@ -80,10 +80,10 @@ static void aes_known(void)
     Assert(memcmp(block, plain_c1, 16) == 0, "function pointer decrypt");
 
     load(block, plain_c1);
-    aes128_setkey_sdcc(&ctx, key_c1);
-    aes128_encrypt_sdcc(&ctx, block);
+    _aes128_setkey(&ctx, key_c1);
+    _aes128_encrypt(&ctx, block);
     Assert(memcmp(block, cipher_c1, 16) == 0, "sdccdecl encrypt");
-    aes128_decrypt_sdcc(&ctx, block);
+    _aes128_decrypt(&ctx, block);
     Assert(memcmp(block, plain_c1, 16) == 0, "sdccdecl decrypt");
 }
 

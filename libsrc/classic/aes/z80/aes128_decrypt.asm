@@ -20,10 +20,9 @@
 
     PUBLIC  aes128_decrypt
     PUBLIC  _aes128_decrypt
+    defc    _aes128_decrypt = aes128_decrypt_sdcc
     PUBLIC  aes128_decrypt_callee
     PUBLIC  _aes128_decrypt_callee
-    PUBLIC  aes128_decrypt_sdcc
-    PUBLIC  _aes128_decrypt_sdcc
     PUBLIC  asm_aes128_decrypt
 
     EXTERN  asm_aes_gf_inv
@@ -32,7 +31,6 @@
     EXTERN  asm_aes_mix
 
 aes128_decrypt:
-_aes128_decrypt:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -43,7 +41,6 @@ _aes128_decrypt:
     jp      asm_aes128_decrypt
 
 aes128_decrypt_sdcc:
-_aes128_decrypt_sdcc:
     ld      hl, sp+4
     ld      c, (hl+)
     ld      b, (hl)
@@ -251,7 +248,5 @@ aes_im_col:
 
 IF __CLASSIC
     PUBLIC  ___aes128_decrypt
-    PUBLIC  ___aes128_decrypt_sdcc
     defc    ___aes128_decrypt = aes128_decrypt
-    defc    ___aes128_decrypt_sdcc = aes128_decrypt_sdcc
 ENDIF

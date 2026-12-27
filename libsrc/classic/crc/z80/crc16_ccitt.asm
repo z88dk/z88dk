@@ -18,16 +18,14 @@
 
     PUBLIC  crc16_ccitt_update
     PUBLIC  _crc16_ccitt_update
+    defc    _crc16_ccitt_update = crc16_ccitt_update_sdcc
     PUBLIC  crc16_ccitt_update_callee
     PUBLIC  _crc16_ccitt_update_callee
-    PUBLIC  crc16_ccitt_update_sdcc
-    PUBLIC  _crc16_ccitt_update_sdcc
     PUBLIC  crc16_ccitt
     PUBLIC  _crc16_ccitt
+    defc    _crc16_ccitt = crc16_ccitt_sdcc
     PUBLIC  crc16_ccitt_callee
     PUBLIC  _crc16_ccitt_callee
-    PUBLIC  crc16_ccitt_sdcc
-    PUBLIC  _crc16_ccitt_sdcc
     PUBLIC  asm_crc16_ccitt_update
 
     ; IX is callee-saved. The core uses it as the source, so every
@@ -35,7 +33,6 @@
     ; it before ret.
 
 crc16_ccitt_update:
-_crc16_ccitt_update:
     pop     de
     push    ix
     push    de
@@ -55,7 +52,6 @@ _crc16_ccitt_update:
     jp      asm_crc16_ccitt_update
 
 crc16_ccitt_update_sdcc:
-_crc16_ccitt_update_sdcc:
     pop     de
     push    ix
     push    de
@@ -144,7 +140,6 @@ crc16_leave:
     ; The frame's return address is crc16_finish. The update callee
     ; restores IX and returns there, and finish returns to the caller.
 crc16_ccitt:
-_crc16_ccitt:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl+)
@@ -153,7 +148,6 @@ _crc16_ccitt:
     jr      crc16_frame
 
 crc16_ccitt_sdcc:
-_crc16_ccitt_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl+)
@@ -189,10 +183,6 @@ crc16_finish:
 IF __CLASSIC
     PUBLIC  ___crc16_ccitt_update
     PUBLIC  ___crc16_ccitt
-    PUBLIC  ___crc16_ccitt_update_sdcc
-    PUBLIC  ___crc16_ccitt_sdcc
     defc    ___crc16_ccitt_update = crc16_ccitt_update
     defc    ___crc16_ccitt = crc16_ccitt
-    defc    ___crc16_ccitt_update_sdcc = crc16_ccitt_update_sdcc
-    defc    ___crc16_ccitt_sdcc = crc16_ccitt_sdcc
 ENDIF

@@ -13,21 +13,18 @@
 
     PUBLIC  crc16_ccitt_update
     PUBLIC  _crc16_ccitt_update
+    defc    _crc16_ccitt_update = crc16_ccitt_update_sdcc
     PUBLIC  crc16_ccitt_update_callee
     PUBLIC  _crc16_ccitt_update_callee
-    PUBLIC  crc16_ccitt_update_sdcc
-    PUBLIC  _crc16_ccitt_update_sdcc
     PUBLIC  crc16_ccitt
     PUBLIC  _crc16_ccitt
+    defc    _crc16_ccitt = crc16_ccitt_sdcc
     PUBLIC  crc16_ccitt_callee
     PUBLIC  _crc16_ccitt_callee
-    PUBLIC  crc16_ccitt_sdcc
-    PUBLIC  _crc16_ccitt_sdcc
     PUBLIC  asm_crc16_ccitt_update
 
     ; smallc caller-cleanup. Stack: ret, n, buf, crc.
 crc16_ccitt_update:
-_crc16_ccitt_update:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -46,7 +43,6 @@ _crc16_ccitt_update:
 
     ; sdccdecl caller-cleanup. Stack: ret, crc, buf, n.
 crc16_ccitt_update_sdcc:
-_crc16_ccitt_update_sdcc:
     ld      hl, sp+6
     ld      c, (hl+)
     ld      b, (hl)
@@ -120,7 +116,6 @@ crc16_leave:
     ret
 
 crc16_ccitt:
-_crc16_ccitt:
     ld      hl, sp+4
     ld      e, (hl+)
     ld      d, (hl)
@@ -131,7 +126,6 @@ _crc16_ccitt:
     jp      asm_crc16_ccitt_update
 
 crc16_ccitt_sdcc:
-_crc16_ccitt_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl)
@@ -153,10 +147,6 @@ _crc16_ccitt_callee:
 IF __CLASSIC
     PUBLIC  ___crc16_ccitt_update
     PUBLIC  ___crc16_ccitt
-    PUBLIC  ___crc16_ccitt_update_sdcc
-    PUBLIC  ___crc16_ccitt_sdcc
     defc    ___crc16_ccitt_update = crc16_ccitt_update
     defc    ___crc16_ccitt = crc16_ccitt
-    defc    ___crc16_ccitt_update_sdcc = crc16_ccitt_update_sdcc
-    defc    ___crc16_ccitt_sdcc = crc16_ccitt_sdcc
 ENDIF

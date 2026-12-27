@@ -19,10 +19,9 @@
 
     PUBLIC  aes128_encrypt
     PUBLIC  _aes128_encrypt
+    defc    _aes128_encrypt = aes128_encrypt_sdcc
     PUBLIC  aes128_encrypt_callee
     PUBLIC  _aes128_encrypt_callee
-    PUBLIC  aes128_encrypt_sdcc
-    PUBLIC  _aes128_encrypt_sdcc
     PUBLIC  asm_aes128_encrypt
     PUBLIC  asm_aes_addkey
     PUBLIC  asm_aes_mix
@@ -31,7 +30,6 @@
     EXTERN  asm_aes_xtime
 
 aes128_encrypt:
-_aes128_encrypt:
     ld      de, sp+4
     ld      hl, (de)
     ld      bc, hl
@@ -41,7 +39,6 @@ _aes128_encrypt:
     jp      asm_aes128_encrypt
 
 aes128_encrypt_sdcc:
-_aes128_encrypt_sdcc:
     ld      de, sp+2
     ld      hl, (de)
     ld      bc, hl
@@ -270,7 +267,5 @@ aes_mixcol:
 
 IF __CLASSIC
     PUBLIC  ___aes128_encrypt
-    PUBLIC  ___aes128_encrypt_sdcc
     defc    ___aes128_encrypt = aes128_encrypt
-    defc    ___aes128_encrypt_sdcc = aes128_encrypt_sdcc
 ENDIF

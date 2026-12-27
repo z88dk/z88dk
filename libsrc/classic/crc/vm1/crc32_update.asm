@@ -13,22 +13,19 @@
 
     PUBLIC  crc32_update
     PUBLIC  _crc32_update
+    defc    _crc32_update = crc32_update_sdcc
     PUBLIC  crc32_update_callee
     PUBLIC  _crc32_update_callee
-    PUBLIC  crc32_update_sdcc
-    PUBLIC  _crc32_update_sdcc
     PUBLIC  crc32
     PUBLIC  _crc32
+    defc    _crc32 = crc32_sdcc
     PUBLIC  crc32_callee
     PUBLIC  _crc32_callee
-    PUBLIC  crc32_sdcc
-    PUBLIC  _crc32_sdcc
     PUBLIC  asm_crc32_update
 
     ; smallc caller-cleanup. Stack: ret, n, buf, crc low, crc high.
     ; Push a private count and leave the caller's arguments in place.
 crc32_update:
-_crc32_update:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -44,7 +41,6 @@ _crc32_update:
 
     ; sdccdecl caller-cleanup. Stack: ret, crc low, crc high, buf, n.
 crc32_update_sdcc:
-_crc32_update_sdcc:
     ld      hl, sp+8
     ld      c, (hl+)
     ld      b, (hl)
@@ -156,7 +152,6 @@ crc32_store:
     ret
 
 crc32:
-_crc32:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl+)
@@ -165,7 +160,6 @@ _crc32:
     jp      crc32_frame
 
 crc32_sdcc:
-_crc32_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl+)
@@ -215,10 +209,6 @@ crc32_finish:
 IF __CLASSIC
     PUBLIC  ___crc32_update
     PUBLIC  ___crc32
-    PUBLIC  ___crc32_update_sdcc
-    PUBLIC  ___crc32_sdcc
     defc    ___crc32_update = crc32_update
     defc    ___crc32 = crc32
-    defc    ___crc32_update_sdcc = crc32_update_sdcc
-    defc    ___crc32_sdcc = crc32_sdcc
 ENDIF

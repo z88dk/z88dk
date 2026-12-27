@@ -12,21 +12,18 @@
 
     PUBLIC  crc8_update
     PUBLIC  _crc8_update
+    defc    _crc8_update = crc8_update_sdcc
     PUBLIC  crc8_update_callee
     PUBLIC  _crc8_update_callee
-    PUBLIC  crc8_update_sdcc
-    PUBLIC  _crc8_update_sdcc
     PUBLIC  crc8
     PUBLIC  _crc8
+    defc    _crc8 = crc8_sdcc
     PUBLIC  crc8_callee
     PUBLIC  _crc8_callee
-    PUBLIC  crc8_sdcc
-    PUBLIC  _crc8_sdcc
     PUBLIC  asm_crc8_update
 
     ; smallc caller-cleanup. Stack: ret, n, buf, crc word.
 crc8_update:
-_crc8_update:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -45,7 +42,6 @@ _crc8_update:
 
     ; sdccdecl. Stack: ret, crc byte, buf, n.
 crc8_update_sdcc:
-_crc8_update_sdcc:
     ld      hl, sp+5
     ld      c, (hl+)
     ld      b, (hl)
@@ -89,7 +85,6 @@ crc8_leave:
     ret
 
 crc8:
-_crc8:
     ld      hl, sp+4
     ld      e, (hl+)
     ld      d, (hl)
@@ -100,7 +95,6 @@ _crc8:
     jp      asm_crc8_update
 
 crc8_sdcc:
-_crc8_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl)
@@ -122,10 +116,6 @@ _crc8_callee:
 IF __CLASSIC
     PUBLIC  ___crc8_update
     PUBLIC  ___crc8
-    PUBLIC  ___crc8_update_sdcc
-    PUBLIC  ___crc8_sdcc
     defc    ___crc8_update = crc8_update
     defc    ___crc8 = crc8
-    defc    ___crc8_update_sdcc = crc8_update_sdcc
-    defc    ___crc8_sdcc = crc8_sdcc
 ENDIF

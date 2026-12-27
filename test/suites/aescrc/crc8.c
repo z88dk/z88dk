@@ -26,9 +26,9 @@ static void crc8_known(void)
            "function pointer caller-cleanup update");
     Assert(one(msg, 9) == 0xFB, "function pointer caller-cleanup crc8");
     Assert(upd(0x5A, (const void *)0, 0) == 0x5A, "function pointer n=0");
-    Assert(crc8_update_sdcc(0xFF, msg, 9) == 0xFB, "sdccdecl update");
-    Assert(crc8_sdcc(msg, 9) == 0xFB, "sdccdecl crc8");
-    Assert(crc8_sdcc((const void *)0, 0) == 0xFF, "sdccdecl n=0");
+    Assert(_crc8_update(0xFF, msg, 9) == 0xFB, "sdccdecl update");
+    Assert(_crc8(msg, 9) == 0xFB, "sdccdecl crc8");
+    Assert(_crc8((const void *)0, 0) == 0xFF, "sdccdecl n=0");
 }
 
 int test_crc8(void)

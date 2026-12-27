@@ -29,10 +29,10 @@ static void crc16_known(void)
            "function pointer caller-cleanup crc16");
     Assert(upd(0x1234, (const void *)0, 0) == 0x1234,
            "function pointer n=0");
-    Assert(crc16_ccitt_update_sdcc(0xFFFF, msg, 9) == 0x29B1,
+    Assert(_crc16_ccitt_update(0xFFFF, msg, 9) == 0x29B1,
            "sdccdecl update");
-    Assert(crc16_ccitt_sdcc(msg, 9) == 0x29B1, "sdccdecl crc16");
-    Assert(crc16_ccitt_sdcc((const void *)0, 0) == 0xFFFF, "sdccdecl n=0");
+    Assert(_crc16_ccitt(msg, 9) == 0x29B1, "sdccdecl crc16");
+    Assert(_crc16_ccitt((const void *)0, 0) == 0xFFFF, "sdccdecl n=0");
 }
 
 int test_crc16(void)
