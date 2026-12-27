@@ -12,8 +12,8 @@ extern uint16_t __LIB__ _crc16_ccitt(const void *buf, size_t n) __z88dk_sdccdecl
 
 static void crc16_known(void)
 {
-    uint16_t (*upd)(uint16_t, const void *, size_t) = crc16_ccitt_update;
-    uint16_t (*one)(const void *, size_t) = crc16_ccitt;
+    uint16_t (*upd)(uint16_t, const void *, size_t) = &crc16_ccitt_update;
+    uint16_t (*one)(const void *, size_t) = &crc16_ccitt;
     uint16_t c;
 
     Assert(crc16_ccitt(msg, 9) == 0x29B1, "crc16(\"123456789\")");

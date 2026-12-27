@@ -12,8 +12,8 @@ extern uint8_t __LIB__ _crc8(const void *buf, size_t n) __z88dk_sdccdecl;
 
 static void crc8_known(void)
 {
-    uint8_t (*upd)(uint8_t, const void *, size_t) = crc8_update;
-    uint8_t (*one)(const void *, size_t) = crc8;
+    uint8_t (*upd)(uint8_t, const void *, size_t) = &crc8_update;
+    uint8_t (*one)(const void *, size_t) = &crc8;
     uint8_t c;
 
     Assert(crc8(msg, 9) == 0xFB, "crc8(\"123456789\")");

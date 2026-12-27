@@ -14,8 +14,8 @@ extern uint32_t __LIB__ _crc32(const void *buf, size_t n) __z88dk_sdccdecl;
 
 static void crc32_known(void)
 {
-    uint32_t (*upd)(uint32_t, const void *, size_t) = crc32_update;
-    uint32_t (*one)(const void *, size_t) = crc32;
+    uint32_t (*upd)(uint32_t, const void *, size_t) = &crc32_update;
+    uint32_t (*one)(const void *, size_t) = &crc32;
     uint32_t c;
 
     Assert(crc32(msg, 9) == 0xCBF43926UL, "crc32(\"123456789\")");

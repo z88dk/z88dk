@@ -74,9 +74,9 @@ static void aes_known(void)
 {
     aes128_ctx ctx;
     uint8_t block[16];
-    void (*setk)(aes128_ctx *, const uint8_t *) = aes128_setkey;
-    void (*enc)(const aes128_ctx *, uint8_t *) = aes128_encrypt;
-    void (*dec)(const aes128_ctx *, uint8_t *) = aes128_decrypt;
+    void (*setk)(aes128_ctx *, const uint8_t *) = &aes128_setkey;
+    void (*enc)(const aes128_ctx *, uint8_t *) = &aes128_encrypt;
+    void (*dec)(const aes128_ctx *, uint8_t *) = &aes128_decrypt;
 
     round_trip(key_c1, plain_c1, cipher_c1, "FIPS-197 C.1 encrypt");
     round_trip(key_b, plain_b, cipher_b, "FIPS-197 B encrypt");
@@ -139,9 +139,9 @@ static void aes256_known(void)
     aes256_ctx ctx;
     aes256_ctx saved;
     uint8_t block[16];
-    void (*setk)(aes256_ctx *, const uint8_t *) = aes256_setkey;
-    void (*enc)(const aes256_ctx *, uint8_t *) = aes256_encrypt;
-    void (*dec)(const aes256_ctx *, uint8_t *) = aes256_decrypt;
+    void (*setk)(aes256_ctx *, const uint8_t *) = &aes256_setkey;
+    void (*enc)(const aes256_ctx *, uint8_t *) = &aes256_encrypt;
+    void (*dec)(const aes256_ctx *, uint8_t *) = &aes256_decrypt;
 
     aes256_setkey(&ctx, key_c3);
     memcpy(&saved, &ctx, sizeof saved);
