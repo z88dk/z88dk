@@ -151,9 +151,13 @@ static int same_name(int k)
     return r;
 }
 
+static int clash_x(int k) { int y[4] = { 1, 2, 3 }; y[3] = k; return sum4(y); }
+static int clash(int k) { int x_y[4] = { 4, 5, 6 }; x_y[3] = k; return sum4(x_y); }
+
 static void test_same_name(void)
 {
     Assert(same_name(1) == 4321 + 1115 + 12 + 1115 + 4, "arrays of one name");
+    Assert(clash_x(7) == 7321 && clash(8) == 8654, "clash_x's y and clash's x_y");
 }
 
 int main(int argc, char *argv[])

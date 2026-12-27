@@ -2336,6 +2336,29 @@ Type *parse_expr_type(void)
     return type;
 }
 
+/* Name the image of an initialised local array or struct. Another block of the function
+   can have a local of this name, and `f_a` with a `b` reads as `f` with an `a_b`. */
+static void auto_image_name(char *buf, size_t size, const char *local)
+{
+    static struct image { char *name; struct image *next; } *used;
+    struct image *u;
+    int n = 0;
+
+    snprintf(buf, size, "auto_%s_%s", currfn->name, local);
+    for ( u = used; u != NULL; ) {
+        if ( strcmp(u->name, buf) == 0 ) {
+            snprintf(buf, size, "auto%d_%s_%s", ++n, currfn->name, local);
+            u = used;
+        } else {
+            u = u->next;
+        }
+    }
+    u = MALLOC(sizeof(*u));
+    u->name = STRDUP(buf);
+    u->next = used;
+    used = u;
+}
+
 /** \brief Declare a local variableif we need to
  */
 /* C2y selection headers (N3356): `if (int x = f(); x > 2)` and `if (int x = f())`. In header mode the
@@ -2480,14 +2503,7 @@ Node *declare_local(int local_static)
                     char newname[NAMESIZE * 2 + 20];
                     Node *init_node = NULL;
 
-                    /* Another block of the function can have a local of this name. */
-                    int same = 0;
-                    for ( SYMBOL *o = STARTLOC; o < sym; o++ )
-                        same += strcmp(o->name, sym->name) == 0;
-                    if ( same )
-                        snprintf(newname, sizeof(newname),"auto%d_%s_%s",same,currfn->name, sym->name);
-                    else
-                        snprintf(newname, sizeof(newname),"auto_%s_%s",currfn->name, sym->name);
+                    auto_image_name(newname, sizeof(newname), sym->name);
                     int alloc_size;
                     int prev_nonconst = init_nonconst;
                     init_nonconst = 1;
@@ -2699,7 +2715,7 @@ SYMBOL *declare_compound_literal(Type *type, int is_static)
         saved_q = malloc(saved_gltptr);
         memcpy(saved_q, glbq, saved_gltptr);
     }
-    snprintf(newname, sizeof(newname), "auto_%s_%s", currfn->name, name);
+    auto_image_name(newname, sizeof(newname), name);
     {
         int prev_nonconst = init_nonconst;
         init_nonconst = 1;
