@@ -3225,9 +3225,9 @@ $(addsuffix .ok,$(VOLREAD)): %.ok: %.asm
 	  fn == "" { next } \
 	  /^L_.*:/ { sub(/:.*/, "", $$1); lab[$$1] = 1; next } \
 	  !/^\t[a-z]+\t/ || /^\tdef/ { next } \
-	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fl|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
+	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fl|nq|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
 	  $$1 ~ /^(jp|jr|djnz)$$/ { t = $$2; sub(/.*,/, "", t); if (t in lab) loop = 1 } \
-	  END { check(); if (seen != 32) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
+	  END { check(); if (seen != 35) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
 	@touch $@
 all: $(addsuffix .ok,$(VOLREAD))
 # Incomplete-type diagnostics: the default file must build, and each

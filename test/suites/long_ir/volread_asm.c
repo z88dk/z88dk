@@ -8,7 +8,9 @@
      - two reads through a pointer or an index were made one
      - a member of a volatile struct was not volatile
      - copt dropped a load of a word that was followed by another
-     - a store in a long by name read it first */
+     - a store in a long by name read it first
+     - two steps through one pointer were made one access, as were two stores of
+       a long long */
 #include <stdint.h>
 
 typedef struct { uint8_t a; uint16_t b; } regs_t;
@@ -22,6 +24,7 @@ extern volatile struct { uint8_t a; uint16_t b; } rs;
 extern struct { uint8_t n; volatile uint8_t m; } rm;
 extern volatile uint8_t *vp;
 __sfr __at 0x10 port;
+uint64_t nq;
 uint16_t g;
 uint8_t i;
 
@@ -63,5 +66,9 @@ void reg_fixed_2(void)      { g = HW; g = HW; }
 void reg_drop_1(void)       { *vp; }
 void reg_over_2(void)       { uint8_t a = *vp; a = *vp; g = a; }
 void reg_index_2(void)      { g = va[i] + va[i]; }
+
+void reg_step_ptr_4(void)   { volatile uint8_t *p = vp; (*p)++; (*p)++; }
+void reg_step_read_ptr_3(void) { volatile uint8_t *p = vp; (*p)++; g = *p; }
+void write_quad_2(void)     { volatile uint64_t *p = &nq; *p = 5; *p = 5; }
 
 void wait_delay_0(void)     { volatile uint8_t d; for (d = 0; d < 200; d++) ; }

@@ -748,6 +748,13 @@ static int load_is_volatile(const Node *n)
     return n->type && n->type->isvolatile;
 }
 
+/* The same of an assignment's store. A first member has its qualifier in the type of
+   the assignment only. */
+static int store_is_volatile(const Node *n)
+{
+    return load_is_volatile(n) || deref_is_volatile(n->left);
+}
+
 /* A __far pointer (KIND_CPTR): every access through it routes via an
    lp_* runtime helper (paging the bank in/out). Detected on the pointer
    node's own type. */
@@ -2673,6 +2680,7 @@ static int build_float_compound(Builder *b, Node *n, const char *stem)
     Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
     ld->dst = loaded; ld->mem.kind = IR_MEM_VREG;
     ld->mem.base = ptr_v; ld->mem.elem = elem;
+    ld->mem.volatile_ = deref_is_volatile(n->left);
     ld->mem.bank_fn = bf;
     if (rhs_last) {
         rv = build_expr(b, n->right);
@@ -2684,6 +2692,7 @@ static int build_float_compound(Builder *b, Node *n, const char *stem)
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = res; st->mem.kind = IR_MEM_VREG;
     st->mem.base = ptr_v; st->mem.elem = elem;
+    st->mem.volatile_ = deref_is_volatile(n->left);
     st->mem.bank_fn = bf;
     return res;
     #undef COMPOUND_ARITH
@@ -2773,11 +2782,13 @@ static int build_int_compound_float(Builder *b, Node *n, const char *stem,
     Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
     ld->dst = loaded; ld->mem.kind = IR_MEM_VREG;
     ld->mem.base = ptr_v; ld->mem.elem = lk;
+    ld->mem.volatile_ = deref_is_volatile(n->left);
     ld->mem.bank_fn = bf;
     int res; INTF_ARITH(loaded, res);
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = res; st->mem.kind = IR_MEM_VREG;
     st->mem.base = ptr_v; st->mem.elem = lk;
+    st->mem.volatile_ = deref_is_volatile(n->left);
     st->mem.bank_fn = bf;
     return res;
     #undef INTF_ARITH
@@ -2859,12 +2870,14 @@ static int build_accum_compound(Builder *b, Node *n, Kind ak)
     Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
     ld->dst = loaded; ld->mem.kind = IR_MEM_VREG;
     ld->mem.base = ptr_v; ld->mem.elem = elem;
+    ld->mem.volatile_ = deref_is_volatile(n->left);
     ld->mem.bank_fn = bf;
     int res = ACC_ARITH(loaded);
     if (res < 0) return -1;
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = res; st->mem.kind = IR_MEM_VREG;
     st->mem.base = ptr_v; st->mem.elem = elem;
+    st->mem.volatile_ = deref_is_volatile(n->left);
     st->mem.bank_fn = bf;
     return res;
     #undef ACC_ARITH
@@ -2945,6 +2958,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
     Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
     ld->dst = loaded; ld->mem.kind = IR_MEM_VREG;
     ld->mem.base = ptr_v; ld->mem.elem = KIND_LONGLONG;
+    ld->mem.volatile_ = deref_is_volatile(n->left);
     ld->mem.bank_fn = bf;
     int res = is_shift ? emit_acc_int_shift(b, stem, loaded, rv, count_imm, count_is_imm, is_uns)
                        : emit_acc_int_binop_or_step(b, stem, loaded, rv, is_uns, step);
@@ -2952,6 +2966,7 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = res; st->mem.kind = IR_MEM_VREG;
     st->mem.base = ptr_v; st->mem.elem = KIND_LONGLONG;
+    st->mem.volatile_ = deref_is_volatile(n->left);
     st->mem.bank_fn = bf;
     return res;
 }
@@ -3106,6 +3121,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
     int64_t fieldmask = mask << loff;
     Kind unit_k = (unit_w == 1) ? KIND_CHAR : KIND_INT;
     int addr = build_bitfield_unit_addr(b, lv, "store");
+    int vol = bft->isvolatile || deref_is_volatile(lv);
     if (addr < 0) return -1;
     if (b->f->vregs[v].width != 2) {
         int t = new_temp(b, 2); b->f->vregs[t].width = 2;
@@ -3134,6 +3150,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
         Op *stlo = ir_op_emit(cur_bb(b), IR_ST_MEM);
         stlo->src[0] = lo; stlo->mem.kind = IR_MEM_VREG;
         stlo->mem.base = addr; stlo->mem.offset = byte_off; stlo->mem.elem = KIND_CHAR;
+        stlo->mem.volatile_ = vol;
 
         int hi = new_temp(b, 2); b->f->vregs[hi].width = 2;
         { Op *sr = ir_emit_binop(cur_bb(b), IR_SHR, hi, vm, -1); sr->imm = 8; }
@@ -3148,11 +3165,13 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
             Op *sthi = ir_op_emit(cur_bb(b), IR_ST_MEM);
             sthi->src[0] = hib; sthi->mem.kind = IR_MEM_VREG;
             sthi->mem.base = addr; sthi->mem.offset = byte_off + 1; sthi->mem.elem = KIND_CHAR;
+            sthi->mem.volatile_ = vol;
         } else {
             int contb = new_temp(b, 1); b->f->vregs[contb].width = 1;
             Op *ldb = ir_op_emit(cur_bb(b), IR_LD_MEM);
             ldb->dst = contb; ldb->mem.kind = IR_MEM_VREG;
             ldb->mem.base = addr; ldb->mem.offset = byte_off + 1; ldb->mem.elem = KIND_CHAR;
+            ldb->mem.volatile_ = vol;
             int clrb = new_temp(b, 1); b->f->vregs[clrb].width = 1;
             Op *anb = ir_op_emit(cur_bb(b), IR_AND);
             anb->dst = clrb; anb->src[0] = contb; anb->src[1] = -1;
@@ -3162,6 +3181,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
             Op *stb = ir_op_emit(cur_bb(b), IR_ST_MEM);
             stb->src[0] = newb; stb->mem.kind = IR_MEM_VREG;
             stb->mem.base = addr; stb->mem.offset = byte_off + 1; stb->mem.elem = KIND_CHAR;
+            stb->mem.volatile_ = vol;
         }
         return v;
     }
@@ -3175,6 +3195,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
     Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
     ld->dst = cont; ld->mem.kind = IR_MEM_VREG;
     ld->mem.base = addr; ld->mem.offset = byte_off; ld->mem.elem = unit_k;
+    ld->mem.volatile_ = vol;
     int cleared = new_temp(b, unit_w); b->f->vregs[cleared].width = (int16_t)unit_w;
     Op *a2 = ir_op_emit(cur_bb(b), IR_AND);
     a2->dst = cleared; a2->src[0] = cont; a2->src[1] = -1;
@@ -3184,6 +3205,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0] = newv; st->mem.kind = IR_MEM_VREG;
     st->mem.base = addr; st->mem.offset = byte_off; st->mem.elem = unit_k;
+    st->mem.volatile_ = vol;
     return v;
 }
 
@@ -4033,6 +4055,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
         ld->dst      = lhs_v;
         ld->mem.kind = IR_MEM_VREG;
         ld->mem.base = ptr_v;
+        ld->mem.volatile_ = deref_is_volatile(n->left);
         ld->mem.elem = elem_kind;
         ld->mem.bank_fn = bf_md;
     }
@@ -4145,6 +4168,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
             st->src[0]   = res;
             st->mem.kind = IR_MEM_VREG;
             st->mem.base = ptr_v;
+            st->mem.volatile_ = deref_is_volatile(n->left);
             st->mem.elem = elem_kind;
             st->mem.bank_fn = bf_md;
             return res;
@@ -4178,6 +4202,7 @@ static int build_compound_muldiv(Builder *b, Node *n)
         st->src[0]   = dst;
         st->mem.kind = IR_MEM_VREG;
         st->mem.base = ptr_v;
+        st->mem.volatile_ = deref_is_volatile(n->left);
         st->mem.elem = elem_kind;
         st->mem.bank_fn = bf_md;
         return dst;
@@ -5110,6 +5135,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 Op *ldb = ir_op_emit(cur_bb(b), IR_LD_MEM);
                 ldb->dst = by; ldb->mem.kind = IR_MEM_VREG;
                 ldb->mem.base = addr; ldb->mem.offset = byte_off; ldb->mem.elem = KIND_CHAR;
+                ldb->mem.volatile_ = load_is_volatile(n);
                 int w = new_temp(b, 2); b->f->vregs[w].width = 2;
                 Op *zx = ir_op_emit(cur_bb(b), IR_CONV_ZX);
                 zx->dst = w; zx->src[0] = by;
@@ -5318,6 +5344,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 ld->dst       = dst;
                 ld->mem.kind  = IR_MEM_VREG;
                 ld->mem.base  = base;
+                ld->mem.volatile_ = load_is_volatile(n);
                 ld->mem.elem  = wide_acc ? ek : mem_elem_kind(n->type, elem_w);
                 return dst;
             }
@@ -6653,12 +6680,14 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             if (ptr_v < 0) return -1;
         }
 
+        int step_vol = load_is_volatile(n) || deref_is_volatile(n->operand);
         int old_v = dec_step ? new_temp_kind(b, sk) : new_temp(b, elem_w);
         b->f->vregs[old_v].width = (int16_t)elem_w;
         Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
         ld->dst       = old_v;
         ld->mem.kind  = IR_MEM_VREG;
         ld->mem.base  = ptr_v;
+        ld->mem.volatile_ = step_vol;
         ld->mem.elem  = is_acc_float_kind(sk) ? KIND_DOUBLE
                       : (elem_w == 1) ? KIND_CHAR
                       : (elem_w == 2) ? KIND_INT
@@ -6689,6 +6718,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         st->src[0]   = new_v;
         st->mem.kind = IR_MEM_VREG;
         st->mem.base = ptr_v;
+        st->mem.volatile_ = step_vol;
         st->mem.elem = step_elem;
 
         return is_post ? old_v : new_v;
@@ -7273,6 +7303,7 @@ static int build_assign(Builder *b, Node *n)
                 fst->src[0]   = rhs_v;
                 fst->mem.kind = IR_MEM_VREG;
                 fst->mem.base = faddr;
+                fst->mem.volatile_ = store_is_volatile(n);
                 fst->mem.elem = elem_k;
                 return rhs_v;
             }
@@ -7293,6 +7324,7 @@ static int build_assign(Builder *b, Node *n)
                 fst->src[0]   = rhs_v;
                 fst->mem.kind = IR_MEM_VREG;
                 fst->mem.base = faddr;
+                fst->mem.volatile_ = store_is_volatile(n);
                 fst->mem.elem = elem_k;
                 return rhs_v;
             }
@@ -7314,6 +7346,7 @@ static int build_assign(Builder *b, Node *n)
                 lst->src[0]   = rhs_v;
                 lst->mem.kind = IR_MEM_VREG;
                 lst->mem.base = laddr;
+                lst->mem.volatile_ = store_is_volatile(n);
                 lst->mem.elem = KIND_LONGLONG;
                 return rhs_v;
             }
@@ -7348,6 +7381,7 @@ static int build_assign(Builder *b, Node *n)
             st->src[0]   = rhs_v;
             st->mem.kind = IR_MEM_VREG;
             st->mem.base = addr;
+            st->mem.volatile_ = store_is_volatile(n);
             st->mem.elem = elem_k;
             return rhs_v;
         }
@@ -7761,6 +7795,7 @@ static int build_assign(Builder *b, Node *n)
                 op->src[0]   = rhs_v;
                 op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v;
+                op->mem.volatile_ = store_is_volatile(n);
                 op->mem.elem = KIND_DOUBLE;
                 op->mem.bank_fn = bf;
                 return rhs_v;
@@ -7787,6 +7822,7 @@ static int build_assign(Builder *b, Node *n)
                 op->src[0]   = rhs_v;
                 op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v;
+                op->mem.volatile_ = store_is_volatile(n);
                 op->mem.elem = KIND_LONGLONG;
                 op->mem.bank_fn = bf;
                 return rhs_v;
@@ -7828,7 +7864,7 @@ static int build_assign(Builder *b, Node *n)
         op->mem.kind = IR_MEM_VREG;
         op->mem.base = ptr_v;
         op->mem.elem = store_elem_kind(n, elem_w);
-        op->mem.volatile_ = deref_is_volatile(n->left);
+        op->mem.volatile_ = store_is_volatile(n);
         op->mem.bank_fn = bf;
         return rhs_v;
     }
@@ -7924,6 +7960,7 @@ static int build_assign(Builder *b, Node *n)
                 op->src[0]   = rhs_v;
                 op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v;
+                op->mem.volatile_ = store_is_volatile(n);
                 /* acc-double uses the dstore helper (elem=DOUBLE); f32
                    is a plain 4-byte DEHL value (elem=LONG). */
                 op->mem.elem = is_acc_float_kind(vk) ? KIND_DOUBLE
@@ -7940,6 +7977,7 @@ static int build_assign(Builder *b, Node *n)
                 op->src[0]   = rhs_v;
                 op->mem.kind = IR_MEM_VREG;
                 op->mem.base = ptr_v;
+                op->mem.volatile_ = store_is_volatile(n);
                 op->mem.elem = KIND_LONGLONG;
                 op->mem.bank_fn = bf;
                 return rhs_v;
@@ -7989,7 +8027,7 @@ static int build_assign(Builder *b, Node *n)
         op->mem.kind = IR_MEM_VREG;
         op->mem.base = ptr_v;
         op->mem.elem = store_elem_kind(n, elem_w);
-        op->mem.volatile_ = deref_is_volatile(n->left);
+        op->mem.volatile_ = store_is_volatile(n);
         op->mem.bank_fn = bf;
         return rhs_v;
     }

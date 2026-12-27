@@ -31,6 +31,20 @@ NI void write_b(u8 x) { *pb = x; *pb = x; }
 NI void write_w(u16 x) { *pw = 0; *pw = x; }
 NI void write_l(u32 x) { *pl = 0; *pl = x; }
 
+NI u8 step_b(volatile u8 *p) { (*p)++; (*p)++; return *p; }
+NI u16 step_w(volatile u16 *p) { ++*p; (*p) *= 3; return (*p)--; }
+NI u32 step_l(volatile u32 *p) { (*p)++; *p += 0x10000UL; return *p; }
+struct F { u8 a; unsigned f:3; unsigned g:4; } fl2;
+NI u8 field(volatile struct F *p) { p->f = 5; p->g = 9; p->f = 2; p->f++; return p->f * 16 + p->g; }
+
+static void test_steps(void)
+{
+    b[1] = 0xfe; Assert(step_b(b + 1) == 0 && b[0] == 1 && b[1] == 0 && b[2] == 3, "byte");
+    w[1] = 0x00ff; Assert(step_w(w + 1) == 0x300 && w[1] == 0x2ff && w[2] == 0x3333, "word");
+    l[1] = 0xffffUL; Assert(step_l(l + 1) == 0x20000UL && l[2] == 0x33333333UL, "long");
+    Assert(field(&fl2) == 0x39, "bit-fields");
+}
+
 static void test_reads(void)
 {
     Assert(read_b(5, 1) == 0x92 && read_b(5, 0) == 5, "byte");
@@ -55,5 +69,6 @@ int main(int argc, char *argv[])
     suite_setup("Volatile values");
     suite_add_test(test_reads);
     suite_add_test(test_writes);
+    suite_add_test(test_steps);
     return suite_run();
 }
