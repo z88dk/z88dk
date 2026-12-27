@@ -473,7 +473,6 @@ struct lvalue_s {
         Type *cast_type;
         int  offset;
         int  base_offset;               /* Where the variable is located on the stack */
-        unsigned char vol_read;         /* a volatile object was loaded to form this lvalue */
         unsigned char wide_lit;         /* value is a wide-string address */
         unsigned char wide_conv;        /* a pointer or array cast converted that address */
         unsigned char wide_elem;        /* lvalue is an element of that string */
