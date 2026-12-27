@@ -1167,7 +1167,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
             errorfmt("Cannot initialise a pointer from a wide string", 1);
 
         if ( pair && pair->node && ast_needs_runtime(pair->node) ) {
-            check_pointer_conversion("Initialising", type, et);
+            check_pointer_initialiser(type, et, pair->node);
             *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
             if ( dump && type->size > 0 ) {
                 defstorage(); outdec(type->size); nl();
@@ -1194,7 +1194,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 goto constdecl;
             }
             if ( pair && pair->node ) {
-                check_pointer_conversion("Initialising", type, et);
+                check_pointer_initialiser(type, et, pair->node);
                 *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
                 if ( dump && type->size > 0 ) {
                     defstorage(); outdec(type->size); nl();
@@ -1221,7 +1221,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
         if ( wide_string_mismatch(type, cv.tree) )
             errorfmt("Cannot initialise a pointer from a wide string", 1);
         if ( what != CONST_NONE )
-            check_pointer_conversion("Initialising", type, cv.type);
+            check_pointer_initialiser(type, cv.type, cv.tree);
         if ( what == CONST_ADDRESS && (type->kind == KIND_PTR || kind_is_integer(cv.kind)) ) {
             init_address(&cv, type, dump, out_node);
             return type->size;

@@ -192,6 +192,7 @@ extern void       parse_addressmod(void);
 extern namespace *get_namespace(const char *name);
 extern void       check_pointer_namespace(Type *lhs, Type *rhs);
 extern void       check_pointer_conversion(const char *what, Type *to, Type *from);
+extern void       check_pointer_initialiser(Type *to, Type *from, Node *value);
 extern int        isutype(Type *type);
 
 /* error.c */
