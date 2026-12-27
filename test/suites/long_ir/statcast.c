@@ -42,6 +42,7 @@ static void test_multichar(void)
     Assert('AB' == 0x4142 && 'ABC' == 0x4243 && '\x81\x82' == (int)0x8182, "two characters");
     Assert(sizeof 'AB' == 2 && pick(0x4344) == 2, "an int, in a case label");
     Assert(L'AB' == 'B', "a wide one is its last character");
+    Assert((char *)(&"abc" + 1) - (char *)&"abc" == 4 && *(*&"mn" + 1) == 'n', "the address of a string is an array's");
 }
 
 union U { int a[2]; char c; int n; long l; };

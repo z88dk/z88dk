@@ -191,6 +191,7 @@ extern int        type_matches_pointer(Type *t1, Type *t2);
 extern void       parse_addressmod(void);
 extern namespace *get_namespace(const char *name);
 extern void       check_pointer_namespace(Type *lhs, Type *rhs);
+extern void       check_pointer_conversion(const char *what, Type *to, Type *from);
 extern int        isutype(Type *type);
 
 /* error.c */
@@ -364,7 +365,8 @@ typedef struct {
     long double exact;
     Kind        kind;
     char        decimal_only;   /* a number that only `exact` holds in full */
-    Node       *tree;           /* as parsed */
+    Node       *tree;           /* as parsed, and its type */
+    Type       *type;
 } ConstValue;
 extern int      constexpr_value(ConstValue *out);
 extern int      wide_string_mismatch(Type *type, Node *value);

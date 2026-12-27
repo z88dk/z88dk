@@ -745,6 +745,8 @@ int heira(LVALUE *lval)
         k = heira(lval);
         primary_keep_object = 0;
         if (k == 0) {
+            if (lval->node && lval->node->ast_type == AST_STR_LIT && lval->ltype->kind == KIND_PTR && lval->node->ival)
+                lval->ltype = make_array(lval->ltype->ptr, (int)lval->node->ival);
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;

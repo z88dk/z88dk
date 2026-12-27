@@ -80,6 +80,7 @@ int constant(LVALUE* lval)
         lval->val_type = KIND_INT;
         lval->flags = FLAGS_NONE;
         lval->node = ast_str_lit((int)val);
+        lval->node->ival = str.len / str.esize + 1;       /* elements, for the type of &"ab" */
         if (str.u8 || str.prefix) lval->node->type = lval->ltype;     /* C23: u8"" is char8_t[], char8_t being unsigned char */
         return (1);
     }

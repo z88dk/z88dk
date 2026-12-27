@@ -2710,6 +2710,7 @@ Node *declare_local(int local_static, int leading)
                         if ( expr_type->kind == KIND_VOID ) {
                             warningfmt("void","Assigning from a void expression");
                         }
+                        check_pointer_conversion("Initialising", type, expr_type);
                         check_pointer_namespace(type, expr_type);
                         if ( ispointer(expr_type) && !ispointer(type) ) {
                             UT_string  *str;
@@ -4302,6 +4303,28 @@ static void parse_namespace(Type *type)
             return;
         }
     }
+}
+
+/* Warn if a pointer of type `from` becomes one of type `to` without a cast. An assignment has its own check. */
+void check_pointer_conversion(const char *what, Type *to, Type *from)
+{
+    UT_string *str;
+
+    if ( to == NULL || from == NULL || !ispointer(to) || to->ptr == NULL )
+        return;
+    if ( from->kind == KIND_FUNC )
+        from = make_pointer(from);
+    else if ( from->kind == KIND_ARRAY && from->ptr )
+        from = make_pointer(from->ptr);
+    if ( !ispointer(from) || from->ptr == NULL || type_matches_pointer(to, from) )
+        return;
+    utstring_new(str);
+    utstring_printf(str, "%s type: ", what);
+    type_describe(from, str);
+    utstring_printf(str, " to ");
+    type_describe(to, str);
+    warningfmt("incompatible-pointer-types", "%s", utstring_body(str));
+    utstring_free(str);
 }
 
 void check_pointer_namespace(Type *lhs, Type *rhs)

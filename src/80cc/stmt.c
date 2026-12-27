@@ -1083,6 +1083,7 @@ Node *doreturn(char type)
             array_add(arr, pair->node);
             if (!cmatch(',')) break;
         }
+        check_pointer_conversion("Returning", currfn->ctype->return_type, type_ptr);
     }
     sym_undecl_frame(arr, STARTLOC, 0);
     return ast_return(array_len(arr) == 1 ? array_get_byindex(arr,0) : ast_compound(arr), currfn->ctype->return_type);
