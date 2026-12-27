@@ -2384,18 +2384,24 @@ int declare_local(int local_static, int permit_storage)
                     } else {
                         setstage(&before, &start);
                         {
-                            /* A wide string is not a char * or a long *.
-                               void * takes it. A pointer to an array does
-                               not, on an automatic. The cast has to convert
-                               that string. A cast in sizeof, on another
-                               arm, or on another argument does not. */
+                            /* L"..." decays to a pointer to one wide unit.
+                               &L"..." is that pointer's address: void *
+                               or a pointer to an array of wide units.
+                               &L"..."[i] is one unit again. A cast on
+                               the string is the conversion. A cast in
+                               sizeof, on another arm, or on another
+                               argument is not. */
                             wide_lit_expr_reset();
                             expr = expression(&vconst, &val, &expr_type);
-                            if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
-                                ispointer(type) && type->ptr != NULL &&
-                                type->ptr->kind != KIND_VOID &&
-                                type->ptr->size != 2)
-                                errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            {
+                                int array_addr = expr_type && ispointer(expr_type) &&
+                                    expr_type->ptr && ispointer(expr_type->ptr);
+
+                                if (!wide_ptr_cast_expr_seen() && wide_lit_expr_seen() &&
+                                    ispointer(type) &&
+                                    !wide_lit_ptr_target(type, array_addr))
+                                    errorfmt("Cannot initialise a pointer from a wide string", 1);
+                            }
                         }
 
                         if ( expr_type->kind == KIND_VOID ) {
@@ -3494,7 +3500,9 @@ static int get_parameter_size(Type *functype, Type *type)
    The bytes are written on the first use of the address. sizeof only
    needs the type size, so an unused name adds no rodata.
    An initialiser (static const char *p = __func__) does not see it.
-   init() looks up the raw global name, as it does for any local static. */
+   init() looks up the raw global name, as it does for any local static.
+   A file-scope object already using the derived name is another
+   definition. The marker is set only on the array created here. */
 void implicit_func(void)
 {
     char namebuf[NAMESIZE * 2 + 10];
@@ -3507,8 +3515,14 @@ void implicit_func(void)
         return;
     len = strlen(currfn->name);
     snprintf(namebuf, sizeof(namebuf), "st_%s_%s", currfn->name, "__func__");
-    if (findglb(namebuf) != NULL)
+    sym = findglb(namebuf);
+    if (sym != NULL) {
+        /* A compiler-created array (marker set) is this identifier.
+           Anything else with the derived name is a second definition. */
+        if (!sym->implicit_func)
+            multidef("__func__");
         return;
+    }
     elem = CALLOC(1, sizeof(*elem));
     elem->kind = KIND_CHAR;
     elem->size = 1;

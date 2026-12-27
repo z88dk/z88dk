@@ -224,6 +224,7 @@ extern void       hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp
 extern int        initials(const char *dropname, Type *type);
 extern int        str_init(Type *tag);
 extern void       emit_implicit_func(SYMBOL *sym);
+extern int        wide_lit_ptr_target(Type *type, int array_addr);
 
 extern void       array_free(array *arr);
 extern size_t     array_len(array *arr);
