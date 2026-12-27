@@ -18,15 +18,17 @@
  * key bytes that have not been read yet.
  * encrypt and decrypt do not write the context.
  *
- * The C name is the same for every compiler. sccz80 and 80cc declare
- * it __smallc: the symbol is the name itself, and the caller pops the
- * arguments. SDCC declares it __z88dk_sdccdecl: the symbol is the name
- * with one leading underscore. aes128_encrypt is defc'd to
- * asm_aes128_encrypt_smallc. _aes128_encrypt is defc'd to
- * asm_aes128_encrypt_sdcc. setkey, decrypt, and the aes256
- * names follow that. asm_aes128_encrypt is the register core
- * (HL = block, DE = context). aes256 uses that core's round
- * steps. There is no second S-box.
+ * The C name is the same for every compiler. A written call is the
+ * callee. The plain symbol stays caller-cleanup, so a function
+ * pointer can use it. sccz80 and 80cc declare the callee
+ * __smallc __z88dk_callee. SDCC declares it __z88dk_callee.
+ * aes128_encrypt is defc'd to asm_aes128_encrypt_smallc.
+ * _aes128_encrypt is defc'd to asm_aes128_encrypt_sdcc.
+ * aes128_encrypt_callee is the smallc callee.
+ * _aes128_encrypt_callee is the right-to-left callee.
+ * setkey, decrypt, and the aes256 names follow that.
+ * asm_aes128_encrypt is the register core (HL = block, DE = context).
+ * aes256 uses that core's round steps. There is no second S-box.
  *
  * FIPS-197 appendix C.1: key 00..0f and block 00112233..ff encrypt to
  * 69c4e0d86a7b0430d8cdb78070b4c55a.
@@ -61,21 +63,51 @@ typedef struct { uint8_t rk[240]; } aes256_ctx;   /* 15 * 16, Nr = 14 */
 
 #ifdef __SDCC
 
-extern void __LIB__ aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
-extern void __LIB__ aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
-extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
-extern void __LIB__ aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
-extern void __LIB__ aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
-extern void __LIB__ aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void aes128_setkey(aes128_ctx *ctx, const uint8_t *key);
+extern void aes128_setkey_callee(aes128_ctx *ctx, const uint8_t *key) __z88dk_callee;
+extern void aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]);
+extern void aes128_encrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_callee;
+extern void aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]);
+extern void aes128_decrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_callee;
+extern void aes256_setkey(aes256_ctx *ctx, const uint8_t *key);
+extern void aes256_setkey_callee(aes256_ctx *ctx, const uint8_t *key) __z88dk_callee;
+extern void aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]);
+extern void aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_callee;
+extern void aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]);
+extern void aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_callee;
+
+#ifndef __STDC_ABI_ONLY
+#define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)
+#define aes128_encrypt(ctx, block) aes128_encrypt_callee(ctx, block)
+#define aes128_decrypt(ctx, block) aes128_decrypt_callee(ctx, block)
+#define aes256_setkey(ctx, key) aes256_setkey_callee(ctx, key)
+#define aes256_encrypt(ctx, block) aes256_encrypt_callee(ctx, block)
+#define aes256_decrypt(ctx, block) aes256_decrypt_callee(ctx, block)
+#endif
 
 #else
 
 extern void __LIB__ aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __smallc;
+extern void __LIB__ aes128_setkey_callee(aes128_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
 extern void __LIB__ aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes128_encrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes128_decrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 extern void __LIB__ aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __smallc;
+extern void __LIB__ aes256_setkey_callee(aes256_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
 extern void __LIB__ aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 extern void __LIB__ aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+
+#ifndef __STDC_ABI_ONLY
+#define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)
+#define aes128_encrypt(ctx, block) aes128_encrypt_callee(ctx, block)
+#define aes128_decrypt(ctx, block) aes128_decrypt_callee(ctx, block)
+#define aes256_setkey(ctx, key) aes256_setkey_callee(ctx, key)
+#define aes256_encrypt(ctx, block) aes256_encrypt_callee(ctx, block)
+#define aes256_decrypt(ctx, block) aes256_decrypt_callee(ctx, block)
+#endif
 
 #endif
 
