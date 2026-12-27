@@ -13,8 +13,9 @@
  * read the schedule while they write the block. setkey copies 16
  * bytes forward. key == ctx is safe. A key at or after ctx
  * (key == ctx + n) is also safe, because each source byte is read
- * before the write reaches it. A key that starts before ctx is not
- * safe: the write reaches key bytes that have not been read yet.
+ * before the write reaches it. A key that overlaps ctx from before
+ * (key within the 15 bytes below ctx) is not safe: the write reaches
+ * key bytes that have not been read yet.
  * encrypt and decrypt do not write the context.
  *
  * A call written aes128_encrypt(...) is the smallc callee. The
