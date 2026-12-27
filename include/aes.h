@@ -18,10 +18,13 @@
  * key bytes that have not been read yet.
  * encrypt and decrypt do not write the context.
  *
- * A call written aes128_encrypt(...) is the smallc callee. The
- * undecorated symbol is the smallc caller-cleanup entry, so a function
- * pointer can use it. The sdcc library entry is _aes128_encrypt, a defc
- * of the sdccdecl shim. setkey and decrypt use the same entries.
+ * The C name is the same for every compiler. sccz80 and 80cc declare
+ * it __smallc: the symbol is the name itself, and the caller pops the
+ * arguments. SDCC declares it __z88dk_sdccdecl: the symbol is the name
+ * with one leading underscore. aes128_encrypt is defc'd to
+ * asm_aes128_encrypt_smallc. _aes128_encrypt is defc'd to
+ * asm_aes128_encrypt_sdcc. setkey and decrypt follow that.
+ * asm_aes128_encrypt is the register core (HL = block, DE = context).
  *
  * FIPS-197 appendix C.1: key 00..0f and block 00112233..ff encrypt to
  * 69c4e0d86a7b0430d8cdb78070b4c55a.
@@ -40,23 +43,8 @@ extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z
 #else
 
 extern void __LIB__ aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __smallc;
-extern void __LIB__ aes128_setkey_callee(aes128_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
-
-#define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)
-
 extern void __LIB__ aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
-extern void __LIB__ aes128_encrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
-
-#define aes128_encrypt(ctx, block) aes128_encrypt_callee(ctx, block)
-
 extern void __LIB__ aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
-extern void __LIB__ aes128_decrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
-
-#define aes128_decrypt(ctx, block) aes128_decrypt_callee(ctx, block)
-
-extern void __LIB__ _aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
-extern void __LIB__ _aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
-extern void __LIB__ _aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
 
 #endif
 

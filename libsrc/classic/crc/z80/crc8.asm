@@ -17,21 +17,27 @@
 
     PUBLIC  crc8_update
     PUBLIC  _crc8_update
-    defc    _crc8_update = crc8_update_sdcc
-    PUBLIC  crc8_update_callee
-    PUBLIC  _crc8_update_callee
+    PUBLIC  asm_crc8_update_smallc
+    PUBLIC  asm_crc8_update_sdcc
+    PUBLIC  asm_crc8_update_callee
+    defc    crc8_update = asm_crc8_update_smallc
+    defc    _crc8_update = asm_crc8_update_sdcc
+
     PUBLIC  crc8
     PUBLIC  _crc8
-    defc    _crc8 = crc8_sdcc
-    PUBLIC  crc8_callee
-    PUBLIC  _crc8_callee
+    PUBLIC  asm_crc8_smallc
+    PUBLIC  asm_crc8_sdcc
+    PUBLIC  asm_crc8_callee
+    defc    crc8 = asm_crc8_smallc
+    defc    _crc8 = asm_crc8_sdcc
+
     PUBLIC  asm_crc8_update
 
     ; IX is callee-saved. The core uses it as the source, so every
     ; entry leaves the caller's IX above the return address. asm pops
     ; it before ret.
 
-crc8_update:
+asm_crc8_update_smallc:
     pop     de
     push    ix
     push    de
@@ -50,7 +56,7 @@ crc8_update:
     ex      de, hl
     jp      asm_crc8_update
 
-crc8_update_sdcc:
+asm_crc8_update_sdcc:
     pop     de
     push    ix
     push    de
@@ -72,8 +78,7 @@ crc8_update_sdcc:
 
     ; smallc callee. Same 8-byte keep and 6-byte argument block as
     ; CRC-16. The parked word's low byte is the CRC.
-crc8_update_callee:
-_crc8_update_callee:
+asm_crc8_update_callee:
     pop     de
     push    ix
     push    de
@@ -130,7 +135,7 @@ crc8_leave:
     pop     ix
     ret
 
-crc8:
+asm_crc8_smallc:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl+)
@@ -138,7 +143,7 @@ crc8:
     ld      d, (hl)
     jr      crc8_frame
 
-crc8_sdcc:
+asm_crc8_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl+)
@@ -152,10 +157,9 @@ crc8_frame:
     push    bc
     ld      hl, crc8_finish
     push    hl
-    jp      crc8_update_callee
+    jp      asm_crc8_update_callee
 
-crc8_callee:
-_crc8_callee:
+asm_crc8_callee:
     pop     hl
     pop     bc
     pop     de
@@ -166,14 +170,8 @@ _crc8_callee:
     push    bc
     ld      hl, crc8_finish
     push    hl
-    jp      crc8_update_callee
+    jp      asm_crc8_update_callee
 
 crc8_finish:
     ret
 
-IF __CLASSIC
-    PUBLIC  ___crc8_update
-    PUBLIC  ___crc8
-    defc    ___crc8_update = crc8_update
-    defc    ___crc8 = crc8
-ENDIF

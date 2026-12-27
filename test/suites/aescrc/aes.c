@@ -30,6 +30,12 @@ static const uint8_t plain_b[16] = {
     0x31, 0x31, 0x98, 0xa2, 0xe0, 0x37, 0x07, 0x34
 };
 
+#ifndef __SDCC
+extern void __LIB__ _aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __z88dk_sdccdecl;
+extern void __LIB__ _aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+extern void __LIB__ _aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_sdccdecl;
+#endif
+
 static const uint8_t cipher_b[16] = {
     0x39, 0x25, 0x84, 0x1d, 0x02, 0xdc, 0x09, 0xfb,
     0xdc, 0x11, 0x85, 0x97, 0x19, 0x6a, 0x0b, 0x32
@@ -80,10 +86,17 @@ static void aes_known(void)
     Assert(memcmp(block, plain_c1, 16) == 0, "function pointer decrypt");
 
     load(block, plain_c1);
+#ifdef __SDCC
+    aes128_setkey(&ctx, key_c1);
+    aes128_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "sdccdecl encrypt");
+    aes128_decrypt(&ctx, block);
+#else
     _aes128_setkey(&ctx, key_c1);
     _aes128_encrypt(&ctx, block);
     Assert(memcmp(block, cipher_c1, 16) == 0, "sdccdecl encrypt");
     _aes128_decrypt(&ctx, block);
+#endif
     Assert(memcmp(block, plain_c1, 16) == 0, "sdccdecl decrypt");
 }
 

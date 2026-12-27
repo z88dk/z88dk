@@ -18,14 +18,20 @@
 
     PUBLIC  crc32_update
     PUBLIC  _crc32_update
-    defc    _crc32_update = crc32_update_sdcc
-    PUBLIC  crc32_update_callee
-    PUBLIC  _crc32_update_callee
+    PUBLIC  asm_crc32_update_smallc
+    PUBLIC  asm_crc32_update_sdcc
+    PUBLIC  asm_crc32_update_callee
+    defc    crc32_update = asm_crc32_update_smallc
+    defc    _crc32_update = asm_crc32_update_sdcc
+
     PUBLIC  crc32
     PUBLIC  _crc32
-    defc    _crc32 = crc32_sdcc
-    PUBLIC  crc32_callee
-    PUBLIC  _crc32_callee
+    PUBLIC  asm_crc32_smallc
+    PUBLIC  asm_crc32_sdcc
+    PUBLIC  asm_crc32_callee
+    defc    crc32 = asm_crc32_smallc
+    defc    _crc32 = asm_crc32_sdcc
+
     PUBLIC  asm_crc32_update
 
     ; IX is callee-saved. The core uses it as the source, so every
@@ -34,7 +40,7 @@
     ; address, and the same bytes are a bank trap on the other CPUs.
     ;
     ; Caller-cleanup smallc. Stack on entry: ret, n, buf, crc.
-crc32_update:
+asm_crc32_update_smallc:
     pop     de
     push    ix
     push    de
@@ -57,7 +63,7 @@ crc32_update:
     jp      asm_crc32_update
 
     ; sdccdecl. Stack on entry: ret, crc, buf, n.
-crc32_update_sdcc:
+asm_crc32_update_sdcc:
     pop     de
     push    ix
     push    de
@@ -81,8 +87,7 @@ crc32_update_sdcc:
 
     ; smallc callee. Consume n, buf and the CRC. lddr slides the saved
     ; IX and the return over those words.
-crc32_update_callee:
-_crc32_update_callee:
+asm_crc32_update_callee:
     pop     de
     push    ix
     push    de
@@ -160,7 +165,7 @@ crc32_leave:
     ; the result. The frame's return address is crc32_finish, so the
     ; update callee returns there and the caller's stack is whatever
     ; the entry left under the frame.
-crc32:
+asm_crc32_smallc:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl+)
@@ -168,7 +173,7 @@ crc32:
     ld      d, (hl)
     jr      crc32_frame
 
-crc32_sdcc:
+asm_crc32_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl+)
@@ -183,10 +188,9 @@ crc32_frame:
     push    bc
     ld      hl, crc32_finish
     push    hl
-    jp      crc32_update_callee
+    jp      asm_crc32_update_callee
 
-crc32_callee:
-_crc32_callee:
+asm_crc32_callee:
     pop     hl
     pop     bc
     pop     de
@@ -198,7 +202,7 @@ _crc32_callee:
     push    bc
     ld      hl, crc32_finish
     push    hl
-    jp      crc32_update_callee
+    jp      asm_crc32_update_callee
 
 crc32_finish:
     ld      a, l
@@ -215,9 +219,3 @@ crc32_finish:
     ld      d, a
     ret
 
-IF __CLASSIC
-    PUBLIC  ___crc32_update
-    PUBLIC  ___crc32
-    defc    ___crc32_update = crc32_update
-    defc    ___crc32 = crc32
-ENDIF

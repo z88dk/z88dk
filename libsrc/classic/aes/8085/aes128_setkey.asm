@@ -21,15 +21,18 @@
 
     PUBLIC  aes128_setkey
     PUBLIC  _aes128_setkey
-    defc    _aes128_setkey = aes128_setkey_sdcc
-    PUBLIC  aes128_setkey_callee
-    PUBLIC  _aes128_setkey_callee
+    PUBLIC  asm_aes128_setkey_smallc
+    PUBLIC  asm_aes128_setkey_sdcc
+    PUBLIC  asm_aes128_setkey_callee
+    defc    aes128_setkey = asm_aes128_setkey_smallc
+    defc    _aes128_setkey = asm_aes128_setkey_sdcc
+
     PUBLIC  asm_aes128_setkey
 
     EXTERN  asm_aes_sbox
     EXTERN  asm_aes_xtime
 
-aes128_setkey:
+asm_aes128_setkey_smallc:
     ld      de, sp+2
     ld      hl, (de)
     ld      bc, hl
@@ -38,7 +41,7 @@ aes128_setkey:
     ld      de, bc
     jp      asm_aes128_setkey
 
-aes128_setkey_sdcc:
+asm_aes128_setkey_sdcc:
     ld      de, sp+4
     ld      hl, (de)
     ld      bc, hl
@@ -47,8 +50,7 @@ aes128_setkey_sdcc:
     ld      de, bc
     jp      asm_aes128_setkey
 
-aes128_setkey_callee:
-_aes128_setkey_callee:
+asm_aes128_setkey_callee:
     pop     hl
     pop     de
     pop     bc
@@ -174,7 +176,3 @@ aes85_sk_apply:
     ld      sp, hl
     ret
 
-IF __CLASSIC
-    PUBLIC  ___aes128_setkey
-    defc    ___aes128_setkey = aes128_setkey
-ENDIF

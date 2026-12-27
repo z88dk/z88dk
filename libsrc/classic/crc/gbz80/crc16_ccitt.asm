@@ -13,18 +13,24 @@
 
     PUBLIC  crc16_ccitt_update
     PUBLIC  _crc16_ccitt_update
-    defc    _crc16_ccitt_update = crc16_ccitt_update_sdcc
-    PUBLIC  crc16_ccitt_update_callee
-    PUBLIC  _crc16_ccitt_update_callee
+    PUBLIC  asm_crc16_ccitt_update_smallc
+    PUBLIC  asm_crc16_ccitt_update_sdcc
+    PUBLIC  asm_crc16_ccitt_update_callee
+    defc    crc16_ccitt_update = asm_crc16_ccitt_update_smallc
+    defc    _crc16_ccitt_update = asm_crc16_ccitt_update_sdcc
+
     PUBLIC  crc16_ccitt
     PUBLIC  _crc16_ccitt
-    defc    _crc16_ccitt = crc16_ccitt_sdcc
-    PUBLIC  crc16_ccitt_callee
-    PUBLIC  _crc16_ccitt_callee
+    PUBLIC  asm_crc16_ccitt_smallc
+    PUBLIC  asm_crc16_ccitt_sdcc
+    PUBLIC  asm_crc16_ccitt_callee
+    defc    crc16_ccitt = asm_crc16_ccitt_smallc
+    defc    _crc16_ccitt = asm_crc16_ccitt_sdcc
+
     PUBLIC  asm_crc16_ccitt_update
 
     ; smallc caller-cleanup. Stack: ret, n, buf, crc.
-crc16_ccitt_update:
+asm_crc16_ccitt_update_smallc:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl)
@@ -42,7 +48,7 @@ crc16_ccitt_update:
     jp      asm_crc16_ccitt_update
 
     ; sdccdecl caller-cleanup. Stack: ret, crc, buf, n.
-crc16_ccitt_update_sdcc:
+asm_crc16_ccitt_update_sdcc:
     ld      hl, sp+6
     ld      c, (hl+)
     ld      b, (hl)
@@ -62,8 +68,7 @@ crc16_ccitt_update_sdcc:
     ; smallc callee. Park n over the return, swap that return with
     ; the CRC word by bytes, then pop n and the CRC. ex (sp),hl is
     ; a helper on this CPU, so the swap is two byte exchanges.
-crc16_ccitt_update_callee:
-_crc16_ccitt_update_callee:
+asm_crc16_ccitt_update_callee:
     pop     hl
     pop     bc
     pop     de
@@ -115,7 +120,7 @@ crc16_nox:
 crc16_leave:
     ret
 
-crc16_ccitt:
+asm_crc16_ccitt_smallc:
     ld      hl, sp+4
     ld      e, (hl+)
     ld      d, (hl)
@@ -125,7 +130,7 @@ crc16_ccitt:
     ld      hl, 0xFFFF
     jp      asm_crc16_ccitt_update
 
-crc16_ccitt_sdcc:
+asm_crc16_ccitt_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl)
@@ -135,8 +140,7 @@ crc16_ccitt_sdcc:
     ld      hl, 0xFFFF
     jp      asm_crc16_ccitt_update
 
-crc16_ccitt_callee:
-_crc16_ccitt_callee:
+asm_crc16_ccitt_callee:
     pop     hl
     pop     bc
     pop     de
@@ -144,9 +148,3 @@ _crc16_ccitt_callee:
     ld      hl, 0xFFFF
     jp      asm_crc16_ccitt_update
 
-IF __CLASSIC
-    PUBLIC  ___crc16_ccitt_update
-    PUBLIC  ___crc16_ccitt
-    defc    ___crc16_ccitt_update = crc16_ccitt_update
-    defc    ___crc16_ccitt = crc16_ccitt
-ENDIF

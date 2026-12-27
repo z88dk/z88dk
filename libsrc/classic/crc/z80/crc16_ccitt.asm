@@ -18,21 +18,27 @@
 
     PUBLIC  crc16_ccitt_update
     PUBLIC  _crc16_ccitt_update
-    defc    _crc16_ccitt_update = crc16_ccitt_update_sdcc
-    PUBLIC  crc16_ccitt_update_callee
-    PUBLIC  _crc16_ccitt_update_callee
+    PUBLIC  asm_crc16_ccitt_update_smallc
+    PUBLIC  asm_crc16_ccitt_update_sdcc
+    PUBLIC  asm_crc16_ccitt_update_callee
+    defc    crc16_ccitt_update = asm_crc16_ccitt_update_smallc
+    defc    _crc16_ccitt_update = asm_crc16_ccitt_update_sdcc
+
     PUBLIC  crc16_ccitt
     PUBLIC  _crc16_ccitt
-    defc    _crc16_ccitt = crc16_ccitt_sdcc
-    PUBLIC  crc16_ccitt_callee
-    PUBLIC  _crc16_ccitt_callee
+    PUBLIC  asm_crc16_ccitt_smallc
+    PUBLIC  asm_crc16_ccitt_sdcc
+    PUBLIC  asm_crc16_ccitt_callee
+    defc    crc16_ccitt = asm_crc16_ccitt_smallc
+    defc    _crc16_ccitt = asm_crc16_ccitt_sdcc
+
     PUBLIC  asm_crc16_ccitt_update
 
     ; IX is callee-saved. The core uses it as the source, so every
     ; entry leaves the caller's IX above the return address. asm pops
     ; it before ret.
 
-crc16_ccitt_update:
+asm_crc16_ccitt_update_smallc:
     pop     de
     push    ix
     push    de
@@ -51,7 +57,7 @@ crc16_ccitt_update:
     ex      de, hl
     jp      asm_crc16_ccitt_update
 
-crc16_ccitt_update_sdcc:
+asm_crc16_ccitt_update_sdcc:
     pop     de
     push    ix
     push    de
@@ -75,8 +81,7 @@ crc16_ccitt_update_sdcc:
     ; the keep is crc, n, caller IX, return (8 bytes) and the argument
     ; block above it is 6 bytes. Copy the keep onto that block, drop
     ; 6, and pop the parked crc and count.
-crc16_ccitt_update_callee:
-_crc16_ccitt_update_callee:
+asm_crc16_ccitt_update_callee:
     pop     de
     push    ix
     push    de
@@ -139,7 +144,7 @@ crc16_leave:
 
     ; The frame's return address is crc16_finish. The update callee
     ; restores IX and returns there, and finish returns to the caller.
-crc16_ccitt:
+asm_crc16_ccitt_smallc:
     ld      hl, sp+2
     ld      c, (hl+)
     ld      b, (hl+)
@@ -147,7 +152,7 @@ crc16_ccitt:
     ld      d, (hl)
     jr      crc16_frame
 
-crc16_ccitt_sdcc:
+asm_crc16_ccitt_sdcc:
     ld      hl, sp+2
     ld      e, (hl+)
     ld      d, (hl+)
@@ -161,10 +166,9 @@ crc16_frame:
     push    bc
     ld      hl, crc16_finish
     push    hl
-    jp      crc16_ccitt_update_callee
+    jp      asm_crc16_ccitt_update_callee
 
-crc16_ccitt_callee:
-_crc16_ccitt_callee:
+asm_crc16_ccitt_callee:
     pop     hl
     pop     bc
     pop     de
@@ -175,14 +179,8 @@ _crc16_ccitt_callee:
     push    bc
     ld      hl, crc16_finish
     push    hl
-    jp      crc16_ccitt_update_callee
+    jp      asm_crc16_ccitt_update_callee
 
 crc16_finish:
     ret
 
-IF __CLASSIC
-    PUBLIC  ___crc16_ccitt_update
-    PUBLIC  ___crc16_ccitt
-    defc    ___crc16_ccitt_update = crc16_ccitt_update
-    defc    ___crc16_ccitt = crc16_ccitt
-ENDIF
