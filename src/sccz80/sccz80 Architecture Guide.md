@@ -65,7 +65,7 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-26,966 lines in 27 files. 21 of those files are C. The counts are the sources
+26,961 lines in 27 files. 21 of those files are C. The counts are the sources
 beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
@@ -73,11 +73,11 @@ file. It emits the instructions.
 |---|---:|---|
 | `codegen.c` | 6,578 | instruction emission |
 | `declparse.c` | 3,934 | declarations and specifiers |
-| `const.c` | 2,508 | literals, `sizeof`, folding |
-| `plunge.c` | 1,720 | binary expressions |
+| `const.c` | 2,506 | literals, `sizeof`, folding |
+| `plunge.c` | 1,721 | binary expressions |
 | `primary.c` | 1,321 | primaries |
 | `main.c` | 1,403 | options, CPU, driver |
-| `expr.c` | 1,458 | expression precedence |
+| `expr.c` | 1,457 | expression precedence |
 | `stmt.c` | 1,183 | statements |
 | `callfunc.c` | 634 | call arguments |
 | `declinit.c` | 2,284 | initialisers |
@@ -90,7 +90,7 @@ file. It emits the instructions.
 | `sym.c` | 187 | symbol table |
 | `data.c` | 135 | data and bss |
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
-| `misc.c` | 176 | small helpers |
+| `misc.c` | 173 | small helpers |
 | `while.c` | 77 | loop helper |
 | headers | 1,173 | `define.h` 517, `ccdefs.h` 417, `data.h` 107, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
 
