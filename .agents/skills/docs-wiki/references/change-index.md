@@ -386,3 +386,66 @@ The hunk is the fact. A subject is only a filter. Rows below are the language me
 | Source | Why it was left closed |
 |--------|------------------------|
 | `71b52c6ee4`..`3e7b1f9af0`, except the four merges above | 80cc code generation, sccz80 peepholes, host tools, and tests. No platform page states the old behaviour. `-compiler=x80cc` was already a section on `Compiler-support`. This pass adds the accepted names to `Tool---zcc`. The Reference paste matches `zcc +zx -h` on this tree. The stamp is `v28020-3dd68e40c4-20261223`. The Usage line is written as `zcc`. The `-compiler` line still prints `script`. Checked `133824032406`. |
+
+## Parsed patches — product commits `3e7b1f9af0`..`1b088ef8a4`
+
+Added **2026-12-27**. Product HEAD is `1b088ef8a4` (merge of #3468). Wiki clone at the start of this pass is `811f3df` (one commit after `133824032406`). Page sentences written in this pass are wiki `e0f3f93` on branch `fm/z88dk-docs-final` in `wiki-scratch/z88dk.wiki`. That commit is local. It is not on a remote.
+
+The hunk is the fact. `Tool---zcc` was checked against fresh `zcc +zx -h` on this tree. The Version stamp is `v28020-3dd68e40c4-20261223`. The `-compiler` line prints `(sccz80,sdcc,ez80clang,80cc,multi,script)`. `script`, `xcc`, `x80cc`, and `llvmz80` were checked in `src/zcc/zcc.c`.
+
+### Wiki commits `133824032406`..`811f3df`
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `811f3df` | Renames the heading `--reserve-regs-iy__` to `--reserve-regs-iy`. | `Suite-deficiencies`. Already the page. Checked `e0f3f93`. |
+
+### Product commits that change a page
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `903066dfed`, `c852f7897e`, `771534c30b`, `34c5085ad5`, `dd3f4e1056`, `d0fbb5058e`, `6ff862dd33`, `cf91c8a0e5`, `4bac58748b`, `ab7657c07d`, `554c851b2e` | Wide strings: a cast converts a concatenated wide string, an array cast selects the element step, a wide string address initialises `void *` or a wide array, the address of a wide string is not a `char *`, a trailing comma and a later designator stay with the list, a wide string initialises a 16-bit pointer only, a wide literal concatenates and accepts braces, and an unbraced subaggregate takes elements from the enclosing list. | `Compiler---sccz80` "Language on this tree" wide paragraphs. Architecture Guide section 3a. Checked `e0f3f93`. |
+| `1c42eeea64` | `&L"..."` is the array address. A 2-byte struct, a `char` array, and a pointer to one unit are not that array. `&L"..."[i]` is one wide unit. | `Compiler---sccz80` wide string sentence. Architecture Guide section 3a. Checked `e0f3f93`. |
+| `cac3a7b343` | A file-scope object with the derived `st_<function>___func__` name is a second definition error, not the implicit `__func__` array. | `Compiler---sccz80` `__func__` paragraph. Architecture Guide section 3a. Checked `e0f3f93`. |
+| `d62f373e54`, `6b0ba19ece` | Pointer arithmetic on a row of an array and on a constant pointer scales by the element size. A static initialiser cast tail can cross lines. | `Compiler---sccz80` pointer scaling sentence. Architecture Guide sections 3a and 8 current record. Checked `e0f3f93`. |
+| `76b0e67ed9`, `cc10efd725`, `dbc8817420` | The unsigned-char shift and shift-xor stay on the 16-bit ladder. The byte matcher is deleted. The suite locks the wide ladder. The guide states the wide ladder. | No wiki page states the old byte path. Guide section 8 current record. Checked `e0f3f93`. |
+| `0469c97b9a` (#3454) | A block `extern` names the file-scope object and cannot have an initialiser. An array of an incomplete struct is an error. A full operand stack is an error. The macro name is the defined flag. | `Compiler---sccz80` "C90 with gaps" covers the accepted forms. No old sentence. Guide current record. Checked `e0f3f93`. |
+| `a22457f5b8` (#3457) | Drops the deferred store fields and dead fields, functions and duplicate paths. The language output is unchanged. | Architecture Guide current record. No wiki sentence names the dropped fields. Checked `e0f3f93`. |
+| `66aceffe18`, `081744172a`, `a359a884e8` | Previous pass docs: sccz80 C90 and C99 gaps, struct return, designator and byte count, and the zcc help index. | Already recorded in the follow-up note above. Checked `e0f3f93`. |
+| `90e1ed8895`, `bf8ed632bc` | Removes the dangling `c_fold_hold` test from the cast-tail scan and shares the static fallback constant attempt. No user-visible language change. | No page. |
+| `effa673ec8`, `2d9fcf7234`, `de188916a3`, `39600dfbd3`, `68eadc0c41` | Calls through function pointers: `(*pp)(x)`, `q = *fp` and `(***fp)(x)` load the pointer; arguments, register arguments and results follow the pointer type, including signed char and `__z88dk_fastcall`; a stepped pointer stays correct among call arguments. | `Compiler---80cc` function pointer paragraph. `Compiler-support` 80cc calling conventions. Checked `e0f3f93`. |
+| `c9d25c51a6`, `77825e575d`, `644758875a` | `__func__` is a `const char` array with function name length plus the NUL. A local hides it. A file-scope use is unknown. A wrong-shape object with the derived name is not the predefined identifier. | `Compiler---80cc` `__func__` paragraph. `doc/80cc_c23.md` C99 `__func__` row. Checked `e0f3f93`. |
+| `8fc9d7d8b0`, `d556ed7260`, `cd84906586`, `f76c9992c7`, `4854b8738e` | An automatic aggregate initialiser that reads its own object sees it zeroed, with leaves stored in list order. A long list is block-zeroed before its explicit leaves are stored. A global leaf is allowed. | `Compiler---80cc` initialiser paragraph. `doc/80cc_c23.md` Run-time initialisers row. Checked `e0f3f93`. |
+| `9bc84a5e5f`, `9041a6d331`, `1b247f5f43` | A block `extern`, block enumerator, enum tag and block typedef have block scope. A block typedef takes no frame space. A second storage class and a block `extern` initialiser are errors. | `Compiler---80cc` block scope paragraph. Architecture Guide / `doc/80cc_c23.md` Conformance details. Checked `e0f3f93`. |
+| `52d4483d6b`, `1ec897e2b7`, `3074c10f24`, `72e7ce6941` | Type specifiers may come in any order. A storage class may follow a qualifier or type keyword. A parameter is in scope for later declarators. `far`, `near`, `register` and `auto` are object names once in scope. | `Compiler---80cc` block scope and specifier paragraph. `doc/80cc_c23.md` Older code and Conformance details. Checked `e0f3f93`. |
+| `285f8ff850`, `4346529dab`, `b07a76e9ab` | Stacked labels all name the loop that follows. Stacked loop names use the whole name buffer. | `Compiler---80cc` language overview and `doc/80cc_c23.md` named loops row. No old sentence. Checked `e0f3f93`. |
+| `f8764dacc3`, `f042390977`, `e09401a240`, `bedeb26ab4` | A dense word switch of 3 or more cases over a span of at most 256 can use a bias, bounds check and indexed jump table. The size rule compares against the compare chain or `l_case`. The live pointer survives a dispatch or loop exit. | `Compiler---80cc` and `Tool---80cc` jump table sentences. `doc/80cc_c23.md` Switch dispatch. Checked `e0f3f93`. |
+| `037306bfa8`, `0e228dcdd9`, `b1546faf49`, `3ff06ba5bb`, `bf68cb6d94`, `bfd1ee53a3`, `23e907fab9`, `46148584d0`, `ac4be22886`, `10a9f068d3`, `cd94422ae1`, `57cce27c97` | 80cc codegen and type fixes: `_Float16` store conversion, first member/element type, address-constant static pointer, constant pointer step, use counts, bit-field compound assignment, unsigned `sizeof`, narrow bit-field int type, scaled static address, row pointer difference, call result cleanup, constant divide, and values over calls. | No wiki sentence states the old result. `Compiler---80cc` language overview remains the pointer. No edit beyond the pointer and call paragraphs. |
+| `57b7951aba`, `65cbb0054f`, `b1898148fe`, `f71c1dc6d0`, `d8ff066171`, `b61f0aa943`, `74d8165a99`, `f4ea896df7` | 80cc byte spill, char compound assignment, loop counter and `while (n--)` codegen fixes, plus the r800 ADR figures. | No wiki sentence states the old codegen. No platform page. |
+| `f0f504ac00`, `a770d90ffa`, `dde9253980`, `954628436c` | 80cc inlining: a static function with one call from a text scan, small unmarked functions, costed on an optimised clone, and a clone free fix. | `doc/80cc_c23.md` Inlining already states the rules. No wiki page change. |
+| `725f7f541f`, `3a0b12e6a3` | sccz80: a parameter does not hide a typedef in the next declaration, and a local variable hides a typedef of the same name. | `Compiler---sccz80` "C90 with gaps" covers the accepted forms. No old sentence. Guide section 3 current record. Checked `e0f3f93`. |
+| `c4821ec769` (older than this scan) | The zsdcc baseline is SDCC 4.6.0 r16639 in `src/zsdcc/readme.md`. `Tool---zsdcc` named 4.5.0 r15248. | `Tool---zsdcc`. Checked `e0f3f93`. |
+| Probes at `1b088ef8a4` (2026-12-27) | sccz80 promotes an int operand to long and calls `l_long_add` in mixed arithmetic. Constant subexpressions fold, so `1 + j + 3` and `j + 1 + 3` both emit `j + 4`. The help stamps on `Tool---sccz80` and `Tool---80cc` are updated to the tree binaries. | `Suite-deficiencies`, `pi`, `Tool---sccz80`, `Home`, `Glossary`, `Getting-Started`. Checked `e0f3f93`. |
+| `cafc7ebcb4` and tree at `1b088ef8a4` | 80cc passes the far object, far call and far split tests. Far pointers are not sccz80-only. Math32 and Math16 C helpers for stack-only cores are built with sccz80, and zsdcc is Z80-only. | `More-Than-64k`, `Math32`, `Math16`. Checked `e0f3f93`. |
+
+### Skipped
+
+| Source | Why it was left closed |
+|--------|------------------------|
+| `1cb17e7186` | `appmake +cpmdisk`: a last directory entry keeps its length. No page states the old length. |
+| `83f7d226bf` | z80n `l_mult.asm` optimisation. No page states the old sequence. |
+| `f5ef1bc045`, `56910e28e0`, `20d9e16738`, `8624aa7082`, `e0df47992f`, `fac62b1621`, `1fc522ee7e`, `e9edb473c2`, `d4e6ba3f22`, `44e969fdc9`, `e9747732ca`, `1bafbe6644`, `6a6c276f2c`, `658535be6b`, `190fea9a17`, `d269ee2751`, `8ca59f3c20`, `afef42a67e`, `31aa3415e4`, `ba3becf1ad`, `4678131136`, `08a86fcc1a`, `619c2ceb1f` | sccz80 maintainability, removed debug macros and duplicate paths, plus the guide count refresh. No platform page states the old behaviour. |
+| `d8ff066171`.. `b1898148fe` and the other 80cc commits in `3e7b1f9af0`..`1b088ef8a4` not named above | Codegen, register allocation, ADRs, tests, and host tools. No platform page states the old behaviour. |
+
+### 80cc rows backfilled for pages edited in this pass
+
+These commits landed before `3e7b1f9af0` and were in the previous pass's skip line. The pages now state their user-visible result. Checked `e0f3f93`.
+
+| Source | What the patch says | Page |
+|--------|---------------------|------|
+| `de188916a3` (#3429), `effa673ec8`, `2d9fcf7234` | Function pointer calls load the pointer and follow its type; signed char and fastcall arguments and variadic counts survive; a stepped pointer stays correct among call arguments. | `Compiler---80cc`, `Compiler-support`. |
+| `8fc9d7d8b0`, `d556ed7260`, `cd84906586`, `f76c9992c7` | An aggregate initialiser sees its object zeroed and stores leaves in list order. A long list is block-zeroed. | `Compiler---80cc`, `doc/80cc_c23.md`. |
+| `c9d25c51a6`, `77825e575d`, `644758875a` | `__func__` is a const char array, hidden by a local, unknown at file scope, and not replaced by a wrong-shape global. | `Compiler---80cc`, `doc/80cc_c23.md`. |
+| `285f8ff850`, `4346529dab`, `b07a76e9ab` | Stacked loop labels all name the loop that follows. | `Compiler---80cc`, `doc/80cc_c23.md`. |
+| `1b247f5f43`, `52d4483d6b`, `1ec897e2b7`, `3074c10f24`, `9041a6d331` | Block typedef, any-order specifiers, trailing storage class, parameter scope, second storage class and block extern initialiser diagnostics. | `Compiler---80cc`, `Compiler-support`, `doc/80cc_c23.md`. |
+| `f042390977`, `e09401a240` | Dense word switch jump table under the size rule and live pointer across its dispatch. | `Compiler---80cc`, `Tool---80cc`, `doc/80cc_c23.md`. |
+| `f0f504ac00`, `a770d90ffa`, `dde9253980` | 80cc inlining rules in `doc/80cc_c23.md` already checked against the tree. | `doc/80cc_c23.md`. |

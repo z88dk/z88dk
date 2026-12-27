@@ -1,17 +1,17 @@
 # sccz80 architecture guide
 
 This is the architecture of sccz80. The C90 declaration reader in section 3
-is the model to keep. Later work maintains that model. It does not add a
-pass, a frame pointer, or a second declaration grammar.
+is the model to keep. Every change maintains that model. A change does not
+add a pass, a frame pointer, or a second declaration grammar.
 
-sccz80 is not a C99 compiler. The features it accepts beyond C90, and the
-features it rejects, are in section 3a. Section 3b names the architectural
-and ABI gaps that remain. Section 3a rejects variable-length arrays,
-variably modified types, and compound literals. z88dk-ucpp implements C99
-preprocessing for this compiler, and it also performs some C23 preprocessor
-work. That work is not switched off for sccz80. zcc -std= does not change
-sccz80 or that preprocessor. __STDC_VERSION__ stays 199901L.
-__STDC_NO_VLA__ is predefined as 1.
+sccz80 accepts C90 apart from the architectural and ABI gaps in section 3b.
+The features it accepts beyond C90, and the features it rejects, are in
+section 3a. Section 3a rejects variable-length arrays, variably modified
+types, and compound literals. z88dk-ucpp implements C99 preprocessing for
+this compiler, and it also performs some C23 preprocessor work. That work
+is not switched off for sccz80. zcc -std= does not change sccz80 or that
+preprocessor. __STDC_VERSION__ stays 199901L. __STDC_NO_VLA__ is predefined
+as 1.
 
 sccz80 reads C and writes assembly for several 8-bit CPUs. It has no
 intermediate representation and no register allocator. `z88dk-copt` rewrites
@@ -65,22 +65,22 @@ Consequences:
 
 ## 2. Size and shape of the tree
 
-26,562 lines in 27 files. 21 of those files are C. The counts are the sources
+26,966 lines in 27 files. 21 of those files are C. The counts are the sources
 beside this guide; they go stale, and the sources win. `codegen.c` is the largest
 file. It emits the instructions.
 
 | file | lines | role |
 |---|---:|---|
 | `codegen.c` | 6,578 | instruction emission |
-| `declparse.c` | 3,920 | declarations and specifiers |
-| `const.c` | 2,502 | literals, `sizeof`, folding |
-| `plunge.c` | 1,654 | binary expressions |
-| `primary.c` | 1,297 | primaries |
+| `declparse.c` | 3,934 | declarations and specifiers |
+| `const.c` | 2,508 | literals, `sizeof`, folding |
+| `plunge.c` | 1,720 | binary expressions |
+| `primary.c` | 1,321 | primaries |
 | `main.c` | 1,403 | options, CPU, driver |
-| `expr.c` | 1,448 | expression precedence |
+| `expr.c` | 1,458 | expression precedence |
 | `stmt.c` | 1,183 | statements |
 | `callfunc.c` | 634 | call arguments |
-| `declinit.c` | 2,001 | initialisers |
+| `declinit.c` | 2,284 | initialisers |
 | `io.c` | 339 | character source |
 | `cdbfile.c` | 368 | debug records |
 | `preproc.c` | 749 | directives left after ucpp |
@@ -92,7 +92,7 @@ file. It emits the instructions.
 | `cpp_invoke.c` | 94 | spawn `z88dk-ucpp` |
 | `misc.c` | 176 | small helpers |
 | `while.c` | 77 | loop helper |
-| headers | 1,172 | `define.h` 517, `ccdefs.h` 416, `data.h` 107, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
+| headers | 1,173 | `define.h` 517, `ccdefs.h` 417, `data.h` 107, `codegen.h` 67, `io.h` 47, `misc.h` 18 |
 
 ---
 
@@ -196,7 +196,7 @@ The object goes in `rodata_compiler`, the same place as a leading `const`.
 the address. Words after the address are the cell type, not the port name.
 The reader discards `const`, `volatile`, `unsigned`, `signed`, `char`,
 `short`, `int`, and `long` there. `unsigned __sfr` keeps that order.
-`__sfr __at` and then `__banked` also keeps the old order.
+`__sfr __at` and then `__banked` are also accepted.
 
 `enum`, `struct`, and `union` also keep a trailing qualifier on this
 declaration.
@@ -232,6 +232,10 @@ Accepted:
 - `_Bool`. A stored non-zero value becomes 1. A stored zero stays 0.
 - A wide character literal and a wide string literal. The prefix is `L`.
   The code unit is 16 bits. `sizeof(L'A')` is 2. `sizeof(L"AB")` is 6.
+  A wide string, or `&L"..."[i]`, initialises `void *` or a pointer to
+  one 16-bit integer element. `&L"..."` is the array address, so it
+  initialises `void *` or a pointer to an array of wide elements. A cast
+  in front of the string is the conversion.
 - A known-size automatic aggregate may initialise scalar leaves at run time.
   An unsized aggregate, a non-constant bitfield, and a compound literal stay
   rejected.
@@ -240,8 +244,10 @@ Accepted:
   The enum is that type. A colon that is not a type stays a bit-field width.
 - `__func__` is the function name as a `static const char` array, emitted
   when its address is used. `sizeof(__func__)` is the length of that name
-  plus a NUL and emits no data. A static initialiser and a file-scope use do
-  not see the name.
+  plus a NUL and emits no data. A local of that name hides it. A static
+  initialiser and a file-scope use do not see the name. A file-scope
+  object with the derived `st_<function>___func__` name is a second
+  definition error, not that array.
 - A hexadecimal floating constant requires a `p` exponent and one hex digit.
   Without the exponent, `0x10` stays an integer. The target bytes come from
   the hex digits.
@@ -293,10 +299,10 @@ applied unless the preprocessor is given that switch. zcc does not pass it.
 
 ## 3b. Gaps that remain
 
-The C90 forms closed by parts 1 to 4 are accepted on this tree. The parser
-still emits code as it reads. It does not keep a function body for a later
-pass. A struct return is the sccz80 pointer convention. The classic
-libraries share that convention. The other gaps are forms this compiler keeps.
+sccz80 accepts the C90 forms in this tree. The parser emits code as it
+reads. It does not keep a function body for a later pass. A struct return
+is the sccz80 pointer convention. The classic libraries share that
+convention. These gaps are forms the compiler keeps.
 
 ### Struct and union return
 
@@ -399,8 +405,8 @@ There is no `CONVERT_*` ladder. Integer widening is the width code in
 `codegen.c`. Decimal conversions are `zconvert_to_decimal`,
 `zconvert_from_decimal`, and `zconvert_stacked_to_decimal`. `long` and
 `long long` use `zconvert_to_long` and `zconvert_to_llong`. When reviewing a
-conversion, check which helper the operator calls. Mixing widths is where
-these bugs have historically come from.
+conversion, check which helper the operator calls. Mixing widths causes
+these bugs.
 
 ### `Type` — structure and size
 
@@ -429,11 +435,10 @@ should understand first. An `LVALUE` is simultaneously:
   `indirect_kind`, `ptr_type`, and `is_const` / `const_val` /
   `int_const_val`;
 * the *pending operation* — `binop`, a function pointer to the operator that should
-  be emitted once both operands exist;
-The deferred store (`stage_add`, `stage_add_ltype`) is gone. Its reader was
-removed on 2018-03-29 (`8d961654bd`, "Remove the range checking for a bit").
-Do not store those fields again. An in-place update of `x = a + b` would be a
-new pass over the stage buffer. `binop` is still cleared at expression
+  be emitted once both operands exist.
+
+The compiler emits a store when it reaches the store expression. It does
+not keep a deferred store buffer. `binop` is cleared at expression
 boundaries, and those clears stay.
 
 ---
@@ -504,8 +509,8 @@ third value live outside the stack is expensive and usually illegal.
 ### lvalues and rvalues
 
 `getloc` and friends compute an address and then load it into the primary for
-an rvalue use. `stage_add` used to hold that address for a deferred store. The
-reader was removed in 2018, and the field is gone. Do not bring the store back.
+an rvalue use. The compiler emits a store directly when it parses the store
+expression. It does not hold the address in a deferred store buffer.
 
 ### Per-Kind operator surface
 
@@ -709,7 +714,7 @@ individually selectable and off by default.
 
 This is the correct place to put "same semantics, faster sequence" work: the flags
 are already plumbed through, and each one is a bounded change with an obvious
-opt-out for reviewers who want the old size behaviour.
+opt-out for reviewers who want the size behaviour.
 
 `OPT_SWITCH_BYTE` (`switchbyte`, and therefore `all`) emits the char
 compare chain for an `int` or `short` switch of 1..8 labels when every
@@ -772,9 +777,9 @@ helper inlines are separate: they expand the call points and sit behind
 
 The `inline` keyword is accepted and does not substitute a call. Beyond
 constant folding in `const.c`, sccz80 does not inline, eliminate common
-subexpressions, optimise loops, or reduce strength. The `stage_add` deferred
-store was removed in 2018 and must not return. Call-site helper inlines stay
-in `z88dk-copt`. That is the design, not an omission to be corrected.
+subexpressions, optimise loops, or reduce strength. A store is emitted
+directly and is not deferred. Call-site helper inlines stay in
+`z88dk-copt`. That is the design, not an omission to be corrected.
 
 ---
 
@@ -817,9 +822,8 @@ These are the places a change is most likely to go wrong.
   16-bit path and not the 8-bit or 32-bit path is the single most common shape of
   regression, and it fails silently by producing a plausible wrong value.
 * **The `LVALUE` `binop` field.** Correctness depends on every parse path
-  clearing pending operator state at the right moment. The deferred store
-  (`stage_add`) died in 2018 and is not part of this model. This is where the
-  narrow-type and comparison bugs of recent history lived.
+  clearing pending operator state at the right moment. This is a common
+  source of narrow-type and comparison bugs.
 * **Conversion helpers.** There is no `CONVERT_*` ladder. Decimal conversions
   are the `zconvert_*` functions, and `long` / `long long` use
   `zconvert_to_long` and `zconvert_to_llong`. A conversion that calls the
