@@ -20,13 +20,14 @@
  *
  * The C name is the same for every compiler. A written call is the
  * callee. The plain symbol stays caller-cleanup, so a function
- * pointer can use it. sccz80 and 80cc declare the callee
- * __smallc __z88dk_callee. SDCC declares it __z88dk_callee.
- * aes128_encrypt is defc'd to asm_aes128_encrypt_smallc.
- * _aes128_encrypt is defc'd to asm_aes128_encrypt_sdcc.
- * aes128_encrypt_callee is the smallc callee.
- * _aes128_encrypt_callee is the right-to-left callee.
- * setkey, decrypt, and the aes256 names follow that.
+ * pointer can use it. The pointer type carries __smallc. Without
+ * that, SDCC pushes right to left. Classic SDCC uses the same
+ * __smallc entries as sccz80 and 80cc. _name is that entry. ___name is the same
+ * entry for the classic clang bridge.
+ * aes128_encrypt, _aes128_encrypt and ___aes128_encrypt are
+ * asm_aes128_encrypt_smallc. The callee names are
+ * asm_aes128_encrypt_callee. setkey, decrypt, and the aes256
+ * names follow that.
  * asm_aes128_encrypt is the register core (HL = block, DE = context).
  * aes256 uses that core's round steps. There is no second S-box.
  *
@@ -63,18 +64,18 @@ typedef struct { uint8_t rk[240]; } aes256_ctx;   /* 15 * 16, Nr = 14 */
 
 #ifdef __SDCC
 
-extern void aes128_setkey(aes128_ctx *ctx, const uint8_t *key);
-extern void aes128_setkey_callee(aes128_ctx *ctx, const uint8_t *key) __z88dk_callee;
-extern void aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]);
-extern void aes128_encrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_callee;
-extern void aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]);
-extern void aes128_decrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __z88dk_callee;
-extern void aes256_setkey(aes256_ctx *ctx, const uint8_t *key);
-extern void aes256_setkey_callee(aes256_ctx *ctx, const uint8_t *key) __z88dk_callee;
-extern void aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]);
-extern void aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_callee;
-extern void aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]);
-extern void aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __z88dk_callee;
+extern void aes128_setkey(aes128_ctx *ctx, const uint8_t *key) __smallc;
+extern void aes128_setkey_callee(aes128_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void aes128_encrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes128_encrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes128_decrypt(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes128_decrypt_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes256_setkey(aes256_ctx *ctx, const uint8_t *key) __smallc;
+extern void aes256_setkey_callee(aes256_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 
 #ifndef __STDC_ABI_ONLY
 #define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)

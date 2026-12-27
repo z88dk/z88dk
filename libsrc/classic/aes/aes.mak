@@ -1,28 +1,45 @@
-AES_AFILES := aes_xtime.asm aes128_setkey.asm aes128_encrypt.asm aes128_decrypt.asm aes256_setkey.asm aes256_encrypt.asm aes256_decrypt.asm
+# Classic AES. One object per entry, same split as classic/crc.
+#
+# Round cores stay in the CPU directory. Each public entry is its own
+# file there: <name>.asm is the smallc caller-cleanup preamble and
+# <name>_callee.asm is the smallc callee. Classic SDCC uses those
+# entries. _name is a second label on the same preamble, and ___name
+# is the classic clang alias. There is no right-to-left object.
 
-AES_OBJECTS := $(AES_AFILES:.asm=.o)
+AES_OBJECTS := \
+	aes_xtime.o \
+	asm_aes128_decrypt.o \
+	asm_aes128_encrypt.o \
+	asm_aes128_setkey.o \
+	asm_aes256_decrypt.o \
+	asm_aes256_encrypt.o \
+	asm_aes256_setkey.o \
+	aes128_decrypt.o \
+	aes128_decrypt_callee.o \
+	aes128_encrypt.o \
+	aes128_encrypt_callee.o \
+	aes128_setkey.o \
+	aes128_setkey_callee.o \
+	aes256_decrypt.o \
+	aes256_decrypt_callee.o \
+	aes256_encrypt.o \
+	aes256_encrypt_callee.o \
+	aes256_setkey.o \
+	aes256_setkey_callee.o
 
-AES_OBJS := \
-	$(addprefix classic/aes/obj/z80/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/ixiy/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/r2ka/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/r4k/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/z80n/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/z180/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/ez80_z80/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/kc160/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/8080/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/8085/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/vm1/,$(AES_OBJECTS)) \
-	$(addprefix classic/aes/obj/gbz80/,$(AES_OBJECTS))
+AES_CPUS := z80 ixiy r2ka r4k z80n z180 ez80_z80 kc160 8080 8085 vm1 gbz80
+
+AES_OBJS := $(foreach cpu,$(AES_CPUS),$(addprefix classic/aes/obj/$(cpu)/,$(AES_OBJECTS)))
 
 OBJS += $(AES_OBJS)
 CLEAN += classic-aes-clean
 
-# One directory per CPU. z80-family objects assemble classic/aes/z80.
-# These rules are expanded before buildbit so they win the stem tie.
+# $(1) object cpu, $(2) assembler flags, $(3) source directory.
+# Defined before buildbit. Equal stems would otherwise assemble
+# classic/aes/%.asm, and these sources live in the CPU directory.
 define aes_cpu_rule
 classic/aes/obj/$(1)/%.o: classic/aes/$(3)/%.asm | classic/aes/obj/$(1)
+	$$(Q)mkdir -p $$(dir $$@)
 	$$(Q)$$(ASSEMBLER) $(2) -I$$(Z88DK_LIB) -Iclassic/aes -D__CLASSIC $$(AFLAGS) -o=$$@ $$<
 endef
 
@@ -41,16 +58,16 @@ $(eval $(call aes_cpu_rule,gbz80,-mgbz80,gbz80))
 
 $(eval $(call buildbit,classic/aes,z80,test))
 $(eval $(call buildbit,classic/aes,ixiy,test,-Ca-IXIY,-IXIY))
-$(eval $(call buildbit,classic/aes,8080,test,-clib=8080,-m8080))
-$(eval $(call buildbit,classic/aes,8085,test,-clib=8085,-m8085))
-$(eval $(call buildbit,classic/aes,vm1,test,-clib=vm1,-mvm1))
-$(eval $(call buildbit,classic/aes,gbz80,test,-clib=gbz80,-mgbz80))
 $(eval $(call buildbit,classic/aes,r2ka,test,-clib=rabbit,-mr2ka))
 $(eval $(call buildbit,classic/aes,r4k,test,-clib=rabbit4k,-mr4k))
 $(eval $(call buildbit,classic/aes,z80n,test,-clib=z80n,-mz80n))
 $(eval $(call buildbit,classic/aes,z180,test,-clib=z180,-mz180))
 $(eval $(call buildbit,classic/aes,ez80_z80,test,-clib=ez80_z80,-mez80_z80))
 $(eval $(call buildbit,classic/aes,kc160,test,-clib=kc160,-mkc160))
+$(eval $(call buildbit,classic/aes,8080,test,-clib=8080,-m8080))
+$(eval $(call buildbit,classic/aes,8085,test,-clib=8085,-m8085))
+$(eval $(call buildbit,classic/aes,vm1,test,-clib=vm1,-mvm1))
+$(eval $(call buildbit,classic/aes,gbz80,test,-clib=gbz80,-mgbz80))
 
 classic-aes: $(AES_OBJS)
 
