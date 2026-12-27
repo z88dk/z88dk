@@ -1,5 +1,5 @@
 /* A pointer to one type used as a pointer to another without a cast is warned about in an argument, an initialiser
-   and a return, as in an assignment. The Makefile counts the warnings: 15 with BAD, and none without. */
+   and a return, as in an assignment. The Makefile counts the warnings: 17 with BAD, and none without. */
 #include <stddef.h>
 
 struct a { int x; } sa;
@@ -31,7 +31,13 @@ void args(int *q, void (*fp)(char *))
     fp(q);
     l1 = q;
 }
+char s1[3];
+unsigned char *g7 = s1;
+int *g8 = "ab";
 #else
+unsigned char *u1 = "ab", *u2[2] = { "a", ("b") };
+struct { const unsigned char *p; } u3 = { "ab" };
+void ustr(void) { const unsigned char *l = "ab"; static unsigned char *k = "ab"; unsigned char *m2[1] = { "ab" }; }
 char *g1 = c, *g2 = &c[1], *g3[2] = { "a", 0 }, *g4 = (char *)&i, *g5 = NULL;
 char (*g6)[4] = m, (*g7)[3] = &"ab";
 int  (*g8)[3] = &ia, (*g9)[3] = &L"ab", (*g10)(int) = f1, (*g11)(int) = &f1;

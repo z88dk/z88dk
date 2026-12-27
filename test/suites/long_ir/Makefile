@@ -3203,7 +3203,7 @@ ptrwarn.ok: ptrwarn.c
 	@n=`zcc +test -vn -compiler=80cc -c $< -o ptrwarn.o 2>&1 | grep -c 'incompatible-pointer-types'`; \
 	[ $$n = 0 ] || { echo "ptrwarn: $$n warnings for valid code"; exit 1; }
 	@n=`zcc +test -vn -compiler=80cc -DBAD -c $< -o ptrwarn.o 2>&1 | grep -c 'incompatible-pointer-types'`; \
-	[ $$n = 15 ] || { echo "ptrwarn: $$n warnings, not 15"; exit 1; }
+	[ $$n = 17 ] || { echo "ptrwarn: $$n warnings, not 17"; exit 1; }
 	@touch $@
 all: cforms_reject.ok
 cforms_reject.ok: cforms_reject.c

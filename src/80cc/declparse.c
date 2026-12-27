@@ -2710,7 +2710,7 @@ Node *declare_local(int local_static, int leading)
                         if ( expr_type->kind == KIND_VOID ) {
                             warningfmt("void","Assigning from a void expression");
                         }
-                        check_pointer_conversion("Initialising", type, expr_type);
+                        check_pointer_initialiser(type, expr_type, pair->node);
                         check_pointer_namespace(type, expr_type);
                         if ( ispointer(expr_type) && !ispointer(type) ) {
                             UT_string  *str;
@@ -4325,6 +4325,15 @@ void check_pointer_conversion(const char *what, Type *to, Type *from)
     type_describe(to, str);
     warningfmt("incompatible-pointer-types", "%s", utstring_body(str));
     utstring_free(str);
+}
+
+/* The same for an initialiser. A string literal can initialise a pointer to any character type. */
+void check_pointer_initialiser(Type *to, Type *from, Node *value)
+{
+    if ( value && value->ast_type == AST_STR_LIT && from && ispointer(from) && from->ptr && from->ptr->kind == KIND_CHAR
+         && ispointer(to) && to->ptr && to->ptr->kind == KIND_CHAR )
+        return;
+    check_pointer_conversion("Initialising", to, from);
 }
 
 void check_pointer_namespace(Type *lhs, Type *rhs)
