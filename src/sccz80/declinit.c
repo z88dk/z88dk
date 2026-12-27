@@ -1746,6 +1746,16 @@ static int cast_tail_outside(int from)
     return result;
 }
 
+/* 1 when the leaf is a constant. The store and the miss stay
+   with the caller: this helper cannot see those labels. */
+static int init_const_attempt(double *value, uint64_t *int_value,
+                              int *int_value_valid, Kind *valtype,
+                              Type *type)
+{
+    return constexpr_exact(value, int_value, int_value_valid, valtype,
+                           (nc_auto && nc_scalar(type)) ? 0 : 1, NULL);
+}
+
 static int init_leaf(Type *type, int dump)
 {
     double value;
@@ -1928,8 +1938,8 @@ static int init_leaf(Type *type, int dump)
                     lptr = klptr;
                 else
                     lptr = cast_at;
-                if (constexpr_exact(&value, &int_value, &int_value_valid,
-                                    &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                if (init_const_attempt(&value, &int_value, &int_value_valid,
+                                       &valtype, type))
                     goto constdecl;
                 goto init_leaf_miss;
             }
@@ -1977,8 +1987,8 @@ again:
                 named = init_next_is_name();
             if (!named) {
                 lptr = tail ? leaf_at : klptr;
-                if (constexpr_exact(&value, &int_value, &int_value_valid,
-                                    &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+                if (init_const_attempt(&value, &int_value, &int_value_valid,
+                                       &valtype, type))
                     goto constdecl;
                 goto init_leaf_miss;
             }
@@ -1992,8 +2002,8 @@ again:
         if (trailing_cast && leading_cast && ispointer(leading_cast)
             && init_line_spent(lptr) && init_next_scaled_operand()) {
             lptr = cast_at;
-            if (constexpr_exact(&value, &int_value, &int_value_valid,
-                                &valtype, (nc_auto && nc_scalar(type)) ? 0 : 1, NULL))
+            if (init_const_attempt(&value, &int_value, &int_value_valid,
+                                   &valtype, type))
                 goto constdecl;
             goto init_leaf_miss;
         }
