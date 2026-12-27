@@ -3494,7 +3494,9 @@ static int get_parameter_size(Type *functype, Type *type)
    The bytes are written on the first use of the address. sizeof only
    needs the type size, so an unused name adds no rodata.
    An initialiser (static const char *p = __func__) does not see it.
-   init() looks up the raw global name, as it does for any local static. */
+   init() looks up the raw global name, as it does for any local static.
+   A file-scope object already using the derived name is another
+   definition. The marker is set only on the array created here. */
 void implicit_func(void)
 {
     char namebuf[NAMESIZE * 2 + 10];
@@ -3507,8 +3509,14 @@ void implicit_func(void)
         return;
     len = strlen(currfn->name);
     snprintf(namebuf, sizeof(namebuf), "st_%s_%s", currfn->name, "__func__");
-    if (findglb(namebuf) != NULL)
+    sym = findglb(namebuf);
+    if (sym != NULL) {
+        /* A compiler-created array (marker set) is this identifier.
+           Anything else with the derived name is a second definition. */
+        if (!sym->implicit_func)
+            multidef("__func__");
         return;
+    }
     elem = CALLOC(1, sizeof(*elem));
     elem->kind = KIND_CHAR;
     elem->size = 1;
