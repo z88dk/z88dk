@@ -16,7 +16,7 @@ asm_aes256_decrypt_callee:
     pop     de
     pop     bc
     push    hl
-    ld      hl, de
+    ex      de, hl
     ld      de, bc
     jp      asm_aes256_decrypt
 

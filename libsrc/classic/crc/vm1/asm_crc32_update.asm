@@ -61,6 +61,6 @@ crc32_nox:
 
 crc32_store:
     pop     hl
-    ld      hl, de
+    ex      de, hl
     ld      de, bc
     ret
