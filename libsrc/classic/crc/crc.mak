@@ -21,6 +21,21 @@ CLEAN += classic-crc-clean
 
 # CPU directories win over classic/crc/%.asm when the stem length ties.
 # These rules have to be expanded before buildbit's generic pattern.
+# z80-family objects assemble classic/crc/z80.
+define crc_z80_rule
+classic/crc/obj/$(1)/%.o: classic/crc/z80/%.asm | classic/crc/obj/$(1)
+	$$(Q)$$(ASSEMBLER) $(2) -I$$(Z88DK_LIB) -Iclassic/crc -D__CLASSIC $$(AFLAGS) -o=$$@ $$<
+endef
+
+$(eval $(call crc_z80_rule,z80,))
+$(eval $(call crc_z80_rule,ixiy,-IXIY))
+$(eval $(call crc_z80_rule,r2ka,-mr2ka))
+$(eval $(call crc_z80_rule,r4k,-mr4k))
+$(eval $(call crc_z80_rule,z80n,-mz80n))
+$(eval $(call crc_z80_rule,z180,-mz180))
+$(eval $(call crc_z80_rule,ez80_z80,-mez80_z80))
+$(eval $(call crc_z80_rule,kc160,-mkc160))
+
 classic/crc/obj/8080/%.o: classic/crc/8080/%.asm | classic/crc/obj/8080
 	$(Q)$(ASSEMBLER) -m8080 -I$(Z88DK_LIB) -Iclassic/crc -D__CLASSIC $(AFLAGS) -o=$@ $<
 

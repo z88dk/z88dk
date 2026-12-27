@@ -2,9 +2,14 @@
 ; Reflected CRC-32, polynomial 0xEDB88320. Size core: one right-shift
 ; step under an 8-trip djnz, not the unrolled speed sequence.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; Z80 family. z180, z80n, ez80, rabbit, kc160, and ixiy assemble this
+; file. ixiy passes -IXIY, and the source still writes IX.
 ; State stays in DEHL (D is bits 31-24, L is bits 7-0). IX is the
-; source. BC is the count. asm_crc32_update returns the new CRC in
-; DEHL and does not apply init or the final XOR.
+; source. BC is the count. srl/rr and djnz are native on Z80.
+; asm_crc32_update returns the new CRC in DEHL and does not apply
+; init or the final XOR.
 ;
 ; smallc stack, low address first: ret, n, buf, crc low, crc high.
 ; sdccdecl stack: ret, crc low, crc high, buf, n.

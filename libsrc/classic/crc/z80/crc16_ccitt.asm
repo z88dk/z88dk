@@ -2,8 +2,13 @@
 ; CRC-16/CCITT-FALSE. Polynomial 0x1021, non-reflected. Size core:
 ; one add hl,hl step under an 8-trip djnz, not eight pasted steps.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; Z80 family. z180, z80n, ez80, rabbit, kc160, and ixiy assemble this
+; file. ixiy passes -IXIY, and the source still writes IX.
 ; State stays in HL (H is bits 15-8). IX is the source. BC is the
-; count. asm returns the new CRC in HL and does not apply init.
+; count. add hl,hl and djnz are the step. asm returns the new CRC
+; in HL and does not apply init.
 ; crc16_ccitt() starts at 0xFFFF. xorout is 0.
 ;
 ; smallc stack, low address first: ret, n, buf, crc.
