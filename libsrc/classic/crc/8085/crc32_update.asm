@@ -1,7 +1,13 @@
 ;
 ; 8085 CRC-32 size core. Same BC:DE state and stack count as the
 ; 8080 core. The source byte is ld a,(hl+), which is ld a,(hl) / inc hl.
-; The shift stays or a / rra. There is no rl de.
+;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; The reflected step is a logical right shift. rl de rotates DE left
+; through carry (10 cycles). sra hl is an arithmetic shift that copies
+; bit 15. The optshape 8085 size reference uses neither. The step is
+; or a / rra through A.
 ;
 ; Where DE is dead, a stack address is ld de,sp+n / ex de,hl (LDSI).
 ; ld hl,sp+n is the longer ex / LDSI / ex form, used only while DE

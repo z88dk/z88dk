@@ -1,8 +1,15 @@
 ;
 ; 8085 CRC-8. State in L, source in DE, count in BC. H is cleared
-; on entry. Where DE is dead, a stack address is ld de,sp+n /
-; ex de,hl. The sdccdecl CRC is one byte, so the buffer is at SP+3.
+; on entry.
+;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
+; Where DE is dead, a stack address is ld de,sp+n / ex de,hl.
+; The sdccdecl CRC is one byte, so the buffer is at SP+3.
 ; ld a,(de+) walks the buffer. djnz is dec b / jp nz.
+; The step is add a,a (4 cycles). rl de is a 16-bit left rotate
+; (10 cycles). sra hl shifts right and copies the sign. The byte
+; step uses neither.
 
     SECTION code_clib
 

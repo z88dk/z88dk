@@ -1,9 +1,15 @@
 ;
 ; 8085 CRC-16/CCITT-FALSE. State in HL, source in DE, count in BC.
+;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; Where DE is dead, a stack address is ld de,sp+n / ex de,hl (LDSI).
 ; ld hl,sp+n is only used while DE is live. The source byte is
 ; ld a,(de+). The bit trip is djnz, which is dec b / jp nz.
-; There is no rl de.
+; rl de rotates DE left through carry at the same 10 cycles as
+; add hl,hl, and it needs a clear carry-in. The state stays in HL,
+; so the step is add hl,hl. sra hl shifts the other way and copies
+; the sign.
 
     SECTION code_clib
 
