@@ -4,6 +4,8 @@
 ; the RS prefix here). Discarded stack words use inc sp, never pop af,
 ; because F bit 3 is the data-bank flag.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.
 

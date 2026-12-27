@@ -4,6 +4,8 @@
 ; djnz is dec b / jr nz. ex (sp),hl is not used. The callee swaps the
 ; buried CRC up with byte stores, then pops it.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; asm entry: HL = crc, DE = source, BC = count, and only the return
 ; is on the stack. Returns HL.
 

@@ -3,6 +3,8 @@
 ; add a,a. ld a,(de+) is ld a,(de) / inc de. djnz is dec b / jp nz.
 ; H is cleared on entry.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; smallc passes the CRC as a word. sdccdecl passes one byte at SP+2,
 ; so the buffer sits at SP+3.
 

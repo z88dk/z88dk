@@ -4,6 +4,8 @@
 ; prefix. ld a,(de+) is ld a,(de) / inc de. djnz is dec b / jp nz.
 ; No pop af: F bit 3 is the data-bank flag.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; asm entry: HL = crc, DE = source, BC = count, and only the return
 ; is on the stack. Returns HL.
 

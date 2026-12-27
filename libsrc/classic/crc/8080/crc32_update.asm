@@ -5,6 +5,8 @@
 ; the optshape size reference. No index registers. The shift is
 ; or a / rra, not a 16-bit rotate.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.
 

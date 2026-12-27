@@ -4,6 +4,8 @@
 ; ex (sp),hl is not used. The shift is srl/rr, one step under an
 ; 8-trip counter, matching the optshape size reference.
 ;
+; Copyright (c) November 2026 Phillip Stevens (feilipu), MIT.
+;
 ; Entry stack for the loop: count, return. HL = source. BC:DE = crc.
 ; Returns DEHL.
 
