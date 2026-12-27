@@ -163,27 +163,24 @@ CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c,$(CFILES)
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
-# 80cc still rejects unary +.
-# fnparam.c adjusts a function parameter to a pointer. 80cc rejects that type.
-# labeltd.c is a label in the typedef namespace. 80cc still rejects it.
-# knrstruct.c passes a K&R struct by value. 80cc still converts it to a pointer.
-# longdouble.c accepts double long and folds (long double)1.5. 80cc
-# accepts long double, and still rejects double long.
-# tentarr.c completes a tentative array. 80cc still leaves it incomplete.
-# implicit.c is an omitted type. 80cc still rejects that declaration.
-# subcomm.c is 2[a]. 80cc still rejects an integer on the left of [].
-# tagblock.c is a block-scope tag. 80cc still keeps one tag scope.
+# fnparam.c adjusts a function parameter to a pointer.
+# labeltd.c is a label in the typedef namespace. 80cc refuses its `if:`, a keyword.
+# knrstruct.c passes a K&R struct by value.
+# longdouble.c accepts double long and folds (long double)1.5.
+# tentarr.c completes a tentative array.
+# implicit.c is an omitted type. 80cc refuses its `sizeof int` and `(far)n`.
+# subcomm.c is 2[a].
+# tagblock.c is a block-scope tag.
 # braceelide.c is C90 brace elision, including a char array written as
-# characters. 80cc accepts the int forms and still rejects that char list.
-# widelit.c is a C90 wide literal. 80cc still rejects the L prefix.
+# characters.
+# widelit.c is a C90 wide literal. 80cc refuses its L'' and its casts to an array.
 # t17_ptrarray.c is a braced wide string on an array of pointers.
-# 80cc still rejects the L prefix.
 # widelit_bad.c, widelit_autoptr.c, widelit_ptrarr.c, widelit_amp*.c and
 # wide_braced_char_ptr_array.c are diagnostics. They are not programs.
 # widelit_false_*.c are casts that do not convert the wide string.
 CFILES := $(filter-out widelit_bad.c widelit_autoptr.c widelit_ptrarr.c widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c wide_braced_char_ptr_array.c widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c,$(CFILES))
 ifeq ($(COMPILER),80cc)
-CFILES := $(filter-out unaryplus.c fnparam.c labeltd.c knrstruct.c longdouble.c tentarr.c implicit.c subcomm.c tagblock.c braceelide.c widelit.c t17_ptrarray.c,$(CFILES))
+CFILES := $(filter-out labeltd.c implicit.c widelit.c,$(CFILES))
 endif
 # longdouble_*.c are rejected specifier combinations. They are not programs.
 # tentarr_*.c check storage and a sizeof that stays incomplete.
@@ -216,6 +213,7 @@ all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genflo
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
 endif
 ifeq ($(COMPILER),80cc)
+all: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false
 all: test_labeldup test_constmod test_constmem test_constmem2 test_arrcast test_vladeny test_badbound test_enumobj test_declspec_sfr test_critical_isr test_funcafter test_funcconst test_specbad test_casefloat test_sizeofinc test_ucnchar test_desigoverlap
 endif
 ifeq ($(filter $(COMPILER),sccz80 80cc),$(COMPILER))
@@ -335,21 +333,21 @@ test_longdouble_bad: longdouble_uns.c longdouble_ll.c longdouble_sig.c longdoubl
 # Pointer, array, function, void and struct unary + are not arithmetic.
 .PHONY: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_widelit_false
 test_widelit_bad: widelit_bad.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_bad.o > widelit_bad.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_bad.o > widelit_bad.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_bad.output
 	rm -f widelit_bad.o widelit_bad.output
 test_widelit_autoptr: widelit_autoptr.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_autoptr.o > widelit_autoptr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_autoptr.o > widelit_autoptr.output 2>&1
 	grep -F "Cannot initialise a pointer from a wide string" widelit_autoptr.output
 	rm -f widelit_autoptr.o widelit_autoptr.output
 test_widelit_ptrarr: widelit_ptrarr.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o widelit_ptrarr.o > widelit_ptrarr.output 2>&1
 	grep -F "Cannot initialise an array from a wide string" widelit_ptrarr.output
 	rm -f widelit_ptrarr.o widelit_ptrarr.output
 test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit_ampstruct.c widelit_ampc2.c widelit_ampint.c widelit_ampstruct_auto.c widelit_ampc2_auto.c widelit_ampint_auto.c
 	@set -e; \
 	for f in widelit_amptr widelit_amplong widelit_ampuchar widelit_ampstruct widelit_ampc2 widelit_ampint widelit_ampstruct_auto widelit_ampc2_auto widelit_ampint_auto; do \
-	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \
 	  if ! grep -F "Cannot initialise a pointer from a wide string" $$f.output >/dev/null; then \
@@ -359,10 +357,11 @@ test_widelit_amptr: widelit_amptr.c widelit_amplong.c widelit_ampuchar.c widelit
 	done
 
 # A cast converts a wide string only when that string is the operand.
+# In widelit_false_call it is an argument, for which 80cc only warns.
 test_widelit_false: widelit_false_sizeof.c widelit_false_addptr.c widelit_false_cond.c widelit_false_comma.c widelit_false_sizeof_arr.c widelit_false_call.c
 	@set -e; \
-	for f in widelit_false_sizeof widelit_false_addptr widelit_false_cond widelit_false_comma widelit_false_sizeof_arr widelit_false_call; do \
-	  if zcc +test -vn -c -compiler=sccz80 $$f.c -o $$f.o > $$f.output 2>&1; then \
+	for f in widelit_false_sizeof widelit_false_addptr widelit_false_cond widelit_false_comma widelit_false_sizeof_arr $(if $(filter 80cc,$(COMPILER)),,widelit_false_call); do \
+	  if zcc +test -vn -c -compiler=$(COMPILER) $$f.c -o $$f.o > $$f.output 2>&1; then \
 	    echo "accepted: $$f"; exit 1; \
 	  fi; \
 	  if ! grep -F "Cannot initialise a pointer from a wide string" $$f.output >/dev/null; then \
@@ -373,7 +372,7 @@ test_widelit_false: widelit_false_sizeof.c widelit_false_addptr.c widelit_false_
 
 .PHONY: test_wide_braced_char_ptr_array
 test_wide_braced_char_ptr_array: wide_braced_char_ptr_array.c
-	-zcc +test -vn -c -compiler=sccz80 $< -o wide_braced_char_ptr_array.o > wide_braced_char_ptr_array.output 2>&1
+	-zcc +test -vn -c -compiler=$(COMPILER) $< -o wide_braced_char_ptr_array.o > wide_braced_char_ptr_array.output 2>&1
 	grep -F "Cannot initialise a pointer from a wide string" wide_braced_char_ptr_array.output
 	rm -f wide_braced_char_ptr_array.o wide_braced_char_ptr_array.output
 

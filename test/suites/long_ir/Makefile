@@ -1171,7 +1171,13 @@ $(call longir,ptrrow,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k
 $(call longir,addrinit,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,sizeofbits,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,fixedaddr,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,wordwalk,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,cforms,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+$(call longir,statcast,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,firstmember,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
+
+# volvalue: repeated reads and writes through a pointer to a volatile.
+$(call longir,volvalue,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160)
 $(call longir,stepargs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
 $(call longir,f16store,std fp,--math32 -lmath16)
 $(call longir,fnptrregs,std fp 8080 8085 gbz80 vm1 r4k ez80 z80n z180 r800 r2ka r6k kc160,-lm)
@@ -3192,15 +3198,58 @@ constnamed_reject.ok: constnamed_reject.c
 	done
 	@rm -f constnamed_reject.o
 	@touch $@
+all: ptrwarn.ok
+ptrwarn.ok: ptrwarn.c
+	@n=`zcc +test -vn -compiler=80cc -c $< -o ptrwarn.o 2>&1 | grep -c 'incompatible-pointer-types'`; \
+	[ $$n = 0 ] || { echo "ptrwarn: $$n warnings for valid code"; exit 1; }
+	@n=`zcc +test -vn -compiler=80cc -DBAD -c $< -o ptrwarn.o 2>&1 | grep -c 'incompatible-pointer-types'`; \
+	[ $$n = 15 ] || { echo "ptrwarn: $$n warnings, not 15"; exit 1; }
+	@touch $@
+all: cforms_reject.ok
+cforms_reject.ok: cforms_reject.c
+	@zcc +test -vn -compiler=80cc -c $< -o cforms_reject.o >/dev/null 2>&1 || { echo "cforms_reject: the default does not compile"; exit 1; }
+	@for t in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do \
+	  zcc +test -vn -compiler=80cc -DBAD=$$t -c $< -o cforms_reject.o >/dev/null 2>&1 && { echo "cforms_reject: $$t compiles but must not"; exit 1; }; \
+	done; true
+	@n=`zcc +test -vn -compiler=80cc -DWIDEARGS -c $< -o cforms_reject.o 2>&1 | grep -c 'Converting type'`; \
+	[ $$n = 4 ] || { echo "cforms_reject: $$n warnings for wide arguments, not 4"; exit 1; }
+	@rm -f cforms_reject.o
+	@touch $@
 all: addrinit_reject.ok
 addrinit_reject.ok: addrinit_reject.c
 	@zcc +test -vn -compiler=80cc -c $< -o addrinit_reject.o >/dev/null 2>&1 || { echo "addrinit_reject: the default does not compile"; exit 1; }
-	@for t in 'p' 'p+1' '&p[2]' 's.z' 'x' 'sp->v' '&sp->n'; do \
+	@for t in 'p' 'p+1' '&p[2]' 's.z' 'x' 'sp->v' '&sp->n' 's' '(int *)s'; do \
 	  out=$$(zcc +test -vn -compiler=80cc "-DBAD=$$t" -c $< -o addrinit_reject.o 2>&1) && { echo "addrinit_reject: $$t compiles but must not"; exit 1; }; \
 	  echo "$$out" | grep -q 'not a compile-time constant' || { echo "addrinit_reject: $$t failed for another reason: $$out"; exit 1; }; \
 	done
 	@rm -f addrinit_reject.o
 	@touch $@
+# volread_asm: count the accesses to a volatile in each function, `name_N`, and check
+# that each wait is still a loop. See the comment in the source. The gameboy loads
+# a pointer variable, a word and a long through HL, so those are not counted there.
+VOLREAD = volread_z80 volread_z80fp volread_z80o3 volread_8080 volread_gbz80
+volread_z80.asm:   VRF = -Cc-fomit-frame-pointer
+volread_z80fp.asm: VRF = -Cc-fframe-pointer
+volread_z80o3.asm: VRF = -O3
+volread_8080.asm:  VRF = -clib=8080
+volread_gbz80.asm: VRF = -clib=gbz80
+$(addsuffix .asm,$(VOLREAD)): volread_asm.c
+	zcc +test -vn -compiler=80cc $(VRF) -a $< -o $@
+$(addsuffix .ok,$(VOLREAD)): %.ok: %.asm
+	@awk 'function check(  want) { \
+	    if (fn == "") return; \
+	    seen++; want = fn; sub(/.*_/, "", want); \
+	    if (n != want + 0 && !("$*" ~ /gbz80/ && fn ~ /^reg.*(ptr|drop|over)|^(read|write)_(word|long)/)) { print "$<: " fn " has " n " accesses"; bad = 1 } \
+	    if (fn ~ /wait/ && !loop) { print "$<: " fn " is not a loop"; bad = 1 } } \
+	  /^\._/ { check(); fn = $$1 ~ /^\._(wait|read|write|reg)_/ ? substr($$1, 3) : ""; n = loop = 0; split("", lab); next } \
+	  fn == "" { next } \
+	  /^L_.*:/ { sub(/:.*/, "", $$1); lab[$$1] = 1; next } \
+	  !/^\t[a-z]+\t/ || /^\tdef/ { next } \
+	  fn ~ /^reg/ ? /\((hl|bc|de)\+?\)/ : /_(fr|fb|fl|nq|fp|rt|rs|rm|va|port)([^a-z]|$$)/ { n++ } \
+	  $$1 ~ /^(jp|jr|djnz)$$/ { t = $$2; sub(/.*,/, "", t); if (t in lab) loop = 1 } \
+	  END { check(); if (seen != 35) { print "$<: " seen " functions"; bad = 1 } exit bad }' $<
+	@touch $@
+all: $(addsuffix .ok,$(VOLREAD))
 # Incomplete-type diagnostics: the default file must build, and each
 # -DCASE=n must be turned away with the named diagnostic.
 all: parserdiag.ok
@@ -3342,10 +3391,10 @@ ucn_diag.bin: ucn_diag_a.c ucn_diag_b.c ucn_diag_c.c ucn_diag_d.c ucn_diag_e.c
 	  if [ "$$n" = 0 ]; then echo "$(RED)" `date +%H:%M:%S` " Test failure: $$f does not report '$$want' $(RESET)" ; exit 1; fi; \
 	done
 
-# wide and Unicode literal prefixes are refused by name, and an out-of-range octal escape is reported
+# an out-of-range octal escape is reported
 all:	strlit_diag.bin
-strlit_diag.bin: strlit_diag_a.c strlit_diag_b.c strlit_diag_c.c strlit_diag_d.c
-	@for t in "a:the L prefix" "b:the u prefix" "c:the U prefix" "d:Octal escape sequence out of range"; do \
+strlit_diag.bin: strlit_diag_d.c
+	@for t in "d:Octal escape sequence out of range"; do \
 	  f=strlit_diag_$${t%%:*}.c; want="$${t#*:}"; \
 	  zcc +test -vn $(if $(COMPILER),-compiler=$(COMPILER)) -S $$f -o strlit_diag.asm 2> strlit_diag.log; \
 	  n=`grep -c "$$want" strlit_diag.log`; \

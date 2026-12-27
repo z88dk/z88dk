@@ -192,8 +192,10 @@
 ;; #285b2: a dead `ld hl,X` immediately overwritten by another `ld hl,Y` — drop
 ;; the first (HL not read between). `%not %2 (hl)`: ez80's `ld hl,(hl)` READS HL,
 ;; so keep the setup load there. Fires after a const/label store stops consuming
-;; the value it left in HL (gbz80 absolute global stores).
+;; the value it left in HL (gbz80 absolute global stores). A load that 80cc has
+;; marked volatile is made even if its value is not used.
 %title #285b2 drop dead ld hl before ld hl (-3b)
+%not %1 ".*volatile"
 %not %2 (hl) "hl[+-][0-9]+" "[(]hl[+-][0-9]+[)]"
 	ld	hl,%1
 	ld	hl,%2
@@ -203,6 +205,7 @@
 ;; #285b3: a dead `ld hl,X` before a zero-extended byte load into HL. The byte
 ;; load overwrites L and `ld h,0` overwrites H; %2 must not read H or HL.
 %title #285b3 drop dead ld hl before ld l,B;ld h,0 (-3b)
+%not %1 ".*volatile"
 %not %2 h hl (hl) "hl[+-][0-9]+" "[(]hl[+-][0-9]+[)]"
 	ld	hl,%1
 	ld	l,%2
@@ -452,6 +455,7 @@
 ;; side effect). Drop it. Catches a speculative DE:BC park (`ld bc,hl`) whose
 ;; next op reloads BC (e.g. `ld bc,<const>` for a long add).
 %title #285v dead ld bc overwritten by the next ld bc (-2b)
+%not %2 ".*volatile"
 	ld	bc,%2
 	ld	bc,%1
 =

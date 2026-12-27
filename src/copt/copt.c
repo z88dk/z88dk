@@ -407,16 +407,25 @@ static int member_tok_matches(const char* tok, const char* val)
 /* %is  %n tok tok ...   active if %n equals one of the tokens
    %not %n tok tok ...   active if %n equals none of the tokens
    'want' is 1 for %is, 0 for %not. A token may be a literal or a `"regex"`
-   (anchored full-match). Square brackets around the list are optional/ignored. */
+   (anchored full-match). Square brackets around the list are optional/ignored.
+   %n holds the rest of its line, so it may end in a comment: `(hl)\t;volatile`.
+   %not tests it without the comment as well. */
 int check_member(char* pat, char** vars, int want)
 {
     char* val;
     char* p;
+    char  bare[MAXLINE];
     int found = 0;
 
     val = parse_var(&pat, vars, want ? "%is" : "%not");
     if (val == 0)
         return 0;
+    snprintf(bare, sizeof bare, "%s", val);
+    if (!want && (p = strstr(bare, "\t;")) != NULL) {
+        while (p > bare && isspace((unsigned char)p[-1]))
+            p--;
+        *p = 0;
+    }
     p = pat;
     while (*p && !found) {
         char tok[MAXLINE];
@@ -439,7 +448,7 @@ int check_member(char* pat, char** vars, int want)
                 tok[i++] = *p++;
         }
         tok[i] = 0;
-        if (member_tok_matches(tok, val))
+        if (member_tok_matches(tok, val) || (!want && member_tok_matches(tok, bare)))
             found = 1;
     }
     return want ? found : !found;

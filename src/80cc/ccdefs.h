@@ -103,7 +103,7 @@ extern int        constant(LVALUE *lval);
 
 
 extern int        storeq(int length, unsigned char *queue,int32_t *val);
-extern int        qstr(double *val);
+extern int        qstr(double *val, int *esize);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
 extern Type       *expression_type(LVALUE *lv, int is_lvalue);
@@ -177,7 +177,9 @@ extern Type      *make_pointer(Type *base_type);
 extern Type      *make_array(Type *base_type, int32_t len);
 extern Type      *dodeclare(enum storage_type storage);
 extern void       check_tentative_definitions(void);
-extern Node      *declare_local(int local_static);
+extern Node      *declare_local(int local_static, int leading);
+extern int        decl_implicit_int;
+extern int        implicit_int_declarator(void);
 extern int        decl_header_mode, decl_header_simple;
 extern SYMBOL    *decl_header_sym;
 extern void       declare_func_kr(void);
@@ -189,6 +191,7 @@ extern int        type_matches_pointer(Type *t1, Type *t2);
 extern void       parse_addressmod(void);
 extern namespace *get_namespace(const char *name);
 extern void       check_pointer_namespace(Type *lhs, Type *rhs);
+extern void       check_pointer_conversion(const char *what, Type *to, Type *from);
 extern int        isutype(Type *type);
 
 /* error.c */
@@ -352,6 +355,21 @@ extern int      const_object_lvalue(LVALUE *lval);
 extern void     rvalue(LVALUE *lval);
 extern void     rvalue_updated(LVALUE *lval);
 extern struct nodepair *test(int label, int parens);
+/* What a constant expression is worth: see constexpr_value() */
+enum { CONST_NONE, CONST_NUMBER, CONST_ADDRESS };
+typedef struct {
+    SYMBOL     *sym;            /* an address: the symbol, or NULL for a string literal */
+    int32_t     off;            /* and the offset, or the place in the string pool */
+    zdouble     val;            /* a number */
+    uint64_t    ival;
+    long double exact;
+    Kind        kind;
+    char        decimal_only;   /* a number that only `exact` holds in full */
+    Node       *tree;           /* as parsed, and its type */
+    Type       *type;
+} ConstValue;
+extern int      constexpr_value(ConstValue *out);
+extern int      wide_string_mismatch(Type *type, Node *value);
 extern int      constexpr(double *val, Kind *valtype, int flag);
 extern int      constexpr_z(zdouble *val, Kind *valtype, int flag);
 extern int      constexpr_z_exact(zdouble *val, uint64_t *ival, Kind *valtype,
@@ -373,6 +391,9 @@ extern Node    *doasmfunc(char wantbr);
 extern SYMBOL  *findstc(char *sname);
 extern void     stc_declare(const char *sname, SYMBOL *sym);
 extern void     stc_reset(void);
+extern int      stc_mark(void);
+extern struct scope_names *stc_take(int mark, struct scope_names *into);
+extern void     stc_give(const struct scope_names *names);
 extern int      stc_shadows(const char *sname, int level);
 extern int      stc_named(const char *sname);
 extern SYMBOL  *stc_new_symbol(const char *sname, Type *type, enum ident_type id, Kind kind, int is_tag);

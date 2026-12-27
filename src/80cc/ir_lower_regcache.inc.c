@@ -4165,6 +4165,12 @@ static int op_de_clean(const Func *f, const Op *o)
                     && o->mem.kind == IR_MEM_VREG
                     && o->mem.base == g_hc.func_whome
                     && o->mem.offset == 0
+                    /* A stepped word is read into DE, a wider value into DEHL, and a word
+                       that goes to its slot in sp mode is stored through DE. */
+                    && !(o->kind == IR_LD_MEM && dw != 1
+                         && (dw != 2 || o->mem.post_step != 0
+                             || !(fp_active(f) || !vreg_is_spilled(f, o->dst)
+                                  || (f->vregs[o->dst].flags & (IR_VREG_NO_SLOT | IR_VREG_DEAD_SPILL)))))
                     && !(o->kind == IR_ST_MEM && o->src[0] >= 0
                          && o->src[0] < f->n_vregs
                          /* A word store even from a narrowed byte value: the

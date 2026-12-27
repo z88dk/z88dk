@@ -43,7 +43,9 @@ static char   *c_default_categories[] = {
     "invalid-noreturn",
     "linkage-conflict",
     "kr-definition",
-    "empty-parameter-list"
+    "empty-parameter-list",
+    "implicit-int",
+    "incomplete-array"
 };
 static int     c_default_categories_num = sizeof(c_default_categories) / sizeof(c_default_categories[0]);
 

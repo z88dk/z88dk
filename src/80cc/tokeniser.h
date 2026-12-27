@@ -202,6 +202,8 @@ typedef struct {
     char       *text;      /* TK_IDENT name / TK_STRING contents / TK_PRAGMA body /
                               TK_ASM_BLOCK body. Owned by the tokeniser. */
     int        text_len;   /* TK_STRING / TK_ASM_BLOCK length (text not NUL-terminated for those) */
+    int        str_wide;   /* TK_STRING / TK_CHAR written with L, u or U: the bytes of an element (2 or 4), and */
+    char       str_prefix; /* the prefix. The text is then the elements, low byte first. */
     int        str_u8;     /* TK_STRING written with the u8 prefix: its elements are char8_t (unsigned char) */
     /* Source-byte span this token consumed (buffer-mode only;
        -1 / 0 in FILE-mode). Used by the L3 shim layer to advance
@@ -275,6 +277,11 @@ TokenKind  tk_peek_kind_at_lptr(void);
    where the literal corresponds to a specific TokenKind. Returns
    1 on match, 0 otherwise. */
 int        tk_match_kind_at_lptr(TokenKind k);
+
+/* Wide literals: append a code point as elements of esize bytes, or widen a string of
+   UTF-8 bytes. Both return the bytes written. */
+int        tk_put_wide(unsigned char *out, uint32_t cp, int esize);
+int        tk_widen(unsigned char *out, const unsigned char *text, int len, int esize);
 
 /* Peek-and-dispatch on keyword sub-kind. Skips legacy whitespace,
    aligns the singleton tokeniser to lptr, and returns the next

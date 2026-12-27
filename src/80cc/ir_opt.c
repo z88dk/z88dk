@@ -3264,8 +3264,8 @@ int ir_opt_ivsr_mul(Func *f)
    that is left once the call in its body has been removed. The header becomes a
    branch to the exit and the body is unreachable.
    It is a visible change for a program that used the loop as a delay. A loop
-   that reads memory is kept (a spin on a flag), and one over a volatile never
-   gets here. --opt-disable=dead-loop turns it off. */
+   that reads memory is kept (a spin on a flag), and so is one that reads or
+   writes a volatile local. --opt-disable=dead-loop turns it off. */
 static int dead_loop_op_ok(const Op *o)
 {
     switch (o->kind) {
@@ -3345,6 +3345,13 @@ static int dead_loop(Func *f, int h, const int *reach)
             Op *o = &bb->ops[j];
             if (!dead_loop_op_ok(o)) goto out;
             if (o->kind == IR_BR_ZERO || o->kind == IR_BR_COND) has_cond = 1;
+            {
+                int uses[8], nu = ir_op_uses(o, uses, 8);
+                for (int k = 0; k < nu; k++)
+                    if (uses[k] >= 0 && uses[k] < f->n_vregs
+                        && (f->vregs[uses[k]].flags & IR_VREG_VOLATILE))
+                        goto out;
+            }
             if (o->dst >= 0 && o->dst < f->n_vregs) {
                 if (f->vregs[o->dst].flags & (IR_VREG_ADDR_TAKEN | IR_VREG_VOLATILE))
                     goto out;

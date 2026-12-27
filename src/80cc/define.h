@@ -103,6 +103,7 @@ struct type_s {
     int       len;   // Length of the array
 
     int32_t   value; // For enum, goto position, short call value
+    char     *debug_tag; // A tag declared in a block: its name in the debug records
     char     *enum_tag; // An enum, and every object of it: the enum's key, F<file>$<tag>
 
     // bitfields
@@ -125,6 +126,7 @@ struct type_s {
     struct {
         char  hasva;
         char  oldstyle;      // No arguments explicitly listed
+        struct scope_names *names;  // tags and enumerators declared in the parameter list
         int   params_offset;
         int       interrupt;  // IRQ number?
         uint8_t  shortcall_rst;
@@ -145,7 +147,8 @@ extern Type *type_uaccum16, *type_uaccum32;
 enum ident_type {
         ID_VARIABLE = 1,
         ID_GOTOLABEL,
-        ID_ENUM
+        ID_ENUM,
+        ID_STRUCT_TAG   /* a struct or union tag declared in a block */
     };
 
 

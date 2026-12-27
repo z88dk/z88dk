@@ -65,6 +65,15 @@ char *fixed[] = {
 };
 int later[5] = { 1, 2, 3, 4, 5 };
 
+/* an address in an integer of its size */
+int  i_addr = (int)&one;
+unsigned i_sum = (unsigned)&words[1] + 1;
+unsigned i_fn = (unsigned)add1;
+unsigned i_tab[] = { (unsigned)words, (unsigned)&recs[1].c,
+    (unsigned)bytes + 3
+};
+struct { unsigned at; char n; } i_rows[] = { { (unsigned)&one, 1 }, { (unsigned)longs, 2 } };
+
 #define OFF(p, base) ((int)((char *)(p) - (char *)(base)))
 
 static void test_casts(void)
@@ -119,6 +128,18 @@ static int in_block(int k)
     return 0;
 }
 
+static void test_integers(void)
+{
+    static unsigned own = (unsigned)&grid[1][1];
+
+    Assert(i_addr == (int)&one && i_sum == (unsigned)words + 3, "object and sum");
+    Assert((*(fn_t)i_fn)(4) == 5, "function");
+    Assert(i_tab[0] == (unsigned)words && i_tab[1] == (unsigned)&recs[1].c
+           && i_tab[2] == (unsigned)&bytes[3], "table");
+    Assert(i_rows[0].at == (unsigned)&one && i_rows[1].at == (unsigned)longs && i_rows[1].n == 2, "struct");
+    Assert(own == (unsigned)&grid[1][1], "in a function");
+}
+
 static void test_block(void) { Assert(in_block(9) == 0, "in a function"); Assert(*ptr == 10, "pointer"); }
 
 int main(int argc, char *argv[])
@@ -129,6 +150,7 @@ int main(int argc, char *argv[])
     suite_add_test(test_address);
     suite_add_test(test_strings);
     suite_add_test(test_tables);
+    suite_add_test(test_integers);
     suite_add_test(test_block);
     return suite_run();
 }
