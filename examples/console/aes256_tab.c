@@ -16,8 +16,9 @@
  *	The first _tab decrypt calls aes_init_invsbox when its ready
  *	byte is clear. That call also fills the forward table when the
  *	forward ready byte is clear.
- *	A _tab encrypt reads the forward table. Call setkey or
- *	aes_init_sbox before the first encrypt.
+ *	A _tab encrypt reads the forward table. Call setkey, or call
+ *	aes_init_sbox before setkey. aes_init_sbox fills the table only.
+ *	setkey supplies the key schedule and that fill.
  *	AES_USE_TABLE does not retarget &name. A pointer to the plain
  *	name calls the entry with no table. Use the _tab name for a
  *	pointer that must use the table.

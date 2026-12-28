@@ -9,9 +9,11 @@
  * The default entries compute the S-box on the fly. That path has
  * no table and no static state.
  *
- * Define AES_USE_TABLE before this include when you encode more
- * than one block. Filling the S-box costs about the same as one
- * block on the fly. The six call macros then use the _tab entries.
+ * Define AES_USE_TABLE before this include when you encrypt or
+ * decrypt more than one block. Filling the S-box costs about the
+ * same as one block on the fly. Twelve function-like macros are
+ * defined: six plain names and six _tab names. The six plain call
+ * macros then use the _tab entries.
  * Those macros are aes128_setkey, aes128_encrypt, aes128_decrypt,
  * aes256_setkey, aes256_encrypt, and aes256_decrypt.
  * A _tab setkey fills a 256-byte BSS S-box and one ready byte on
@@ -20,12 +22,15 @@
  * and its ready byte. The first decrypt calls aes_init_invsbox
  * when that ready byte is clear. That init also fills the forward
  * S-box when the forward ready byte is clear.
- * A _tab encrypt reads the forward table. Call setkey or
- * aes_init_sbox before the first encrypt.
+ * A _tab encrypt reads the forward table. Call setkey, or call
+ * aes_init_sbox before setkey. aes_init_sbox fills the table only.
+ * setkey supplies the key schedule and that fill.
  * aes_init_sbox and aes_init_invsbox take no arguments. A second
  * call writes the same bytes. Call aes_init_sbox before setkey
  * when you want that fill outside setkey.
- * A program that never names a _tab symbol links neither table.
+ * A program that names no table entry (_tab symbol, aes_init_sbox,
+ * or aes_init_invsbox) links neither table. Calling aes_init_sbox
+ * links the forward table; aes_init_invsbox links both.
  * A _tab encrypt or setkey links the forward table. A _tab decrypt
  * links the inverse table as well.
  * The plain symbol stays caller-cleanup for a function pointer.
