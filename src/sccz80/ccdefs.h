@@ -96,6 +96,8 @@ extern void gen_swap_float(Kind float_type);
 extern void gen_pop_frame(void);
 extern void gen_push_frame(void);
 extern void gen_push_float(Kind typeToPush);
+extern void       gen_pop_float(Kind type);
+extern void       gen_drop_float(Kind type);
 extern void gen_push_primary(LVALUE *lval);
 
 extern int zinterruptoffset(void);

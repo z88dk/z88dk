@@ -409,7 +409,8 @@ int heir1a(LVALUE* lval)
     int falselab, endlab, skiplab;
     LVALUE lval2={0};
     int k;
-    int omitted;
+    int omitted, sp;
+    Kind kept;
 
     k = heir2a(lval);
     if (cmatch('?')) {
@@ -470,13 +471,24 @@ int heir1a(LVALUE* lval)
                 lval->val_type = KIND_INT;
                 lval->ltype = type_int;
             }
+            /* The test of a float destroys it */
+            kept = omitted && kind_is_floating(lval->val_type) ? lval->val_type : KIND_NONE;
+            if (kept != KIND_NONE)
+                gen_push_float(kept);
+            sp = Zsp;
             testjump(lval, falselab = getlabel());
+            if (kept != KIND_NONE)
+                gen_pop_float(kept);
             /* evaluate 'true' expression */
             if (omitted)
                 materialise_omitted_true(lval);
             conditional_true_arm(omitted, lval, &lval2);
             gen_jp_label(endlab = getlabel(), 0);
             postlabel(falselab);
+            if (kept != KIND_NONE) {
+                Zsp = sp;
+                gen_drop_float(kept);
+            }
         } else {
             jumpnc(falselab = getlabel());
             if (omitted)
