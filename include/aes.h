@@ -5,8 +5,18 @@
 #include <sys/compiler.h>
 
 /*
- * AES-128, on the fly. The context is 176 bytes and belongs to the
- * caller. There is no S-box table and no static state.
+ * AES-128 and AES-256. The context belongs to the caller.
+ * The default entries compute the S-box on the fly. That path has
+ * no table and no static state.
+ *
+ * Define AES_USE_TABLE before this include and the six call macros
+ * use the _tab entries. A _tab setkey fills a 256-byte BSS S-box
+ * and one ready byte on first use. A _tab decrypt fills a second
+ * 256-byte inverse and its ready byte.
+ * A program that never names a _tab symbol links neither table.
+ * aes_init_sbox and aes_init_invsbox take no arguments. A second
+ * call writes the same bytes. The plain symbol stays caller-cleanup
+ * for a function pointer. AES_USE_TABLE does not retarget &name.
  *
  * aes128_encrypt and aes128_decrypt update block in place. That block
  * is the state and the output. block must not overlap ctx: the rounds
@@ -76,14 +86,43 @@ extern void aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
 extern void aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 extern void aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
 extern void aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes128_setkey_tab(aes128_ctx *ctx, const uint8_t *key) __smallc;
+extern void aes128_setkey_tab_callee(aes128_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void aes128_encrypt_tab(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes128_encrypt_tab_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes128_decrypt_tab(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes128_decrypt_tab_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes256_setkey_tab(aes256_ctx *ctx, const uint8_t *key) __smallc;
+extern void aes256_setkey_tab_callee(aes256_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void aes256_encrypt_tab(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes256_encrypt_tab_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes256_decrypt_tab(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void aes256_decrypt_tab_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void aes_init_sbox(void);
+extern void aes_init_invsbox(void);
 
 #ifndef __STDC_ABI_ONLY
+#ifdef AES_USE_TABLE
+#define aes128_setkey(ctx, key) aes128_setkey_tab_callee(ctx, key)
+#define aes128_encrypt(ctx, block) aes128_encrypt_tab_callee(ctx, block)
+#define aes128_decrypt(ctx, block) aes128_decrypt_tab_callee(ctx, block)
+#define aes256_setkey(ctx, key) aes256_setkey_tab_callee(ctx, key)
+#define aes256_encrypt(ctx, block) aes256_encrypt_tab_callee(ctx, block)
+#define aes256_decrypt(ctx, block) aes256_decrypt_tab_callee(ctx, block)
+#else
 #define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)
 #define aes128_encrypt(ctx, block) aes128_encrypt_callee(ctx, block)
 #define aes128_decrypt(ctx, block) aes128_decrypt_callee(ctx, block)
 #define aes256_setkey(ctx, key) aes256_setkey_callee(ctx, key)
 #define aes256_encrypt(ctx, block) aes256_encrypt_callee(ctx, block)
 #define aes256_decrypt(ctx, block) aes256_decrypt_callee(ctx, block)
+#endif
+#define aes128_setkey_tab(ctx, key) aes128_setkey_tab_callee(ctx, key)
+#define aes128_encrypt_tab(ctx, block) aes128_encrypt_tab_callee(ctx, block)
+#define aes128_decrypt_tab(ctx, block) aes128_decrypt_tab_callee(ctx, block)
+#define aes256_setkey_tab(ctx, key) aes256_setkey_tab_callee(ctx, key)
+#define aes256_encrypt_tab(ctx, block) aes256_encrypt_tab_callee(ctx, block)
+#define aes256_decrypt_tab(ctx, block) aes256_decrypt_tab_callee(ctx, block)
 #endif
 
 #else
@@ -100,14 +139,43 @@ extern void __LIB__ aes256_encrypt(const aes256_ctx *ctx, uint8_t block[16]) __s
 extern void __LIB__ aes256_encrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
 extern void __LIB__ aes256_decrypt(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
 extern void __LIB__ aes256_decrypt_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void __LIB__ aes128_setkey_tab(aes128_ctx *ctx, const uint8_t *key) __smallc;
+extern void __LIB__ aes128_setkey_tab_callee(aes128_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void __LIB__ aes128_encrypt_tab(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes128_encrypt_tab_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void __LIB__ aes128_decrypt_tab(const aes128_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes128_decrypt_tab_callee(const aes128_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void __LIB__ aes256_setkey_tab(aes256_ctx *ctx, const uint8_t *key) __smallc;
+extern void __LIB__ aes256_setkey_tab_callee(aes256_ctx *ctx, const uint8_t *key) __smallc __z88dk_callee;
+extern void __LIB__ aes256_encrypt_tab(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_encrypt_tab_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void __LIB__ aes256_decrypt_tab(const aes256_ctx *ctx, uint8_t block[16]) __smallc;
+extern void __LIB__ aes256_decrypt_tab_callee(const aes256_ctx *ctx, uint8_t block[16]) __smallc __z88dk_callee;
+extern void __LIB__ aes_init_sbox(void);
+extern void __LIB__ aes_init_invsbox(void);
 
 #ifndef __STDC_ABI_ONLY
+#ifdef AES_USE_TABLE
+#define aes128_setkey(ctx, key) aes128_setkey_tab_callee(ctx, key)
+#define aes128_encrypt(ctx, block) aes128_encrypt_tab_callee(ctx, block)
+#define aes128_decrypt(ctx, block) aes128_decrypt_tab_callee(ctx, block)
+#define aes256_setkey(ctx, key) aes256_setkey_tab_callee(ctx, key)
+#define aes256_encrypt(ctx, block) aes256_encrypt_tab_callee(ctx, block)
+#define aes256_decrypt(ctx, block) aes256_decrypt_tab_callee(ctx, block)
+#else
 #define aes128_setkey(ctx, key) aes128_setkey_callee(ctx, key)
 #define aes128_encrypt(ctx, block) aes128_encrypt_callee(ctx, block)
 #define aes128_decrypt(ctx, block) aes128_decrypt_callee(ctx, block)
 #define aes256_setkey(ctx, key) aes256_setkey_callee(ctx, key)
 #define aes256_encrypt(ctx, block) aes256_encrypt_callee(ctx, block)
 #define aes256_decrypt(ctx, block) aes256_decrypt_callee(ctx, block)
+#endif
+#define aes128_setkey_tab(ctx, key) aes128_setkey_tab_callee(ctx, key)
+#define aes128_encrypt_tab(ctx, block) aes128_encrypt_tab_callee(ctx, block)
+#define aes128_decrypt_tab(ctx, block) aes128_decrypt_tab_callee(ctx, block)
+#define aes256_setkey_tab(ctx, key) aes256_setkey_tab_callee(ctx, key)
+#define aes256_encrypt_tab(ctx, block) aes256_encrypt_tab_callee(ctx, block)
+#define aes256_decrypt_tab(ctx, block) aes256_decrypt_tab_callee(ctx, block)
 #endif
 
 #endif

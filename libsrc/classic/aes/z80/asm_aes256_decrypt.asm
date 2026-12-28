@@ -17,13 +17,33 @@
 
     SECTION code_clib
 
+IFDEF AES_TAB
+    PUBLIC  asm_aes256_decrypt_tab
+    EXTERN  asm_aes_addkey
+    EXTERN  asm_aes_invshift
+    EXTERN  asm_aes_invsub_tab
+    EXTERN  asm_aes_invmix
+    EXTERN  aes_invsbox_ready
+    EXTERN  aes_init_invsbox
+    MACRO AES_INVSUB
+    call    asm_aes_invsub_tab
+    ENDM
+asm_aes256_decrypt_tab:
+    ld      a, (aes_invsbox_ready)
+    or      a
+    jp      z, aes_tab_init
+ELSE
     PUBLIC  asm_aes256_decrypt
     EXTERN  asm_aes_addkey
     EXTERN  asm_aes_invshift
     EXTERN  asm_aes_invsub
     EXTERN  asm_aes_invmix
-
+    MACRO AES_INVSUB
+    call    asm_aes_invsub
+    ENDM
 asm_aes256_decrypt:
+ENDIF
+aes_tab_body:
     push    hl
     ld      hl, 224
     add     hl, de
@@ -32,7 +52,7 @@ asm_aes256_decrypt:
     call    asm_aes_addkey
     push    de
     call    asm_aes_invshift
-    call    asm_aes_invsub
+    AES_INVSUB
     pop     de
     ld      c, 13
 aes256_dec_round:
@@ -46,7 +66,7 @@ aes256_dec_round:
     push    de
     call    asm_aes_invmix
     call    asm_aes_invshift
-    call    asm_aes_invsub
+    AES_INVSUB
     pop     de
     pop     bc
     dec     c
@@ -58,3 +78,13 @@ aes256_dec_round:
     ld      de, hl
     pop     hl
     jp      asm_aes_addkey
+
+IFDEF AES_TAB
+aes_tab_init:
+    push    hl
+    push    de
+    call    aes_init_invsbox
+    pop     de
+    pop     hl
+    jp      aes_tab_body
+ENDIF

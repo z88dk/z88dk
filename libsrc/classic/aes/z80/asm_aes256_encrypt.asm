@@ -15,19 +15,33 @@
 
     SECTION code_clib
 
+IFDEF AES_TAB
+    PUBLIC  asm_aes256_encrypt_tab
+    EXTERN  asm_aes_addkey
+    EXTERN  asm_aes_subbytes_tab
+    EXTERN  asm_aes_shiftrows
+    EXTERN  asm_aes_mix
+    MACRO AES_SUBBYTES
+    call    asm_aes_subbytes_tab
+    ENDM
+asm_aes256_encrypt_tab:
+ELSE
     PUBLIC  asm_aes256_encrypt
     EXTERN  asm_aes_addkey
     EXTERN  asm_aes_subbytes
     EXTERN  asm_aes_shiftrows
     EXTERN  asm_aes_mix
-
+    MACRO AES_SUBBYTES
+    call    asm_aes_subbytes
+    ENDM
 asm_aes256_encrypt:
+ENDIF
     call    asm_aes_addkey
     ld      c, 13
 aes256_enc_round:
     push    bc
     push    de
-    call    asm_aes_subbytes
+    AES_SUBBYTES
     call    asm_aes_shiftrows
     call    asm_aes_mix
     pop     de
@@ -37,7 +51,7 @@ aes256_enc_round:
     jp      nz, aes256_enc_round
 
     push    de
-    call    asm_aes_subbytes
+    AES_SUBBYTES
     call    asm_aes_shiftrows
     pop     de
     jp      asm_aes_addkey

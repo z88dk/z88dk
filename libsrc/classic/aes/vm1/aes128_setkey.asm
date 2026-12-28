@@ -4,6 +4,16 @@
 
     SECTION code_clib
 
+IFDEF AES_TAB
+    PUBLIC  asm_aes128_setkey_tab_smallc
+    PUBLIC  aes128_setkey_tab
+    PUBLIC  _aes128_setkey_tab
+    EXTERN  asm_aes128_setkey_tab
+
+aes128_setkey_tab:
+_aes128_setkey_tab:
+asm_aes128_setkey_tab_smallc:
+ELSE
     PUBLIC  asm_aes128_setkey_smallc
     PUBLIC  aes128_setkey
     PUBLIC  _aes128_setkey
@@ -12,6 +22,7 @@
 aes128_setkey:
 _aes128_setkey:
 asm_aes128_setkey_smallc:
+ENDIF
     ld      hl, sp+4
     ld      c, (hl+)
     ld      b, (hl)
@@ -19,9 +30,18 @@ asm_aes128_setkey_smallc:
     ld      e, (hl+)
     ld      d, (hl)
     ld      hl, bc
+IFDEF AES_TAB
+    jp      asm_aes128_setkey_tab
+ELSE
     jp      asm_aes128_setkey
+ENDIF
 
 IF __CLASSIC
+IFDEF AES_TAB
+    PUBLIC  ___aes128_setkey_tab
+    defc    ___aes128_setkey_tab = aes128_setkey_tab
+ELSE
     PUBLIC  ___aes128_setkey
     defc    ___aes128_setkey = aes128_setkey
+ENDIF
 ENDIF

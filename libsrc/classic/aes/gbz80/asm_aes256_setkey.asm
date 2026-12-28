@@ -18,11 +18,29 @@
 
     SECTION code_clib
 
+IFDEF AES_TAB
+    PUBLIC  asm_aes256_setkey_tab
+    EXTERN  asm_aes_sbox_tab
+    EXTERN  asm_aes_xtime
+    EXTERN  aes_sbox_ready
+    EXTERN  aes_init_sbox
+    MACRO AES_SBOX
+    call    asm_aes_sbox_tab
+    ENDM
+asm_aes256_setkey_tab:
+    ld      a, (aes_sbox_ready)
+    or      a
+    jp      z, aes_tab_init
+ELSE
     PUBLIC  asm_aes256_setkey
     EXTERN  asm_aes_sbox
     EXTERN  asm_aes_xtime
-
+    MACRO AES_SBOX
+    call    asm_aes_sbox
+    ENDM
 asm_aes256_setkey:
+ENDIF
+aes_tab_body:
     ld      b, 32
 aes256_sk_copy:
     ld      a, (de+)
@@ -75,22 +93,22 @@ aes256_sk_word:
     jp      nz, aes256_sk_apply
     ld      hl, sp+0
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+0
     ld      (hl), a
     ld      hl, sp+1
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+1
     ld      (hl), a
     ld      hl, sp+2
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+2
     ld      (hl), a
     ld      hl, sp+3
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+3
     ld      (hl), a
     jp      aes256_sk_apply
@@ -103,24 +121,24 @@ aes256_sk_rot:
     ld      (hl), a
     ld      hl, sp+1
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+4
     xor     (hl)
     ld      hl, sp+0
     ld      (hl), a
     ld      hl, sp+2
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+1
     ld      (hl), a
     ld      hl, sp+3
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+2
     ld      (hl), a
     ld      hl, sp+7
     ld      a, (hl)
-    call    asm_aes_sbox
+    AES_SBOX
     ld      hl, sp+3
     ld      (hl), a
     ld      hl, sp+4
@@ -171,3 +189,13 @@ aes256_sk_apply:
 
     add     sp, 10
     ret
+
+IFDEF AES_TAB
+aes_tab_init:
+    push    hl
+    push    de
+    call    aes_init_sbox
+    pop     de
+    pop     hl
+    jp      aes_tab_body
+ENDIF

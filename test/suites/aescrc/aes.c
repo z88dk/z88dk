@@ -152,11 +152,93 @@ static void aes256_known(void)
     Assert(memcmp(block, plain_c1, 16) == 0, "callee aes256 decrypt");
 }
 
+extern uint8_t aes_sbox_table[256];
+extern uint8_t aes_invsbox_table[256];
+
+static int same256(const uint8_t *a, const uint8_t *b)
+{
+    int i;
+
+    for (i = 0; i < 256; i++) {
+        if (a[i] != b[i])
+            return 0;
+    }
+    return 1;
+}
+
+/* Tab path. The first setkey fills the table. Both ABIs. */
+static void aes_tab_known(void)
+{
+    aes128_ctx ctx;
+    aes256_ctx ctx256;
+    uint8_t block[16];
+    uint8_t snap[256];
+    uint8_t isnap[256];
+    int i;
+    void (*setk)(aes128_ctx *, const uint8_t *) __smallc = &aes128_setkey_tab;
+    void (*enc)(const aes128_ctx *, uint8_t *) __smallc = &aes128_encrypt_tab;
+    void (*dec)(const aes128_ctx *, uint8_t *) __smallc = &aes128_decrypt_tab;
+    void (*setk256)(aes256_ctx *, const uint8_t *) __smallc = &aes256_setkey_tab;
+    void (*enc256)(const aes256_ctx *, uint8_t *) __smallc = &aes256_encrypt_tab;
+    void (*dec256)(const aes256_ctx *, uint8_t *) __smallc = &aes256_decrypt_tab;
+
+    load(block, plain_c1);
+    aes128_setkey_tab(&ctx, key_c1);
+    aes128_encrypt_tab(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "tab C.1 callee");
+    Assert(aes_sbox_table[0] == 0x63, "sbox[0]");
+    Assert(aes_sbox_table[1] == 0x7c, "sbox[1]");
+    Assert(aes_sbox_table[255] == 0x16, "sbox[255]");
+    for (i = 0; i < 256; i++)
+        snap[i] = aes_sbox_table[i];
+    aes_init_sbox();
+    Assert(same256(snap, aes_sbox_table), "init sbox idempotent");
+
+    load(block, plain_c1);
+    setk(&ctx, key_c1);
+    enc(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "tab C.1 pointer");
+    dec(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "tab C.1 pointer decrypt");
+    Assert(aes_invsbox_table[0] == 0x52, "inv[0]");
+    Assert(aes_invsbox_table[0x63] == 0x00, "inv[0x63]");
+    for (i = 0; i < 256; i++)
+        Assert(aes_invsbox_table[aes_sbox_table[i]] == (uint8_t)i, "inv permutation");
+    for (i = 0; i < 256; i++)
+        isnap[i] = aes_invsbox_table[i];
+    aes_init_invsbox();
+    Assert(same256(isnap, aes_invsbox_table), "init invsbox idempotent");
+    Assert(same256(snap, aes_sbox_table), "inv init keeps sbox");
+
+    load(block, cipher_c1);
+    aes128_decrypt_tab(&ctx, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "tab C.1 callee decrypt");
+
+    load(block, plain_c1);
+    aes128_setkey(&ctx, key_c1);
+    aes128_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "fly still C.1 after init");
+
+    load(block, plain_c1);
+    aes256_setkey_tab(&ctx256, key_c3);
+    aes256_encrypt_tab(&ctx256, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "tab C.3 callee");
+    aes256_decrypt_tab(&ctx256, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "tab C.3 callee decrypt");
+    load(block, plain_c1);
+    setk256(&ctx256, key_c3);
+    enc256(&ctx256, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "tab C.3 pointer");
+    dec256(&ctx256, block);
+    Assert(memcmp(block, plain_c1, 16) == 0, "tab C.3 pointer decrypt");
+}
+
 int test_aes(void)
 {
     suite_setup("AES");
     suite_add_test(aes_known);
     suite_add_test(aes_key_alias);
     suite_add_test(aes256_known);
+    suite_add_test(aes_tab_known);
     return suite_run();
 }
