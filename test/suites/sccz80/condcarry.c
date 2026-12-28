@@ -146,6 +146,52 @@ void test_narrow_arm_of_long(void)
     assertEqual(sum_arm(-1L, 1) == -601L, 1);
 }
 
+/* A condition whose address is a constant: the object is read, its address is not the value */
+struct rec { int k; unsigned char f; long g[2]; };
+static unsigned char  cz[4], cn[4] = { 1, 1, 0x80, 1 };
+static unsigned int   wz[4], wn[4] = { 0x100, 0x100, 0x100, 0x100 };
+static long           lz[2], ln[2] = { 0x10000L, 0x10000L };
+static double         dz[2], dn[2] = { 0.5, 0.5 };
+static struct rec     sz = { 1, 0, { 0, 0 } }, sn = { 0, 1, { 0x10000L, 0x10000L } };
+static unsigned char *cp;
+static struct rec    *sp;
+
+static int e1(void)  { return cz[0] ? 1 : 2; }
+static int e2(void)  { return cz[2] ? 1 : 2; }
+static int e3(void)  { return *cz ? 1 : 2; }
+static int e4(void)  { return wz[1] ? 1 : 2; }
+static int e5(void)  { return lz[1] ? 1 : 2; }
+static int e6(void)  { return dz[1] ? 1 : 2; }
+static int e7(void)  { return sz.f ? 1 : 2; }
+static int e8(void)  { return sz.g[1] ? 1 : 2; }
+static int e9(void)  { return cp[1] ? 1 : 2; }
+static int e10(void) { return *cp ? 1 : 2; }
+static int e11(void) { return sp->f ? 1 : 2; }
+static int e12(void) { unsigned int v[2] = { 0, 0 }; return v[1] ? 1 : 2; }
+static int e13(void) { return wz[1] ?: 7; }
+static int e14(void) { return cn[2] ? 1 : 2; }
+static int e15(void) { return wn[1] ? 1 : 2; }
+static int e16(void) { return ln[1] ? 1 : 2; }
+static int e17(void) { return dn[1] ? 1 : 2; }
+static int e18(void) { return sn.g[1] ? 1 : 2; }
+static int e19(void) { return wn[1] ?: 7; }
+static int e20(void) { return cz ? 1 : 2; }
+
+void test_read_of_condition(void)
+{
+    cp = cz; sp = &sz;
+    assertEqual(e1(), 2);   assertEqual(e2(), 2);   assertEqual(e3(), 2);
+    assertEqual(e4(), 2);   assertEqual(e5(), 2);   assertEqual(e6(), 2);
+    assertEqual(e7(), 2);   assertEqual(e8(), 2);   assertEqual(e9(), 2);
+    assertEqual(e10(), 2);  assertEqual(e11(), 2);  assertEqual(e12(), 2);
+    assertEqual(e13(), 7);
+    cp = cn; sp = &sn;
+    assertEqual(e9(), 1);   assertEqual(e10(), 1);  assertEqual(e11(), 1);
+    assertEqual(e14(), 1);  assertEqual(e15(), 1);  assertEqual(e16(), 1);
+    assertEqual(e17(), 1);  assertEqual(e18(), 1);  assertEqual(e19(), 0x100);
+    assertEqual(e20(), 1);  /* an array itself is an address */
+}
+
 int main(int argc, char *argv[])
 {
     suite_setup("Condition with a comparison in an arm");
@@ -155,5 +201,6 @@ int main(int argc, char *argv[])
     suite_add_test(test_wide);
     suite_add_test(test_mixed_types);
     suite_add_test(test_narrow_arm_of_long);
+    suite_add_test(test_read_of_condition);
     return suite_run();
 }
