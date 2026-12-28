@@ -55,21 +55,21 @@ TARGET_GBZ80 += test_gbz80_constptr.bin
 
 
 CFILES = $(wildcard *.c)
-# segments.c is the section of a
+# condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
 # constant, and the data of a function in the section of its code. sccz80 and 80cc run them,
 # linked -lm.
 ifeq ($(filter $(COMPILER),sccz80 80cc),)
-CFILES := $(filter-out segments.c ,$(CFILES))
+CFILES := $(filter-out condcarry.c segments.c ,$(CFILES))
 else
-TARGET_8080 += test_8080_segments.bin
-TARGET_8085 += test_8085_segments.bin
-TARGET_VM1 += test_vm1_segments.bin
-TARGET_GBZ80 += test_gbz80_segments.bin
-TARGET_Z80N += test_z80n_segments.bin
-TARGET_R2KA += test_r2ka_segments.bin
-TARGET_R4K += test_r4k_segments.bin
-TARGET_R6K += test_r6k_segments.bin
-TARGET_KC160 += test_kc160_segments.bin
+TARGET_8080 += test_8080_condcarry.bin test_8080_segments.bin
+TARGET_8085 += test_8085_condcarry.bin test_8085_segments.bin
+TARGET_VM1 += test_vm1_condcarry.bin test_vm1_segments.bin
+TARGET_GBZ80 += test_gbz80_condcarry.bin test_gbz80_segments.bin
+TARGET_Z80N += test_z80n_condcarry.bin test_z80n_segments.bin
+TARGET_R2KA += test_r2ka_condcarry.bin test_r2ka_segments.bin
+TARGET_R4K += test_r4k_condcarry.bin test_r4k_segments.bin
+TARGET_R6K += test_r6k_condcarry.bin test_r6k_segments.bin
+TARGET_KC160 += test_kc160_condcarry.bin test_kc160_segments.bin
 endif
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.
 # conv.c is the same compilers: char promotion, far compare, pointer
@@ -1462,43 +1462,43 @@ test_gbz80_shiftxor.bin: $(SOURCES) shiftxor.c
 	$(call compile_gbz80,-lm,)
 	$(runtest_gbz80)
 
-test_segments.bin: test_%.bin: $(SOURCES) %.c
+test_condcarry.bin test_segments.bin: test_%.bin: $(SOURCES) %.c
 	$(call compile,-lm,)
 	$(runtest)
 
-test_8080_segments.bin: test_8080_%.bin: $(SOURCES) %.c
+test_8080_condcarry.bin test_8080_segments.bin: test_8080_%.bin: $(SOURCES) %.c
 	$(call compile_8080,-lm,)
 	$(runtest_8080)
 
-test_8085_segments.bin: test_8085_%.bin: $(SOURCES) %.c
+test_8085_condcarry.bin test_8085_segments.bin: test_8085_%.bin: $(SOURCES) %.c
 	$(call compile_8085,-lm,)
 	$(runtest_8085)
 
-test_vm1_segments.bin: test_vm1_%.bin: $(SOURCES) %.c
+test_vm1_condcarry.bin test_vm1_segments.bin: test_vm1_%.bin: $(SOURCES) %.c
 	$(call compile_vm1,-lm,)
 	$(runtest_vm1)
 
-test_gbz80_segments.bin: test_gbz80_%.bin: $(SOURCES) %.c
+test_gbz80_condcarry.bin test_gbz80_segments.bin: test_gbz80_%.bin: $(SOURCES) %.c
 	$(call compile_gbz80,-lm,)
 	$(runtest_gbz80)
 
-test_z80n_segments.bin: test_z80n_%.bin: $(SOURCES) %.c
+test_z80n_condcarry.bin test_z80n_segments.bin: test_z80n_%.bin: $(SOURCES) %.c
 	$(call compile_z80n,-lm,)
 	$(runtest_z80n)
 
-test_r2ka_segments.bin: test_r2ka_%.bin: $(SOURCES) %.c
+test_r2ka_condcarry.bin test_r2ka_segments.bin: test_r2ka_%.bin: $(SOURCES) %.c
 	$(call compile_r2ka,-lm,)
 	$(runtest_r2ka)
 
-test_r4k_segments.bin: test_r4k_%.bin: $(SOURCES) %.c
+test_r4k_condcarry.bin test_r4k_segments.bin: test_r4k_%.bin: $(SOURCES) %.c
 	$(call compile_r4k,-lm,)
 	$(runtest_r4k)
 
-test_r6k_segments.bin: test_r6k_%.bin: $(SOURCES) %.c
+test_r6k_condcarry.bin test_r6k_segments.bin: test_r6k_%.bin: $(SOURCES) %.c
 	$(call compile_r6k,-lm,)
 	$(runtest_r6k)
 
-test_kc160_segments.bin: test_kc160_%.bin: $(SOURCES) %.c
+test_kc160_condcarry.bin test_kc160_segments.bin: test_kc160_%.bin: $(SOURCES) %.c
 	$(call compile_kc160,-lm,)
 	$(runtest_kc160)
 

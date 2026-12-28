@@ -4279,6 +4279,17 @@ static inline int get_dest_typed(Builder *b, int hint, int width, Kind kind)
     return v;
 }
 
+/* An arm of another width does not write the result itself: it would give it that width. */
+static int ternary_arm_hint(const Node *arm, int result, int width)
+{
+    int aw = arm->type ? width_for_kind(arm->type->kind) : width;
+
+    /* -c and ~c of a char have its type here, but are built as an int */
+    if (aw == 1 && (arm->ast_type == OP_NEG || arm->ast_type == OP_COMP))
+        aw = 2;
+    return aw != width ? -1 : result;
+}
+
 /* Move a ternary arm into the shared result vreg. An integer arm narrower
    than the result (`c ? int8_var : int_expr`) is widened by its own
    signedness; a plain MOV would zero-extend a signed value. */
@@ -6846,14 +6857,14 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         if (build_cond(b, n->cond, then_bb, els_bb) != 0) return -1;
 
         enter_bb(b, then_bb);
-        int t = build_expr_hinted(b, n->then, result);
+        int t = build_expr_hinted(b, n->then, ternary_arm_hint(n->then, result, rw));
         if (t < 0) return -1;
         ternary_arm_to_result(b, n->then, result, t);
         int then_end = b->cur_bb_id;
         if (!late_join) ir_emit_br(cur_bb(b), exit_bb);
 
         enter_bb(b, els_bb);
-        int e = build_expr_hinted(b, n->els, result);
+        int e = build_expr_hinted(b, n->els, ternary_arm_hint(n->els, result, rw));
         if (e < 0) return -1;
         ternary_arm_to_result(b, n->els, result, e);
         int els_end = b->cur_bb_id;

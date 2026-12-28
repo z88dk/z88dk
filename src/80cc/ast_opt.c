@@ -298,6 +298,16 @@ static void narrow_double_const_vs_f16(Node *l, Node *r)
         retype_const_tree_f16(l);
 }
 
+/* An arm of ?: that needs a library conversion to the type of the result */
+static Node *ternary_arm(Node *arm, Type *type)
+{
+    if (!arm || !arm->type || !type || arm->type->kind == type->kind
+        || !(kind_is_decimal(type->kind) || type->kind == KIND_LONGLONG)
+        || !(kind_is_decimal(arm->type->kind) || kind_is_integer(arm->type->kind)))
+        return arm;
+    return ast_cast(type, arm);
+}
+
 void ast_normalize_types(Node *node)
 {
     if (!node) return;
@@ -443,6 +453,8 @@ void ast_normalize_types(Node *node)
         if (node->els)  ast_normalize_types(node->els);
         if (!node->type && node->then && node->els)
             node->type = promote_types(node->then->type, node->els->type);
+        node->then = ternary_arm(node->then, node->type);
+        node->els  = ternary_arm(node->els, node->type);
         break;
     case AST_RETURN:
         ast_normalize_types(node->retval);
