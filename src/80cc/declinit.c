@@ -1060,8 +1060,8 @@ static void init_address(const ConstValue *cv, Type *type, int dump, Node **out_
     if ( dump ) {
         defword();
         if ( cv->sym == NULL ) {
-            printlabel(litlab);
-            outfmt("+%d", cv->off);
+            printlabel(cv->litlab);
+            outfmt("+%d", cv->off - lit_base(cv->litlab));
         } else {
             outname(cv->sym->name, dopref(cv->sym));
             outfmt(" + %d", cv->off);
@@ -1072,6 +1072,7 @@ static void init_address(const ConstValue *cv, Type *type, int dump, Node **out_
         return;
     if ( cv->sym == NULL ) {
         *out_node = ast_str_lit(cv->off);
+        (*out_node)->litlab = cv->litlab;
     } else {
         *out_node = ast_uop(OP_ADDR, ast_global_var(cv->sym, cv->sym->name));
         if ( cv->off != 0 )
@@ -1271,7 +1272,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
                 str_bytes = malloc(gltptr);
                 memcpy(str_bytes, glbq, gltptr);
             }
-            dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
+            dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NULL, gltptr, glblab, glbq);
             gltptr = 0;
             if (out_node) {
                 /* AST: list of char/element literals. For zero-padding
@@ -1308,14 +1309,16 @@ static int init_inner(Type *type, int dump, Node **out_node)
             utstring_free(str);
         } else {
             int32_t ivalue = value;
+            int     label;
             /* Store the literals in the queue! */
             storeq(sz * esize, glbq, &ivalue);
             gltptr = 0;
+            label = lit_label(ivalue);
             ivalue += string_suffix() * esize;      /* "text" + 1, &"text"[1] */
             defword();
-            printlabel(litlab);
+            printlabel(label);
             outbyte('+');
-            outdec(ivalue);
+            outdec(ivalue - lit_base(label));
             nl();
             /* AST: a string-pool reference. IR_LD_STR re-emits
                `i_<litlab>+offset` (matching the static defw above);
@@ -1324,6 +1327,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
                field got 17, not &"Hello"). */
             if (out_node) {
                 *out_node = ast_str_lit(ivalue);
+                (*out_node)->litlab = label;
             }
             return 2;
         }

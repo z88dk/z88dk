@@ -3825,6 +3825,7 @@ static void declfunc(Type *functype, enum storage_type storage)
          }
     }
     goto_cleanup();
+    write_held_data();
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */

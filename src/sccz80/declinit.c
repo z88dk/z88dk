@@ -92,12 +92,37 @@ static int take_lone_zero_closer(void)
 }
 
 
+/* Data that a function declares, when it goes to the section of the function's own code: it is kept here until
+   the code is complete, or it would be run. */
+static t_buffer **held_data;
+static int        n_held_data;
+
+static t_buffer *hold_function_data(const char *section)
+{
+    if (currfn == NULL || !infunc
+        || strcmp(section, currfn->flags & NONBANKED ? c_home_section : c_code_section) != 0)
+        return NULL;
+    held_data = REALLOC(held_data, (n_held_data + 1) * sizeof(*held_data));
+    return held_data[n_held_data++] = startbuffer(1);
+}
+
+void write_held_data(void)
+{
+    int i;
+
+    for (i = 0; i < n_held_data; i++)
+        clearbuffer(held_data[i]);
+    n_held_data = 0;
+}
+
 /*
  * initialise global object
  */
 int initials(const char *dropname, Type *type)
 {
     int desize = 0;
+    const char *section;
+    t_buffer *held;
     gltptr = 0;
     glblab = getlabel();
 
@@ -105,10 +130,12 @@ int initials(const char *dropname, Type *type)
     if ( (type->isconst && !c_double_strings) ||
         ( (ispointer(type) || type->kind == KIND_ARRAY) && 
 		(type->ptr->isconst || ((ispointer(type->ptr) || type->ptr->kind == KIND_ARRAY) && type->ptr->ptr->isconst) ) ) ) {
-        gen_switch_section(get_section_name(type->namespace,c_rodata_section));
+        section = get_section_name(type->namespace,c_rodata_section);
     } else {
-        gen_switch_section(get_section_name(type->namespace,c_data_section));
+        section = get_section_name(type->namespace,c_data_section);
     }
+    held = hold_function_data(section);
+    gen_switch_section(section);
     prefix();
     outname(dropname, YES);
     nl();
@@ -156,6 +183,8 @@ int initials(const char *dropname, Type *type)
         // Initialise a single one
         desize = init(type, 1);
     }
+    if (held)
+        suspendbuffer();
     gen_switch_section(currfn && currfn->flags & NONBANKED ? c_home_section : c_code_section);
     return (desize);
 }
@@ -166,7 +195,7 @@ void emit_implicit_func(SYMBOL *sym)
 {
     char *saved_stage;
     t_buffer *saved_buf;
-    const char *text;
+    const char *text, *section;
 
     if (sym == NULL || sym->implicit_func != 1 || currfn == NULL)
         return;
@@ -177,7 +206,9 @@ void emit_implicit_func(SYMBOL *sym)
     stagenext = NULL;
     currentbuffer = NULL;
 
-    gen_switch_section(get_section_name(sym->ctype ? sym->ctype->namespace : NULL, c_rodata_section));
+    section = get_section_name(sym->ctype ? sym->ctype->namespace : NULL, c_rodata_section);
+    hold_function_data(section);
+    gen_switch_section(section);
     prefix();
     outname(sym->name, YES);
     nl();
@@ -1564,11 +1595,11 @@ static int init_amp_string(Type *type, Type *leading, Type *trailing,
     storeq(sz * elem, glbq + (int)value, &ivalue);
     gltptr = 0;
     defword();
-    printlabel(litlab);
+    printlabel(lit_label(ivalue));
     outbyte('+');
-    outdec(ivalue + offset);
+    outdec(ivalue - lit_base(lit_label(ivalue)) + offset);
     nl();
-    nc_note_str(type, litlab, ivalue + offset);
+    nc_note_str(type, lit_label(ivalue), ivalue - lit_base(lit_label(ivalue)) + offset);
     return 2;
 }
 
@@ -1813,9 +1844,9 @@ static int init_leaf(Type *type, int dump)
                     gltptr = (int)value + sz * elem;
             }
             if (elem == 2)
-                dumplits(2, NO, gltptr - (int)value, glblab, glbq + (int)value);
+                dumplits(2, NULL, gltptr - (int)value, glblab, glbq + (int)value);
             else
-                dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NO, gltptr, glblab, glbq);
+                dumplits(type->ptr->kind == KIND_CHAR ? 0 : type->ptr->size, NULL, gltptr, glblab, glbq);
             gltptr = 0;
             if ( type->len != -1 ) {
                 dumpzero(type->size/ type->len, type->len - sz);
@@ -1857,11 +1888,11 @@ static int init_leaf(Type *type, int dump)
             storeq(sz * elem, elem == 2 ? glbq + (int)value : glbq, &ivalue);
             gltptr = 0;
             defword();
-            printlabel(litlab);
+            printlabel(lit_label(ivalue));
             outbyte('+');
-            outdec(ivalue + extra);
+            outdec(ivalue - lit_base(lit_label(ivalue)) + extra);
             nl();
-            nc_note_str(type, litlab, ivalue + extra);
+            nc_note_str(type, lit_label(ivalue), ivalue - lit_base(lit_label(ivalue)) + extra);
             return 2;
         }
     } else {

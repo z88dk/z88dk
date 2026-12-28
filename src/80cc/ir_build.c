@@ -5003,7 +5003,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         int v = new_temp(b, 2);
         Op *op = ir_op_emit(cur_bb(b), IR_LD_STR);
         op->dst = v;
-        op->imm = n->zval;
+        op->mem.offset = n->litlab;
+        op->imm = n->zval - lit_base(n->litlab);
         return v;
     }
 

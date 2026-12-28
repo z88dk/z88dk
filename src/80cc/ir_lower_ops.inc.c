@@ -236,12 +236,11 @@ static int gen_ld_sym(FILE *out, Func *f, const Op *op)
 
 static int gen_ld_str(FILE *out, Func *f, const Op *op)
 {
-    /* dst ← &literal_queue + imm. The per-TU label `i_<litlab>` is the
-       start of the queue; `op->imm` is the byte offset of the string
-       within it. */
+    /* dst ← &literal_queue + imm. `mem.offset` is the label of a part of
+       the queue; `op->imm` is the byte offset of the string within it. */
     if (L.la.cur_remat_def_dead && vreg_is_remat(f, op->dst))
         return 0;
-    emit(out, "ld\thl,i_%d+%lld", litlab, (long long)op->imm);
+    emit(out, "ld\thl,i_%d+%lld", op->mem.offset, (long long)op->imm);
     commit_hl_word(out, f, op->dst);
     return 0;
 }
@@ -5075,7 +5074,7 @@ static int emit_gb_const_word_store(FILE *out, const Func *f, int src,
     if (o->kind == IR_LD_IMM)
         snprintf(v, sizeof v, "%lld", (long long)o->imm);
     else if (o->kind == IR_LD_STR)
-        snprintf(v, sizeof v, "i_%d+%lld", litlab, (long long)o->imm);
+        snprintf(v, sizeof v, "i_%d+%lld", o->mem.offset, (long long)o->imm);
     else if (o->mem.offset)
         snprintf(v, sizeof v, "%s%s+%d", ir_sym_prefix(o->mem.sym),
                  ir_sym_name(o->mem.sym), o->mem.offset);

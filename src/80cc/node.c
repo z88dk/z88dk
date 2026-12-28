@@ -213,6 +213,7 @@ Node *ast_str_lit(int offs)
     ret->ast_type = AST_STR_LIT;
     ret->type = make_pointer(c_default_unsigned ? type_uchar : type_char);
     ret->zval = (zdouble)offs;
+    ret->litlab = lit_label(offs);
     ret->filename = Filename;
     ret->line = lineno;
     ret->level = ncmp;

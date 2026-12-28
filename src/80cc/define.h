@@ -697,6 +697,7 @@ struct node_s {
     Type       *type;
     Type       *fntype;        /* a call: the function's own type (type is the value's) */
     SYMBOL     *sym;   // Defining a variable - TODO, may change
+    int         litlab; // AST_STR_LIT: the label of its part of the pool (the offset is zval)
     union {
          zdouble   zval;  // Constant
          // Binary operators

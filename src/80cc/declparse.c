@@ -4174,8 +4174,19 @@ static void declfunc(Type *functype, enum storage_type storage)
     stackargs = where;
     lastst = STEXP;
     struct nodepair *pair;
+    /* The body writes no code yet, only the data it declares. That goes before the code, but in the same section
+       it would be run, so it goes after it. */
+    const char *fn_section = get_current_section();
+    OutCapture *cap = outcapture_start();
+    char       *fn_data;
+    size_t      fn_data_len;
     {
         pair = statement();
+        fn_data = outcapture_finish(cap, &fn_data_len);
+        if (strcmp(fn_section, c_rodata_section) != 0 && strcmp(fn_section, c_data_section) != 0) {
+            outbytes(fn_data, fn_data_len);
+            fn_data_len = 0;
+        }
         /* C99 5.1.2.2.3: reaching the } that ends main returns 0. Do not
            append that return when every path already leaves, including a
            constant condition. Folded conditions are dropped later: a
@@ -4233,6 +4244,11 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     goto_cleanup();
     function_appendix(currfn);
+    if (fn_data_len) {
+        gen_switch_section(fn_section);
+        outbytes(fn_data, fn_data_len);
+    }
+    free(fn_data);
     if (deferred_fn) defer_end(currfn);
 
     Zsp = 0;

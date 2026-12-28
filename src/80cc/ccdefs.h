@@ -103,6 +103,10 @@ extern int        constant(LVALUE *lval);
 
 
 extern int        storeq(int length, unsigned char *queue,int32_t *val);
+extern int        lit_label(int offs);
+extern int        lit_base(int label);
+extern void       write_literals(void);
+extern char      *intern_section(const char *name);
 extern int        qstr(double *val, int *esize);
 extern void       stowlit(int value, int size);
 extern void       size_of(LVALUE *lval);
@@ -250,7 +254,7 @@ extern int      checkws(void);
 
 /* main.c */
 extern void     ccabort(void);
-extern void     dumplits(int size, int pr_label, int queueptr, int queuelab, unsigned char *queue);
+extern void     dumplits(int size, const char *section, int queueptr, int queuelab, unsigned char *queue);
 extern int      dumpzero(int size, int count);
 extern void     openin(void);
 extern void     newfile(void);
@@ -361,6 +365,7 @@ enum { CONST_NONE, CONST_NUMBER, CONST_ADDRESS };
 typedef struct {
     SYMBOL     *sym;            /* an address: the symbol, or NULL for a string literal */
     int32_t     off;            /* and the offset, or the place in the string pool */
+    int         litlab;         /* the label of that part of the pool */
     zdouble     val;            /* a number */
     uint64_t    ival;
     long double exact;

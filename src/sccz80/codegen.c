@@ -5736,6 +5736,28 @@ void printlabel(int label)
     outfmt("i_%d", label);
 }
 
+/* One copy of each section name, which stays valid: a name can be in use after a #pragma has replaced it */
+static char **section_names;
+static int    n_section_names;
+
+char *intern_section(const char *name)
+{
+    int i;
+
+    for (i = 0; i < n_section_names; i++)
+        if (strcmp(section_names[i], name) == 0)
+            return section_names[i];
+    section_names = REALLOC(section_names, (n_section_names + 1) * sizeof(*section_names));
+    return section_names[n_section_names++] = STRDUP(name);
+}
+
+void free_section_names(void)
+{
+    while (n_section_names > 0)
+        free(section_names[--n_section_names]);
+    FREENULL(section_names);
+}
+
 void gen_switch_section(const char* section_name)
 {
     /* If the same section don't do anything */

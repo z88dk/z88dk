@@ -1352,7 +1352,7 @@ static void set_section(char **dest_section)
         return;
     }
 
-    *dest_section = STRDUP(sname);
+    *dest_section = intern_section(sname);
 }
 
 /* #pragma statement */
@@ -1376,9 +1376,9 @@ void dopragma(void)
 
         if ( constexpr(&val, &valtype, 1) ) {
             snprintf(buf,sizeof(buf),"CODE_%d",(int)val);
-            c_code_section = STRDUP(buf);
+            c_code_section = intern_section(buf);
             snprintf(buf,sizeof(buf),"RODATA_%d",(int)val);
-            c_rodata_section = STRDUP(buf);
+            c_rodata_section = intern_section(buf);
         }
     }else {
         warningfmt("unknown-pragmas","Unknown #pragma directive");

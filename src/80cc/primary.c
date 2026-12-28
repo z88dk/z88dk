@@ -890,6 +890,7 @@ static int address_constant(Node *n, int addr, ConstValue *out)
     case AST_STR_LIT:
         out->sym = NULL;
         out->off = (int32_t)n->zval;
+        out->litlab = n->litlab;
         return 1;
     case OP_ADDR:
         return address_constant(n->operand, 1, out);
