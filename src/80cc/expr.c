@@ -271,13 +271,12 @@ int heir1a(LVALUE* lval)
     int k;
 
     k = heir2a(lval);
-    /* heir2a parses and populates lval->node with the cond AST. Capture it
-       AFTER, before we recurse into the ?:-branches which would overwrite. */
-    Node *cond = lval->node;
     if (cmatch('?')) {
+        Node *cond;
         Node *pre = NULL;           /* evaluates the first operand once, for `a ?: b` */
 
         if (k) rvalue(lval);
+        cond = lval->node;          /* after rvalue, which makes the read; the arms overwrite it */
 
         if (rcmatch(':')) {
             /* GNU `a ?: b`: a if it is nonzero, else b, with a evaluated once. */
