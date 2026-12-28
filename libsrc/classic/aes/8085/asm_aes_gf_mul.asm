@@ -1,19 +1,22 @@
 ; Copyright (c) December 2026 Phillip Stevens (feilipu), MIT.
 ;
-; B * C -> A. Eight trips. E is the product, D is the trip count.
-; Preserves HL. Destroys BC and DE.
+; B * C -> A in GF(2^8), polynomial 0x11b. Eight trips.
+; E is the product, D is the trip count. Preserves HL.
+; Destroys BC and DE. The inverse holds a and a^14 in HL
+; under its push, so this routine must not write HL.
 ;
-; 8085. jr assembles as jp. add a,a is the xtime shift.
-; rl de rotates DE left through carry. sra hl is an
-; arithmetic shift of HL. The byte step uses neither.
+; 8085. jr assembles as jp. There is no rrc r. The multiplier
+; shift stays rrca through A. sra hl with H cleared measured
+; 520 T-states and 29 bytes against 527 and 26 for this loop.
+; rl de is a 16-bit left rotate (10 T-states); add a,a is the
+; one-byte xtime (4 T-states). l_mult is an integer product.
 
     SECTION code_clib
 
     PUBLIC  asm_aes_gf_mul
 
 asm_aes_gf_mul:
-    ld      e, 0
-    ld      d, 8
+    ld      de, 0x0800
 aes_mul_bit:
     ld      a, c
     rrca
