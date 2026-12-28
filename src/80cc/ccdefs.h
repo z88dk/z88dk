@@ -192,6 +192,7 @@ extern void       type_describe(Type *type, UT_string *output);
 extern void       flags_describe(Type *type, int32_t flags, UT_string *output);
 extern int        type_matches(Type *t1, Type *t2);
 extern int        type_matches_pointer(Type *t1, Type *t2);
+extern int        generic_same_type(Type *a, Type *b);
 extern void       parse_addressmod(void);
 extern namespace *get_namespace(const char *name);
 extern void       check_pointer_namespace(Type *lhs, Type *rhs);

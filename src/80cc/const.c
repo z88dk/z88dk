@@ -567,7 +567,7 @@ void types_compatible_p(LVALUE *lval)
    stricter (C2y): a specified bound must match at every dimension, while an
    unspecified bound (len of -1, from `[]` or `[*]`) matches any bound, so that
    e.g. int[3][*] and int[*][2] are different associations. */
-static int generic_same_type(Type *a, Type *b)
+int generic_same_type(Type *a, Type *b)
 {
     /* An enum is compatible with its own tag and with its underlying type, not with another enum
        (C 6.7.2.2). The underlying type is int unless a fixed one was given (C23). */

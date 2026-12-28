@@ -57,50 +57,50 @@ struct FONT_DEF
 {
    unsigned char store_width;            /* glyph storage width in bytes */
    unsigned char glyph_height;  		 /* glyph height for storage */
-   unsigned char *glyph_table;           /* font table start address in memory */
+   const unsigned char *glyph_table;     /* font table start address in memory */
    unsigned char fixed_width;            /* fixed width of glyphs. If zero */
                                          /* then use the width table. */
-   unsigned char *width_table; 	         /* variable width table start adress */
+   const unsigned char *width_table;     /* variable width table start adress */
    unsigned char glyph_beg;			 	 /* start ascii offset in table */
    unsigned char glyph_end;				 /* end ascii offset in table */
    unsigned char glyph_def;				 /* code for undefined glyph code */
 };
 
 /* font definition tables for the three fonts */
-extern struct FONT_DEF fonts[FONT_COUNT];
+extern const struct FONT_DEF fonts[FONT_COUNT];
 
 /* glyph bitmap and width tables for the fonts */
 #ifdef EN_FIVE_DOT
-  extern unsigned char five_dot_glyph_table[];
-  extern unsigned char five_dot_width_table[];
+  extern const unsigned char five_dot_glyph_table[];
+  extern const unsigned char five_dot_width_table[];
 #endif
 
 #ifdef EN_SIX_DOT
-  extern unsigned char six_dot_glyph_table[];
-  extern unsigned char six_dot_width_table[];
+  extern const unsigned char six_dot_glyph_table[];
+  extern const unsigned char six_dot_width_table[];
 #endif
 
 #ifdef EN_SEVEN_DOT
-  extern unsigned char seven_dot_glyph_table[];
-  extern unsigned char seven_dot_width_table[];
+  extern const unsigned char seven_dot_glyph_table[];
+  extern const unsigned char seven_dot_width_table[];
 #endif
 
 #ifdef EN_NINE_DOT
-  extern unsigned char nine_dot_glyph_table[];
+  extern const unsigned char nine_dot_glyph_table[];
 #endif
 
 #ifdef EN_TEN_DOT
-  extern unsigned char ten_dot_glyph_table[];
+  extern const unsigned char ten_dot_glyph_table[];
 #endif
 
 #ifdef EN_FIFTEEN_DOT
-  extern unsigned char fifteen_dot_glyph_table[];
-  extern unsigned char fifteen_dot_width_table[];
+  extern const unsigned char fifteen_dot_glyph_table[];
+  extern const unsigned char fifteen_dot_width_table[];
 #endif
 
 #ifdef EN_EIGHTEEN_DOT
-  extern unsigned char eighteen_dot_glyph_table[];
-  extern unsigned char eighteen_dot_width_table[];
+  extern const unsigned char eighteen_dot_glyph_table[];
+  extern const unsigned char eighteen_dot_width_table[];
 #endif
 
 #endif /* __FONTS__ */

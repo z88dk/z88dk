@@ -122,7 +122,7 @@ extern void __LIB__ parsefcb(struct fcb *fc, char *name) __smallc;
 /*******************/
 
 #define HDOS_DIRENT_LEN 23
-extern unsigned char __LIB__ *hdos_dir_buf;
+extern unsigned char __LIB__ hdos_dir_buf[HDOS_DIRENT_LEN];
 extern void __LIB__ *hdos_dir_fp;
 extern int __LIB__ is_empty_dirent(unsigned char *entry);
 extern int __LIB__ hdos_dir_eof;

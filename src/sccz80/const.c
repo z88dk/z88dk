@@ -1369,7 +1369,7 @@ static int discard_expr(LVALUE *lval)
    the qualifier written on the declaration, so enum E and const enum E
    stay distinct. An old-style parameter list
    stays unspecified. */
-static int generic_same_type(Type *a, Type *b)
+int generic_same_type(Type *a, Type *b)
 {
     int i;
 
