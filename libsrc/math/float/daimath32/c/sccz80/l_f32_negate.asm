@@ -5,8 +5,8 @@
     PUBLIC  l_f32_negate
 
 l_f32_negate:
-    ld      a, d
-    and     127
+    ld      a, e                        ;top of the mantissa: 0 only for a zero
+    or      a
     ret     z
     ld      a, d
     xor     $80

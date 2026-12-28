@@ -12,10 +12,13 @@
 
 l_f32_ldexp:
     ld      c, a
-    ld      a, d
-    and     127
+    ld      a, e                        ;top of the mantissa: 0 only for a zero
+    or      a
     ret     z
     ld      a, d
     add     c
+    xor     d                           ;7 bit exponent, keep the sign
+    and     127
+    xor     d
     ld      d, a
     ret

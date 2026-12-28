@@ -14,9 +14,9 @@
 
 fpclassify:
     call    ___dai32_setup_single
-    ld      a, (___dai32_fpac+0)        ;exponent
+    ld      a, (___dai32_fpac+1)        ;top of the mantissa: 0 only for a zero
     ld      hl, 1
-    and     127
+    or      a
     ret     z
     dec     hl
     ret

@@ -971,6 +971,37 @@ void test_math32_edges()
 }
 #endif
 
+#ifdef MATHDAI32
+/* 0.5 has an exponent of 0, and a smaller number has a negative one next to the sign bit */
+static void test_exponent(void)
+{
+    static const FLOAT v[] = { 0.25, 0.5, 1.0, 3.0, 1024.0, -0.25, -0.5, -1.0, -3.0, 0.0 };
+    static const FLOAT frac[] = { 0.5, 0.5, 0.5, 0.75, 0.5, -0.5, -0.5, -0.5, -0.75, 0.0 };
+    static const int   expo[] = { -1, 0, 1, 2, 11, -1, 0, 1, 2, 0 };
+    static FLOAT four = 4.0, zero = 0.0;
+    FLOAT x, r;
+    int   i, e;
+
+    for (i = 0; i < 10; i++) {
+        x = v[i];
+        r = x * (FLOAT)4.0;
+        Assert(r == x * four, "x * 4");
+        r = x * (FLOAT)0.125;
+        Assert(r * (FLOAT)8.0 == x, "x * 0.125 * 8");
+        r = ldexp(x, 2);
+        Assert(r == x * four, "ldexp(x, 2)");
+        r = ldexp(x, -3);
+        Assert(ldexp(r, 3) == x, "ldexp(ldexp(x, -3), 3)");
+        r = -x;
+        Assert(r == zero - x, "-x");
+        r = frexp(x, &e);
+        Assert(r == frac[i], "frexp fraction");
+        Assert(e == expo[i], "frexp exponent");
+        Assert(fpclassify(x) == (i == 9), "fpclassify");
+    }
+}
+#endif
+
 #if !defined(MATH16) && (defined(__8080) || defined(__GBZ80)) && (defined(__MATH_MATH32) || defined(__MATH_MBF32) || defined(__MATH_AM9511) || defined(__MATH_DAI32))
 static void expect_strtod(const char *in, const char *tail, double expect, char *msg)
 {
@@ -1062,6 +1093,9 @@ int suite_math()
     suite_add_test(test_fmod);
     suite_add_test(test_fmin);
     suite_add_test(test_fmax);
+#ifdef MATHDAI32
+    suite_add_test(test_exponent);
+#endif
 #endif
 #ifdef MATH_SPECIALS
     suite_add_test(test_specials_div);
