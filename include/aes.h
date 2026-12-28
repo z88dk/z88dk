@@ -9,14 +9,29 @@
  * The default entries compute the S-box on the fly. That path has
  * no table and no static state.
  *
- * Define AES_USE_TABLE before this include and the six call macros
- * use the _tab entries. A _tab setkey fills a 256-byte BSS S-box
- * and one ready byte on first use. A _tab decrypt fills a second
- * 256-byte inverse and its ready byte.
- * A program that never names a _tab symbol links neither table.
+ * Define AES_USE_TABLE before this include when you encode more
+ * than one block. Filling the S-box costs about the same as one
+ * block on the fly. The six call macros then use the _tab entries.
+ * Those macros are aes128_setkey, aes128_encrypt, aes128_decrypt,
+ * aes256_setkey, aes256_encrypt, and aes256_decrypt.
+ * A _tab setkey fills a 256-byte BSS S-box and one ready byte on
+ * first use. The first setkey calls aes_init_sbox when that ready
+ * byte is clear. A _tab decrypt fills a second 256-byte inverse
+ * and its ready byte. The first decrypt calls aes_init_invsbox
+ * when that ready byte is clear. That init also fills the forward
+ * S-box when the forward ready byte is clear.
+ * A _tab encrypt reads the forward table. Call setkey or
+ * aes_init_sbox before the first encrypt.
  * aes_init_sbox and aes_init_invsbox take no arguments. A second
- * call writes the same bytes. The plain symbol stays caller-cleanup
- * for a function pointer. AES_USE_TABLE does not retarget &name.
+ * call writes the same bytes. Call aes_init_sbox before setkey
+ * when you want that fill outside setkey.
+ * A program that never names a _tab symbol links neither table.
+ * A _tab encrypt or setkey links the forward table. A _tab decrypt
+ * links the inverse table as well.
+ * The plain symbol stays caller-cleanup for a function pointer.
+ * AES_USE_TABLE does not retarget &name. A pointer to the plain
+ * name calls the entry with no table. Use the _tab name for a
+ * pointer that must use the table.
  *
  * aes128_encrypt and aes128_decrypt update block in place. That block
  * is the state and the output. block must not overlap ctx: the rounds
