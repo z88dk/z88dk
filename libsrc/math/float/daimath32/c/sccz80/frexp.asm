@@ -32,17 +32,21 @@ ELSE
     push    af
 ENDIF
 
+    ld      a, e                        ;top of the mantissa: 0 only for a zero
+    or      a
+    jr      z, store
     ld      a, d
-    and     a
-    ld      d, 0
-    jr      z, zero
-    and     $7f
-    ld      d, $00                      ;And set to non-scaled
-zero:
+    and     $7f                         ;7 bit signed exponent
+    cp      $40
+    jr      c, store
+    or      $80
+store:
     ld      (bc), a
     inc     bc
     rlca
-    rlca
     sbc     a
     ld      (bc), a
+    ld      a, d
+    and     $80                         ;exponent 0, keep the sign
+    ld      d, a
     ret

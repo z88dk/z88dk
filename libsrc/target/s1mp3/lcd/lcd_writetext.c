@@ -6,7 +6,7 @@
 extern unsigned char l_mask_array[];
 extern unsigned char *Screen;
 
-extern struct FONT_DEF fonts[];
+extern const struct FONT_DEF fonts[];
 
 /*
 **
@@ -24,7 +24,7 @@ extern struct FONT_DEF fonts[];
 
 static void LCD_WriteGlyph( unsigned char left, unsigned char top,
 			         unsigned char width, unsigned char height,
-			         unsigned char *glyph, unsigned char store_width)
+			         const unsigned char *glyph, unsigned char store_width)
 {
 	unsigned char bit_pos;
 	unsigned int  array_offset;
@@ -119,7 +119,7 @@ void LCD_WriteText(unsigned char left, unsigned char top, unsigned char font, un
   	unsigned char width;
 	unsigned char height;
 	unsigned char store_width;
-	unsigned char *glyph_ptr;
+	const unsigned char *glyph_ptr;
 
   	while(*str != 0x00)
   	{

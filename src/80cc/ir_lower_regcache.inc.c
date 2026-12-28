@@ -494,7 +494,7 @@ static int emit_remat_word_adj(FILE *out, const Func *f, int vreg_id,
         return 1;
     }
     if (o->kind == IR_LD_STR) {
-        emit(out, "ld\t%s,i_%d+%lld", rp, litlab, (long long)o->imm);
+        emit(out, "ld\t%s,i_%d+%lld", rp, o->mem.offset, (long long)o->imm);
         return 1;
     }
     /* [remat-LEA] Frame-slot address (&local): recompute at the use instead of

@@ -22,6 +22,7 @@ typedef struct elem_s {
     Kind           kind;
     int            written;
     int            litlab;
+    const char    *section;     /* where it is written */
     zdouble        value;
     unsigned char  fa[MAX_MANTISSA_SIZE + 1];      /* The parsed representation */
     char           str[60];    /* A raw string version */
@@ -135,7 +136,7 @@ int constant(LVALUE* lval)
         }
         lval->val_type = KIND_INT;
         lval->flags = FLAGS_NONE;
-        immedlit(litlab,lval->const_val);
+        immedlit(lit_label(val), (int)val - lit_base(lit_label(val)));
         nl();
         return (1);
     } 
@@ -866,6 +867,75 @@ int tstr(int32_t* val)
     return (storeq(k, tempq, val));
 }
 
+/* The literal pool in parts, one for each run of literals read under the same #pragma constseg. A part has a
+   label of its own, and is written to its own section. Offsets are those of the whole pool. */
+typedef struct {
+    int         start;          /* index into litq */
+    int         label;
+    const char *section;
+} LitPart;
+static LitPart *lit_parts;
+static int      n_lit_parts, cap_lit_parts;
+
+/* The part that a new literal goes to */
+static void lit_open_part(void)
+{
+    const char *section = intern_section(c_rodata_section);
+
+    while (n_lit_parts > 1 && lit_parts[n_lit_parts - 1].start >= litptr)
+        n_lit_parts--;                  /* nothing in it, or taken back */
+    if (n_lit_parts) {
+        LitPart *last = &lit_parts[n_lit_parts - 1];
+
+        if (last->section == section)
+            return;
+        if (last->start >= litptr) {
+            last->section = section;
+            return;
+        }
+    }
+    if (n_lit_parts == cap_lit_parts) {
+        cap_lit_parts = cap_lit_parts ? cap_lit_parts * 2 : 8;
+        lit_parts = REALLOC(lit_parts, cap_lit_parts * sizeof(*lit_parts));
+    }
+    lit_parts[n_lit_parts].start = litptr;
+    lit_parts[n_lit_parts].label = n_lit_parts ? getlabel() : litlab;
+    lit_parts[n_lit_parts].section = section;
+    n_lit_parts++;
+}
+
+/* The label of the part that holds the literal at `offs` */
+int lit_label(int offs)
+{
+    int i = n_lit_parts - 1;
+
+    while (i > 0 && lit_parts[i].start - 1 > offs)
+        i--;
+    return i < 0 ? litlab : lit_parts[i].label;
+}
+
+/* Where the part with that label starts */
+int lit_base(int label)
+{
+    int i;
+
+    for (i = 0; i < n_lit_parts; i++)
+        if (lit_parts[i].label == label)
+            return lit_parts[i].start - 1;
+    return 0;
+}
+
+void write_literals(void)
+{
+    int i;
+
+    for (i = 0; i < n_lit_parts; i++) {
+        int end = i + 1 < n_lit_parts ? lit_parts[i + 1].start : litptr;
+
+        dumplits(0, lit_parts[i].section, end - lit_parts[i].start, lit_parts[i].label, litq + lit_parts[i].start);
+    }
+}
+
 /*
  * Messed around with 5/5/99 djm to allow queues to start from 1
  * internally, but to the asm file show it to start from 0
@@ -873,24 +943,25 @@ int tstr(int32_t* val)
 
 int storeq(int length, unsigned char* queue, int32_t* val)
 {
-    int j, k, len;
+    int j, k, part;
     /* Have stashed it in our temporary queue, we know the length, so lets
     * get checking to see if one exactly the same has already been placed
     * in there...
     */
     k = length;
-    len = litptr - k; /* Amount of leeway to search through.. */
-    j = 1; /* Literal queue starts from 1 not 0 now
-                         * this allows scan for miniprintf to work
-                         * correctly
-                         */
-    while (len >= j) {
-        /* memcmp, not strncmp: a wide literal holds interior NUL bytes. */
-        if (memcmp(queue, litq + j, k) == 0) {
-            *val = j - 1;
-            return (1);
-        } /*success!*/
-        j++;
+    lit_open_part();
+    for (part = 0; part < n_lit_parts; part++) {
+        int end = part + 1 < n_lit_parts ? lit_parts[part + 1].start : litptr;
+
+        if (lit_parts[part].section != lit_parts[n_lit_parts - 1].section)
+            continue;
+        for (j = lit_parts[part].start; j + k <= end; j++) {
+            /* memcmp, not strncmp: a wide literal holds interior NUL bytes. */
+            if (memcmp(queue, litq + j, k) == 0) {
+                *val = j - 1;
+                return (1);
+            }
+        }
     }
     /* If we get here, then dump it in the queue as per normal... */
     *val = (int32_t)litptr - 1;
@@ -1298,7 +1369,7 @@ static int discard_expr(LVALUE *lval)
    the qualifier written on the declaration, so enum E and const enum E
    stay distinct. An old-style parameter list
    stays unspecified. */
-static int generic_same_type(Type *a, Type *b)
+int generic_same_type(Type *a, Type *b)
 {
     int i;
 
@@ -2306,17 +2377,19 @@ static void decompose_float(double raw, struct fp_decomposed *fs)
 elem_t *get_elem_for_fa(unsigned char fa[], double value) 
 {
     elem_t  *elem;
+    const char *section = intern_section(c_rodata_section);
 
     LL_FOREACH(bigconst_queue, elem ) {
         /* fa[MAX_MANTISSA_SIZE] holds the mbf64 exponent. Matching the
            mantissa alone makes 0.5 and 0.25 the same constant. */
-        if ( elem->kind == KIND_DOUBLE && memcmp(elem->fa, fa, MAX_MANTISSA_SIZE + 1) == 0 ) {
+        if ( elem->kind == KIND_DOUBLE && elem->section == section && memcmp(elem->fa, fa, MAX_MANTISSA_SIZE + 1) == 0 ) {
             return elem;
         }
     }
     elem = MALLOC(sizeof(*elem));
     elem->kind = KIND_DOUBLE;
     elem->litlab = getlabel();
+    elem->section = section;
     elem->value = value;
     elem->written = 0;
     memcpy(elem->fa, fa, MAX_MANTISSA_SIZE+1);
@@ -2338,15 +2411,17 @@ void indicate_constant_written(int litlab)
 elem_t *get_elem_for_buf(char *str, double value) 
 {
     elem_t  *elem;
+    const char *section = intern_section(c_rodata_section);
 
     LL_FOREACH(bigconst_queue, elem ) {
-        if ( elem->kind == KIND_DOUBLE && strcmp(elem->str, str) == 0 ) {
+        if ( elem->kind == KIND_DOUBLE && elem->section == section && strcmp(elem->str, str) == 0 ) {
             return elem;
         }
     }
     elem = MALLOC(sizeof(*elem));
     elem->kind = KIND_DOUBLE;
     elem->litlab = getlabel();
+    elem->section = section;
     elem->value = value;
     elem->written = 0;
     strcpy(elem->str,str);
@@ -2358,15 +2433,17 @@ elem_t *get_elem_for_buf(char *str, double value)
 elem_t *get_elem_for_llong(char buf[8]) 
 {
     elem_t  *elem;
+    const char *section = intern_section(c_rodata_section);
 
     LL_FOREACH(bigconst_queue, elem ) {
-        if ( elem->kind == KIND_LONGLONG && memcmp(elem->fa, buf, 8) == 0 ) {
+        if ( elem->kind == KIND_LONGLONG && elem->section == section && memcmp(elem->fa, buf, 8) == 0 ) {
             return elem;
         }
     }
     elem = MALLOC(sizeof(*elem));
     elem->kind = KIND_LONGLONG;
     elem->litlab = getlabel();
+    elem->section = section;
     elem->written = 0;
     memcpy(elem->fa, buf, 8);
     LL_APPEND(bigconst_queue, elem);
@@ -2381,7 +2458,7 @@ void write_constant_queue(void)
 
     LL_FOREACH(bigconst_queue, elem ) {
         if ( elem->written ) {
-            gen_switch_section(c_rodata_section);
+            gen_switch_section(elem->section);
             prefix();
             queuelabel(elem->litlab);
             nl();

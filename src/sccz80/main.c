@@ -359,8 +359,7 @@ int main(int argc, char** argv)
     gen_switch_section(c_code_section);
     outstr("; --- Start of Optimiser additions ---\n\n");
     /* dump literal queues, with label */
-    /* litq starts from 1, so literp has to be -1 */
-    dumplits(0, YES, litptr - 1, litlab, litq + 1);
+    write_literals();
     write_constant_queue();
     dumpvars();
     dumpfns();
@@ -769,15 +768,15 @@ void dumpvars(void)
  *      dumped..
  */
 void dumplits(
-    int size, int pr_label,
+    int size, const char *section,
     int queueptr, int queuelab,
     unsigned char* queue)
 {
     int j, k, lit;
 
     if (queueptr) {
-        if (pr_label) {
-            gen_switch_section(c_rodata_section); // gen_switch_section("text");
+        if (section) {
+            gen_switch_section(section);
             prefix();
             queuelabel(queuelab);
             nl();

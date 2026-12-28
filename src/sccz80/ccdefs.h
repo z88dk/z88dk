@@ -96,6 +96,8 @@ extern void gen_swap_float(Kind float_type);
 extern void gen_pop_frame(void);
 extern void gen_push_frame(void);
 extern void gen_push_float(Kind typeToPush);
+extern void       gen_pop_float(Kind type);
+extern void       gen_drop_float(Kind type);
 extern void gen_push_primary(LVALUE *lval);
 
 extern int zinterruptoffset(void);
@@ -191,6 +193,10 @@ extern int        constant(LVALUE *lval);
 
 
 extern int        storeq(int length, unsigned char *queue,int32_t *val);
+extern int        lit_label(int offs);
+extern int        lit_base(int label);
+extern void       write_literals(void);
+extern char      *intern_section(const char *name);
 extern int        qstr(double *val);
 /* 1 after a narrow string, 2 after a wide string. */
 extern int        literal_elem_size(void);
@@ -224,6 +230,7 @@ extern void       hex_pack(enum maths_mode mode, int sign, uint64_t sig, int exp
 extern int        initials(const char *dropname, Type *type);
 extern int        str_init(Type *tag);
 extern void       emit_implicit_func(SYMBOL *sym);
+extern void       write_held_data(void);
 extern int        wide_lit_ptr_target(Type *type, int array_addr);
 
 extern void       array_free(array *arr);
@@ -250,6 +257,7 @@ extern int        ispointer(Type *type);
 extern void       type_describe(Type *type, UT_string *output);
 extern int        type_matches(Type *t1, Type *t2);
 extern int        type_matches_pointer(Type *t1, Type *t2);
+extern int        generic_same_type(Type *a, Type *b);
 extern void       parse_addressmod(void);
 extern namespace *get_namespace(const char *name);
 extern void       check_pointer_namespace(Type *lhs, Type *rhs);
@@ -301,7 +309,7 @@ extern int      checkws(void);
 
 /* main.c */
 extern void     ccabort(void);
-extern void     dumplits(int size, int pr_label, int queueptr, int queuelab, unsigned char *queue);
+extern void     dumplits(int size, const char *section, int queueptr, int queuelab, unsigned char *queue);
 extern int      dumpzero(int size, int count);
 extern void     openin(void);
 extern void     newfile(void);

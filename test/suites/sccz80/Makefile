@@ -55,6 +55,22 @@ TARGET_GBZ80 += test_gbz80_constptr.bin
 
 
 CFILES = $(wildcard *.c)
+# condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
+# constant, and the data of a function in the section of its code. floattruth.c is a float as a condition.
+# sccz80 and 80cc run them, linked -lm.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out condcarry.c segments.c floattruth.c,$(CFILES))
+else
+TARGET_8080 += test_8080_condcarry.bin test_8080_segments.bin test_8080_floattruth.bin
+TARGET_8085 += test_8085_condcarry.bin test_8085_segments.bin test_8085_floattruth.bin
+TARGET_VM1 += test_vm1_condcarry.bin test_vm1_segments.bin test_vm1_floattruth.bin
+TARGET_GBZ80 += test_gbz80_condcarry.bin test_gbz80_segments.bin test_gbz80_floattruth.bin
+TARGET_Z80N += test_z80n_condcarry.bin test_z80n_segments.bin test_z80n_floattruth.bin
+TARGET_R2KA += test_r2ka_condcarry.bin test_r2ka_segments.bin test_r2ka_floattruth.bin
+TARGET_R4K += test_r4k_condcarry.bin test_r4k_segments.bin test_r4k_floattruth.bin
+TARGET_R6K += test_r6k_condcarry.bin test_r6k_segments.bin test_r6k_floattruth.bin
+TARGET_KC160 += test_kc160_condcarry.bin test_kc160_segments.bin test_kc160_floattruth.bin
+endif
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.
 # conv.c is the same compilers: char promotion, far compare, pointer
 # difference, and the long-constant add. sdcc rejects __far here, and
@@ -146,7 +162,7 @@ endif
 # implconv_*.c locks an implicit declaration yielding to a later
 # convention. The checks need the warning text and, for __smallc,
 # -set-r2l-by-default.
-CFILES := $(filter-out arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
+CFILES := $(filter-out redecl.c redecl_bad.c arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -199,6 +215,10 @@ ifeq ($(COMPILER),xcc)
 all: $(TARGET_Z80)
 else
 all: $(TARGET_Z80) $(TARGET_8080) $(TARGET_8085) $(TARGET_VM1) $(TARGET_GBZ80) $(TARGET_Z80N) $(TARGET_R2KA) $(TARGET_RC2014) $(TARGET_R4K) $(TARGET_R6K) $(TARGET_KC160)
+endif
+
+ifneq ($(filter $(COMPILER),sccz80 80cc),)
+all: test_redecl
 endif
 
 # One past the fixed argument table must be diagnosed, not stored.
@@ -685,6 +705,18 @@ test_externinit_bad: externinit_bad.c
 	-zcc +test -vn -c -compiler=sccz80 externinit_bad.c -o externinit_bad.o > externinit_bad.output 2>&1
 	grep -F "A block-scope declaration with linkage cannot have an initialiser" externinit_bad.output
 	rm -f externinit_bad.o externinit_bad.output
+
+# Declarations of one object with different types are errors. Those that agree are not.
+.PHONY: test_redecl
+test_redecl: redecl.c redecl_bad.c
+	-zcc +test -vn -c -compiler=$(COMPILER) redecl_bad.c -o redecl_bad.o > redecl_bad.output 2>&1
+	for n in 1 2 3 4 5 6 7 8 9 10; do \
+		grep -E "error: Declaration of 'n$$n': .* does not match declaration" redecl_bad.output || exit 1; \
+	done
+	test ! -f redecl_bad.o
+	zcc +test -vn -c -compiler=$(COMPILER) redecl.c -o redecl.o > redecl.output 2>&1
+	grep -F "does not match" redecl.output && exit 1 || true
+	rm -f redecl_bad.output redecl.o redecl.output
 
 # c1mode #ifdef uses the macro symbol, not the old text buffer.
 .PHONY: test_c1ifdef
@@ -1445,6 +1477,46 @@ test_8085_shiftxor.bin: $(SOURCES) shiftxor.c
 test_gbz80_shiftxor.bin: $(SOURCES) shiftxor.c
 	$(call compile_gbz80,-lm,)
 	$(runtest_gbz80)
+
+test_condcarry.bin test_segments.bin test_floattruth.bin: test_%.bin: $(SOURCES) %.c
+	$(call compile,-lm,)
+	$(runtest)
+
+test_8080_condcarry.bin test_8080_segments.bin test_8080_floattruth.bin: test_8080_%.bin: $(SOURCES) %.c
+	$(call compile_8080,-lm,)
+	$(runtest_8080)
+
+test_8085_condcarry.bin test_8085_segments.bin test_8085_floattruth.bin: test_8085_%.bin: $(SOURCES) %.c
+	$(call compile_8085,-lm,)
+	$(runtest_8085)
+
+test_vm1_condcarry.bin test_vm1_segments.bin test_vm1_floattruth.bin: test_vm1_%.bin: $(SOURCES) %.c
+	$(call compile_vm1,-lm,)
+	$(runtest_vm1)
+
+test_gbz80_condcarry.bin test_gbz80_segments.bin test_gbz80_floattruth.bin: test_gbz80_%.bin: $(SOURCES) %.c
+	$(call compile_gbz80,-lm,)
+	$(runtest_gbz80)
+
+test_z80n_condcarry.bin test_z80n_segments.bin test_z80n_floattruth.bin: test_z80n_%.bin: $(SOURCES) %.c
+	$(call compile_z80n,-lm,)
+	$(runtest_z80n)
+
+test_r2ka_condcarry.bin test_r2ka_segments.bin test_r2ka_floattruth.bin: test_r2ka_%.bin: $(SOURCES) %.c
+	$(call compile_r2ka,-lm,)
+	$(runtest_r2ka)
+
+test_r4k_condcarry.bin test_r4k_segments.bin test_r4k_floattruth.bin: test_r4k_%.bin: $(SOURCES) %.c
+	$(call compile_r4k,-lm,)
+	$(runtest_r4k)
+
+test_r6k_condcarry.bin test_r6k_segments.bin test_r6k_floattruth.bin: test_r6k_%.bin: $(SOURCES) %.c
+	$(call compile_r6k,-lm,)
+	$(runtest_r6k)
+
+test_kc160_condcarry.bin test_kc160_segments.bin test_kc160_floattruth.bin: test_kc160_%.bin: $(SOURCES) %.c
+	$(call compile_kc160,-lm,)
+	$(runtest_kc160)
 
 test_%.bin: $(SOURCES) %.c
 	$(compile)

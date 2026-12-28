@@ -275,6 +275,15 @@ static void widen_primary_to(const LVALUE *v, int width)
         zconvert_to_llong(KIND_INT, uns);
 }
 
+static void carry_arm_to_int(LVALUE *arm)
+{
+    if (arm->val_type != KIND_CARRY)
+        return;
+    gen_conv_carry2int();
+    arm->val_type = KIND_INT;
+    arm->ltype = type_int;
+}
+
 /* C90 6.3.15: both arithmetic arms use the usual arithmetic type.
    A constant condition still has that type. The kept value is widened
    when it is live; a folded constant is only retyped. */
@@ -285,8 +294,10 @@ static void retag_conditional(LVALUE *kept, const LVALUE *other)
     if (!arith_integer(kept) || !arith_integer(other))
         return;
     common_integer(kept->ltype, other->ltype, &width, &uns);
-    if (!kept->is_const)
+    if (!kept->is_const) {
         widen_primary_to(kept, width);
+        kept->binop = NULL;
+    }
     set_common_integer(kept, kept->ltype, other->ltype);
 }
 
@@ -398,7 +409,8 @@ int heir1a(LVALUE* lval)
     int falselab, endlab, skiplab;
     LVALUE lval2={0};
     int k;
-    int omitted;
+    int omitted, sp;
+    Kind kept;
 
     k = heir2a(lval);
     if (cmatch('?')) {
@@ -459,13 +471,24 @@ int heir1a(LVALUE* lval)
                 lval->val_type = KIND_INT;
                 lval->ltype = type_int;
             }
+            /* The test of a float destroys it */
+            kept = omitted && kind_is_floating(lval->val_type) ? lval->val_type : KIND_NONE;
+            if (kept != KIND_NONE)
+                gen_push_float(kept);
+            sp = Zsp;
             testjump(lval, falselab = getlabel());
+            if (kept != KIND_NONE)
+                gen_pop_float(kept);
             /* evaluate 'true' expression */
             if (omitted)
                 materialise_omitted_true(lval);
             conditional_true_arm(omitted, lval, &lval2);
             gen_jp_label(endlab = getlabel(), 0);
             postlabel(falselab);
+            if (kept != KIND_NONE) {
+                Zsp = sp;
+                gen_drop_float(kept);
+            }
         } else {
             jumpnc(falselab = getlabel());
             if (omitted)
@@ -480,12 +503,16 @@ int heir1a(LVALUE* lval)
             rvalue(lval);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
+            carry_arm_to_int(lval);
             zconvert_to_decimal(lval->val_type, lval2.val_type, lval->ltype->isunsigned);
+            lval->val_type = lval2.val_type;
+            lval->ltype = lval2.ltype;
             postlabel(endlab);
         } else if (lval2.val_type != lval->val_type && kind_is_decimal(lval->val_type)) {
             gen_jp_label(skiplab = getlabel(),0);
             postlabel(endlab);
-            zconvert_to_decimal(lval2.val_type, lval->val_type, lval->ltype->isunsigned);
+            carry_arm_to_int(&lval2);
+            zconvert_to_decimal(lval2.val_type, lval->val_type, lval2.ltype->isunsigned);
             postlabel(skiplab);
         } else if (arith_integer(&lval2) && arith_integer(lval)) {
             join_conditional(lval, &lval2, endlab);
@@ -505,6 +532,8 @@ int heir1a(LVALUE* lval)
             postlabel(endlab);
         /* result cannot be a constant, even if second expression is */
         lval->is_const = 0;
+        /* It is a value now: the carry is no longer that of a comparison in an arm. */
+        lval->binop = NULL;
         merge_wide_arms(lval, &lval2);
         c_uchar_cast = saved_uchar;
         return 0;

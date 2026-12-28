@@ -236,12 +236,11 @@ static int gen_ld_sym(FILE *out, Func *f, const Op *op)
 
 static int gen_ld_str(FILE *out, Func *f, const Op *op)
 {
-    /* dst ← &literal_queue + imm. The per-TU label `i_<litlab>` is the
-       start of the queue; `op->imm` is the byte offset of the string
-       within it. */
+    /* dst ← &literal_queue + imm. `mem.offset` is the label of a part of
+       the queue; `op->imm` is the byte offset of the string within it. */
     if (L.la.cur_remat_def_dead && vreg_is_remat(f, op->dst))
         return 0;
-    emit(out, "ld\thl,i_%d+%lld", litlab, (long long)op->imm);
+    emit(out, "ld\thl,i_%d+%lld", op->mem.offset, (long long)op->imm);
     commit_hl_word(out, f, op->dst);
     return 0;
 }
@@ -870,6 +869,58 @@ static int gen_br(FILE *out, Func *f, const Op *op)
     return 0;
 }
 
+/* The same for a float, where zero is not only the value with no bits set: -0.0 has the sign bit, and with the
+   formats that keep the exponent in the last byte (0 for a zero) a sum can leave any mantissa. */
+static int emit_test_float_zero(FILE *out, Func *f, int src, int w)
+{
+    Kind k = (src >= 0 && src < f->n_vregs) ? (Kind)f->vregs[src].kind : KIND_NONE;
+    int  last_byte = c_maths_mode == MATHS_Z80 || c_maths_mode == MATHS_MBFS
+                  || c_maths_mode == MATHS_MBF40 || c_maths_mode == MATHS_MBF64;
+
+    if (k == KIND_FLOAT16 && w == 2) {
+        if (!hl_has(src)) load_to_hl(out, f, src);
+        else              ss_note_cache_read(f, src);
+        emit(out, "ld\ta,h");
+        emit(out, "add\ta,a");
+        emit(out, "or\tl");
+        return 1;
+    }
+    if (!kind_is_floating(k) || k == KIND_FLOAT16) return 0;
+    if (w == 4 && (last_byte || c_maths_mode == MATHS_IEEE)) {
+        load_to_dehl(out, f, src);
+        emit(out, "ld\ta,d");
+        if (last_byte) {
+            emit(out, "or\ta");
+            return 1;
+        }
+        emit(out, "add\ta,a");
+        emit(out, "or\te");
+        emit(out, "or\th");
+        emit(out, "or\tl");
+        return 1;
+    }
+    if (w > 4 && last_byte) {
+        const Op *wm = wide_mem_of(f, src);
+        if (wm) {
+            emit(out, "ld\ta,(_%s+%d)", ir_sym_name(wm->mem.sym), (int)wm->mem.offset + c_fp_mantissa_bytes);
+        } else {
+            accdrop_check_read(f, src);
+            require_slot(f, src);
+            if (fp_active(f) && fp_offset_fits(slot_ix_off(f, src) + c_fp_mantissa_bytes)) {
+                emit(out, "ld\ta,(%s%+d)", frame_reg(), slot_ix_off(f, src) + c_fp_mantissa_bytes);
+            } else {
+                emit(out, "ld\thl,%d", slot_off(f, src) + L.cur_sp_adjust + c_fp_mantissa_bytes);
+                emit(out, "add\thl,sp");
+                emit(out, "ld\ta,(hl)");
+                invalidate_hl_cache();
+            }
+        }
+        emit(out, "or\ta");
+        return 1;
+    }
+    return 0;
+}
+
 /* Set Z iff `src` is zero, any width. width 1/2 tests HL; width 4 ORs all
    of DEHL (a bare `ld a,h;or l` misses a value whose low 16 bits are zero,
    e.g. 3.0 = 0x40400000); width 8 ORs the 8 slot bytes. Wide forms clobber
@@ -878,6 +929,7 @@ static int gen_br(FILE *out, Func *f, const Op *op)
 static void emit_test_zero(FILE *out, Func *f, int src)
 {
     int w = (src >= 0 && src < f->n_vregs) ? f->vregs[src].width : 2;
+    if (emit_test_float_zero(out, f, src, w)) return;
     if (w == 1) {
         /* Byte truth-test: the value fits in 8 bits (the narrow pass only
            routes a byte-mask AND / byte vreg here), so `or a` on the low
@@ -5075,7 +5127,7 @@ static int emit_gb_const_word_store(FILE *out, const Func *f, int src,
     if (o->kind == IR_LD_IMM)
         snprintf(v, sizeof v, "%lld", (long long)o->imm);
     else if (o->kind == IR_LD_STR)
-        snprintf(v, sizeof v, "i_%d+%lld", litlab, (long long)o->imm);
+        snprintf(v, sizeof v, "i_%d+%lld", o->mem.offset, (long long)o->imm);
     else if (o->mem.offset)
         snprintf(v, sizeof v, "%s%s+%d", ir_sym_prefix(o->mem.sym),
                  ir_sym_name(o->mem.sym), o->mem.offset);

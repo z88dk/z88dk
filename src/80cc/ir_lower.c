@@ -12042,6 +12042,14 @@ static int ir_lower_func_body(FILE *out, Func *f)
         }
         free(store_base); free(store_base_hard);
     }
+    /* [long-zx-fold] reads its source from the slot, and a constant has just lost it */
+    for (int d = 0; g_hc.long_zx && d < f->n_vregs; d++) {
+        const Op *o = g_hc.long_zx[d];
+        if (!o || !(f->vregs[o->src[0]].flags & IR_VREG_NO_SLOT)) continue;
+        g_hc.long_zx[d] = NULL;
+        if (g_hc.long_zx_keep && g_hc.long_zx_keep[d]) g_hc.long_zx_keep[d] = 0;
+        else f->vregs[d].flags &= ~IR_VREG_NO_SLOT;
+    }
     compute_no_slot_wide(f);
     ir_assign_slots(f);
     /* Frameless (Tier-B): decided once frame_size + homes are known; must be set

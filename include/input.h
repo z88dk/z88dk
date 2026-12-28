@@ -76,9 +76,9 @@
  * A tick in this context is the rate at which in_GetKey() is called.
  */
 
-extern char in_KeyDebounce;
-extern char in_KeyStartRepeat;
-extern char in_KeyRepeatPeriod;
+extern unsigned char in_KeyDebounce;
+extern unsigned char in_KeyStartRepeat;
+extern unsigned char in_KeyRepeatPeriod;
 extern int  in_KbdState;
 
 extern uint __LIB__ in_GetKey(void);

@@ -1009,6 +1009,7 @@ Type *parse_struct(Type *type, char isstruct)
     type->kind = KIND_STRUCT;
     type->tag = str;
     type->size = str->size;
+    type->isstruct = str->isstruct;
     return type;
 }
 
@@ -2496,6 +2497,47 @@ static void push_extern_alias(SYMBOL *global)
     alias->offset.p = global;
 }
 
+/* 1 when two declarations of one object have the same type. A pointer to a function is
+   compared by type_matches, which knows about old-style parameter lists. */
+static int decl_type_matches(Type *a, Type *b)
+{
+    if ( a == b )
+        return 1;
+    if ( a->kind != b->kind )
+        return 0;
+    if ( a->kind == KIND_FUNC )
+        return type_matches(a, b) && type_matches(b, a);
+    if ( (a->kind == KIND_PTR || a->kind == KIND_CPTR || a->kind == KIND_ARRAY) && a->ptr && b->ptr ) {
+        if ( a->isconst != b->isconst || a->isvolatile != b->isvolatile )
+            return 0;
+        if ( a->kind == KIND_ARRAY && a->len != -1 && b->len != -1 && a->len != b->len )
+            return 0;
+        return decl_type_matches(a->ptr, b->ptr);
+    }
+    return generic_same_type(a, b);
+}
+
+/* addglb gives an extern symbol the type of its latest declaration, so a different type
+   has to be reported before the call. */
+static void check_extern_type(Type *type)
+{
+    SYMBOL    *prev = findglb(type->name);
+    UT_string *output;
+
+    if ( prev == NULL || prev->storage != EXTERNAL || prev->ctype == NULL
+         || prev->ctype == type_int         /* an undeclared name, taken as int */
+         || (type->kind == KIND_FUNC && prev->ctype->kind == KIND_FUNC)
+         || decl_type_matches(prev->ctype, type) )
+        return;
+    utstring_new(output);
+    utstring_printf(output, "Declaration of '%s': ", type->name);
+    type_describe(type, output);
+    utstring_printf(output, " - does not match declaration at %s : ", prev->declared_location);
+    type_describe(prev->ctype, output);
+    errorfmt("%s", 0, utstring_body(output));
+    utstring_free(output);
+}
+
 /* Install the declarators already parsed, then any further names after a comma. */
 static Type *declare_global_declarators(enum storage_type storage, decl_mode mode, Type *type, Type *base_type, int32_t ataddress, int saw_inline)
 {
@@ -2550,6 +2592,7 @@ static Type *declare_global_declarators(enum storage_type storage, decl_mode mod
             }
         }
 
+        check_extern_type(type);
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         if ( prev_func && sym != NULL && sym->ctype == type
              && prev_implicit == 0 && type->funcattrs.explicit_conv ) {
@@ -3825,6 +3868,7 @@ static void declfunc(Type *functype, enum storage_type storage)
          }
     }
     goto_cleanup();
+    write_held_data();
 
     Zsp = 0;
     infunc = 0; /* not in fn. any more */

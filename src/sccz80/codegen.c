@@ -964,6 +964,30 @@ void gen_push_float(Kind typeToPush)
     }
 }
 
+/* The float that gen_push_float() pushed: load it again, or only drop it. The other float is not changed. */
+void gen_pop_float(Kind type)
+{
+    if ( type == KIND_FLOAT16 ) {
+        ol("pop\thl");
+        Zsp += 2;
+    } else if ( c_fp_size == 4 ) {
+        ol("pop\thl");
+        Zsp += 2;
+        ol("pop\tde");
+        Zsp += 2;
+    } else {
+        ol("ld\thl,0");
+        ol("add\thl,sp");
+        dcallrts("dload", type);
+        gen_drop_float(type);
+    }
+}
+
+void gen_drop_float(Kind type)
+{
+    Zsp = modstk(Zsp + (type == KIND_FLOAT16 ? 2 : c_fp_size), KIND_NONE, NO, NO);
+}
+
 /* Push an argument for a direct call. The one-byte sdcc char push is
  * this path. A function pointer uses push_function_argument_fnptr and
  * keeps the word push.
@@ -1436,6 +1460,15 @@ static void setcond(int val)
 }
 
 /* Test the primary register and jump if false to label */
+/* The bits of a float in HL do not say if it is zero: make it 0 or 1 */
+static int float_to_test(LVALUE *lval)
+{
+    if (!kind_is_floating(lval->val_type) || !check_lastop_was_comparison(lval))
+        return 0;
+    gen_conv_to_bool_decimal(lval->val_type);
+    return 1;
+}
+
 void testjump(LVALUE* lval, int label)
 {
     Kind type;
@@ -1449,6 +1482,8 @@ void testjump(LVALUE* lval, int label)
         opjump("z,", label, 0);
         return;
     }
+    if (float_to_test(lval))
+        type = KIND_INT;
 
     ol("ld\ta,h");
     ol("or\tl");
@@ -1456,7 +1491,7 @@ void testjump(LVALUE* lval, int label)
     /* Long/CPTR/i64 rvalue: false only if every word is zero.
      * 0x00010000 has HL==0. After a comparison, check_lastop uses
      * carry instead: l_compare_result already left HL=0/1. */
-    if (type == KIND_LONG && check_lastop_was_comparison(lval)) {
+    if ((type == KIND_LONG || type == KIND_ACCUM32) && check_lastop_was_comparison(lval)) {
         ol("or\td");
         ol("or\te");
     } else if (type == KIND_CPTR && check_lastop_was_comparison(lval)) {
@@ -4165,6 +4200,7 @@ void lneg(LVALUE* lval)
         lval->val_type = KIND_INT;
         lval->ltype = type_int;
         break;
+    case KIND_ACCUM32:
     case KIND_LONG:
     case KIND_CPTR:
         lval->val_type = KIND_INT;
@@ -4177,7 +4213,8 @@ void lneg(LVALUE* lval)
         break;
     case KIND_DOUBLE:
     case KIND_FLOAT16:
-        zconvert_from_decimal(lval->val_type,KIND_INT, 0);
+        gen_conv_to_bool_decimal(lval->val_type);
+        /* fall through */
     default:
         set_int(lval);
         callrts("l_lneg");
@@ -4362,6 +4399,13 @@ void eq0(LVALUE* lval, int label)
     case KIND_LONGLONG:
         callrts("l_i64_eq0");
         break;
+    case KIND_DOUBLE:
+    case KIND_FLOAT16:
+        float_to_test(lval);
+        ol("ld\ta,h");
+        ol("or\tl");
+        break;
+    case KIND_ACCUM32:
     case KIND_LONG:
         ol("ld\ta,h");
         ol("or\tl");
@@ -5734,6 +5778,28 @@ void prefix(void)
 void printlabel(int label)
 {
     outfmt("i_%d", label);
+}
+
+/* One copy of each section name, which stays valid: a name can be in use after a #pragma has replaced it */
+static char **section_names;
+static int    n_section_names;
+
+char *intern_section(const char *name)
+{
+    int i;
+
+    for (i = 0; i < n_section_names; i++)
+        if (strcmp(section_names[i], name) == 0)
+            return section_names[i];
+    section_names = REALLOC(section_names, (n_section_names + 1) * sizeof(*section_names));
+    return section_names[n_section_names++] = STRDUP(name);
+}
+
+void free_section_names(void)
+{
+    while (n_section_names > 0)
+        free(section_names[--n_section_names]);
+    FREENULL(section_names);
 }
 
 void gen_switch_section(const char* section_name)

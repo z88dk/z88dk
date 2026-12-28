@@ -2976,6 +2976,47 @@ static void emit_global_ast(SYMBOL *sym, Node *init)
     }
 }
 
+/* 1 when two declarations of one object have the same type. A pointer to a function is
+   compared by type_matches, which knows about old-style parameter lists. */
+static int decl_type_matches(Type *a, Type *b)
+{
+    if ( a == b )
+        return 1;
+    if ( a->kind != b->kind )
+        return 0;
+    if ( a->kind == KIND_FUNC )
+        return type_matches(a, b) && type_matches(b, a);
+    if ( (a->kind == KIND_PTR || a->kind == KIND_CPTR || a->kind == KIND_ARRAY) && a->ptr && b->ptr ) {
+        if ( a->isconst != b->isconst || a->isvolatile != b->isvolatile )
+            return 0;
+        if ( a->kind == KIND_ARRAY && a->len != -1 && b->len != -1 && a->len != b->len )
+            return 0;
+        return decl_type_matches(a->ptr, b->ptr);
+    }
+    return generic_same_type(a, b);
+}
+
+/* addglb gives an extern symbol the type of its latest declaration, so a different type
+   has to be reported before the call. */
+static void check_extern_type(Type *type)
+{
+    SYMBOL    *prev = findglb(type->name);
+    UT_string *output;
+
+    if ( prev == NULL || prev->storage != EXTERNAL || prev->ctype == NULL
+         || prev->ctype == type_int         /* an undeclared name, taken as int */
+         || (type->kind == KIND_FUNC && prev->ctype->kind == KIND_FUNC)
+         || decl_type_matches(prev->ctype, type) )
+        return;
+    utstring_new(output);
+    utstring_printf(output, "Declaration of '%s': ", type->name);
+    type_describe(type, output);
+    utstring_printf(output, " - does not match declaration at %s : ", prev->declared_location);
+    type_describe(prev->ctype, output);
+    errorfmt("%s", 0, utstring_body(output));
+    utstring_free(output);
+}
+
 Type *dodeclare(enum storage_type storage)
 {
     Type  *base_type = NULL;
@@ -3085,6 +3126,7 @@ Type *dodeclare(enum storage_type storage)
             continue;
         }
 
+        check_extern_type(type);
         sym = addglb(type->name, type, ID_VARIABLE, type->kind, 0, storage);
         sym->isassigned = 1; // Assigned to 0
         if ( infunc && storage == EXTERNAL )
@@ -3775,6 +3817,27 @@ int type_matches_pointer(Type *t1, Type *t2)
     return 0;
 }
 
+/* Top-level const and volatile on a parameter are not part of the
+   function type. int b[const 2] matches int *b. Pointee qualifiers stay. */
+static int match_param(Type *a, Type *b)
+{
+    char ac, bc, av, bv;
+    int ok;
+
+    ac = a->isconst;
+    bc = b->isconst;
+    av = a->isvolatile;
+    bv = b->isvolatile;
+    a->isconst = b->isconst = 0;
+    a->isvolatile = b->isvolatile = 0;
+    ok = type_matches(a, b);
+    a->isconst = ac;
+    b->isconst = bc;
+    a->isvolatile = av;
+    b->isvolatile = bv;
+    return ok;
+}
+
 /**
  * Performs a rough match of types (ignoring array lengths)
  * 
@@ -3835,7 +3898,7 @@ int type_matches(Type *t1, Type *t2)
             for ( i = 0; i < array_len(t1->parameters); i++ ) {
                 Type *t1f = array_get_byindex(t1->parameters, i);
                 Type *t2f = array_get_byindex(t2->parameters, i);
-                if ( type_matches(t1f,t2f) == 0 )
+                if ( match_param(t1f,t2f) == 0 )
                     return 0;
             }
         } else if ( t1->parameters || t2->parameters ) {
@@ -4174,8 +4237,19 @@ static void declfunc(Type *functype, enum storage_type storage)
     stackargs = where;
     lastst = STEXP;
     struct nodepair *pair;
+    /* The body writes no code yet, only the data it declares. That goes before the code, but in the same section
+       it would be run, so it goes after it. */
+    const char *fn_section = get_current_section();
+    OutCapture *cap = outcapture_start();
+    char       *fn_data;
+    size_t      fn_data_len;
     {
         pair = statement();
+        fn_data = outcapture_finish(cap, &fn_data_len);
+        if (strcmp(fn_section, c_rodata_section) != 0 && strcmp(fn_section, c_data_section) != 0) {
+            outbytes(fn_data, fn_data_len);
+            fn_data_len = 0;
+        }
         /* C99 5.1.2.2.3: reaching the } that ends main returns 0. Do not
            append that return when every path already leaves, including a
            constant condition. Folded conditions are dropped later: a
@@ -4233,6 +4307,11 @@ static void declfunc(Type *functype, enum storage_type storage)
     }
     goto_cleanup();
     function_appendix(currfn);
+    if (fn_data_len) {
+        gen_switch_section(fn_section);
+        outbytes(fn_data, fn_data_len);
+    }
+    free(fn_data);
     if (deferred_fn) defer_end(currfn);
 
     Zsp = 0;

@@ -242,6 +242,7 @@ static int build_binop_integer(Builder *b, Node *n, OpKind k, int hint);
 static int build_assign(Builder *b, Node *n);
 static int build_cast(Builder *b, Node *n);
 static int build_cond(Builder *b, Node *n, int true_bb, int false_bb);
+static int build_cond_value(Builder *b, Node *n, int hint);
 static int build_muldiv_integer(Builder *b, Node *n);
 static int coerce_int_to_float_kind(Builder *b, int v, Node *src, Kind dst_k);
 static int coerce_float_to_int_kind(Builder *b, int v, Node *src,
@@ -4279,6 +4280,17 @@ static inline int get_dest_typed(Builder *b, int hint, int width, Kind kind)
     return v;
 }
 
+/* An arm of another width does not write the result itself: it would give it that width. */
+static int ternary_arm_hint(const Node *arm, int result, int width)
+{
+    int aw = arm->type ? width_for_kind(arm->type->kind) : width;
+
+    /* -c and ~c of a char have its type here, but are built as an int */
+    if (aw == 1 && (arm->ast_type == OP_NEG || arm->ast_type == OP_COMP))
+        aw = 2;
+    return aw != width ? -1 : result;
+}
+
 /* Move a ternary arm into the shared result vreg. An integer arm narrower
    than the result (`c ? int8_var : int_expr`) is widened by its own
    signedness; a plain MOV would zero-extend a signed value. */
@@ -5003,7 +5015,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         int v = new_temp(b, 2);
         Op *op = ir_op_emit(cur_bb(b), IR_LD_STR);
         op->dst = v;
-        op->imm = n->zval;
+        op->mem.offset = n->litlab;
+        op->imm = n->zval - lit_base(n->litlab);
         return v;
     }
 
@@ -5601,6 +5614,11 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
            uses the IR_CMP_EQ const-RHS fold (lowerer's byte-wise
            XOR-OR chain); int form goes through a fresh 0 vreg. */
         if (!n->operand) return build_fail("OP_LNEG with no operand");
+        /* A float is not zero by its bits alone: only the branch knows its format. */
+        const Node *tested = n->operand;
+        while (tested->ast_type == OP_LNEG && tested->operand) tested = tested->operand;
+        if (tested->type && kind_is_floating(tested->type->kind))
+            return build_cond_value(b, n, hint);
         /* !!x → (x != 0): both `!` are the same 0/1 coercion, so fold the
            double negation to ONE normalize instead of `(x==0)==0` (two
            IR_CMP_EQ). (!!! is already collapsed to ! by the AST optimiser,
@@ -6845,14 +6863,14 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         if (build_cond(b, n->cond, then_bb, els_bb) != 0) return -1;
 
         enter_bb(b, then_bb);
-        int t = build_expr_hinted(b, n->then, result);
+        int t = build_expr_hinted(b, n->then, ternary_arm_hint(n->then, result, rw));
         if (t < 0) return -1;
         ternary_arm_to_result(b, n->then, result, t);
         int then_end = b->cur_bb_id;
         if (!late_join) ir_emit_br(cur_bb(b), exit_bb);
 
         enter_bb(b, els_bb);
-        int e = build_expr_hinted(b, n->els, result);
+        int e = build_expr_hinted(b, n->els, ternary_arm_hint(n->els, result, rw));
         if (e < 0) return -1;
         ternary_arm_to_result(b, n->els, result, e);
         int els_end = b->cur_bb_id;
@@ -7000,19 +7018,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         if (!opt_disabled("cond-value")) {
             /* Branch each leg straight to the join and write 0 or 1 once,
                rather than turning every leg into a stored boolean. */
-            int res    = get_dest_vreg(b, hint, 2);
-            int true_bb  = ir_bb_new(b->f);
-            int false_bb = ir_bb_new(b->f);
-            int join_bb  = ir_bb_new(b->f);
-            if (build_cond(b, n, true_bb, false_bb) != 0) return -1;
-            enter_bb(b, true_bb);
-            ir_emit_ld_imm(cur_bb(b), res, 1);
-            ir_emit_br(cur_bb(b), join_bb);
-            enter_bb(b, false_bb);
-            ir_emit_ld_imm(cur_bb(b), res, 0);
-            ir_emit_br(cur_bb(b), join_bb);
-            enter_bb(b, join_bb);
-            return res;
+            return build_cond_value(b, n, hint);
         }
         int a_v = build_expr(b, n->left);
         if (a_v < 0) return -1;
@@ -9475,6 +9481,17 @@ static int cond_const_leaf(const Node *n, int *truth)
 }
 
 /* Branch to false_bb when `n` is FALSE, else fall through — an && operand. */
+/* A value that a branch tests for zero. A float says so on its vreg, as its test is another one. */
+static int build_tested(Builder *b, Node *n)
+{
+    int v = build_expr(b, n);
+
+    if (v >= 0 && n->type && kind_is_floating(n->type->kind)
+        && b->f->vregs[v].width == width_for_kind(n->type->kind))
+        b->f->vregs[v].kind = n->type->kind;
+    return v;
+}
+
 static int emit_cond_false_exit(Builder *b, Node *n, int false_bb)
 {
     if (!n) return build_fail("build_cond: null && operand");
@@ -9508,7 +9525,7 @@ static int emit_cond_false_exit(Builder *b, Node *n, int false_bb)
             enter_bb(b, ir_bb_new(b->f));   /* unreachable remainder */
             return 0;
         }
-        int v = build_expr(b, n);
+        int v = build_tested(b, n);
         if (v < 0) return -1;
         ir_emit_br_zero(cur_bb(b), v, false_bb);
         return 0;
@@ -9551,12 +9568,31 @@ static int emit_cond_true_exit(Builder *b, Node *n, int true_bb)
             enter_bb(b, ir_bb_new(b->f));   /* unreachable remainder */
             return 0;
         }
-        int v = build_expr(b, n);
+        int v = build_tested(b, n);
         if (v < 0) return -1;
         ir_emit_br_cond(cur_bb(b), v, true_bb);
         return 0;
     }
     }
+}
+
+/* A condition as a value: 0 or 1 */
+static int build_cond_value(Builder *b, Node *n, int hint)
+{
+    int res      = get_dest_vreg(b, hint, 2);
+    int true_bb  = ir_bb_new(b->f);
+    int false_bb = ir_bb_new(b->f);
+    int join_bb  = ir_bb_new(b->f);
+
+    if (build_cond(b, n, true_bb, false_bb) != 0) return -1;
+    enter_bb(b, true_bb);
+    ir_emit_ld_imm(cur_bb(b), res, 1);
+    ir_emit_br(cur_bb(b), join_bb);
+    enter_bb(b, false_bb);
+    ir_emit_ld_imm(cur_bb(b), res, 0);
+    ir_emit_br(cur_bb(b), join_bb);
+    enter_bb(b, join_bb);
+    return res;
 }
 
 static int build_cond(Builder *b, Node *n, int true_bb, int false_bb)
@@ -9588,7 +9624,7 @@ static int build_cond(Builder *b, Node *n, int true_bb, int false_bb)
         if (!n->operand) return build_fail("OP_LNEG with missing operand");
         return build_cond(b, n->operand, false_bb, true_bb);
     default: {
-        int v = build_expr(b, n);
+        int v = build_tested(b, n);
         if (v < 0) return -1;
         ir_emit_br_zero(cur_bb(b), v, false_bb);
         ir_emit_br(cur_bb(b), true_bb);
