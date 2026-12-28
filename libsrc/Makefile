@@ -50,6 +50,8 @@ include compress/zx0/zx0.mak
 include compress/zx1/zx1.mak
 include compress/zx2/zx2.mak
 include classic/compress/zx7/zx7.mak
+include classic/crc/crc.mak
+include classic/aes/aes.mak
 include ctype/ctype.mak
 include classic/debug/debug.mak
 include error/error.mak

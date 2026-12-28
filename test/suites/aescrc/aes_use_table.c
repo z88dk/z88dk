@@ -1,0 +1,65 @@
+#define AES_USE_TABLE
+#include <aes.h>
+#include <stdint.h>
+#include <string.h>
+#include "test.h"
+
+/* Written calls follow AES_USE_TABLE. The plain symbol stays the fly entry. */
+
+static const uint8_t key_c1[16] = {
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f
+};
+
+static const uint8_t key_c3[32] = {
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+    0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f
+};
+
+static const uint8_t plain[16] = {
+    0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+    0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff
+};
+
+static const uint8_t cipher_c1[16] = {
+    0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+    0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a
+};
+
+static const uint8_t cipher_c3[16] = {
+    0x8e, 0xa2, 0xb7, 0xca, 0x51, 0x67, 0x45, 0xbf,
+    0xea, 0xfc, 0x49, 0x90, 0x4b, 0x49, 0x60, 0x89
+};
+
+static void aes_use_table(void)
+{
+    aes128_ctx ctx;
+    aes256_ctx ctx256;
+    uint8_t block[16];
+    int i;
+
+    for (i = 0; i < 16; i++)
+        block[i] = plain[i];
+    aes128_setkey(&ctx, key_c1);
+    aes128_encrypt(&ctx, block);
+    Assert(memcmp(block, cipher_c1, 16) == 0, "AES_USE_TABLE C.1");
+    aes128_decrypt(&ctx, block);
+    Assert(memcmp(block, plain, 16) == 0, "AES_USE_TABLE C.1 decrypt");
+
+    for (i = 0; i < 16; i++)
+        block[i] = plain[i];
+    aes256_setkey(&ctx256, key_c3);
+    aes256_encrypt(&ctx256, block);
+    Assert(memcmp(block, cipher_c3, 16) == 0, "AES_USE_TABLE C.3");
+    aes256_decrypt(&ctx256, block);
+    Assert(memcmp(block, plain, 16) == 0, "AES_USE_TABLE C.3 decrypt");
+}
+
+int test_aes_use_table(void)
+{
+    suite_setup("AES_USE_TABLE");
+    suite_add_test(aes_use_table);
+    return suite_run();
+}
