@@ -12,7 +12,10 @@
  *	setkey copies 32 bytes forward. key == ctx is safe.
  *	A key at or after the context is safe.
  *	A key in the 31 bytes before the context is not safe.
- *	There is no S-box table. The round steps are the AES-128 steps.
+ *	This program computes the S-box on the fly. There is no table.
+ *	The round steps are the AES-128 steps.
+ *	Use aes256_tab.c when you encode more than one block.
+ *	The table is faster after that first block.
  *
  *	This program prints the FIPS-197 appendix C.3 vector.
  *	key 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f

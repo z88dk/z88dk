@@ -115,12 +115,17 @@ OUTPUT_BINS += $(foreach target, $(TILEDEMO_TARGETS),  build/$(target)/tiledemo.
 $(eval $(call build_app, $(TILEDEMO_TARGETS), tiledemo.bin, tiledemo.c) )
 
 ## AES-256 and CRC console demos. +test is the ticks target.
+## aes256.c computes the S-box on the fly. aes256_tab.c uses the table.
 AESCRC_TARGETS = test
 LDFLAGS_aes256 = -lndos
+LDFLAGS_aes256_tab = -lndos
 LDFLAGS_crc = -lndos
 
 OUTPUT_BINS += $(foreach target, $(AESCRC_TARGETS),  build/$(target)/aes256.bin )
 $(eval $(call build_app, $(AESCRC_TARGETS), aes256.bin, aes256.c) )
+
+OUTPUT_BINS += $(foreach target, $(AESCRC_TARGETS),  build/$(target)/aes256_tab.bin )
+$(eval $(call build_app, $(AESCRC_TARGETS), aes256_tab.bin, aes256_tab.c) )
 
 OUTPUT_BINS += $(foreach target, $(AESCRC_TARGETS),  build/$(target)/crc.bin )
 $(eval $(call build_app, $(AESCRC_TARGETS), crc.bin, crc.c) )
