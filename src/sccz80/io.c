@@ -175,11 +175,56 @@ void setstage(char** before, char** start)
     *start = stagenext;
 }
 
+/* The staged code that makes the value of a bit-field assignment, for a statement that does
+   not use it. field_value_end is NULL if there is none. The code starts with the last line
+   of the store, which copt must not fold with the lines before it: the value is read from
+   the registers. field_store is that line as it is if there is no such use. */
+static char *field_value_start, *field_value_end;
+static const char *field_store;
+
+void start_field_value(const char *store)
+{
+    field_value_start = stagenext;
+    field_store = store;
+    if (store) {
+        tab();
+        outstr(store);
+        outstr("\t;value");
+        nl();
+    }
+}
+
+void end_field_value(void)
+{
+    field_value_end = stagenext;
+}
+
+/* Is the value of a bit-field assignment the last thing staged? */
+int at_field_value_end(void)
+{
+    return stagenext && stagenext == field_value_end;
+}
+
+void drop_field_value(void)
+{
+    if (at_field_value_end()) {
+        stagenext = field_value_start;
+        if (field_store) {
+            tab();
+            outstr(field_store);
+            nl();
+        }
+    }
+    field_value_end = NULL;
+}
+
 /* flush or clear staging buffer */
 
 void clearstage_info(const char *file, int line, char* before, char* start)
 {
     *stagenext = 0;
+    if (before == NULL || before < field_value_end)
+        field_value_end = NULL;
     if ((stagenext = before)) {
         return;
     }

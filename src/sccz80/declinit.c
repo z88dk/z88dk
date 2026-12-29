@@ -454,6 +454,8 @@ static void nc_emit_str(Type *type, int offset, int lab, int off)
     nc_push_addr(offset);
     immedlit(lab, off);
     nl();
+    if (type->kind == KIND_CPTR)
+        gen_conv_uint2long();           /* bank 0 */
     nc_put(type);
     nc_leave();
 }
@@ -465,6 +467,8 @@ static void nc_emit_addr(Type *type, int offset, SYMBOL *sym, int addroff)
     immed();
     outname(sym->name, dopref(sym));
     outfmt(" + %d\n", addroff);
+    if (type->kind == KIND_CPTR)
+        gen_conv_uint2long();           /* bank 0 */
     nc_put(type);
     nc_leave();
 }
@@ -2119,11 +2123,17 @@ again:
 
                         offset += init_add_offset(step);
                     } 
+                    /* a target maps a bank to a far address at run time */
+                    if ( ptr->ctype->kind != KIND_FUNC && (ptr->ctype->flags & FARACC) ) {
+                        if (nc_try_runtime(type, leaf_at, dump))
+                            return type->size;
+                        errorfmt("The address of '%s' is not a compile-time constant: it is __banked", 0, ptr->name);
+                    }
                     defword();
                     outname(ptr->name, dopref(ptr));
                     outfmt(" + %d",offset);
                     nl();
-                    if ( type->isfar ) {
+                    if ( type->isfar || type->kind == KIND_CPTR ) {
                         defbyte(); outdec(0); nl();
                     }
                     nc_note_addr(type, ptr, offset);

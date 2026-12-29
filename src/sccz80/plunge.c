@@ -1246,11 +1246,14 @@ static Type *ptr_scale_tag(const LVALUE *lv)
    pointer-to-array keeps its whole-row step. */
 static void decay_array(LVALUE *lval)
 {
-    if (lval->ltype && lval->ltype->kind == KIND_ARRAY && lval->ltype->ptr
-        && lval->ptr_type == KIND_NONE) {
+    if (!lval->ltype || lval->ltype->kind != KIND_ARRAY || !lval->ltype->ptr)
+        return;
+    if (lval->ptr_type == KIND_NONE) {
         lval->ptr_type = lval->ltype->ptr->kind;
         lval->val_type = KIND_PTR;
     }
+    if (lval->flags & FARACC)
+        lval->val_type = KIND_CPTR;
 }
 
 /* Fold reads int_const_val. scale() is wiped by clearstage, and cscale

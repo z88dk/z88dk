@@ -1,24 +1,14 @@
 /* Stores into _Bool become 0 or 1.
  *
  * 80cc is the oracle for the values, except where this file branches
- * on __80CC. Postfix ++/-- yields the old value here and the new value
- * in 80cc. A bit-field initialiser of 2 is normalised here and masked
- * to 0 by 80cc. A subscript step or compound assignment is normalised
- * here; 80cc stores the raw sum. A bit-field step is normalised here;
- * 80cc treats it as a 1-bit integer. signed _Bool, unsigned _Bool, a width
+ * on __80CC. A bit-field initialiser of 2 is normalised here and masked
+ * to 0 by 80cc. signed _Bool, unsigned _Bool, a width
  * other than 1, and a string initialiser are diagnosed here and
  * accepted by 80cc (test_boolbad).
  */
 
 #include "test.h"
 #include <stdbool.h>
-
-/* sccz80 postfix yields the old value. 80cc yields the new value. */
-#ifndef __80CC
-#define POST_WAS(old, neu) (old)
-#else
-#define POST_WAS(old, neu) (neu)
-#endif
 
 static _Bool g256 = 256;
 static _Bool g0 = 0;
@@ -276,53 +266,42 @@ static void test_step(void)
 
     b = 0;
     v = b++;
-    Assert(v == POST_WAS(0, 1) && b == 1, "postfix ++ from 0");
+    Assert(v == 0 && b == 1, "postfix ++ from 0");
     b = 1;
     v = b++;
     Assert(v == 1 && b == 1, "postfix ++ from 1");
     b = 1;
     v = b--;
-    Assert(v == POST_WAS(1, 0) && b == 0, "postfix -- from 1");
+    Assert(v == 1 && b == 0, "postfix -- from 1");
     b = 0;
     v = b--;
-    Assert(v == POST_WAS(0, 1) && b == 1, "postfix -- from 0");
+    Assert(v == 0 && b == 1, "postfix -- from 0");
 
     g0 = 0;
     v = g0++;
-    Assert(v == POST_WAS(0, 1) && g0 == 1, "global postfix");
+    Assert(v == 0 && g0 == 1, "global postfix");
     p = &b;
     *p = 0;
     v = (*p)++;
-    Assert(v == POST_WAS(0, 1) && b == 1, "pointer postfix");
+    Assert(v == 0 && b == 1, "pointer postfix");
     a[0] = 1;
     a[1] = 0;
     a[2] = 0;
     i = 0;
     v = a[i++]++;
     Assert(guard == 0x5a5a && i == 1 && v == 1, "a[i++]++ once");
-#ifndef __80CC
     Assert(a[0] == 1, "subscript step stores 1");
-#else
-    /* The expression result is 1. The stored byte is the raw sum. */
-    Assert(a[0] == 2, "80cc subscript step stores the raw sum");
-#endif
     hits = 0;
     a[1] = 1;
     v = a[tick()]++;
     Assert(hits == 1 && v == 1, "a[f()]++ once");
-#ifndef __80CC
     Assert(a[1] == 1, "call-index step stores 1");
-#else
-    Assert(a[1] == 2, "80cc call-index step stores the raw sum");
-#endif
 
     s.n = 7;
     s.b = 0;
     v = s.b++;
-    Assert(v == POST_WAS(0, 1) && s.b == 1 && s.n == 7, "member postfix");
+    Assert(v == 0 && s.b == 1 && s.n == 7, "member postfix");
 
-    /* 80cc steps a bool bit-field as a 1-bit integer: no 0/1 normalisation. */
-#ifndef __80CC
     bf.b = 0;
     v = ++bf.b;
     Assert(v == 1 && bf.b == 1, "bit-field prefix ++ from 0");
@@ -334,43 +313,16 @@ static void test_step(void)
     Assert(v == 1 && bf.b == 1, "bit-field prefix -- from 0");
     bf.b = 0;
     v = bf.b++;
-    /* putstk leaves the masked bit, then the unstep runs. */
     Assert(v == 0 && bf.b == 1, "bit-field postfix ++ from 0");
     bf.b = 1;
     v = bf.b++;
-    Assert(v == 0 && bf.b == 1, "bit-field postfix ++ from 1");
+    Assert(v == 1 && bf.b == 1, "bit-field postfix ++ from 1");
     bf.b = 1;
     v = bf.b--;
     Assert(v == 1 && bf.b == 0, "bit-field postfix -- from 1");
     bf.b = 0;
     v = bf.b--;
-    Assert(v == 2 && bf.b == 1, "bit-field postfix -- from 0");
-#else
-    bf.b = 0;
-    v = ++bf.b;
-    Assert(v == 1 && bf.b == 1, "80cc bit-field prefix ++ from 0");
-    bf.b = 1;
-    v = ++bf.b;
-    Assert(v == 2 && bf.b == 0, "80cc bit-field prefix ++ from 1");
-    bf.b = 1;
-    v = --bf.b;
-    Assert(v == 0 && bf.b == 0, "80cc bit-field prefix -- from 1");
-    bf.b = 0;
-    v = --bf.b;
-    Assert(v == -1 && bf.b == 1, "80cc bit-field prefix -- from 0");
-    bf.b = 0;
-    v = bf.b++;
-    Assert(v == 1 && bf.b == 1, "80cc bit-field postfix ++ from 0");
-    bf.b = 1;
-    v = bf.b++;
-    Assert(v == 2 && bf.b == 0, "80cc bit-field postfix ++ from 1");
-    bf.b = 1;
-    v = bf.b--;
-    Assert(v == 0 && bf.b == 0, "80cc bit-field postfix -- from 1");
-    bf.b = 0;
-    v = bf.b--;
-    Assert(v == -1 && bf.b == 1, "80cc bit-field postfix -- from 0");
-#endif
+    Assert(v == 0 && bf.b == 1, "bit-field postfix -- from 0");
 #ifndef __80CC
     Assert(gbit.b == 1, "global bit-field still 1");
 #else
@@ -392,12 +344,7 @@ static void test_compound(void)
     a[1] = 0;
     hits = 0;
     a[tick()] += 2;
-    /* 80cc evaluates the index once and stores the raw sum. */
-#ifndef __80CC
     Assert(hits == 1 && a[1] == 1, "a[f()] += 2 once");
-#else
-    Assert(hits == 1 && a[1] == 2, "80cc subscript compound keeps the raw sum");
-#endif
 }
 
 static void test_type(void)

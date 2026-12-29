@@ -26,4 +26,5 @@ lp_pptr:
     inc.l   hl
     pop     de
     ld.l    (hl),e
+    exx
     ret

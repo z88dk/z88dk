@@ -37,5 +37,6 @@ lp_plong:
     ld      (hl),a
     ex      af,af
     call    __far_end
+    exx
     ret
 ENDIF

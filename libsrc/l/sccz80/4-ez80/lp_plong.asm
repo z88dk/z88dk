@@ -27,5 +27,6 @@ lp_plong:
     pop     de
     ld.l    (hl),e
     inc.l   hl
-    ld.l    (hl),e
+    ld.l    (hl),d
+    exx
     ret

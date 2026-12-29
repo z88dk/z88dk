@@ -194,8 +194,8 @@ primary_file_object:
                 gen_address(ptr);
                 /* djm sommat here about pointer types? */
                 lval->indirect_kind = lval->ptr_type = ptr->type;
+                if ( ptr->ctype->flags & FARACC ) { lval->flags |= FARACC; }
                 if ( ispointer(lval->ltype) || lval->ltype->kind == KIND_ARRAY ) {
-                    if ( ptr->ctype->flags & FARACC ) { lval->flags |= FARACC; }
                     lval->ptr_type = lval->ltype->ptr->kind;
                 }
                 return (0);
@@ -488,8 +488,8 @@ void force(Kind t1, Kind t2, char isunsigned1, char isunsigned2, int isconst, in
     
 
     /* Converting between pointer types..far and near */
-    if (t1 == KIND_CPTR && t2 == KIND_INT)
-        gen_conv_uint2long();
+    if (t1 == KIND_CPTR && t2 != KIND_CPTR && t2 != KIND_LONG && !kind_is_decimal(t2))
+        gen_conv_uint2long();           /* bank 0 */
     else if (t2 == KIND_CPTR && (t1 == KIND_INT || t1 == KIND_PTR))
         warningfmt("incompatible-pointer-types","Narrowing pointer from far to near");
         
@@ -851,7 +851,7 @@ void poststep(
 {
     if (k == 0) {
         needlval();
-    } else if (lval->ltype && lval->ltype->isbool && lval->ltype->bit_size == 0) {
+    } else if (lval->ltype && lval->ltype->isbool) {
         poststep_bool(lval, step);
     } else {
         if (lval->indirect_kind) {
@@ -893,6 +893,15 @@ void poststep(
         default:
             (*step)(lval);
             store(lval);
+            if (lval->ltype->bit_size) {
+                int unused = at_field_value_end();
+
+                (*unstep)(lval);
+                gen_field_value(lval);
+                if (unused)
+                    end_field_value();
+                break;
+            }
             if (unstep)
                 (*unstep)(lval);
             if (lval->ptr_type == KIND_INT||lval->ptr_type ==KIND_PTR||lval->ptr_type==KIND_FLOAT16)

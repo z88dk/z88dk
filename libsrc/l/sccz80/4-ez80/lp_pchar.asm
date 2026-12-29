@@ -19,4 +19,5 @@ lp_pchar:
     pop.l   hl
     pop     de
     ld.l    (hl),e
+    exx
     ret

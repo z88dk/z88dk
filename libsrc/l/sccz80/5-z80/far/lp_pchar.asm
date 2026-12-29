@@ -22,5 +22,6 @@ lp_pchar:
     ld      (hl),a
     ex      af,af
     call    __far_end
+    exx
     ret
 ENDIF

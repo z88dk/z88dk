@@ -142,6 +142,21 @@ static int const_object_value(LVALUE *lval, SYMBOL *ptr)
     return 1;
 }
 
+/* A file-scope object. A __banked one is named by its far address, so that everything
+   done to it goes the way of an object behind a __far pointer. */
+static Node *global_object(SYMBOL *ptr, const char *name)
+{
+    Node *node = ast_global_var(ptr, (char *)name);
+
+    if ( (ptr->ctype->flags & FARACC) && ptr->ctype->kind != KIND_FUNC ) {
+        node = ast_uop(OP_ADDR, node);
+        node->type = make_pointer(ptr->ctype->kind == KIND_ARRAY ? ptr->ctype->ptr : ptr->ctype);
+        node->type->kind = KIND_CPTR;
+        node->type->size = 3;
+    }
+    return node;
+}
+
 int primary(LVALUE* lval)
 {
     char sname[NAMESIZE];
@@ -311,7 +326,7 @@ int primary(LVALUE* lval)
             if (ptr->ctype->kind != KIND_FUNC && !(ptr->ctype->kind == KIND_PTR && ptr->ctype->ptr->kind == KIND_FUNC) ) {
                 if (ptr->ident == ID_ENUM)
                     errorfmt("Unknown symbol: %s", 1, sname);
-                lval->node = ast_global_var(ptr, sname);
+                lval->node = global_object(ptr, sname);
                 /* constexpr integer object: usable in constant expressions */
                 if (const_object_value(lval, ptr))
                     return (0);
@@ -359,7 +374,7 @@ int primary(LVALUE* lval)
                 lval->val_type = KIND_INT;
                 lval->ptr_type = KIND_NONE;
                 lval->indirect_kind = KIND_NONE;
-                lval->node = ast_global_var(ptr, sname);
+                lval->node = global_object(ptr, sname);
                 return 1;
             }
         } else {
@@ -602,7 +617,7 @@ void result(LVALUE* lval, LVALUE* lval2)
            pointer to the element, not the array: decay it here so `(a + i)->m`
            is a pointer member access and `sizeof(a + i)` is the pointer size. */
         if (lval->ptr_type && lval->ltype && lval->ltype->kind == KIND_ARRAY) {
-            lval->ltype = make_pointer(lval->ltype->ptr);
+            lval->ltype = make_pointer_at(lval->ltype->ptr, lval->node);
             lval->val_type = lval->ltype->kind;
         }
     }
@@ -612,51 +627,154 @@ void result(LVALUE* lval, LVALUE* lval2)
  * prestep - preincrement or predecrement lvalue
  */
 
-/* A BITFIELD ++/-- cannot be a step on the lvalue: by this point the member
-   access has folded to an ADDRESS expression (OP_ADD on the struct base), so
-   the step lands on the whole STORAGE UNIT. `unsigned rate:12` at 4095 then
-   carried straight into the neighbouring `flag:1`, and a field at a non-zero
-   bit offset would step by the wrong amount outright. lval->ltype still knows
-   it is a bitfield here, so rewrite the step as the compound assign `f += 1`
-   / `f -= 1`: that path takes rvalue() first, which yields the OP_DEREF
-   carrying bit_offset/bit_size, and re-inserts through emit_bitfield_store.
-
-   NOTE the value of a POST step becomes the value AFTER the step rather than
-   before. Every use in a statement (`f++;`) is unaffected, which is what the
-   miscompile was about; a POST bitfield step read as a value is off by one.
-   Returns 1 if it rewrote. */
-static int bitfield_step_rewrite(LVALUE *lval, int ast_type)
+/* Is `addr`, the tree of an lvalue, an address in far memory? A bare variable is not: it
+   may hold a far pointer, but is itself near. A sum has no type yet while it is parsed. */
+int is_far_address(Node *addr)
 {
-    if (!lval->ltype || lval->ltype->bit_size <= 0) return 0;
-    int add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
-    rvalue_updated(lval);               /* -> OP_DEREF carrying the bitfield */
-    lval->node = ast_binop(add ? OP_AADD : OP_ASUB, lval->node,
-                           ast_literal(type_int, 1));
-    if (lval->symbol) lval->symbol->isassigned = YES;
-    return 1;
+    if ( addr == NULL || addr->ast_type == AST_LOCAL_VAR || addr->ast_type == AST_GLOBAL_VAR )
+        return 0;
+    if ( (addr->ast_type == AST_FUNC_CALL || addr->ast_type == AST_FUNCPTR_CALL) && addr->type == addr->fntype )
+        return 0;           /* the type of the function, perhaps itself in far memory */
+    if ( addr->type == NULL && addr->ast_type == OP_ADD )
+        return is_far_address(addr->left) || is_far_address(addr->right);
+    if ( addr->type == NULL && addr->ast_type == OP_SUB )
+        return is_far_address(addr->left) && !is_far_address(addr->right);
+    return addr->type && addr->type->kind == KIND_CPTR;
 }
 
-/* ++b / b-- on a bool is b += 1 / b -= 1: the result is 0 or 1 again. The
-   value of a POST step is the value after the step, as for bit-fields.
-   Returns 1 if it rewrote. */
-static int bool_step_rewrite(LVALUE *lval, int ast_type)
+/* A pointer to the `type` at `addr` */
+Type *make_pointer_at(Type *type, Node *addr)
 {
-    Type *bt = lval->ltype;
-    Node *target, *sum;
-    int   add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
+    Type *ptr = make_pointer(type);
 
-    if (!bt || !bt->isbool || ast_has_side_effects(lval->node)) return 0;
-    target = ast_clone(lval->node);
-    if (!target) return 0;
-    rvalue(lval);                       /* the object's value */
-    sum = ast_binop(add ? OP_ADD : OP_SUB, lval->node, ast_literal(type_int, 1));
-    sum->type = type_int;
-    lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(sum));
-    lval->node->type = bt;
-    lval->ltype = bt;
-    lval->val_type = bt->kind;
+    if ( is_far_address(addr) ) {
+        ptr->kind = KIND_CPTR;
+        ptr->size = 3;
+    }
+    return ptr;
+}
+
+/* `value` for an object of type `to`: a near pointer that becomes far is in bank 0 */
+Node *near_to_far(Type *to, Type *from, Node *value)
+{
+    if ( value == NULL || from == NULL || to->kind != KIND_CPTR || is_far_address(value) )
+        return value;
+    if ( from->kind == KIND_PTR || from->kind == KIND_ARRAY || from->kind == KIND_INT || from->kind == KIND_CHAR )
+        return ast_cast(to, value);
+    return value;
+}
+
+static int is_fixed_address(Node *n)
+{
+    switch ( n->ast_type ) {
+    case AST_LITERAL:
+    case AST_GLOBAL_VAR:
+    case AST_LOCAL_VAR:
+        return 1;
+    case OP_ADDR:
+        return n->operand->ast_type == AST_GLOBAL_VAR;
+    case OP_ADD:
+        return is_fixed_address(n->left) && is_fixed_address(n->right);
+    default:
+        return 0;
+    }
+}
+
+static Node *read_temp(SYMBOL *tmp)
+{
+    Node *node = ast_uop(OP_DEREF, ast_local_var(tmp, tmp->name));
+
+    node->type = tmp->ctype;
+    return node;
+}
+
+static Node *write_temp(SYMBOL *tmp, Node *value)
+{
+    Node *node = ast_binop(OP_ASSIGN, ast_local_var(tmp, tmp->name), value);
+
+    node->type = tmp->ctype;
+    return node;
+}
+
+/* An operator that reads and writes one object needs its address twice, evaluated
+   once: `*addr` and `*again` are the two uses. Returns what to run first, or NULL. */
+Node *split_address(Node **addr, Node **again)
+{
+    SYMBOL *tmp;
+    Node   *first;
+
+    if ( is_fixed_address(*addr) && (*again = ast_clone(*addr)) != NULL )
+        return NULL;
+    tmp = declare_temp_local(make_pointer_at(type_uchar, *addr));
+    *again = *addr;
+    if ( tmp == NULL )
+        return NULL;
+    first = write_temp(tmp, *addr);
+    *addr = read_temp(tmp);
+    *again = read_temp(tmp);
+    return first;
+}
+
+/* `e` after `first`, if there is one */
+Node *run_first(Node *first, Node *e)
+{
+    array *seq;
+
+    if ( first == NULL )
+        return e;
+    seq = array_init(NULL);
+    array_add(seq, first);
+    array_add(seq, e);
+    first = ast_compound(seq);
+    first->type = e->type;
+    return first;
+}
+
+/* Is `lval` updated by a read and a write written out: an object in far memory, a far
+   pointer, 3 bytes, kept in near memory, or a bool or a bit-field whose address may be
+   evaluated once only? A local variable has an operation of its own. */
+int needs_split_update(LVALUE *lval)
+{
+    if ( is_far_address(lval->node) )
+        return 1;
+    if ( (lval->ltype->isbool || lval->ltype->bit_size > 0) && ast_has_side_effects(lval->node) )
+        return 1;
+    return lval->node && lval->ltype->kind == KIND_CPTR
+           && !(lval->node->ast_type == AST_LOCAL_VAR && lval->node->sym->ctype->kind == KIND_CPTR);
+}
+
+/* ++ and -- written out as a load, a sum and a store: an object in far memory, a bit-field,
+   which the step in place would treat as its whole storage unit, and a bool, whose result
+   is 0 or 1 again. Returns 1 if it rewrote. */
+static int step_rewrite(LVALUE *lval, int ast_type)
+{
+    int     add = (ast_type == OP_PRE_INC || ast_type == OP_POST_INC);
+    int     post = (ast_type == OP_POST_INC || ast_type == OP_POST_DEC);
+    Type   *type = lval->ltype, *whole = type;
+    SYMBOL *old = NULL;
+    Node   *target, *first, *value, *sum;
+
+    if ( !needs_split_update(lval) && !type->isbool && type->bit_size <= 0 )
+        return 0;
+    if ( lval->symbol )
+        lval->symbol->isassigned = YES;
+    first = split_address(&lval->node, &target);
+    rvalue(lval);
+    value = lval->node;
+    if ( type->bit_size > 0 )
+        whole = type->isunsigned && type->bit_size == 16 ? type_uint : type_int;
+    if ( post && (old = declare_temp_local(whole)) != NULL ) {
+        first = run_first(first, write_temp(old, value));
+        value = read_temp(old);
+    }
+    sum = ast_binop(add ? OP_ADD : OP_SUB, value,
+                    ast_literal(type_int, ispointer(type) ? type->ptr->size : 1));
+    if ( type->isbool )
+        sum = ast_to_bool(sum);
+    sum = ast_binop(OP_ASSIGN, target, sum);
+    sum->type = type;
+    lval->node = run_first(first, old ? run_first(sum, read_temp(old)) : sum);
     lval->is_const = 0;
-    if (lval->symbol) lval->symbol->isassigned = YES;
     return 1;
 }
 
@@ -668,8 +786,7 @@ void prestep(LVALUE* lval, int ast_type)
         diagnose_const_modify(lval);
         if (lval->const_obj && lval->is_const)
             return;
-        if (bitfield_step_rewrite(lval, ast_type)) return;
-        if (bool_step_rewrite(lval, ast_type)) return;
+        if (step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the pre-step uop and mark the symbol
            written; the IR emits the load/step/store. */
         lval->node = ast_uop(ast_type, lval->node);
@@ -690,8 +807,7 @@ void poststep(int k, LVALUE* lval, int ast_type)
         diagnose_const_modify(lval);
         if (lval->const_obj && lval->is_const)
             return;
-        if (bitfield_step_rewrite(lval, ast_type)) return;
-        if (bool_step_rewrite(lval, ast_type)) return;
+        if (step_rewrite(lval, ast_type)) return;
         /* Wrap the lvalue in the post-step uop and mark the symbol
            written; the IR emits the load/step/store/un-step. */
         lval->node = ast_uop(ast_type, lval->node);

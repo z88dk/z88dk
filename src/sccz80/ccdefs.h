@@ -112,6 +112,7 @@ extern void gen_hl_call(Type *functype, int module, int address);
 extern void gen_emit_line(int);
 
 extern void gen_load_indirect(LVALUE *lval);
+extern void gen_field_value(LVALUE *lval);
 extern void gen_load_static(SYMBOL *sym);
 extern void gen_store_static(SYMBOL *sym);
 extern void gen_load_constant_as_float(double value, Kind to, unsigned char isunsigned);

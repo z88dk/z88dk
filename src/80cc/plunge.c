@@ -329,12 +329,12 @@ static void decay_array(LVALUE *lval)
         return;
     if (lval->ptr_type == KIND_NONE) {
         lval->ptr_type = lval->ltype->ptr->kind;
-        lval->val_type = KIND_PTR;
+        lval->val_type = is_far_address(lval->node) ? KIND_CPTR : KIND_PTR;
     }
     if (lval->node && lval->node->ast_type != AST_STR_LIT
         && !((lval->node->ast_type == AST_GLOBAL_VAR || lval->node->ast_type == AST_LOCAL_VAR)
              && lval->node->sym && lval->node->sym->ctype == lval->ltype))
-        lval->node = ast_cast(make_pointer(lval->ltype->ptr), lval->node);
+        lval->node = ast_cast(make_pointer_at(lval->ltype->ptr, lval->node), lval->node);
 }
 
 /* The tree of a sum. The type that decay_array() put on an array operand goes round

@@ -38,6 +38,8 @@ extern int check_lastop_was_comparison(LVALUE* lval);
 extern char Filenorig[];
 
 static void swap(void);
+static void put_far_bitfield(LVALUE *lval);
+static void stored_field_value(LVALUE *lval, const char *store);
 static void ex_sp_hl(void);
 static void dpush_under(Kind val_type);
 static void push(const char *ret);
@@ -403,10 +405,45 @@ void gen_address(SYMBOL* ptr)
 }
 
 
+/* Store the primary register at the far address in e'h'l' */
+static void gen_far_store(Kind kind)
+{
+    switch (kind) {
+    case KIND_DOUBLE:
+        dcallrts("lp_pdoub", KIND_DOUBLE);
+        break;
+    case KIND_CPTR:
+        callrts("lp_pptr");
+        break;
+    case KIND_LONGLONG:
+        callrts("lp_i64_load");
+        break;
+    case KIND_LONG:
+    case KIND_ACCUM32:
+        callrts("lp_plong");
+        break;
+    case KIND_CHAR:
+        callrts("lp_pchar");
+        break;
+    case KIND_STRUCT:
+        errorfmt("Cannot assign a __far struct", 0);
+        break;
+    default:
+        callrts("lp_pint");
+    }
+}
+
 /* Store the primary register into the specified */
 /*      static memory cell */
 void gen_store_static(SYMBOL* sym)
 {
+    if ( sym->ctype->flags & FARACC ) {
+        ol("exx");
+        gen_address(sym);
+        ol("exx");
+        gen_far_store(sym->ctype->kind);
+        return;
+    }
     switch_namespace(sym->ctype->namespace);
     if (sym->ctype->kind == KIND_DOUBLE && c_fp_size > 4 ) {
         gen_address(sym);
@@ -532,34 +569,18 @@ void putstk(LVALUE *lval)
         switch_namespace(ctype->namespace);
     }
     //outfmt(";Restore %p flags %02d\n",ptr, flags);
+    if ((flags & FARACC) && ctype && ctype->bit_size) {
+        put_far_bitfield(lval);
+        stored_field_value(lval, NULL);
+        return;
+    }
     if (flags & FARACC) {
         /* exx pop hl, pop de, exx */
         ol("exx");
         pop("hl");
         pop("de");
         ol("exx");
-        switch (typeobj) {
-        case KIND_DOUBLE:
-            dcallrts("lp_pdoub", KIND_DOUBLE);
-            break;
-        case KIND_CPTR:
-            callrts("lp_pptr");
-            break;
-        case KIND_LONGLONG:
-            callrts("lp_i64_load");
-            break;
-        case KIND_LONG:
-        case KIND_ACCUM32:
-            callrts("lp_plong");
-            break;
-        case KIND_CHAR:
-            callrts("lp_pchar");
-            break;
-        case KIND_STRUCT:
-            warningfmt("incompatible-pointer-types","Cannot assign a __far struct");
-        default:
-            callrts("lp_pint");
-        }
+        gen_far_store(typeobj);
         return;
     }
 
@@ -598,7 +619,6 @@ void putstk(LVALUE *lval)
             ol("ld\ta,(de)");
             outfmt("\tand\t%d\n",0xff - (((1 << lval->ltype->bit_size) - 1) << bit_offset));
             ol("or\tl");
-            ol("ld\t(de),a");
         } else {
             // hl = value, lets shift into the right place
             asl_const(lval, lval->ltype->bit_offset);
@@ -612,8 +632,8 @@ void putstk(LVALUE *lval)
             ol("ld\ta,(de)");
             outfmt("\tand\t%d\n",(0xffff - (((1 << lval->ltype->bit_size) - 1) << bit_offset)) / 256);
             ol("or\th");
-            ol("ld\t(de),a");
         }
+        stored_field_value(lval, "ld\t(de),a");
         return;
     }
 
@@ -701,29 +721,70 @@ static void loada(int n)
         ol("xor\ta");
 }
 
-// Read a bitfield from (hl)
-void get_bitfield(LVALUE *lval)
+/* Step the far address in ehl to the second byte of a bitfield's word */
+static void far_next_byte(void)
 {
-    int bit_offset = lval->ltype->bit_offset;
+    ol("ld\tbc,1");
+    ol("add\thl,bc");
+    ol("jr\tnc,ASMPC+3");
+    ol("inc\te");
+}
 
-    if ( bit_offset >= 8 ) {
-        bit_offset -= 8;
-        ol("inc\thl");
+/* Store the value in hl in a bitfield, whose far address is on the stack: read what is
+   there, merge and write it back. */
+static void put_far_bitfield(LVALUE *lval)
+{
+    int offset = lval->ltype->bit_offset, size = lval->ltype->bit_size;
+    int second = offset >= 8, mask;
+
+    /* A _Bool bit is 1 for any nonzero value, before the shift. */
+    if (lval->ltype->isbool)
+        gen_conv_to_bool_int();
+    if ( second )
+        offset -= 8;
+    mask = ((1 << size) - 1) << offset;
+    asl_const(lval, offset);
+    zand_const(lval, mask);
+    ol("ld\tbc,hl");
+    pop("hl");
+    pop("de");
+    if ( second )
+        far_next_byte();
+    push("bc");
+    lpush();
+    if ( size + offset <= 8 ) {
+        callrts("lp_guchar");
+    } else {
+        callrts("lp_gint");
+        ol("ld\ta,h");
+        outfmt("\tand\t%d\n", 255 - mask / 256);
+        ol("ld\th,a");
     }
+    ol("ld\ta,l");
+    outfmt("\tand\t%d\n", 255 - mask % 256);
+    ol("ld\tl,a");
+    ol("exx");
+    pop("hl");
+    pop("de");
+    ol("exx");
+    pop("de");
+    ol("ld\ta,l");
+    ol("or\te");
+    ol("ld\tl,a");
+    if ( size + offset <= 8 ) {
+        callrts("lp_pchar");
+    } else {
+        ol("ld\ta,h");
+        ol("or\td");
+        ol("ld\th,a");
+        callrts("lp_pint");
+    }
+}
 
-    if ( lval->ltype->bit_size + bit_offset <= 8 ) {
-        int i;
-        ol("ld\ta,(hl)");
-        // Shift left as necessary
-        if ( bit_offset >= 4) {
-            for ( i = 0; i < (8 - bit_offset); i++ ) {
-                ol("rlca");
-            }
-        } else {
-            for ( i = 0; i < bit_offset; i++ ) {
-                ol("rrca");
-            }
-        }
+/* The low bits of a, or of a and e for a field over 8 bits, as the value of the field in hl */
+static void extend_field(LVALUE *lval)
+{
+    if ( lval->ltype->bit_size <= 8 ) {
         if ( lval->ltype->bit_size % 8 ) {
             outfmt("\tand\t%d\n",(1 << lval->ltype->bit_size) - 1);
         }
@@ -750,10 +811,6 @@ void get_bitfield(LVALUE *lval)
             ol("ld\th,0");
         }
     } else {
-        // This is a value that starts and bit 0 and then carries on into the next byte
-        ol("ld\te,(hl)");
-        ol("inc\thl");
-        ol("ld\ta,(hl)");
         outfmt("\tand\t%d\n",(1 << (lval->ltype->bit_size - 8)) - 1);
         if ( lval->ltype->isunsigned == 0 ) {
             if ( IS_808x() ) {
@@ -769,6 +826,85 @@ void get_bitfield(LVALUE *lval)
         }
         ol("ld\th,a");
         ol("ld\tl,e");
+    }
+}
+
+/* hl as the value of the field */
+void gen_field_value(LVALUE *lval)
+{
+    if ( lval->ltype->bit_size <= 8 ) {
+        ol("ld\ta,l");
+    } else {
+        ol("ld\te,l");
+        ol("ld\ta,h");
+    }
+    extend_field(lval);
+}
+
+/* The value of an assignment to a bit-field: its store, which ends with the line `store`,
+   leaves the byte or the word that holds the field in hl */
+static void stored_field_value(LVALUE *lval, const char *store)
+{
+    int offset = lval->ltype->bit_offset % 8;
+
+    start_field_value(store);
+    if ( offset ) {
+        int i;
+
+        ol("ld\ta,l");
+        for ( i = 0; i < (offset >= 4 ? 8 - offset : offset); i++ )
+            ol(offset >= 4 ? "rlca" : "rrca");
+        extend_field(lval);
+    } else {
+        gen_field_value(lval);
+    }
+    end_field_value();
+}
+
+// Read a bitfield from (hl), or from the far address in ehl
+void get_bitfield(LVALUE *lval)
+{
+    int bit_offset = lval->ltype->bit_offset;
+    int is_far = lval->flags & FARACC;
+
+    if ( bit_offset >= 8 ) {
+        bit_offset -= 8;
+        if ( is_far )
+            far_next_byte();
+        else
+            ol("inc\thl");
+    }
+
+    if ( lval->ltype->bit_size + bit_offset <= 8 ) {
+        int i;
+        if ( is_far ) {
+            callrts("lp_guchar");
+            ol("ld\ta,l");
+        } else
+            ol("ld\ta,(hl)");
+        // Shift right as necessary
+        if ( bit_offset >= 4) {
+            for ( i = 0; i < (8 - bit_offset); i++ ) {
+                ol("rlca");
+            }
+        } else {
+            for ( i = 0; i < bit_offset; i++ ) {
+                ol("rrca");
+            }
+        }
+        extend_field(lval);
+    } else {
+        // This is a value that starts and bit 0 and then carries on into the next byte
+        if ( is_far ) {
+            callrts("lp_gint");
+            ol("ex\tde,hl");
+            ol("ld\ta,d");
+        } else {
+            ol("ld\te,(hl)");
+            ol("inc\thl");
+            ol("ld\ta,(hl)");
+        }
+        extend_field(lval);
     }
 }
 
@@ -789,6 +925,10 @@ void gen_load_indirect(LVALUE* lval)
     switch_namespace(lval->ltype->namespace);
     /* Fetch from far pointer */
     if (flags & FARACC) { /* Access via far method */
+        if ( lval->ltype->bit_size ) {
+            get_bitfield(lval);
+            return;
+        }
         switch (typeobj) {
         case KIND_CHAR:
             if (!sign) {
@@ -804,13 +944,14 @@ void gen_load_indirect(LVALUE* lval)
             callrts("lp_glonglong");
             break;
         case KIND_LONG:
+        case KIND_ACCUM32:
             callrts("lp_glong");
             break;
         case KIND_DOUBLE:
             dcallrts("lp_gdoub",KIND_DOUBLE);
             break;
         case KIND_STRUCT:
-            warningfmt("incompatible-pointer-types","Cannot retrieve a struct via __far");
+            errorfmt("Cannot retrieve a struct via __far", 0);
         default:
             callrts("lp_gint");
         }

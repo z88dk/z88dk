@@ -394,7 +394,7 @@ static Type *node_struct_arg(Node *n)
     if ((n->ast_type == OP_DEREF || n->ast_type == AST_DEREF)
         && n->operand && n->operand->type
         && n->operand->type->kind == KIND_STRUCT
-        && (!n->type || n->type->kind == KIND_STRUCT || ispointer(n->type)))
+        && (!n->type || n->type->kind == KIND_STRUCT || n->type->kind == KIND_PTR))
         return n->operand->type;
     if (n->ast_type == AST_COMPOUND_STMT && n->stmts) {
         int n_stmts = (int)array_len(n->stmts);
@@ -821,9 +821,8 @@ static int far_store_value(Builder *b, const Node *n, Kind ek, int ew, int rhs_v
     return tmp;
 }
 
-/* A FARACC symbol: a __banked global living in the far heap. Its address
-   and every access route through the far machinery (l_far_mapaddr +
-   lp_*), exactly like a __far pointer. */
+/* A FARACC symbol: a __banked global living in the far heap. The parser names it by
+   its address, OP_ADDR(AST_GLOBAL_VAR), so an access is one through a __far pointer. */
 static int sym_is_faracc(const SYMBOL *s)
 {
     return s && s->ctype && (s->ctype->flags & FARACC);
@@ -860,6 +859,70 @@ static int emit_far_load(Builder *b, int ptr_v, Kind ek, int ew, int is_uns)
     op->mem.elem = ek;
     op->imm      = is_uns;
     return dst;
+}
+
+static void emit_far_store(Builder *b, int ptr_v, int v, Kind ek)
+{
+    Op *op = ir_op_emit(cur_bb(b), IR_ST_FAR);
+    op->src[0]   = ptr_v;
+    op->src[1]   = v;
+    op->mem.elem = ek;
+}
+
+static int vreg_is_far(Builder *b, int v)
+{
+    return (Kind)b->f->vregs[v].kind == KIND_CPTR;
+}
+
+/* Build the address `n`. A sum with a far pointer comes back as a plain 32 bit value: say
+   that it is far. */
+static int build_address(Builder *b, Node *n)
+{
+    int v = build_expr(b, n);
+
+    if (v >= 0 && is_far_address(n)) b->f->vregs[v].kind = KIND_CPTR;
+    return v;
+}
+
+/* `dst` = `ptr` + `k`; `dst` may be `ptr` */
+static void emit_ptr_add(Builder *b, int dst, int ptr, int k)
+{
+    Op *op = ir_op_emit(cur_bb(b), IR_ADD);
+    op->dst = dst; op->src[0] = ptr; op->src[1] = -1; op->imm = k;
+}
+
+/* Load or store `v`, the byte or word at `addr` + `off`, near or far. */
+static void emit_unit_load(Builder *b, int v, int addr, int off, Kind k, int vol)
+{
+    if (vreg_is_far(b, addr)) {
+        int p = addr;
+        if (off) { p = new_temp_kind(b, KIND_CPTR); emit_ptr_add(b, p, addr, off); }
+        int w = emit_far_load(b, p, k, k == KIND_CHAR ? 1 : 2, 1);
+        if (b->f->vregs[v].width == 1) {
+            Op *tr = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+            tr->dst = v; tr->src[0] = w;
+        } else
+            ir_emit_mov(cur_bb(b), v, w);
+        return;
+    }
+    Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
+    ld->dst = v; ld->mem.kind = IR_MEM_VREG;
+    ld->mem.base = addr; ld->mem.offset = off; ld->mem.elem = k;
+    ld->mem.volatile_ = vol;
+}
+
+static void emit_unit_store(Builder *b, int v, int addr, int off, Kind k, int vol)
+{
+    if (vreg_is_far(b, addr)) {
+        int p = addr;
+        if (off) { p = new_temp_kind(b, KIND_CPTR); emit_ptr_add(b, p, addr, off); }
+        emit_far_store(b, p, v, k);
+        return;
+    }
+    Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
+    st->src[0] = v; st->mem.kind = IR_MEM_VREG;
+    st->mem.base = addr; st->mem.offset = off; st->mem.elem = k;
+    st->mem.volatile_ = vol;
 }
 
 /* Wide memory-accumulator integer kind: `long long` (width 8, the
@@ -2978,11 +3041,10 @@ static int build_ll_compound(Builder *b, Node *n, const char *stem)
    marked addr-taken); a folded address expression (`(+ base K)` / deref) is
    already an address, so just evaluate it. Returns -1 (with build_fail) for
    shapes that don't yield a stable address. */
-static int agg_lvalue_addr(Builder *b, Node *node)
+static int agg_addr(Builder *b, Node *node)
 {
     if (!node) return build_fail("aggregate address of NULL node");
-    if (node->ast_type == AST_GLOBAL_VAR && node->sym
-        && !sym_is_faracc(node->sym) && !sym_is_namespaced(node->sym)) {
+    if (node->ast_type == AST_GLOBAL_VAR && node->sym && !sym_is_namespaced(node->sym)) {
         int addr = new_temp(b, 2); b->f->vregs[addr].width = 2;
         Op *op = ir_op_emit(cur_bb(b), IR_LD_SYM);
         op->dst = addr; op->mem.kind = IR_MEM_SYM; op->mem.sym = node->sym;
@@ -3007,13 +3069,13 @@ static int agg_lvalue_addr(Builder *b, Node *node)
        so that shape still evaluates the operand. */
     if (node->ast_type == OP_DEREF || node->ast_type == AST_DEREF) {
         if (node->type && ispointer(node->type))
-            return build_expr(b, node);
+            return build_address(b, node);
         /* A named object keeps the address-taken mark. A folded address
            expression is already a value, so it is evaluated as one. */
         if (node->operand && (node->operand->ast_type == AST_LOCAL_VAR
                               || node->operand->ast_type == AST_GLOBAL_VAR))
-            return agg_lvalue_addr(b, node->operand);
-        return build_expr(b, node->operand);
+            return agg_addr(b, node->operand);
+        return build_address(b, node->operand);
     }
     /* `(e1, e2)` of an aggregate: the earlier operands run, and the last
        one is the object that is copied. The parser wraps that chain in
@@ -3028,16 +3090,16 @@ static int agg_lvalue_addr(Builder *b, Node *node)
             if (build_expr(b, array_get_byindex(node->stmts, i)) < 0)
                 return -1;
         }
-        return agg_lvalue_addr(b, array_get_byindex(node->stmts, n_stmts - 1));
+        return agg_addr(b, array_get_byindex(node->stmts, n_stmts - 1));
     }
     /* `&arr[i]` / `&s.m` fold to an additive address expression that already
        computes the address. */
-    if (node->ast_type == OP_ADD || node->ast_type == OP_SUB)
-        return build_expr(b, node);
+    if (node->ast_type == OP_ADD || node->ast_type == OP_SUB || node->ast_type == OP_ADDR)
+        return build_address(b, node);
     /* A struct-returning call: the callee builds the result and hands back its
        address. */
     if (call_ret_struct(node))
-        return build_expr(b, node);
+        return build_address(b, node);
     /* `c ? s1 : s2` of an aggregate type: the address of whichever arm runs */
     if (node->ast_type == AST_TERNARY && node->cond && node->then && node->els) {
         int then_bb = ir_bb_new(b->f);
@@ -3047,19 +3109,113 @@ static int agg_lvalue_addr(Builder *b, Node *node)
 
         if (build_cond(b, node->cond, then_bb, els_bb) != 0) return -1;
         enter_bb(b, then_bb);
-        int t = agg_lvalue_addr(b, node->then);
+        int t = agg_addr(b, node->then);
         if (t < 0) return -1;
+        if (vreg_is_far(b, t)) { b->f->vregs[result].kind = KIND_CPTR; b->f->vregs[result].width = 4; }
         ir_emit_mov(cur_bb(b), result, t);
         ir_emit_br(cur_bb(b), exit_bb);
         enter_bb(b, els_bb);
-        int e = agg_lvalue_addr(b, node->els);
+        int e = agg_addr(b, node->els);
         if (e < 0) return -1;
+        if (vreg_is_far(b, e) != vreg_is_far(b, result))
+            return build_fail("?: of a struct in far memory and one in near memory");
         ir_emit_mov(cur_bb(b), result, e);
         ir_emit_br(cur_bb(b), exit_bb);
         enter_bb(b, exit_bb);
         return result;
     }
     return build_fail("aggregate address lvalue shape deferred");
+}
+
+/* The same where the object has to be in near memory. */
+static int agg_lvalue_addr(Builder *b, Node *node)
+{
+    int v = agg_addr(b, node);
+
+    if (v >= 0 && vreg_is_far(b, v))
+        return build_fail("a struct in far memory can only be copied by an assignment");
+    return v;
+}
+
+/* Copy `size` bytes, a struct, from `src` to `dst`. When one of them is far it goes four
+   bytes at a time through the far helpers. */
+static int emit_struct_copy(Builder *b, int dst, int src, int size)
+{
+    int far_dst = vreg_is_far(b, dst), far_src = vreg_is_far(b, src);
+    int d, s, n = size / 4, loop = n > 1;
+
+    if (!far_dst && !far_src) {
+        Op *op = ir_op_emit(cur_bb(b), IR_MEMCPY);
+        op->dst = -1; op->src[0] = dst; op->src[1] = src;
+        op->imm = size;
+        return 0;
+    }
+    d = new_temp_kind(b, far_dst ? KIND_CPTR : KIND_PTR);
+    s = new_temp_kind(b, far_src ? KIND_CPTR : KIND_PTR);
+    ir_emit_mov(cur_bb(b), d, dst);
+    ir_emit_mov(cur_bb(b), s, src);
+    while (size > 0) {
+        int  w = size >= 4 ? 4 : size >= 2 ? 2 : 1;
+        Kind k = w == 4 ? KIND_LONG : w == 2 ? KIND_INT : KIND_CHAR;
+        int  v, count = -1, body = -1;
+
+        if (loop) {
+            count = new_temp(b, 2);
+            ir_emit_ld_imm(cur_bb(b), count, n);
+            body = ir_bb_new(b->f);
+            ir_emit_br(cur_bb(b), body);
+            enter_bb(b, body);
+        }
+        if (far_src)
+            v = emit_far_load(b, s, k, w, 1);
+        else {
+            v = new_temp_kind(b, k);
+            emit_unit_load(b, v, s, 0, k, 0);
+        }
+        if (b->f->vregs[v].width != w) {
+            int t = new_temp(b, w);
+            Op *tr = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+            tr->dst = t; tr->src[0] = v;
+            v = t;
+        }
+        emit_unit_store(b, v, d, 0, k, 0);
+        emit_ptr_add(b, d, d, w);
+        emit_ptr_add(b, s, s, w);
+        size -= w;
+        if (loop) {
+            int done = ir_bb_new(b->f);
+            ir_emit_unop(cur_bb(b), IR_DEC, count, count);
+            ir_emit_br_cond(cur_bb(b), count, body);
+            ir_emit_br(cur_bb(b), done);
+            enter_bb(b, done);
+            size -= (n - 1) * w;
+            loop = 0;
+        }
+    }
+    return 0;
+}
+
+/* The low bits of `v` as the value of a bitfield of type `bft` */
+static int field_value(Builder *b, int v, const Type *bft)
+{
+    int bsize = bft->bit_size;
+    int m = new_temp(b, 2); b->f->vregs[m].width = 2;
+    Op *an = ir_op_emit(cur_bb(b), IR_AND);
+    an->dst = m; an->src[0] = v; an->src[1] = -1;
+    an->imm = ((int64_t)1 << bsize) - 1;
+    /* Signed: branchless `(x ^ sb) - sb` with sb = 1<<(bsize-1) (avoids the
+       IR's logical-only shift-right). */
+    if (!bft->isunsigned && bsize < 16) {
+        int64_t sb = (int64_t)1 << (bsize - 1);
+        int x = new_temp(b, 2); b->f->vregs[x].width = 2;
+        Op *xo = ir_op_emit(cur_bb(b), IR_XOR);
+        xo->dst = x; xo->src[0] = m; xo->src[1] = -1; xo->imm = sb;
+        int r = new_temp(b, 2); b->f->vregs[r].width = 2;
+        Op *su = ir_op_emit(cur_bb(b), IR_SUB);
+        su->dst = r; su->src[0] = x; su->src[1] = -1; su->imm = sb;
+        return r;
+    }
+    return m;
 }
 
 /* Read-modify-write store of value vreg `v` into the bitfield `bft`
@@ -3069,7 +3225,7 @@ static int agg_lvalue_addr(Builder *b, Node *node)
    bits in the loaded unit and ORs in `(v & mask) << boff`, then writes the
    unit back at its natural width (byte if the field fits in one byte, else
    word — a wider store would clobber the neighbour / overrun the struct).
-   Returns `v` (the assigned value) or -1 on a deferred lvalue shape. Shared
+   Returns the value the field now has or -1 on a deferred lvalue shape. Shared
    by plain `bf = x` (OP_ASSIGN) and `bf op= x` (compound). */
 /* Address of a bitfield's storage unit, shared by the store (lvalue) and
    load (rvalue) paths. AST_GLOBAL_VAR/AST_LOCAL_VAR name the unit directly
@@ -3080,8 +3236,7 @@ static int agg_lvalue_addr(Builder *b, Node *node)
    called) on an unrecognised shape. */
 static int build_bitfield_unit_addr(Builder *b, Node *lv, const char *what)
 {
-    if (lv->ast_type == AST_GLOBAL_VAR && lv->sym
-        && !sym_is_faracc(lv->sym) && !sym_is_namespaced(lv->sym)) {
+    if (lv->ast_type == AST_GLOBAL_VAR && lv->sym && !sym_is_namespaced(lv->sym)) {
         int addr = new_temp(b, 2); b->f->vregs[addr].width = 2;
         Op *op = ir_op_emit(cur_bb(b), IR_LD_SYM);
         op->dst = addr; op->mem.kind = IR_MEM_SYM; op->mem.sym = lv->sym;
@@ -3097,8 +3252,11 @@ static int build_bitfield_unit_addr(Builder *b, Node *lv, const char *what)
         return addr;
     }
     if (lv->ast_type == OP_ADD || lv->ast_type == OP_SUB
-        || lv->ast_type == OP_DEREF) {
-        return build_expr(b, lv);
+        || lv->ast_type == OP_DEREF || lv->ast_type == OP_ADDR
+        || lv->ast_type == OP_CAST || lv->ast_type == OP_ASSIGN || lv->ast_type == AST_LITERAL
+        || lv->ast_type == AST_FUNC_CALL || lv->ast_type == AST_FUNCPTR_CALL
+        || lv->ast_type == AST_TERNARY || lv->ast_type == AST_COMPOUND_STMT) {
+        return build_address(b, lv);
     }
     return build_fail("bitfield %s lvalue shape deferred", what);
 }
@@ -3148,10 +3306,7 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
         int lo = new_temp(b, 1); b->f->vregs[lo].width = 1;
         Op *tl = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
         tl->dst = lo; tl->src[0] = vm;
-        Op *stlo = ir_op_emit(cur_bb(b), IR_ST_MEM);
-        stlo->src[0] = lo; stlo->mem.kind = IR_MEM_VREG;
-        stlo->mem.base = addr; stlo->mem.offset = byte_off; stlo->mem.elem = KIND_CHAR;
-        stlo->mem.volatile_ = vol;
+        emit_unit_store(b, lo, addr, byte_off, KIND_CHAR, vol);
 
         int hi = new_temp(b, 2); b->f->vregs[hi].width = 2;
         { Op *sr = ir_emit_binop(cur_bb(b), IR_SHR, hi, vm, -1); sr->imm = 8; }
@@ -3163,28 +3318,19 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
         if (himask == 0xFF) {
             /* bsize == 16: the field owns the whole unit; byte 1 is also
                a plain overwrite. */
-            Op *sthi = ir_op_emit(cur_bb(b), IR_ST_MEM);
-            sthi->src[0] = hib; sthi->mem.kind = IR_MEM_VREG;
-            sthi->mem.base = addr; sthi->mem.offset = byte_off + 1; sthi->mem.elem = KIND_CHAR;
-            sthi->mem.volatile_ = vol;
+            emit_unit_store(b, hib, addr, byte_off + 1, KIND_CHAR, vol);
         } else {
             int contb = new_temp(b, 1); b->f->vregs[contb].width = 1;
-            Op *ldb = ir_op_emit(cur_bb(b), IR_LD_MEM);
-            ldb->dst = contb; ldb->mem.kind = IR_MEM_VREG;
-            ldb->mem.base = addr; ldb->mem.offset = byte_off + 1; ldb->mem.elem = KIND_CHAR;
-            ldb->mem.volatile_ = vol;
+            emit_unit_load(b, contb, addr, byte_off + 1, KIND_CHAR, vol);
             int clrb = new_temp(b, 1); b->f->vregs[clrb].width = 1;
             Op *anb = ir_op_emit(cur_bb(b), IR_AND);
             anb->dst = clrb; anb->src[0] = contb; anb->src[1] = -1;
             anb->imm = (~himask) & 0xFF;
             int newb = new_temp(b, 1); b->f->vregs[newb].width = 1;
             ir_emit_binop(cur_bb(b), IR_OR, newb, clrb, hib);
-            Op *stb = ir_op_emit(cur_bb(b), IR_ST_MEM);
-            stb->src[0] = newb; stb->mem.kind = IR_MEM_VREG;
-            stb->mem.base = addr; stb->mem.offset = byte_off + 1; stb->mem.elem = KIND_CHAR;
-            stb->mem.volatile_ = vol;
+            emit_unit_store(b, newb, addr, byte_off + 1, KIND_CHAR, vol);
         }
-        return v;
+        return field_value(b, v, bft);
     }
     int vms = vm;
     if (loff > 0) {
@@ -3193,21 +3339,15 @@ static int emit_bitfield_store(Builder *b, Node *lv, Type *bft,
         sl->dst = vms; sl->src[0] = vm; sl->src[1] = -1; sl->imm = loff;
     }
     int cont = new_temp(b, unit_w); b->f->vregs[cont].width = (int16_t)unit_w;
-    Op *ld = ir_op_emit(cur_bb(b), IR_LD_MEM);
-    ld->dst = cont; ld->mem.kind = IR_MEM_VREG;
-    ld->mem.base = addr; ld->mem.offset = byte_off; ld->mem.elem = unit_k;
-    ld->mem.volatile_ = vol;
+    emit_unit_load(b, cont, addr, byte_off, unit_k, vol);
     int cleared = new_temp(b, unit_w); b->f->vregs[cleared].width = (int16_t)unit_w;
     Op *a2 = ir_op_emit(cur_bb(b), IR_AND);
     a2->dst = cleared; a2->src[0] = cont; a2->src[1] = -1;
     a2->imm = (~fieldmask) & (unit_w == 1 ? 0xFF : 0xFFFF);
     int newv = new_temp(b, unit_w); b->f->vregs[newv].width = (int16_t)unit_w;
     ir_emit_binop(cur_bb(b), IR_OR, newv, cleared, vms);
-    Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
-    st->src[0] = newv; st->mem.kind = IR_MEM_VREG;
-    st->mem.base = addr; st->mem.offset = byte_off; st->mem.elem = unit_k;
-    st->mem.volatile_ = vol;
-    return v;
+    emit_unit_store(b, newv, addr, byte_off, unit_k, vol);
+    return field_value(b, v, bft);
 }
 
 /* True if this binop has a float family operand or result (KIND_FLOAT16 /
@@ -5065,23 +5205,6 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
         }
 
     case AST_GLOBAL_VAR: {
-        /* FARACC (`__banked`) global: lives in the far heap. Its rvalue
-           is a far access — map the far address (l_far_mapaddr) then read
-           through it (lp_g*), not a plain near `ld hl,(_g)` that would
-           ignore the banking. */
-        if (n->sym && sym_is_faracc(n->sym)
-            && (Kind)n->sym->type != KIND_ARRAY
-            && (Kind)n->sym->type != KIND_STRUCT
-            && (Kind)n->sym->type != KIND_FUNC) {
-            Kind ek = (Kind)n->sym->type;
-            int  ew = type_width(n->type);   /* NULL → 2 */
-            if (!far_helper(ek, ew, n->type && n->type->isunsigned, 1))
-                return build_fail("FARACC load kind %d width %d deferred",
-                                  ek, ew);
-            int fp = emit_far_symaddr(b, n->sym);
-            return emit_far_load(b, fp, ek, ew,
-                                 n->type && n->type->isunsigned);
-        }
         /* Function-typed and array-typed globals decay to their ADDRESS
            in expression context (C §6.3.2.1): emit `ld hl,_sym`, not
            `ld hl,(_sym)`. Aggregates (struct/union) at the AST level are
@@ -5145,10 +5268,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 int addr = build_bitfield_unit_addr(b, n->operand, "load");
                 if (addr < 0) return -1;
                 int by = new_temp(b, 1); b->f->vregs[by].width = 1;
-                Op *ldb = ir_op_emit(cur_bb(b), IR_LD_MEM);
-                ldb->dst = by; ldb->mem.kind = IR_MEM_VREG;
-                ldb->mem.base = addr; ldb->mem.offset = byte_off; ldb->mem.elem = KIND_CHAR;
-                ldb->mem.volatile_ = load_is_volatile(n);
+                emit_unit_load(b, by, addr, byte_off, KIND_CHAR, load_is_volatile(n));
                 int w = new_temp(b, 2); b->f->vregs[w].width = 2;
                 Op *zx = ir_op_emit(cur_bb(b), IR_CONV_ZX);
                 zx->dst = w; zx->src[0] = by;
@@ -5166,24 +5286,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 sh->dst = t; sh->src[0] = val; sh->src[1] = -1; sh->imm = loff;
                 val = t;
             }
-            int m = new_temp(b, 2); b->f->vregs[m].width = 2;
-            Op *an = ir_op_emit(cur_bb(b), IR_AND);
-            an->dst = m; an->src[0] = val; an->src[1] = -1;
-            an->imm = ((int64_t)1 << bsize) - 1;
-            /* Signed bitfield: sign-extend the bsize-bit value. Branchless
-               `(x ^ sb) - sb` with sb = 1<<(bsize-1) (avoids the IR's
-               logical-only shift-right). */
-            if (!n->type->isunsigned && bsize < 16) {
-                int64_t sb = (int64_t)1 << (bsize - 1);
-                int x = new_temp(b, 2); b->f->vregs[x].width = 2;
-                Op *xo = ir_op_emit(cur_bb(b), IR_XOR);
-                xo->dst = x; xo->src[0] = m; xo->src[1] = -1; xo->imm = sb;
-                int r = new_temp(b, 2); b->f->vregs[r].width = 2;
-                Op *su = ir_op_emit(cur_bb(b), IR_SUB);
-                su->dst = r; su->src[0] = x; su->src[1] = -1; su->imm = sb;
-                return r;
-            }
-            return m;
+            return field_value(b, val, n->type);
         }
         /* Most common shape: OP_DEREF(AST_LOCAL_VAR) — read a local.
            OP_DEREF(AST_GLOBAL_VAR) is also accepted so we can
@@ -5224,7 +5327,8 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 n->operand->operand->ast_type == OP_POST_DEC ||
                 n->operand->operand->ast_type == OP_PRE_DEC)
             && n->operand->operand->operand
-            && n->operand->operand->operand->ast_type == AST_LOCAL_VAR) {
+            && n->operand->operand->operand->ast_type == AST_LOCAL_VAR
+            && !node_is_far_ptr(n->operand->operand->operand)) {
             Node *step = n->operand->operand;
             SYMBOL *lsym = step->operand->sym;
             int p_vreg = sym_map_get(b, lsym);
@@ -5310,24 +5414,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             if (!far_helper(ek, ew, is_uns, 1))
                 return build_fail("__far load of element kind %d width %d "
                                   "deferred", ek, ew);
-            /* Result width: a char/int promotes into HL (width-2); long /
-               far-ptr / 4-byte float into DEHL (width-4); a wide (5/6/8B)
-               double lands in FA and long long in __i64_acc (the lowerer's
-               width>4 acc path). */
-            int wide = (ek == KIND_LONGLONG)
-                    || ((ek == KIND_DOUBLE || ek == KIND_FLOAT) && ew >= 5);
-            int rw = wide ? ew
-                   : (ek == KIND_LONG || ek == KIND_CPTR || ew == 4) ? 4 : 2;
-            int dst = new_temp(b, rw);
-            b->f->vregs[dst].width = (int16_t)rw;
-            if (ek == KIND_CPTR || wide || ew == 4)
-                b->f->vregs[dst].kind = ek;   /* acc store / float ops dispatch on kind */
-            Op *op = ir_op_emit(cur_bb(b), IR_LD_FAR);
-            op->dst    = dst;
-            op->src[0] = ptr_v;
-            op->mem.elem = ek;
-            op->imm      = is_uns;
-            return dst;
+            return emit_far_load(b, ptr_v, ek, ew, is_uns);
         }
         if (n->operand && n->operand->ast_type == AST_LOCAL_VAR) {
             int v = sym_map_get(b, n->operand->sym);
@@ -5363,22 +5450,6 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             }
             return v;
         }
-        if (n->operand && n->operand->ast_type == AST_GLOBAL_VAR
-            && sym_is_faracc(n->operand->sym)
-            && (Kind)n->operand->sym->type != KIND_ARRAY
-            && (Kind)n->operand->sym->type != KIND_STRUCT) {
-            /* Reading a FARACC (`__banked`) scalar global: this deref reads
-               the variable, which lives in the far heap — map its far
-               address then load through it (lp_g*). */
-            Kind ek = (Kind)n->operand->sym->type;
-            int  ew = type_width(n->type);
-            int  uns = n->type && n->type->isunsigned;
-            if (!far_helper(ek, ew, uns, 1))
-                return build_fail("FARACC load kind %d width %d deferred",
-                                  ek, ew);
-            int fp = emit_far_symaddr(b, n->operand->sym);
-            return emit_far_load(b, fp, ek, ew, uns);
-        }
         /* A wide value (long long, or a double in the accumulator) that is the first
            thing in a struct or an array goes through its address, below. */
         if (n->operand && n->operand->ast_type == AST_GLOBAL_VAR
@@ -5399,6 +5470,7 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                bare-global shape: KIND_STRUCT has no usable elem in
                ctype->ptr. */
             if (n->type && (is_register_int_kind(n->type->kind)
+                            || n->type->kind == KIND_CPTR
                             || is_register_float_kind(n->type->kind))) {
                 int w = type_width(n->type);
                 if (w > 0) gv_w = w;
@@ -6039,6 +6111,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 Type *pt_i = call_param_type(n, n->sym->ctype, i);
                 int is_struct = arg_is_struct && pt_i && pt_i->kind == KIND_STRUCT;
                 if (is_struct) has_struct_arg = 1;
+                if (!is_struct && pt_i && pt_i->kind == KIND_STRUCT && is_far_address(a)) {
+                    free(args); free(arg_pushed_bytes);
+                    return build_fail("a struct in far memory can only be copied by an assignment");
+                }
                 int v = (reorder && pre_v[i] >= 0) ? pre_v[i]
                       : (i < 64 && pre_agg[i] >= 0) ? pre_agg[i]
                       : arg_is_struct ? agg_lvalue_addr(b, a) : build_expr(b, a);
@@ -6639,6 +6715,11 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 || n->operand->ast_type == OP_CAST        /* (*(int *)0x4000)++ */
                 || n->operand->ast_type == OP_ADDR        /* (*(&a[1] + 0))++ */
                 || n->operand->ast_type == AST_LOCAL_VAR  /* the first of an aggregate */
+                || n->operand->ast_type == AST_FUNC_CALL  /* (*f())++ */
+                || n->operand->ast_type == AST_FUNCPTR_CALL
+                || n->operand->ast_type == AST_TERNARY
+                || n->operand->ast_type == AST_COMPOUND_STMT
+                || n->operand->ast_type == OP_ASSIGN
                 || n->operand->ast_type == AST_LITERAL) {
             addr_node = n->operand;
         }
@@ -7244,19 +7325,18 @@ static int build_assign(Builder *b, Node *n)
         int size = n->type->size;
         if (size <= 0 || size > 65536)
             return build_fail("struct copy size %d", size);
-        int dstp = agg_lvalue_addr(b, n->left);
+        int dstp = agg_addr(b, n->left);
         if (dstp < 0) return -1;
         if (call_ret_struct(n->right)) {
             /* the callee builds the result straight into the destination */
+            if (vreg_is_far(b, dstp))
+                return build_fail("a call cannot return its struct into far memory");
             b->sret_dst1 = dstp + 1;
             if (build_expr(b, n->right) < 0) return -1;
             return dstp;
         }
-        int srcp = agg_lvalue_addr(b, n->right);
-        if (srcp < 0) return -1;
-        Op *op = ir_op_emit(cur_bb(b), IR_MEMCPY);
-        op->dst = -1; op->src[0] = dstp; op->src[1] = srcp;
-        op->imm = size;
+        int srcp = agg_addr(b, n->right);
+        if (srcp < 0 || emit_struct_copy(b, dstp, srcp, size) < 0) return -1;
         return dstp;
     }
     /* Derive the destination's _Accum kind so float-literal RHS
@@ -7586,25 +7666,6 @@ static int build_assign(Builder *b, Node *n)
         }
     }
     if (n->left->ast_type == AST_GLOBAL_VAR) {
-        /* FARACC (`__banked`) global store: map the far address then
-           write through it (lp_p*), not a plain near `ld (_g),hl`. */
-        if (n->left->sym && sym_is_faracc(n->left->sym)
-            && (Kind)n->left->sym->type != KIND_ARRAY
-            && (Kind)n->left->sym->type != KIND_STRUCT) {
-            Kind ek = (Kind)n->left->sym->type;
-            int  ew = type_width(n->left->type);
-            if (!far_helper(ek, ew, 0, 0))
-                return build_fail("FARACC store kind %d width %d "
-                                  "deferred", ek, ew);
-            int fp = emit_far_symaddr(b, n->left->sym);
-            rhs_v = far_store_value(b, n, ek, ew, rhs_v);
-            if (rhs_v < 0) return -1;
-            Op *op = ir_op_emit(cur_bb(b), IR_ST_FAR);
-            op->src[0]   = fp;
-            op->src[1]   = rhs_v;
-            op->mem.elem = ek;
-            return rhs_v;
-        }
         /* Store width comes from the GLOBAL's type, not the RHS
            vreg: gen_st_mem keys the store size off src width, so
            an int-width RHS into a byte global emits `ld (_g),hl`
@@ -7662,7 +7723,13 @@ static int build_assign(Builder *b, Node *n)
             op->mem.elem = KIND_LONGLONG;
             return rhs_v;
         }
-        if (gk == KIND_CPTR) {
+        if (wk == KIND_CPTR) {
+            if (b->f->vregs[rhs_v].width < 4) {      /* bank 0 */
+                int wide = new_temp(b, 4);
+                Op *cv = ir_op_emit(cur_bb(b), IR_CONV_ZX);
+                cv->dst = wide; cv->src[0] = rhs_v;
+                rhs_v = wide;
+            }
             /* __far pointer VALUE store (`fp = q`): write only the
                low 3 bytes (`ld (sym),hl; ld a,e; ld (sym+2),a`) so
                the 4th DEHL byte never clobbers the adjacent global. */
@@ -7704,6 +7771,25 @@ static int build_assign(Builder *b, Node *n)
                      : (elem_w == 2) ? KIND_INT : KIND_LONG;
         return rhs_v;
     }
+    /* A far address on the left, `*fp`, `fp[i]`, `fp->m` or a __banked object: store
+       through an lp_p* helper. */
+    if (n->left->type && n->left->type->kind == KIND_CPTR) {
+        /* a member's address still points to the struct: the assignment has its type */
+        Type *pte = n->type ? n->type : n->left->type->ptr;
+        Kind ek = pte ? pte->kind : KIND_INT;
+        int  ew = pte ? type_width(pte) : 2;
+        if (!far_helper(ek, ew, 0, 0))
+            return build_fail("__far store of element kind %d width %d "
+                              "deferred", ek, ew);
+        int ptr_v = (pre_addr >= 0) ? pre_addr : build_expr(b, n->left);
+        if (ptr_v < 0) return -1;
+        rhs_v = coerce_int_to_float_kind(b, rhs_v, n->right, ek);
+        if (rhs_v < 0) return -1;
+        rhs_v = far_store_value(b, n, ek, ew, rhs_v);
+        if (rhs_v < 0) return -1;
+        emit_far_store(b, ptr_v, rhs_v, ek);
+        return rhs_v;
+    }
     if (n->left->ast_type == OP_DEREF && n->left->operand) {
         /* Indirect store `*p = X`: walk p to a vreg holding the
            address, emit IR_ST_MEM via IR_MEM_VREG, element width
@@ -7733,28 +7819,6 @@ static int build_assign(Builder *b, Node *n)
                overwrites the pointer array. */
             ptr_v = build_expr(b, n->left);
             if (ptr_v < 0) return -1;
-        }
-        /* __far store (`*fp = v`): route through an lp_p* helper.
-           Element kind = the far pointer's POINTEE (n->left->operand
-           is the CPTR value; its ->type->ptr is the element). The
-           OP_ASSIGN's own type / n->left->type can read back as the
-           far-pointer kind, so prefer the pointee. */
-        if (node_is_far_ptr(n->left->operand)) {
-            Type *pte = n->left->operand->type
-                      ? n->left->operand->type->ptr : NULL;
-            Kind ek = pte ? pte->kind
-                    : (n->type ? n->type->kind : KIND_INT);
-            int  ew = pte ? type_width(pte) : 2;
-            if (!far_helper(ek, ew, 0, 0))
-                return build_fail("__far store of element kind %d "
-                                  "width %d deferred", ek, ew);
-            rhs_v = far_store_value(b, n, ek, ew, rhs_v);
-            if (rhs_v < 0) return -1;
-            Op *op = ir_op_emit(cur_bb(b), IR_ST_FAR);
-            op->src[0]   = ptr_v;   /* far pointer (DEHL) */
-            op->src[1]   = rhs_v;   /* value */
-            op->mem.elem = ek;
-            return rhs_v;
         }
         /* Element width: prefer n->type (the OP_ASSIGN's own type
            = stored value type, most reliable). Fall back to
@@ -7891,26 +7955,6 @@ static int build_assign(Builder *b, Node *n)
        fusion, fp mode is a net win so fp ungates; sp still trails
        (the per-input-byte copy loop's slot walks), so sp stays
        gated until that flips too. */
-    /* Address-yielding __far LHS (`fp[i] = v`, `*(fp+K) = v`): the
-       parser folds the subscript-assign into a bare far-pointer
-       expression (OP_ADD, type CPTR). Store through an lp_p* helper. */
-    if (n->left->type && n->left->type->kind == KIND_CPTR) {
-        Type *pte = n->left->type->ptr;
-        Kind ek = pte ? pte->kind : KIND_INT;
-        int  ew = pte ? type_width(pte) : 2;
-        if (!far_helper(ek, ew, 0, 0))
-            return build_fail("__far store of element kind %d width %d "
-                              "deferred", ek, ew);
-        int ptr_v = build_expr(b, n->left);
-        if (ptr_v < 0) return -1;
-        rhs_v = far_store_value(b, n, ek, ew, rhs_v);
-        if (rhs_v < 0) return -1;
-        Op *op = ir_op_emit(cur_bb(b), IR_ST_FAR);
-        op->src[0]   = ptr_v;
-        op->src[1]   = rhs_v;
-        op->mem.elem = ek;
-        return rhs_v;
-    }
     if (n->left->type
         && ((n->left->type->kind == KIND_PTR
              || n->left->type->kind == KIND_ARRAY)
@@ -8074,7 +8118,8 @@ static int build_cast(Builder *b, Node *n)
             n->operand->operand->operand->ast_type == OP_PRE_DEC)
         && n->operand->operand->operand->operand
         && n->operand->operand->operand->operand->ast_type
-               == AST_LOCAL_VAR) {
+               == AST_LOCAL_VAR
+        && !node_is_far_ptr(n->operand->operand->operand->operand)) {
         Node *step = n->operand->operand->operand;
         SYMBOL *lsym = step->operand->sym;
         int p_vreg = sym_map_get(b, lsym);
@@ -9718,11 +9763,8 @@ static int build_stmt(Builder *b, Node *n)
                 b->sret_dst1 = hp + 1;
                 if (build_expr(b, rv) < 0) return -1;
             } else {
-                int srcp = agg_lvalue_addr(b, rv);
-                if (srcp < 0) return -1;
-                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
-                mc->dst = -1; mc->src[0] = hp; mc->src[1] = srcp;
-                mc->imm = b->ret_type->size;
+                int srcp = agg_addr(b, rv);
+                if (srcp < 0 || emit_struct_copy(b, hp, srcp, b->ret_type->size) < 0) return -1;
             }
             ir_emit_ret(cur_bb(b), hp);
             return 0;
@@ -9820,12 +9862,9 @@ static int build_stmt(Builder *b, Node *n)
                     b->sret_dst1 = base + 1;
                     return build_expr(b, n->declvar) < 0 ? -1 : 0;
                 }
-                int srcp = agg_lvalue_addr(b, n->declvar);
+                int srcp = agg_addr(b, n->declvar);
                 if (srcp < 0) return -1;
-                Op *mc = ir_op_emit(cur_bb(b), IR_MEMCPY);
-                mc->dst = -1; mc->src[0] = base; mc->src[1] = srcp;
-                mc->imm = sz;
-                return 0;
+                return emit_struct_copy(b, base, srcp, sz);
             }
             if (n->declvar) {
                 int base = new_temp(b, 2);

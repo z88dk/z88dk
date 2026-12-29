@@ -27,6 +27,17 @@ static Type      *qualify_member(Type *type);
 static int        member_parent_const(LVALUE *lval, Type *view);
 
 
+/* The value of an array in far memory is a far pointer to its first element */
+static void decay_far_array(LVALUE *lval)
+{
+    if (lval->ltype && lval->ltype->kind == KIND_ARRAY && (lval->flags & FARACC)) {
+        lval->ltype = make_pointer(lval->ltype->ptr);
+        lval->ltype->kind = lval->val_type = KIND_CPTR;
+        lval->ltype->size = 3;
+        lval->ptr_type = lval->ltype->ptr->kind;
+    }
+}
+
 Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
                       int *ival_valid, Type **type)
 {
@@ -35,6 +46,7 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (heir1(&lval)) {
         rvalue(&lval);
     }
+    decay_far_array(&lval);
     *con = lval.is_const;
     *val = lval.const_val;
     if (ival)
@@ -42,6 +54,9 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (ival_valid)
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
+    /* an argument or an initialiser: the copy reads near memory */
+    if (lval.ltype && lval.ltype->kind == KIND_STRUCT && (lval.flags & FARACC))
+        errorfmt("Cannot retrieve a struct via __far", 0);
     note_hex_constant(&lval);
     /* The initialiser check reads this value. A cast inside sizeof or
        on another operand is not the value. */
@@ -88,6 +103,7 @@ int heir1(LVALUE* lval)
             c_uchar_cast = 0;
             if (heir1(&lval2))
                 rvalue(&lval2);
+            decay_far_array(&lval2);
             c_uchar_cast = saved_uchar;
         }
 
@@ -144,6 +160,8 @@ int heir1(LVALUE* lval)
         } else if ( lval->ltype->kind == KIND_STRUCT ) {
             if ( lval2.ltype->kind != KIND_STRUCT ) {
                 errorfmt("Cannot assign to aggregate",0);
+            } else if ( lval2.flags & FARACC ) {
+                errorfmt("Cannot retrieve a struct via __far", 0);
             }
         }
         if ( lval2.ltype->kind == KIND_VOID ) {
@@ -501,6 +519,8 @@ int heir1a(LVALUE* lval)
         /* evaluate 'false' expression */
         if (heir1_inside(lval))
             rvalue(lval);
+        decay_far_array(lval);
+        decay_far_array(&lval2);
         /* check types of expressions and widen if necessary */
         if (kind_is_decimal(lval2.val_type) && lval2.val_type != lval->val_type) {
             carry_arm_to_int(lval);
@@ -516,6 +536,20 @@ int heir1a(LVALUE* lval)
             postlabel(skiplab);
         } else if (arith_integer(&lval2) && arith_integer(lval)) {
             join_conditional(lval, &lval2, endlab);
+        } else if (lval2.val_type == KIND_CPTR && lval->val_type != KIND_CPTR && lval->val_type != KIND_LONG) {
+            /* one arm is a far pointer, the other is near: the result is far */
+            carry_arm_to_int(lval);
+            gen_conv_uint2long();
+            lval->val_type = KIND_CPTR;
+            lval->ltype = lval2.ltype;
+            lval->ptr_type = lval2.ptr_type;
+            postlabel(endlab);
+        } else if (lval->val_type == KIND_CPTR && lval2.val_type != KIND_CPTR && lval2.val_type != KIND_LONG) {
+            gen_jp_label(skiplab = getlabel(), 0);
+            postlabel(endlab);
+            carry_arm_to_int(&lval2);
+            gen_conv_uint2long();
+            postlabel(skiplab);
         } else if (lval2.val_type == KIND_LONG && lval->val_type != KIND_LONG) {
             widenintegers(&lval2, lval);
             lval->val_type = KIND_LONG;
@@ -532,6 +566,9 @@ int heir1a(LVALUE* lval)
             postlabel(endlab);
         /* result cannot be a constant, even if second expression is */
         lval->is_const = 0;
+        /* Either arm can be the struct in far memory. */
+        if (lval->ltype && lval->ltype->kind == KIND_STRUCT)
+            lval->flags |= lval2.flags & FARACC;
         /* It is a value now: the carry is no longer that of a comparison in an arm. */
         lval->binop = NULL;
         merge_wide_arms(lval, &lval2);
@@ -1161,6 +1198,13 @@ static void hoist_pushed_index(int wide)
     Zsp -= 2;
 }
 
+/* Is what an index is added to a far address: the value of a far pointer, or an array in
+   far memory? A near pointer that was read from far memory still has the far flag. */
+static int is_far_base(LVALUE *lval)
+{
+    return lval->ltype->kind == KIND_CPTR || (!ispointer(lval->ltype) && (lval->flags & FARACC));
+}
+
 int heirb(LVALUE* lval)
 {
     char *before, *start;
@@ -1230,14 +1274,12 @@ int heirb(LVALUE* lval)
                     dval = idx.const_val;
                     type = idx.ltype;
                 } else if (comm) {
-                    int wide = lval->ltype->kind == KIND_CPTR || (lval->flags & FARACC);
-
-                    hoist_pushed_index(wide);
+                    hoist_pushed_index(is_far_base(lval));
                     con = 0;
                     dval = 0;
                     type = idx.ltype;
                 } else {
-                    if (lval->ltype->kind == KIND_CPTR)
+                    if (is_far_base(lval))
                         lpush();
                     else
                         zpush();
@@ -1283,7 +1325,7 @@ int heirb(LVALUE* lval)
                     } else {
                         /* add constant offset to address in primary */
                         clearstage(before, 0);
-                        lval->val_type = ((lval->flags & FARACC) || lval->val_type == KIND_CPTR) ? KIND_CPTR : KIND_PTR;
+                        lval->val_type = is_far_base(lval) ? KIND_CPTR : KIND_PTR;
                         zadd_const(lval, val  - lval->offset);
                         lval->offset = 0;
                     }
@@ -1312,9 +1354,10 @@ int heirb(LVALUE* lval)
                               type != NULL && type->isunsigned);
                     }
                     /* If near, then pop other side back, otherwise
-                       load high reg with de and do an add  */
-                    if (lval->ltype->kind == KIND_CPTR || (lval->flags & FARACC) ) {
-                        const2(0);
+                       extend the offset into de and do an add  */
+                    if (is_far_base(lval)) {
+                        zconvert_to_long(KIND_INT, type != NULL && type->isunsigned);
+                        lval->val_type = KIND_CPTR;
                     } else {
                         zpop();
                     }
@@ -1450,10 +1493,9 @@ int heirb(LVALUE* lval)
                 // We need to acccess via FARACC if:
                 // 1. We're accessing via a cptr
                 // 2. Our parent was FARACC
-                if ( lval->ltype->kind == KIND_CPTR ) {
+                if ( is_far_base(lval) ) {
                     flags |= FARACC;
-                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype    ->kind == KIND_STRUCT) ) {
-                    flags |= FARACC;
+                    lval->val_type = KIND_CPTR;
                 }
                 lval->flags = flags;
                 zadd_const(lval, member_type->offset + bias);
