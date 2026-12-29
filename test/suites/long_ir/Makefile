@@ -243,6 +243,8 @@ $(call longir,crcloop,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp k
 $(call longir,zxfold,std fp,-lm)
 $(call longir,zxfold,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 
+$(call longir,stepaddr,std fp z80n 8080 gbz80 vm1 r2ka ez80 8085 kc160 z180 r4k r6k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+
 $(call longir,zxconst,std fp z80n,-lm)
 $(call longir,zxconst,8080 gbz80 r2ka ez80 8085 kc160 z180 r4k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 all:	printfputs.bin

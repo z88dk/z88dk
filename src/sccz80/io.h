@@ -10,6 +10,10 @@ extern int alpha(char c);
 extern int numeric(char c);
 extern int an(char c);
 extern void setstage(char **before, char **start);
+extern void start_field_value(const char *store);
+extern void end_field_value(void);
+extern int at_field_value_end(void);
+extern void drop_field_value(void);
 #define clearstage(b,s) clearstage_info(__FILE__,__LINE__,b,s)
 extern void clearstage_info(const char *file, int line, char *before, char *start);
 extern void fabort(void);

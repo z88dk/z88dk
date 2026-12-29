@@ -21,4 +21,5 @@ lp_pint:
     ld.l    (hl),e
     inc.l   hl
     ld.l    (hl),d
+    exx
     ret

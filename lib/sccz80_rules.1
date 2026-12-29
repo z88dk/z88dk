@@ -344,6 +344,7 @@
 	ld	hl,%1
 
 ;;; This rule causes above bug, can't stop it from firing though
+%check 0 <= %1 <= 255
 	ld	de,%1	;const
 	ex	de,hl
 	ld	a,l

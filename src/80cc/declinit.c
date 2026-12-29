@@ -1054,9 +1054,18 @@ static SYMBOL *init_compound_literal(int gotref)
    parenthesis belong to an outer expression init() does not parse. */
 static int init_inner(Type *type, int dump, Node **out_node);
 
+/* A target maps a bank to a far address at run time */
+static void diagnose_banked_address(const SYMBOL *sym)
+{
+    if ( sym->ctype->kind != KIND_FUNC && (sym->ctype->flags & FARACC) )
+        errorfmt("The address of '%s' is not a compile-time constant: it is __banked", 0, sym->name);
+}
+
 /* Emit the word of an address constant, and its tree for the caller. */
 static void init_address(const ConstValue *cv, Type *type, int dump, Node **out_node)
 {
+    if ( cv->sym && type->kind == KIND_CPTR )
+        diagnose_banked_address(cv->sym);
     if ( dump ) {
         defword();
         if ( cv->sym == NULL ) {
@@ -1067,6 +1076,9 @@ static void init_address(const ConstValue *cv, Type *type, int dump, Node **out_
             outfmt(" + %d", cv->off);
         }
         nl();
+        if ( type->kind == KIND_CPTR ) {
+            defbyte(); outdec(0); nl();
+        }
     }
     if ( out_node == NULL )
         return;
@@ -1167,9 +1179,9 @@ static int init_inner(Type *type, int dump, Node **out_node)
         if ( pair && wide_string_mismatch(type, pair->node) )
             errorfmt("Cannot initialise a pointer from a wide string", 1);
 
-        if ( pair && pair->node && ast_needs_runtime(pair->node) ) {
+        if ( pair && pair->node && (ast_needs_runtime(pair->node) || (type->kind == KIND_CPTR && is_far_address(pair->node))) ) {
             check_pointer_initialiser(type, et, pair->node);
-            *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
+            *out_node = type->isbool ? ast_to_bool(pair->node) : near_to_far(type, et, pair->node);
             if ( dump && type->size > 0 ) {
                 defstorage(); outdec(type->size); nl();
             }
@@ -1196,7 +1208,7 @@ static int init_inner(Type *type, int dump, Node **out_node)
             }
             if ( pair && pair->node ) {
                 check_pointer_initialiser(type, et, pair->node);
-                *out_node = type->isbool ? ast_to_bool(pair->node) : pair->node;
+                *out_node = type->isbool ? ast_to_bool(pair->node) : near_to_far(type, et, pair->node);
                 if ( dump && type->size > 0 ) {
                     defstorage(); outdec(type->size); nl();
                 }
@@ -1506,11 +1518,12 @@ again:
                             offset = (int)value * elem * -1;
                         }
                     }
+                    diagnose_banked_address(ptr);
                     defword();
                     outname(ptr->name, dopref(ptr));
                     outfmt(" + %d",offset);
                     nl();
-                    if ( type->isfar ) {
+                    if ( type->isfar || type->kind == KIND_CPTR ) {
                         defbyte(); outdec(0); nl();
                     }
                     /* AST: address-of-symbol initializer. Build
@@ -1524,6 +1537,8 @@ again:
                         } else {
                             *out_node = addr;
                         }
+                        if (type->kind == KIND_CPTR)
+                            *out_node = ast_cast(type, *out_node);
                     }
                 } else if (ptr->type == KIND_ENUM) {
                     lptr = klptr;

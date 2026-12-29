@@ -2367,7 +2367,7 @@ Type *parse_decl(char name[], Type *base_type)
         }
     }
 
-    if ( ispointer(base_type) && match("const")) {
+    if ( ispointer(base_type) && swallow(KW_CONST)) {
         base_type->isconst = 1;
     } 
     if ( ispointer(base_type) ) {
@@ -2699,6 +2699,7 @@ Node *declare_local(int local_static, int leading)
                         }
                         if ( type->isbool && pair->node )
                             pair->node = ast_to_bool(pair->node);
+                        pair->node = near_to_far(type, expr_type, pair->node);
                         if ( const_object_eligible(type, 1) && pair->node ) {
                             Node *folded = ast_fold_constants(pair->node);
 

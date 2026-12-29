@@ -13,7 +13,7 @@ static void     ns(void);
 static void     compound(void);
 static void     doiferror(void);
 static void     doif(void);
-static Type    *doexpr(void);
+static Type    *doexpr(int is_used);
 static void     dowhile(void);
 static void     dodo(void);
 static void     dofor(void);
@@ -259,7 +259,7 @@ static int statement_impl(void)
                 labeled = 1;
                 continue;
             }
-            doexpr();
+            doexpr(0);
             ns();
             st = STEXP;
         }
@@ -401,7 +401,7 @@ void doif(void)
 /*
  * perform expression (including commas)
  */
-Type *doexpr(void)
+Type *doexpr(int is_used)
 {
     char *before, *start;
     zdouble val;
@@ -411,6 +411,8 @@ Type *doexpr(void)
     while (1) {
         setstage(&before, &start);
         expression(&vconst, &val, &type_ptr);
+        if (!is_used || ch() == ',')
+            drop_field_value();
         clearstage(before, start);
         if (ch() != ',')
             return type_ptr;
@@ -498,7 +500,7 @@ void dofor(void)
     if (cmatch(';') == 0) {
         /* for (int ...) is an existing extension. C90 has no storage class here. */
         if ( declare_local(0, 0) == 0 ) {
-            doexpr(); /*         initialization             */
+            doexpr(0); /*         initialization             */
             ns();
         }
         (wqptr-1)->sp = wq.sp = Zsp;
@@ -513,7 +515,7 @@ void dofor(void)
 
     buf3 = startbuffer(1); /* save modification to buf3 */
     if (cmatch(')') == 0) {
-        doexpr(); /* expr 3 */
+        doexpr(0); /* expr 3 */
         needchar(')');
     }
     suspendbuffer();
@@ -624,7 +626,7 @@ void doswitch(void)
     addwhile(&wq);
     (wqptr - 1)->loop = 0;
     needchar('(');
-    switch_type = doexpr(); /* evaluate switch expression */
+    switch_type = doexpr(1); /* evaluate switch expression */
     needchar(')');
     swdefault = 0;
     swdefault_sp = 0;

@@ -185,6 +185,16 @@ loads it. The test `lxpc_*` in `test/suites/rabbit_mmu` uses banks 300 and 2000.
 Data can also be banked. Declare it with `__banked`, and put it in a bank
 with `#pragma bank`. The compiler uses `l_far_mapaddr` and the far routines.
 
+The address of a `__banked` variable is a `__far` pointer. `l_far_mapaddr`
+calculates it at run time, so it is not a constant: it can initialise a local
+variable, but not a global or a `static` one. The compilers give an error.
+
+A near pointer that is converted to a `__far` pointer has bank 0.
+
+`sccz80` cannot copy a complete struct to or from far memory. `80cc` can, but
+it cannot pass one to a function by value, or store the result of a function in
+one. Copy the struct to near memory first. Each case gives an error.
+
 ### Far pointers
 
 A `__far` pointer holds a 24-bit physical address. The `lp_*` routines map

@@ -167,6 +167,7 @@ int heir1(LVALUE* lval)
             check_assign_range(lval->ltype, lval2.const_val);
         }
         store(lval);
+        lval2.node = near_to_far(lval->ltype, lval2.ltype, lval2.node);
         lval->node = ast_binop(OP_ASSIGN, lval->node, lval2.node);
         /* Carry the *target storage type* on the assignment so codegen
            knows the write width — for struct member writes the
@@ -213,11 +214,19 @@ int heir1(LVALUE* lval)
     lval3.const_val = lval->const_val;
     lval3.is_const = lval->is_const;
     Node *compound_lvalue_node = lval->node;       /* the object, before it is read */
-    rvalue_updated(lval);
+    int   split = needs_split_update(lval);
+    Node *first = NULL, *target = NULL;
+    if ( split ) {
+        first = split_address(&lval->node, &target);
+        rvalue(lval);
+    } else
+        rvalue_updated(lval);
     Node *compound_lhs_node = lval->node;
-    if ( lval3.ltype && lval3.ltype->isbool && !ast_has_side_effects(compound_lvalue_node) ) {
-        /* b op= x on a bool is b = (bool)(b op x): the result is 0 or 1 again */
-        Node *target = ast_clone(compound_lvalue_node);
+    if ( split || (lval3.ltype && lval3.ltype->isbool && !ast_has_side_effects(compound_lvalue_node)) ) {
+        /* b op= x on a bool is b = (bool)(b op x): the result is 0 or 1 again. An
+           address that is needed twice is written out the same way. */
+        if ( target == NULL )
+            target = ast_clone(compound_lvalue_node);
 
         if ( target ) {
             int plain;
@@ -238,8 +247,10 @@ int heir1(LVALUE* lval)
                 plnge2b(heir1, lval, &lval2, plain);
             else
                 plnge2a(heir1, lval, &lval2, plain);
-            lval->node = ast_binop(OP_ASSIGN, target, ast_to_bool(lval->node));
+            lval->node = ast_binop(OP_ASSIGN, target,
+                                   lval3.ltype->isbool ? ast_to_bool(lval->node) : lval->node);
             lval->node->type = lval3.ltype;
+            lval->node = run_first(first, lval->node);
             lval->ltype = lval3.ltype;
             lval->val_type = lval3.val_type;
             lval->is_const = 0;
@@ -328,6 +339,14 @@ int heir1a(LVALUE* lval)
                 lval->ltype = lval->ltype->isunsigned ? type_ulong : type_long;
             }
         }
+
+        if (lval2.val_type == KIND_CPTR && lval->val_type != KIND_CPTR) {
+            lval->node = near_to_far(lval2.ltype, lval->ltype, lval->node);
+            lval->ltype = lval2.ltype;
+            lval->val_type = KIND_CPTR;
+            lval->ptr_type = lval2.ptr_type;
+        } else if (lval->val_type == KIND_CPTR && lval2.val_type != KIND_CPTR)
+            lval2.node = near_to_far(lval->ltype, lval2.ltype, lval2.node);
 
         /* AST shape: (?: cond TRUE FALSE). lval2 holds the TRUE
            branch (parsed first), lval holds FALSE (parsed second). */
@@ -531,6 +550,19 @@ int heir9(LVALUE* lval)
  * perform lval manipulation for pointer dereferencing/array subscripting
  */
 
+/* The tree of a ?: or a comma has no type while it is parsed, and a call has that of its
+   function. Give a far pointer its type before it is followed, or the object is taken to
+   be near. A comma never gets one later, and a store through it needs the type. */
+static void keep_pointer_type(LVALUE *lval)
+{
+    Node *n = lval->node;
+    int   call = n && (n->ast_type == AST_FUNC_CALL || n->ast_type == AST_FUNCPTR_CALL);
+
+    if (n && (n->type == NULL || call) && ispointer(lval->ltype)
+        && (lval->ltype->kind == KIND_CPTR || n->ast_type == AST_COMPOUND_STMT))
+        n->type = lval->ltype;
+}
+
 SYMBOL *deref(LVALUE* lval, char isaddr)
 {
     Type *old_type = lval->ltype;
@@ -573,6 +605,18 @@ static Node *address_node(LVALUE *lval, int is_lvalue)
         if (lval->node->ast_type == AST_LITERAL)
             return ast_cast(lval->ltype, lval->node);
     }
+    /* the first member of `&s`, and a __banked object, which is an address already */
+    if (is_lvalue || of == KIND_ARRAY || of == KIND_STRUCT) {
+        Node *n = lval->node;
+
+        while (n->ast_type == OP_ADD && n->right->ast_type == AST_LITERAL && n->right->zval == 0)
+            n = n->left;
+        if (n->ast_type == OP_ADDR)
+            lval->node = n->operand;
+    }
+    /* the object of `*(a + 1)`, where the sum is cast to a pointer to an element */
+    if (is_lvalue && lval->node->ast_type == OP_CAST && ispointer(lval->node->type))
+        return ast_cast(lval->ltype, lval->node);
     addr = ast_uop(OP_ADDR, lval->node);
     addr->type = lval->ltype;
     return addr;
@@ -715,6 +759,7 @@ int heira(LVALUE *lval)
                loaded: a value, with nothing more to read. Any other `*` gives
                an lvalue, and a call through it loads the pointer it holds. */
             int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
+            keep_pointer_type(lval);
             deref(lval, NO);
             lval->is_const = 0;
             lval->const_val = 0;
@@ -749,6 +794,7 @@ int heira(LVALUE *lval)
             lval->ltype = make_pointer(lval->ltype);
             lval->ptr_type = lval->ltype->ptr->kind;
             lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;
+            if (lval->val_type == KIND_CPTR) lval->ltype->size = 3;
             /* Wrap with OP_ADDR so the AST records that this expression
                yields an address rather than the value of the underlying
                lvalue. Legacy emit doesn't change here (heira's result is
@@ -760,6 +806,7 @@ int heira(LVALUE *lval)
         lval->ltype = make_pointer(lval->ltype);
         lval->ptr_type = lval->ltype->ptr->kind;
         lval->val_type = lval->ltype->kind = lval->flags & FARACC ? KIND_CPTR : KIND_PTR;
+        if (lval->val_type == KIND_CPTR) lval->ltype->size = 3;
         if (lval->symbol) {
             lval->symbol->isassigned = YES;
         }
@@ -900,6 +947,7 @@ int heirb(LVALUE* lval)
                     needchar(']');
                     return 0;
                 }
+                keep_pointer_type(lval);
                 Node *array_node = lval->node;  /* the array/pointer being indexed */
                 struct nodepair *idx_pair = swapped ? NULL : comma_expression(&con, &dval, &type);
                 Node *idx_node = idx_pair ? idx_pair->node : swapped;
@@ -1110,18 +1158,14 @@ int heirb(LVALUE* lval)
                 if (k && direct == 0) {
                     rvalue(lval);
                 }
+                if (direct == 0)
+                    keep_pointer_type(lval);
 
                 debug(DBG_FAR1, "prev=%s name=%s flags %d", lval->symbol->name, ptr->name, lval->flags);
                 flags = member_type->flags;
 
-                // We need to acccess via FARACC if:
-                // 1. We're accessing via a cptr
-                // 2. Our parent was FARACC
-                if ( lval->ltype->kind == KIND_CPTR ) {
+                if ( is_far_address(lval->node) )
                     flags |= FARACC;
-                } else if ( (lval->flags & FARACC) && (member_type->kind == KIND_CPTR || lval->ltype->kind == KIND_STRUCT || lval->ltype->kind == KIND_ARRAY) ) {
-                    flags |= FARACC;
-                }
                 lval->flags = flags;
                 lval->node = ast_binop(OP_ADD, lval->node, ast_literal(type_int,member_type->offset));
                 lval->offset = member_type->offset;

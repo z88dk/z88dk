@@ -2345,7 +2345,12 @@ Node *ast_compoundify_assign(Node *node)
     if (node->ast_type == OP_ASSIGN && node->left && node->right) {
         Node *rhs = node->right;
         int compound_op = binop_to_compound_op(rhs->ast_type);
-        if (compound_op != -1 && rhs->left && rhs->right
+        /* A far pointer is 3 bytes in memory; the update in place writes 4. */
+        int far_ptr = node->type && node->type->kind == KIND_CPTR
+                      && (node->left->ast_type == AST_LOCAL_VAR || node->left->ast_type == AST_GLOBAL_VAR)
+                      && !(node->left->ast_type == AST_LOCAL_VAR
+                           && node->left->sym->ctype->kind == KIND_CPTR);
+        if (compound_op != -1 && !far_ptr && rhs->left && rhs->right
             && bare_lvalue_same(node->left, rhs->left)) {
             /* Rewrite in place. cg2_compound_assign expects the
                LHS to be `(deref addr-expr)` (matching the parser-
@@ -3448,7 +3453,8 @@ static Node *cse_walk_lvalue(Node *lhs, cse_env *env, SYMBOL **lhs_local,
        walk below would deref an array struct as a Node* and read off its end.
        Walk it with the full cse_walk (which dispatches on ast_type and iterates
        args correctly), then treat the destination as opaque. */
-    if (lhs->ast_type == AST_FUNC_CALL || lhs->ast_type == AST_FUNCPTR_CALL) {
+    if (lhs->ast_type == AST_FUNC_CALL || lhs->ast_type == AST_FUNCPTR_CALL
+        || lhs->ast_type == AST_COMPOUND_STMT) {   /* `*(a, p) = v`: `stmts` is an array too */
         int dummy_hb = 0;
         lhs = cse_walk(lhs, env, &dummy_hb);
         *unknown = 1;

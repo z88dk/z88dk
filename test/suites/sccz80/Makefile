@@ -71,6 +71,21 @@ TARGET_R4K += test_r4k_condcarry.bin test_r4k_segments.bin test_r4k_floattruth.b
 TARGET_R6K += test_r6k_condcarry.bin test_r6k_segments.bin test_r6k_floattruth.bin
 TARGET_KC160 += test_kc160_condcarry.bin test_kc160_segments.bin test_kc160_floattruth.bin
 endif
+# banked.c is __banked objects and __far pointers: only the CPUs with the far routines run it. farptr.c is
+# __far pointers kept in near memory. bitvalue.c is the value of an assignment to a bit-field. sccz80 and 80cc.
+ifeq ($(filter $(COMPILER),sccz80 80cc),)
+CFILES := $(filter-out banked.c farptr.c bitvalue.c,$(CFILES))
+else
+TARGET_8080 += test_8080_farptr.bin test_8080_bitvalue.bin
+TARGET_8085 += test_8085_farptr.bin test_8085_bitvalue.bin
+TARGET_VM1 += test_vm1_farptr.bin test_vm1_bitvalue.bin
+TARGET_GBZ80 += test_gbz80_farptr.bin test_gbz80_bitvalue.bin
+TARGET_Z80N += test_z80n_farptr.bin test_z80n_bitvalue.bin test_z80n_banked.bin
+TARGET_R2KA += test_r2ka_farptr.bin test_r2ka_bitvalue.bin test_r2ka_banked.bin
+TARGET_R4K += test_r4k_farptr.bin test_r4k_bitvalue.bin test_r4k_banked.bin
+TARGET_R6K += test_r6k_farptr.bin test_r6k_bitvalue.bin test_r6k_banked.bin
+TARGET_KC160 += test_kc160_farptr.bin test_kc160_bitvalue.bin
+endif
 # constpush.c is the #321 fold suite. sccz80 and 80cc run it.
 # conv.c is the same compilers: char promotion, far compare, pointer
 # difference, and the long-constant add. sdcc rejects __far here, and
@@ -162,7 +177,7 @@ endif
 # implconv_*.c locks an implicit declaration yielding to a later
 # convention. The checks need the warning text and, for __smallc,
 # -set-r2l-by-default.
-CFILES := $(filter-out redecl.c redecl_bad.c arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
+CFILES := $(filter-out banked_bad.c redecl.c redecl_bad.c arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -218,7 +233,7 @@ all: $(TARGET_Z80) $(TARGET_8080) $(TARGET_8085) $(TARGET_VM1) $(TARGET_GBZ80) $
 endif
 
 ifneq ($(filter $(COMPILER),sccz80 80cc),)
-all: test_redecl
+all: test_redecl test_banked_bad
 endif
 
 # One past the fixed argument table must be diagnosed, not stored.
@@ -717,6 +732,15 @@ test_redecl: redecl.c redecl_bad.c
 	zcc +test -vn -c -compiler=$(COMPILER) redecl.c -o redecl.o > redecl.output 2>&1
 	grep -F "does not match" redecl.output && exit 1 || true
 	rm -f redecl_bad.output redecl.o redecl.output
+
+# The address of a __banked variable is not a constant, but it can initialise a local.
+.PHONY: test_banked_bad
+test_banked_bad: banked_bad.c
+	-zcc +test -vn -c -compiler=$(COMPILER) banked_bad.c -o banked_bad.o > banked_bad.output 2>&1
+	test `grep -c "error: The address of .* is not a compile-time constant" banked_bad.output` -eq 4
+	test `grep -c "error:" banked_bad.output` -eq 4
+	test ! -f banked_bad.o
+	rm -f banked_bad.output
 
 # c1mode #ifdef uses the macro symbol, not the old text buffer.
 .PHONY: test_c1ifdef
