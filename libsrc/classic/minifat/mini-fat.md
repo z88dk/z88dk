@@ -319,7 +319,7 @@ The core is one object. A call that uses the core links all of the core bytes. `
 
 | RAM | Bytes | When it is linked |
 | --- | ---: | --- |
-| `fat_bss.asm` | 693 | With the core. 512 bytes are `fatwin`. |
+| `fat_bss.asm` | 694 | With the core. 512 bytes are `fatwin`. One zero byte follows it. |
 | File-layer BSS | 674 | With any `f_*` call. 512 bytes are `fat_filewin`. |
 | `f_rename` BSS | 47 | With `f_rename` only. |
 | `floppy256_verify` | 256 | With the 256-byte floppy glue. |
@@ -394,6 +394,6 @@ Low-level call files:
 
 This library does not include the RC2014 boot or the BDOS. A later target may keep mini-FAT in ROM. The boot must not call mini-FAT while RAM covers that ROM window.
 
-A later BDOS may use `fatwin` as the function 27 buffer. That routine must invalidate the window before it returns. The next disk call loads a real sector again.
+A later BDOS may use `fatwin` as the function 27 buffer. SURVEY 1.0 reads one byte past the vector when the low two bits of DSM are not zero. One zero byte follows `fatwin`, so that read does not see `fat_winsect`. That routine must invalidate the window before it returns. The next disk call loads a real sector again.
 
 A file does not have to be contiguous.
