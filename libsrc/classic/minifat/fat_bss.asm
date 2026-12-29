@@ -81,6 +81,7 @@ _cpm_dir_sclust:        defs 64     ;A: through P:, one start cluster each. 0 is
 _cpm_fat_vol:           defs 32     ;mounted volume record
 _fatwin:
 fatwin:                 defs 512    ;sector window
+                        defs 1      ;zero. SURVEY reads one byte past a 512-byte vector
 fat_winsect:            defs 4      ;sector number in the window
 fat_wflag:              defs 1      ;1 means the window needs a write
 dir_sclust:             defs 4      ;start cluster of the open directory
