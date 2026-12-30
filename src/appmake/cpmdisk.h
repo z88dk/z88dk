@@ -44,6 +44,9 @@ typedef struct {
 
     // Optional 2nd side options
     uint8_t   side2_sector_numbering;   /* If set, sector numbering is progressive from side 0 to side 1 */
+    // Luxor ABC UFD-dos parameters
+    uint16_t  ufd_syssec;
+    uint16_t  ufd_dirsec;
 
 } disc_spec;
 

@@ -68,6 +68,9 @@ typedef struct {
 extern int       abc80_exec(char *target);
 extern option_t  abc80_options[];
 
+extern int       abc800_exec(char *target);
+extern option_t  abc800_options[];
+
 extern int       acetap_exec(char *target);
 extern option_t  acetap_options[];
 
@@ -345,9 +348,13 @@ struct {
     option_t  *options;
 } machines[] = {
     { "abccas",  "abc80",    "(C) 2000 Stefano Bodrato, (C) 2008 Robert Juhasz ",
-      "Creates a BASIC loader and a tape file for the ABC computers",
+      "Creates a BASIC container and a tape file for the ABC computers",
       NULL,
       abc80_exec,   abc80_options },
+    { "abcdisk",  "abc800",    "(C) 2026 Stefano Bodrato, (C) 2008 Peter Anvin ",
+      "Creates a .ABS file for the ABC-800 UFD-DOS",
+      NULL,
+      abc800_exec,   abc800_options },
     { "acetap",  "ace",    "(C) 2001 Stefano Bodrato",
       "Generates a .TAP for the Ace32 emulator, optional WAV file",
       NULL,
