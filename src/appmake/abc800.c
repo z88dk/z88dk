@@ -25,7 +25,7 @@ option_t abc800_options[] = {
     { 'c', "crt0file", "crt0 file used in linking", OPT_STR, &crtfile },
     { 'o', "output", "Name of output ABS file", OPT_STR, &outfile },
     { 0, "org", "Origin of the binary", OPT_INT, &origin },
-    { 'f', "format", "Disk geometry (default: abc832)", OPT_STR, &format_name },
+    { 'f', "format", "Disk geometry", OPT_STR, &format_name },
     { 0, "dsk", "CPC extended DSK", OPT_BOOL, &container_dsk },
     { 0, "ana", "Anadisk", OPT_BOOL, &container_ana },
     { 0, "imd", "ImageDisk", OPT_BOOL, &container_imd },
@@ -290,7 +290,7 @@ static void dump_formats(void)
 {
     const disc_spec *f;
 
-    puts("Supported geometries (filesystem writer available for abc832 only):");
+    puts("Supported geometries:");
 
     for (f = formats; f->name; ++f)
         printf(" %-11s %u tracks, %u sides, %u sectors/track\n",
@@ -365,7 +365,7 @@ static unsigned int allocate_cluster(uint8_t *bitmap, unsigned int clusters)
             mark_cluster(bitmap, i);
             return i;
         }
-    exit_log(1, "ABC832 disk full\n");
+    exit_log(1, "ABC disk full\n");
     return 0;
 }
 
@@ -382,9 +382,6 @@ static void make_disk_images(const char *absname, const disc_spec *fmt)
     unsigned int i, blockno, sector, track, head, sec, spt, sector_size;
     size_t got;
 
-    /* The inherited filesystem writer has been verified for abc832 only. */
-    if (strcmp(fmt->name, "abc832"))
-        exit_log(1, "UFD-DOS filesystem writer supports abc832 only\n");
     sector_size = fmt->sector_size;
     if (sector_size <= ABC_RECORD_OVERHEAD || !fmt->cluster_size ||
         fmt->cluster_size % sector_size)
@@ -413,7 +410,7 @@ static void make_disk_images(const char *absname, const disc_spec *fmt)
     needed_clusters = (blocks + cluster_sectors - 1u) / cluster_sectors;
     if (blocks > 65535u || needed_clusters > clusters - 8u) {
         fclose(in);
-        exit_log(1, "Input too large for ABC832 filesystem\n");
+        exit_log(1, "Input too large for UFD filesystem\n");
     }
     if (needed_clusters > 32u) {
         fclose(in);
@@ -529,9 +526,6 @@ int abc800_exec(char *target)
 		fmt = find_format(format_name);
 		if (!fmt)
 			exit_log(1, "Unknown ABC disk format <%s>\n", format_name);
-
-		if (strcmp(fmt->name, "abc832"))
-			exit_log(1, "UFD-DOS filesystem writer supports abc832 only\n");
 	}
 
     pos = origin;
