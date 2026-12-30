@@ -5018,9 +5018,13 @@ void zlt_const(LVALUE *lval, int64_t value64)
             }
             set_carry(lval);
         } else {
+            /* No inline 32-bit compare on 8080/8085. l_long_lt is signed. */
             lpush();
             vlongconst(value);
-            callrts("l_long_lt");
+            if (ulvalue(lval))
+                callrts("l_long_ult");
+            else
+                callrts("l_long_lt");
             set_int(lval);
             Zsp += 4;
         }

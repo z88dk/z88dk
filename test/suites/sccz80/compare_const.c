@@ -125,6 +125,9 @@ void test_compare1_long()
     if (c < -1000 ) { Assert(0,"c < -1000"); }
     if (c < -500 )  {} else { Assert(0,"c < -500"); }
     if (c < 1000 )  {} else { Assert(0,"c < 1000"); }
+
+    /* 0 < -1 must stay a signed compare. The 8080 helper is l_long_lt. */
+    if (a < -1L ) { Assert(0, "0 < -1"); }
 }
 
 void test_compare1_ulong()
@@ -149,6 +152,30 @@ void test_compare1_ulong()
     if ( b > 1 ) { Assert(0, "b > 1"); } 
     if ( a >= 1 ) { Assert(0, "a >= 1"); }
     if ( b >= 1 ) {} else{ Assert(0, "b >= 1"); } 
+
+    /* High bit set: a signed < would be false. Unsigned < is true for 0. */
+    if ( a < 0xffffffffUL ) {} else { Assert(0, "0 < ffffffff"); }
+    if ( a < 0x80000000UL ) {} else { Assert(0, "0 < 80000000"); }
+    if ( a < 0x7fffffffUL ) {} else { Assert(0, "0 < 7fffffff"); }
+    if ( a < 0xd349e2fdUL ) {} else { Assert(0, "0 < d349e2fd"); }
+    if ( a <= 0xd349e2fdUL ) {} else { Assert(0, "0 <= d349e2fd"); }
+    if ( a > 0xd349e2fdUL ) { Assert(0, "0 > d349e2fd"); }
+    if ( a >= 0xd349e2fdUL ) { Assert(0, "0 >= d349e2fd"); }
+    if ( a == 0xd349e2fdUL ) { Assert(0, "0 == d349e2fd"); }
+    if ( a != 0xd349e2fdUL ) {} else { Assert(0, "0 != d349e2fd"); }
+
+    /* Runtime value with the high bit, constant without it. */
+    {
+        volatile unsigned long run = 0xf2d6253bUL;
+        if ( run < 0x7121f2d0UL ) { Assert(0, "f2d6253b < 7121f2d0"); }
+        if ( run > 0x7121f2d0UL ) {} else { Assert(0, "f2d6253b > 7121f2d0"); }
+    }
+    /* High-bit left side against a positive constant. */
+    {
+        volatile unsigned long hibit = 0x80000000UL;
+        if ( hibit < 0x7fffffffUL ) { Assert(0, "80000000 < 7fffffff"); }
+        if ( a < hibit ) {} else { Assert(0, "0 < runtime 80000000"); }
+    }
 }
 
 int suite_compare1()
