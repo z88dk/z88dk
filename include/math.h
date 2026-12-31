@@ -37,6 +37,8 @@
 #include <math/math_math32.h>
 #elif __MATH_AM9511
 #include <math/math_am9511.h>
+#elif __MATH_MC68882
+#include <math/math_mc68882.h>
 #elif __MATH_MBF32
 #include <math/math_mbf32.h>
 #elif __MATH_DAI32

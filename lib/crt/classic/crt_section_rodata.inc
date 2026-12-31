@@ -8,6 +8,7 @@
     SECTION rodata_fp_mbf32
     SECTION rodata_fp_mbf64
     SECTION rodata_fp_am9511
+    SECTION rodata_fp_mc68882
     SECTION rodata_fp_dai32
     SECTION rodata_arch
     SECTION rodata_compiler
