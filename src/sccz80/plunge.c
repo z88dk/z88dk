@@ -15,6 +15,7 @@
 int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfuncq)(int label), int dropval, int endval, int (*heir)(LVALUE* lval), LVALUE* lval)
 {
     int droplab, endlab, hits, k;
+    int continues;
     int all_const = 1;
     int operand_side_effects = 0;
     int const_result = opstr[0] == '&' ? 1 : 0;
@@ -32,7 +33,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
         } else {
             all_const = 0;
         }
-        if (streq(line + lptr, opstr) == 2) {
+        continues = streq(line + lptr, opstr) == 2;
+        if (!continues && !hits) {
+            c_uchar_cast = saved_uchar;
+            return k;
+        }
+        if (continues) {
             inbyte();
             inbyte();
             /* A later &&/|| operand is tested, not truncated. 200+56 is
@@ -42,48 +48,44 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 hits = 1;
                 droplab = getlabel();
             }
-            dropout(k, testfuncz, testfuncq, droplab, lval);
-            /* dropout() calls rvalue(), which marks a volatile read;
-               a later operand resets the LVALUE flag. */
-            operand_side_effects |= lval->has_side_effect;
-        } else if (hits) {
-            dropout(k, testfuncz, testfuncq, droplab, lval);
-            operand_side_effects |= lval->has_side_effect;
-            // TODO: Change to a carry?
-            vconst(endval);
-            jumpr(endlab = getlabel());
-            postlabel(droplab);
-            vconst(dropval);
-            postlabel(endlab);
-            lval->val_type = KIND_INT;
-            lval->ltype = type_int;
-            lval->indirect_kind = KIND_NONE;
-            lval->ptr_type = lval->is_const = 0;
-            lval->wide_lit = 0;
-            lval->wide_conv = 0;
-            lval->wide_elem = 0;
-            lval->const_val = 0;
-            lval->binop = dummy;
-            /* An earlier operand's effect is part of this chain's
-               evaluation even though the last operand's parse reset
-               the flag. */
-            lval->has_side_effect |= operand_side_effects;
-            if (all_const) {
-                /* Every operand folded, so the whole || or && chain is an
-                   integer constant. The stage that holds the branch code is
-                   discarded by plnge1(). */
-                lval->is_const = 1;
-                lval->const_val = const_result;
-                lval->hex_valid = 0;
-                lval->int_const_valid = 1;
-                lval->int_const_val = (uint64_t)const_result;
-            }
-            c_uchar_cast = saved_uchar;
-            return (0);
-        } else {
-            c_uchar_cast = saved_uchar;
-            return k;
         }
+        dropout(k, testfuncz, testfuncq, droplab, lval);
+        /* dropout() calls rvalue(), which marks a volatile read;
+           a later operand resets the LVALUE flag. */
+        operand_side_effects |= lval->has_side_effect;
+        if (continues)
+            continue;
+        // TODO: Change to a carry?
+        vconst(endval);
+        jumpr(endlab = getlabel());
+        postlabel(droplab);
+        vconst(dropval);
+        postlabel(endlab);
+        lval->val_type = KIND_INT;
+        lval->ltype = type_int;
+        lval->indirect_kind = KIND_NONE;
+        lval->ptr_type = lval->is_const = 0;
+        lval->wide_lit = 0;
+        lval->wide_conv = 0;
+        lval->wide_elem = 0;
+        lval->const_val = 0;
+        lval->binop = dummy;
+        /* An earlier operand's effect is part of this chain's
+           evaluation even though the last operand's parse reset
+           the flag. */
+        lval->has_side_effect |= operand_side_effects;
+        if (all_const) {
+            /* Every operand folded, so the whole || or && chain is an
+               integer constant. The stage that holds the branch code is
+               discarded by plnge1(). */
+            lval->is_const = 1;
+            lval->const_val = const_result;
+            lval->hex_valid = 0;
+            lval->int_const_valid = 1;
+            lval->int_const_val = (uint64_t)const_result;
+        }
+        c_uchar_cast = saved_uchar;
+        return (0);
     }
 }
 

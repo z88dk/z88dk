@@ -37,18 +37,21 @@ int primary(LVALUE* lval)
 
         c_addroff_term = 0;
         for (;;) {
+            int more;
+
             setstage(&before, &start);
             k = heir1(lval);
-            operand_side_effects |= lval->has_side_effect;
-            if (!cmatch(','))
-                break;
+            more = cmatch(',');
             /* A discarded operand is not an lvalue conversion, but a
                volatile lvalue still has to be read. Emit that load
                before the next operand replaces the primary. */
-            if (k && lval->ltype && lval->ltype->isvolatile) {
+            if (more && k && lval->ltype && lval->ltype->isvolatile)
                 rvalue(lval);
-                operand_side_effects = 1;
-            }
+            /* rvalue() marks a volatile read; a later operand resets
+               the LVALUE flag, so accumulate after that load. */
+            operand_side_effects |= lval->has_side_effect;
+            if (!more)
+                break;
             if (lval->is_const) {
                 if (before)
                     clearstage(before, NULL);
