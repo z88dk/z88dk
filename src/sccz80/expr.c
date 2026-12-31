@@ -26,6 +26,7 @@ static SYMBOL    *deref(LVALUE *lval, char isaddr);
 static Type      *qualify_member(Type *type, int isconst, int isvolatile);
 static int        member_parent_const(LVALUE *lval, Type *view);
 static int        member_parent_volatile(Type *view);
+static void       carry_arm_to_int(LVALUE *arm);
 
 
 /* The value of an array in far memory is a far pointer to its first element */
@@ -39,15 +40,33 @@ static void decay_far_array(LVALUE *lval)
     }
 }
 
-Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
-                      int *ival_valid, Type **type)
+/* Parse one expression into the value fields.
+   `whole` is set for an argument or initialiser value: only then does
+   the far-array decay, the __far struct diagnostic, the hex-constant
+   note and the wide-pointer-cast flag belong to this parse.
+   A subscript index (whole == 0) converts a comparison carry to int
+   before scaling. It keeps three former omissions:
+   - decay_far_array: an array-typed index is already invalid, and the
+     subscript's far-base handling is on the base, not the index;
+   - note_hex_constant: only the whole expression's value can be the
+     hex float an argument, initialiser or return consumes; a nested
+     index is an integer offset and must not publish that global note;
+   - wide_ptr_cast_expr_set: only the final expression value feeds the
+     initialiser wide-string check, not a nested index.
+   `side_effects` receives lval.has_side_effect when non-NULL. */
+static Kind expression_parse(int *con, zdouble *val, uint64_t *ival,
+                             int *ival_valid, Type **type,
+                             int *side_effects, int whole)
 {
     LVALUE lval={0};
 
     if (heir1(&lval)) {
         rvalue(&lval);
     }
-    decay_far_array(&lval);
+    if (whole)
+        decay_far_array(&lval);
+    else
+        carry_arm_to_int(&lval);
     *con = lval.is_const;
     *val = lval.const_val;
     if (ival)
@@ -55,14 +74,24 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (ival_valid)
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
-    /* an argument or an initialiser: the copy reads near memory */
-    if (lval.ltype && lval.ltype->kind == KIND_STRUCT && (lval.flags & FARACC))
-        errorfmt("Cannot retrieve a struct via __far", 0);
-    note_hex_constant(&lval);
-    /* The initialiser check reads this value. A cast inside sizeof or
-       on another operand is not the value. */
-    wide_ptr_cast_expr_set(lval.wide_conv);
+    if (side_effects)
+        *side_effects = lval.has_side_effect;
+    if (whole) {
+        /* an argument or an initialiser: the copy reads near memory */
+        if (lval.ltype && lval.ltype->kind == KIND_STRUCT && (lval.flags & FARACC))
+            errorfmt("Cannot retrieve a struct via __far", 0);
+        note_hex_constant(&lval);
+        /* The initialiser check reads this value. A cast inside sizeof or
+           on another operand is not the value. */
+        wide_ptr_cast_expr_set(lval.wide_conv);
+    }
     return lval.ltype ? lval.ltype->kind : KIND_NONE;
+}
+
+Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
+                      int *ival_valid, Type **type)
+{
+    return expression_parse(con, val, ival, ival_valid, type, NULL, 1);
 }
 
 Kind expression(int *con, zdouble *val, Type **type)
@@ -1320,19 +1349,14 @@ int heirb(LVALUE* lval)
                     else
                         zpush();
                     {
-                        /* The index expression's own evaluation is part
-                           of this element's evaluation. expression()
-                           discards its LVALUE, so parse the same single
-                           expression here to keep the side-effect mark. */
-                        LVALUE iv = {0};
+                        /* Keep the index's side-effect mark. The shared
+                           parse also converts a comparison carry and
+                           keeps the index path's top-level omissions. */
+                        int index_side_effects = 0;
 
-                        if (heir1(&iv))
-                            rvalue(&iv);
-                        carry_arm_to_int(&iv);
-                        con = iv.is_const;
-                        dval = iv.const_val;
-                        type = iv.ltype;
-                        lval->has_side_effect |= iv.has_side_effect;
+                        expression_parse(&con, &dval, NULL, NULL, &type,
+                                         &index_side_effects, 0);
+                        lval->has_side_effect |= index_side_effects;
                     }
                 }
                 // TODO: Check valtype
