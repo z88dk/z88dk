@@ -11,6 +11,9 @@
 ../../../math/float/mc68882/asm/mc68882_compare.asm
 ../../../math/float/mc68882/asm/mc68882_cos.asm
 ../../../math/float/mc68882/asm/mc68882_cosh.asm
+../../../math/float/mc68882/asm/mc68882_dtoa_base10.asm
+../../../math/float/mc68882/asm/mc68882_dtoa_digits.asm
+../../../math/float/mc68882/asm/mc68882_dtoa_sgnabs.asm
 ../../../math/float/mc68882/asm/mc68882_exp.asm
 ../../../math/float/mc68882/asm/mc68882_exp10.asm
 ../../../math/float/mc68882/asm/mc68882_exp2.asm
@@ -78,6 +81,7 @@
 ../../../math/float/mc68882/c/sccz80/atan_fastcall.asm
 ../../../math/float/mc68882/c/sccz80/atanh.asm
 ../../../math/float/mc68882/c/sccz80/atanh_fastcall.asm
+../../../math/float/mc68882/c/sccz80/atof.asm
 ../../../math/float/mc68882/c/sccz80/ceil.asm
 ../../../math/float/mc68882/c/sccz80/ceil_fastcall.asm
 ../../../math/float/mc68882/c/sccz80/cos.asm
@@ -110,6 +114,9 @@
 ../../../math/float/mc68882/c/sccz80/fpclassify.asm
 ../../../math/float/mc68882/c/sccz80/frexp.asm
 ../../../math/float/mc68882/c/sccz80/frexp_callee.asm
+../../../math/float/mc68882/c/sccz80/ftoa.asm
+../../../math/float/mc68882/c/sccz80/ftoe.asm
+../../../math/float/mc68882/c/sccz80/ftog.asm
 ../../../math/float/mc68882/c/sccz80/hypot.asm
 ../../../math/float/mc68882/c/sccz80/hypot_callee.asm
 ../../../math/float/mc68882/c/sccz80/inv.asm
@@ -132,6 +139,7 @@
 ../../../math/float/mc68882/c/sccz80/l_f32_negate.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_sub.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_swap.asm
+../../../math/float/mc68882/c/sccz80/l_mc68882_dtoa.asm
 ../../../math/float/mc68882/c/sccz80/l_mc68882_noncallee.asm
 ../../../math/float/mc68882/c/sccz80/ldexp.asm
 ../../../math/float/mc68882/c/sccz80/ldexp_callee.asm
@@ -175,3 +183,14 @@
 ../../../math/float/mc68882/c/sccz80/tanh_fastcall.asm
 ../../../math/float/mc68882/c/sccz80/trunc.asm
 ../../../math/float/mc68882/c/sccz80/trunc_fastcall.asm
+../../../math/float/mc68882/stdlib/asm_dadd.asm
+../../../math/float/mc68882/stdlib/asm_dconst_1.asm
+../../../math/float/mc68882/stdlib/asm_dmul10a.asm
+../../../math/float/mc68882/stdlib/asm_dmulpow10.asm
+../../../math/float/mc68882/stdlib/asm_dneg.asm
+../../../math/float/mc68882/stdlib/asm_double16u.asm
+../../../math/float/mc68882/stdlib/asm_dsigdig.asm
+../../../math/float/mc68882/stdlib/asm_fpclassify.asm
+../../../math/float/mc68882/stdlib/derror_einval_zc.asm
+../../../math/float/mc68882/stdlib/derror_erange_pinfc.asm
+../../../math/float/mc68882/stdlib/derror_znc.asm
