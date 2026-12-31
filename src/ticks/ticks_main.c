@@ -340,6 +340,8 @@ static void usage(void)
     printf("                 if unhandled, otherwise the write is consumed.\n");
     printf("  -b lua         Use the Lua-backed memory model (requires -lua).\n");
     printf("  -iochar X      Set port X to be character input/output\n");
+    printf("  -fpu X         Enable the MC68882 model, X = hex base port\n");
+    printf("  -fputrace      Trace every MC68882 register access\n");
     printf("  -iotimer X     Set port X to the cycle-count timer (0..255)\n");
     printf("  -mmtimer X     Symbol or hex address for the 8-byte count\n");
     printf("                 A write to -iotimer resets that count; a read\n");
@@ -470,6 +472,17 @@ int main (int argc, char **argv){
             c_iotimer = (int)port;
           } else {
             intr= strtol(argv[1], NULL, 10);
+          }
+          break;
+        case 'f':
+          if ( strcmp(&argv[0][1], "fpu") == 0 ) {
+            c_fpu_base = strtol(argv[1], NULL, 16);
+            mc68882_reset();
+            atexit(mc68882_summary);
+          } else if ( strcmp(&argv[0][1], "fputrace") == 0 ) {
+            c_fpu_trace = 1;
+            argv--;
+            argc++;
           }
           break;
         case 'l':

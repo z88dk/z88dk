@@ -159,6 +159,9 @@
     <ClCompile Include="..\..\src\ticks\am9511.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\ticks\mc68882.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\ticks\hook_rc2014.c">
       <Filter>Source Files</Filter>
     </ClCompile>
