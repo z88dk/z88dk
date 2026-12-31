@@ -1314,6 +1314,28 @@ static Type *ptr_scale_tag(const LVALUE *lv)
     return NULL;
 }
 
+/* Multiply the secondary register by the pointer element size. */
+static void scale_secondary(Kind type, Type *tag, int is_unsigned)
+{
+    if (IS_GBZ80()) {
+        ol("push\thl");
+        ol("ld\tl,e");
+        ol("ld\th,d");
+        ol("pop\tde");
+    } else {
+        ol("ex\tde,hl");
+    }
+    scale(type, tag, is_unsigned);
+    if (IS_GBZ80()) {
+        ol("push\thl");
+        ol("ld\tl,e");
+        ol("ld\th,d");
+        ol("pop\tde");
+    } else {
+        ol("ex\tde,hl");
+    }
+}
+
 /* A named array is already an address. A row, m[i] or *(m + i), is an
    array whose ptr_type was cleared, so + n stepped by bytes and a
    difference was left in bytes. Give it the element kind. Leave ltype
@@ -1686,6 +1708,11 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                    hold a long long past 2^53, and negating that rounded
                    value turns INT64_MAX into INT64_MIN. */
                 int64_t addend;
+                int scale_left = oper == zadd
+                    && lval->ptr_type == KIND_NONE
+                    && lval2->ptr_type != KIND_NONE
+                    && lval2->ptr_type != KIND_CHAR
+                    && lval2->val_type != KIND_CPTR;
 
                 if (lval->ptr_type != KIND_NONE ) {
                     int ival = lval2->const_val;
@@ -1727,10 +1754,23 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                         set_common_integer(lval, lval->ltype, lval2->ltype);
                     }
                 }
+                if (scale_left)
+                    scale(lval2->ptr_type, ptr_scale_tag(lval2),
+                          lval->ltype != NULL && lval->ltype->isunsigned);
                 zadd_const(lval, addend);
             }
         } else {
             /* non-constant on both sides  */
+            /* A comparison result is the carry flag with the operand bytes
+               still in the primary. Convert it before pointer scaling, or
+               scale() reads the operand and widenintegers() overwrites the
+               product without the element step. */
+            if ((lval->ptr_type != KIND_NONE || lval2->ptr_type != KIND_NONE)
+                && lval2->val_type == KIND_CARRY) {
+                gen_conv_carry2int();
+                lval2->val_type = KIND_INT;
+                lval2->ltype = type_int;
+            }
             if (dbltest(lval, lval2)) {
                 scale(lval->ptr_type, ptr_scale_tag(lval),
                       lval2->ltype != NULL && lval2->ltype->isunsigned);
@@ -1741,10 +1781,23 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 lval->is_const = 0;
                 return;
             } else {
+                int popped = 0;
+
                 widenintegers(lval, lval2);
                 /* non-constant integer operation */
-                if (lval->val_type != KIND_LONGLONG && lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR)
+                if (lval->val_type != KIND_LONGLONG && lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR) {
                     zpop();
+                    popped = 1;
+                }
+                /* integer + pointer: the left offset is in DE, the right
+                   pointer is in HL. Scale the offset by the element. */
+                if (popped && oper == zadd
+                    && lval->ptr_type == KIND_NONE
+                    && lval2->ptr_type != KIND_NONE
+                    && lval2->ptr_type != KIND_CHAR
+                    && lval2->val_type != KIND_CPTR)
+                    scale_secondary(lval2->ptr_type, ptr_scale_tag(lval2),
+                                    lval->ltype != NULL && lval->ltype->isunsigned);
                 if (dbltest(lval2, lval)) {
                     UT_string  *str;
                     utstring_new(str);

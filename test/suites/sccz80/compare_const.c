@@ -742,6 +742,116 @@ void test_compare_const_addend(void)
     }
 }
 
+/* A comparison used as a pointer addend is the 0/1 integer scaled by
+   the pointed-to element size, in both orientations and for += and -=. */
+void test_compare_pointer_addend(void)
+{
+    int ia[4];
+    long la[4];
+    char ca[4];
+    volatile int vx;
+    int *ip;
+    long *lp;
+    char *cp;
+    int x = 1, y = 2;
+
+    ia[0] = 11; ia[1] = 22; ia[2] = 33; ia[3] = 44;
+    la[0] = 111; la[1] = 222; la[2] = 333; la[3] = 444;
+    ca[0] = 11; ca[1] = 22; ca[2] = 33; ca[3] = 44;
+
+    vx = 100;
+    Assert(*(ia + (vx >= 100)) == 22, "int* + cmp true");
+    Assert(*((vx >= 100) + ia) == 22, "cmp + int* true");
+    Assert(*(ia + 1 - (vx >= 100)) == 11, "int* + 1 - cmp true");
+    Assert((int)((ia + (vx >= 100)) - ia) == 1, "int* diff true");
+    Assert((int)(((vx >= 100) + ia) - ia) == 1, "int* reverse diff true");
+    Assert(*(ia + (x < y)) == 22, "int* + inline cmp true");
+    Assert(*((x < y) + ia) == 22, "inline cmp + int* true");
+    ip = ia + (vx >= 100);
+    Assert(*ip == 22, "int* var true");
+    ip = (vx >= 100) + ia;
+    Assert(*ip == 22, "int* var reverse true");
+    ip = ia;
+    ip += (vx >= 100);
+    Assert(*ip == 22, "int* += cmp true");
+    ip = ia + 1;
+    ip -= (vx >= 100);
+    Assert(*ip == 11, "int* -= cmp true");
+
+    vx = 5;
+    Assert(*(ia + (vx >= 100)) == 11, "int* + cmp false");
+    Assert(*((vx >= 100) + ia) == 11, "cmp + int* false");
+    Assert(*(ia + 1 - (vx >= 100)) == 22, "int* + 1 - cmp false");
+    Assert((int)((ia + (vx >= 100)) - ia) == 0, "int* diff false");
+    Assert((int)(((vx >= 100) + ia) - ia) == 0, "int* reverse diff false");
+    Assert(*(ia + (x > y)) == 11, "int* + inline cmp false");
+    Assert(*((x > y) + ia) == 11, "inline cmp + int* false");
+    ip = ia + (vx >= 100);
+    Assert(*ip == 11, "int* var false");
+    ip = ia;
+    ip += (vx >= 100);
+    Assert(*ip == 11, "int* += cmp false");
+    ip = ia + 1;
+    ip -= (vx >= 100);
+    Assert(*ip == 22, "int* -= cmp false");
+
+    vx = 100;
+    Assert(*(la + (vx >= 100)) == 222, "long* + cmp true");
+    Assert(*((vx >= 100) + la) == 222, "cmp + long* true");
+    Assert((int)((la + (vx >= 100)) - la) == 1, "long* diff true");
+    Assert((int)(((vx >= 100) + la) - la) == 1, "long* reverse diff true");
+    lp = la + (vx >= 100);
+    Assert(*lp == 222, "long* var true");
+    lp = (vx >= 100) + la;
+    Assert(*lp == 222, "long* var reverse true");
+    lp = la;
+    lp += (vx >= 100);
+    Assert(*lp == 222, "long* += cmp true");
+    lp = la + 1;
+    lp -= (vx >= 100);
+    Assert(*lp == 111, "long* -= cmp true");
+
+    vx = 5;
+    Assert(*(la + (vx >= 100)) == 111, "long* + cmp false");
+    Assert(*((vx >= 100) + la) == 111, "cmp + long* false");
+    Assert((int)((la + (vx >= 100)) - la) == 0, "long* diff false");
+    Assert((int)(((vx >= 100) + la) - la) == 0, "long* reverse diff false");
+    lp = la;
+    lp += (vx >= 100);
+    Assert(*lp == 111, "long* += cmp false");
+    lp = la + 1;
+    lp -= (vx >= 100);
+    Assert(*lp == 222, "long* -= cmp false");
+
+    vx = 100;
+    Assert(*(ca + (vx >= 100)) == 22, "char* + cmp true");
+    Assert(*((vx >= 100) + ca) == 22, "cmp + char* true");
+    Assert((int)((ca + (vx >= 100)) - ca) == 1, "char* diff true");
+    Assert((int)(((vx >= 100) + ca) - ca) == 1, "char* reverse diff true");
+    cp = ca + (vx >= 100);
+    Assert(*cp == 22, "char* var true");
+    cp = (vx >= 100) + ca;
+    Assert(*cp == 22, "char* var reverse true");
+    cp = ca;
+    cp += (vx >= 100);
+    Assert(*cp == 22, "char* += cmp true");
+    cp = ca + 1;
+    cp -= (vx >= 100);
+    Assert(*cp == 11, "char* -= cmp true");
+
+    vx = 5;
+    Assert(*(ca + (vx >= 100)) == 11, "char* + cmp false");
+    Assert(*((vx >= 100) + ca) == 11, "cmp + char* false");
+    Assert((int)((ca + (vx >= 100)) - ca) == 0, "char* diff false");
+    Assert((int)(((vx >= 100) + ca) - ca) == 0, "char* reverse diff false");
+    cp = ca;
+    cp += (vx >= 100);
+    Assert(*cp == 11, "char* += cmp false");
+    cp = ca + 1;
+    cp -= (vx >= 100);
+    Assert(*cp == 22, "char* -= cmp false");
+}
+
 int suite_compare1()
 {
     suite_setup("Compare1 Tests");
@@ -758,6 +868,7 @@ int suite_compare1()
     suite_add_test(test_compare_volatile_paths);
     suite_add_test(test_compare_index_result);
     suite_add_test(test_compare_const_addend);
+    suite_add_test(test_compare_pointer_addend);
 
     return suite_run();
 }
