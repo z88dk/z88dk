@@ -2733,10 +2733,19 @@ void zadd_const(LVALUE *lval, int64_t value64)
         } else {
             if ( IS_808x() || IS_GBZ80()) {
                 uint32_t v = ((uint32_t)value) / 65536;
-                outfmt("\tld\ta,%d\n",v % 256);         // 2, 7
+                uint8_t lo = (uint8_t)(v % 256);
+                uint8_t hi = (uint8_t)(v / 256);
+                /* ld a,0 is rewritten to xor a, which clears the carry from add hl,bc. */
+                if (lo == 0)
+                    ol("ld\ta,0\t;carry");
+                else
+                    outfmt("\tld\ta,%d\n", lo);       // 2, 7
                 ol("adc\te");                         // 1, 4
                 ol("ld\te,a");                        // 1, 4
-                outfmt("\tld\ta,%d\n",v / 256);         // 2, 7
+                if (hi == 0)
+                    ol("ld\ta,0\t;carry");
+                else
+                    outfmt("\tld\ta,%d\n", hi);       // 2, 7
                 ol("adc\td");                         // 1, 4
                 ol("ld\td,a");                        // 1, 4
             } else {

@@ -1803,11 +1803,16 @@ static Node *try_simplify_binop(Node *node)
                  || l->ast_type == OP_MULT)
         && l->right && l->right->ast_type == AST_LITERAL) {
         int  inner_op = l->ast_type;
-        int64_t IC = node_int_value(l->right);
-        int64_t OC = node_int_value(r);
+        /* Modulo 2^64. A signed add of two unsigned long long constants
+           aborts under UBSan when the sum does not fit in int64: the
+           negative-literal flip turns `(e - 0xa7be…ull) + 0x369a…ull`
+           into `(e + 0x5841…) + 0x369a…`, and 0x5841… + 0x369a… overflows
+           signed long. The low 64 bits match a signed add that does fit. */
+        uint64_t IC = (uint64_t)node_int_value(l->right);
+        uint64_t OC = (uint64_t)node_int_value(r);
         Node *e   = l->left;
         Node *new_op_node = NULL;
-        int64_t new_const = 0;
+        uint64_t new_const = 0;
         int new_op = -1;
 
         if (op == OP_ADD && inner_op == OP_ADD) {
@@ -1827,7 +1832,7 @@ static Node *try_simplify_binop(Node *node)
             new_op_node->ast_type = new_op;
             new_op_node->left = e;
             new_op_node->right = ast_literal_int(node->type ? node->type : type_int,
-                                                 (uint64_t)new_const);
+                                                 new_const);
             new_op_node->type = node->type;
             new_op_node->filename = node->filename;
             new_op_node->line = node->line;
