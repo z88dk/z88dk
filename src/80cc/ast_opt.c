@@ -611,13 +611,15 @@ static int is_compare_op(int kind)
    per C's integer promotions: char (and anything narrower than int) promotes
    to signed int — a 16-bit signed int represents every 8-bit value, so even
    unsigned char becomes signed. short/int stay 16-bit (z88dk short == int);
-   long/pointers 32-bit; long long 64-bit. Null type → signed int. */
+   a near pointer is an unsigned 16-bit address; a long and a far pointer
+   are 32-bit; long long is 64-bit. Null type → signed int. */
 static void fold_promoted_int_type(const Type *t, int *width, int *is_unsigned)
 {
     Kind k = t ? t->kind : KIND_INT;
     if (k == KIND_LONGLONG)       { *width = 64; *is_unsigned = t->isunsigned; }
-    else if (k == KIND_LONG || k == KIND_CPTR || k == KIND_PTR)
+    else if (k == KIND_LONG || k == KIND_CPTR)
                                   { *width = 32; *is_unsigned = t ? t->isunsigned : 0; }
+    else if (k == KIND_PTR)       { *width = 16; *is_unsigned = 1; }
     else if ((k == KIND_INT || k == KIND_SHORT) && t && t->isunsigned)
                                   { *width = 16; *is_unsigned = 1; }
     else                          { *width = 16; *is_unsigned = 0; }
@@ -635,7 +637,8 @@ static int fold_type_width(const Type *t)
 {
     Kind k = t ? t->kind : KIND_INT;
     if (k == KIND_CHAR) return 8;
-    if (k == KIND_LONG || k == KIND_PTR || k == KIND_CPTR) return 32;
+    /* Near pointer is 16 bits. Far pointer keeps the 32-bit register width. */
+    if (k == KIND_LONG || k == KIND_CPTR) return 32;
     if (k == KIND_LONGLONG) return 64;
     return 16;
 }
@@ -1060,6 +1063,9 @@ Node *ast_fold_constants(Node *node)
             } else if (dst == KIND_CPTR) {
                 /* Far pointer value is 24 bits. D is cleared on a load. */
                 narrowed = (int64_t)((uint32_t)v & 0xffffffu);
+            } else if (dst == KIND_PTR) {
+                /* Near pointer value is 16 bits. */
+                narrowed = (int64_t)((uint64_t)v & 0xffffu);
             }
             return fold_int_literal(node, node->type, (uint64_t)narrowed);
         }
@@ -1156,13 +1162,12 @@ Node *ast_fold_constants(Node *node)
                `byte << 8` to zero silently deleted valid code like
                `(dig[0] << 8) | dig[1]`. */
             if      (k == KIND_CHAR || k == KIND_SHORT
-                  || k == KIND_INT)      width = 16;
-            else if (k == KIND_LONG || k == KIND_CPTR
-                  || k == KIND_PTR)      width = 32;
+                  || k == KIND_INT || k == KIND_PTR) width = 16;
+            else if (k == KIND_LONG || k == KIND_CPTR) width = 32;
             else if (k == KIND_LONGLONG) width = 64;
             int64_t shamt = node_int_value(R);
-            /* A kind with no width (or a pointer, above) still must not
-               reach the host shift. An unknown width is out of range. */
+            /* A kind with no width still must not reach the host shift.
+               An unknown width is out of range. */
             if (width == 0 || shamt < 0 || shamt >= width) {
                 const char *dir = (node->ast_type == OP_SSHL
                                 || node->ast_type == OP_USHL)
@@ -1270,6 +1275,11 @@ Node *ast_fold_constants(Node *node)
                             t = type_int;
                         }
                         v = fold_integer_result(v, t);
+                        /* A near address wraps at 16 bits. A far address
+                           keeps its bank; the literal scaler masks that
+                           to 24 bits. */
+                        if (t && t->kind == KIND_PTR)
+                            v = (int64_t)((uint64_t)v & 0xffffu);
                         return fold_int_literal(node, t ? t : type_int,
                                                  (uint64_t)v);
                     }
