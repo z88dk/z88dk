@@ -318,6 +318,9 @@ static int se_tick_i(void) { se_hits++; return 1; }
 static signed char se_tick_sc(void) { se_hits++; return (signed char)-1; }
 static unsigned char se_tick_uc(void) { se_hits++; return (unsigned char)255; }
 static int se_tick42(void) { se_hits++; return 42; }
+static int se_sub_hits;
+static int se_one(void) { se_sub_hits++; return 1; }
+static int se_garr[4] = {10, 42, 30, 40};
 
 #define M6(tag, expect, v, c) do { \
         int got_ = (((v) <  (c)) ? 1 : 0) \
@@ -575,6 +578,33 @@ void test_compare_side_effect(void)
     vx = 5;
     Assert((vx < 70000L) == 1, "volatile < 70000L");
     Assert((vx >= 65535) == 0, "volatile >= 65535");
+
+    /* Commutative subscript: the left index is evaluated even when the
+       array/pointer is parsed on the right. */
+    se_sub_hits = 0;
+    r = (se_one()[se_garr] < 70000L);
+    Assert(r == 1, "commindex call < 70000L");
+    Assert(se_sub_hits == 1, "commindex call ran");
+    x = 1;
+    r = ((x++)[se_garr] < 70000L);
+    Assert(r == 1, "commindex x++ < 70000L");
+    Assert(x == 2, "commindex x++ stepped");
+    x = 2;
+    r = ((x--)[se_garr] < 70000L);
+    Assert(r == 1, "commindex x-- < 70000L");
+    Assert(x == 1, "commindex x-- stepped");
+    x = 0;
+    r = ((++x)[se_garr] < 70000L);
+    Assert(r == 1, "commindex ++x < 70000L");
+    Assert(x == 1, "commindex ++x stepped");
+    x = 2;
+    r = ((--x)[se_garr] < 70000L);
+    Assert(r == 1, "commindex --x < 70000L");
+    Assert(x == 1, "commindex --x stepped");
+    se_sub_hits = 0;
+    r = (se_one()[se_garr] < 100);
+    Assert(r == 1, "commindex in-range");
+    Assert(se_sub_hits == 1, "commindex in-range ran");
 }
 
 /* A comparison used as a constant's addend must contribute its 0/1

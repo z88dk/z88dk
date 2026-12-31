@@ -1276,6 +1276,10 @@ int heirb(LVALUE* lval)
                     }
                     *lval = base;
                     ptr = lval->symbol;
+                    /* The left index is still evaluated even when the
+                       array/pointer is on the right. Its parse emitted
+                       code or set the flag; keep that effect. */
+                    lval->has_side_effect |= idx.has_side_effect;
                 }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
