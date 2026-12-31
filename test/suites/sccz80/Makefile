@@ -61,6 +61,14 @@ TARGET_8085 += test_8085_longaddk.bin
 TARGET_VM1 += test_vm1_longaddk.bin
 TARGET_GBZ80 += test_gbz80_longaddk.bin
 
+# longadd0.c: adding a folded long 0 must keep the other long's halves
+# in order. The same peephole runs on 8080, 8085, gbz80 and vm1.
+# The z80 wildcard runs the same file.
+TARGET_8080 += test_8080_longadd0.bin
+TARGET_8085 += test_8085_longadd0.bin
+TARGET_VM1 += test_vm1_longadd0.bin
+TARGET_GBZ80 += test_gbz80_longadd0.bin
+
 
 CFILES = $(wildcard *.c)
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a

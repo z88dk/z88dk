@@ -4153,12 +4153,13 @@
 =
 	ld	(de),a
 
+;; A long is pushed high word then low word. Adding 0 pops the low word first.
 	ld	hl,0	;const
 	ld	de,0
 	call	l_long_add
 =
-	pop	de
 	pop	hl
+	pop	de
 
 	push	hl
 	call	l_glong2sp
