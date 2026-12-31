@@ -77,6 +77,11 @@ TARGET_8085 += test_8085_shiftmask.bin
 TARGET_VM1 += test_vm1_shiftmask.bin
 TARGET_GBZ80 += test_gbz80_shiftmask.bin
 
+# longgt80.c: INT_MIN > -1 is false. The Z80 helper's Z flag was set
+# when the difference's high byte was 0x80. The z80 wildcard runs it.
+TARGET_8080 += test_8080_longgt80.bin
+TARGET_8085 += test_8085_longgt80.bin
+
 
 CFILES = $(wildcard *.c)
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
