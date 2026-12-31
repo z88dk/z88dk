@@ -40,6 +40,7 @@ ENDIF
     SECTION code_fp_mbf32
     SECTION code_fp_mbf64
     SECTION code_fp_am9511
+    SECTION code_fp_mc68882
     SECTION code_fp_dai32
     SECTION code_math
     SECTION code_env

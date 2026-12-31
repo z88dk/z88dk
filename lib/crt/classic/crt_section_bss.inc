@@ -13,6 +13,7 @@ ENDIF
     SECTION bss_fp_bbc
     SECTION bss_fp_math32
     SECTION bss_fp_math16
+    SECTION bss_fp_mc68882
     SECTION bss_fp_mbf32
     SECTION bss_fp_mbf64
     SECTION bss_fp_am9511
