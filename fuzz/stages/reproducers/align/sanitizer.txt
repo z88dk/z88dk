@@ -1,0 +1,20 @@
+
+src/c/module1.c:38:1: runtime error: member access within misaligned address 0x6d879c9e0154 for type 'struct Module1List', which requires 8 byte alignment
+0x6d879c9e0154: note: pointer points here
+  aa aa aa aa 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
+              ^ 
+    #0 0x5d4c6c1a8a27 in Module1List_new src/c/module1.c:38
+    #1 0x5d4c6c1a8a8b in __user_init src/c/module1.c:27
+    #2 0x5d4c6c1a8a8b in __init src/c/module1.c:25
+    #3 0x5d4c6c1abf1a in get_cur_module src/c/module1.c:94
+    #4 0x5d4c6c36ad86 in undefine_local_def_sym src/c/symtab1.c:209
+    #5 0x5d4c6c42a622 in Options::undefine_static_symbol(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) src/options.cpp:1261
+    #6 0x5d4c6c42ca52 in Options::set_cpu(int) src/options.cpp:835
+    #7 0x5d4c6c432a03 in Options::set_cpu(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) src/options.cpp:1108
+    #8 0x5d4c6c454ed3 in Options::parse_option(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) src/options.def:31
+    #9 0x5d4c6c45e135 in Options::parse_args(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) src/options.cpp:130
+    #10 0x5d4c6c57a1da in main src/cpp/main.cpp:22
+    #11 0x70b79d62a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #12 0x70b79d62a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #13 0x5d4c6bee0364 in _start (fuzz/stages/build-asan/bin/z88dk-z80asm.align+0x86d364) (BuildId: e3aeb68d079b61c66649adae5d9b4941e7b7b955)
+

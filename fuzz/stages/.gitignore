@@ -1,0 +1,14 @@
+# Campaign artifacts. Minimized reproducers, the ledger, and the driver stay tracked.
+build-asan/
+corpus/
+crashes/
+logs/
+state/
+work/
+*.log
+__pycache__/
+*.pyc
+# Products of a stored repro command. The source, command, and sanitizer log stay tracked.
+reproducers/**/*.bin
+reproducers/**/*.o
+reproducers/**/*.opt

@@ -1,0 +1,31 @@
+
+../common/fileutil.c:316:15: runtime error: null pointer passed as argument 1, which is declared to never be null
+    #0 0x61012683faba in xfwrite ../common/fileutil.c:316
+    #1 0x61012683fb07 in xfwrite_bytes ../common/fileutil.c:333
+    #2 0x610126851a4e in objfile_write_sections ../common/objfile.c:1027
+    #3 0x610126851a4e in objfile_write ../common/objfile.c:1061
+    #4 0x61012683ad06 in write_obj_file src/c/zobjfile.c:191
+    #5 0x61012683903d in Z80pass2 src/c/z80pass.c:217
+    #6 0x6101268376cd in do_assemble src/c/z80asm1.c:124
+    #7 0x6101268376cd in assemble_file src/c/z80asm1.c:93
+    #8 0x610126837b93 in z80asm_main src/c/z80asm1.c:150
+    #9 0x6101269a7cfc in main src/cpp/main.cpp:24
+    #10 0x7a469262a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #11 0x7a469262a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #12 0x6101263e4364 in _start (fuzz/stages/build-asan/bin/z88dk-z80asm+0x475364) (BuildId: 7c2df756ff4098c9597f9dccb720ab3641bfd766)
+
+../common/fileutil.c:316:15: runtime error: null pointer passed as argument 1, which is declared to never be null
+    #0 0x59e7e6669aba in xfwrite ../common/fileutil.c:316
+    #1 0x59e7e6669b07 in xfwrite_bytes ../common/fileutil.c:333
+    #2 0x59e7e667ba4e in objfile_write_sections ../common/objfile.c:1027
+    #3 0x59e7e667ba4e in objfile_write ../common/objfile.c:1061
+    #4 0x59e7e6664d06 in write_obj_file src/c/zobjfile.c:191
+    #5 0x59e7e666303d in Z80pass2 src/c/z80pass.c:217
+    #6 0x59e7e66616cd in do_assemble src/c/z80asm1.c:124
+    #7 0x59e7e66616cd in assemble_file src/c/z80asm1.c:93
+    #8 0x59e7e6661b93 in z80asm_main src/c/z80asm1.c:150
+    #9 0x59e7e67d1cfc in main src/cpp/main.cpp:24
+    #10 0x7e53e3e2a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #11 0x7e53e3e2a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #12 0x59e7e620e364 in _start (fuzz/stages/build-asan/bin/z88dk-z80asm+0x475364) (BuildId: 7c2df756ff4098c9597f9dccb720ab3641bfd766)
+

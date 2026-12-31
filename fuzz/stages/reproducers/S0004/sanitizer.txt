@@ -1,0 +1,53 @@
+
+<tmpdir>/p.c:2:143: error: Missing token, expecting = got }
+<tmpdir>/p.c:2:143: error: Missing token, expecting , got }
+<tmpdir>/p.c:2:143: error: Missing token, expecting ; got }
+expr.c:1490:84: runtime error: member access within null pointer of type 'struct SYMBOL'
+    #0 0x5f867d1aff1c in heirb src/sccz80/expr.c:1490
+    #1 0x5f867d1aff1c in heira_impl src/sccz80/expr.c:1120
+    #2 0x5f867d1b0a32 in heira src/sccz80/expr.c:915
+    #3 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #4 0x5f867d1a55e1 in heir9 src/sccz80/expr.c:817
+    #5 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #6 0x5f867d1aac90 in heir8 src/sccz80/expr.c:765
+    #7 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #8 0x5f867d1a4b8c in heir7 src/sccz80/expr.c:698
+    #9 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #10 0x5f867d1a46bc in heir6 src/sccz80/expr.c:667
+    #11 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #12 0x5f867d1a43c0 in heir5 src/sccz80/expr.c:646
+    #13 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #14 0x5f867d1a5170 in heir234 src/sccz80/expr.c:611
+    #15 0x5f867d1a5392 in heir4 src/sccz80/expr.c:638
+    #16 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #17 0x5f867d1a5170 in heir234 src/sccz80/expr.c:611
+    #18 0x5f867d1a5369 in heir3 src/sccz80/expr.c:633
+    #19 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #20 0x5f867d1a5170 in heir234 src/sccz80/expr.c:611
+    #21 0x5f867d1a5340 in heir2 src/sccz80/expr.c:628
+    #22 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #23 0x5f867d1c074b in skim src/sccz80/plunge.c:24
+    #24 0x5f867d1a430e in heir2b src/sccz80/expr.c:588
+    #25 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #26 0x5f867d1c074b in skim src/sccz80/plunge.c:24
+    #27 0x5f867d1a9792 in heir2a src/sccz80/expr.c:583
+    #28 0x5f867d1a9792 in heir1a src/sccz80/expr.c:433
+    #29 0x5f867d1c0424 in plnge1 src/sccz80/plunge.c:147
+    #30 0x5f867d1a7687 in heir1 src/sccz80/expr.c:82
+    #31 0x5f867d1a77cd in heir1 src/sccz80/expr.c:104
+    #32 0x5f867d1aafd5 in expression_exact src/sccz80/expr.c:46
+    #33 0x5f867d1ab372 in expression src/sccz80/expr.c:69
+    #34 0x5f867d1dacf8 in doexpr src/sccz80/stmt.c:413
+    #35 0x5f867d1de618 in statement_impl src/sccz80/stmt.c:262
+    #36 0x5f867d1de618 in statement src/sccz80/stmt.c:63
+    #37 0x5f867d1dc6b0 in compound src/sccz80/stmt.c:303
+    #38 0x5f867d1dc6b0 in statement_impl src/sccz80/stmt.c:149
+    #39 0x5f867d1dc6b0 in statement src/sccz80/stmt.c:63
+    #40 0x5f867d200652 in declfunc src/sccz80/declparse.c:3854
+    #41 0x5f867d20199f in declare_func_kr src/sccz80/declparse.c:3146
+    #42 0x5f867d1ba8f4 in parse src/sccz80/main.c:430
+    #43 0x5f867d1ba8f4 in main src/sccz80/main.c:353
+    #44 0x70442262a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #45 0x70442262a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #46 0x5f867d15ed04 in _start (fuzz/stages/build-asan/bin/z88dk-sccz80+0xc6d04) (BuildId: c1d2e04c9a10e879c4c63d834b57edcdd29fc584)
+

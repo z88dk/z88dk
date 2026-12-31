@@ -1,0 +1,61 @@
+
+=================================================================
+==144245==ERROR: AddressSanitizer: stack-use-after-scope on address 0x7849a85f0468 at pc 0x56db6b7e7481 bp 0x7ffdf141b510 sp 0x7ffdf141b500
+READ of size 4 at 0x7849a85f0468 thread T0
+    #0 0x56db6b7e7480 in reject_inline_on_object src/sccz80/declparse.c:65
+    #1 0x56db6b7fda88 in dodeclare2 src/sccz80/declparse.c:2991
+    #2 0x56db6b8021ad in parse_parameter_list src/sccz80/declparse.c:1819
+    #3 0x56db6b802845 in parse_decl_func src/sccz80/declparse.c:1958
+    #4 0x56db6b7fc786 in parse_decl_tail src/sccz80/declparse.c:1967
+    #5 0x56db6b7fd2ce in parse_decl src/sccz80/declparse.c:2086
+    #6 0x56db6b7fd9ab in dodeclare2 src/sccz80/declparse.c:2982
+    #7 0x56db6b813dca in dodeclare src/sccz80/declparse.c:2767
+    #8 0x56db6b7a8038 in parse src/sccz80/main.c:414
+    #9 0x56db6b7a8038 in main src/sccz80/main.c:353
+    #10 0x7c49aa82a600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #11 0x7c49aa82a717 in __libc_start_main_impl ../csu/libc-start.c:360
+    #12 0x56db6b72ed44 in _start (fuzz/stages/build-asan/bin/z88dk-sccz80.scope+0x154d44) (BuildId: 563332bc00f76721bc88880a970003747fd7f512)
+
+Address 0x7849a85f0468 is located in stack of thread T0 at offset 104 in frame
+    #0 0x56db6b7fd32b in dodeclare2 src/sccz80/declparse.c:2900
+
+  This frame has 4 object(s):
+    [32, 36) 'valtype' (line 2952)
+    [48, 56) 'dval' (line 2951)
+    [80, 116) 'nested' (line 2914) <== Memory access at offset 104 is inside this variable
+    [160, 287) 'namebuf' (line 2901)
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: stack-use-after-scope src/sccz80/declparse.c:65 in reject_inline_on_object
+Shadow bytes around the buggy address:
+  0x7849a85f0180: f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3
+  0x7849a85f0200: f1 f1 f1 f1 04 f2 00 f2 f2 f2 f8 f8 f8 f8 f8 f2
+  0x7849a85f0280: f2 f2 f2 f2 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7849a85f0300: 00 00 00 07 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3
+  0x7849a85f0380: f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3
+=>0x7849a85f0400: f1 f1 f1 f1 04 f2 00 f2 f2 f2 f8 f8 f8[f8]f8 f2
+  0x7849a85f0480: f2 f2 f2 f2 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7849a85f0500: 00 00 00 07 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3
+  0x7849a85f0580: f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3 f3
+  0x7849a85f0600: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x7849a85f0680: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==144245==ABORTING

@@ -1,0 +1,1 @@
+UBSAN_OPTIONS=halt_on_error=1:abort_on_error=1:print_stacktrace=1:symbolize=1 ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/z88dk-z80asm.align" -mz80 -I"$Z88DK_ROOT/lib" -o"$Z88DK_ROOT/fuzz/stages/reproducers/align/out.o" "$Z88DK_ROOT/fuzz/stages/reproducers/align/repro.asm"

@@ -1,0 +1,1 @@
+ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/zcc" +z80 -compiler=sccz80 -clib=classic -mz80 -O2 "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/repro.c" -o "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/out.bin"
