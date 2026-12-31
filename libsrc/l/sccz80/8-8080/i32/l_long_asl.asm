@@ -29,6 +29,9 @@ PUBLIC  l_long_aslo
 
 ; Optimised version enters with dehl=long, count = a
 .l_long_aslo
+   ; A count of 32 or more is out of range. Masking it first makes 32 a no-op.
+   cp       32
+   jp       nc,wide
    and      31
    ret      Z
 
@@ -46,5 +49,10 @@ PUBLIC  l_long_aslo
 
    dec      b
    jp       NZ,loop
+   ret
+
+.wide
+   ld       hl,0
+   ld       de,0
    ret
 

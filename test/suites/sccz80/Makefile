@@ -87,6 +87,14 @@ TARGET_8085 += test_8085_longgt80.bin
 TARGET_8080 += test_8080_ptrcmp64.bin
 TARGET_8085 += test_8085_ptrcmp64.bin
 
+# shiftsat.c: a variable 32-bit shift by 32 or more saturates.
+# Left and logical right become 0. Arithmetic right sign-fills.
+# The z80 wildcard runs the same file.
+TARGET_8080 += test_8080_shiftsat.bin
+TARGET_8085 += test_8085_shiftsat.bin
+TARGET_VM1 += test_vm1_shiftsat.bin
+TARGET_GBZ80 += test_gbz80_shiftsat.bin
+
 
 CFILES = $(wildcard *.c)
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
