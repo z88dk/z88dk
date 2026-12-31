@@ -178,6 +178,47 @@ void test_compare1_ulong()
     }
 }
 
+void test_compare1_long_i32_boundary()
+{
+    volatile long m = -2147483647L - 1;
+    volatile long p = 2147483647L;
+    volatile unsigned long hibit = 0x80000000UL;
+
+    Assert(m < 1000L, "INT_MIN < 1000");
+    Assert(m < 2147483647L, "INT_MIN < INT_MAX");
+    Assert(m <= 1000L, "INT_MIN <= 1000");
+    Assert(m <= (-2147483647L - 1), "INT_MIN <= INT_MIN");
+    Assert((m > 1000L) == 0, "INT_MIN > 1000");
+    Assert((m >= 1000L) == 0, "INT_MIN >= 1000");
+    Assert((m >= -1L) == 0, "INT_MIN >= -1");
+    Assert(m < -1L, "INT_MIN < -1");
+    Assert(m <= -1L, "INT_MIN <= -1");
+    Assert((m > -1L) == 0, "INT_MIN > -1");
+    Assert(m == (-2147483647L - 1), "INT_MIN == INT_MIN");
+    Assert(m != 1000L, "INT_MIN != 1000");
+
+    Assert((p < (-2147483647L - 1)) == 0, "INT_MAX < INT_MIN");
+    Assert(p > (-2147483647L - 1), "INT_MAX > INT_MIN");
+    Assert(p >= (-2147483647L - 1), "INT_MAX >= INT_MIN");
+    Assert((p <= (-2147483647L - 1)) == 0, "INT_MAX <= INT_MIN");
+    Assert((p == (-2147483647L - 1)) == 0, "INT_MAX == INT_MIN");
+    Assert(p != (-2147483647L - 1), "INT_MAX != INT_MIN");
+
+    Assert((1000L < m) == 0, "1000 < INT_MIN");
+    Assert((1000L <= m) == 0, "1000 <= INT_MIN");
+    Assert(1000L > m, "1000 > INT_MIN");
+    Assert(1000L >= m, "1000 >= INT_MIN");
+    Assert((-2147483647L - 1) < p, "INT_MIN < INT_MAX const");
+    Assert((2147483647L < m) == 0, "INT_MAX < INT_MIN const");
+    Assert(m < -2147483647L, "INT_MIN < INT_MIN+1");
+
+    Assert((hibit < 0x7fffffffUL) == 0, "0x80000000UL < 0x7fffffffUL");
+    Assert(hibit > 0x7fffffffUL, "0x80000000UL > 0x7fffffffUL");
+    Assert(0x7fffffffUL < hibit, "0x7fffffffUL < 0x80000000UL");
+    Assert((hibit == 0x7fffffffUL) == 0, "hibit == imax");
+    Assert(hibit != 0x7fffffffUL, "hibit != imax");
+}
+
 int suite_compare1()
 {
     suite_setup("Compare1 Tests");
@@ -186,6 +227,7 @@ int suite_compare1()
     suite_add_test(test_compare1_int);
     suite_add_test(test_compare1_uint);
     suite_add_test(test_compare1_long);
+    suite_add_test(test_compare1_long_i32_boundary);
     suite_add_test(test_compare1_ulong);
 
     return suite_run();
