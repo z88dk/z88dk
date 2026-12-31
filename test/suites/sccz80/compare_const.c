@@ -98,6 +98,89 @@ void test_compare1_uint()
     if ( b >= 1 ) {} else{ Assert(0, "b >= 1"); } 
 }
 
+/* 16-bit unsigned compared with an int constant at INT_MIN.
+   The ranks match, so the int converts to unsigned and -32768 becomes
+   32768u, which is inside the unsigned range. A bare -32768 does not fit
+   in int, so that literal is long and the unsigned operand promotes to long. */
+void test_compare_uint_intmin(void)
+{
+    volatile unsigned int u;
+    volatile unsigned short s;
+    volatile int vi;
+
+#define FOUR(lhs, rhs, lt, le, gt, ge) do { \
+        Assert(((lhs) < (rhs)) == (lt), #lhs " < " #rhs); \
+        Assert(((lhs) <= (rhs)) == (le), #lhs " <= " #rhs); \
+        Assert(((lhs) > (rhs)) == (gt), #lhs " > " #rhs); \
+        Assert(((lhs) >= (rhs)) == (ge), #lhs " >= " #rhs); \
+    } while (0)
+
+    u = 0;
+    FOUR(u, (int)-32768, 1, 1, 0, 0);
+    FOUR(u, (short)-32768, 1, 1, 0, 0);
+    FOUR(u, (-32767 - 1), 1, 1, 0, 0);
+    s = 0;
+    FOUR(s, (int)-32768, 1, 1, 0, 0);
+    FOUR(s, (short)-32768, 1, 1, 0, 0);
+    FOUR(s, (-32767 - 1), 1, 1, 0, 0);
+
+    u = 32767;
+    FOUR(u, (int)-32768, 1, 1, 0, 0);
+    FOUR(u, (-32767 - 1), 1, 1, 0, 0);
+    s = 32767;
+    FOUR(s, (short)-32768, 1, 1, 0, 0);
+
+    u = 32768;
+    FOUR(u, (int)-32768, 0, 1, 0, 1);
+    FOUR(u, (short)-32768, 0, 1, 0, 1);
+    FOUR(u, (-32767 - 1), 0, 1, 0, 1);
+    s = 32768;
+    FOUR(s, (int)-32768, 0, 1, 0, 1);
+    FOUR(s, (short)-32768, 0, 1, 0, 1);
+    FOUR(s, (-32767 - 1), 0, 1, 0, 1);
+
+    u = 65535;
+    FOUR(u, (int)-32768, 0, 0, 1, 1);
+    FOUR(u, (-32767 - 1), 0, 0, 1, 1);
+    s = 65535;
+    FOUR(s, (short)-32768, 0, 0, 1, 1);
+
+    /* Literal -32768 has type long. Every unsigned int value is greater. */
+    u = 0;
+    Assert((u < -32768) == 0, "0u < -32768");
+    Assert((u <= -32768) == 0, "0u <= -32768");
+    Assert(u > -32768, "0u > -32768");
+    Assert(u >= -32768, "0u >= -32768");
+    u = 65535;
+    Assert((u < -32768) == 0, "65535u < -32768");
+    Assert(u >= -32768, "65535u >= -32768");
+
+    /* A volatile int holds the value, so this is not a constant fold. */
+    vi = -32768;
+    u = 0;
+    Assert(u < vi, "0u < volatile int INT_MIN");
+    Assert((u >= vi) == 0, "0u >= volatile int INT_MIN");
+    u = 32768;
+    Assert((u < vi) == 0, "32768u < volatile int INT_MIN");
+    Assert(u >= vi, "32768u >= volatile int INT_MIN");
+
+    /* Unsigned maximum stays a real compare: equal is true for >= and <=. */
+    u = 65535;
+    Assert(u >= 65535u, "65535u >= 65535u");
+    Assert(u <= 65535u, "65535u <= 65535u");
+    Assert((u > 65535u) == 0, "65535u > 65535u");
+    Assert((u < 65535u) == 0, "65535u < 65535u");
+    u = 0;
+    Assert((u >= 65535u) == 0, "0u >= 65535u");
+    {
+        volatile unsigned char c = 255;
+        Assert(c >= 255, "255 >= 255");
+        Assert(c <= 255, "255 <= 255");
+        Assert((c > 255) == 0, "255 > 255");
+    }
+#undef FOUR
+}
+
 void test_compare1_long()
 {
     long a = 0;
@@ -226,6 +309,7 @@ int suite_compare1()
     suite_add_test(test_compare1_uchar);
     suite_add_test(test_compare1_int);
     suite_add_test(test_compare1_uint);
+    suite_add_test(test_compare_uint_intmin);
     suite_add_test(test_compare1_long);
     suite_add_test(test_compare1_long_i32_boundary);
     suite_add_test(test_compare1_ulong);

@@ -1030,27 +1030,26 @@ void rvalue(LVALUE* lval)
 /* Check the comparison range, try to determine always true/false conditions.
    min_value..max_value is the union of the signed and unsigned ranges of
    this width. A literal inside either range can still compare equal after
-   the usual arithmetic conversions, so only a value strictly outside both
-   is folded. Equality at the unsigned maximum is in range: unsigned
-   x >= UINT_MAX is true when x holds that maximum. */
+   the usual arithmetic conversions: (int)INT_MIN against unsigned int of
+   the same rank becomes a value inside the unsigned range. Fold only a
+   value strictly outside both, for every relational operator. Equality at
+   either end stays unfolded. Same rule as 80cc range_elide_compare. */
 int check_range(LVALUE *lval, int32_t min_value, int32_t max_value) 
 {
     int always = -1;
     void (*oper)(LVALUE *lva) = lval->binop;
     zdouble c = lval->const_val;
 
-    if ((oper == zlt && c > max_value) ||
-        (oper == zle && c >= max_value) ||
-        (oper == zgt && c < min_value) ||
-        (oper == zge && c <= min_value) ||
-        (oper == zne && (c < min_value || c > max_value))) {
-        always = 1;
-    } else if ((oper == zlt && c <= min_value) ||
-               (oper == zle && c < min_value) ||
-               (oper == zgt && c >= max_value) ||
-               (oper == zge && c > max_value) ||
-               (oper == zeq && (c < min_value || c > max_value))) {
-        always = 0;
+    if (c > max_value) {
+        if (oper == zlt || oper == zle || oper == zne)
+            always = 1;
+        else if (oper == zgt || oper == zge || oper == zeq)
+            always = 0;
+    } else if (c < min_value) {
+        if (oper == zgt || oper == zge || oper == zne)
+            always = 1;
+        else if (oper == zlt || oper == zle || oper == zeq)
+            always = 0;
     }
     return always;
 }
