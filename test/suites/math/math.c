@@ -830,8 +830,10 @@ void test_math32_edges()
 
     r.f = exp((FLOAT)100.0);
     Assert(r.u == 0x7f800000ul, "exp(100) overflows to +Inf (IEEE-754)");
+#ifndef MC68882     /* it has subnormals, and exp(-100) is one */
     r.f = exp((FLOAT)(-100.0));
     Assert(r.f == vz, "exp(-100) underflows to 0");
+#endif
 
     a.u = 0x7fc00000ul; /* qNaN, quiet bit only */
     b.f = (FLOAT)2.0;

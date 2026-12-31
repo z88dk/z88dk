@@ -14,7 +14,7 @@ CFLAGS +=  -DNO_LOG_RUNNING -DNO_LOG_PASSED
 #   math32, math32_ez80_z80, math32_8085, math32_8080, math32_gbz80, math32_vm1,
 #   math16, math16_ez80_z80, math16_8085, math16_8080, math16_gbz80,
 #   math16_z180, math16_z80n, math16_r2ka, math16_r4k, math16_r6k,
-#   math16_kc160, am9511, am9511_8085
+#   math16_kc160, am9511, am9511_8085, mc68882, mc68882_z180
 #
 # Other math32 CPU products (z180/z80n/r2ka/…) share specials cores but are
 # not suite-gated here — add -DMATH_SPECIALS after a green run if desired.
@@ -37,7 +37,7 @@ all: test_genmath.bin test_daimath32.bin test_bbcmath.bin test_math16.bin \
 	test_math48.bin test_math48_rc2014_CODE.bin test_am9511_rc2014_CODE.bin test_cpcmath.bin \
 	test_mbf32.bin test_mbf32_8080.bin test_mbf32_8085.bin test_mbf32_vm1.bin test_mbf32_gbz80.bin \
 	test_mbf32_r2ka.bin test_mbf32_r4k.bin test_mbf32_r6k.bin test_mbf32_ez80_z80.bin test_mbf32_kc160.bin \
-	test_am9511.bin test_am9511_8085.bin test_fixmath.bin
+	test_am9511.bin test_am9511_8085.bin test_mc68882.bin test_mc68882_z180.bin test_fixmath.bin
 
 test_fixmath.bin: $(FIXSOURCES)
 	$(call compile, -DFIX16 -DMATH_LIBRARY="\"\\\"fix16\\\"\"", -lm)
@@ -82,6 +82,17 @@ test_mbf32_vm1.bin: $(FPSOURCES)
 test_am9511_8085.bin: $(FPSOURCES)
 	$(call compile_8085, -DAM9511 --math-am9511 -DMATH_SPECIALS -DMATH_LIBRARY="\"\\\"AM9511-8085\\\"\"")
 	$(runtest_8085)
+
+# These also run the math32 edge tests.  The emulated FPU is at port 0x40.
+test_mc68882.bin: MACHINE += -fpu 40
+test_mc68882.bin: $(FPSOURCES)
+	$(call compile, -DMATH32 -DMC68882 --math-mc68882 -DMATH_SPECIALS -DMATH_LIBRARY="\"\\\"MC68882-z80\\\"\"")
+	$(runtest)
+
+test_mc68882_z180.bin: MACHINE += -fpu 40
+test_mc68882_z180.bin: $(FPSOURCES)
+	$(call compile_z180, -DMATH32 -DMC68882 --math-mc68882 -DMATH_SPECIALS -DMATH_LIBRARY="\"\\\"MC68882-z180\\\"\"")
+	$(runtest_z180)
 
 test_mbf32_gbz80.bin: $(FPSOURCES)
 	$(call compile_gbz80, -DMBF32 --math-mbf32 -DMATH_LIBRARY="\"\\\"MBF32\\\"\"")
