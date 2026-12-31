@@ -577,6 +577,62 @@ void test_compare_side_effect(void)
     Assert((vx >= 65535) == 0, "volatile >= 65535");
 }
 
+/* A comparison used as a constant's addend must contribute its 0/1
+   result. A byte compare leaves the flag in the carry and the raw
+   operand byte in the primary; the constant-add path has to turn the
+   flag into the integer before it adds. */
+void test_compare_const_addend(void)
+{
+    volatile int vx;
+    int r;
+
+    vx = -1;
+    /* The cast compare alone is a real byte compare: true, 1. */
+    r = ((unsigned char)vx >= 255);
+    Assert(r == 1, "castcmp alone");
+
+    /* A constant addend adds the boolean, not the operand byte. */
+    r = (0 + ((unsigned char)vx >= 255));
+    Assert(r == 1, "0 + castcmp");
+    r = (1 + ((unsigned char)vx >= 255));
+    Assert(r == 2, "1 + castcmp");
+    r = (2 - ((unsigned char)vx >= 255));
+    Assert(r == 1, "2 - castcmp");
+    r = (0 | ((unsigned char)vx >= 255));
+    Assert(r == 1, "0 | castcmp");
+
+    /* A folded left addend routes the addition through the same
+       constant path: 32768..65535 only fold under the converted-range
+       rule, 70000L already folded before it. */
+    r = ((vx >= 32768) + ((unsigned char)vx >= 255));
+    Assert(r == 1, "fold32768 + castcmp");
+    r = ((vx >= 40000L) + ((unsigned char)vx >= 255));
+    Assert(r == 1, "fold40000L + castcmp");
+    r = ((vx >= 70000L) + ((unsigned char)vx >= 255));
+    Assert(r == 1, "fold70000L + castcmp");
+
+    /* A boundary constant stays a real compare on the left too. */
+    r = ((vx >= 100) + ((unsigned char)vx >= 255));
+    Assert(r == 1, "nofold100 + castcmp");
+
+    /* The reflected orientation: the compare is the left value. */
+    r = (((unsigned char)vx >= 255) + 0);
+    Assert(r == 1, "castcmp + 0");
+    r = (((unsigned char)vx >= 255) - 0);
+    Assert(r == 1, "castcmp - 0");
+
+    /* The loop accumulator that summed operand bytes instead. */
+    {
+        int s = 0;
+        int i;
+        for (i = 0; i < 50; i++) {
+            vx = i - 25;
+            s += (vx >= 65535) + (vx >= 32768) + ((unsigned char)vx >= 255);
+        }
+        Assert(s == 1, "loop addend accumulator");
+    }
+}
+
 int suite_compare1()
 {
     suite_setup("Compare1 Tests");
@@ -590,6 +646,7 @@ int suite_compare1()
     suite_add_test(test_compare1_long_i32_boundary);
     suite_add_test(test_compare1_ulong);
     suite_add_test(test_compare_side_effect);
+    suite_add_test(test_compare_const_addend);
 
     return suite_run();
 }

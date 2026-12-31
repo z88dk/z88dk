@@ -1388,6 +1388,19 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         decay_array(lval2);
         /* The right operand's evaluation is part of this result. */
         lval->has_side_effect |= lval2->has_side_effect;
+        /* A comparison leaves its result in the carry, with the raw
+           operand bytes still in the primary. The paths below consume
+           the right value in place (zadd_const, the generic subtract,
+           a conversion), so turn the flag into its 0/1 integer first,
+           exactly as widenintegers does for the two-operand tail. The
+           non-constant-left branch already converts a carry left value
+           at its top, and plnge2a reaches widenintegers before its
+           constant section; this branch was the one gap. */
+        if (lval2->val_type == KIND_CARRY) {
+            gen_conv_carry2int();
+            lval2->val_type = KIND_INT;
+            lval2->ltype = type_int;
+        }
 
         rhs_val_type = lval2->val_type;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -1602,14 +1615,19 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* non-constant on left - it's already loaded */
         int savesp1 = Zsp;
 
-
-        setstage(&before1, &start1);
-        // Get LHS onto the stack
+        /* A comparison left value is only the carry flag, with the raw
+           operand bytes still in the primary. Convert it before the
+           stage point: the constant-on-right path clears back to
+           before1 and would otherwise erase the conversion, leaving
+           the raw byte for the add. plnge2a protects its conversion
+           the same way, by re-marking the stage after emitting it. */
         if (lval->val_type == KIND_CARRY) {
             gen_conv_carry2int();
             lval->val_type = lhs_val_type = KIND_INT;
             lval->ltype = type_int;
         }
+        setstage(&before1, &start1);
+        // Get LHS onto the stack
         gen_push_primary(lval);
 
         if (plnge1(heir, lval2)) {
