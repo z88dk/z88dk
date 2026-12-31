@@ -708,18 +708,38 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         } else if (lval->val_type == KIND_LONG) {
             int plain = integer_operand(lval) && integer_operand(lval2);
 
-            widenintegers(lval, lval2);
-            if (plain) {
+            /* The right-hand value is already in the primary. A long long
+               there is 8 bytes, and widenintegers would pop a left-hand
+               slot that has not been pushed. Push this constant at the
+               same width: 1L < x and 1UL << n. */
+            if (lval2->val_type == KIND_LONGLONG) {
+                if (plain)
+                    set_common_integer(lval, lval->ltype, lval2->ltype);
+                else {
+                    lval->val_type = KIND_LONGLONG;
+                    lval->ltype = (lval->ltype->isunsigned || (lval2->ltype && lval2->ltype->isunsigned))
+                        ? type_ulonglong : type_longlong;
+                }
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
+                if (lval->int_const_valid)
+                    vllongconst_tostack_exact(lval->int_const_val);
+                else
+                    vllongconst_tostack(lval->const_val);
             } else {
-                lval2->val_type = KIND_LONG;
-                lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                widenintegers(lval, lval2);
+                if (plain) {
+                    lval2->val_type = lval->val_type;
+                    lval2->ltype = lval->ltype;
+                } else {
+                    lval2->val_type = KIND_LONG;
+                    lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                }
+                if (lval->int_const_valid)
+                    vlongconst_tostack_exact((uint32_t)lval->int_const_val);
+                else
+                    vlongconst_tostack(lval->const_val);
             }
-            if (lval->int_const_valid)
-                vlongconst_tostack_exact((uint32_t)lval->int_const_val);
-            else
-                vlongconst_tostack(lval->const_val);
         } else {
             if ( lval2->val_type == KIND_LONGLONG ) {
                 if (integer_operand(lval) && integer_operand(lval2)) {
@@ -1415,17 +1435,32 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             else
                 vllongconst_tostack(lval->const_val);
         } else if (lval->val_type == KIND_LONG) {
-            // LongConstant +/- lvalue
-            widenintegers(lval, lval2);
-            if (!ispointer(lval2->ltype)) {
-                lval2->val_type = KIND_LONG;
-                lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long; 
-            }
-            if ( doconst_oper == 0 ) {
-                if (lval->int_const_valid)
-                    vlongconst_tostack_exact((uint32_t)lval->int_const_val);
-                else
-                    vlongconst_tostack(lval->const_val);
+            /* Long constant +/- a value already in the primary. A long long
+               primary is 8 bytes. widenintegers would pop a left-hand slot
+               that has not been pushed, then a 32-bit push leaves the add
+               looking at the high half. */
+            if (lval2->val_type == KIND_LONGLONG && integer_operand(lval2)) {
+                set_common_integer(lval, lval->ltype, lval2->ltype);
+                lval2->val_type = lval->val_type;
+                lval2->ltype = lval->ltype;
+                if ( doconst_oper == 0 ) {
+                    if (lval->int_const_valid)
+                        vllongconst_tostack_exact(lval->int_const_val);
+                    else
+                        vllongconst_tostack(lval->const_val);
+                }
+            } else {
+                widenintegers(lval, lval2);
+                if (!ispointer(lval2->ltype)) {
+                    lval2->val_type = KIND_LONG;
+                    lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                }
+                if ( doconst_oper == 0 ) {
+                    if (lval->int_const_valid)
+                        vlongconst_tostack_exact((uint32_t)lval->int_const_val);
+                    else
+                        vlongconst_tostack(lval->const_val);
+                }
             }
         } else {
             // LHS = integer constant, RHS = lvalue?
