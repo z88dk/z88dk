@@ -311,6 +311,14 @@ static unsigned char uc_load(int v) { return (unsigned char)v; }
 static unsigned int ui_load(unsigned int v) { return v; }
 static int id_n(int x) { return x; }
 
+/* Side-effect probes: the call is never side-effect-free, so a range
+   fold must keep it and compare at run time. */
+static int se_hits;
+static int se_tick_i(void) { se_hits++; return 1; }
+static signed char se_tick_sc(void) { se_hits++; return (signed char)-1; }
+static unsigned char se_tick_uc(void) { se_hits++; return (unsigned char)255; }
+static int se_tick42(void) { se_hits++; return 42; }
+
 #define M6(tag, expect, v, c) do { \
         int got_ = (((v) <  (c)) ? 1 : 0) \
                  | (((v) <= (c)) ? 2 : 0) \
@@ -485,6 +493,90 @@ void test_compare_widen(void)
     Assert(n == 42, "call after folded compare");
 }
 
+/* A range fold must not drop the left operand's evaluation. A call, a
+   store, an increment or a comma makes the comparison's result carry
+   that effect: marking it constant would make every consumer truncate
+   the staged code, and the effect would be lost. These rows are the
+   sccz80 side of cmpwiden.c's tick block. */
+void test_compare_side_effect(void)
+{
+    volatile int vx;
+    int x;
+    int r;
+
+    se_hits = 0;
+    r = (se_tick_i() < 70000L);
+    Assert(r == 1, "tick < 70000L");
+    Assert(se_hits == 1, "tick < 70000L ran");
+
+    /* 65535 against a signed int only folds under the converted-range
+       rule; the call must run either way. */
+    r = (se_tick_i() >= 65535);
+    Assert(r == 0, "tick >= 65535");
+    Assert(se_hits == 2, "tick >= 65535 ran");
+
+    /* A signed char against 128..255: also newly inside the fold. */
+    r = (se_tick_sc() < 200);
+    Assert(r == 1, "sc tick < 200");
+    Assert(se_hits == 3, "sc tick < 200 ran");
+
+    r = (se_tick_i() < 32768);
+    Assert(r == 1, "tick < 32768");
+    Assert(se_hits == 4, "tick < 32768 ran");
+
+    /* Every comparison operator over a call, one at a time. */
+    r = 0;
+    if (se_tick42() > 70000L) r += 100;
+    Assert(r == 0, "tick42 > 70000L");
+    Assert(se_hits == 5, "tick42 > 70000L ran");
+    if (se_tick42() < -40000L) r += 100;
+    Assert(r == 0, "tick42 < -40000L");
+    Assert(se_hits == 6, "tick42 < -40000L ran");
+    r += (se_tick42() == 70000L);
+    Assert(r == 0, "tick42 == 70000L");
+    Assert(se_hits == 7, "tick42 == 70000L ran");
+    r += (se_tick42() <= 70000L);
+    Assert(r == 1, "tick42 <= 70000L");
+    Assert(se_hits == 8, "tick42 <= 70000L ran");
+    r += (se_tick42() >= -40000L);
+    Assert(r == 2, "tick42 >= -40000L");
+    Assert(se_hits == 9, "tick42 >= -40000L ran");
+    if (se_tick42() < 65535) r += 1;
+    Assert(r == 3, "tick42 < 65535");
+    Assert(se_hits == 10, "tick42 < 65535 ran");
+
+    /* Equal-at-max never folds: a control row that must keep working. */
+    se_hits = 0;
+    r = (se_tick_uc() >= 65535u);
+    Assert(r == 0, "uc tick >= 65535u");
+    Assert(se_hits == 1, "uc tick >= 65535u ran");
+
+    /* A postincrement stores: the value and the step must survive. */
+    x = 5;
+    r = (x++ < 70000L);
+    Assert(r == 1, "x++ < 70000L");
+    Assert(x == 6, "x++ stepped");
+
+    /* The comma keeps its earlier operand's effect. */
+    se_hits = 0;
+    r = ((se_hits++, 1) < 70000L);
+    Assert(r == 1, "comma < 70000L");
+    Assert(se_hits == 1, "comma effect ran");
+
+    /* An assignment result is the stored value, and the store is part
+       of the expression's evaluation. */
+    x = 3;
+    r = ((x = 4) < 70000L);
+    Assert(r == 1, "assign < 70000L");
+    Assert(x == 4, "assign stored");
+
+    /* A volatile read is observable, so the comparison reads it even
+       when the range alone would decide the answer. */
+    vx = 5;
+    Assert((vx < 70000L) == 1, "volatile < 70000L");
+    Assert((vx >= 65535) == 0, "volatile >= 65535");
+}
+
 int suite_compare1()
 {
     suite_setup("Compare1 Tests");
@@ -497,6 +589,7 @@ int suite_compare1()
     suite_add_test(test_compare1_long);
     suite_add_test(test_compare1_long_i32_boundary);
     suite_add_test(test_compare1_ulong);
+    suite_add_test(test_compare_side_effect);
 
     return suite_run();
 }

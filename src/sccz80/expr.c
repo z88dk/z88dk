@@ -175,6 +175,9 @@ int heir1(LVALUE* lval)
         /* Widen with the source signedness. The destination flag zero-extends a negative source. */
         force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0, lval->ltype->isbool);
         smartstore(lval);
+        /* The stored value is also this expression's value, and the
+           store itself is a side effect a consumer must not truncate. */
+        lval->has_side_effect = 1;
         return 0;
     } else if (match("|=")) {
         oper = zor;
@@ -241,6 +244,8 @@ int heir1(LVALUE* lval)
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
     smartstore(&lval3);
+    /* The compound store is a side effect of this expression's value. */
+    lval->has_side_effect = 1;
     return 0;
 }
 
@@ -433,6 +438,7 @@ int heir1a(LVALUE* lval)
     k = heir2a(lval);
     if (cmatch('?')) {
         int saved_uchar = c_uchar_cast;
+        int cond_side_effects;
 
         /* Either arm can be widened to the other arm before the cast. */
         c_uchar_cast = 0;
@@ -440,6 +446,8 @@ int heir1a(LVALUE* lval)
         /* evaluate condition expression */
         if (k)
             rvalue(lval);
+        /* The false arm's parse resets the flag the condition set. */
+        cond_side_effects = lval->has_side_effect;
         omitted = rcmatch(':');
 
         if ( lval->is_const ) {
@@ -571,6 +579,10 @@ int heir1a(LVALUE* lval)
             lval->flags |= lval2.flags & FARACC;
         /* It is a value now: the carry is no longer that of a comparison in an arm. */
         lval->binop = NULL;
+        /* The condition always runs, and both arms' evaluations are part
+           of this expression even though the false arm's parse reset the
+           flag the condition left. */
+        lval->has_side_effect |= cond_side_effects | lval2.has_side_effect;
         merge_wide_arms(lval, &lval2);
         c_uchar_cast = saved_uchar;
         return 0;
@@ -962,6 +974,12 @@ static int heira_impl(LVALUE *lval)
                 c_uchar_cast_paren = saved_paren;
                 c_uchar_cast_call = saved_call;
             }
+            /* The cast's own type replaces the operand's below, hiding a
+               volatile operand type from a later fold. Keep the read
+               observable: mark the result the way 80cc's OP_CAST case
+               recurses into is_side_effect_free(operand). */
+            if (lval->ltype && lval->ltype->isvolatile)
+                lval->has_side_effect = 1;
             /* A pointer or array cast converts a wide string only when
                that string is the operand. (char *)(L"AB"), (char *)&L"AB"[1]
                and (char *)(L"AB" + 1) do. A cast of 0 does not. An integer
@@ -1283,7 +1301,20 @@ int heirb(LVALUE* lval)
                         lpush();
                     else
                         zpush();
-                    expression(&con, &dval, &type);
+                    {
+                        /* The index expression's own evaluation is part
+                           of this element's evaluation. expression()
+                           discards its LVALUE, so parse the same single
+                           expression here to keep the side-effect mark. */
+                        LVALUE iv = {0};
+
+                        if (heir1(&iv))
+                            rvalue(&iv);
+                        con = iv.is_const;
+                        dval = iv.const_val;
+                        type = iv.ltype;
+                        lval->has_side_effect |= iv.has_side_effect;
+                    }
                 }
                 // TODO: Check valtype
                 val = dval;
@@ -1399,6 +1430,9 @@ int heirb(LVALUE* lval)
                     // No idea what you are doing, calling a non pointer
                     errorfmt("Calling a non-pointer function?",1);
                 }
+                /* sccz80 has no __pure__ tracking, so every call is a
+                   side effect its consumers must not truncate. */
+                lval->has_side_effect = 1;
                 if ( return_type->kind == KIND_CHAR && flags & SDCCDECL) {
                     // We just called an SDCC function, we need to extend out to 16 bits, these names are wrong, but
                     // they do the right thing
@@ -1426,6 +1460,14 @@ int heirb(LVALUE* lval)
              * pointer to the struct thing..*/
             else if ((direct = cmatch('.')) || match("->")) {
                 Type *str = lval->ltype;
+                /* A member of a volatile aggregate is a volatile read.
+                   Mark it before the member lookup replaces the
+                   aggregate type: a consumer must not truncate the
+                   load. The aggregate's own qualifier is what a
+                   deref sees, so this mirrors 80cc's volatile deref
+                   check. */
+                if (str && str->isvolatile)
+                    lval->has_side_effect = 1;
 
                 drop_wide_lit(lval);
                 Type *member_type;

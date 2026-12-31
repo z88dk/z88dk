@@ -16,12 +16,14 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
 {
     int droplab, endlab, hits, k;
     int all_const = 1;
+    int operand_side_effects = 0;
     int const_result = opstr[0] == '&' ? 1 : 0;
     int saved_uchar = c_uchar_cast;
 
     hits = 0;
     while (1) {
         k = plnge1(heir, lval);
+        operand_side_effects |= lval->has_side_effect;
         if (k == 0 && lval->is_const) {
             int value = lval->const_val != 0;
             if (opstr[0] == '&')
@@ -59,6 +61,10 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
             lval->wide_elem = 0;
             lval->const_val = 0;
             lval->binop = dummy;
+            /* An earlier operand's effect is part of this chain's
+               evaluation even though the last operand's parse reset
+               the flag. */
+            lval->has_side_effect |= operand_side_effects;
             if (all_const) {
                 /* Every operand folded, so the whole || or && chain is an
                    integer constant. The stage that holds the branch code is
@@ -647,6 +653,8 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* Get RHS */
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
         rhs_val_type = lval2->val_type;
         right_uns = lval2->ltype && lval2->ltype->isunsigned;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -830,6 +838,8 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
         rhs_val_type = lval2->val_type;
 
         if (lval2->is_const) {
@@ -1075,17 +1085,36 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
             if ( always != -1 ) {
                 warningfmt("limited-range", "Due to limited range of data type, expression is always %s", always ? "true" : "false");
-                /* The load of the operand is staged. Leaving it pushed
-                   corrupts the next call. The result is the comparison,
-                   an int 0 or 1. */
-                clearstage(before, 0);
-                Zsp = savesp;
-                lval->binop = NULL;
-                lval->is_const = 1;
-                lval->val_type = KIND_INT;
-                lval->ltype = type_int;
-                set_exact_integer_result(lval, (uint64_t)always);
-                return;
+                /* The operand's evaluation emitted a call, a store or an
+                   increment, staged before this plunge's stage point, or
+                   reads through a volatile type, which a consumer must
+                   not truncate away. Marking the result constant makes a
+                   consumer truncate back past that code and the effect
+                   is lost. 80cc makes the same check with
+                   is_side_effect_free and only then replaces the node;
+                   the warning fires either way. Keep the runtime
+                   comparison below, which evaluates the operand. A
+                   volatile left type is the same discipline: the read
+                   is observable, so the comparison must run. The
+                   reflected form (constant on the left) does not reach
+                   check_range because cmp_left is NULL there, and a
+                   constant right operand is never side-effecting;
+                   lval2's flag keeps that orientation safe explicitly
+                   if it is ever enabled. */
+                if ( !lval->has_side_effect && !lval2->has_side_effect
+                     && !(cmp_left && cmp_left->isvolatile) ) {
+                    /* The load of the operand is staged. Leaving it pushed
+                       corrupts the next call. The result is the comparison,
+                       an int 0 or 1. */
+                    clearstage(before, 0);
+                    Zsp = savesp;
+                    lval->binop = NULL;
+                    lval->is_const = 1;
+                    lval->val_type = KIND_INT;
+                    lval->ltype = type_int;
+                    set_exact_integer_result(lval, (uint64_t)always);
+                    return;
+                }
             }
         }
 
@@ -1357,6 +1386,8 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         if (plnge1(heir, lval2))
             rvalue(lval2);
         decay_array(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
 
         rhs_val_type = lval2->val_type;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -1594,6 +1625,9 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             c_skipped_uchar_extend = 0;
         }
         decay_array(lval2);
+
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
 
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {

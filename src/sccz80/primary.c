@@ -24,6 +24,7 @@ int primary(LVALUE* lval)
 
     if (cmatch('(')) {
         int   pure = 1;
+        int   operand_side_effects = 0;
         char *before, *start;
 
         enter_paren_nest();
@@ -38,6 +39,7 @@ int primary(LVALUE* lval)
         for (;;) {
             setstage(&before, &start);
             k = heir1(lval);
+            operand_side_effects |= lval->has_side_effect;
             if (!cmatch(','))
                 break;
             if (lval->is_const) {
@@ -51,6 +53,10 @@ int primary(LVALUE* lval)
             lval->is_const = 0;
             lval->int_const_valid = 0;
         }
+        /* The last operand's parse reset the flag an earlier operand
+           set; the comma's value carries every operand's evaluation. */
+        if (operand_side_effects)
+            lval->has_side_effect = 1;
         c_addroff_term = saved_term;
         }
         leave_paren_nest();
@@ -729,6 +735,8 @@ void prestep(
     } else {
         int saved = 0;  // Have we saved a pointer on the stack
 
+        /* The store below is a side effect of this expression's value. */
+        lval->has_side_effect = 1;
         if (lval->indirect_kind) {
             saved = 1;
             save_stacked_pointer(lval);
@@ -856,7 +864,10 @@ void poststep(
         needlval();
     } else if (lval->ltype && lval->ltype->isbool) {
         poststep_bool(lval, step);
+        lval->has_side_effect = 1;
     } else {
+        /* The store below is a side effect of this expression's value. */
+        lval->has_side_effect = 1;
         if (lval->indirect_kind) {
             save_stacked_pointer(lval);
         }
