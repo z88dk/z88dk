@@ -64,6 +64,9 @@ static const disc_spec formats[] = {
         .first_sector_offset = 1,
         .alternate_sides = 0,
         .cluster_size = 256,
+        .has_skew = 1,
+        .skew_track_start = 0,
+        .skew_tab = { 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13, 4, 11, 2, 9 },
         .ufd_syssec = 6,
         .ufd_dirsec = 8
     },
@@ -338,7 +341,7 @@ static void format_filesystem(uint8_t *image, unsigned int sectors,
     const unsigned int cluster_sectors = fmt->cluster_size / sector_size;
     const unsigned int clusters = sectors / cluster_sectors;
     //const unsigned int dir_sector = fmt->ufd_dirsec;
-	const unsigned int dir_sector = 16u;
+    const unsigned int dir_sector = 16u;
     uint8_t *sys = image + (size_t)fmt->ufd_syssec * sector_size;
     uint8_t *empty = image + (size_t)(fmt->ufd_syssec + 1u) * sector_size;
     unsigned int i, shift = 0, n = cluster_sectors;
@@ -423,7 +426,7 @@ static void make_disk_images(const char *absname, const disc_spec *fmt)
     sys = image + (size_t)fmt->ufd_syssec * sector_size;
     first_cluster = allocate_cluster(sys, clusters);
     //dir = image + (size_t)fmt->ufd_dirsec * sector_size + 16;
-	dir = image + 16 * sector_size + 16;
+    dir = image + 16 * sector_size + 16;
     dir[0] = (uint8_t)(first_cluster >> 3);
     dir[1] = (uint8_t)(first_cluster << 5);
     dir[2] = (uint8_t)blocks;
@@ -517,16 +520,16 @@ int abc800_exec(char *target)
     const disc_spec *fmt = NULL;
     int want_disk = container_dsk || container_ana || container_imd || container_td0 || container_raw;
 
-	if (want_disk) {
-		if (!format_name) {
-			dump_formats();
-			return -1;
-		}
+    if (want_disk) {
+        if (!format_name) {
+            dump_formats();
+            return -1;
+        }
 
-		fmt = find_format(format_name);
-		if (!fmt)
-			exit_log(1, "Unknown ABC disk format <%s>\n", format_name);
-	}
+        fmt = find_format(format_name);
+        if (!fmt)
+            exit_log(1, "Unknown ABC disk format <%s>\n", format_name);
+    }
 
     if (help || binname == NULL || (crtfile == NULL && origin == -1)) return -1;
 
