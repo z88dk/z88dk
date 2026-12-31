@@ -1,0 +1,15 @@
+# name<TAB>zcc arguments. run-one.sh appends -o and the source file.
+# +test is the classic target whose console is the ticks SYSCALL hook.
+# Default clib is Z80. -clib=8080 and -clib=8085 select those CPUs.
+# sccz80-size is a duplicate of the sccz80 row, not a distinct optimisation
+# test. zcc accepts --opt-code-size and does not forward it to sccz80
+# (sdcc and 80cc only), so both rows compile the same program.
+sccz80	+test -vn -compiler=sccz80
+sccz80-speed	+test -vn -compiler=sccz80 --opt-code-speed
+sccz80-size	+test -vn -compiler=sccz80 --opt-code-size
+80cc	+test -vn -compiler=80cc
+80cc-speed	+test -vn -compiler=80cc --opt-code-speed
+sccz80-8080	+test -clib=8080 -vn -compiler=sccz80
+sccz80-8085	+test -clib=8085 -vn -compiler=sccz80
+80cc-8080	+test -clib=8080 -vn -compiler=80cc
+80cc-8085	+test -clib=8085 -vn -compiler=80cc

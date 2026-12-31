@@ -1,0 +1,2 @@
+# Sanitizer objects, binaries, and the shadow source tree.
+build-asan/
