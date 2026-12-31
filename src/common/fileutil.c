@@ -313,7 +313,14 @@ void xfclose_remove_empty(FILE *stream)
 
 void xfwrite(const void *ptr, size_t size, size_t count, FILE *stream)
 {
-	size_t num = fwrite(ptr, size, count, stream);
+	size_t num;
+
+	/* An empty section passes a null pointer and a zero count.
+	   fwrite's pointer is nonnull even when nothing is written. */
+	if (size == 0 || count == 0)
+		return;
+
+	num = fwrite(ptr, size, count, stream);
 	if (num != count)
 		die("failed to write %u bytes to file '%s'\n", size*count, get_filename(stream));
 }

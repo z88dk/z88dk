@@ -2902,6 +2902,9 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
     Type *type;
     int   flags = 0;
     int   banked = 0;
+    /* Lives for the whole function. reject_inline_on_object reads it
+       after this block, including on the parameter-list path. */
+    DeclSpecs nested;
 
     namebuf[0] = 0;
 
@@ -2911,8 +2914,6 @@ Type *dodeclare2(Type **base_type, decl_mode mode, DeclSpecs *ds)
         if ( ds != NULL )
             banked = ds->banked;
     } else {
-        DeclSpecs nested;
-
         if ( ds == NULL ) {
             init_specs(&nested, 0, 0);
             ds = &nested;

@@ -39,7 +39,13 @@ typedef struct MemBlock {
     const char* file;				/* source where allocated */
     int			lineno;				/* line number where allocated */
 
-    char fence[FENCE_SIZE];         /* underflow fence */
+    /* max_align_t keeps client[] aligned for any ordinary allocation.
+       A fence of 8 bytes alone leaves client[] 4 bytes off an 8-byte
+       boundary, and Module1List requires 8. */
+    union {
+        char bytes[FENCE_SIZE];
+        max_align_t align;
+    } fence;
     char client[];                  /* client data + overflow fence live here */
 } MemBlock;
 
@@ -66,7 +72,7 @@ static char g_fence[ FENCE_SIZE ];	/* keep signature */
 #define BLOCK_SIZE(size)    ((size) + sizeof(MemBlock) + FENCE_SIZE)
 
 /* address of both fences */
-#define START_FENCE_PTR(block)  ((block)->fence)
+#define START_FENCE_PTR(block)  ((block)->fence.bytes)
 #define END_FENCE_PTR(block)    (CLIENT_PTR(block) + (block)->client_size)
 
 /*-----------------------------------------------------------------------------

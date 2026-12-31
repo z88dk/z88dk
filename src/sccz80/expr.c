@@ -1487,7 +1487,12 @@ int heirb(LVALUE* lval)
                     rvalue(lval);
                 }
 
-                debug(DBG_FAR1, "prev=%s name=%s flags %d", lval->symbol->name, ptr->name, lval->flags);
+                /* A call, or an earlier member, leaves symbol and ptr null.
+                   The arguments are evaluated even when debug is silent. */
+                debug(DBG_FAR1, "prev=%s name=%s flags %d",
+                      lval->symbol ? lval->symbol->name : "",
+                      ptr ? ptr->name : "",
+                      lval->flags);
                 flags = member_type->flags;
 
                 // We need to acccess via FARACC if:

@@ -97,9 +97,15 @@ positive:
    or e
    or h
    or l
+   ld hl,1
+   ret
 
 negative:
 
+   ; High byte 0x80: add a,a sets Z and C even when the low bytes are
+   ; nonzero (INT_MIN - -1). inc clears Z and leaves C set. add a,a of
+   ; a negative byte is even, so inc cannot set Z.
+   inc a
    ld hl,1
    ret
 

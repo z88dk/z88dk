@@ -496,7 +496,7 @@ void ast_normalize_types(Node *node)
 static int try_fold_unop(int kind, int64_t v, int64_t *out)
 {
     switch (kind) {
-    case OP_NEG:  *out = -v;       return 1;
+    case OP_NEG:  *out = (int64_t)(0ull - (uint64_t)v); return 1;
     case OP_COMP: *out = ~v;       return 1;
     case OP_LNEG: *out = (v == 0); return 1;
     }
@@ -1734,8 +1734,10 @@ static Node *try_simplify_binop(Node *node)
        write. Doesn't affect codegen semantics. */
     if (r && r->ast_type == AST_LITERAL && node_int_value(r) < 0
         && (op == OP_ADD || op == OP_SUB)) {
+        /* Negate in unsigned arithmetic. Signed negation of
+           INT64_MIN (the literal 0x8000000000000000ull) is undefined. */
         Node *neg_lit = ast_literal_int(r->type ? r->type : type_int,
-                                        (uint64_t)(-node_int_value(r)));
+                                        0ull - (uint64_t)node_int_value(r));
         Node *flipped = calloc(1, sizeof(Node));
         flipped->ast_type = (op == OP_ADD) ? OP_SUB : OP_ADD;
         flipped->left = l;
