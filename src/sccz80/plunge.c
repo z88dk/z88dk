@@ -465,10 +465,20 @@ static int fold_integer_exact(LVALUE *left, LVALUE *right,
         else if (oper == zand) *result = l & r;
         else if (oper == zor)  *result = l | r;
         else if (oper == zxor) *result = l ^ r;
-        else if (oper == asl)  *result = l << (unsigned)r;
-        else if (oper == asr) {
-            if (unsigned_op) *result = l >> (unsigned)r;
-            else *result = (uint64_t)(sl >> (unsigned)r);
+        else if (oper == asl || oper == asr) {
+            /* A negative count is undefined. Saturate it like a count
+               past the host fold width, and do not shift by it here. */
+            if (sr < 0 || r >= 64) {
+                if (oper == asr && !unsigned_op && sl < 0)
+                    *result = UINT64_MAX;
+                else
+                    *result = 0;
+            } else if (oper == asl)
+                *result = l << (unsigned)r;
+            else if (unsigned_op)
+                *result = l >> (unsigned)r;
+            else
+                *result = (uint64_t)(sl >> (unsigned)r);
         } else if (oper == zdiv) {
             if (r == 0) return 0;
             *result = unsigned_op ? l / r : signed_div_mod(0, sl, sr);
@@ -521,10 +531,11 @@ static int fold_integer_exact(LVALUE *left, LVALUE *right,
     else if (oper == zor)  *result = l | r;
     else if (oper == zxor) *result = l ^ r;
     else if (oper == asl || oper == asr) {
-        /* A host shift masks the count to 6 bits. The runtime shifts a
-           count at or above the width out of the value: 0, or -1 when
-           a signed right shift sign-fills. */
-        if (sr >= 0 && (uint64_t)sr >= (uint64_t)width) {
+        /* A host shift masks the count to 6 bits. A negative count is
+           undefined. The runtime shifts a count at or above the width,
+           or a negative count, out of the value: 0, or -1 when a signed
+           right shift sign-fills. */
+        if (sr < 0 || (uint64_t)sr >= (uint64_t)width) {
             if (oper == asr && !uns && ((l >> (width - 1)) & 1))
                 *result = UINT64_MAX;
             else

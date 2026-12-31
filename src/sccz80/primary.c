@@ -305,8 +305,9 @@ zdouble calc(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return left < 0 ? -1 : 0;
         }
@@ -355,8 +356,9 @@ zdouble calcun(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return 0;
         }
@@ -385,8 +387,9 @@ zdouble CalcStand(
         return (left * right);
     else if (oper == asl) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Left shifting by more than size of object, changed to zero");
             return 0;
         }
