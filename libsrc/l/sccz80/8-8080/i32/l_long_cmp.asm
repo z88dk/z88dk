@@ -46,11 +46,17 @@ PUBLIC l_long_cmp
     inc     hl
 
     ld      a,(hl)
+    push    af                  ;borrow from the lower bytes must survive the test
+    xor     d                   ;bit 7 set when the signs differ
+    jp      M,l_long_cmp_unalike
+    pop     af
     sbc     a,d
 ;   ld      d,a
 
 ; ATP we have done the comparison and are left with debc = result of
 ; primary - secondary, if we have a negative sign then secondary > primary
+; Same signs only: unlike signs were split out above, because the
+; difference can wrap.
 
     jp      M,l_long_cmp1
 
@@ -82,3 +88,13 @@ PUBLIC l_long_cmp
 
     ld      hl,1        ;saves some mem in comparison functions
     ret
+
+; Signs differ. The pushed af is the primary high byte and the old borrow.
+; rlca makes carry the primary sign. inc clears Z and does not change carry:
+; pop af can restore Z from a zero lower byte, and the values are not equal.
+.l_long_cmp_unalike
+    pop     af
+    rlca
+    ld      b,0
+    inc     b
+    jp      l_long_cmp2

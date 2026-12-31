@@ -15,13 +15,12 @@ l_long_ge:
    ; logical operations: HL set to 0 (false) or 1 (true)
 
    call l_long_cmp
-   
+
+   ; Carry set means primary < secondary. On Z80 a negative difference
+   ; whose high byte is 0x80 also sets Z, so Z is not equality here.
    ccf
    ret c
-   
-   scf
-   ret z
-   
+
    dec l
-   ccf
+   or a
    ret

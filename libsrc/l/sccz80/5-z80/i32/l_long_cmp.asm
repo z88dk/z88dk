@@ -38,6 +38,11 @@ l_long_cmp:
    ;
    ; dehl  = secondary
    ; stack = primary, return address 1, return address 2
+   ;
+   ; A difference of unlike signs can wrap, so its sign bit is not the
+   ; comparison. Same signs cannot wrap: one sign test, then the subtract.
+
+   ld a,d                      ; secondary sign
 
    pop bc                      ; bc = return address 2
 
@@ -47,6 +52,9 @@ l_long_cmp:
 
    pop hl
    pop de                      ; dehl = primary
+
+   xor d                       ; bit 7 set when the signs differ
+   jp m,l_long_cmp_unalike
 
    push bc                     ; save return address 1
    ld a,l
@@ -92,5 +100,20 @@ positive:
 
 negative:
 
+   ld hl,1
+   ret
+
+l_long_cmp_unalike:
+
+   ; Carry set when primary is negative, which means primary < secondary.
+   ; add a,a of 0x00 or 0x80 sets Z; inc clears it and leaves carry alone.
+   push bc                     ; return address 1
+   ld a,d
+   exx
+   push bc                     ; return address 2
+   add a,a
+   jr nz,l_long_cmp_unalike_ret
+   inc a
+l_long_cmp_unalike_ret:
    ld hl,1
    ret

@@ -287,6 +287,38 @@ void test_ullong_compare()
 #endif
 
 
+void test_long_compare_i32_boundary()
+{
+    volatile long a = -2147483647L - 1;
+    volatile long b = 2147483647L;
+    volatile long n1 = -1L;
+    volatile long m1 = -2147483647L;
+
+    Assert(a < b, "INT_MIN < INT_MAX");
+    Assert(a <= b, "INT_MIN <= INT_MAX");
+    Assert((a > b) == 0, "INT_MIN > INT_MAX");
+    Assert((a >= b) == 0, "INT_MIN >= INT_MAX");
+    Assert((a == b) == 0, "INT_MIN == INT_MAX");
+    Assert(a != b, "INT_MIN != INT_MAX");
+
+    Assert((b < a) == 0, "INT_MAX < INT_MIN");
+    Assert((b <= a) == 0, "INT_MAX <= INT_MIN");
+    Assert(b > a, "INT_MAX > INT_MIN");
+    Assert(b >= a, "INT_MAX >= INT_MIN");
+    Assert((b == a) == 0, "INT_MAX == INT_MIN");
+    Assert(b != a, "INT_MAX != INT_MIN");
+
+    Assert(a < n1, "INT_MIN < -1");
+    Assert(a <= n1, "INT_MIN <= -1");
+    Assert((a > n1) == 0, "INT_MIN > -1");
+    Assert((a >= n1) == 0, "INT_MIN >= -1");
+    Assert(a < m1, "INT_MIN < INT_MIN+1");
+    Assert(m1 > a, "INT_MIN+1 > INT_MIN");
+    Assert(a == a, "INT_MIN == INT_MIN");
+    Assert(a >= a, "INT_MIN >= INT_MIN");
+    Assert(a <= a, "INT_MIN <= INT_MIN");
+}
+
 int suite_compare()
 {
     suite_setup("Compare Tests");
@@ -294,6 +326,7 @@ int suite_compare()
     suite_add_test(test_uint_boundaries);
     suite_add_test(test_int_boundaries);
     suite_add_test(test_long_compare);
+    suite_add_test(test_long_compare_i32_boundary);
     suite_add_test(test_long_compare_issue2311);
     suite_add_test(test_ulong_compare_0x1000_0xffff9000);
     suite_add_test(test_ulong_compare_0x1000_0xf0009000);
