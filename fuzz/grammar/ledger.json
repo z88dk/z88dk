@@ -1,0 +1,597 @@
+{
+  "batches_complete": 8,
+  "batch_rows": [
+    {
+      "batch": 1,
+      "tested": 250,
+      "agree": 249,
+      "disagree": 1,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 1,
+      "new_groups": 1,
+      "root_groups": 1,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 2,
+      "tested": 250,
+      "agree": 248,
+      "disagree": 2,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 2,
+      "new_groups": 1,
+      "root_groups": 2,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 3,
+      "tested": 250,
+      "agree": 250,
+      "disagree": 0,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 0,
+      "new_groups": 0,
+      "root_groups": 2,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 4,
+      "tested": 250,
+      "agree": 250,
+      "disagree": 0,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 0,
+      "new_groups": 0,
+      "root_groups": 2,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 5,
+      "tested": 250,
+      "agree": 248,
+      "disagree": 1,
+      "crash": 1,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 2,
+      "new_groups": 2,
+      "root_groups": 4,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 6,
+      "tested": 250,
+      "agree": 249,
+      "disagree": 1,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 1,
+      "new_groups": 0,
+      "root_groups": 4,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 7,
+      "tested": 250,
+      "agree": 250,
+      "disagree": 0,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 0,
+      "new_groups": 0,
+      "root_groups": 4,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    },
+    {
+      "batch": 8,
+      "tested": 250,
+      "agree": 250,
+      "disagree": 0,
+      "crash": 0,
+      "hang": 0,
+      "ub": 0,
+      "runner_fail": 0,
+      "minimized": 0,
+      "new_groups": 0,
+      "root_groups": 4,
+      "exec_z80": 1250,
+      "exec_8080": 500,
+      "exec_8085": 500,
+      "toolchain": "git=b3e4130f79ce50f6a22390c1e9689beff76e52e0; zcc=9b7c7a6bf0d1e288b42f6d50d612381197d87ea5ac5f37c985426b0ce6185ea6; sccz80=4175ccf42edf8b80d2b7aea9812c79eba336711131ddcd0d26f01a3afce03d1d; 80cc=30ec3c2c84eb9ceb4871d888691239316a710dc43861fe37d92e226b1daf2ee1; configs=sccz80-default,sccz80-speed,sccz80-size,80cc-default,80cc-speed,sccz80-8080,sccz80-8085,80cc-8080,80cc-8085; sanitizer=yes; oracle=grammar-run-diff",
+      "contract_bad": 0
+    }
+  ],
+  "issues": [
+    {
+      "id": "G001",
+      "kind": "miscompile",
+      "repro": "regress/G001.c",
+      "seed": 8,
+      "origin_sha256": "c374ce57c954200ca200206b28cc6fb4727aec45b0b9f5e3ff42b75424965f61",
+      "host": "01483cf9",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "group": "sccz80-8080,sccz80-8085|value|rel",
+      "primary": "rel",
+      "symptom": "value",
+      "features": [
+        "rel",
+        "shift",
+        "wide",
+        "memcpy",
+        "loop",
+        "bitwise"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "01483cf9"
+        ],
+        [
+          "sccz80-speed",
+          "01483cf9"
+        ],
+        [
+          "sccz80-size",
+          "01483cf9"
+        ],
+        [
+          "80cc-default",
+          "01483cf9"
+        ],
+        [
+          "80cc-speed",
+          "01483cf9"
+        ],
+        [
+          "sccz80-8080",
+          "00483cf9"
+        ],
+        [
+          "sccz80-8085",
+          "00483cf9"
+        ],
+        [
+          "80cc-8080",
+          "01483cf9"
+        ],
+        [
+          "80cc-8085",
+          "01483cf9"
+        ]
+      ],
+      "cpus": "8080,8085",
+      "notes": ""
+    },
+    {
+      "id": "G002",
+      "kind": "miscompile",
+      "repro": "regress/G002.c",
+      "seed": 480,
+      "origin_sha256": "b69d01af027e7eb72a8cabaf7298bf4653bced277660ed808ec3665985afaaa1",
+      "host": "461f9a91",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "group": "sccz80-8080,sccz80-8085|value|shift",
+      "primary": "shift",
+      "symptom": "value",
+      "features": [
+        "shift",
+        "call",
+        "union",
+        "wide",
+        "memcpy",
+        "bitwise"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "461f9a91"
+        ],
+        [
+          "sccz80-speed",
+          "461f9a91"
+        ],
+        [
+          "sccz80-size",
+          "461f9a91"
+        ],
+        [
+          "80cc-default",
+          "461f9a91"
+        ],
+        [
+          "80cc-speed",
+          "461f9a91"
+        ],
+        [
+          "sccz80-8080",
+          "46009a91"
+        ],
+        [
+          "sccz80-8085",
+          "46009a91"
+        ],
+        [
+          "80cc-8080",
+          "461f9a91"
+        ],
+        [
+          "80cc-8085",
+          "461f9a91"
+        ]
+      ],
+      "cpus": "8080,8085",
+      "notes": ""
+    },
+    {
+      "id": "G003",
+      "kind": "miscompile",
+      "repro": "regress/G003.c",
+      "seed": 482,
+      "origin_sha256": "f4a3f769c650a838948d8adfab30cd367454ec072b20b377adfa90f3ea1fa56f",
+      "host": "c3bf2613",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "group": "sccz80-8080,sccz80-8085|value|shift",
+      "primary": "shift",
+      "symptom": "value",
+      "features": [
+        "shift",
+        "div",
+        "call",
+        "switch",
+        "bitfield",
+        "union",
+        "bitwise"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "c3bf2613"
+        ],
+        [
+          "sccz80-speed",
+          "c3bf2613"
+        ],
+        [
+          "sccz80-size",
+          "c3bf2613"
+        ],
+        [
+          "80cc-default",
+          "c3bf2613"
+        ],
+        [
+          "80cc-speed",
+          "c3bf2613"
+        ],
+        [
+          "sccz80-8080",
+          "c2bf2613"
+        ],
+        [
+          "sccz80-8085",
+          "c2bf2613"
+        ],
+        [
+          "80cc-8080",
+          "c3bf2613"
+        ],
+        [
+          "80cc-8085",
+          "c3bf2613"
+        ]
+      ],
+      "cpus": "8080,8085",
+      "notes": ""
+    },
+    {
+      "id": "G004",
+      "kind": "crash",
+      "repro": "regress/G004.c",
+      "seed": 1010,
+      "origin_sha256": "b75e127c060607b707f0525503ebd5acf8a380fc0eb3a2c5051d4e88c1e4a80c",
+      "host": "000003f2",
+      "wrong": [
+        "80cc-z80",
+        "80cc-8080",
+        "80cc-8085"
+      ],
+      "group": "80cc-z80,80cc-8080,80cc-8085|crash|wide",
+      "primary": "wide",
+      "symptom": "crash",
+      "features": [
+        "wide"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "000003f2"
+        ],
+        [
+          "sccz80-speed",
+          "000003f2"
+        ],
+        [
+          "sccz80-size",
+          "000003f2"
+        ],
+        [
+          "80cc-default",
+          "CRASH"
+        ],
+        [
+          "80cc-speed",
+          "CRASH"
+        ],
+        [
+          "sccz80-8080",
+          "000003f2"
+        ],
+        [
+          "sccz80-8085",
+          "000003f2"
+        ],
+        [
+          "80cc-8080",
+          "CRASH"
+        ],
+        [
+          "80cc-8085",
+          "CRASH"
+        ]
+      ],
+      "cpus": "z80,8080,8085",
+      "notes": ""
+    },
+    {
+      "id": "G005",
+      "kind": "miscompile",
+      "repro": "regress/G005.c",
+      "seed": 1180,
+      "origin_sha256": "1778a926805b2c2159cce8e1be70ccdbc9de5b61fc796a84ca2aa1161b65e431",
+      "host": "886c54bd",
+      "wrong": [
+        "sccz80-z80:split",
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "group": "sccz80-z80:split,sccz80-8080,sccz80-8085|value|shift",
+      "primary": "shift",
+      "symptom": "value",
+      "features": [
+        "shift",
+        "div",
+        "union",
+        "wide",
+        "bitwise"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "886c54bc"
+        ],
+        [
+          "sccz80-speed",
+          "886c54bd"
+        ],
+        [
+          "sccz80-size",
+          "886c54bc"
+        ],
+        [
+          "80cc-default",
+          "886c54bd"
+        ],
+        [
+          "80cc-speed",
+          "886c54bd"
+        ],
+        [
+          "sccz80-8080",
+          "886c54bc"
+        ],
+        [
+          "sccz80-8085",
+          "886c54bc"
+        ],
+        [
+          "80cc-8080",
+          "886c54bd"
+        ],
+        [
+          "80cc-8085",
+          "886c54bd"
+        ]
+      ],
+      "cpus": "z80,8080,8085",
+      "notes": ""
+    },
+    {
+      "id": "G006",
+      "kind": "miscompile",
+      "repro": "regress/G006.c",
+      "seed": 1473,
+      "origin_sha256": "d2d7786e4a04fe0580d1d30a8bd5dacad7f42070f62add6838b4bbe9e020e7c3",
+      "host": "dc38820e",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "group": "sccz80-8080,sccz80-8085|value|rel",
+      "primary": "rel",
+      "symptom": "value",
+      "features": [
+        "rel",
+        "call",
+        "bitfield",
+        "wide",
+        "volatile",
+        "bitwise"
+      ],
+      "tokens": [
+        [
+          "sccz80-default",
+          "dc38820e"
+        ],
+        [
+          "sccz80-speed",
+          "dc38820e"
+        ],
+        [
+          "sccz80-size",
+          "dc38820e"
+        ],
+        [
+          "80cc-default",
+          "dc38820e"
+        ],
+        [
+          "80cc-speed",
+          "dc38820e"
+        ],
+        [
+          "sccz80-8080",
+          "dc37820e"
+        ],
+        [
+          "sccz80-8085",
+          "dc37820e"
+        ],
+        [
+          "80cc-8080",
+          "dc38820e"
+        ],
+        [
+          "80cc-8085",
+          "dc38820e"
+        ]
+      ],
+      "cpus": "8080,8085",
+      "notes": ""
+    }
+  ],
+  "groups": [
+    {
+      "id": "R01",
+      "key": "sccz80-8080,sccz80-8085|value|rel",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "primary": "rel",
+      "symptom": "value",
+      "cases": 2,
+      "seeds": [
+        8,
+        1473
+      ],
+      "representative_seed": 8,
+      "host": "01483cf9"
+    },
+    {
+      "id": "R02",
+      "key": "sccz80-8080,sccz80-8085|value|shift",
+      "wrong": [
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "primary": "shift",
+      "symptom": "value",
+      "cases": 2,
+      "seeds": [
+        480,
+        482
+      ],
+      "representative_seed": 480,
+      "host": "461f9a91"
+    },
+    {
+      "id": "R03",
+      "key": "80cc-z80,80cc-8080,80cc-8085|crash|wide",
+      "wrong": [
+        "80cc-z80",
+        "80cc-8080",
+        "80cc-8085"
+      ],
+      "primary": "wide",
+      "symptom": "crash",
+      "cases": 1,
+      "seeds": [
+        1010
+      ],
+      "representative_seed": 1010,
+      "host": "000003f2"
+    },
+    {
+      "id": "R04",
+      "key": "sccz80-z80:split,sccz80-8080,sccz80-8085|value|shift",
+      "wrong": [
+        "sccz80-z80:split",
+        "sccz80-8080",
+        "sccz80-8085"
+      ],
+      "primary": "shift",
+      "symptom": "value",
+      "cases": 1,
+      "seeds": [
+        1180
+      ],
+      "representative_seed": 1180,
+      "host": "886c54bd"
+    }
+  ],
+  "minimized_archive": "Z88DK_FUZZ_WORK/minimized"
+}

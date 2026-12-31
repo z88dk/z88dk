@@ -1,0 +1,16 @@
+# Generated corpora and campaign logs stay out of git.
+# The regression subset under regress/ is tracked. The full minimized set is not.
+logs/
+corpus/
+work/
+minimized/
+__pycache__/
+*.pyc
+*.bin
+*.map
+*.o
+*.opt
+*.asm
+*.lis
+*.sym
+*.tmp

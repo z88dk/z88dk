@@ -1,0 +1,14 @@
+# Differential matrix for the stub oracle.
+# One configuration per line: name|zcc flags|ticks cpu flag
+# Full line: zcc +test <flags> prog.c -o prog.bin
+# Then: z88dk-ticks <cpu flag> -counter 1000000000000 prog.bin
+# Z80 keeps the opt-level rows. 8080 and 8085 use the default opt set.
+sccz80-default|-compiler=sccz80 -vn|-mz80
+sccz80-speed|-compiler=sccz80 -vn --opt-code-speed|-mz80
+sccz80-size|-compiler=sccz80 -vn --opt-code-size|-mz80
+80cc-default|-compiler=80cc -vn|-mz80
+80cc-speed|-compiler=80cc -vn --opt-code-speed|-mz80
+sccz80-8080|-compiler=sccz80 -vn -clib=8080|-m8080
+sccz80-8085|-compiler=sccz80 -vn -clib=8085|-m8085
+80cc-8080|-compiler=80cc -vn -clib=8080|-m8080
+80cc-8085|-compiler=80cc -vn -clib=8085|-m8085
