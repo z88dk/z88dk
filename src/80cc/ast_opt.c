@@ -1373,43 +1373,107 @@ static int reflect_comparison_op(int op)
     return op;
 }
 
-/* For a comparison oriented as `typed_operand OP literal`, return 1
-   (always true), 0 (always false), or -1 (not statically determinable)
-   based on whether the literal lies outside the typed operand's
-   representable range. Range comes from the operand type's kind +
-   signedness; only char/short/int operands narrow the range usefully
-   (long is the widest sccz80 type the walker manipulates routinely).
-
-   Subtle: C usual-arithmetic-conversions promote both sides to a
-   common type before comparing, so a "positive out-of-signed-range"
-   literal can still match a negative-valued signed operand (the
-   signed side gets promoted to unsigned, and `(unsigned)-513 ==
-   65023` is true). We therefore widen the range to the union of the
-   signed and unsigned ranges for the operand's width: the literal
-   must be outside BOTH for elision to be safe. */
-static int range_elide_compare(int op, Type *t, int64_t lit)
+static int range_fold_op(int op, int above)
 {
-    if (!t) return -1;
-    int64_t min, max;
-    Kind k = t->kind;
-    if (k == KIND_CHAR) {
-        min = -128;   max = 255;
-    } else if (k == KIND_INT || k == KIND_SHORT) {
-        min = -32768; max = 65535;
-    } else {
-        return -1;
-    }
-    if (lit >= min && lit <= max) return -1;
-    if (lit > max) {
+    if (above) {
         switch (op) {
         case OP_LT: case OP_LE: case OP_NE: return 1;
         case OP_GT: case OP_GE: case OP_EQ: return 0;
         }
-    } else { /* lit < min */
+    } else {
         switch (op) {
         case OP_GT: case OP_GE: case OP_NE: return 1;
         case OP_LT: case OP_LE: case OP_EQ: return 0;
         }
+    }
+    return -1;
+}
+
+static uint64_t range_low_mask(int bits)
+{
+    if (bits >= 64)
+        return UINT64_MAX;
+    if (bits <= 0)
+        return 0;
+    return ((uint64_t)1 << bits) - 1;
+}
+
+/* Constant after conversion to an unsigned type of `width` bits. */
+static uint64_t lit_mod_unsigned(Type *rhs, int64_t raw, int width)
+{
+    int rw = fold_type_width(rhs);
+    uint64_t bits = rhs->isunsigned ? (uint64_t)fold_low_bits(raw, rw)
+                                    : (uint64_t)fold_sext(raw, rw);
+
+    return bits & range_low_mask(width);
+}
+
+/* For `lhs OP literal`, return 1 (always true), 0 (always false), or -1.
+   The literal is converted into the common type first. Fold only when
+   every converted value of lhs compares the same way. (int)INT_MIN
+   against an unsigned int of the same rank is 32768u and must not fold.
+   A signed value converted to a wider unsigned type occupies two
+   intervals, so a constant in the gap is not folded. Equality at either
+   end of one interval stays unfolded. Same rule as sccz80 check_range. */
+static int range_elide_compare(int op, Type *lhs, Type *rhs, int64_t raw)
+{
+    Type *common;
+    int lb, cw, cu;
+
+    if (!lhs || !rhs || !kind_is_integer(lhs->kind) || !kind_is_integer(rhs->kind))
+        return -1;
+    lb = fold_type_width(lhs);
+    common = promote_types(integer_promote_type(lhs), integer_promote_type(rhs));
+    if (!common || !kind_is_integer(common->kind))
+        return -1;
+    cw = fold_type_width(common);
+    if (lb <= 0 || cw <= 0)
+        return -1;
+    cu = common->isunsigned;
+
+    /* Sign-extended negatives and the non-negative values are not one
+       interval. `<` is not the same answer for both. */
+    if (cu && !lhs->isunsigned && lb < cw)
+        return -1;
+
+    if (cu) {
+        uint64_t hi = lhs->isunsigned ? (range_low_mask(lb) & range_low_mask(cw))
+                                      : range_low_mask(cw);
+        uint64_t cmod = lit_mod_unsigned(rhs, raw, cw);
+
+        if (cmod > hi)
+            return range_fold_op(op, 1);
+        return -1;
+    }
+
+    {
+        int64_t lo, hi, cs;
+        int rw = fold_type_width(rhs);
+
+        if (lhs->isunsigned) {
+            /* An unsigned 64-bit value does not fit in a signed common
+               type on this target; usual arithmetic conversions keep it
+               unsigned. */
+            if (lb >= 63)
+                return -1;
+            lo = 0;
+            hi = (int64_t)range_low_mask(lb);
+        } else if (lb >= 64) {
+            lo = INT64_MIN;
+            hi = INT64_MAX;
+        } else {
+            lo = -(int64_t)((uint64_t)1 << (lb - 1));
+            hi = (int64_t)(((uint64_t)1 << (lb - 1)) - 1);
+        }
+        /* A 64-bit unsigned literal is not a positive int64. The signed
+           common type cannot represent every such value. */
+        if (rhs->isunsigned && rw >= 64)
+            return -1;
+        cs = rhs->isunsigned ? fold_low_bits(raw, rw) : fold_sext(raw, rw);
+        if (cs > hi)
+            return range_fold_op(op, 1);
+        if (cs < lo)
+            return range_fold_op(op, 0);
     }
     return -1;
 }
@@ -1798,26 +1862,30 @@ static Node *try_simplify_binop(Node *node)
         }
     }
 
-    /* Range-elision for comparisons: `typed_operand OP literal` where
-       the literal is outside the typed operand's representable range
-       folds to 0 or 1. Catches `unsigned char c; c == 256` (always
-       false), `int x; x >= 100000` (always false), etc. Subsequent
-       dead-code elimination then drops the now-constant if/while
-       branch. We only fold when the typed operand is side-effect-free;
-       otherwise we'd silently drop the side effect. The warning fires
-       regardless so the user still hears about it. */
+    /* Range-elision for comparisons: `typed_operand OP literal` folds
+       to 0 or 1 when every value of the operand, after the usual
+       arithmetic conversions, compares the same way. Catches
+       `unsigned char c; c == 256` (always false). A signed operand
+       converted to a wider unsigned type is not one interval, so
+       `signed char s; s < 300u` does not fold. We only fold when the
+       typed operand is side-effect-free; otherwise we'd silently drop
+       the side effect. The warning fires regardless so the user still
+       hears about it. */
     if (is_comparison_op(op)) {
         Node *typed = NULL;
-        int64_t lit = 0;
+        Node *litnode = NULL;
         int cmp_op = op;
         if (r && r->ast_type == AST_LITERAL && l && l->ast_type != AST_LITERAL) {
-            typed = l;  lit = node_int_value(r);
+            typed = l;
+            litnode = r;
         } else if (l && l->ast_type == AST_LITERAL && r && r->ast_type != AST_LITERAL) {
-            typed = r;  lit = node_int_value(l);
+            typed = r;
+            litnode = l;
             cmp_op = reflect_comparison_op(op);
         }
-        if (typed && typed->type) {
-            int always = range_elide_compare(cmp_op, typed->type, lit);
+        if (typed && typed->type && litnode) {
+            int always = range_elide_compare(cmp_op, typed->type, litnode->type,
+                                              node_int_value(litnode));
             if (always >= 0) {
                 warningfmt_at("limited-range", node->filename, node->line,
                     "Due to limited range of data type, expression is always %s",
