@@ -1277,6 +1277,7 @@ int heirb(LVALUE* lval)
                     else {
                         if (idx_k)
                             rvalue(&idx);
+                        carry_arm_to_int(&idx);
                         zpush();
                     }
                     k = heir1(&base);
@@ -1327,6 +1328,7 @@ int heirb(LVALUE* lval)
 
                         if (heir1(&iv))
                             rvalue(&iv);
+                        carry_arm_to_int(&iv);
                         con = iv.is_const;
                         dval = iv.const_val;
                         type = iv.ltype;

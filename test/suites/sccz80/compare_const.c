@@ -645,6 +645,41 @@ void test_compare_volatile_paths(void)
     Assert((*vg_vp > 70000L) == 0, "volatile pointer object false");
 }
 
+/* A comparison used as an array index is the 0/1 carry value, not the
+   operand bytes left in the primary. */
+void test_compare_index_result(void)
+{
+    int a[4];
+    volatile int vx;
+    int vals[5];
+    int i;
+
+    vals[0] = -1;
+    vals[1] = 0;
+    vals[2] = 1;
+    vals[3] = 99;
+    vals[4] = 100;
+    for (i = 0; i < 5; i++) {
+        int expect = vals[i] >= 100;
+
+        a[0] = a[1] = a[2] = a[3] = -1;
+        vx = vals[i];
+        a[(vx >= 100)] = 5;
+        Assert(a[expect] == 5, "compare index");
+        Assert(a[1 - expect] == -1, "compare index other slot");
+    }
+
+    /* The swapped orientation uses the same index conversion. */
+    a[0] = a[1] = a[2] = a[3] = -1;
+    vx = 100;
+    (vx >= 100)[a] = 7;
+    Assert(a[1] == 7 && a[0] == -1, "compare commindex");
+    a[0] = a[1] = a[2] = a[3] = -1;
+    vx = 5;
+    (vx >= 100)[a] = 7;
+    Assert(a[0] == 7 && a[1] == -1, "compare commindex false");
+}
+
 /* A comparison used as a constant's addend must contribute its 0/1
    result. A byte compare leaves the flag in the carry and the raw
    operand byte in the primary; the constant-add path has to turn the
@@ -715,6 +750,7 @@ int suite_compare1()
     suite_add_test(test_compare1_ulong);
     suite_add_test(test_compare_side_effect);
     suite_add_test(test_compare_volatile_paths);
+    suite_add_test(test_compare_index_result);
     suite_add_test(test_compare_const_addend);
 
     return suite_run();
