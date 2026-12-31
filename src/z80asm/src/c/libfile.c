@@ -45,7 +45,7 @@ static bool add_object_modules(FILE* lib_fp, strtable_t* st) {
         // if the file is already an object file, use it directly;
         // otherwise get the corresponding object file name
         const char* obj_filename = NULL;
-        if (strcmp(filename + strlen(filename) - strlen(EXT_O), EXT_O) == 0) {
+        if (filename_has_ext(filename, EXT_O)) {
             obj_filename = filename;
         }
         else {
@@ -159,7 +159,7 @@ void make_library(const char* lib_filename) {
 
                 for (size_t i = 0; i < option_files_size(); i++) {
                     const char* filename = option_file(i);
-                    bool got_asm = strcmp(filename + strlen(filename) - strlen(EXT_O), EXT_O) != 0;
+                    bool got_asm = !filename_has_ext(filename, EXT_O);
                     if (got_asm) {
                         assemble_file(filename);
                     }

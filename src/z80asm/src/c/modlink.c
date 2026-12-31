@@ -153,7 +153,7 @@ static obj_file_t* obj_files_append(obj_file_t** plist, const char* filename,
     obj->module = module;
 
     // if it is a .rel file, initialize rel_module
-    if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+    if (filename_has_ext(filename, EXT_REL)) {
         obj->rel_module = rel_module_new();
     }
 

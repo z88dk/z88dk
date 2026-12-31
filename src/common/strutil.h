@@ -7,6 +7,7 @@
 
 #include "utarray.h"
 #include "utstring.h"
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,6 +45,9 @@ char* strstrip(char* str);
 // to allow strings with '\0' characters
 // accepts \b, \f, \n, \r, \t, \v, \xhh, \? \ooo
 size_t str_compress_escapes(char* str);
+
+/* True when filename ends with ext. A shorter name does not match. */
+bool filename_has_ext(const char* filename, const char* ext);
 
 //-----------------------------------------------------------------------------
 // argv_t: alias to UT_array of strings
