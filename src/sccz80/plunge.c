@@ -1064,9 +1064,11 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
             if ( always != -1 ) {
                 warningfmt("limited-range", "Due to limited range of data type, expression is always %s", always ? "true" : "false");
-                /* The result is the comparison: an int 0 or 1. The
-                   operand constant is still in int_const_val, and a
-                   cast would normalise that instead of this result. */
+                /* The load of the operand is staged. Leaving it pushed
+                   corrupts the next call. The result is the comparison,
+                   an int 0 or 1. */
+                clearstage(before, 0);
+                Zsp = savesp;
                 lval->binop = NULL;
                 lval->is_const = 1;
                 lval->val_type = KIND_INT;

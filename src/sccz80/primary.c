@@ -1024,23 +1024,29 @@ void rvalue(LVALUE* lval)
     if (lval->cast_type ) docast(lval, lval);
 }
 
-/* Check the comparison range, try to determine always true/false conditions */
+/* Check the comparison range, try to determine always true/false conditions.
+   min_value..max_value is the union of the signed and unsigned ranges of
+   this width. A literal inside either range can still compare equal after
+   the usual arithmetic conversions, so only a value strictly outside both
+   is folded. Equality at the unsigned maximum is in range: unsigned
+   x >= UINT_MAX is true when x holds that maximum. */
 int check_range(LVALUE *lval, int32_t min_value, int32_t max_value) 
 {
     int always = -1;
     void (*oper)(LVALUE *lva) = lval->binop;
+    zdouble c = lval->const_val;
 
-    if ( ( oper == zlt && lval->const_val > max_value) ||
-        (oper == zle && lval->const_val > max_value ) ||
-        ( oper == zgt && lval->const_val < min_value) ||
-        ( oper == zge && lval->const_val <= min_value) ||
-        ( oper == zne && (lval->const_val < min_value || lval->const_val > max_value)) ) {
+    if ((oper == zlt && c > max_value) ||
+        (oper == zle && c >= max_value) ||
+        (oper == zgt && c < min_value) ||
+        (oper == zge && c <= min_value) ||
+        (oper == zne && (c < min_value || c > max_value))) {
         always = 1;
-    } else if ( (oper == zlt && lval->const_val < min_value) ||
-                (oper == zle && lval->const_val < min_value ) ||
-                (oper == zgt && lval->const_val > max_value) ||
-                (oper == zge && lval->const_val >= max_value) ||
-                ( oper == zeq && (lval->const_val < min_value || lval->const_val > max_value)) ) {
+    } else if ((oper == zlt && c <= min_value) ||
+               (oper == zle && c < min_value) ||
+               (oper == zgt && c >= max_value) ||
+               (oper == zge && c > max_value) ||
+               (oper == zeq && (c < min_value || c > max_value))) {
         always = 0;
     }
     return always;
