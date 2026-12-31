@@ -1098,10 +1098,13 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                    the warning fires either way. Keep the runtime
                    comparison below, which evaluates the operand. A
                    volatile left type is the same discipline: the read
-                   is observable, so the comparison must run. The
-                   reflected form (constant on the left) does not reach
-                   check_range because cmp_left is NULL there, and a
-                   constant right operand is never side-effecting;
+                   is observable, so the comparison must run. cmp_left
+                   is the left type snapshotted above before the common
+                   type replaces it; the reflected form (constant on
+                   the left) is handled earlier and never enters this
+                   constant-right fold, since its right operand is not
+                   constant, and a constant right operand is never
+                   side-effecting. The NULL guard below is a backstop;
                    lval2's flag keeps that orientation safe explicitly
                    if it is ever enabled. */
                 if ( !lval->has_side_effect && !lval2->has_side_effect
@@ -1326,7 +1329,9 @@ static int reflected_scale(const LVALUE *lval, const LVALUE *lval2,
         && lval2->val_type != KIND_CPTR;
 }
 
-/* Multiply the secondary register by the pointer element size. */
+/* Multiply the secondary register by the pointer element size for a
+   reflected pointer add. plnge2b calls this only for an int-width left
+   offset (popped); wider offsets keep the pre-existing behaviour. */
 static void scale_secondary(Kind type, Type *tag, int is_unsigned)
 {
     if (IS_GBZ80()) {
@@ -1798,7 +1803,9 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                     popped = 1;
                 }
                 /* integer + pointer: the left offset is in DE, the right
-                   pointer is in HL. Scale the offset by the element. */
+                   pointer is in HL. Scale an int-width offset by the
+                   element; wider offsets (popped false) keep the
+                   pre-existing behaviour. */
                 if (popped && reflected_scale(lval, lval2, oper))
                     scale_secondary(lval2->ptr_type, ptr_scale_tag(lval2),
                                     lval->ltype != NULL && lval->ltype->isunsigned);
