@@ -4813,6 +4813,19 @@ static int find_loop_close_idx(array *stmts, int label_idx, int label_id)
     return best;
 }
 
+/* A literal's value as int64. Integer literals keep their bits. A float
+   that does not fit is clamped: converting it is undefined on the host. */
+static int64_t tc_i64(const Node *n)
+{
+    zdouble v;
+    if (!n) return 0;
+    if (n->int_literal) return (int64_t)n->ival;
+    v = n->zval;
+    if (v >= (zdouble)INT64_MAX) return INT64_MAX;
+    if (v <= (zdouble)INT64_MIN) return INT64_MIN;
+    return (int64_t)v;
+}
+
 /* [licm-store-addr-trips] A loop that provably runs at most two trips repays no hoisted store
    address: the setup and the frame slot cost as much as the recompute they save. The count is
    read off the usual counted shape (`i = X; label: if (i < B / i <= B) ...; step; goto label`)
@@ -4822,13 +4835,14 @@ static Node *tc_base(Node *n, int64_t *k)
 {
     *k = 0;
     while (n && n->ast_type == OP_CAST && n->operand) n = n->operand;
-    if (n && n->ast_type == AST_LITERAL) { *k = (int64_t)n->zval; return NULL; }
+    if (n && n->ast_type == AST_LITERAL) { *k = tc_i64(n); return NULL; }
     if (n && n->ast_type == OP_ADD && n->right && n->right->ast_type == AST_LITERAL) {
-        *k = (int64_t)n->right->zval;
+        *k = tc_i64(n->right);
         return n->left;
     }
     if (n && n->ast_type == OP_SUB && n->right && n->right->ast_type == AST_LITERAL) {
-        *k = -(int64_t)n->right->zval;
+        /* Negate in unsigned. The two's complement of INT64_MIN is itself. */
+        *k = (int64_t)(0ull - (uint64_t)tc_i64(n->right));
         return n->left;
     }
     return n;
@@ -4894,8 +4908,16 @@ static int licm_const_trips(array *stmts, int label_idx, int body_end_excl)
     Node *bx = tc_base(init, &kx), *bb = tc_base(cd->right, &kb);
     if (bx && bb) { if (!nodes_equivalent(bx, bb)) return -1; }
     else if (bx || bb) return -1;
-    int64_t t = kb - kx + (cd->ast_type == OP_LE ? 1 : 0);
-    return t < 0 ? 0 : (int)t;
+    /* Same bits as a signed difference when that difference fits.
+       An overflowing subtraction is not a counted trip total. */
+    {
+        uint64_t ud = (uint64_t)kb - (uint64_t)kx;
+        int64_t t;
+        if (cd->ast_type == OP_LE)
+            ud += 1;
+        t = (int64_t)ud;
+        return t < 0 ? 0 : (int)t;
+    }
 }
 
 static int licm_temp_seq = 0;
