@@ -25,6 +25,10 @@ PUBLIC l_long_cmp
 
 .l_long_cmp
     ld      bc,de       ;get the upper 16 into bc
+    ld      de,sp+7     ;primary sign byte. Borrow is not live yet.
+    ld      a,(de)
+    xor     b           ;bit 7 set when the signs differ
+    jp      M,l_long_cmp_unalike
     ld      de,sp+4     ;points to i32 on stack
 
     ld      a,(de)
@@ -51,6 +55,8 @@ PUBLIC l_long_cmp
 
 ; ATP we have done the comparison and are left with bchl = result of
 ; primary - secondary, if we have a negative sign then secondary > primary
+; Same signs only: unlike signs were split out above, because the
+; difference can wrap.
 
     jp      M,l_long_cmp1
 
@@ -82,3 +88,10 @@ PUBLIC l_long_cmp
 
     ld      hl,1        ;saves some mem in comparison functions
     ret
+
+; Signs differ. DE still addresses the primary sign byte. xor left Z clear.
+; rlca copies that sign into carry and leaves Z alone.
+.l_long_cmp_unalike
+    ld      a,(de)
+    rlca
+    jp      l_long_cmp2
