@@ -517,10 +517,15 @@ static int64_t signed_div_mod(int is_mod, int64_t left, int64_t right)
 
 static int try_fold_binop(int kind, int64_t l, int64_t r, int64_t *out)
 {
+    uint64_t ul, ur;
+
     switch (kind) {
-    case OP_ADD:  *out = l + r; return 1;
-    case OP_SUB:  *out = l - r; return 1;
-    case OP_MULT: *out = l * r; return 1;
+    /* Signed overflow wraps. Add, subtract and multiply use the
+       uint64 bit pattern and cast back, the same as an unsigned
+       common type. Every width arrives here already converted. */
+    case OP_ADD:  ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul + ur); return 1;
+    case OP_SUB:  ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul - ur); return 1;
+    case OP_MULT: ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul * ur); return 1;
     case OP_DIV:  if (r == 0) return 0; *out = signed_div_mod(0, l, r); return 1;
     /* Signed `/` and `%` fold with C99 semantics (truncate toward zero;
        remainder takes the dividend's sign, -1 % 2 == -1), matching the runtime
@@ -884,6 +889,16 @@ static int integer_literal_fits_zdouble(const Node *node)
 static int literal_truthy(Node *n);
 static int cse_type_bits(const Type *t);
 
+/* Magnitude within 24 bits. Unsigned, so the high bit does not negate.
+   A signed absolute value of that bit is undefined, and the wrapped
+   result is still negative, so it would pass a signed compare. */
+static int magnitude_fits_24(const Node *n)
+{
+    uint64_t v = (uint64_t)node_int_value(n);
+
+    return v <= (uint64_t)(1 << 24) || (uint64_t)-v <= (uint64_t)(1 << 24);
+}
+
 static Node *fold_int_literal(Node *at, Type *type, uint64_t value)
 {
     Node *n = ast_literal_int(type ? type : type_int, value);
@@ -969,9 +984,10 @@ Node *ast_fold_constants(Node *node)
             && node->type && kind_is_integer(node->type->kind)
             && node->operand->type && node->operand->type->kind == KIND_DOUBLE
             && node->operand->operand->ast_type == AST_LITERAL && node->operand->operand->type
-            && ((kind_is_floating(node->operand->operand->type->kind) && !node->operand->operand->int_literal)
-                || (kind_is_integer(node->operand->operand->type->kind)
-                    && llabs((long long)node_int_value(node->operand->operand)) <= 1 << 24)))
+            && (kind_is_floating(node->operand->operand->type->kind)
+                ? !node->operand->operand->int_literal
+                : kind_is_integer(node->operand->operand->type->kind)
+                  && magnitude_fits_24(node->operand->operand)))
             node->operand = node->operand->operand;
         if (node->operand
             && node->operand->ast_type == AST_LITERAL

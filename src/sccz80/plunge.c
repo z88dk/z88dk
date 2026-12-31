@@ -736,10 +736,14 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                     set_common_integer(lval, lval->ltype, lval2->ltype);
                     vllongconst_tostack_exact(bits);
                 } else {
-                    if (lval2->int_const_valid)
-                        vllongconst_tostack_exact(lval2->int_const_val);
+                    /* The primary already holds the right-hand value. Push
+                       the left constant. A pointer-typed left is not an
+                       integer operand, so the common-width path above does
+                       not run. int_const_val is the widened left. */
+                    if (lval->int_const_valid)
+                        vllongconst_tostack_exact(lval->int_const_val);
                     else
-                        vllongconst_tostack(lval2->const_val);
+                        vllongconst_tostack(lval->const_val);
                     lval->val_type = KIND_LONGLONG;
                     lval->ltype = lval->ltype->isunsigned ? type_ulonglong : type_longlong;
                 }

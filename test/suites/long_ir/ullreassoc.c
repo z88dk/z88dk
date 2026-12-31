@@ -69,6 +69,64 @@ NI static u64 neg_min(void)
     return -0x8000000000000000ull;
 }
 
+/* Signed add, subtract and multiply wrap in 64 bits. The host fold
+   used to overflow. A shift of 64 or more, and INT64_MIN / -1, stay
+   on the paths that already refuse that overflow. */
+NI static s64 add_max(void)
+{
+    return 9223372036854775807ll + 1;
+}
+
+NI static s64 sub_under(void)
+{
+    return ((s64)0x8000000000000000ull) - 1;
+}
+
+NI static s64 sub_prop(void)
+{
+    const s64 x = 1;
+    return x - (s64)0x8000000000000000ull;
+}
+
+NI static s64 mul_pow(void)
+{
+    return 4611686018427387904ll * 2;
+}
+
+NI static s64 mul_min(void)
+{
+    return ((s64)0x8000000000000000ull) * 2;
+}
+
+NI static s64 add_small_s(void) { return 40ll + 2ll; }
+NI static s64 sub_small_s(void) { return 40ll - 2ll; }
+NI static s64 mul_small_s(void) { return 40ll * 2ll; }
+
+NI static s64 shl_wide(void)
+{
+    return 1ll << 64;
+}
+
+NI static s64 shr_wide(void)
+{
+    return ((s64)0x8000000000000000ull) >> 64;
+}
+
+NI static s64 shl_63(void)
+{
+    return 1ll << 63;
+}
+
+NI static s64 div_min(void)
+{
+    return ((s64)0x8000000000000000ull) / -1;
+}
+
+NI static s64 mod_min(void)
+{
+    return ((s64)0x8000000000000000ull) % -1;
+}
+
 static void check(void)
 {
     u64 x = 0x591533e3d312398dull;
@@ -90,6 +148,16 @@ static void check(void)
     Assert(add_min(x) == 0xd91533e3d312398dull, "ull x + INT64_MIN bits");
     Assert(sub_min(x) == 0xd91533e3d312398dull, "ull x - INT64_MIN bits");
     Assert(neg_min() == 0x8000000000000000ull, "ull negation of INT64_MIN bits");
+    Assert(add_max() == (s64)0x8000000000000000ull, "signed max + 1");
+    Assert(sub_under() == 9223372036854775807ll, "signed min - 1");
+    Assert(sub_prop() == (s64)0x8000000000000001ull, "const 1 - signed min");
+    Assert(mul_pow() == (s64)0x8000000000000000ull, "signed 2^62 * 2");
+    Assert(mul_min() == 0, "signed min * 2");
+    Assert(add_small_s() == 42 && sub_small_s() == 38 && mul_small_s() == 80, "signed small");
+    Assert(shl_wide() == 0 && shr_wide() == 0, "shift by 64 folds to 0");
+    Assert(shl_63() == (s64)0x8000000000000000ull, "shift by 63 keeps the bit");
+    Assert(div_min() == (s64)0x8000000000000000ull, "signed min / -1");
+    Assert(mod_min() == 0, "signed min % -1");
 }
 
 int main(int argc, char *argv[])

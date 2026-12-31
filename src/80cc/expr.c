@@ -1161,7 +1161,12 @@ int heirb(LVALUE* lval)
                 if (direct == 0)
                     keep_pointer_type(lval);
 
-                debug(DBG_FAR1, "prev=%s name=%s flags %d", lval->symbol->name, ptr->name, lval->flags);
+                /* A call, or an earlier member, leaves symbol and ptr null.
+                   The arguments are evaluated even when debug is silent. */
+                debug(DBG_FAR1, "prev=%s name=%s flags %d",
+                      lval->symbol ? lval->symbol->name : "",
+                      ptr ? ptr->name : "",
+                      lval->flags);
                 flags = member_type->flags;
 
                 if ( is_far_address(lval->node) )
