@@ -1369,9 +1369,18 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         }
 
         if (lval->ptr_type != KIND_NONE ) {
-            // LHS is a constant pointer, primary is loaded with RHS, need to scale it
-            scale(lval->ptr_type, ptr_scale_tag(lval),
-                  lval2->ltype != NULL && lval2->ltype->isunsigned);
+            /* Constant pointer +/- integer. scale() shifts HL. A long long
+               offset lives in the 64-bit accumulator, so multiply that. */
+            if (lval2->val_type == KIND_LONGLONG && integer_operand(lval2)) {
+                int step = 1;
+
+                cscale(lval->ltype, &step);
+                if (step > 1)
+                    mult_const(lval2, step);
+            } else {
+                scale(lval->ptr_type, ptr_scale_tag(lval),
+                      lval2->ltype != NULL && lval2->ltype->isunsigned);
+            }
         } else if (lval2->ptr_type != KIND_NONE ) {
             int ival = lval->const_val;
             /* are adding lval to pointer, adjust size */
@@ -1380,6 +1389,33 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             lval->hex_valid = 0;
         }
 
+        /* Constant pointer +/- a non-constant integer. The offset is
+           already scaled in the primary. A subtract must not push the
+           pointer: that push is the pointer width, and a long or long
+           long offset is wider, so the subtract reads the wrong half
+           and the extra words leak into the next call. Negate and add
+           the pointer bits at the offset's width instead. */
+        if (lval->ptr_type != KIND_NONE && lval2->is_const == 0
+            && integer_operand(lval2)) {
+            int64_t bits;
+
+            if (oper == zsub)
+                neg(lval2);
+            if (lval->int_const_valid)
+                bits = (int64_t)lval->int_const_val;
+            else
+                bits = (int64_t)lval->const_val;
+            zadd_const(lval2, bits);
+            if (lval2->val_type == KIND_LONGLONG) {
+                /* The sum sits in the 64-bit accumulator. The pointer
+                   result is the low address bits, back in DEHL. */
+                force(KIND_INT, KIND_LONGLONG,
+                      lval->ltype && lval->ltype->isunsigned,
+                      lval2->ltype && lval2->ltype->isunsigned, 0, 0);
+            }
+            lval->is_const = 0;
+            return;
+        }
 
         // We'll use const operator if it's add and RHS is lvalue (implicitly LHS is const since we're here)
         doconst_oper = oper == zadd && lval2->is_const == 0;
