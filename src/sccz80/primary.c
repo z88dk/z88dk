@@ -1027,31 +1027,139 @@ void rvalue(LVALUE* lval)
     if (lval->cast_type ) docast(lval, lval);
 }
 
-/* Check the comparison range, try to determine always true/false conditions.
-   min_value..max_value is the union of the signed and unsigned ranges of
-   this width. A literal inside either range can still compare equal after
-   the usual arithmetic conversions: (int)INT_MIN against unsigned int of
-   the same rank becomes a value inside the unsigned range. Fold only a
-   value strictly outside both, for every relational operator. Equality at
-   either end stays unfolded. Same rule as 80cc range_elide_compare. */
-int check_range(LVALUE *lval, int32_t min_value, int32_t max_value) 
+/* Width of a stored integer type. 0 means the type has no usable width. */
+static int operand_bits(const Type *type)
 {
-    int always = -1;
-    void (*oper)(LVALUE *lva) = lval->binop;
-    zdouble c = lval->const_val;
+    if (!type || type->size <= 0 || type->size > 8)
+        return 0;
+    return type->size * 8;
+}
 
-    if (c > max_value) {
+static uint64_t low_mask(int bits)
+{
+    if (bits >= 64)
+        return UINT64_MAX;
+    if (bits <= 0)
+        return 0;
+    return (UINT64_C(1) << bits) - 1;
+}
+
+/* Constant bits in its own type. Prefer the exact integer; zdouble is only
+   a fallback, and it is exact for every value this fold sees up to 2^53. */
+static uint64_t constant_bits(const LVALUE *value)
+{
+    int bits = operand_bits(value->ltype);
+    uint64_t raw;
+
+    if (bits <= 0)
+        bits = 64;
+    if (value->int_const_valid)
+        raw = value->int_const_val;
+    else
+        raw = (uint64_t)(int64_t)value->const_val;
+    return raw & low_mask(bits);
+}
+
+static int64_t constant_signed(const LVALUE *value)
+{
+    int bits = operand_bits(value->ltype);
+    uint64_t low = constant_bits(value);
+
+    if (bits <= 0 || bits >= 64)
+        return (int64_t)low;
+    if (value->ltype && value->ltype->isunsigned)
+        return (int64_t)low;
+    if (low & (UINT64_C(1) << (bits - 1)))
+        return (int64_t)(low | ~low_mask(bits));
+    return (int64_t)low;
+}
+
+/* Value of the constant after conversion to an unsigned type of `width` bits. */
+static uint64_t constant_mod_unsigned(const LVALUE *value, int width)
+{
+    if (value->ltype && value->ltype->isunsigned)
+        return constant_bits(value) & low_mask(width);
+    return (uint64_t)constant_signed(value) & low_mask(width);
+}
+
+static int compare_outside(void (*oper)(LVALUE *), int above)
+{
+    if (above) {
         if (oper == zlt || oper == zle || oper == zne)
-            always = 1;
-        else if (oper == zgt || oper == zge || oper == zeq)
-            always = 0;
-    } else if (c < min_value) {
+            return 1;
+        if (oper == zgt || oper == zge || oper == zeq)
+            return 0;
+    } else {
         if (oper == zgt || oper == zge || oper == zne)
-            always = 1;
-        else if (oper == zlt || oper == zle || oper == zeq)
-            always = 0;
+            return 1;
+        if (oper == zlt || oper == zle || oper == zeq)
+            return 0;
     }
-    return always;
+    return -1;
+}
+
+/* Fold lhs OP constant when every value of lhs, after the usual arithmetic
+   conversions, compares the same way. The constant is converted into that
+   common type first: (int)INT_MIN against an unsigned int of the same rank
+   is 32768u, inside the unsigned range, and must not fold. A signed value
+   converted to a wider unsigned type occupies two intervals, so a constant
+   in the gap is not folded. Equality at either end of one interval stays
+   unfolded. Same rule as 80cc range_elide_compare. */
+int check_range(LVALUE *lval, const Type *lhs)
+{
+    int cw, cu;
+    int lb;
+    void (*oper)(LVALUE *) = lval->binop;
+
+    if (!lhs || !lval->ltype || !kind_is_integer(lhs->kind)
+        || !kind_is_integer(lval->ltype->kind))
+        return -1;
+    lb = operand_bits(lhs);
+    if (lb <= 0)
+        return -1;
+    common_integer(lhs, lval->ltype, &cw, &cu);
+    if (cw <= 0)
+        return -1;
+
+    /* Sign-extended negatives and the non-negative values are not one
+       interval. `<` is not the same answer for both. */
+    if (cu && !lhs->isunsigned && lb < cw)
+        return -1;
+
+    if (cu) {
+        uint64_t hi = lhs->isunsigned ? (low_mask(lb) & low_mask(cw))
+                                      : low_mask(cw);
+        uint64_t cmod = constant_mod_unsigned(lval, cw);
+
+        if (cmod > hi)
+            return compare_outside(oper, 1);
+        return -1;
+    }
+
+    {
+        int64_t lo, hi, cs;
+
+        if (lhs->isunsigned) {
+            /* An unsigned 64-bit value does not fit in a signed common type
+               on this target; usual arithmetic conversions keep it unsigned. */
+            if (lb >= 63)
+                return -1;
+            lo = 0;
+            hi = (int64_t)low_mask(lb);
+        } else if (lb >= 64) {
+            lo = INT64_MIN;
+            hi = INT64_MAX;
+        } else {
+            lo = -(int64_t)(UINT64_C(1) << (lb - 1));
+            hi = (int64_t)((UINT64_C(1) << (lb - 1)) - 1);
+        }
+        cs = constant_signed(lval);
+        if (cs > hi)
+            return compare_outside(oper, 1);
+        if (cs < lo)
+            return compare_outside(oper, 0);
+    }
+    return -1;
 }
 
 #define CHECK(v, min, max) do { \

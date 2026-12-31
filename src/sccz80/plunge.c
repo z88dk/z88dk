@@ -1066,11 +1066,11 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             int     always = -1;
 
             lval2->binop = oper;
-            if ( lhs_val_type == KIND_INT ) {
-                always = check_range(lval2, -32768, 65535);
-            } else if ( lhs_val_type == KIND_CHAR  ) {
-                always = check_range(lval2, -128, 255);
-            }
+            /* cmp_left is the operand type before the common type replaces
+               it. The fold has to use the range that type occupies after
+               conversion, including long. */
+            if (cmp_left && kind_is_integer(cmp_left->kind))
+                always = check_range(lval2, cmp_left);
             lval2->binop = NULL;
 
             if ( always != -1 ) {
