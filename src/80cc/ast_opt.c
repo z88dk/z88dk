@@ -540,13 +540,27 @@ static int try_fold_binop(int kind, int64_t l, int64_t r, int64_t *out)
     case OP_LE:   *out = (l <= r); return 1;
     case OP_GT:   *out = (l >  r); return 1;
     case OP_GE:   *out = (l >= r); return 1;
-    case OP_SSHR: *out = l >> r; return 1;                  /* arithmetic */
-    case OP_USHR: *out = (int64_t)((uint64_t)l >> r); return 1; /* logical: a
-                    64-bit value with bit 63 set (e.g. 0x8000…ULL) folded with
-                    the signed `>>` sign-extended instead of zero-filling */
+    case OP_SSHR:
+    case OP_USHR:
     case OP_SSHL:
-    case OP_USHL: *out = (int64_t)((uint64_t)l << r); return 1; /* shift the
-                    bit pattern; signed `<<` into bit 63 is UB in C */
+    case OP_USHL:
+        /* A negative count, or one past the host width, is not a shift
+           this function can perform. The caller folds an out-of-range
+           count to zero when it knows the operand width. */
+        if (r < 0 || r >= 64)
+            return 0;
+        if (kind == OP_SSHR) {
+            *out = l >> r;                              /* arithmetic */
+            return 1;
+        }
+        if (kind == OP_USHR) {
+            /* Logical: a 64-bit value with bit 63 set zero-fills. */
+            *out = (int64_t)((uint64_t)l >> r);
+            return 1;
+        }
+        /* Shift the bit pattern. A signed `<<` into bit 63 is UB in C. */
+        *out = (int64_t)((uint64_t)l << r);
+        return 1;
     case OP_OROR:   *out = (l || r); return 1;
     case OP_ANDAND: *out = (l && r); return 1;
     }
@@ -1143,10 +1157,13 @@ Node *ast_fold_constants(Node *node)
                `(dig[0] << 8) | dig[1]`. */
             if      (k == KIND_CHAR || k == KIND_SHORT
                   || k == KIND_INT)      width = 16;
-            else if (k == KIND_LONG || k == KIND_CPTR) width = 32;
+            else if (k == KIND_LONG || k == KIND_CPTR
+                  || k == KIND_PTR)      width = 32;
             else if (k == KIND_LONGLONG) width = 64;
             int64_t shamt = node_int_value(R);
-            if (width && (shamt < 0 || shamt >= width)) {
+            /* A kind with no width (or a pointer, above) still must not
+               reach the host shift. An unknown width is out of range. */
+            if (width == 0 || shamt < 0 || shamt >= width) {
                 const char *dir = (node->ast_type == OP_SSHL
                                 || node->ast_type == OP_USHL)
                                 ? "Left" : "Right";
