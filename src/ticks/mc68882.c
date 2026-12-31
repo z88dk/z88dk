@@ -23,6 +23,7 @@
  * Am9511, so a window at 0x40 covers the Am9511 at 0x42 and 0x43.
  */
 
+#define _USE_MATH_DEFINES		// needed in MSC to get M_PI and M_E
 #include "ticks.h"
 
 #include <stdio.h>
