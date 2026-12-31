@@ -1307,7 +1307,7 @@ static void decay_array(LVALUE *lval)
 static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
 {
     int step;
-    int64_t scaled;
+    uint64_t scaled;
 
     if (!ptr || !offset || !ptr->ltype || !offset->int_const_valid)
         return;
@@ -1317,9 +1317,12 @@ static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
     cscale(ptr->ltype, &step);
     if (step <= 1)
         return;
-    scaled = integer_signed_value(offset) * (int64_t)step;
-    offset->int_const_val = (uint64_t)scaled;
-    offset->const_val = (zdouble)scaled;
+    /* Multiply in unsigned. A signed host multiply of a large index is
+       undefined, and saturating would change the address. The product
+       wraps, and the low bits are what the target adds. */
+    scaled = (uint64_t)integer_signed_value(offset) * (uint64_t)step;
+    offset->int_const_val = scaled;
+    offset->const_val = (zdouble)(int64_t)scaled;
     offset->hex_valid = 0;
     /* The count is promoted before it is scaled. Fold then masks by
        ltype, so a narrow cast would cut the product back: (unsigned char)200

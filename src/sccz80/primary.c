@@ -1161,6 +1161,13 @@ int constexpr(double *val, Kind *type, int flag)
     return constexpr_exact(val, NULL, NULL, type, flag, NULL);
 }
 
+/* Pointer scaling wraps. A signed host multiply of a large index is
+   undefined; the low 32 bits are the offset stored in an int. */
+static int scale_wrapped(int val, int step)
+{
+    return (int)(uint32_t)((uint64_t)(uint32_t)val * (uint64_t)(uint32_t)step);
+}
+
 /*
  * scale constant value according to type
  */
@@ -1171,15 +1178,15 @@ void cscale(Type *type, int* val)
        array keeps the size/len formula below. */
     if (ispointer(type) && type->ptr && type->ptr->kind == KIND_ARRAY
         && type->ptr->size > 0) {
-        *val *= type->ptr->size;
+        *val = scale_wrapped(*val, type->ptr->size);
         return;
     }
     if ( type->size == -1 || ispointer(type)) { 
         // It's an array of unknown length
-        *val *= type->ptr->size / type->ptr->len;
+        *val = scale_wrapped(*val, type->ptr->size / type->ptr->len);
         return;
     }
-    *val *= type->size / type->len;
+    *val = scale_wrapped(*val, type->size / type->len);
 }
 
 
