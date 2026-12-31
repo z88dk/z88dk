@@ -637,6 +637,12 @@ void test_compare_volatile_paths(void)
     Assert((*vg_vp < 70000L) == 1, "volatile pointer object");
     Assert(((int)vg_value < 70000L) == 1, "volatile cast");
     Assert(((-vg_value) < 70000L) == 1, "volatile neg");
+    Assert(((vg_value && 1) < 70000L) == 1, "vg && 1");
+    Assert(((vg_value || 0) < 70000L) == 1, "vg || 0");
+    Assert(((!(vg_value && 1)) < 70000L) == 1, "!(vg && 1)");
+    Assert(((vg_value && 1) > 70000L) == 0, "vg && 1 > 70000L");
+    Assert(((1 && vg_value) < 70000L) == 1, "1 && vg");
+    Assert(((0 || vg_value) < 70000L) == 1, "0 || vg");
 
     Assert(((vg_value + 0) > 70000L) == 0, "vg + 0 false");
     Assert(((vg_value, 1) < 100) == 1, "vg comma keeps right");

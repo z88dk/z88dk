@@ -32,3 +32,11 @@ int cv_member(void) { return cv_s.x < 70000L; }
 int cv_arrow(void) { return cv_sp->x < 70000L; }
 int cv_rd_pv(void) { return *cv_pv < 70000L; }
 int cv_rd_vp(void) { return *cv_vp < 70000L; }
+/* A volatile read in a non-final &&/|| operand must survive an outer
+   out-of-range comparison fold. */
+int cv_and_nonfinal(void) { return (cv_value && 1) < 70000L; }
+int cv_or_nonfinal(void) { return (cv_value || 0) < 70000L; }
+int cv_not_and_nonfinal(void) { return (!(cv_value && 1)) < 70000L; }
+int cv_and_gt_nonfinal(void) { return (cv_value && 1) > 70000L; }
+int cv_final_and(void) { return (1 && cv_value) < 70000L; }
+int cv_final_or(void) { return (0 || cv_value) < 70000L; }

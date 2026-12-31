@@ -23,7 +23,6 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
     hits = 0;
     while (1) {
         k = plnge1(heir, lval);
-        operand_side_effects |= lval->has_side_effect;
         if (k == 0 && lval->is_const) {
             int value = lval->const_val != 0;
             if (opstr[0] == '&')
@@ -44,8 +43,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 droplab = getlabel();
             }
             dropout(k, testfuncz, testfuncq, droplab, lval);
+            /* dropout() calls rvalue(), which marks a volatile read;
+               a later operand resets the LVALUE flag. */
+            operand_side_effects |= lval->has_side_effect;
         } else if (hits) {
             dropout(k, testfuncz, testfuncq, droplab, lval);
+            operand_side_effects |= lval->has_side_effect;
             // TODO: Change to a carry?
             vconst(endval);
             jumpr(endlab = getlabel());

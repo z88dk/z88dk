@@ -1358,7 +1358,7 @@ test_compare_volatile_asm: compare_volatile.c
 	for opt in O0 O2; do \
 	  if [ "$$opt" = O0 ]; then of=-O0; else of=; fi; \
 	  zcc +test -vn -compiler=sccz80 $$of -a compare_volatile.c -o "$$d/$$opt.opt"; \
-	  for fn in direct add0 or0 andmask not shl0 mul1 comma comma_in discard cond cond11 cmpvol cast neg; do \
+	  for fn in direct add0 or0 andmask not shl0 mul1 comma comma_in discard cond cond11 cmpvol cast neg and_nonfinal or_nonfinal not_and_nonfinal and_gt_nonfinal final_and final_or; do \
 	    if has "$$d/$$opt.opt" cv_$$fn '_cv_value'; then :; else echo "missing volatile load in cv_$$fn at $$opt"; exit 1; fi; \
 	  done; \
 	  body "$$d/$$opt.opt" cv_member | grep -q '_cv_s' || { echo "missing member load at $$opt"; exit 1; }; \
