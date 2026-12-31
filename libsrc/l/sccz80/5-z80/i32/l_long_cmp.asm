@@ -34,92 +34,61 @@ PUBLIC l_long_cmp
 
 l_long_cmp:
 
-   ; computes (primary - secondary)
+   ; compares primary to secondary (as if primary - secondary, but doing partial delta)
    ;
    ; dehl  = secondary
    ; stack = primary, return address 1, return address 2
    ;
    ; A difference of unlike signs can wrap, so its sign bit is not the
-   ; comparison. Same signs cannot wrap: one sign test, then the subtract.
-
-   ld a,d                      ; secondary sign
-
-   pop bc                      ; bc = return address 2
+   ; comparison. Same signs cannot wrap: one sign test, then the compare.
 
    exx
-
-   pop bc                      ; bc = return address 1
-
-   pop hl
-   pop de                      ; dehl = primary
-
-   xor d                       ; bit 7 set when the signs differ
-   jp m,l_long_cmp_unalike
-
-   push bc                     ; save return address 1
-   ld a,l
-
+   pop de                      ; de' = return address 2
+   pop hl                      ; hl' = return address 1
+   pop bc                      ; bc' = lsw of primary
    exx
 
-   push bc                     ; save return address 2
+   pop bc                      ; msw of primary
+   ld a,b
+   xor d
+   ld a,b                      ; restore primary msb into a
+   jp m,l_long_cmp_unalike     ; different signs
 
-   sub l
-   ld l,a
+   ; in case of same sign, comparing byte by byte from top with `cp` will get desired result flags
+   cp d
+   jr nz,l_long_cmp_early_ret  ; return with flags from first byte compare
 
+   ld a,c
+   cp e                        ; set flags by second byte compare
+   ld a,h                      ; a = third byte of secondary in case msw are equal
+
+l_long_cmp_early_ret:
    exx
-   ld a,h
+   push hl                     ; return address 1
+   push de                     ; return address 2
+   ld hl,1                     ; escape route for `ret` prepared
+
+   ret nz                      ; return early in case of first or second byte mismatch
+
+   ; msw were same, compare lsw
+   cp b                        ; third byte compare in reversed order (secondary - primary)
+   ccf
+   ret nz
+
+   ld a,c
    exx
-
-   sbc a,h
-   ld h,a
-
-   exx
-   ld a,e
-   exx
-
-   sbc a,e
-   ld e,a
-
-   exx
-   ld a,d
-   exx
-
-   sbc a,d
-   ld d,a
-
-   ; dehl = result, a = d
-   add a,a
-   jp C, negative
-
-positive:
-
-   ld a,d
-   or e
-   or h
-   or l
-   ld hl,1
-   ret
-
-negative:
-
-   ; High byte 0x80: add a,a sets Z and C even when the low bytes are
-   ; nonzero (INT_MIN - -1). inc clears Z and leaves C set. add a,a of
-   ; a negative byte is even, so inc cannot set Z.
-   inc a
-   ld hl,1
+   cp l                        ; fourth byte compare = final flags
+   exx                         ; needed to get hl = 1 cheaply
    ret
 
 l_long_cmp_unalike:
 
-   ; Carry set when primary is negative, which means primary < secondary.
-   ; add a,a of 0x00 or 0x80 sets Z; inc clears it and leaves carry alone.
-   push bc                     ; return address 1
-   ld a,d
+   ; Set carry when primary is negative, which means primary < secondary, otherwise primary > negative secondary
+
    exx
-   push bc                     ; return address 2
-   add a,a
-   jr nz,l_long_cmp_unalike_ret
-   inc a
-l_long_cmp_unalike_ret:
-   ld hl,1
+   push hl                     ; return address 1
+   push de                     ; return address 2
+   ld hl,1                     ; escape route for `ret` prepared
+
+   rla                         ; sign bit of primary into carry, zf=0 still from `xor d`
    ret
