@@ -82,6 +82,11 @@ TARGET_GBZ80 += test_gbz80_shiftmask.bin
 TARGET_8080 += test_8080_longgt80.bin
 TARGET_8085 += test_8085_longgt80.bin
 
+# ptrcmp64.c: a pointer constant compared with a 64-bit value pushes
+# the pointer, not the right-hand constant. The z80 wildcard runs it.
+TARGET_8080 += test_8080_ptrcmp64.bin
+TARGET_8085 += test_8085_ptrcmp64.bin
+
 
 CFILES = $(wildcard *.c)
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
