@@ -23,8 +23,9 @@ static int        heir8(LVALUE *lval);
 static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
-static Type      *qualify_member(Type *type);
+static Type      *qualify_member(Type *type, int isconst, int isvolatile);
 static int        member_parent_const(LVALUE *lval, Type *view);
+static int        member_parent_volatile(Type *view);
 
 
 /* The value of an array in far memory is a far pointer to its first element */
@@ -1149,10 +1150,10 @@ static int heira_impl(LVALUE *lval)
     return k;
 }
 
-/* C 6.5.2.3: a member of a const aggregate has that member's
-   const-qualified type. The qualifier sits on an array's element.
+/* C 6.5.2.3: a member of a const or volatile aggregate has that member's
+   type with the qualifier. The qualifier sits on an array's element.
    The shared field type is left unchanged. */
-static Type *qualify_member(Type *type)
+static Type *qualify_member(Type *type, int isconst, int isvolatile)
 {
     Type *copy;
 
@@ -1161,14 +1162,15 @@ static Type *qualify_member(Type *type)
     if (type->kind == KIND_ARRAY) {
         copy = CALLOC(1, sizeof(*copy));
         *copy = *type;
-        copy->ptr = qualify_member(type->ptr);
+        copy->ptr = qualify_member(type->ptr, isconst, isvolatile);
         return copy;
     }
-    if (type->isconst)
+    if (type->isconst >= isconst && type->isvolatile >= isvolatile)
         return type;
     copy = CALLOC(1, sizeof(*copy));
     *copy = *type;
-    copy->isconst = 1;
+    copy->isconst |= isconst;
+    copy->isvolatile |= isvolatile;
     return copy;
 }
 
@@ -1186,6 +1188,17 @@ static int member_parent_const(LVALUE *lval, Type *view)
         && lval->symbol && lval->symbol->isconst)
         return 1;
     return 0;
+}
+
+/* A pointer's own volatile qualifies the pointer read, not the pointee
+   member. For `p->x` the aggregate is the pointee type. */
+static int member_parent_volatile(Type *view)
+{
+    if (view == NULL)
+        return 0;
+    if (ispointer(view) || view->kind == KIND_ARRAY)
+        return view->ptr && view->ptr->isvolatile;
+    return view->isvolatile;
 }
 
 /* The index was pushed and the base address is in HL, or in DEHL
@@ -1464,20 +1477,13 @@ int heirb(LVALUE* lval)
              * pointer to the struct thing..*/
             else if ((direct = cmatch('.')) || match("->")) {
                 Type *str = lval->ltype;
-                /* A member of a volatile aggregate is a volatile read.
-                   Mark it before the member lookup replaces the
-                   aggregate type: a consumer must not truncate the
-                   load. The aggregate's own qualifier is what a
-                   deref sees, so this mirrors 80cc's volatile deref
-                   check. */
-                if (str && str->isvolatile)
-                    lval->has_side_effect = 1;
 
                 drop_wide_lit(lval);
                 Type *member_type;
                 int   name_result;
                 int   bias = 0;
                 int   parent_const;
+                int   parent_volatile;
     
                 if (lval->is_const)
                    vconst(lval->const_val);
@@ -1485,8 +1491,16 @@ int heirb(LVALUE* lval)
                 if ( lval->cast_type ) {
                     str = lval->cast_type;
                 }
-                /* Before member lookup drops the aggregate type. */
+                /* A member of a volatile aggregate, or through a pointer
+                   to one, is a volatile read. Mark it before the member
+                   lookup replaces the aggregate type: a consumer must
+                   not truncate the load. The pointee qualifier is what
+                   a deref sees, not the pointer's own: `struct S *
+                   volatile p` reads the pointer volatile, not p->x. */
                 parent_const = member_parent_const(lval, str);
+                parent_volatile = member_parent_volatile(str);
+                if (parent_volatile)
+                    lval->has_side_effect = 1;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {
@@ -1552,7 +1566,9 @@ int heirb(LVALUE* lval)
                 zadd_const(lval, member_type->offset + bias);
 	            lval->offset = member_type->offset + bias;
                 lval->symbol = NULL;
-                lval->ltype = parent_const ? qualify_member(member_type) : member_type;
+                lval->ltype = parent_const || parent_volatile
+                    ? qualify_member(member_type, parent_const, parent_volatile)
+                    : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
                 lval->binop = NULL;

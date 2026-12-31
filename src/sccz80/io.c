@@ -258,7 +258,12 @@ void tofile(void)
     saveout = 0;
 }
 
-int outbyte(char c)
+/* Nonzero while a volatile load is being emitted: copt must not fold
+   the load away. A trailing comment makes the line fail its rules. */
+int volatile_output;
+static int volatile_line_started;
+
+static int outbyte_raw(char c)
 {
     if (c) {
         if (output != NULL) {
@@ -274,6 +279,19 @@ int outbyte(char c)
             putchar(c);
     }
     return c;
+}
+
+int outbyte(char c)
+{
+    if (c) {
+        if (c == '\n' && volatile_output && volatile_line_started)
+            outstr("\t;volatile");
+        if (c == '\n')
+            volatile_line_started = 0;
+        else if (c != ' ' && c != '\t' && c != '\r')
+            volatile_line_started = 1;
+    }
+    return outbyte_raw(c);
 }
 
 /* output character to staging buffer */

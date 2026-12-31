@@ -219,7 +219,7 @@ endif
 # implconv_*.c locks an implicit declaration yielding to a later
 # convention. The checks need the warning text and, for __smallc,
 # -set-r2l-by-default.
-CFILES := $(filter-out banked_bad.c redecl.c redecl_bad.c arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c memberbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
+CFILES := $(filter-out banked_bad.c redecl.c redecl_bad.c arrayinc.c c1ifdef.c externinit_bad.c calllimit.c declbad.c memberbad.c unaryplus_bad.c constmod.c cvrbad.c ptrvolatile.c generic_bad.c typeof_bad.c inline_obj.c declskip_str.c declskip_brace.c critical_isr.c critical_leave_asm.c critical_leave_isr.c critical_into.c labeldup.c namedbad.c hexbad.c hexedge.c desig_chain.c desig_mix.c desig_anon.c desig_arr.c desig_ubits.c bracesptr_local.c parambad.c tagouter.c taglist.c tagkr.c tagnest.c arrcast.c arrcast_lit.c arrcast_call.c arrcast_auto.c constmem.c constmem2.c enumobj.c enumobj_bad.c funcconst.c funcblock.c funcforge.c funcafter.c funcinit.c constmul.c constmul127.c compare_volatile.c casefloat.c sizeofarr.c sizeofinc.c sizeofstar_inc.c sizeofstar_paren.c sizeofstar_arr.c sizeofstar_pexpr.c ucnchar.c fnptrfast.c stdcorder_r2l.c implconv_stdc.c implconv_smallc.c implconv_callee.c implconv_fast.c implconv_omit.c implconv_conflict.c implconv_proto.c implconv_reproto.c implconv_ordinary.c implconv_faststrip.c implconv_leadfast.c implconv_leadcallee.c implconv_leadsdcc.c implconv_leadproto.c implconv_leadadopt.c implconv_extern.c implconv_leadagree.c implconv_leadquiet.c implconv_twloc.c implconv_retmis.c,$(CFILES))
 CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_star.c vla_static_n.c vla_sizeof.c vla_cast.c vla_typedef.c vla_typeof.c vla_multi.c vla_global.c vla_const.c vla_ptrparam.c vla_inner.c vla_generic.c novla_if.c novla_80cc.c badbound_float.c badbound_negative.c,$(CFILES))
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
@@ -281,7 +281,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_compare_volatile_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv
 all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_memberbad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
@@ -1344,6 +1344,31 @@ test_castadd_asm: castadd.c
 	  no_byte "$$d/dec0.opt" $$fn; \
 	  no_byte "$$d/dec2.opt" $$fn; \
 	done
+
+# A volatile read stays in the emitted code through an operator, a pointer
+# to a volatile aggregate, or a discarded comma operand, at -O0 and -O2.
+.PHONY: test_compare_volatile_asm
+test_compare_volatile_asm: compare_volatile.c
+	@set -e; \
+	d=/tmp/compare-volatile-asm-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ { exit } p { print }' "$$1"; }; \
+	has() { body "$$1" "$$2" | grep -q "$$3"; }; \
+	for opt in O0 O2; do \
+	  if [ "$$opt" = O0 ]; then of=-O0; else of=; fi; \
+	  zcc +test -vn -compiler=sccz80 $$of -a compare_volatile.c -o "$$d/$$opt.opt"; \
+	  for fn in direct add0 or0 andmask not shl0 mul1 comma comma_in discard cond cond11 cmpvol cast neg; do \
+	    if has "$$d/$$opt.opt" cv_$$fn '_cv_value'; then :; else echo "missing volatile load in cv_$$fn at $$opt"; exit 1; fi; \
+	  done; \
+	  body "$$d/$$opt.opt" cv_member | grep -q '_cv_s' || { echo "missing member load at $$opt"; exit 1; }; \
+	  body "$$d/$$opt.opt" cv_member | grep -q 'l_gint' || { echo "missing member read at $$opt"; exit 1; }; \
+	  body "$$d/$$opt.opt" cv_arrow | grep -q '_cv_sp' || { echo "missing arrow pointer load at $$opt"; exit 1; }; \
+	  body "$$d/$$opt.opt" cv_arrow | grep -q 'l_gint' || { echo "missing arrow read at $$opt"; exit 1; }; \
+	  body "$$d/$$opt.opt" cv_rd_pv | grep -q '_cv_pv' || { echo "missing pointee pointer load at $$opt"; exit 1; }; \
+	  body "$$d/$$opt.opt" cv_rd_pv | grep -q 'l_gint' || { echo "missing pointee read at $$opt"; exit 1; }; \
+	  has "$$d/$$opt.opt" cv_rd_vp '_cv_vp' || { echo "missing volatile pointer load at $$opt"; exit 1; }; \
+	done;
 
 # An unsigned-char shift stays on the 16-bit ladder, including
 # (x << 1) ^ (((x >> 7) & 1) * C), a bare (x << 1) ^ (x >> 7), and

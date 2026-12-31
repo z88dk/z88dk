@@ -15,7 +15,7 @@
 
 
 ._func1
-	ld	hl,(_y_endpos)
+	ld	hl,(_y_endpos)	;volatile
 	ld	bc,324
 	add	hl,bc
 	call	l_gint	;
@@ -40,7 +40,7 @@
 
 
 ._func1b
-	ld	hl,(_y_endpos)
+	ld	hl,(_y_endpos)	;volatile
 	push	hl
 	call	l_gint4sp	;
 	add	hl,hl

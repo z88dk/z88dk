@@ -322,6 +322,15 @@ static int se_sub_hits;
 static int se_one(void) { se_sub_hits++; return 1; }
 static int se_garr[4] = {10, 42, 30, 40};
 
+/* A volatile read is observable through any operator or member lookup. */
+static volatile int vg_value = 5;
+struct vg_struct { int x; };
+static volatile struct vg_struct vg_s = {5};
+static volatile struct vg_struct *vg_sp = &vg_s;
+static int vg_target = 5;
+static volatile int *vg_pv = &vg_target;
+static int * volatile vg_vp = &vg_target;
+
 #define M6(tag, expect, v, c) do { \
         int got_ = (((v) <  (c)) ? 1 : 0) \
                  | (((v) <= (c)) ? 2 : 0) \
@@ -607,6 +616,35 @@ void test_compare_side_effect(void)
     Assert(se_sub_hits == 1, "commindex in-range ran");
 }
 
+/* Volatile reads behind operators, member lookup and pointer derefs stay
+   observable and use the loaded value. */
+void test_compare_volatile_paths(void)
+{
+    Assert(((vg_value + 0) < 70000L) == 1, "vg + 0");
+    Assert(((vg_value | 0) < 70000L) == 1, "vg | 0");
+    Assert(((vg_value & 0x7fff) < 70000L) == 1, "vg & mask");
+    Assert(((!vg_value) < 70000L) == 1, "!vg");
+    Assert(((vg_value << 0) < 70000L) == 1, "vg << 0");
+    Assert(((vg_value * 1) < 70000L) == 1, "vg * 1");
+    Assert(((vg_value, 1) < 70000L) == 1, "vg comma fold");
+    Assert(((vg_value, 1) < 100) == 1, "vg comma in range");
+    Assert(((vg_value ? 1 : 0) < 70000L) == 1, "vg ? 1 : 0");
+    Assert(((vg_value ? 1 : 1) < 70000L) == 1, "vg ? 1 : 1");
+    Assert(((vg_value < 100) < 70000L) == 1, "vg compare nested");
+    Assert((vg_s.x < 70000L) == 1, "volatile member");
+    Assert((vg_sp->x < 70000L) == 1, "pointer to volatile member");
+    Assert((*vg_pv < 70000L) == 1, "volatile pointee");
+    Assert((*vg_vp < 70000L) == 1, "volatile pointer object");
+    Assert(((int)vg_value < 70000L) == 1, "volatile cast");
+    Assert(((-vg_value) < 70000L) == 1, "volatile neg");
+
+    Assert(((vg_value + 0) > 70000L) == 0, "vg + 0 false");
+    Assert(((vg_value, 1) < 100) == 1, "vg comma keeps right");
+    Assert((vg_sp->x > 70000L) == 0, "pointer volatile member false");
+    Assert((*vg_pv > 70000L) == 0, "volatile pointee false");
+    Assert((*vg_vp > 70000L) == 0, "volatile pointer object false");
+}
+
 /* A comparison used as a constant's addend must contribute its 0/1
    result. A byte compare leaves the flag in the carry and the raw
    operand byte in the primary; the constant-add path has to turn the
@@ -676,6 +714,7 @@ int suite_compare1()
     suite_add_test(test_compare1_long_i32_boundary);
     suite_add_test(test_compare1_ulong);
     suite_add_test(test_compare_side_effect);
+    suite_add_test(test_compare_volatile_paths);
     suite_add_test(test_compare_const_addend);
 
     return suite_run();

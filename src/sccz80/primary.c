@@ -42,6 +42,13 @@ int primary(LVALUE* lval)
             operand_side_effects |= lval->has_side_effect;
             if (!cmatch(','))
                 break;
+            /* A discarded operand is not an lvalue conversion, but a
+               volatile lvalue still has to be read. Emit that load
+               before the next operand replaces the primary. */
+            if (k && lval->ltype && lval->ltype->isvolatile) {
+                rvalue(lval);
+                operand_side_effects = 1;
+            }
             if (lval->is_const) {
                 if (before)
                     clearstage(before, NULL);
@@ -1025,9 +1032,20 @@ void smartstore(LVALUE* lval)
 
 void rvalue(LVALUE* lval)
 {
+    int isvolatile = lval->ltype && lval->ltype->isvolatile;
+    int saved_volatile_output;
+
+    /* Reading a volatile lvalue is an observable side effect. Mark the
+       load so a consumer that can truncate staged code keeps it, and
+       keep copt from folding the emitted read away. */
+    if (isvolatile)
+        lval->has_side_effect = 1;
     if ( lval->symbol && lval->symbol->isassigned == NO && buffer_fps_num == 0 ) {
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }
+    saved_volatile_output = volatile_output;
+    if (isvolatile)
+        volatile_output = saved_volatile_output + 1;
     if (lval->symbol && (lval->symbol->type == KIND_PORT8  || lval->symbol->type == KIND_PORT16) ) {
         gen_intrinsic_in(lval->symbol);
     } else if (lval->symbol && lval->indirect_kind == KIND_NONE) {
@@ -1035,6 +1053,7 @@ void rvalue(LVALUE* lval)
     } else {           
         gen_load_indirect(lval);
     }
+    volatile_output = saved_volatile_output;
     if (lval->cast_type ) docast(lval, lval);
 }
 
