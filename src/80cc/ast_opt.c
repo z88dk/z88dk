@@ -3377,10 +3377,12 @@ static int cse_est_cost(Node *n)
     case OP_SSHL: case OP_USHL: case OP_SSHR: case OP_USHR: {
         int base = 100;
         if (n->right && n->right->ast_type == AST_LITERAL) {
-            int amt = (int)node_int_value(n->right);
-            if (amt < 0) amt = -amt;
+            /* Reachable when constant folding is off: a count of
+               INT_MIN must not be negated as a signed int. */
+            int64_t raw = node_int_value(n->right);
+            uint64_t amt = raw < 0 ? (0ull - (uint64_t)raw) : (uint64_t)raw;
             if (amt > 16) amt = 16;
-            base = 12 + 5 * amt;
+            base = 12 + 5 * (int)amt;
         }
         return base + cse_est_cost(n->left);
     }
