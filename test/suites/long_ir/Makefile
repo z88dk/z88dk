@@ -1326,6 +1326,8 @@ $(call longir,i64step,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160
 $(call longir,ullreassoc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc160_fp r2ka_fp)
 # castfold.c: (int)(double) of an integer folds only inside 24 bits.
 $(call longir,castfold,std fp 8080 8085,-lm)
+# membernull.c: a compound literal and a second member have no symbol.
+$(call longir,membernull,std fp 8080 8085)
 # Every unit step is a helper step: no 64-bit add or subtract is left.
 i64step_asm.asm: i64step.c
 	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)
