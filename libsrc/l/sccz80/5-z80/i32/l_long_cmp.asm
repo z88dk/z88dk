@@ -50,25 +50,20 @@ l_long_cmp:
 
    pop bc                      ; msw of primary
    ld a,b
-   xor d
-   ld a,b                      ; restore primary msb into a
-   jp m,l_long_cmp_unalike     ; different signs
+   sub d
+   jr nz,l_long_cmp_decisive_msb ; first byte is enough to compare
 
-   ; in case of same sign, comparing byte by byte from top with `cp` will get desired result flags
-   cp d
-   jr nz,l_long_cmp_early_ret  ; return with flags from first byte compare
-
+   ; first byte is equal, compare remaining bytes one by one from top
    ld a,c
    cp e                        ; set flags by second byte compare
    ld a,h                      ; a = third byte of secondary in case msw are equal
 
-l_long_cmp_early_ret:
    exx
    push hl                     ; return address 1
    push de                     ; return address 2
    ld hl,1                     ; escape route for `ret` prepared
 
-   ret nz                      ; return early in case of first or second byte mismatch
+   ret nz                      ; return early in case of second byte mismatch
 
    ; msw were same, compare lsw
    cp b                        ; third byte compare in reversed order (secondary - primary)
@@ -81,14 +76,13 @@ l_long_cmp_early_ret:
    exx                         ; needed to get hl = 1 cheaply
    ret
 
-l_long_cmp_unalike:
-
-   ; Set carry when primary is negative, which means primary < secondary, otherwise primary > negative secondary
-
+l_long_cmp_decisive_msb:
    exx
    push hl                     ; return address 1
    push de                     ; return address 2
    ld hl,1                     ; escape route for `ret` prepared
 
-   rla                         ; sign bit of primary into carry, zf=0 still from `xor d`
-   ret
+   rla                         ; cf=sign bit of delta, zf=0 from sub d, p/v is preserved
+   ret po                      ; that's correct result when no overflow
+   ccf
+   ret                         ; in case of overflow the carry is just flipped
