@@ -1314,6 +1314,18 @@ static Type *ptr_scale_tag(const LVALUE *lv)
     return NULL;
 }
 
+/* Reflected pointer add: an integer offset on the left and a pointer on
+   the right. A char pointer already steps by one byte. */
+static int reflected_scale(const LVALUE *lval, const LVALUE *lval2,
+                           void (*oper)(LVALUE *lval))
+{
+    return oper == zadd
+        && lval->ptr_type == KIND_NONE
+        && lval2->ptr_type != KIND_NONE
+        && lval2->ptr_type != KIND_CHAR
+        && lval2->val_type != KIND_CPTR;
+}
+
 /* Multiply the secondary register by the pointer element size. */
 static void scale_secondary(Kind type, Type *tag, int is_unsigned)
 {
@@ -1708,11 +1720,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                    hold a long long past 2^53, and negating that rounded
                    value turns INT64_MAX into INT64_MIN. */
                 int64_t addend;
-                int scale_left = oper == zadd
-                    && lval->ptr_type == KIND_NONE
-                    && lval2->ptr_type != KIND_NONE
-                    && lval2->ptr_type != KIND_CHAR
-                    && lval2->val_type != KIND_CPTR;
+                int scale_left = reflected_scale(lval, lval2, oper);
 
                 if (lval->ptr_type != KIND_NONE ) {
                     int ival = lval2->const_val;
@@ -1791,11 +1799,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 }
                 /* integer + pointer: the left offset is in DE, the right
                    pointer is in HL. Scale the offset by the element. */
-                if (popped && oper == zadd
-                    && lval->ptr_type == KIND_NONE
-                    && lval2->ptr_type != KIND_NONE
-                    && lval2->ptr_type != KIND_CHAR
-                    && lval2->val_type != KIND_CPTR)
+                if (popped && reflected_scale(lval, lval2, oper))
                     scale_secondary(lval2->ptr_type, ptr_scale_tag(lval2),
                                     lval->ltype != NULL && lval->ltype->isunsigned);
                 if (dbltest(lval2, lval)) {
