@@ -54,6 +54,21 @@ NI static unsigned long chain32u(unsigned long x)
     return (x + 0xffffffffUL) + 0xffffffffUL;
 }
 
+NI static u64 add_min(u64 x)
+{
+    return x + 0x8000000000000000ull;
+}
+
+NI static u64 sub_min(u64 x)
+{
+    return x - 0x8000000000000000ull;
+}
+
+NI static u64 neg_min(void)
+{
+    return -0x8000000000000000ull;
+}
+
 static void check(void)
 {
     u64 x = 0x591533e3d312398dull;
@@ -72,6 +87,9 @@ static void check(void)
     Assert(chain32(0x10001L) == 0xffffL, "long (x + -1) + -1");
     Assert(chain32u(3UL) == 1UL, "unsigned long wrap");
     Assert(chain32u(0UL) == 0xfffffffeUL, "unsigned long 0 + all-ones twice");
+    Assert(add_min(x) == 0xd91533e3d312398dull, "ull x + INT64_MIN bits");
+    Assert(sub_min(x) == 0xd91533e3d312398dull, "ull x - INT64_MIN bits");
+    Assert(neg_min() == 0x8000000000000000ull, "ull negation of INT64_MIN bits");
 }
 
 int main(int argc, char *argv[])
