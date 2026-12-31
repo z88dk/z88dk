@@ -517,10 +517,15 @@ static int64_t signed_div_mod(int is_mod, int64_t left, int64_t right)
 
 static int try_fold_binop(int kind, int64_t l, int64_t r, int64_t *out)
 {
+    uint64_t ul, ur;
+
     switch (kind) {
-    case OP_ADD:  *out = l + r; return 1;
-    case OP_SUB:  *out = l - r; return 1;
-    case OP_MULT: *out = l * r; return 1;
+    /* Signed overflow wraps. Add, subtract and multiply use the
+       uint64 bit pattern and cast back, the same as an unsigned
+       common type. Every width arrives here already converted. */
+    case OP_ADD:  ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul + ur); return 1;
+    case OP_SUB:  ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul - ur); return 1;
+    case OP_MULT: ul = (uint64_t)l; ur = (uint64_t)r; *out = (int64_t)(ul * ur); return 1;
     case OP_DIV:  if (r == 0) return 0; *out = signed_div_mod(0, l, r); return 1;
     /* Signed `/` and `%` fold with C99 semantics (truncate toward zero;
        remainder takes the dividend's sign, -1 % 2 == -1), matching the runtime
