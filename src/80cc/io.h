@@ -22,7 +22,7 @@ extern void ol(char *ptr);
 extern void ot(char *ptr);
 extern void blanks(void);
 extern void outdec(long number);
-extern void outd2(long n);
+extern void outd2(unsigned long n);
 extern void queuelabel(int);
 
 typedef struct OutCapture OutCapture;

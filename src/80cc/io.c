@@ -273,23 +273,28 @@ void blanks(void)
     }
 }
 
+/* Signed negation of LONG_MIN is undefined, and the digit loop then
+   prints "-0". The magnitude is an unsigned long. */
 void outdec(long number)
 {
+    unsigned long magnitude;
+
     if (number < 0) {
-        number = -number;
-        /*        number= (int)( 65536UL-(long)number); */
         outbyte('-');
+        magnitude = 0UL - (unsigned long)number;
+    } else {
+        magnitude = (unsigned long)number;
     }
-    outd2(number);
+    outd2(magnitude);
 }
 
-void outd2(long n)
+void outd2(unsigned long n)
 {
     if (n > 9) {
         outd2(n / 10);
         n %= 10;
     }
-    outbyte('0' + (n & 0xff));
+    outbyte('0' + (int)n);
 }
 
 /* convert lower case to upper */
