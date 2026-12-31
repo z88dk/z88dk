@@ -3,7 +3,9 @@
 # The foundations block owns the real oracle. This stub matches its contract:
 #   run-diff.sh <prog.c>
 #   prints `CONFIG <name> CHECKSUM <hex|CRASH|TIMEOUT>` per configuration
-#   exits 3 when the checksum tokens are not all equal, else 0
+#   exits 3 when the checksum tokens are not all equal
+#   exits 1 when every token is CRASH or TIMEOUT (not agreement)
+#   exits 0 when every token is the same hex checksum
 # Campaign code does not change when the real runner replaces this stub.
 #
 # Configurations are read from configs.txt next to this script.
@@ -200,4 +202,12 @@ done
 if [ "$differ" -eq 1 ]; then
     exit 3
 fi
+# Same rule as fuzz/foundations/run-diff.sh. Identical CRASH or TIMEOUT
+# rows are a failed run, not agreement.
+case "$base" in
+    CRASH|TIMEOUT)
+        echo "run-diff: every row is $base; not agreement" >&2
+        exit 1
+        ;;
+esac
 exit 0

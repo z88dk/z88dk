@@ -16,6 +16,16 @@ export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:halt_on_error=1:abort_on_err
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:abort_on_error=1:print_stacktrace=1}"
 export ZCCCFG="${ZCCCFG:-$HARNESS_ROOT/lib/config}"
 
+# zcc finds ucpp, sccz80, copt, and zpragma beside argv[0]. The link step
+# runs the bare name z88dk-z80asm, and the shell searches PATH. Put the
+# sanitizer bin first so a missing PATH entry cannot link with another
+# assembler or fail every row while run-diff still exits 0.
+case ":${PATH:-}:" in
+    *":$HARNESS_BIN:"*) ;;
+    *) PATH="$HARNESS_BIN${PATH:+:$PATH}" ;;
+esac
+export PATH
+
 harness_zcc() {
     if [ -x "$HARNESS_BIN/zcc" ]; then
         printf '%s\n' "$HARNESS_BIN/zcc"
@@ -25,7 +35,8 @@ harness_zcc() {
     return 1
 }
 
-# Prefer this checkout's ticks, then PATH, then one built into the asan bin.
+# Prefer FUZZ_TICKS, then this checkout's bin/z88dk-ticks, then the asan
+# build, then z88dk-ticks on PATH.
 harness_ticks() {
     local built="$HARNESS_BIN/z88dk-ticks"
     if [ -n "${FUZZ_TICKS:-}" ] && [ -x "$FUZZ_TICKS" ]; then

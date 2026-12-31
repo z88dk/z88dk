@@ -4,6 +4,42 @@ Build and run the classic `+test` compiler matrix for Z80, 8080, and 8085. Sibli
 
 Programs under test use fixed-width unsigned arithmetic, print one checksum with `printf("%08lx\n", (unsigned long)value)`, and return 0.
 
+## Prerequisites
+
+A fresh tree has no submodule sources, no `src/config.h`, and no classic libraries. Run these commands from the z88dk root, in this order. `git archive` does not contain the submodule trees. A clone does, after the first command.
+
+Initialize the submodules this build compiles:
+
+```bash
+git submodule update --init ext/regex ext/optparse ext/uthash ext/lua
+```
+
+`ext/regex`, `ext/optparse`, and `ext/uthash` are required to compile z80asm and the compilers. `ext/lua` is required when `build-asan.sh` builds ticks.
+
+Generate `src/config.h`. The top-level Makefile writes it. If that file is absent, `build-asan.sh` writes a shadow header under `build-asan/work` and does not create `src/config.h`. The library commands below use the Makefile header.
+
+```bash
+make src/config.h
+```
+
+Build the unsanitized tools the library makefiles invoke by name, then the classic libraries the matrix and the stage reproducers link. `zcc` reads `ZCCCFG`. `libsrc` runs `z88dk-z80asm` and `zcc` from `PATH`. `make bin/z88dk-z80asm` installs `lib/z88dk-z80asm.lib`.
+
+Build one library target per `make`, with `-j1`. These targets share object directories. A parallel `make` can create `obj/<cpu>` before the recipe that adds `cimpl`, and `zcc` then stops with `Couldn't copy output file`.
+
+```bash
+export ZCCCFG="$PWD/lib/config"
+export PATH="$PWD/bin:$PATH"
+make -j"$(nproc)" bin/zcc bin/z88dk-z80asm bin/z88dk-ucpp bin/z88dk-sccz80 bin/z88dk-copt bin/z88dk-zpragma
+for lib in test_clib.lib test8080_clib.lib test8085_clib.lib z80_crt0.lib 8080_crt0.lib 8085_crt0.lib z80_clib.lib ndos.lib; do
+  make -C libsrc -j1 "$lib"
+done
+make -C libsrc install
+```
+
+`make -C libsrc install` copies those libraries flat into `lib/clibs/`. `test_clib.lib`, `test8080_clib.lib`, `test8085_clib.lib`, and the three `crt0` libraries are the `+test` matrix. `z80_clib.lib` and `ndos.lib` are the classic `+z80` libraries the stage reproducers link. `lib/config/test.cfg` also names `lib/clibs/z80`, `lib/clibs/8080`, and `lib/clibs/8085`. The link finds the flat files through the default `-L` path `lib/clibs`.
+
+Then build the sanitizer tools and run the smoke test.
+
 ## Build the sanitizer tools
 
 From the z88dk root:
@@ -41,11 +77,11 @@ The top-level `Makefile` builds each tool with `make -C src/<tool> PREFIX=<tree>
 Deviations:
 
 - Sanitizer flags are exported in the environment. `CFLAGS=` on the `make` command line is an override, and these Makefiles append with `+=`, which does not change a command-line variable. A command-line `CFLAGS` drops `-DSTAND_ALONE` from ucpp, and the link then has no `main`.
-- `z80asm` is the executable only, built with `OPT=-O1`. `make install` in `src/z80asm` also rebuilds `z88dk-z80asm.lib` and can copy that library into `ZCCCFG`. The harness links the classic libraries already built in this checkout.
+- `z80asm` is the executable only, built with `OPT=-O1`. `make install` in `src/z80asm` also rebuilds `z88dk-z80asm.lib` and can copy that library into `ZCCCFG`. The harness links the classic libraries from the prerequisites above.
 - `src/z80asm` compiles C++ with `-Werror`. gcc 15 plus the sanitizers warns in libstdc++ `<regex>` (`-Wmaybe-uninitialized`). The script's `build-asan/cxx-wrap` is `g++` with `-Wno-error` appended, so that warning stays a warning. `-pedantic-errors` is unchanged. Re-running the script keeps `build-asan/work`. sccz80 and z80asm objects are deleted on each run so their extra sanitizer flags are compiled in. The other tools rebuild only stale objects. `build-asan.sh clean` starts over.
 - sccz80 is compiled with `-fno-sanitize-address-use-after-scope`. `dodeclare2` reads a nested `DeclSpecs` after that object is out of scope (`reject_inline_on_object` in `declparse.c`), and AddressSanitizer reports it on every function definition. Heap AddressSanitizer and UndefinedBehaviorSanitizer stay enabled. The other tools keep stack-use-after-scope.
 - z80asm is compiled with `-fno-sanitize=alignment,nonnull-attribute`. `DEF_CLASS` allocates with `m_new`, those pointers are 4-byte aligned, and UndefinedBehaviorSanitizer reports a misaligned `Section1` on every assembly. An empty section also calls `fwrite` with a null buffer and a zero count (`xfwrite` in `fileutil.c`), which the `nonnull` attribute rejects. AddressSanitizer and the other undefined checks stay enabled. Without these two suppressions the assembler aborts before it writes an object file.
-- `z88dk-zpragma` is part of the pipeline. `zcc` prefixes every tool name with the directory that contains `zcc`, so a tool that exists only on `PATH` is not used.
+- `z88dk-zpragma` is part of the pipeline. `zcc` prefixes the compiler, preprocessor, copt, and zpragma names with the directory that contains `zcc`. The link step runs the bare name `z88dk-z80asm`, and the shell searches `PATH`. `harness.sh` puts `build-asan/bin` on `PATH` before `zcc` runs, so the documented smoke test does not need that directory exported. `m4` stays the system binary.
 
 `zcc` takes its install root from `ZCCCFG` (`lib/config` → the checkout root two levels up) and takes its tool directory from `argv[0]` when that path is a real directory. The run scripts set `ZCCCFG` to this checkout's `lib/config` and call `build-asan/bin/zcc` by absolute path.
 
@@ -74,7 +110,7 @@ Compilation uses a private temporary directory (`zcc_opt.def` is per directory).
 
 `+test` is the classic target. The default clib is Z80. `-clib=8080` and `-clib=8085` are the same target with those CPUs. `fputc_cons` issues `SYSCALL` / `CMD_PRINTCHAR`. Ticks writes that character to its own stdout. No `-iochar` port is required.
 
-The run scripts prefer, in order: `FUZZ_TICKS`, this checkout's `bin/z88dk-ticks`, `build-asan/bin/z88dk-ticks`, then `z88dk-ticks` on `PATH`. This checkout ships a usable `bin/z88dk-ticks`, so `build-asan.sh` does not rebuild ticks. If none of those exist, `build-asan.sh` builds `src/ticks` into `build-asan/bin` without sanitizers (a sanitizer abort inside the emulator would look like a bad program).
+The run scripts prefer, in order: `FUZZ_TICKS`, this checkout's `bin/z88dk-ticks`, `build-asan/bin/z88dk-ticks`, then `z88dk-ticks` on `PATH`. A fresh tree has no `bin/z88dk-ticks`. If none of those exist, `build-asan.sh` builds `src/ticks` into `build-asan/bin` without sanitizers (a sanitizer abort inside the emulator would look like a bad program). That build needs `ext/lua`.
 
 Invocation. The CPU flag matches the configuration: an explicit `-m<cpu>` in the zcc arguments is copied; otherwise `-clib=8080` selects `-m8080`, `-clib=8085` selects `-m8085`, and every other row uses `-mz80`.
 
@@ -108,7 +144,7 @@ CONFIG 80cc-8080 CHECKSUM 41710290
 CONFIG 80cc-8085 CHECKSUM 41710290
 ```
 
-Exit 0 when every row ran and every token is identical. Exit 3 when every row ran and any token differs. Exit 2 when the harness fails. `CRASH` and `TIMEOUT` are tokens: identical `CRASH` lines are agreement (exit 0); one `CRASH` among checksums is exit 3.
+Exit 0 when every row ran and every token is the same hex checksum. Exit 1 when every row ran and every token is `CRASH`, or every token is `TIMEOUT`. Identical crash tokens are not a pass: a missing assembler or a missing library looks like that, and the script writes the reason on stderr. Exit 3 when every row ran and any token differs, including one `CRASH` among checksums. Exit 2 when the harness fails. Stdout is only the `CONFIG` lines in every case.
 
 Default rows. Z80 rows are `+test -vn`. 8080 and 8085 rows add `-clib=8080` or `-clib=8085`, which this `test.cfg` expands to `-m8080` / `-m8085` plus the matching classic library.
 
@@ -140,7 +176,7 @@ Default rows. Z80 rows are `+test -vn`. 8080 and 8085 rows add `-clib=8080` or `
 
 `switch.c` uses consecutive `case` labels. sccz80 rejects the GNU form `case lo ... hi` (it parses `...` as a member operator).
 
-Smoke test, after `build-asan.sh`:
+Smoke test, after the prerequisites and `build-asan.sh`:
 
 ```bash
 for s in fuzz/foundations/seeds/*.c; do
@@ -148,7 +184,7 @@ for s in fuzz/foundations/seeds/*.c; do
 done
 ```
 
-Each command exits 0.
+Each command exits 0. `harness.sh` puts `build-asan/bin` on `PATH`. A run whose every row is `CRASH` or `TIMEOUT` exits 1.
 
 ## Sibling blocks
 
@@ -167,14 +203,14 @@ fuzz/foundations/run-diff.sh path/to/prog.c
 CONFIG <name> CHECKSUM <hex|CRASH|TIMEOUT>
 ```
 
-Exit 0 when every row ran and the tokens match. Exit 3 when every row ran and any token differs. Exit 2 when the harness fails. Edit `configs.txt` to change flags. Do not parse the shell scripts.
+Exit 0 when every row ran and the tokens are one hex checksum. Exit 1 when every row is `CRASH` or every row is `TIMEOUT`. Exit 3 when every row ran and any token differs. Exit 2 when the harness fails. Edit `configs.txt` to change flags. Do not parse the shell scripts.
 
 ## Limits
 
 - The matrix is classic `+test` for Z80, 8080, and 8085. Other targets are out of scope.
-- `lib/config/test.cfg` points `-clib=8080` and `-clib=8085` at `lib/clibs/8080` and `lib/clibs/8085`. In this tree `test8080_clib.lib` and `test8085_clib.lib` are installed under `lib/clibs/z80`, and the stock link still resolves them. A checkout that has not built those libraries cannot run the 8080 or 8085 rows.
+- `lib/config/test.cfg` adds `-L` paths `lib/clibs/8080` and `lib/clibs/8085`. The libraries from the prerequisites are installed flat in `lib/clibs/` (`test8080_clib.lib`, `test8085_clib.lib`, and the crt0 libraries). The default link path is `lib/clibs`, so the link resolves them. A tree that has not built those libraries cannot run the rows: `run-diff.sh` then prints `CRASH` on every row and exits 1.
 - The program's stdout must be one hex line. Any other last line is `CRASH`.
 - A compiler run longer than 180 seconds is `CRASH`. The 10 second limit applies to ticks.
 - AddressSanitizer leak detection is off.
-- The z80asm runtime library is the one already installed in the checkout. A fresh tree needs the classic `+test` libraries built (`lib/clibs`, `lib/target/test`) before `run-one.sh` can link.
+- The z80asm runtime library is `lib/z88dk-z80asm.lib` from `make bin/z88dk-z80asm` in the prerequisites. A fresh tree does not contain it. The 8080 and 8085 rows need it for helpers such as `__z80asm__adc_hl_bc`.
 - `m4` is the system binary. `zcc` does not prefix `m4` with its tool directory.

@@ -29,13 +29,10 @@ REPRO = HERE / "reproducers"
 STATE = HERE / "state"
 LOGS = HERE / "logs"
 def _state_file(env_key, name):
-    """Status and inbox live outside the tree. Honor an override, else $HOME."""
+    """Status and inbox paths. An env override wins; otherwise a local name."""
     override = os.environ.get(env_key)
     if override:
         return Path(override)
-    home = os.environ.get("HOME")
-    if home:
-        return Path(home) / "firstmate" / "state" / name
     return HERE / name
 
 
@@ -884,8 +881,8 @@ def save_raw(rec):
 # --- minimize / ledger ------------------------------------------------------
 
 def _repro_command(mode, cpu, opt, debug, src_path):
-    env_prefix = "ZCCCFG=%s ASAN_OPTIONS=%s UBSAN_OPTIONS=%s" % (
-        shell_join([str(ZCCCFG)]), ASAN_OPTIONS, UBSAN_OPTIONS)
+    env_prefix = "ZCCCFG=%s PATH=%s:$PATH ASAN_OPTIONS=%s UBSAN_OPTIONS=%s" % (
+        shell_join([str(ZCCCFG)]), shell_join([str(BIN)]), ASAN_OPTIONS, UBSAN_OPTIONS)
     if mode == "pipeline":
         argv = [str(ZCC), "+z80", "-compiler=sccz80", "-clib=" + clib_for(cpu),
                 "-m" + cpu, "-O%d" % opt]
@@ -1449,8 +1446,9 @@ def install_known(st):
             sig = sigs[0]
             frames = sig.split("|", 1)[-1] if "|" in sig else ""
             cmd = (
-                "ASAN_OPTIONS=%s UBSAN_OPTIONS=%s %s"
-                % (ASAN_OPTIONS, UBSAN_OPTIONS, shell_join(argv))
+                "ZCCCFG=%s PATH=%s:$PATH ASAN_OPTIONS=%s UBSAN_OPTIONS=%s %s"
+                % (shell_join([str(ZCCCFG)]), shell_join([str(BIN)]),
+                   ASAN_OPTIONS, UBSAN_OPTIONS, shell_join(argv))
             )
             (folder / "command.txt").write_text(relativize_shell(cmd) + "\n")
             (folder / "sanitizer.txt").write_text(strip_host_paths(text))

@@ -8,11 +8,14 @@ Each check fails closed:
 - the 16-bit model rejects a narrow shift and a one-byte union store
 
 Set Z88DK_FUZZ_BIN to a fresh toolchain to also compile the 32-bit shift probe.
+Ticks is FUZZ_TICKS, then fuzz/foundations/build-asan/bin/z88dk-ticks, then
+bin/z88dk-ticks, then PATH. If none of those exist, the probe is skipped.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -114,7 +117,33 @@ def _run_host(src: str) -> str:
         return ran.stdout.strip().lower()
 
 
-def _run_zcc(src: str, args: str) -> str:
+def _ticks_ok(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def resolve_ticks() -> Path | None:
+    """Fresh asan ticks before a prebuilt bin/, then PATH.
+
+    FUZZ_TICKS wins when it names an executable. A missing ticks is not an
+    error: the caller skips the compile probe.
+    """
+    env = os.environ.get("FUZZ_TICKS")
+    if env and _ticks_ok(Path(env)):
+        return Path(env)
+    candidates = (
+        ROOT / "fuzz" / "foundations" / "build-asan" / "bin" / "z88dk-ticks",
+        ROOT / "bin" / "z88dk-ticks",
+    )
+    for path in candidates:
+        if _ticks_ok(path):
+            return path
+    found = shutil.which("z88dk-ticks")
+    if found:
+        return Path(found)
+    return None
+
+
+def _run_zcc(src: str, args: str, ticks: Path) -> str:
     bin_dir = os.environ["Z88DK_FUZZ_BIN"]
     env = os.environ.copy()
     env["PATH"] = bin_dir + os.pathsep + str(ROOT / "bin") + os.pathsep + env.get("PATH", "")
@@ -135,7 +164,6 @@ def _run_zcc(src: str, args: str) -> str:
         )
         if compiled.returncode != 0 or not binary.is_file():
             fail(f"zcc {args} rejected the shift probe:\n{compiled.stderr}")
-        ticks = ROOT / "bin" / "z88dk-ticks"
         cpu = "-mz80"
         if "8080" in args:
             cpu = "-m8080"
@@ -195,6 +223,14 @@ def check_compile_probe() -> None:
     if not os.environ.get("Z88DK_FUZZ_BIN"):
         print("compile probe skipped: Z88DK_FUZZ_BIN is unset")
         return
+    ticks = resolve_ticks()
+    if ticks is None:
+        print(
+            "compile probe skipped: z88dk-ticks not found "
+            "(FUZZ_TICKS, fuzz/foundations/build-asan/bin/z88dk-ticks, "
+            "bin/z88dk-ticks, PATH)"
+        )
+        return
     src = (
         "#include <stdint.h>\n"
         "#include <stdio.h>\n"
@@ -214,7 +250,7 @@ def check_compile_probe() -> None:
         "-compiler=sccz80 -vn -clib=8080",
         "-compiler=80cc -vn -clib=8085",
     ):
-        got = _run_zcc(src, args)
+        got = _run_zcc(src, args, ticks)
         if got != "00100000":
             fail(f"{args} printed {got}, host printed 00100000")
     print("compile probe ok")

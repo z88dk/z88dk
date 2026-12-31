@@ -308,6 +308,10 @@ def contract_holds(row: dict) -> bool:
         return row["returncode"] == 0 and not differ
     if differ:
         return row["returncode"] == 3
+    # Foundations and the grammar stub exit 1 when every row is CRASH or
+    # TIMEOUT. A shared hex checksum is still exit 0.
+    if tokens[0] in ("CRASH", "TIMEOUT"):
+        return row["returncode"] == 1
     return row["returncode"] == 0
 
 

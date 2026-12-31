@@ -14,7 +14,7 @@ Build with `bash fuzz/stages/build-asan.sh` (gcc, `-fsanitize=address,undefined 
 - The campaign `z88dk-z80asm` still reports a null pointer passed to `fwrite` from `xfwrite` (`src/common/fileutil.c:316`) while writing an object section. It prints twice on `int main` and the link continues. That is baseline S0003, a recoverable UBSan report, not a process abort. Its signature is a baseline, so later runs are not counted again.
 - Campaign environment: `ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1` and `UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1`. LeakSanitizer is off so a normal exit is not a crash. Input files larger than 64KB are refused. Each compile is killed after 10 seconds.
 
-Invoke `zcc` from `build-asan/bin`. Stored commands expand `$Z88DK_ROOT` to the checkout. `zcc` then takes `z88dk-sccz80`, `z88dk-copt`, `z88dk-ucpp`, `z88dk-zpragma`, and `z88dk-z80asm` from that same directory. `ZCCCFG` is this worktree's `lib/config`.
+Invoke `zcc` by its path under `build-asan/bin`. Stored commands expand `$Z88DK_ROOT` to the checkout. `zcc` runs `z88dk-sccz80`, `z88dk-copt`, `z88dk-ucpp`, and `z88dk-zpragma` from that same directory. The link step runs the bare name `z88dk-z80asm`, so a stored command puts `build-asan/bin` on `PATH`. `ZCCCFG` is this checkout's `lib/config`.
 
 ## Per-stage commands
 
@@ -29,7 +29,7 @@ Full pipeline (sccz80, `+z80`). Optimisation level, CPU, and `-debug` vary per r
 Each ledger row names the CPU. About 60 percent of pipeline runs stay on `-mz80` with `-clib=classic`. The other 40 percent draw from the full set above. `+z80 -clib=classic -mz180` and `-mgbz80` often stop in the classic link (`undefined symbol: fputc_cons`). Those runs are assembler-or-linker results. The compiler and the assembler still ran. `8080` and `8085` link with their own libraries.
 
 ```
-ZCCCFG=$ROOT/lib/config \
+ZCCCFG=$ROOT/lib/config PATH=$BIN:$PATH \
   $BIN/zcc +z80 -compiler=sccz80 -clib=classic -mz80 -O2 \
   prog.c -o prog.bin
 ```
@@ -89,7 +89,7 @@ python3 fuzz/stages/mutate_run.py batch --mode stage --n 500
 python3 fuzz/stages/mutate_run.py verify
 ```
 
-Each `batch` runs 500 inputs (3 compile workers), minimizes any new crash or hang, refreshes `issues.md`, and updates the counts below. State is `fuzz/stages/state/progress.json` (gitignored). Run the same command again to continue the next batch. Stop when `pipeline_tested + stage_tested` reaches 5000, or when a firstmate wrap-up message arrives: finish the current batch, minimize, commit, and stop.
+Each `batch` runs 500 inputs (3 compile workers), minimizes any new crash or hang, refreshes `issues.md`, and updates the counts below. State is `fuzz/stages/state/progress.json` (gitignored). Run the same command again to continue the next batch. Stop when `pipeline_tested + stage_tested` reaches 5000. Finish the current batch and minimize before stopping.
 
 Corpus, raw crash dumps, logs, and `build-asan/` are gitignored. Tracked outputs are this file, `issues.md`, `build-asan.sh`, `mutate_run.py`, and `reproducers/`.
 
@@ -118,10 +118,9 @@ S0001, S0002, and S0003 are baseline seeded findings. `install_known` records th
 
 ## Resume
 
-1. `git checkout fm/z88dk-fuzz-stages` in this worktree.
-2. `bash fuzz/stages/build-asan.sh` if `fuzz/stages/build-asan/bin/zcc` is missing. That also writes `z88dk-sccz80.scope` and `z88dk-z80asm.align`.
-3. `python3 fuzz/stages/mutate_run.py batch --mode pipeline --n 500` until pipeline_tested is 3500.
-4. `python3 fuzz/stages/mutate_run.py batch --mode stage --n 500` until stage_tested is 1500.
-5. `python3 fuzz/stages/mutate_run.py verify`.
+1. `bash fuzz/stages/build-asan.sh` if `fuzz/stages/build-asan/bin/zcc` is missing. That also writes `z88dk-sccz80.scope` and `z88dk-z80asm.align`.
+2. `python3 fuzz/stages/mutate_run.py batch --mode pipeline --n 500` until pipeline_tested is 3500.
+3. `python3 fuzz/stages/mutate_run.py batch --mode stage --n 500` until stage_tested is 1500.
+4. `python3 fuzz/stages/mutate_run.py verify`.
 
-Batch boundaries commit on `fm/z88dk-fuzz-stages`. Do not push.
+The counts in this file are the finished campaign. A later batch continues from `fuzz/stages/state/progress.json`. Set `FM_STAGES_INBOX` to a directory of `*.msg` files to hold a new batch; the default path is `fuzz/stages/z88dk-fuzz-stages.inbox` and is ignored when that directory is absent.

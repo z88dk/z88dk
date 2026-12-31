@@ -40,7 +40,7 @@ Top frames: `Module1List_new>__user_init>__init`
 ## S0003
 
 ```
-ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/zcc" +z80 -compiler=sccz80 -clib=classic -mz80 -O2 "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/repro.c" -o "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/out.bin"
+ZCCCFG="$Z88DK_ROOT/lib/config" PATH="$Z88DK_ROOT/fuzz/stages/build-asan/bin:$PATH" ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/zcc" +z80 -compiler=sccz80 -clib=classic -mz80 -O2 "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/repro.c" -o "$Z88DK_ROOT/fuzz/stages/reproducers/nonnull/out.bin"
 ```
 
 CPU: `z80`
@@ -50,7 +50,7 @@ Top frames: `xfwrite>xfwrite_bytes>objfile_write_sections`
 ## S0004
 
 ```
-ZCCCFG="$Z88DK_ROOT/lib/config" ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/zcc" +z80 -compiler=sccz80 -clib=classic -mz80n -O3 "$Z88DK_ROOT/fuzz/stages/reproducers/S0004/repro.c" -o "${TMPDIR:-/tmp}/fm-stages-repro.bin"
+ZCCCFG="$Z88DK_ROOT/lib/config" PATH="$Z88DK_ROOT/fuzz/stages/build-asan/bin:$PATH" ASAN_OPTIONS=abort_on_error=1:halt_on_error=1:detect_leaks=0:symbolize=1 UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:symbolize=1 "$Z88DK_ROOT/fuzz/stages/build-asan/bin/zcc" +z80 -compiler=sccz80 -clib=classic -mz80n -O3 "$Z88DK_ROOT/fuzz/stages/reproducers/S0004/repro.c" -o "${TMPDIR:-/tmp}/fm-stages-repro.bin"
 ```
 
 CPU: `z80n`

@@ -76,10 +76,43 @@ exec g++ "$@" -Wno-error
 EOF
 chmod +x "$BUILD/cxx-wrap"
 
+# Fail before the compiler's own include error when a gitlink is empty.
+# ext/lua is checked only when ticks is built.
+need_tree() {
+    local path="$1"
+    if [ ! -e "$ROOT/$path" ]; then
+        echo "build-asan.sh: missing $path" >&2
+        echo "build-asan.sh: git submodule update --init ext/regex ext/optparse ext/uthash ext/lua" >&2
+        exit 1
+    fi
+}
+need_tree ext/regex/regcomp.c
+need_tree ext/optparse/optparse.h
+need_tree ext/uthash/src/uthash.h
+
+# z80asm's makefile builds ../config.h by calling make in its parent of
+# parent when the header is missing. That parent is $WORK, which has no
+# makefile. Point the shadow tree at the checkout header, or write one
+# under the shadow tree. This does not create src/config.h.
+write_config_h() {
+    local dest="$1"
+    if [ -f "$ROOT/src/config.h" ]; then
+        ln -sfn "$(readlink -f "$ROOT/src/config.h")" "$dest"
+        return 0
+    fi
+    rm -f "$dest"
+    printf '%s\n' \
+        '#define PREFIX "z88dk"' \
+        '#define BINDIR "bin"' \
+        '#define UNIX 1' \
+        '#define Z88DK_VERSION "fuzz-foundations"' \
+        > "$dest"
+}
+
 echo "shadow tree -> $WORK"
 mkdir -p "$WORK/src" "$WORK/ext" "$PREFIX/bin"
 
-ln -sfn "$(readlink -f "$ROOT/src/config.h")" "$WORK/src/config.h"
+write_config_h "$WORK/src/config.h"
 ln -sfn "$(readlink -f "$ROOT/src/Make.common")" "$WORK/src/Make.common"
 if [ -f "$ROOT/src/portability.h" ]; then
     ln -sfn "$(readlink -f "$ROOT/src/portability.h")" "$WORK/src/portability.h"
@@ -153,11 +186,16 @@ cp -f "$WORK/src/z80asm/z88dk-z80asm" "$PREFIX/bin/z80asm"
 # sanitized: a sanitizer abort inside the emulator would look like a bad program.
 build_ticks() {
     local twork="$BUILD/work-ticks"
+    if [ ! -e "$ROOT/ext/lua/lua.h" ]; then
+        echo "build-asan.sh: missing ext/lua/lua.h" >&2
+        echo "build-asan.sh: git submodule update --init ext/lua" >&2
+        exit 1
+    fi
     echo "build z88dk-ticks (no system ticks found)"
     rm -rf "$twork"
     mkdir -p "$twork/src/common" "$twork/ext" "$PREFIX/bin"
     ln -sfn "$(readlink -f "$ROOT/src/Make.common")" "$twork/src/Make.common"
-    ln -sfn "$(readlink -f "$ROOT/src/config.h")" "$twork/src/config.h"
+    write_config_h "$twork/src/config.h"
     ln -sfn "$(readlink -f "$ROOT/src/common/dirname.c")" "$twork/src/common/dirname.c"
     ln -sfn "$(readlink -f "$ROOT/src/common/dirname.h")" "$twork/src/common/dirname.h"
     ln -sfn "$(readlink -f "$ROOT/ext/lua")" "$twork/ext/lua"

@@ -2,7 +2,7 @@
 
 This directory is block 2 of the sccz80 fuzz campaign. It builds C programs from seeds, runs each program on the Z80, 8080, and 8085 rows in `configs.txt`, and records minimized disagreements.
 
-The campaign calls `fuzz/foundations/run-diff.sh` when that file is present. It calls `fuzz/grammar/run-diff.sh` when the foundations file is absent. The stub uses the same command line, the same output lines, and the same exit status. Campaign code stays the same when the foundations runner lands.
+The campaign calls `fuzz/foundations/run-diff.sh` when that file is present. It calls `fuzz/grammar/run-diff.sh` when the foundations file is absent. The stub uses the same command line, the same output lines, and the same exit status: 0 for one shared hex checksum, 1 when every row is `CRASH` or `TIMEOUT`, and 3 when the tokens differ. Campaign code stays the same when the foundations runner lands.
 
 ## Generator
 
@@ -124,6 +124,8 @@ python3 fuzz/grammar/regress.py
 python3 fuzz/grammar/gen.py --self-test
 ```
 
+`regress.py` checks the generator with no toolchain. Set `Z88DK_FUZZ_BIN` to a fresh build to also compile the 32-bit shift probe. That probe runs `z88dk-ticks` from `FUZZ_TICKS`, then `fuzz/foundations/build-asan/bin/z88dk-ticks`, then `bin/z88dk-ticks`, then `PATH`. If none of those exist, the probe is skipped and the generator checks still pass.
+
 ## Resume
 
 Read `Batches complete` in the counts below. The next batch number is one higher. Completed rows in `ledger.json` are kept. A seed that is already in the ledger is not added a second time.
@@ -170,7 +172,7 @@ Configs: `sccz80-default`, `sccz80-speed`, `sccz80-size`, `80cc-default`, `80cc-
 
 A group key has three parts: the compiler/CPU rows whose checksum differs from host gcc, the symptom (`value`, `crash`, or `hang`), and one primary feature of the minimized region. The primary feature is the first hit in this order: high-bit comparison, any comparison, shift, divide, multiply, call, switch, bit-field, union, 64-bit op, memcpy, volatile, loop, bitwise, other. A `<` or `>` that belongs to `<<` or `>>` is a shift, not a comparison. Opt-level rows of one compiler on Z80 share a role. Two minimized programs with the same key are one group even when the source differs. The key can also split one bug when the leftover feature differs, and it can merge two bugs that share a config set and a primary feature.
 
-The first pass of this run stored 3 groups because a shift matched the comparison test. After that test was corrected, the same six minimized programs form 4 groups. The batch column below uses the corrected signature.
+The corrected comparison test puts these six minimized programs in 4 groups. An earlier pass of this same run grouped a shift with the comparisons, and that pass is not the count below. The batch column uses the corrected signature.
 
 The wrong side is the set of roles that do not match the host checksum. Host gcc is built with `-fsanitize=undefined`. The 16-bit screen runs first.
 
