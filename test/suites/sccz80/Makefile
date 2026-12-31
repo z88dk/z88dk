@@ -69,6 +69,14 @@ TARGET_8085 += test_8085_longadd0.bin
 TARGET_VM1 += test_vm1_longadd0.bin
 TARGET_GBZ80 += test_gbz80_longadd0.bin
 
+# shiftmask.c: a constant left of << whose count is a long masked by
+# a small constant. The mask must not be pushed as the shifted value.
+# The z80 wildcard runs the same file.
+TARGET_8080 += test_8080_shiftmask.bin
+TARGET_8085 += test_8085_shiftmask.bin
+TARGET_VM1 += test_vm1_shiftmask.bin
+TARGET_GBZ80 += test_gbz80_shiftmask.bin
+
 
 CFILES = $(wildcard *.c)
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a

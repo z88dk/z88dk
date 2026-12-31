@@ -744,8 +744,14 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                     lval->ltype = lval->ltype->isunsigned ? type_ulonglong : type_longlong;
                 }
             } else if ( lval2->val_type == KIND_LONG ) {
-                if (lval2->int_const_valid)
-                    vlongconst_tostack_exact((uint32_t)lval2->int_const_val);
+                /* The primary already holds the right-hand value. Push
+                   the left constant. A non-constant right still carries
+                   int_const_valid from a constant operand (`i & 31u`);
+                   that value is the mask, not the shifted primary.
+                   int_const_val is sign-extended, so the low 32 bits
+                   are the widened left. */
+                if (lval->int_const_valid)
+                    vlongconst_tostack_exact((uint32_t)lval->int_const_val);
                 else
                     vlongconst_tostack(lval->const_val);
                 /* `0x8000u / s` is signed when s is a signed long. */
