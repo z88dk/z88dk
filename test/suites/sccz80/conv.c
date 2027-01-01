@@ -29,6 +29,15 @@ static int *volatile iq;
 static struct S5 *volatile spa;
 static struct S5 *volatile spb;
 static char *__far volatile vfp;
+static char *__far gfar;
+static unsigned long far_shift_chain =
+    (unsigned long)(((char *__far)0xFFFFFFUL << 0) + 1);
+
+static char *__far ret_far_ll(void)
+{
+    volatile unsigned long long x = 0x1FFFFFFULL;
+    return x;
+}
 
 static long neg_uc(unsigned char c) { return (long)-c; }
 static long com_uc(unsigned char c) { return (long)~c; }
@@ -339,6 +348,79 @@ void test_conv(void)
     spb = (struct S5 *)5;
     Assert((long)(spa - spb) == 3L, "runtime struct pointer difference");
     Assert((long)(spb - spa) == -3L, "negative struct pointer difference");
+
+    /* A constant far shift uses the 32-bit register, then 24 value bits. */
+    Assert((unsigned long)((char *__far)0x800000UL >> 1) == 0x400000UL,
+           "far constant shift");
+    Assert((unsigned long)(((char *__far)0xFFFFFFUL << 0) + 1) == 0UL,
+           "far shift then add wraps");
+    Assert((((char *__far)0xFFFFFFUL << 0) + 1) == (char *__far)0,
+           "far shift then add compares as a far pointer");
+    Assert((unsigned long)((((char *__far)0xFFFFFFUL + 1) << 0)) == 0UL,
+           "far add then shift wraps");
+    Assert(far_shift_chain == 0UL, "static far shift then add wraps");
+    Assert((unsigned long)(0x800000UL >> 1) == 0x400000UL,
+           "long shift of the same bits");
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        char *__far fp;
+
+        fp = (char *__far)bits;
+        Assert((unsigned long)fp == 0xFFFFFFUL, "volatile far cast clears D");
+        bits = 0xFFFFFFUL;
+        fp = (char *__far)bits + 1;
+        Assert((unsigned long)fp == 0UL, "volatile far add wraps");
+        Assert(((char *__far)bits + 1) == (char *__far)0,
+               "runtime far add compares equal");
+        Assert((1 + (char *__far)bits) == (char *__far)0,
+               "runtime far add, constant on the left, compares equal");
+        Assert((unsigned long)((char *__far)0xFFFFFFUL + 1) == 0UL,
+               "constant far add wraps");
+        bits = 0;
+        fp = (char *__far)bits - 1;
+        Assert((unsigned long)fp == 0xFFFFFFUL, "volatile far subtract wraps");
+        fp = (char *__far)0xFFFFFFUL;
+        fp++;
+        Assert((unsigned long)fp == 0UL, "far increment wraps");
+        fp = (char *__far)0xFFFFFFUL;
+        fp += 1;
+        Assert((unsigned long)fp == 0UL, "far compound add wraps");
+    }
+
+    /* Casting a far pointer to an integer keeps 24 value bits. A near
+       pointer cast stays 16 bits. */
+    Assert((unsigned long)(char *__far)0x1FFFFFFUL == 0xFFFFFFUL,
+           "far cast to long clears D");
+    {
+        volatile unsigned long long ll = 0x1FFFFFFULL;
+        Assert((unsigned long)(char *__far)ll == 0xFFFFFFUL,
+               "far cast from long long");
+        Assert((unsigned long)ret_far_ll() == 0xFFFFFFUL,
+               "far return from long long");
+    }
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        char *__far fp;
+        char *__far ip = bits;
+
+        fp = bits;
+        Assert((unsigned long)fp == 0xFFFFFFUL
+               && fp == (char *__far)0xFFFFFFUL,
+               "implicit far assign");
+        Assert((unsigned long)ip == 0xFFFFFFUL
+               && ip == (char *__far)0xFFFFFFUL,
+               "implicit far initializer");
+        gfar = bits;
+        Assert((unsigned long)gfar == 0xFFFFFFUL
+               && gfar == (char *__far)0xFFFFFFUL,
+               "implicit far global assign");
+    }
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        Assert((unsigned long)(char *__far)bits == 0xFFFFFFUL,
+               "volatile far cast to long clears D");
+    }
+    Assert((unsigned)(char *)0x1FFFF == 0xFFFF, "near cast keeps 16 bits");
 
     /* D. Far pointer equality is 24 bits. A load clears D. */
     Assert((char *__far)0x01020304L == (char *__far)0x01020304L, "far equal");

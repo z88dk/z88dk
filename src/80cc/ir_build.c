@@ -561,6 +561,7 @@ static int new_temp(Builder *b, int width)
 }
 
 static int width_for_kind(Kind k);   /* defined below; maths-mode-aware */
+static int emit_acc_int_to_int(Builder *b, int src_v, int ret_w);
 
 /* Allocate a fresh temp of a known KIND, deriving its width from the kind
    (width_for_kind — maths-mode-aware for double/float). The sound counterpart
@@ -574,6 +575,44 @@ static int new_temp_kind(Builder *b, Kind k)
     int w = width_for_kind(k);
     b->f->vregs[v].width = (int16_t)((w > 0) ? w : 2);
     return v;
+}
+
+/* A far pointer is 24 value bits in a 32-bit register. D is padding.
+   The constant cast and the literal scaler already keep it clear.
+   A 4-byte source converted to far, and a far add or subtract, do too. */
+static int mask_far24(Builder *b, int v)
+{
+    int dst;
+    Op *op;
+
+    if (v < 0)
+        return v;
+    dst = new_temp_kind(b, KIND_CPTR);
+    op = ir_op_emit(cur_bb(b), IR_AND);
+    op->dst = dst;
+    op->src[0] = v;
+    op->src[1] = -1;
+    op->imm = 0xffffff;
+    return dst;
+}
+
+static int mask_far_result(Builder *b, int v, const Type *t)
+{
+    if (!t || t->kind != KIND_CPTR)
+        return v;
+    return mask_far24(b, v);
+}
+
+/* Write the masked far value back into v. v is a 32-bit far vreg. */
+static void mask_far24_into(Builder *b, int v)
+{
+    int m;
+
+    if (v < 0 || b->f->vregs[v].width != 4)
+        return;
+    m = mask_far24(b, v);
+    ir_emit_mov(cur_bb(b), v, m);
+    b->f->vregs[v].kind = KIND_CPTR;
 }
 
 /* Integer kinds + _Accum. _Accum ADD/SUB/CMP/NEG are bit-identical
@@ -884,11 +923,13 @@ static int build_address(Builder *b, Node *n)
     return v;
 }
 
-/* `dst` = `ptr` + `k`; `dst` may be `ptr` */
+/* `dst` = `ptr` + `k`; `dst` may be `ptr`. A far sum stays in 24 bits. */
 static void emit_ptr_add(Builder *b, int dst, int ptr, int k)
 {
     Op *op = ir_op_emit(cur_bb(b), IR_ADD);
     op->dst = dst; op->src[0] = ptr; op->src[1] = -1; op->imm = k;
+    if ((Kind)b->f->vregs[dst].kind == KIND_CPTR)
+        mask_far24_into(b, dst);
 }
 
 /* Load or store `v`, the byte or word at `addr` + `off`, near or far. */
@@ -1850,10 +1891,17 @@ static int widen_arg_to_param(Builder *b, int v, Node *a, Type *pt)
     /* Near pointer / narrow value passed to a __far (KIND_CPTR) param:
        build the 4-byte far representation (bank high word = 0) by
        zero-extension, matching an explicit (T *__far) cast — else the
-       callee reads a garbage bank byte. An already-far source keeps
-       its KIND_CPTR. */
+       callee reads a garbage bank byte. A 4-byte source, including one
+       truncated from long long, is masked to 24 bits. */
     if (pt->kind == KIND_CPTR) {
-        if (b->f->vregs[v].width >= 4 || (Kind)b->f->vregs[v].kind == KIND_CPTR) {
+        if (b->f->vregs[v].width > 4
+            && is_acc_int_kind((Kind)b->f->vregs[v].kind)) {
+            v = emit_acc_int_to_int(b, v, 4);
+            if (v < 0) return v;
+        }
+        if (b->f->vregs[v].width == 4)
+            return mask_far24(b, v);
+        if (b->f->vregs[v].width > 4 || (Kind)b->f->vregs[v].kind == KIND_CPTR) {
             b->f->vregs[v].kind = KIND_CPTR;
             return v;
         }
@@ -3954,6 +4002,9 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
             op->src[0] = lhs_v;
             op->src[1] = -1;
             op->imm    = node_int_value(n->right) | shr_arith_bit;
+            if ((k == IR_ADD || k == IR_SUB)
+                && n->left->type && n->left->type->kind == KIND_CPTR)
+                mask_far24_into(b, lhs_v);
             return lhs_v;
         }
         int rhs_v = build_expr(b, n->right);
@@ -3984,6 +4035,9 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
             rhs_v = tmp;
         }
         { Op *o = ir_emit_binop(cur_bb(b), k, lhs_v, lhs_v, rhs_v); o->imm |= shr_arith_bit; }  /* aliased */
+        if ((k == IR_ADD || k == IR_SUB)
+            && n->left->type && n->left->type->kind == KIND_CPTR)
+            mask_far24_into(b, lhs_v);
         return lhs_v;
     }
 
@@ -4000,6 +4054,10 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
         Op *ld_g = ir_op_emit(cur_bb(b), IR_LD_MEM);
         ld_g->dst = loaded_g; ld_g->mem.kind = IR_MEM_SYM;
         ld_g->mem.sym = gsym;
+        if (n->left->type && n->left->type->kind == KIND_CPTR) {
+            ld_g->mem.elem = KIND_CPTR;
+            b->f->vregs[loaded_g].kind = KIND_CPTR;
+        }
         int dst_g = new_temp(b, gv_w);
         b->f->vregs[dst_g].width = (int16_t)gv_w;
         if (clr && gv_w == 4) {
@@ -4033,9 +4091,14 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
             }
             { Op *o = ir_emit_binop(cur_bb(b), k, dst_g, loaded_g, rhs_v); o->imm |= shr_arith_bit; }
         }
+        if ((k == IR_ADD || k == IR_SUB)
+            && n->left->type && n->left->type->kind == KIND_CPTR)
+            dst_g = mask_far24(b, dst_g);
         Op *st_g = ir_op_emit(cur_bb(b), IR_ST_MEM);
         st_g->src[0] = dst_g; st_g->mem.kind = IR_MEM_SYM;
         st_g->mem.sym = gsym;
+        if (n->left->type && n->left->type->kind == KIND_CPTR)
+            st_g->mem.elem = KIND_CPTR;
         return dst_g;
     }
 
@@ -4092,6 +4155,8 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
         }
         { Op *o = ir_emit_binop(cur_bb(b), k, dst, loaded, rhs_v); o->imm |= shr_arith_bit; }
     }
+    if ((k == IR_ADD || k == IR_SUB) && elem_k == KIND_CPTR)
+        dst = mask_far24(b, dst);
     Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
     st->src[0]    = dst;
     st->mem.kind  = IR_MEM_VREG;
@@ -6678,10 +6743,14 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 int old = new_temp(b, lw == 4 ? 4 : 2);
                 ir_emit_mov(cur_bb(b), old, v);
                 EMIT_STEP_LOCAL();
+                if (lk == KIND_CPTR)
+                    mask_far24_into(b, v);
                 return old;
             }
             EMIT_STEP_LOCAL();
             #undef EMIT_STEP_LOCAL
+            if (lk == KIND_CPTR)
+                mask_far24_into(b, v);
             return v;
         }
 
@@ -6704,6 +6773,10 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
             ld->dst       = old_v;
             ld->mem.kind  = IR_MEM_SYM;
             ld->mem.sym   = gsym;
+            if (n->type && n->type->kind == KIND_CPTR) {
+                ld->mem.elem = KIND_CPTR;
+                b->f->vregs[old_v].kind = KIND_CPTR;
+            }
 
             /* A near pointer steps by sizeof(the pointee). */
             int gstride = 1;
@@ -6729,10 +6802,14 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                              new_v, old_v);
             }
 
+            if (n->type && n->type->kind == KIND_CPTR)
+                new_v = mask_far24(b, new_v);
             Op *st = ir_op_emit(cur_bb(b), IR_ST_MEM);
             st->src[0]    = new_v;
             st->mem.kind  = IR_MEM_SYM;
             st->mem.sym   = gsym;
+            if (n->type && n->type->kind == KIND_CPTR)
+                st->mem.elem = KIND_CPTR;
 
             return is_post ? old_v : new_v;
         }
@@ -7563,6 +7640,13 @@ static int build_assign(Builder *b, Node *n)
            scaling in the AST_LITERAL handler. */
         int rhs_v = build_expr_hinted(b, n->right, dst_v);
         if (rhs_v < 0) return -1;
+        /* Long long assigned to a far local: low 32 bits, then the
+           mask below. A width-8 CONV_TRUNC does not produce DEHL. */
+        if (lk == KIND_CPTR && b->f->vregs[rhs_v].width > 4
+            && is_acc_int_kind((Kind)b->f->vregs[rhs_v].kind)) {
+            rhs_v = emit_acc_int_to_int(b, rhs_v, 4);
+            if (rhs_v < 0) return -1;
+        }
         if (rhs_v != dst_v) {
             /* Converge width before the copy: build_expr_hinted may return a
                vreg NARROWER than the integer local (a plain int variable, or a
@@ -7583,11 +7667,17 @@ static int build_assign(Builder *b, Node *n)
                        ? IR_CONV_ZX : IR_CONV_SX);
                 Op *op = ir_op_emit(cur_bb(b), cv);
                 op->dst = dst_v; op->src[0] = rhs_v;
+                if (lk == KIND_CPTR)
+                    mask_far24_into(b, dst_v);
                 return dst_v;
             }
             if (rhs_v != dst_v)
                 ir_emit_mov(cur_bb(b), dst_v, rhs_v);
         }
+        /* Implicit integer-to-far. build_assign does not call build_cast,
+           so a 4-byte RHS would otherwise keep bit 24 in the local. */
+        if (lk == KIND_CPTR)
+            mask_far24_into(b, dst_v);
         return dst_v;
     }
     /* [IR_STORDER] Build the LHS ADDRESS before the RHS value.
@@ -7759,12 +7849,19 @@ static int build_assign(Builder *b, Node *n)
             return rhs_v;
         }
         if (wk == KIND_CPTR) {
+            if (b->f->vregs[rhs_v].width > 4
+                && is_acc_int_kind((Kind)b->f->vregs[rhs_v].kind)) {
+                rhs_v = emit_acc_int_to_int(b, rhs_v, 4);
+                if (rhs_v < 0) return -1;
+            }
             if (b->f->vregs[rhs_v].width < 4) {      /* bank 0 */
                 int wide = new_temp(b, 4);
                 Op *cv = ir_op_emit(cur_bb(b), IR_CONV_ZX);
                 cv->dst = wide; cv->src[0] = rhs_v;
                 rhs_v = wide;
             }
+            if (b->f->vregs[rhs_v].width == 4)
+                rhs_v = mask_far24(b, rhs_v);
             /* __far pointer VALUE store (`fp = q`): write only the
                low 3 bytes (`ld (sym),hl; ld a,e; ld (sym+2),a`) so
                the 4th DEHL byte never clobbers the adjacent global. */
@@ -8376,6 +8473,8 @@ static int build_cast(Builder *b, Node *n)
             tr->dst = bt; tr->src[0] = iv;
             return bt;
         }
+        if (dst_k == KIND_CPTR)
+            return mask_far24(b, iv);
         return iv;
     }
     /* int/char/long → long long (l_i64_{s,u}{int,long}2i64). char
@@ -8411,6 +8510,10 @@ static int build_cast(Builder *b, Node *n)
                 tr->dst = bt; tr->src[0] = iv;
                 return bt;
             }
+            /* Long long to far: the low 32 bits, then clear D. This
+               return is above the KIND_CPTR block, so the mask is here. */
+            if (dst_k == KIND_CPTR)
+                return mask_far24(b, iv);
             return iv;
         }
         /* long long → 5/6/8-byte double (sllong2f/ullong2f): __i64_acc → FA,
@@ -8523,13 +8626,20 @@ static int build_cast(Builder *b, Node *n)
     /* → __far pointer: build the 4-byte DEHL far representation with
        bank (E) and pad (D) = 0. A near pointer / int widens by
        ZERO-extension (the high half is the bank, never a sign
-       extension); an already-4-byte source (far/long) is just
-       reinterpreted. */
+       extension). A 4-byte source is masked to 24 bits: retagging a
+       long would keep bit 24, which a load clears. A wider source
+       is its low 32 bits, masked the same way. Long long is handled
+       above; this is the remaining width. */
     if (dst_k == KIND_CPTR) {
-        if (src_w >= 4) {
-            b->f->vregs[src_v].kind = KIND_CPTR;
-            return src_v;
+        if (src_w > 4) {
+            int iv = src_v;
+            if (is_acc_int_kind(src_k))
+                iv = emit_acc_int_to_int(b, src_v, 4);
+            if (iv < 0) return iv;
+            return mask_far24(b, iv);
         }
+        if (src_w == 4)
+            return mask_far24(b, src_v);
         int dst = new_temp_kind(b, KIND_CPTR);
         Op *op = ir_op_emit(cur_bb(b), IR_CONV_ZX);
         op->dst = dst; op->src[0] = src_v;
@@ -9328,6 +9438,8 @@ static int build_binop_integer(Builder *b, Node *n, OpKind k, int hint)
         op->src[1] = -1;
         op->imm    = imm | shr_arith_bit;
         b->f->vregs[dst].width = (int16_t)dst_w;
+        if (k == IR_ADD || k == IR_SUB)
+            return mask_far_result(b, dst, n->type);
         return dst;
     }
     int r = build_expr(b, rhs);
@@ -9494,6 +9606,8 @@ static int build_binop_integer(Builder *b, Node *n, OpKind k, int hint)
             }
         }
     }
+    if (k == IR_ADD || k == IR_SUB)
+        return mask_far_result(b, dst, n->type);
     return dst;
 }
 
@@ -10035,6 +10149,12 @@ static int build_stmt(Builder *b, Node *n)
                and the intermediate slot. */
             int init_v = build_expr_hinted(b, n->declvar, v);
             if (init_v < 0) return -1;
+            if ((Kind)n->sym->type == KIND_CPTR
+                && b->f->vregs[init_v].width > 4
+                && is_acc_int_kind((Kind)b->f->vregs[init_v].kind)) {
+                init_v = emit_acc_int_to_int(b, init_v, 4);
+                if (init_v < 0) return -1;
+            }
             if (init_v != v) {
                 /* Converge the width before the copy — the same job the
                    OP_ASSIGN path does. A bare MOV from a NARROWER vreg leaves
@@ -10056,6 +10176,10 @@ static int build_stmt(Builder *b, Node *n)
                     ir_emit_mov(cur_bb(b), v, init_v);
                 }
             }
+            /* Same implicit far conversion as OP_ASSIGN. A hinted
+               initialiser writes the integer straight into the local. */
+            if ((Kind)n->sym->type == KIND_CPTR)
+                mask_far24_into(b, v);
         }
         return 0;
     }

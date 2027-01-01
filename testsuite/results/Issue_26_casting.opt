@@ -67,6 +67,7 @@
 	ld	hl,6	;const
 	add	hl,sp
 	call	l_getptr
+	ld	d,0
 	call	l_glong
 	pop	bc
 	call	l_plong

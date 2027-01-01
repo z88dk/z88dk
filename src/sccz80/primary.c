@@ -1381,7 +1381,25 @@ void NormaliseIntegerConstant(LVALUE *lval)
 int docast(LVALUE* lval, LVALUE *dest_lval)
 {
     Kind   t1 = lval->cast_type->kind, t2 = dest_lval->ltype->kind;
-    
+
+    /* A far pointer is 24 value bits in DEHL. D is padding, and a
+       load clears it. The rewrite below treats the pointer as a long,
+       so a constant is masked first and a value already in the
+       registers loses that pad byte. A near pointer is rewritten to
+       int and is not masked here. */
+    if (t2 == KIND_CPTR) {
+        if (dest_lval->is_const) {
+            uint32_t bits = dest_lval->int_const_valid
+                ? (uint32_t)dest_lval->int_const_val & 0xffffffu
+                : (uint32_t)dest_lval->const_val & 0xffffffu;
+            dest_lval->const_val = (zdouble)bits;
+            if (dest_lval->int_const_valid)
+                dest_lval->int_const_val = bits;
+        } else {
+            ol("ld\td,0");
+        }
+    }
+
     if ( t1 == KIND_ARRAY || t1 == KIND_PTR ) {
         t1 = KIND_INT;
     } else if ( t1 == KIND_CPTR ) {
