@@ -188,9 +188,11 @@
 ../../../math/float/mc68882/stdlib/asm_dmul10a.asm
 ../../../math/float/mc68882/stdlib/asm_dmulpow10.asm
 ../../../math/float/mc68882/stdlib/asm_dneg.asm
+../../../math/float/mc68882/stdlib/asm_nan_b.asm
 ../../../math/float/mc68882/stdlib/asm_double16u.asm
 ../../../math/float/mc68882/stdlib/asm_dsigdig.asm
 ../../../math/float/mc68882/stdlib/asm_fpclassify.asm
 ../../../math/float/mc68882/stdlib/derror_einval_zc.asm
+../../../math/float/mc68882/stdlib/derror_pinfnc.asm
 ../../../math/float/mc68882/stdlib/derror_erange_pinfc.asm
 ../../../math/float/mc68882/stdlib/derror_znc.asm
