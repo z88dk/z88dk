@@ -248,6 +248,7 @@ extern double_t __LIB__ poly_callee(double_t x,double_t *d,unsigned int n) __sma
 extern double_t __LIB__ atof(char *);
 __ZPROTO3(void,,ftoa,double_t,d,int,l,char *,b)
 __ZPROTO3(void,,ftoe,double_t,d,int,l,char *,b)
+__ZPROTO3(void,,ftog,double_t,d,int,l,char *,b)
 
 /* Classification functions */
 #define FP_NORMAL   0
