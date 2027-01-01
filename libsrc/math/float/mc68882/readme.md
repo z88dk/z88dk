@@ -36,6 +36,7 @@ You do not need a real FPU to try the library. `z88dk-ticks` has an emulator. Se
 | All functions in `math.h` | Yes |
 | `printf`, `scanf`, `atof` and `strtod` of floats | Yes |
 | sccz80 with the classic library | Yes |
+| `_Float16` and `float` | Yes. `l_f32_f16tof` and `l_f32_ftof16`, the math16 conversion |
 | sdcc | No |
 | The new library | No |
 
@@ -285,4 +286,5 @@ These files come from other z88dk libraries and are not under the MIT licence:
 | `asm/mc68882_dtoa_digits.asm` | `am9511`, Phillip Stevens, Mozilla Public License 2.0 |
 | `asm/mc68882_dtoa_sgnabs.asm` | `math32`, Phillip Stevens, Mozilla Public License 2.0 |
 | `c/sccz80/dloadb.asm` | `am9511`, z88dk licence |
+| `c/sccz80/l_f32_conv_float.asm` | `math16` `asm_f16_f32.asm`, Phillip Stevens, Mozilla Public License 2.0 |
 | `include/math/math_mc68882.h` | `math_math32.h`, z88dk licence |

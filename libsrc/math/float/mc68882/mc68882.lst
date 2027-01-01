@@ -128,6 +128,7 @@
 ../../../math/float/mc68882/c/sccz80/l_f32_conv.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_div.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_eq.asm
+../../../math/float/mc68882/c/sccz80/l_f32_conv_float.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_f2long.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_ge.asm
 ../../../math/float/mc68882/c/sccz80/l_f32_gt.asm
