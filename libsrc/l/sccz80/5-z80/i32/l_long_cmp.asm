@@ -34,92 +34,63 @@ PUBLIC l_long_cmp
 
 l_long_cmp:
 
-   ; computes (primary - secondary)
+   ; compares primary to secondary (as if primary - secondary, but doing partial delta)
    ;
    ; dehl  = secondary
    ; stack = primary, return address 1, return address 2
    ;
-   ; A difference of unlike signs can wrap, so its sign bit is not the
-   ; comparison. Same signs cannot wrap: one sign test, then the subtract.
-
-   ld a,d                      ; secondary sign
-
-   pop bc                      ; bc = return address 2
+   ; The high bytes decide first. Equal high bytes mean equal signs, so the
+   ; remaining bytes can be compared unsigned. Every path returns on the
+   ; caller's register bank with hl = 1.
 
    exx
-
-   pop bc                      ; bc = return address 1
-
-   pop hl
-   pop de                      ; dehl = primary
-
-   xor d                       ; bit 7 set when the signs differ
-   jp m,l_long_cmp_unalike
-
-   push bc                     ; save return address 1
-   ld a,l
-
+   pop de                      ; de' = return address 2
+   pop hl                      ; hl' = return address 1
+   pop bc                      ; bc' = lsw of primary
    exx
 
-   push bc                     ; save return address 2
+   pop bc                      ; msw of primary
+   ld a,b
+   sub d
+   jr z,l_long_cmp_msw_equal   ; high bytes equal
 
-   sub l
-   ld l,a
-
+   ; first byte differs. The sign bit of the partial delta is the comparison
+   ; unless the 8-bit subtraction overflowed; the carry is then flipped.
    exx
-   ld a,h
+   push hl                     ; return address 1
+   push de                     ; return address 2
    exx
-
-   sbc a,h
-   ld h,a
-
-   exx
-   ld a,e
-   exx
-
-   sbc a,e
-   ld e,a
-
-   exx
-   ld a,d
-   exx
-
-   sbc a,d
-   ld d,a
-
-   ; dehl = result, a = d
-   add a,a
-   jp C, negative
-
-positive:
-
-   ld a,d
-   or e
-   or h
-   or l
    ld hl,1
+   rla                         ; cf=sign bit of delta, zf=0, p/v preserved
+   ret po                      ; correct result when no overflow
+   ccf
    ret
 
-negative:
+l_long_cmp_msw_equal:
+   ; high byte equal, so b == d and the signs agree; d is free.
+   ld a,c
+   cp e                        ; second byte compare
+   ld a,h                      ; a = third byte of secondary
+   ld d,l                      ; save fourth byte of secondary
+   jr nz,l_long_cmp_ret_main
 
-   ; High byte 0x80: add a,a sets Z and C even when the low bytes are
-   ; nonzero (INT_MIN - -1). inc clears Z and leaves C set. add a,a of
-   ; a negative byte is even, so inc cannot set Z.
-   inc a
+   exx
+   push hl                     ; return address 1
+   push de                     ; return address 2
+   cp b                        ; third byte compare in reversed order
+   ccf
+   ld a,c                      ; a = fourth byte of primary
+   exx
    ld hl,1
+   ret nz
+
+   cp d                        ; fourth byte compare = final flags
    ret
 
-l_long_cmp_unalike:
-
-   ; Carry set when primary is negative, which means primary < secondary.
-   ; add a,a of 0x00 or 0x80 sets Z; inc clears it and leaves carry alone.
-   push bc                     ; return address 1
-   ld a,d
+l_long_cmp_ret_main:
    exx
-   push bc                     ; return address 2
-   add a,a
-   jr nz,l_long_cmp_unalike_ret
-   inc a
-l_long_cmp_unalike_ret:
+   push hl
+   push de
+   exx
    ld hl,1
    ret

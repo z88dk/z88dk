@@ -319,6 +319,67 @@ void test_long_compare_i32_boundary()
     Assert(a <= a, "INT_MIN <= INT_MIN");
 }
 
+void test_long_compare_partial_bytes()
+{
+    volatile long a, b, base;
+
+    /* MSB differs, same positive sign */
+    a = 0x01000000L; b = 0x02000000L;
+    Assert(a < b, "01 00 00 00 < 02 00 00 00");
+    Assert(a <= b, "01 00 00 00 <= 02 00 00 00");
+    Assert((a > b) == 0, "01 00 00 00 > 02 00 00 00");
+    Assert((a >= b) == 0, "01 00 00 00 >= 02 00 00 00");
+    Assert(b > a, "02 00 00 00 > 01 00 00 00");
+    Assert((b < a) == 0, "02 00 00 00 < 01 00 00 00");
+    Assert(a != b, "01 00 00 00 != 02 00 00 00");
+
+    /* MSB differs, same negative sign */
+    a = -0x01000000L; b = -0x02000000L;
+    Assert(a > b, "ff 00 00 00 > fe 00 00 00");
+    Assert(a >= b, "ff 00 00 00 >= fe 00 00 00");
+    Assert((a < b) == 0, "ff 00 00 00 < fe 00 00 00");
+    Assert((a <= b) == 0, "ff 00 00 00 <= fe 00 00 00");
+    Assert(b < a, "fe 00 00 00 < ff 00 00 00");
+
+    /* MSB differs, unlike signs */
+    a = -1L; b = 0x01000000L;
+    Assert(a < b, "-1 < 01 00 00 00");
+    Assert((a > b) == 0, "-1 > 01 00 00 00");
+    Assert(b > a, "01 00 00 00 > -1");
+    Assert((b < a) == 0, "01 00 00 00 < -1");
+
+    /* second byte differs, lower bytes opposite extremes */
+    a = 0x00010000L; b = 0x0000ffffL;
+    Assert(a > b, "00 01 00 00 > 00 00 ff ff");
+    Assert(a >= b, "00 01 00 00 >= 00 00 ff ff");
+    Assert((a < b) == 0, "00 01 00 00 < 00 00 ff ff");
+    Assert((a <= b) == 0, "00 01 00 00 <= 00 00 ff ff");
+    Assert(b < a, "00 00 ff ff < 00 01 00 00");
+
+    /* third byte differs, fourth byte opposite extremes */
+    a = 0x12340100L; b = 0x123400ffL;
+    Assert(a > b, "12 34 01 00 > 12 34 00 ff");
+    Assert((a < b) == 0, "12 34 01 00 < 12 34 00 ff");
+    Assert(b <= a, "12 34 00 ff <= 12 34 01 00");
+    Assert((b > a) == 0, "12 34 00 ff > 12 34 01 00");
+
+    /* fourth byte differs, negative prefix bytes above equal */
+    base = -0x01000000L;
+    a = base + 1L; b = base;
+    Assert(a > b, "ff 00 00 01 > ff 00 00 00");
+    Assert((a < b) == 0, "ff 00 00 01 < ff 00 00 00");
+    Assert(b < a, "ff 00 00 00 < ff 00 00 01");
+
+    /* equal non-zero values */
+    a = 0x12345678L; b = a;
+    Assert(a == b, "12 34 56 78 == 12 34 56 78");
+    Assert((a != b) == 0, "12 34 56 78 != 12 34 56 78");
+    Assert(a <= b, "12 34 56 78 <= 12 34 56 78");
+    Assert(a >= b, "12 34 56 78 >= 12 34 56 78");
+    Assert((a < b) == 0, "12 34 56 78 < 12 34 56 78");
+    Assert((a > b) == 0, "12 34 56 78 > 12 34 56 78");
+}
+
 int suite_compare()
 {
     suite_setup("Compare Tests");
@@ -327,6 +388,7 @@ int suite_compare()
     suite_add_test(test_int_boundaries);
     suite_add_test(test_long_compare);
     suite_add_test(test_long_compare_i32_boundary);
+    suite_add_test(test_long_compare_partial_bytes);
     suite_add_test(test_long_compare_issue2311);
     suite_add_test(test_ulong_compare_0x1000_0xffff9000);
     suite_add_test(test_ulong_compare_0x1000_0xf0009000);

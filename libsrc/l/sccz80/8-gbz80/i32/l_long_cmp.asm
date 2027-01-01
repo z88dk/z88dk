@@ -21,59 +21,30 @@ PUBLIC l_long_cmp
 ;           C/NC = sign of difference [set if secondary > primary]
 ;           hl = 1
 ;
-; Code takes secondary from primary
+; Compare the sign-biased MSB first; when it is equal the remaining
+; bytes compare unsigned from byte 2 down to byte 0.
 
 .l_long_cmp
-    ld      bc,hl       ;get the lower 16 into bc
-    ld      hl,sp+7     ;primary sign byte. Borrow is not live yet.
-    ld      a,(hl)
-    xor     d           ;bit 7 set when the signs differ
-    add     a,a
-    jp      C,l_long_cmp_unalike
-    ld      hl,sp+4     ;points to i32 on stack
-
-    ld      a,(hl+)
-    sub     a,c
-    ld      c,a
-
-    ld      a,(hl+)
-    sbc     a,b
-    ld      b,a
-
-    ld      a,(hl+)
-    sbc     a,e
-    ld      e,a
-
-    ld      a,(hl)
-    sbc     a,d
+    ld      bc,hl       ;park secondary low word (B=byte1, C=byte0)
+    ld      hl,sp+7     ;points to primary msb
+    ld      a,d         ;bias secondary msb into unsigned order
+    xor     0x80
     ld      d,a
+    ld      a,(hl)      ;bias primary msb into unsigned order
+    xor     0x80
+    cp      d           ;signed MSB comparison
+    jr      nz,l_long_cmp_done
+    dec     hl
+    ld      a,(hl-)     ;byte 2, decrement to byte 1
+    cp      e
+    jr      nz,l_long_cmp_done
+    ld      a,(hl-)     ;byte 1, decrement to byte 0
+    cp      b
+    jr      nz,l_long_cmp_done
+    ld      a,(hl)      ;byte 0
+    cp      c
 
-; ATP we have done the comparison and are left with debc = result of
-; primary - secondary, if we have a negative sign then secondary > primary
-; Same signs only: unlike signs were split out above, because the
-; difference can wrap.
-    add     a,a
-    jp      C,l_long_cmp1
-
-; Primary was larger, return NC
-    ld      a,d
-    or      e
-    or      b
-    or      c
-    scf
-    ccf
-    jp      l_long_cmp2
-
-; Secondary was larger, return C
-.l_long_cmp1
-    ld      a,d
-    or      e
-    or      b
-    or      c
-    scf
-
-; We need to preserve flags in af
-.l_long_cmp2
+.l_long_cmp_done
     pop     bc          ;get returns
     pop     de
     pop     hl          ;pop i32
@@ -83,10 +54,3 @@ PUBLIC l_long_cmp
 
     ld      hl,1        ;saves some mem in comparison functions
     ret
-
-; Signs differ. HL still addresses the primary sign byte.
-; gbz80 rlca forces Z clear and copies bit 7 into carry.
-.l_long_cmp_unalike
-    ld      a,(hl)
-    rlca
-    jp      l_long_cmp2
