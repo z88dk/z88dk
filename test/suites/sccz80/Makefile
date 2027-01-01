@@ -1409,7 +1409,7 @@ test_shiftxor_asm: shiftxor.c
 	check_wide "$$d/o2.opt" nowide; \
 	twice "$$d/o0.opt" idx_op 'ld[[:space:]]+hl,_buf$$'; \
 	twice "$$d/o0.opt" mem_op 'ld[[:space:]]+hl,_gst$$'; \
-	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
+	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)([[:space:]]*;volatile)?$$'; \
 	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
 	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
 	twice "$$d/o0.opt" v_arrow_ptr 'ld[[:space:]]+hl,\(_vmem_p\)$$'; \

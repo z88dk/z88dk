@@ -190,9 +190,9 @@
 ; Function main flags 0x00000000 __stdc 
 ; int main()
 ._main
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
 	call	_p_plain
 	pop	bc
@@ -209,9 +209,9 @@
 
 
 .i_4
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
 	call	_p_smallc
 	pop	bc
@@ -228,9 +228,9 @@
 
 
 .i_5
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
 	call	_p_stdc
 	pop	bc
@@ -247,9 +247,9 @@
 
 
 .i_6
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
 	call	_p_callee
 	ld	de,34
@@ -264,7 +264,7 @@
 
 
 .i_7
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	call	_p_fast
 	ld	de,30
 	and	a
@@ -278,9 +278,9 @@
 
 
 .i_8
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
 	call	_p_sdcc
 	pop	bc
@@ -297,9 +297,9 @@
 
 
 .i_9
-	ld	hl,(_B)
+	ld	hl,(_B)	;volatile
 	push	hl
-	ld	hl,(_A)
+	ld	hl,(_A)	;volatile
 	push	hl
 	call	_p_omit
 	pop	bc
