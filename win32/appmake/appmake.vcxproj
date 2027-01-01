@@ -28,6 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\appmake\abc80.c" />
+    <ClCompile Include="..\..\src\appmake\abc800.c" />
     <ClCompile Include="..\..\src\appmake\ace-tap.c" />
     <ClCompile Include="..\..\src\appmake\adam.c" />
     <ClCompile Include="..\..\src\appmake\alphatp2.c" />
