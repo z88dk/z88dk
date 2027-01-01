@@ -248,6 +248,6 @@ test_daimath32.bin: $(FPSOURCES)
 	$(runtest)
 
 clean:
-	rm -f *.bin *.map *.lis *.err $(FPOBJECTS) $(FIXOBJECTS) zcc_opt.def *~
+	rm -f *.bin *.com *.map *.lis *.err $(FPOBJECTS) $(FIXOBJECTS) zcc_opt.def *~
 	rm -f .ticks_history.txt
 	rm -rf specials

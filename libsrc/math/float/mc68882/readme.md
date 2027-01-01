@@ -36,7 +36,7 @@ You do not need a real FPU to try the library. `z88dk-ticks` has an emulator. Se
 | All functions in `math.h` | Yes |
 | `printf`, `scanf`, `atof` and `strtod` of floats | Yes |
 | sccz80 with the classic library | Yes |
-| `_Float16` and `float` | Yes. `l_f32_f16tof` and `l_f32_ftof16`, the math16 conversion |
+| `_Float16` and `float` | `l_f32_f16tof` and `l_f32_ftof16`. Normal finite values round-trip and match host `_Float16`. See **Half-float conversion** |
 | sdcc | No |
 | The new library | No |
 
@@ -49,6 +49,18 @@ sdcc and the new library are not supported.
 | `mc68882.lib` | Z80 |
 | `mc68882_ixiy.lib` | Z80, with the IX and IY registers exchanged |
 | `mc68882_z180.lib` | Z180 |
+
+### Half-float conversion
+
+`l_f32_f16tof` and `l_f32_ftof16` use the math16 conversion. In this conversion, these edge cases follow math16:
+
+- A subnormal number becomes zero.
+- A half quiet NaN (`0x7e00`) becomes +Inf.
+- Float +Inf becomes `0x7c80`. Float -Inf becomes `0xfc80`.
+- The maximum finite float (`0x7f7fffff`) becomes a NaN.
+- A halfway overflow becomes the maximum finite half.
+- A tie rounds away from the IEEE tie-to-even rule.
+- An all-ones float NaN (`0x7fffffff`) becomes zero.
 
 ## Hardware
 
