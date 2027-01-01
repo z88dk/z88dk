@@ -29,6 +29,14 @@ static int *volatile iq;
 static struct S5 *volatile spa;
 static struct S5 *volatile spb;
 static char *__far volatile vfp;
+static unsigned long far_shift_chain =
+    (unsigned long)(((char *__far)0xFFFFFFUL << 0) + 1);
+
+static char *__far ret_far_ll(void)
+{
+    volatile unsigned long long x = 0x1FFFFFFULL;
+    return x;
+}
 
 static long neg_uc(unsigned char c) { return (long)-c; }
 static long com_uc(unsigned char c) { return (long)~c; }
@@ -343,6 +351,13 @@ void test_conv(void)
     /* A constant far shift uses the 32-bit register, then 24 value bits. */
     Assert((unsigned long)((char *__far)0x800000UL >> 1) == 0x400000UL,
            "far constant shift");
+    Assert((unsigned long)(((char *__far)0xFFFFFFUL << 0) + 1) == 0UL,
+           "far shift then add wraps");
+    Assert((((char *__far)0xFFFFFFUL << 0) + 1) == (char *__far)0,
+           "far shift then add compares as a far pointer");
+    Assert((unsigned long)((((char *__far)0xFFFFFFUL + 1) << 0)) == 0UL,
+           "far add then shift wraps");
+    Assert(far_shift_chain == 0UL, "static far shift then add wraps");
     Assert((unsigned long)(0x800000UL >> 1) == 0x400000UL,
            "long shift of the same bits");
     {
@@ -371,6 +386,13 @@ void test_conv(void)
        pointer cast stays 16 bits. */
     Assert((unsigned long)(char *__far)0x1FFFFFFUL == 0xFFFFFFUL,
            "far cast to long clears D");
+    {
+        volatile unsigned long long ll = 0x1FFFFFFULL;
+        Assert((unsigned long)(char *__far)ll == 0xFFFFFFUL,
+               "far cast from long long");
+        Assert((unsigned long)ret_far_ll() == 0xFFFFFFUL,
+               "far return from long long");
+    }
     {
         volatile unsigned long bits = 0x1FFFFFFUL;
         Assert((unsigned long)(char *__far)bits == 0xFFFFFFUL,

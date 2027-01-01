@@ -693,11 +693,11 @@ static int64_t fold_integer_result(int64_t value, const Type *type)
    signed. Parse-time fold runs before node->type is stamped. */
 static Type *fold_shift_type(const Type *stamped, const Type *left)
 {
-    /* A far pointer shifts in the 32-bit register. The result is not
-       type_int: that mask keeps only the low 16 bits. The value itself
-       is then reduced to 24 bits. */
+    /* A far pointer shifts in the 32-bit register, then keeps 24 value
+       bits. The result stays a far pointer: typing it unsigned long
+       makes a later add keep bit 24. */
     if (left && left->kind == KIND_CPTR)
-        return type_ulong;
+        return (Type *)left;
     if (stamped && kind_is_integer(stamped->kind) && stamped->kind != KIND_CHAR)
         return (Type *)stamped;
     if (left && left->kind == KIND_CHAR)
@@ -1264,11 +1264,8 @@ Node *ast_fold_constants(Node *node)
                         l = fold_signed_bits(L), r = fold_signed_bits(R);
                     if (try_fold_binop(fold_op, l, r, &v)) {
                         Type *t = fold_shift_type(node->type, L->type);
-                        /* Register width first (32 bits for a far pointer),
-                           then the 24-bit value. */
+                        /* A far result type masks to 24 bits here. */
                         v = fold_integer_result(v, t);
-                        if (L->type && L->type->kind == KIND_CPTR)
-                            v = fold_integer_result(v, L->type);
                         return fold_int_literal(node, t, (uint64_t)v);
                     }
                 } else if ((L->type && !kind_is_integer(L->type->kind))

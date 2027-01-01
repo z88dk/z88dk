@@ -561,6 +561,7 @@ static int new_temp(Builder *b, int width)
 }
 
 static int width_for_kind(Kind k);   /* defined below; maths-mode-aware */
+static int emit_acc_int_to_int(Builder *b, int src_v, int ret_w);
 
 /* Allocate a fresh temp of a known KIND, deriving its width from the kind
    (width_for_kind — maths-mode-aware for double/float). The sound counterpart
@@ -1890,9 +1891,14 @@ static int widen_arg_to_param(Builder *b, int v, Node *a, Type *pt)
     /* Near pointer / narrow value passed to a __far (KIND_CPTR) param:
        build the 4-byte far representation (bank high word = 0) by
        zero-extension, matching an explicit (T *__far) cast — else the
-       callee reads a garbage bank byte. An already-far source keeps
-       its KIND_CPTR. */
+       callee reads a garbage bank byte. A 4-byte source, including one
+       truncated from long long, is masked to 24 bits. */
     if (pt->kind == KIND_CPTR) {
+        if (b->f->vregs[v].width > 4
+            && is_acc_int_kind((Kind)b->f->vregs[v].kind)) {
+            v = emit_acc_int_to_int(b, v, 4);
+            if (v < 0) return v;
+        }
         if (b->f->vregs[v].width == 4)
             return mask_far24(b, v);
         if (b->f->vregs[v].width > 4 || (Kind)b->f->vregs[v].kind == KIND_CPTR) {
@@ -8447,6 +8453,8 @@ static int build_cast(Builder *b, Node *n)
             tr->dst = bt; tr->src[0] = iv;
             return bt;
         }
+        if (dst_k == KIND_CPTR)
+            return mask_far24(b, iv);
         return iv;
     }
     /* int/char/long → long long (l_i64_{s,u}{int,long}2i64). char
@@ -8482,6 +8490,10 @@ static int build_cast(Builder *b, Node *n)
                 tr->dst = bt; tr->src[0] = iv;
                 return bt;
             }
+            /* Long long to far: the low 32 bits, then clear D. This
+               return is above the KIND_CPTR block, so the mask is here. */
+            if (dst_k == KIND_CPTR)
+                return mask_far24(b, iv);
             return iv;
         }
         /* long long → 5/6/8-byte double (sllong2f/ullong2f): __i64_acc → FA,
@@ -8596,11 +8608,15 @@ static int build_cast(Builder *b, Node *n)
        ZERO-extension (the high half is the bank, never a sign
        extension). A 4-byte source is masked to 24 bits: retagging a
        long would keep bit 24, which a load clears. A wider source
-       stays a retag. */
+       is its low 32 bits, masked the same way. Long long is handled
+       above; this is the remaining width. */
     if (dst_k == KIND_CPTR) {
         if (src_w > 4) {
-            b->f->vregs[src_v].kind = KIND_CPTR;
-            return src_v;
+            int iv = src_v;
+            if (is_acc_int_kind(src_k))
+                iv = emit_acc_int_to_int(b, src_v, 4);
+            if (iv < 0) return iv;
+            return mask_far24(b, iv);
         }
         if (src_w == 4)
             return mask_far24(b, src_v);
