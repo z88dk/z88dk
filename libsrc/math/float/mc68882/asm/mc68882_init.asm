@@ -18,7 +18,8 @@
 
     ; The program before this one may have been stopped in the middle of an
     ; instruction. The FPU does not always show it: one that waits for its
-    ; result to be fetched reads as idle. So reset it whatever it answers.
+    ; result to be fetched reads as idle. 0xFF/0xFF means there is no chip
+    ; and is not counted. Every other answer is a reset.
     ;
     ; uses  : af, bc, hl
 
