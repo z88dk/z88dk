@@ -496,6 +496,12 @@ int match(char* ins, int inlen, char* pat, char** vars)
 {
     char *p, lin[MAXLINE], *start = pat;
     char* iend = ins + inlen;
+
+    /* A ;volatile-stamped instruction is opaque to every peephole unless
+       the pattern names the stamp. copt cannot see types, and a rule that
+       matches through a wildcard would drop the load or its stamp. */
+    if (strstr(ins, ";volatile") != NULL && strstr(pat, ";volatile") == NULL)
+        return 0;
 #ifdef USE_REGEXP
     char re[MAXLINE]; /* regular expression */
     char* istart = ins;

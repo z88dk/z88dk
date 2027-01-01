@@ -24,6 +24,7 @@ int primary(LVALUE* lval)
 
     if (cmatch('(')) {
         int   pure = 1;
+        int   operand_side_effects = 0;
         char *before, *start;
 
         enter_paren_nest();
@@ -36,9 +37,20 @@ int primary(LVALUE* lval)
 
         c_addroff_term = 0;
         for (;;) {
+            int more;
+
             setstage(&before, &start);
             k = heir1(lval);
-            if (!cmatch(','))
+            more = cmatch(',');
+            /* A discarded operand is not an lvalue conversion, but a
+               volatile lvalue still has to be read. Emit that load
+               before the next operand replaces the primary. */
+            if (more && k && lval->ltype && lval->ltype->isvolatile)
+                rvalue(lval);
+            /* rvalue() marks a volatile read; a later operand resets
+               the LVALUE flag, so accumulate after that load. */
+            operand_side_effects |= lval->has_side_effect;
+            if (!more)
                 break;
             if (lval->is_const) {
                 if (before)
@@ -51,6 +63,10 @@ int primary(LVALUE* lval)
             lval->is_const = 0;
             lval->int_const_valid = 0;
         }
+        /* The last operand's parse reset the flag an earlier operand
+           set; the comma's value carries every operand's evaluation. */
+        if (operand_side_effects)
+            lval->has_side_effect = 1;
         c_addroff_term = saved_term;
         }
         leave_paren_nest();
@@ -305,8 +321,9 @@ zdouble calc(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return left < 0 ? -1 : 0;
         }
@@ -355,8 +372,9 @@ zdouble calcun(
         return (left > right);
     else if (oper == asr) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Right shifting by more than size of object, changed to zero");
             return 0;
         }
@@ -385,8 +403,9 @@ zdouble CalcStand(
         return (left * right);
     else if (oper == asl) {
         int width = left_kind == KIND_LONGLONG ? 64 : left_kind == KIND_LONG ? 32 : 16;
-        /* A count at or above the width discards the operand. */
-        if (right >= width) {
+        /* A negative count is undefined. Saturate it like a count at
+           or above the width, and do not shift by it on the host. */
+        if (right < 0 || right >= width) {
             warningfmt("limited-range", "Left shifting by more than size of object, changed to zero");
             return 0;
         }
@@ -726,6 +745,8 @@ void prestep(
     } else {
         int saved = 0;  // Have we saved a pointer on the stack
 
+        /* The store below is a side effect of this expression's value. */
+        lval->has_side_effect = 1;
         if (lval->indirect_kind) {
             saved = 1;
             save_stacked_pointer(lval);
@@ -853,7 +874,10 @@ void poststep(
         needlval();
     } else if (lval->ltype && lval->ltype->isbool) {
         poststep_bool(lval, step);
+        lval->has_side_effect = 1;
     } else {
+        /* The store below is a side effect of this expression's value. */
+        lval->has_side_effect = 1;
         if (lval->indirect_kind) {
             save_stacked_pointer(lval);
         }
@@ -1011,9 +1035,20 @@ void smartstore(LVALUE* lval)
 
 void rvalue(LVALUE* lval)
 {
+    int isvolatile = lval->ltype && lval->ltype->isvolatile;
+    int saved_volatile_output;
+
+    /* Reading a volatile lvalue is an observable side effect. Mark the
+       load so a consumer that can truncate staged code keeps it, and
+       keep copt from folding the emitted read away. */
+    if (isvolatile)
+        lval->has_side_effect = 1;
     if ( lval->symbol && lval->symbol->isassigned == NO && buffer_fps_num == 0 ) {
         warningfmt("maybe-uninitialized","Variable '%s' may be used before initialisation", lval->symbol->name);
     }
+    saved_volatile_output = volatile_output;
+    if (isvolatile)
+        volatile_output = saved_volatile_output + 1;
     if (lval->symbol && (lval->symbol->type == KIND_PORT8  || lval->symbol->type == KIND_PORT16) ) {
         gen_intrinsic_in(lval->symbol);
     } else if (lval->symbol && lval->indirect_kind == KIND_NONE) {
@@ -1021,29 +1056,143 @@ void rvalue(LVALUE* lval)
     } else {           
         gen_load_indirect(lval);
     }
+    volatile_output = saved_volatile_output;
     if (lval->cast_type ) docast(lval, lval);
 }
 
-/* Check the comparison range, try to determine always true/false conditions */
-int check_range(LVALUE *lval, int32_t min_value, int32_t max_value) 
+/* Width of a stored integer type. 0 means the type has no usable width. */
+static int operand_bits(const Type *type)
 {
-    int always = -1;
-    void (*oper)(LVALUE *lva) = lval->binop;
+    if (!type || type->size <= 0 || type->size > 8)
+        return 0;
+    return type->size * 8;
+}
 
-    if ( ( oper == zlt && lval->const_val > max_value) ||
-        (oper == zle && lval->const_val > max_value ) ||
-        ( oper == zgt && lval->const_val < min_value) ||
-        ( oper == zge && lval->const_val <= min_value) ||
-        ( oper == zne && (lval->const_val < min_value || lval->const_val > max_value)) ) {
-        always = 1;
-    } else if ( (oper == zlt && lval->const_val < min_value) ||
-                (oper == zle && lval->const_val < min_value ) ||
-                (oper == zgt && lval->const_val > max_value) ||
-                (oper == zge && lval->const_val >= max_value) ||
-                ( oper == zeq && (lval->const_val < min_value || lval->const_val > max_value)) ) {
-        always = 0;
+static uint64_t low_mask(int bits)
+{
+    if (bits >= 64)
+        return UINT64_MAX;
+    if (bits <= 0)
+        return 0;
+    return (UINT64_C(1) << bits) - 1;
+}
+
+/* Constant bits in its own type. Prefer the exact integer; zdouble is only
+   a fallback, and it is exact for every value this fold sees up to 2^53. */
+static uint64_t constant_bits(const LVALUE *value)
+{
+    int bits = operand_bits(value->ltype);
+    uint64_t raw;
+
+    if (bits <= 0)
+        bits = 64;
+    if (value->int_const_valid)
+        raw = value->int_const_val;
+    else
+        raw = (uint64_t)(int64_t)value->const_val;
+    return raw & low_mask(bits);
+}
+
+static int64_t constant_signed(const LVALUE *value)
+{
+    int bits = operand_bits(value->ltype);
+    uint64_t low = constant_bits(value);
+
+    if (bits <= 0 || bits >= 64)
+        return (int64_t)low;
+    if (value->ltype && value->ltype->isunsigned)
+        return (int64_t)low;
+    if (low & (UINT64_C(1) << (bits - 1)))
+        return (int64_t)(low | ~low_mask(bits));
+    return (int64_t)low;
+}
+
+/* Value of the constant after conversion to an unsigned type of `width` bits. */
+static uint64_t constant_mod_unsigned(const LVALUE *value, int width)
+{
+    if (value->ltype && value->ltype->isunsigned)
+        return constant_bits(value) & low_mask(width);
+    return (uint64_t)constant_signed(value) & low_mask(width);
+}
+
+static int compare_outside(void (*oper)(LVALUE *), int above)
+{
+    if (above) {
+        if (oper == zlt || oper == zle || oper == zne)
+            return 1;
+        if (oper == zgt || oper == zge || oper == zeq)
+            return 0;
+    } else {
+        if (oper == zgt || oper == zge || oper == zne)
+            return 1;
+        if (oper == zlt || oper == zle || oper == zeq)
+            return 0;
     }
-    return always;
+    return -1;
+}
+
+/* Fold lhs OP constant when every value of lhs, after the usual arithmetic
+   conversions, compares the same way. The constant is converted into that
+   common type first: (int)INT_MIN against an unsigned int of the same rank
+   is 32768u, inside the unsigned range, and must not fold. A signed value
+   converted to a wider unsigned type occupies two intervals, so a constant
+   in the gap is not folded. Equality at either end of one interval stays
+   unfolded. Same rule as 80cc range_elide_compare. */
+int check_range(LVALUE *lval, const Type *lhs)
+{
+    int cw, cu;
+    int lb;
+    void (*oper)(LVALUE *) = lval->binop;
+
+    if (!lhs || !lval->ltype || !kind_is_integer(lhs->kind)
+        || !kind_is_integer(lval->ltype->kind))
+        return -1;
+    lb = operand_bits(lhs);
+    if (lb <= 0)
+        return -1;
+    common_integer(lhs, lval->ltype, &cw, &cu);
+    if (cw <= 0)
+        return -1;
+
+    /* Sign-extended negatives and the non-negative values are not one
+       interval. `<` is not the same answer for both. */
+    if (cu && !lhs->isunsigned && lb < cw)
+        return -1;
+
+    if (cu) {
+        uint64_t hi = lhs->isunsigned ? (low_mask(lb) & low_mask(cw))
+                                      : low_mask(cw);
+        uint64_t cmod = constant_mod_unsigned(lval, cw);
+
+        if (cmod > hi)
+            return compare_outside(oper, 1);
+        return -1;
+    }
+
+    {
+        int64_t lo, hi, cs;
+
+        if (lhs->isunsigned) {
+            /* An unsigned 64-bit value does not fit in a signed common type
+               on this target; usual arithmetic conversions keep it unsigned. */
+            if (lb >= 63)
+                return -1;
+            lo = 0;
+            hi = (int64_t)low_mask(lb);
+        } else if (lb >= 64) {
+            lo = INT64_MIN;
+            hi = INT64_MAX;
+        } else {
+            lo = -(int64_t)(UINT64_C(1) << (lb - 1));
+            hi = (int64_t)((UINT64_C(1) << (lb - 1)) - 1);
+        }
+        cs = constant_signed(lval);
+        if (cs > hi)
+            return compare_outside(oper, 1);
+        if (cs < lo)
+            return compare_outside(oper, 0);
+    }
+    return -1;
 }
 
 #define CHECK(v, min, max) do { \
@@ -1152,6 +1301,13 @@ int constexpr(double *val, Kind *type, int flag)
     return constexpr_exact(val, NULL, NULL, type, flag, NULL);
 }
 
+/* Pointer scaling wraps. A signed host multiply of a large index is
+   undefined; the low 32 bits are the offset stored in an int. */
+static int scale_wrapped(int val, int step)
+{
+    return (int)(uint32_t)((uint64_t)(uint32_t)val * (uint64_t)(uint32_t)step);
+}
+
 /*
  * scale constant value according to type
  */
@@ -1162,15 +1318,15 @@ void cscale(Type *type, int* val)
        array keeps the size/len formula below. */
     if (ispointer(type) && type->ptr && type->ptr->kind == KIND_ARRAY
         && type->ptr->size > 0) {
-        *val *= type->ptr->size;
+        *val = scale_wrapped(*val, type->ptr->size);
         return;
     }
     if ( type->size == -1 || ispointer(type)) { 
         // It's an array of unknown length
-        *val *= type->ptr->size / type->ptr->len;
+        *val = scale_wrapped(*val, type->ptr->size / type->ptr->len);
         return;
     }
-    *val *= type->size / type->len;
+    *val = scale_wrapped(*val, type->size / type->len);
 }
 
 

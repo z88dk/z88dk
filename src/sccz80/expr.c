@@ -23,8 +23,10 @@ static int        heir8(LVALUE *lval);
 static int        heir9(LVALUE *lval);
 static int        heirb(LVALUE *lval);
 static SYMBOL    *deref(LVALUE *lval, char isaddr);
-static Type      *qualify_member(Type *type);
+static Type      *qualify_member(Type *type, int isconst, int isvolatile);
 static int        member_parent_const(LVALUE *lval, Type *view);
+static int        member_parent_volatile(Type *view);
+static void       carry_arm_to_int(LVALUE *arm);
 
 
 /* The value of an array in far memory is a far pointer to its first element */
@@ -38,15 +40,33 @@ static void decay_far_array(LVALUE *lval)
     }
 }
 
-Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
-                      int *ival_valid, Type **type)
+/* Parse one expression into the value fields.
+   `whole` is set for an argument or initialiser value: only then does
+   the far-array decay, the __far struct diagnostic, the hex-constant
+   note and the wide-pointer-cast flag belong to this parse.
+   A subscript index (whole == 0) converts a comparison carry to int
+   before scaling. It keeps three former omissions:
+   - decay_far_array: an array-typed index is already invalid, and the
+     subscript's far-base handling is on the base, not the index;
+   - note_hex_constant: only the whole expression's value can be the
+     hex float an argument, initialiser or return consumes; a nested
+     index is an integer offset and must not publish that global note;
+   - wide_ptr_cast_expr_set: only the final expression value feeds the
+     initialiser wide-string check, not a nested index.
+   `side_effects` receives lval.has_side_effect when non-NULL. */
+static Kind expression_parse(int *con, zdouble *val, uint64_t *ival,
+                             int *ival_valid, Type **type,
+                             int *side_effects, int whole)
 {
     LVALUE lval={0};
 
     if (heir1(&lval)) {
         rvalue(&lval);
     }
-    decay_far_array(&lval);
+    if (whole)
+        decay_far_array(&lval);
+    else
+        carry_arm_to_int(&lval);
     *con = lval.is_const;
     *val = lval.const_val;
     if (ival)
@@ -54,14 +74,24 @@ Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
     if (ival_valid)
         *ival_valid = lval.int_const_valid;
     *type = lval.ltype;
-    /* an argument or an initialiser: the copy reads near memory */
-    if (lval.ltype && lval.ltype->kind == KIND_STRUCT && (lval.flags & FARACC))
-        errorfmt("Cannot retrieve a struct via __far", 0);
-    note_hex_constant(&lval);
-    /* The initialiser check reads this value. A cast inside sizeof or
-       on another operand is not the value. */
-    wide_ptr_cast_expr_set(lval.wide_conv);
+    if (side_effects)
+        *side_effects = lval.has_side_effect;
+    if (whole) {
+        /* an argument or an initialiser: the copy reads near memory */
+        if (lval.ltype && lval.ltype->kind == KIND_STRUCT && (lval.flags & FARACC))
+            errorfmt("Cannot retrieve a struct via __far", 0);
+        note_hex_constant(&lval);
+        /* The initialiser check reads this value. A cast inside sizeof or
+           on another operand is not the value. */
+        wide_ptr_cast_expr_set(lval.wide_conv);
+    }
     return lval.ltype ? lval.ltype->kind : KIND_NONE;
+}
+
+Kind expression_exact(int  *con, zdouble *val, uint64_t *ival,
+                      int *ival_valid, Type **type)
+{
+    return expression_parse(con, val, ival, ival_valid, type, NULL, 1);
 }
 
 Kind expression(int *con, zdouble *val, Type **type)
@@ -175,6 +205,9 @@ int heir1(LVALUE* lval)
         /* Widen with the source signedness. The destination flag zero-extends a negative source. */
         force(lval->val_type, lval2.val_type, lval->ltype->isunsigned, lval2.ltype->isunsigned, 0, lval->ltype->isbool);
         smartstore(lval);
+        /* The stored value is also this expression's value, and the
+           store itself is a side effect a consumer must not truncate. */
+        lval->has_side_effect = 1;
         return 0;
     } else if (match("|=")) {
         oper = zor;
@@ -241,6 +274,8 @@ int heir1(LVALUE* lval)
 
     force(lval3.val_type, lval->val_type, lval3.ltype->isunsigned, lval->ltype->isunsigned, lval->is_const, lval3.ltype->isbool);
     smartstore(&lval3);
+    /* The compound store is a side effect of this expression's value. */
+    lval->has_side_effect = 1;
     return 0;
 }
 
@@ -433,6 +468,7 @@ int heir1a(LVALUE* lval)
     k = heir2a(lval);
     if (cmatch('?')) {
         int saved_uchar = c_uchar_cast;
+        int cond_side_effects;
 
         /* Either arm can be widened to the other arm before the cast. */
         c_uchar_cast = 0;
@@ -440,6 +476,8 @@ int heir1a(LVALUE* lval)
         /* evaluate condition expression */
         if (k)
             rvalue(lval);
+        /* The false arm's parse resets the flag the condition set. */
+        cond_side_effects = lval->has_side_effect;
         omitted = rcmatch(':');
 
         if ( lval->is_const ) {
@@ -571,6 +609,10 @@ int heir1a(LVALUE* lval)
             lval->flags |= lval2.flags & FARACC;
         /* It is a value now: the carry is no longer that of a comparison in an arm. */
         lval->binop = NULL;
+        /* The condition always runs, and both arms' evaluations are part
+           of this expression even though the false arm's parse reset the
+           flag the condition left. */
+        lval->has_side_effect |= cond_side_effects | lval2.has_side_effect;
         merge_wide_arms(lval, &lval2);
         c_uchar_cast = saved_uchar;
         return 0;
@@ -962,6 +1004,12 @@ static int heira_impl(LVALUE *lval)
                 c_uchar_cast_paren = saved_paren;
                 c_uchar_cast_call = saved_call;
             }
+            /* The cast's own type replaces the operand's below, hiding a
+               volatile operand type from a later fold. Keep the read
+               observable: mark the result the way 80cc's OP_CAST case
+               recurses into is_side_effect_free(operand). */
+            if (lval->ltype && lval->ltype->isvolatile)
+                lval->has_side_effect = 1;
             /* A pointer or array cast converts a wide string only when
                that string is the operand. (char *)(L"AB"), (char *)&L"AB"[1]
                and (char *)(L"AB" + 1) do. A cast of 0 does not. An integer
@@ -1131,10 +1179,10 @@ static int heira_impl(LVALUE *lval)
     return k;
 }
 
-/* C 6.5.2.3: a member of a const aggregate has that member's
-   const-qualified type. The qualifier sits on an array's element.
+/* C 6.5.2.3: a member of a const or volatile aggregate has that member's
+   type with the qualifier. The qualifier sits on an array's element.
    The shared field type is left unchanged. */
-static Type *qualify_member(Type *type)
+static Type *qualify_member(Type *type, int isconst, int isvolatile)
 {
     Type *copy;
 
@@ -1143,14 +1191,15 @@ static Type *qualify_member(Type *type)
     if (type->kind == KIND_ARRAY) {
         copy = CALLOC(1, sizeof(*copy));
         *copy = *type;
-        copy->ptr = qualify_member(type->ptr);
+        copy->ptr = qualify_member(type->ptr, isconst, isvolatile);
         return copy;
     }
-    if (type->isconst)
+    if (type->isconst >= isconst && type->isvolatile >= isvolatile)
         return type;
     copy = CALLOC(1, sizeof(*copy));
     *copy = *type;
-    copy->isconst = 1;
+    copy->isconst |= isconst;
+    copy->isvolatile |= isvolatile;
     return copy;
 }
 
@@ -1168,6 +1217,17 @@ static int member_parent_const(LVALUE *lval, Type *view)
         && lval->symbol && lval->symbol->isconst)
         return 1;
     return 0;
+}
+
+/* A pointer's own volatile qualifies the pointer read, not the pointee
+   member. For `p->x` the aggregate is the pointee type. */
+static int member_parent_volatile(Type *view)
+{
+    if (view == NULL)
+        return 0;
+    if (ispointer(view) || view->kind == KIND_ARRAY)
+        return view->ptr && view->ptr->isvolatile;
+    return view->isvolatile;
 }
 
 /* The index was pushed and the base address is in HL, or in DEHL
@@ -1246,6 +1306,7 @@ int heirb(LVALUE* lval)
                     else {
                         if (idx_k)
                             rvalue(&idx);
+                        carry_arm_to_int(&idx);
                         zpush();
                     }
                     k = heir1(&base);
@@ -1258,6 +1319,10 @@ int heirb(LVALUE* lval)
                     }
                     *lval = base;
                     ptr = lval->symbol;
+                    /* The left index is still evaluated even when the
+                       array/pointer is on the right. Its parse emitted
+                       code or set the flag; keep that effect. */
+                    lval->has_side_effect |= idx.has_side_effect;
                 }
                 if (k && ispointer(lval->ltype)) {
                     rvalue(lval);
@@ -1283,7 +1348,16 @@ int heirb(LVALUE* lval)
                         lpush();
                     else
                         zpush();
-                    expression(&con, &dval, &type);
+                    {
+                        /* Keep the index's side-effect mark. The shared
+                           parse also converts a comparison carry and
+                           keeps the index path's top-level omissions. */
+                        int index_side_effects = 0;
+
+                        expression_parse(&con, &dval, NULL, NULL, &type,
+                                         &index_side_effects, 0);
+                        lval->has_side_effect |= index_side_effects;
+                    }
                 }
                 // TODO: Check valtype
                 val = dval;
@@ -1399,6 +1473,9 @@ int heirb(LVALUE* lval)
                     // No idea what you are doing, calling a non pointer
                     errorfmt("Calling a non-pointer function?",1);
                 }
+                /* sccz80 has no __pure__ tracking, so every call is a
+                   side effect its consumers must not truncate. */
+                lval->has_side_effect = 1;
                 if ( return_type->kind == KIND_CHAR && flags & SDCCDECL) {
                     // We just called an SDCC function, we need to extend out to 16 bits, these names are wrong, but
                     // they do the right thing
@@ -1432,6 +1509,7 @@ int heirb(LVALUE* lval)
                 int   name_result;
                 int   bias = 0;
                 int   parent_const;
+                int   parent_volatile;
     
                 if (lval->is_const)
                    vconst(lval->const_val);
@@ -1439,8 +1517,16 @@ int heirb(LVALUE* lval)
                 if ( lval->cast_type ) {
                     str = lval->cast_type;
                 }
-                /* Before member lookup drops the aggregate type. */
+                /* A member of a volatile aggregate, or through a pointer
+                   to one, is a volatile read. Mark it before the member
+                   lookup replaces the aggregate type: a consumer must
+                   not truncate the load. The pointee qualifier is what
+                   a deref sees, not the pointer's own: `struct S *
+                   volatile p` reads the pointer volatile, not p->x. */
                 parent_const = member_parent_const(lval, str);
+                parent_volatile = member_parent_volatile(str);
+                if (parent_volatile)
+                    lval->has_side_effect = 1;
                 name_result = symname(sname);
                 if ( str->kind == KIND_PTR || str->kind == KIND_CPTR) {
                     if ( direct ) {
@@ -1506,7 +1592,9 @@ int heirb(LVALUE* lval)
                 zadd_const(lval, member_type->offset + bias);
 	            lval->offset = member_type->offset + bias;
                 lval->symbol = NULL;
-                lval->ltype = parent_const ? qualify_member(member_type) : member_type;
+                lval->ltype = parent_const || parent_volatile
+                    ? qualify_member(member_type, parent_const, parent_volatile)
+                    : member_type;
                 lval->indirect_kind = lval->val_type = member_type->kind;
                 lval->ptr_type = lval->is_const = lval->const_val = 0;
                 lval->binop = NULL;

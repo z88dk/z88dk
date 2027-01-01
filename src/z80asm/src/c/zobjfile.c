@@ -262,7 +262,7 @@ bool check_obj_lib_file(
     }
 
     // is it a .rel file? (.rel files have no signature)
-    if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+    if (filename_has_ext(filename, EXT_REL)) {
         fclose(fp);
         return true;
     }

@@ -1833,6 +1833,10 @@ static int emit_acc_int_unary(Builder *b, int src_v, const char *name)
     return dst;
 }
 
+/* i64 → int/long. Defined below; a long long argument uses it to
+   truncate before a narrower parameter is pushed. */
+static int emit_acc_int_to_int(Builder *b, int src_v, int ret_w);
+
 /* Widen a narrow integer call ARG (vreg v, source AST node a) to its
    prototyped PARAM type pt. The front-end leaves the int→long /
    int→long-long promotion to codegen, so widen here to fill the param's
@@ -1914,6 +1918,25 @@ static int widen_arg_to_param(Builder *b, int v, Node *a, Type *pt)
         int wt = new_temp_kind(b, KIND_INT);
         Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
         cv->dst = wt; cv->src[0] = v; v = wt;
+    } else if (aw == 8 && is_acc_int_kind(ak) && type_width(pt) < 8) {
+        /* long long argument. CONV_TRUNC cannot start from width 8.
+           l_i64_s64_toi32 yields the low 32 bits (low 16 in HL), the same
+           truncation a cast uses. A byte param then keeps only that low
+           byte, extended so a 2-byte push and a char return agree. */
+        int pw = type_width(pt);
+        if (pw == 4 || pw == 2 || pw == 1) {
+            v = emit_acc_int_to_int(b, v, pw == 4 ? 4 : 2);
+            if (pw == 1) {
+                int bt = new_temp_kind(b, KIND_CHAR);
+                Op *tr = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+                tr->dst = bt; tr->src[0] = v;
+                int wt = new_temp_kind(b, KIND_INT);
+                Op *ex = ir_op_emit(cur_bb(b),
+                                    pt->isunsigned ? IR_CONV_ZX : IR_CONV_SX);
+                ex->dst = wt; ex->src[0] = bt;
+                v = wt;
+            }
+        }
     }
     return v;
 }
@@ -6132,10 +6155,17 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                     Type *pt = call_param_type(n, n->sym->ctype, i);
                     if (pt && pt->kind == KIND_CHAR
                         && b->f->vregs[v].width != 1) {
-                        int t = new_temp_kind(b, KIND_CHAR);
-                        Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
-                        cv->dst = t; cv->src[0] = v;
-                        v = t;
+                        /* Width 8 is a long long. Truncate to a word first:
+                           CONV_TRUNC has no 8→1 form. */
+                        if (b->f->vregs[v].width == 8
+                            && is_acc_int_kind((Kind)b->f->vregs[v].kind))
+                            v = emit_acc_int_to_int(b, v, 2);
+                        if (b->f->vregs[v].width != 1) {
+                            int t = new_temp_kind(b, KIND_CHAR);
+                            Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+                            cv->dst = t; cv->src[0] = v;
+                            v = t;
+                        }
                     }
                 }
                 /* Widen a narrow integer ARG to a wider prototyped PARAM.
@@ -6466,10 +6496,15 @@ static int build_expr_hinted(Builder *b, Node *n, int hint)
                 if ((flags & (SDCCDECL | SDCCCALL1)) && fntype && fntype->parameters) {
                     Type *pt = array_get_byindex(fntype->parameters, i);
                     if (pt && pt->kind == KIND_CHAR && b->f->vregs[v].width != 1) {
-                        int t = new_temp_kind(b, KIND_CHAR);
-                        Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
-                        cv->dst = t; cv->src[0] = v;
-                        v = t;
+                        if (b->f->vregs[v].width == 8
+                            && is_acc_int_kind((Kind)b->f->vregs[v].kind))
+                            v = emit_acc_int_to_int(b, v, 2);
+                        if (b->f->vregs[v].width != 1) {
+                            int t = new_temp_kind(b, KIND_CHAR);
+                            Op *cv = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
+                            cv->dst = t; cv->src[0] = v;
+                            v = t;
+                        }
                     }
                 }
                 /* Widen narrow int args to the fnptr's prototyped param

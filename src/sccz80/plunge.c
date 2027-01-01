@@ -15,7 +15,9 @@
 int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfuncq)(int label), int dropval, int endval, int (*heir)(LVALUE* lval), LVALUE* lval)
 {
     int droplab, endlab, hits, k;
+    int continues;
     int all_const = 1;
+    int operand_side_effects = 0;
     int const_result = opstr[0] == '&' ? 1 : 0;
     int saved_uchar = c_uchar_cast;
 
@@ -31,7 +33,12 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
         } else {
             all_const = 0;
         }
-        if (streq(line + lptr, opstr) == 2) {
+        continues = streq(line + lptr, opstr) == 2;
+        if (!continues && !hits) {
+            c_uchar_cast = saved_uchar;
+            return k;
+        }
+        if (continues) {
             inbyte();
             inbyte();
             /* A later &&/|| operand is tested, not truncated. 200+56 is
@@ -41,40 +48,44 @@ int skim(char* opstr, void (*testfuncz)(LVALUE* lval, int label), void (*testfun
                 hits = 1;
                 droplab = getlabel();
             }
-            dropout(k, testfuncz, testfuncq, droplab, lval);
-        } else if (hits) {
-            dropout(k, testfuncz, testfuncq, droplab, lval);
-            // TODO: Change to a carry?
-            vconst(endval);
-            jumpr(endlab = getlabel());
-            postlabel(droplab);
-            vconst(dropval);
-            postlabel(endlab);
-            lval->val_type = KIND_INT;
-            lval->ltype = type_int;
-            lval->indirect_kind = KIND_NONE;
-            lval->ptr_type = lval->is_const = 0;
-            lval->wide_lit = 0;
-            lval->wide_conv = 0;
-            lval->wide_elem = 0;
-            lval->const_val = 0;
-            lval->binop = dummy;
-            if (all_const) {
-                /* Every operand folded, so the whole || or && chain is an
-                   integer constant. The stage that holds the branch code is
-                   discarded by plnge1(). */
-                lval->is_const = 1;
-                lval->const_val = const_result;
-                lval->hex_valid = 0;
-                lval->int_const_valid = 1;
-                lval->int_const_val = (uint64_t)const_result;
-            }
-            c_uchar_cast = saved_uchar;
-            return (0);
-        } else {
-            c_uchar_cast = saved_uchar;
-            return k;
         }
+        dropout(k, testfuncz, testfuncq, droplab, lval);
+        /* dropout() calls rvalue(), which marks a volatile read;
+           a later operand resets the LVALUE flag. */
+        operand_side_effects |= lval->has_side_effect;
+        if (continues)
+            continue;
+        // TODO: Change to a carry?
+        vconst(endval);
+        jumpr(endlab = getlabel());
+        postlabel(droplab);
+        vconst(dropval);
+        postlabel(endlab);
+        lval->val_type = KIND_INT;
+        lval->ltype = type_int;
+        lval->indirect_kind = KIND_NONE;
+        lval->ptr_type = lval->is_const = 0;
+        lval->wide_lit = 0;
+        lval->wide_conv = 0;
+        lval->wide_elem = 0;
+        lval->const_val = 0;
+        lval->binop = dummy;
+        /* An earlier operand's effect is part of this chain's
+           evaluation even though the last operand's parse reset
+           the flag. */
+        lval->has_side_effect |= operand_side_effects;
+        if (all_const) {
+            /* Every operand folded, so the whole || or && chain is an
+               integer constant. The stage that holds the branch code is
+               discarded by plnge1(). */
+            lval->is_const = 1;
+            lval->const_val = const_result;
+            lval->hex_valid = 0;
+            lval->int_const_valid = 1;
+            lval->int_const_val = (uint64_t)const_result;
+        }
+        c_uchar_cast = saved_uchar;
+        return (0);
     }
 }
 
@@ -465,10 +476,20 @@ static int fold_integer_exact(LVALUE *left, LVALUE *right,
         else if (oper == zand) *result = l & r;
         else if (oper == zor)  *result = l | r;
         else if (oper == zxor) *result = l ^ r;
-        else if (oper == asl)  *result = l << (unsigned)r;
-        else if (oper == asr) {
-            if (unsigned_op) *result = l >> (unsigned)r;
-            else *result = (uint64_t)(sl >> (unsigned)r);
+        else if (oper == asl || oper == asr) {
+            /* A negative count is undefined. Saturate it like a count
+               past the host fold width, and do not shift by it here. */
+            if (sr < 0 || r >= 64) {
+                if (oper == asr && !unsigned_op && sl < 0)
+                    *result = UINT64_MAX;
+                else
+                    *result = 0;
+            } else if (oper == asl)
+                *result = l << (unsigned)r;
+            else if (unsigned_op)
+                *result = l >> (unsigned)r;
+            else
+                *result = (uint64_t)(sl >> (unsigned)r);
         } else if (oper == zdiv) {
             if (r == 0) return 0;
             *result = unsigned_op ? l / r : signed_div_mod(0, sl, sr);
@@ -521,10 +542,11 @@ static int fold_integer_exact(LVALUE *left, LVALUE *right,
     else if (oper == zor)  *result = l | r;
     else if (oper == zxor) *result = l ^ r;
     else if (oper == asl || oper == asr) {
-        /* A host shift masks the count to 6 bits. The runtime shifts a
-           count at or above the width out of the value: 0, or -1 when
-           a signed right shift sign-fills. */
-        if (sr >= 0 && (uint64_t)sr >= (uint64_t)width) {
+        /* A host shift masks the count to 6 bits. A negative count is
+           undefined. The runtime shifts a count at or above the width,
+           or a negative count, out of the value: 0, or -1 when a signed
+           right shift sign-fills. */
+        if (sr < 0 || (uint64_t)sr >= (uint64_t)width) {
             if (oper == asr && !uns && ((l >> (width - 1)) & 1))
                 *result = UINT64_MAX;
             else
@@ -636,6 +658,8 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* Get RHS */
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
         rhs_val_type = lval2->val_type;
         right_uns = lval2->ltype && lval2->ltype->isunsigned;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -708,18 +732,38 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         } else if (lval->val_type == KIND_LONG) {
             int plain = integer_operand(lval) && integer_operand(lval2);
 
-            widenintegers(lval, lval2);
-            if (plain) {
+            /* The right-hand value is already in the primary. A long long
+               there is 8 bytes, and widenintegers would pop a left-hand
+               slot that has not been pushed. Push this constant at the
+               same width: 1L < x and 1UL << n. */
+            if (lval2->val_type == KIND_LONGLONG) {
+                if (plain)
+                    set_common_integer(lval, lval->ltype, lval2->ltype);
+                else {
+                    lval->val_type = KIND_LONGLONG;
+                    lval->ltype = (lval->ltype->isunsigned || (lval2->ltype && lval2->ltype->isunsigned))
+                        ? type_ulonglong : type_longlong;
+                }
                 lval2->val_type = lval->val_type;
                 lval2->ltype = lval->ltype;
+                if (lval->int_const_valid)
+                    vllongconst_tostack_exact(lval->int_const_val);
+                else
+                    vllongconst_tostack(lval->const_val);
             } else {
-                lval2->val_type = KIND_LONG;
-                lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                widenintegers(lval, lval2);
+                if (plain) {
+                    lval2->val_type = lval->val_type;
+                    lval2->ltype = lval->ltype;
+                } else {
+                    lval2->val_type = KIND_LONG;
+                    lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                }
+                if (lval->int_const_valid)
+                    vlongconst_tostack_exact((uint32_t)lval->int_const_val);
+                else
+                    vlongconst_tostack(lval->const_val);
             }
-            if (lval->int_const_valid)
-                vlongconst_tostack_exact((uint32_t)lval->int_const_val);
-            else
-                vlongconst_tostack(lval->const_val);
         } else {
             if ( lval2->val_type == KIND_LONGLONG ) {
                 if (integer_operand(lval) && integer_operand(lval2)) {
@@ -799,6 +843,8 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
 
         if (plnge1(heir, lval2))
             rvalue(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
         rhs_val_type = lval2->val_type;
 
         if (lval2->is_const) {
@@ -1035,24 +1081,48 @@ void plnge2a(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             int     always = -1;
 
             lval2->binop = oper;
-            if ( lhs_val_type == KIND_INT ) {
-                always = check_range(lval2, -32768, 65535);
-            } else if ( lhs_val_type == KIND_CHAR  ) {
-                always = check_range(lval2, -128, 255);
-            }
+            /* cmp_left is the operand type before the common type replaces
+               it. The fold has to use the range that type occupies after
+               conversion, including long. */
+            if (cmp_left && kind_is_integer(cmp_left->kind))
+                always = check_range(lval2, cmp_left);
             lval2->binop = NULL;
 
             if ( always != -1 ) {
                 warningfmt("limited-range", "Due to limited range of data type, expression is always %s", always ? "true" : "false");
-                /* The result is the comparison: an int 0 or 1. The
-                   operand constant is still in int_const_val, and a
-                   cast would normalise that instead of this result. */
-                lval->binop = NULL;
-                lval->is_const = 1;
-                lval->val_type = KIND_INT;
-                lval->ltype = type_int;
-                set_exact_integer_result(lval, (uint64_t)always);
-                return;
+                /* The operand's evaluation emitted a call, a store or an
+                   increment, staged before this plunge's stage point, or
+                   reads through a volatile type, which a consumer must
+                   not truncate away. Marking the result constant makes a
+                   consumer truncate back past that code and the effect
+                   is lost. 80cc makes the same check with
+                   is_side_effect_free and only then replaces the node;
+                   the warning fires either way. Keep the runtime
+                   comparison below, which evaluates the operand. A
+                   volatile left type is the same discipline: the read
+                   is observable, so the comparison must run. cmp_left
+                   is the left type snapshotted above before the common
+                   type replaces it; the reflected form (constant on
+                   the left) is handled earlier and never enters this
+                   constant-right fold, since its right operand is not
+                   constant, and a constant right operand is never
+                   side-effecting. The NULL guard below is a backstop;
+                   lval2's flag keeps that orientation safe explicitly
+                   if it is ever enabled. */
+                if ( !lval->has_side_effect && !lval2->has_side_effect
+                     && !(cmp_left && cmp_left->isvolatile) ) {
+                    /* The load of the operand is staged. Leaving it pushed
+                       corrupts the next call. The result is the comparison,
+                       an int 0 or 1. */
+                    clearstage(before, 0);
+                    Zsp = savesp;
+                    lval->binop = NULL;
+                    lval->is_const = 1;
+                    lval->val_type = KIND_INT;
+                    lval->ltype = type_int;
+                    set_exact_integer_result(lval, (uint64_t)always);
+                    return;
+                }
             }
         }
 
@@ -1249,6 +1319,42 @@ static Type *ptr_scale_tag(const LVALUE *lv)
     return NULL;
 }
 
+/* Reflected pointer add: an integer offset on the left and a pointer on
+   the right. A char pointer already steps by one byte. */
+static int reflected_scale(const LVALUE *lval, const LVALUE *lval2,
+                           void (*oper)(LVALUE *lval))
+{
+    return oper == zadd
+        && lval->ptr_type == KIND_NONE
+        && lval2->ptr_type != KIND_NONE
+        && lval2->ptr_type != KIND_CHAR
+        && lval2->val_type != KIND_CPTR;
+}
+
+/* Multiply the secondary register by the pointer element size for a
+   reflected pointer add. plnge2b calls this only for an int-width left
+   offset (popped); wider offsets keep the pre-existing behaviour. */
+static void scale_secondary(Kind type, Type *tag, int is_unsigned)
+{
+    if (IS_GBZ80()) {
+        ol("push\thl");
+        ol("ld\tl,e");
+        ol("ld\th,d");
+        ol("pop\tde");
+    } else {
+        ol("ex\tde,hl");
+    }
+    scale(type, tag, is_unsigned);
+    if (IS_GBZ80()) {
+        ol("push\thl");
+        ol("ld\tl,e");
+        ol("ld\th,d");
+        ol("pop\tde");
+    } else {
+        ol("ex\tde,hl");
+    }
+}
+
 /* A named array is already an address. A row, m[i] or *(m + i), is an
    array whose ptr_type was cleared, so + n stepped by bytes and a
    difference was left in bytes. Give it the element kind. Leave ltype
@@ -1274,7 +1380,7 @@ static void decay_array(LVALUE *lval)
 static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
 {
     int step;
-    int64_t scaled;
+    uint64_t scaled;
 
     if (!ptr || !offset || !ptr->ltype || !offset->int_const_valid)
         return;
@@ -1284,9 +1390,12 @@ static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
     cscale(ptr->ltype, &step);
     if (step <= 1)
         return;
-    scaled = integer_signed_value(offset) * (int64_t)step;
-    offset->int_const_val = (uint64_t)scaled;
-    offset->const_val = (zdouble)scaled;
+    /* Multiply in unsigned. A signed host multiply of a large index is
+       undefined, and saturating would change the address. The product
+       wraps, and the low bits are what the target adds. */
+    scaled = (uint64_t)integer_signed_value(offset) * (uint64_t)step;
+    offset->int_const_val = scaled;
+    offset->const_val = (zdouble)(int64_t)scaled;
     offset->hex_valid = 0;
     /* The count is promoted before it is scaled. Fold then masks by
        ltype, so a narrow cast would cut the product back: (unsigned char)200
@@ -1321,6 +1430,21 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         if (plnge1(heir, lval2))
             rvalue(lval2);
         decay_array(lval2);
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
+        /* A comparison leaves its result in the carry, with the raw
+           operand bytes still in the primary. The paths below consume
+           the right value in place (zadd_const, the generic subtract,
+           a conversion), so turn the flag into its 0/1 integer first,
+           exactly as widenintegers does for the two-operand tail. The
+           non-constant-left branch already converts a carry left value
+           at its top, and plnge2a reaches widenintegers before its
+           constant section; this branch was the one gap. */
+        if (lval2->val_type == KIND_CARRY) {
+            gen_conv_carry2int();
+            lval2->val_type = KIND_INT;
+            lval2->ltype = type_int;
+        }
 
         rhs_val_type = lval2->val_type;
         save_integer_fold_types(lval, lval2, &fold_types);
@@ -1349,9 +1473,18 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         }
 
         if (lval->ptr_type != KIND_NONE ) {
-            // LHS is a constant pointer, primary is loaded with RHS, need to scale it
-            scale(lval->ptr_type, ptr_scale_tag(lval),
-                  lval2->ltype != NULL && lval2->ltype->isunsigned);
+            /* Constant pointer +/- integer. scale() shifts HL. A long long
+               offset lives in the 64-bit accumulator, so multiply that. */
+            if (lval2->val_type == KIND_LONGLONG && integer_operand(lval2)) {
+                int step = 1;
+
+                cscale(lval->ltype, &step);
+                if (step > 1)
+                    mult_const(lval2, step);
+            } else {
+                scale(lval->ptr_type, ptr_scale_tag(lval),
+                      lval2->ltype != NULL && lval2->ltype->isunsigned);
+            }
         } else if (lval2->ptr_type != KIND_NONE ) {
             int ival = lval->const_val;
             /* are adding lval to pointer, adjust size */
@@ -1360,6 +1493,33 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             lval->hex_valid = 0;
         }
 
+        /* Constant pointer +/- a non-constant integer. The offset is
+           already scaled in the primary. A subtract must not push the
+           pointer: that push is the pointer width, and a long or long
+           long offset is wider, so the subtract reads the wrong half
+           and the extra words leak into the next call. Negate and add
+           the pointer bits at the offset's width instead. */
+        if (lval->ptr_type != KIND_NONE && lval2->is_const == 0
+            && integer_operand(lval2)) {
+            int64_t bits;
+
+            if (oper == zsub)
+                neg(lval2);
+            if (lval->int_const_valid)
+                bits = (int64_t)lval->int_const_val;
+            else
+                bits = (int64_t)lval->const_val;
+            zadd_const(lval2, bits);
+            if (lval2->val_type == KIND_LONGLONG) {
+                /* The sum sits in the 64-bit accumulator. The pointer
+                   result is the low address bits, back in DEHL. */
+                force(KIND_INT, KIND_LONGLONG,
+                      lval->ltype && lval->ltype->isunsigned,
+                      lval2->ltype && lval2->ltype->isunsigned, 0, 0);
+            }
+            lval->is_const = 0;
+            return;
+        }
 
         // We'll use const operator if it's add and RHS is lvalue (implicitly LHS is const since we're here)
         doconst_oper = oper == zadd && lval2->is_const == 0;
@@ -1415,17 +1575,32 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             else
                 vllongconst_tostack(lval->const_val);
         } else if (lval->val_type == KIND_LONG) {
-            // LongConstant +/- lvalue
-            widenintegers(lval, lval2);
-            if (!ispointer(lval2->ltype)) {
-                lval2->val_type = KIND_LONG;
-                lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long; 
-            }
-            if ( doconst_oper == 0 ) {
-                if (lval->int_const_valid)
-                    vlongconst_tostack_exact((uint32_t)lval->int_const_val);
-                else
-                    vlongconst_tostack(lval->const_val);
+            /* Long constant +/- a value already in the primary. A long long
+               primary is 8 bytes. widenintegers would pop a left-hand slot
+               that has not been pushed, then a 32-bit push leaves the add
+               looking at the high half. */
+            if (lval2->val_type == KIND_LONGLONG && integer_operand(lval2)) {
+                set_common_integer(lval, lval->ltype, lval2->ltype);
+                lval2->val_type = lval->val_type;
+                lval2->ltype = lval->ltype;
+                if ( doconst_oper == 0 ) {
+                    if (lval->int_const_valid)
+                        vllongconst_tostack_exact(lval->int_const_val);
+                    else
+                        vllongconst_tostack(lval->const_val);
+                }
+            } else {
+                widenintegers(lval, lval2);
+                if (!ispointer(lval2->ltype)) {
+                    lval2->val_type = KIND_LONG;
+                    lval2->ltype = lval2->ltype->isunsigned ? type_ulong : type_long;
+                }
+                if ( doconst_oper == 0 ) {
+                    if (lval->int_const_valid)
+                        vlongconst_tostack_exact((uint32_t)lval->int_const_val);
+                    else
+                        vlongconst_tostack(lval->const_val);
+                }
             }
         } else {
             // LHS = integer constant, RHS = lvalue?
@@ -1484,14 +1659,19 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         /* non-constant on left - it's already loaded */
         int savesp1 = Zsp;
 
-
-        setstage(&before1, &start1);
-        // Get LHS onto the stack
+        /* A comparison left value is only the carry flag, with the raw
+           operand bytes still in the primary. Convert it before the
+           stage point: the constant-on-right path clears back to
+           before1 and would otherwise erase the conversion, leaving
+           the raw byte for the add. plnge2a protects its conversion
+           the same way, by re-marking the stage after emitting it. */
         if (lval->val_type == KIND_CARRY) {
             gen_conv_carry2int();
             lval->val_type = lhs_val_type = KIND_INT;
             lval->ltype = type_int;
         }
+        setstage(&before1, &start1);
+        // Get LHS onto the stack
         gen_push_primary(lval);
 
         if (plnge1(heir, lval2)) {
@@ -1507,6 +1687,9 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             c_skipped_uchar_extend = 0;
         }
         decay_array(lval2);
+
+        /* The right operand's evaluation is part of this result. */
+        lval->has_side_effect |= lval2->has_side_effect;
 
         rhs_val_type = lval2->val_type;
         if (lval2->is_const) {
@@ -1544,6 +1727,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                    hold a long long past 2^53, and negating that rounded
                    value turns INT64_MAX into INT64_MIN. */
                 int64_t addend;
+                int scale_left = reflected_scale(lval, lval2, oper);
 
                 if (lval->ptr_type != KIND_NONE ) {
                     int ival = lval2->const_val;
@@ -1585,10 +1769,23 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                         set_common_integer(lval, lval->ltype, lval2->ltype);
                     }
                 }
+                if (scale_left)
+                    scale(lval2->ptr_type, ptr_scale_tag(lval2),
+                          lval->ltype != NULL && lval->ltype->isunsigned);
                 zadd_const(lval, addend);
             }
         } else {
             /* non-constant on both sides  */
+            /* A comparison result is the carry flag with the operand bytes
+               still in the primary. Convert it before pointer scaling, or
+               scale() reads the operand and widenintegers() overwrites the
+               product without the element step. */
+            if ((lval->ptr_type != KIND_NONE || lval2->ptr_type != KIND_NONE)
+                && lval2->val_type == KIND_CARRY) {
+                gen_conv_carry2int();
+                lval2->val_type = KIND_INT;
+                lval2->ltype = type_int;
+            }
             if (dbltest(lval, lval2)) {
                 scale(lval->ptr_type, ptr_scale_tag(lval),
                       lval2->ltype != NULL && lval2->ltype->isunsigned);
@@ -1599,10 +1796,21 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 lval->is_const = 0;
                 return;
             } else {
+                int popped = 0;
+
                 widenintegers(lval, lval2);
                 /* non-constant integer operation */
-                if (lval->val_type != KIND_LONGLONG && lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR)
+                if (lval->val_type != KIND_LONGLONG && lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR) {
                     zpop();
+                    popped = 1;
+                }
+                /* integer + pointer: the left offset is in DE, the right
+                   pointer is in HL. Scale an int-width offset by the
+                   element; wider offsets (popped false) keep the
+                   pre-existing behaviour. */
+                if (popped && reflected_scale(lval, lval2, oper))
+                    scale_secondary(lval2->ptr_type, ptr_scale_tag(lval2),
+                                    lval->ltype != NULL && lval->ltype->isunsigned);
                 if (dbltest(lval2, lval)) {
                     UT_string  *str;
                     utstring_new(str);

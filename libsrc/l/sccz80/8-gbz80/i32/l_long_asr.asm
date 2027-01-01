@@ -26,6 +26,9 @@ PUBLIC    l_long_asro
     push    bc
 
 .entry
+    ; A count of 32 or more is out of range. Masking it first makes 32 a no-op.
+    cp      32
+    jp      nc,wide
     and     31
     ret     Z
 
@@ -41,4 +44,14 @@ PUBLIC    l_long_asro
     jp      NZ,loop
 
     ld    e,a
+    ret
+
+.wide
+    ld      a,d
+    rla
+    sbc     a,a
+    ld      d,a
+    ld      e,a
+    ld      h,a
+    ld      l,a
     ret

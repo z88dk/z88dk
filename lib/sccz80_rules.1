@@ -2677,6 +2677,8 @@
 	ld	l,%eval(%1 256 %%)
 	push	hl
 
+%check 0 <= %1 <= 255
+%check 0 <= %2 <= 255
 	dec	sp
 	pop	hl
 	ld	l,%1

@@ -476,6 +476,14 @@ struct lvalue_s {
         unsigned char wide_lit;         /* value is a wide-string address */
         unsigned char wide_conv;        /* a pointer or array cast converted that address */
         unsigned char wide_elem;        /* lvalue is an element of that string */
+        /* Evaluating this expression emitted a call, a store, an
+           increment, or a read through a volatile type. The result of
+           such an expression must not be marked constant: a consumer
+           would truncate the staged evaluation and lose the effect.
+           sccz80 has no __pure__ tracking, so every call counts. This
+           mirrors 80cc's is_side_effect_free, where a call, a store,
+           or a volatile deref makes an operand not foldable. */
+        unsigned char has_side_effect;
 } ;
 
 /* Enable optimisations that are longer than the conventional sequence */

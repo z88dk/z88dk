@@ -398,7 +398,7 @@ extern void     NormaliseIntegerConstant(LVALUE *lval);
 extern void     convert_int_to_double(char type, char zunsign);
 extern int      ulvalue(LVALUE *lval);
 extern int      check_lastop_was_testjump(LVALUE *lval);
-extern int      check_range(LVALUE *lval, int32_t min_value, int32_t max_value) ;
+extern int      check_range(LVALUE *lval, const Type *lhs) ;
 extern void     check_assign_range(Type *type, double const_value);
 
 /* stmt.c */

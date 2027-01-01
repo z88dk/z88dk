@@ -20,6 +20,7 @@ extern void fabort(void);
 extern void toconsole(void);
 extern void tofile(void);
 extern int outbyte(char c);
+extern int volatile_output;
 extern int outstage(char c);
 extern void outstr(const char *ptr);
 extern void outfmt(const char *fmt,...);

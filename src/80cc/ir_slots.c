@@ -162,7 +162,10 @@ void ir_assign_slots(Func *f)
 
     for (int b = 0; b < f->n_bbs; b++) {
         BB *bb = &f->bbs[b];
-        memset(live, 0, (size_t)row_words * sizeof(uint32_t));   /* live = live_out */
+        /* An empty function has no vregs, so the live row was not allocated.
+           memset(NULL, 0, 0) is undefined. */
+        if (live && row_words)
+            memset(live, 0, (size_t)row_words * sizeof(uint32_t));   /* live = live_out */
         if (bb->live_out) {
             for (int v = 0; v < n_vregs; v++) {
                 if (ir_bitset_get((const BitSet *)bb->live_out, v))

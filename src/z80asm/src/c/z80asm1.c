@@ -44,8 +44,8 @@ static void do_assemble(const char* src_filename, const char* obj_filename);
 *   Assemble one source file or link one object file
 *----------------------------------------------------------------------------*/
 void assemble_file( const char* filename ) {
-    bool got_rel = strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0;
-    bool got_o = strcmp(filename + strlen(filename) - strlen(EXT_O), EXT_O) == 0;
+    bool got_rel = filename_has_ext(filename, EXT_REL);
+    bool got_o = filename_has_ext(filename, EXT_O);
 
     set_error_location(filename, 0);
 
@@ -159,7 +159,7 @@ int z80asm_main() {
             bool can_do_lib = true;
             for (size_t i = 0; i < option_files_size(); i++) {
                 const char* filename = option_file(i);
-                if (strcmp(filename + strlen(filename) - strlen(EXT_REL), EXT_REL) == 0) {
+                if (filename_has_ext(filename, EXT_REL)) {
                     can_do_lib = false;
                     error_rel_file_not_allowed(filename);
                 }

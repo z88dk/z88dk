@@ -109,6 +109,20 @@ size_t str_compress_escapes(char* str) {
     return q - str;
 }
 
+/* True when filename ends with ext. A shorter name does not match,
+   so the compare never reads before the buffer. */
+bool filename_has_ext(const char* filename, const char* ext) {
+    size_t len, elen;
+
+    if (!filename || !ext)
+        return false;
+    len = strlen(filename);
+    elen = strlen(ext);
+    if (len < elen)
+        return false;
+    return strcmp(filename + len - elen, ext) == 0;
+}
+
 //-----------------------------------------------------------------------------
 // string array
 //-----------------------------------------------------------------------------
