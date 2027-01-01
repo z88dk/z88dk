@@ -2,10 +2,9 @@
 
 /* A folded float comparison is int, and the value is 0 or 1.
    The same checks are linked three ways: -lm (math32), --math32,
-   and --math16 --math32. --math16 is the half-float adjunct. The
-   alias is an explicit maths selection, so -lm does not also add
-   math32; the third link names --math32. The runtime compares call
-   the library; a store keeps the call from folding. */
+   and --math16 --math32. --math16 is the half-float adjunct and does
+   not replace the float library. The third link names --math32. The
+   runtime compares call the library; a store keeps the call from folding. */
 
 static volatile float sink;
 

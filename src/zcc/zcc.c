@@ -1536,11 +1536,13 @@ int main(int argc, char **argv)
     /* -lm is math32 unless a cfg sets GENMATHLIB.  The library rename happens later in
      * configure_maths_library(); the IEEE width has to be chosen here, before
      * configure_compiler().  An explicit fp-mode (command line or an alias
-     * such as --math-mbf32 / --genmath / --math48) wins.  An explicit maths
-     * selection wins too, including one that does not set fp-mode (--math16,
-     * --math-cpc, --fastmath, or the same library written as -l<name>): -lm
-     * must not also force the math32 defines.  The selection test is
-     * explicit_math_library(), the same one configure_maths_library() uses.
+     * such as --math-mbf32 / --genmath / --math48) wins.  An explicit float
+     * selection wins too, including one that does not set fp-mode (--math-cpc,
+     * --fastmath, or the same library written as -l<name>): -lm must not also
+     * force the math32 defines.  math16 is the half adjunct, not that
+     * selection, so -lmath16 beside -lm still takes this ieee width.
+     * The selection test is explicit_math_library(), the same one
+     * configure_maths_library() uses.
      * parse_option() edits its argument, so the flags are a writable copy.
      * ROM maths stays on -lmz (Z88MATHLIB / ALTMATHLIB), not on -lm. */
     if (linker_linklib_first != NULL
@@ -4109,13 +4111,17 @@ static int link_has_math_name(const char *libs, const char *base)
     return 0;
 }
 
-/* True when the link string names a maths library from a registered alias
- * (alias.inc, or a target override such as zx81 --genmath). -lm and -lmz
- * never count. The alias text is matched whole, including an unexpanded
- * @{ZCC_LIBCPU}. The archive that text names is matched too: -l<base>,
- * -l"<base>", and those forms with a math_cpu_suffix. -lmath16 is that
- * half library (it does not also pull math32); name math32 as well when
- * both are wanted. One test feeds the fp-mode default and the -lm rewrite.
+/* True when the link string names a float maths library from a registered
+ * alias (alias.inc, or a target override such as zx81 --genmath). -lm and
+ * -lmz never count. math16 never counts: it is the half adjunct, so -lm
+ * beside -lmath16 (bare, quoted, or CPU-stamped) still rewrites to
+ * GENMATHLIB and the ieee width above still follows -lm. Every other
+ * alias archive suppresses -lm: math32, mc68882, mbf32, mbf64, daimath32,
+ * am9511, am9511h, cpcz80_math, math48, genmath, fastmath, bbc_math, and
+ * a target's own token such as genmath_zx81. The alias text is matched
+ * whole, including an unexpanded @{ZCC_LIBCPU}. The archive that text
+ * names is matched too: -l<base>, -l"<base>", and those forms with a
+ * math_cpu_suffix. One test feeds the fp-mode default and the -lm rewrite.
  */
 static int explicit_math_library(const char *libs)
 {
@@ -4158,8 +4164,6 @@ static int explicit_math_library(const char *libs)
                 continue;
             memcpy(opt, start + 1, n - 1);
             opt[n - 1] = '\0';
-            if (link_has_opt(libs, opt))
-                return 1;
             /* opt is l<name>. name may end in @{ZCC_LIBCPU}. */
             libname = opt + 1;
             at = strstr(libname, macro);
@@ -4175,7 +4179,11 @@ static int explicit_math_library(const char *libs)
                     continue;
                 memcpy(base, libname, strlen(libname) + 1);
             }
-            if (link_has_math_name(libs, base))
+            /* Same bare-token match as the other archives. math16 is not
+             * a float selection, so none of its spellings suppress -lm. */
+            if (strcmp(base, "math16") == 0)
+                continue;
+            if (link_has_opt(libs, opt) || link_has_math_name(libs, base))
                 return 1;
         }
     }

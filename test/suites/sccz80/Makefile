@@ -12,16 +12,16 @@ test_bool.bin: CFLAGS += -I../../../include
 OPT_CODE_SPEED := $(if $(filter sccz80,$(COMPILER)),-Cc--opt-code-speed=all)
 
 TARGET_Z80N = test_z80n_rshift.bin test_z80n_lshift.bin test_z80n_selfstruct.bin test_z80n_bytefast.bin
-TARGET_8080 = test_8080_bitfields.bin test_8080_rshift.bin test_8080_lshift.bin test_8080_compare.bin test_8080_compare0.bin test_8080_compare_const.bin test_8080_compare_mconst.bin test_8080_compare_castconst.bin test_8080_signcmp.bin test_8080_ptrinc.bin test_8080_mult.bin test_8080_division.bin test_8080_bitwise.bin test_8080_selfstruct.bin test_8080_decrement.bin test_8080_switch64.bin test_8080_switchbyte.bin test_8080_castadd.bin test_8080_shiftxor.bin test_8080_callee2.bin test_8080_constlit.bin test_8080_castnest.bin test_8080_divzero.bin test_8080_conv.bin test_8080_fastcall_callee.bin test_8080_widen_llong.bin test_8080_bytefast.bin
-TARGET_8085 = test_8085_bitfields.bin test_8085_rshift.bin test_8085_lshift.bin test_8085_compare.bin test_8085_compare0.bin test_8085_compare_const.bin test_8085_compare_mconst.bin test_8085_compare_castconst.bin test_8085_signcmp.bin test_8085_ptrinc.bin test_8085_mult.bin test_8085_division.bin test_8085_bitwise.bin test_8085_selfstruct.bin test_8085_decrement.bin test_8085_switch64.bin test_8085_switchbyte.bin test_8085_castadd.bin test_8085_shiftxor.bin test_8085_callee2.bin test_8085_constlit.bin test_8085_castnest.bin test_8085_divzero.bin test_8085_conv.bin test_8085_fastcall_callee.bin test_8085_widen_llong.bin test_8085_bytefast.bin
+TARGET_8080 = test_8080_bitfields.bin test_8080_rshift.bin test_8080_lshift.bin test_8080_compare.bin test_8080_compare0.bin test_8080_compare_const.bin test_8080_compare_const2.bin test_8080_compare_const3.bin test_8080_compare_mconst.bin test_8080_compare_castconst.bin test_8080_signcmp.bin test_8080_ptrinc.bin test_8080_mult.bin test_8080_division.bin test_8080_bitwise.bin test_8080_selfstruct.bin test_8080_decrement.bin test_8080_switch64.bin test_8080_switchbyte.bin test_8080_castadd.bin test_8080_shiftxor.bin test_8080_callee2.bin test_8080_constlit.bin test_8080_castnest.bin test_8080_divzero.bin test_8080_conv.bin test_8080_fastcall_callee.bin test_8080_widen_llong.bin test_8080_bytefast.bin
+TARGET_8085 = test_8085_bitfields.bin test_8085_rshift.bin test_8085_lshift.bin test_8085_compare.bin test_8085_compare0.bin test_8085_compare_const.bin test_8085_compare_const2.bin test_8085_compare_const3.bin test_8085_compare_mconst.bin test_8085_compare_castconst.bin test_8085_signcmp.bin test_8085_ptrinc.bin test_8085_mult.bin test_8085_division.bin test_8085_bitwise.bin test_8085_selfstruct.bin test_8085_decrement.bin test_8085_switch64.bin test_8085_switchbyte.bin test_8085_castadd.bin test_8085_shiftxor.bin test_8085_callee2.bin test_8085_constlit.bin test_8085_castnest.bin test_8085_divzero.bin test_8085_conv.bin test_8085_fastcall_callee.bin test_8085_widen_llong.bin test_8085_bytefast.bin
 # longinit.c is the 8085 LDSI offset lock. The z80 wildcard runs it on
 # sccz80 and 80cc. The extra 8085 binary is sccz80: the guard is in the
 # sccz80 copt rules.
 ifeq ($(COMPILER),sccz80)
 TARGET_8085 += test_8085_longinit.bin
 endif
-TARGET_VM1 = test_vm1_bitfields.bin test_vm1_rshift.bin test_vm1_lshift.bin test_vm1_compare.bin test_vm1_compare0.bin test_vm1_compare_const.bin test_vm1_compare_mconst.bin test_vm1_compare_castconst.bin test_vm1_signcmp.bin test_vm1_ptrinc.bin test_vm1_mult.bin test_vm1_division.bin test_vm1_bitwise.bin test_vm1_selfstruct.bin test_vm1_decrement.bin test_vm1_switch64.bin test_vm1_callee2.bin test_vm1_constlit.bin test_vm1_castnest.bin test_vm1_divzero.bin test_vm1_conv.bin test_vm1_fastcall_callee.bin test_vm1_widen_llong.bin test_vm1_bytefast.bin
-TARGET_GBZ80 = test_gbz80_rshift.bin test_gbz80_lshift.bin test_gbz80_compare.bin test_gbz80_compare0.bin test_gbz80_compare_const.bin test_gbz80_compare_mconst.bin test_gbz80_compare_castconst.bin test_gbz80_signcmp.bin test_gbz80_ptrinc.bin test_gbz80_mult.bin test_gbz80_division.bin test_gbz80_bitfields.bin test_gbz80_bitwise.bin test_gbz80_uminus.bin test_gbz80_loops.bin test_gbz80_selfstruct.bin test_gbz80_decrement.bin test_gbz80_switch64.bin test_gbz80_switchbyte.bin test_gbz80_castadd.bin test_gbz80_shiftxor.bin test_gbz80_callee2.bin test_gbz80_constlit.bin test_gbz80_castnest.bin test_gbz80_divzero.bin test_gbz80_conv.bin test_gbz80_fastcall_callee.bin test_gbz80_widen_llong.bin test_gbz80_bytefast.bin
+TARGET_VM1 = test_vm1_bitfields.bin test_vm1_rshift.bin test_vm1_lshift.bin test_vm1_compare.bin test_vm1_compare0.bin test_vm1_compare_const.bin test_vm1_compare_const2.bin test_vm1_compare_const3.bin test_vm1_compare_mconst.bin test_vm1_compare_castconst.bin test_vm1_signcmp.bin test_vm1_ptrinc.bin test_vm1_mult.bin test_vm1_division.bin test_vm1_bitwise.bin test_vm1_selfstruct.bin test_vm1_decrement.bin test_vm1_switch64.bin test_vm1_callee2.bin test_vm1_constlit.bin test_vm1_castnest.bin test_vm1_divzero.bin test_vm1_conv.bin test_vm1_fastcall_callee.bin test_vm1_widen_llong.bin test_vm1_bytefast.bin
+TARGET_GBZ80 = test_gbz80_rshift.bin test_gbz80_lshift.bin test_gbz80_compare.bin test_gbz80_compare0.bin test_gbz80_compare_const.bin test_gbz80_compare_const2.bin test_gbz80_compare_const3.bin test_gbz80_compare_mconst.bin test_gbz80_compare_castconst.bin test_gbz80_signcmp.bin test_gbz80_ptrinc.bin test_gbz80_mult.bin test_gbz80_division.bin test_gbz80_bitfields.bin test_gbz80_bitwise.bin test_gbz80_uminus.bin test_gbz80_loops.bin test_gbz80_selfstruct.bin test_gbz80_decrement.bin test_gbz80_switch64.bin test_gbz80_switchbyte.bin test_gbz80_castadd.bin test_gbz80_shiftxor.bin test_gbz80_callee2.bin test_gbz80_constlit.bin test_gbz80_castnest.bin test_gbz80_divzero.bin test_gbz80_conv.bin test_gbz80_fastcall_callee.bin test_gbz80_widen_llong.bin test_gbz80_bytefast.bin
 # enumfixed.c is a fixed underlying type. The = lines above replace an earlier +=.
 ifeq ($(COMPILER),sccz80)
 TARGET_8080 += test_8080_enumfixed.bin
@@ -29,11 +29,11 @@ TARGET_8085 += test_8085_enumfixed.bin
 TARGET_VM1 += test_vm1_enumfixed.bin
 TARGET_GBZ80 += test_gbz80_enumfixed.bin
 endif
-TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
-TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
-TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test_r6k_compare.bin test_r6k_compare0.bin test_r6k_compare_const.bin test_r6k_compare_mconst.bin test_r6k_compare_castconst.bin test_r6k_mult.bin test_r6k_division.bin test_r6k_bitwise.bin test_r6k_selfstruct.bin test_r6k_bytefast.bin
-TARGET_RC2014 = test_rc2014_rshift_CODE.bin test_rc2014_lshift_CODE.bin test_rc2014_compare_CODE.bin test_rc2014_compare0_CODE.bin test_rc2014_compare_const_CODE.bin test_rc2014_compare_mconst_CODE.bin test_rc2014_compare_castconst_CODE.bin test_rc2014_mult_CODE.bin test_rc2014_division_CODE.bin test_rc2014_bitfields_CODE.bin test_rc2014_bitwise_CODE.bin test_rc2014_uminus_CODE.bin test_rc2014_loops_CODE.bin test_rc2014_selfstruct_CODE.bin
-TARGET_KC160 = test_kc160_bitfields.bin test_kc160_rshift.bin test_kc160_lshift.bin test_kc160_compare.bin test_kc160_compare0.bin test_kc160_compare_const.bin test_kc160_compare_mconst.bin test_kc160_compare_castconst.bin test_kc160_mult.bin test_kc160_division.bin test_kc160_bitwise.bin test_kc160_selfstruct.bin test_kc160_bytefast.bin
+TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_const2.bin test_r2ka_compare_const3.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
+TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_const2.bin test_r4k_compare_const3.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
+TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test_r6k_compare.bin test_r6k_compare0.bin test_r6k_compare_const.bin test_r6k_compare_const2.bin test_r6k_compare_const3.bin test_r6k_compare_mconst.bin test_r6k_compare_castconst.bin test_r6k_mult.bin test_r6k_division.bin test_r6k_bitwise.bin test_r6k_selfstruct.bin test_r6k_bytefast.bin
+TARGET_RC2014 = test_rc2014_rshift_CODE.bin test_rc2014_lshift_CODE.bin test_rc2014_compare_CODE.bin test_rc2014_compare0_CODE.bin test_rc2014_compare_const_CODE.bin test_rc2014_compare_const2_CODE.bin test_rc2014_compare_const3_CODE.bin test_rc2014_compare_mconst_CODE.bin test_rc2014_compare_castconst_CODE.bin test_rc2014_mult_CODE.bin test_rc2014_division_CODE.bin test_rc2014_bitfields_CODE.bin test_rc2014_bitwise_CODE.bin test_rc2014_uminus_CODE.bin test_rc2014_loops_CODE.bin test_rc2014_selfstruct_CODE.bin
+TARGET_KC160 = test_kc160_bitfields.bin test_kc160_rshift.bin test_kc160_lshift.bin test_kc160_compare.bin test_kc160_compare0.bin test_kc160_compare_const.bin test_kc160_compare_const2.bin test_kc160_compare_const3.bin test_kc160_compare_mconst.bin test_kc160_compare_castconst.bin test_kc160_mult.bin test_kc160_division.bin test_kc160_bitwise.bin test_kc160_selfstruct.bin test_kc160_bytefast.bin
 
 # intmax format macros: 8-byte SCN*MAX and a PRIdMAX that prints a long-range value
 TARGET_8080 += test_8080_intmaxfmt.bin
@@ -1409,7 +1409,7 @@ test_shiftxor_asm: shiftxor.c
 	check_wide "$$d/o2.opt" nowide; \
 	twice "$$d/o0.opt" idx_op 'ld[[:space:]]+hl,_buf$$'; \
 	twice "$$d/o0.opt" mem_op 'ld[[:space:]]+hl,_gst$$'; \
-	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)$$'; \
+	twice "$$d/o0.opt" vol_ptr 'ld[[:space:]]+hl,\(_vol_p\)([[:space:]]*;volatile)?$$'; \
 	twice "$$d/o0.opt" v_member_ptr 'call[[:space:]]+l_gint'; \
 	twice "$$d/o0.opt" v_member_idx 'ld[[:space:]]+hl,_vmem$$'; \
 	twice "$$d/o0.opt" v_arrow_ptr 'ld[[:space:]]+hl,\(_vmem_p\)$$'; \
@@ -1441,8 +1441,8 @@ test_castdec.bin: $(SOURCES) castdec.c
 	$(runtest)
 
 # Folded and runtime float comparisons stay int. -lm and --math32 are
-# math32. --math16 --math32 adds the half-float library. --math16 is an
-# explicit selection, so -lm would not also link math32. vm1 has no math16_vm1.
+# math32. --math16 --math32 adds the half-float library beside math32.
+# math16 does not suppress -lm. vm1 has no math16_vm1.
 test_genfloat_lm.bin: $(SOURCES) genfloat.c
 	$(call compile,,-lm)
 	$(runtest)
