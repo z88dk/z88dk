@@ -670,6 +670,9 @@ static int64_t fold_integer_result(int64_t value, const Type *type)
     int is_unsigned;
     uint64_t mask;
 
+    /* Far pointer: 24 value bits in a 32-bit register. D is padding. */
+    if (type && type->kind == KIND_CPTR)
+        return (int64_t)((uint32_t)value & 0xffffffu);
     if (!type || !kind_is_integer(type->kind)) return value;
     if (type->kind == KIND_CHAR) width = 8;
     else if (type->kind == KIND_INT || type->kind == KIND_SHORT) width = 16;
@@ -690,6 +693,11 @@ static int64_t fold_integer_result(int64_t value, const Type *type)
    signed. Parse-time fold runs before node->type is stamped. */
 static Type *fold_shift_type(const Type *stamped, const Type *left)
 {
+    /* A far pointer shifts in the 32-bit register. The result is not
+       type_int: that mask keeps only the low 16 bits. The value itself
+       is then reduced to 24 bits. */
+    if (left && left->kind == KIND_CPTR)
+        return type_ulong;
     if (stamped && kind_is_integer(stamped->kind) && stamped->kind != KIND_CHAR)
         return (Type *)stamped;
     if (left && left->kind == KIND_CHAR)
@@ -1250,7 +1258,11 @@ Node *ast_fold_constants(Node *node)
                         l = fold_signed_bits(L), r = fold_signed_bits(R);
                     if (try_fold_binop(fold_op, l, r, &v)) {
                         Type *t = fold_shift_type(node->type, L->type);
+                        /* Register width first (32 bits for a far pointer),
+                           then the 24-bit value. */
                         v = fold_integer_result(v, t);
+                        if (L->type && L->type->kind == KIND_CPTR)
+                            v = fold_integer_result(v, L->type);
                         return fold_int_literal(node, t, (uint64_t)v);
                     }
                 } else if ((L->type && !kind_is_integer(L->type->kind))

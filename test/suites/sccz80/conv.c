@@ -340,6 +340,12 @@ void test_conv(void)
     Assert((long)(spa - spb) == 3L, "runtime struct pointer difference");
     Assert((long)(spb - spa) == -3L, "negative struct pointer difference");
 
+    /* A constant far shift uses the 32-bit register, then 24 value bits. */
+    Assert((unsigned long)((char *__far)0x800000UL >> 1) == 0x400000UL,
+           "far constant shift");
+    Assert((unsigned long)(0x800000UL >> 1) == 0x400000UL,
+           "long shift of the same bits");
+
     /* D. Far pointer equality is 24 bits. A load clears D. */
     Assert((char *__far)0x01020304L == (char *__far)0x01020304L, "far equal");
     Assert((char *__far)0x01020304L != (char *__far)0x01020305L, "far unequal");
