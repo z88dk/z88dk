@@ -1413,6 +1413,21 @@ static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
     }
 }
 
+/* A far add or subtract is the 32-bit long operation. Carry out of the
+   24 value bits lands in D. D is padding, so a far sum reads with D
+   clear. Pointer difference keeps D: those bits are the result.
+   The primary has to be the far pointer. An integer plus a far
+   constant is a different primary, and a constant folded in the host
+   is not sitting in the registers. */
+static void mask_far_sum_pad(LVALUE *primary, LVALUE *other)
+{
+    if (!primary || primary->val_type != KIND_CPTR || !primary->ptr_type)
+        return;
+    if (other && other->ptr_type)
+        return;
+    ol("ld\td,0");
+}
+
 void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval))
 {
     char *before, *start, *before1, *start1;
@@ -1652,6 +1667,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             else
                 addend = (int64_t)lval->const_val;
             zadd_const(lval2, addend);
+            mask_far_sum_pad(lval2, lval);
             result(lval, lval2);
             return;
         }
@@ -1938,5 +1954,10 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
         errorfmt("%s", 1, utstring_body(str));
         utstring_free(str);
     }
+    /* Not on a fully folded constant: clearstage already dropped the
+       code, and ld d,0 would be a stray instruction. */
+    if (!(lval->is_const && lval2->is_const)
+        && (oper == zadd || oper == zsub))
+        mask_far_sum_pad(lval, lval2);
     result(lval, lval2);
 }

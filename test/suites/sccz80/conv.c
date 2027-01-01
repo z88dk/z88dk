@@ -370,6 +370,10 @@ void test_conv(void)
         bits = 0xFFFFFFUL;
         fp = (char *__far)bits + 1;
         Assert((unsigned long)fp == 0UL, "volatile far add wraps");
+        Assert(((char *__far)bits + 1) == (char *__far)0,
+               "runtime far add compares equal");
+        Assert((1 + (char *__far)bits) == (char *__far)0,
+               "runtime far add, constant on the left, compares equal");
         Assert((unsigned long)((char *__far)0xFFFFFFUL + 1) == 0UL,
                "constant far add wraps");
         bits = 0;
