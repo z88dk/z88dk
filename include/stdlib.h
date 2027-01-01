@@ -31,8 +31,16 @@
 //// String <-> Number Conversions
 //////////////////////////////////
 
-// double atof(char *s);                    /* check math library for availability */
-#if defined(__MATH_MATH32) || defined(__MATH_MC68882)
+// double atof(char *s);
+// atof: classic sccz80 archives with a public implementation.
+// math32/mbf32/daimath32/am9511/cpc/genmath use cimpl atof, which skips
+// leading whitespace and accepts a sign. mc68882 uses asm_strtod.
+// math48's sccz80 _atof is the sdcc wrapper.
+// fastmath/math16/mbf64/math48/bbc have no working sccz80 _atof.
+#if defined(__MATH_MATH32) || defined(__MATH_MC68882) \
+    || defined(__MATH_MBF32) || defined(__MATH_DAI32) \
+    || defined(__MATH_AM9511) || defined(__MATH_CPC) \
+    || defined(__MATH_GENMATH)
 __ZPROTO1(double,,,atof,const char *,s,)
 #endif
 
