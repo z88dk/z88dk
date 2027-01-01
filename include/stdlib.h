@@ -93,13 +93,16 @@ extern char __LIB__ *utoa_callee(uint16_t num,char *buf,int radix) __smallc __z8
 #endif
 
 
-// Z80-family crt0 asm strtod links for math32, math48, am9511 and mc68882.
-// cimpl strtod links for mbf32 and daimath32 on 8080, 8085, vm1 and gbz80.
-// +cpm -clib=8085 defines __8085 and not __8080.
+// strtod is declared for the classic libraries whose link provides it.
+// Z80-family clib asm_strtod (stdlib/c/sccz80/strtod.asm): math32, math48,
+// mc68882. Hex and inf/nan follow __CLIB_OPT_STRTOD, which the shipped
+// config leaves at 0, so those forms stay unrecognized.
+// cimpl strtod (hex; inf and nan unrecognized), from the maths archive:
+// am9511 on every product, math32 on 8080/8085/gbz80/vm1, and mbf32 and
+// daimath32 on every product those libraries build, including Z80.
+// genmath and CPC supply atof only. The clib strtod does not link there.
 #if defined(__MATH_MATH32) || defined(__MATH_MATH48) || defined(__MATH_AM9511) \
-    || defined(__MATH_MC68882) \
-    || ((defined(__8080) || defined(__8085) || defined(__VM1) || defined(__GBZ80)) \
-        && (defined(__MATH_MBF32) || defined(__MATH_DAI32)))
+    || defined(__MATH_MC68882) || defined(__MATH_MBF32) || defined(__MATH_DAI32)
 extern double strtod(const char *nptr, char **endptr);
 #endif
 
