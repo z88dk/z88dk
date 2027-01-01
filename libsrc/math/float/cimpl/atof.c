@@ -26,7 +26,10 @@ double atof(char *s)
 		decimal;	/* nonzero if decimal point found */
 
 	ten = 10.;
+	/* Leading whitespace, then one sign. Same order as asm_strtod. */
+	while ( isspace((unsigned char)*s) ) ++s ;
 	if ( *s == '-' ) { minus = 1 ; ++s ; }
+	else if ( *s == '+' ) { minus = 0 ; ++s ; }
 	else minus = 0 ;
 	start = s ;
 	decimal = 0 ;  /* no decimal point seen yet */
