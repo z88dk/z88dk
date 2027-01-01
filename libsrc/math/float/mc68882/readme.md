@@ -266,8 +266,10 @@ The emulator reports an access that breaks the protocol of the FPU. It has these
 The maths tests in `test/suites/math` include this library on the Z80 and the Z180. They use the emulator:
 
 ```bash
-make -C test/suites/math test_mc68882.bin test_mc68882_z180.bin
+make -C test/suites/math test_mc68882.bin test_mc68882_z180.bin test_mc68882_ixiy.com
 ```
+
+The IX and IY row is a CP/M `.com` built with `+cpm -clib=ixiy`. `z88dk-ticks` treats a `.com` as CP/M.
 
 ## Licence
 
