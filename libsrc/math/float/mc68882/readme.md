@@ -15,6 +15,8 @@ This is a 32-bit IEEE-754 floating point library for z88dk. A Motorola MC68881 o
 zcc +cpm -clib=z180 --math-mc68882 program.c -o program -create-app
 ```
 
+`--math-mc68882` is the maths library. Do not add `-lm`. `-lm` is math32.
+
 3. If the FPU does not start at port `0x40`, add its base port:
 
 ```bash

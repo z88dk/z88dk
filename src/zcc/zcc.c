@@ -1535,6 +1535,7 @@ int main(int argc, char **argv)
         && c_genmathlib != NULL
         && strcmp(c_genmathlib, "math32@{ZCC_LIBCPU}") == 0
         && !c_user_fp_mode_explicit
+        && strstr(linker_linklib_first, "mc68882") == NULL
         && (sccz80arg == NULL || strstr(sccz80arg, "fp-mode") == NULL)) {
         parse_option(muststrdup("-Cc-fp-mode=ieee -pragma-define:CLIB_32BIT_FLOATS=1 -Cc-D__MATH_MATH32 -Ca-D__MATH_MATH32 -D__MATH_MATH32"));
     }
@@ -3985,10 +3986,21 @@ static void configure_maths_library(char **libstring)
     if (c_genmathlib) {
         const char *from = quoted_linklib(*libstring, "lm");
         if (from != NULL) {
-            snprintf(buf, sizeof(buf), "-l\"%s\" ", c_genmathlib);
-            if ((*libstring = replace_str(*libstring, from, buf)) == NULL) {
-                fprintf(stderr, "Malloc failed\n");
-                exit(1);
+            /* --math-mc68882 already names the float library.  -lm is
+             * math32, and the first archive would supply the shared names
+             * (sqrt, sin, l_f32_*) so the program would never open the FPU.
+             * am9511 is selected the same way and still has this hole. */
+            if (strstr(*libstring, "mc68882") != NULL) {
+                if ((*libstring = replace_str(*libstring, from, "")) == NULL) {
+                    fprintf(stderr, "Malloc failed\n");
+                    exit(1);
+                }
+            } else {
+                snprintf(buf, sizeof(buf), "-l\"%s\" ", c_genmathlib);
+                if ((*libstring = replace_str(*libstring, from, buf)) == NULL) {
+                    fprintf(stderr, "Malloc failed\n");
+                    exit(1);
+                }
             }
         }
     }
