@@ -69,7 +69,7 @@ Always pass a **target** (`+name` or `-target=name`). Full learning path: [Getti
 | Map for ticks / hotspots | Add **`-m`** (or `-gen-map-file`); pass the `.map` to ticks with `-x` |
 | See every tool step | **`-v`** (not `-vn`) |
 | Bound performance work | Classic `+test` + `-DTIMER` labels; see [ticks](Tool---ticks) |
-| Float libraries | From v2.5, `-lm` / `--math32` (full IEEE main). Before v2.5, classic `-lm` was genmath and newlib `-lm` was math48. `--math16` is a half **adjunct** (pair with a main lib for stdio). 6-byte: `--genmath` or `--math48` (sccz80 or 80cc). 8-byte: `--mbf64`. CPU-specific `.lib` via `ZCC_LIBCPU` |
+| Float libraries | From v2.5, `-lm` / `--math32` (full IEEE main). Before v2.5, classic `-lm` was genmath and newlib `-lm` was math48. Any explicit maths alias (`--math*`, `--am9511`, `--genmath`, `--mbf32`, …) is the selected library: `-lm` does not also add math32. `--math16` is a half adjunct; `-lmath16` still pairs with `-lm`, and the `--math16` alias pairs with `--math32`. 6-byte: `--genmath` or `--math48` (sccz80 or 80cc). 8-byte: `--mbf64`. CPU-specific `.lib` via `ZCC_LIBCPU` |
 | Quiet day-to-day | `-vn` |
 
 Same compile line on both sides of an A/B library patch. Delete stale `.bin`/`.map` after installing a new library.

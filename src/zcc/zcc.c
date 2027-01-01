@@ -206,6 +206,7 @@ static int             compile_c_multi(int filenumber);
 static void            configure_misc_options(void);
 static void            configure_maths_library(char **libstring);
 static const char     *quoted_linklib(const char *libs, const char *name);
+static int             explicit_math_library(const char *libs);
 
 static void            apply_copt_rules(int filenumber, int num, char **rules, char *ext1, char *ext2, char *ext);
 static int             fill_sccz80_copt_rules(char **rules);
@@ -1515,6 +1516,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "Cannot find definition for -clib=%s\n", c_clib);
         exit(1);
     }
+    /* The classic sccz80 library only.  A newlib or sdcc link would strip
+     * @{ZCC_LIBCPU} and look for a library this tree does not build. */
+    if (linker_linklib_first != NULL && strstr(linker_linklib_first, "mc68882") != NULL
+        && ((c_clib != NULL && (strstr(c_clib, "new") != NULL || strstr(c_clib, "sdcc") != NULL))
+            || (c_compiler_type != NULL && strcmp(c_compiler_type, "sdcc") == 0))) {
+        fprintf(stderr, "sdcc and the new library are not supported.\n");
+        exit(1);
+    }
     if (c_prl_secondary) {
         createapp = 0;
         mapon = symbolson = lston = globaldefon = 0;
@@ -1527,14 +1536,19 @@ int main(int argc, char **argv)
     /* -lm is math32 unless a cfg sets GENMATHLIB.  The library rename happens later in
      * configure_maths_library(); the IEEE width has to be chosen here, before
      * configure_compiler().  An explicit fp-mode (command line or an alias
-     * such as --math-mbf32 / --genmath / --math48) wins.  parse_option()
-     * edits its argument, so the flags are a writable copy.
+     * such as --math-mbf32 / --genmath / --math48) wins.  An explicit maths
+     * selection wins too, including one that does not set fp-mode (--math16,
+     * --math-cpc, --fastmath, or the same library written as -l<name>): -lm
+     * must not also force the math32 defines.  The selection test is
+     * explicit_math_library(), the same one configure_maths_library() uses.
+     * parse_option() edits its argument, so the flags are a writable copy.
      * ROM maths stays on -lmz (Z88MATHLIB / ALTMATHLIB), not on -lm. */
     if (linker_linklib_first != NULL
         && quoted_linklib(linker_linklib_first, "lm") != NULL
         && c_genmathlib != NULL
         && strcmp(c_genmathlib, "math32@{ZCC_LIBCPU}") == 0
         && !c_user_fp_mode_explicit
+        && !explicit_math_library(linker_linklib_first)
         && (sccz80arg == NULL || strstr(sccz80arg, "fp-mode") == NULL)) {
         parse_option(muststrdup("-Cc-fp-mode=ieee -pragma-define:CLIB_32BIT_FLOATS=1 -Cc-D__MATH_MATH32 -Ca-D__MATH_MATH32 -D__MATH_MATH32"));
     }
@@ -3964,6 +3978,210 @@ static const char *quoted_linklib(const char *libs, const char *name)
     return NULL;
 }
 
+/* Whole -opt token. Same three spellings as quoted_linklib.
+ * The pattern is not truncated: a cut name can match the wrong library
+ * (math48 contains math4, am9511 is a prefix of am9511h). */
+static int link_has_opt(const char *libs, const char *opt)
+{
+    char form[128];
+    const char *fmt[] = { "-%s ", "'-%s' ", "\"-%s\" " };
+    int i;
+
+    if (libs == NULL || opt == NULL || opt[0] == '\0')
+        return 0;
+    for (i = 0; i < 3; i++) {
+        int n = snprintf(form, sizeof(form), fmt[i], opt);
+
+        if (n < 0 || (size_t)n >= sizeof(form))
+            continue;
+        if (strstr(libs, form) != NULL)
+            return 1;
+    }
+    return 0;
+}
+
+/* alias.inc maths selections, plus the legacy names that do not use
+ * the --math prefix. Target cfgs may override an expansion (zx81
+ * --genmath); every registered expansion is checked. */
+static int math_alias_name(const char *name)
+{
+    static const char *const extra[] = {
+        "--am9511", "--am9511h", "--daimath", "--mbf32", "--mbf64",
+        "--fastmath", "--genmath", NULL
+    };
+    int i;
+
+    if (name == NULL)
+        return 0;
+    if (strncmp(name, "--math", 6) == 0)
+        return 1;
+    for (i = 0; extra[i] != NULL; i++) {
+        if (strcmp(name, extra[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* Space or end after a link token. Builders leave a trailing space. */
+static int link_token_boundary(char c)
+{
+    return c == '\0' || c == ' ' || c == '\t';
+}
+
+/* Exact -l<name> token. A longer name does not match: -lmath32x and
+ * -lmath32_z180 are not -lmath32. Spellings taken from link lines:
+ *   -lname            config fragment
+ *   '-lname'          user argv, POSIX shell_quote
+ *   "-lname"          user argv, Windows shell_quote
+ *   -l"name"          quoted library name
+ *   '-l"name"'        POSIX shell_quote of -l"name"
+ */
+static int link_has_lib_token(const char *libs, const char *name)
+{
+    char pat[160];
+    const char *p;
+    size_t n;
+    int wr;
+
+    if (libs == NULL || name == NULL || name[0] == '\0')
+        return 0;
+
+    wr = snprintf(pat, sizeof(pat), "-l%s", name);
+    if (wr < 0 || (size_t)wr >= sizeof(pat))
+        return 0;
+    n = (size_t)wr;
+    for (p = libs; (p = strstr(p, pat)) != NULL; p++) {
+        const char *after = p + n;
+
+        if (p > libs && (p[-1] == '\'' || p[-1] == '"') &&
+            *after == p[-1] && link_token_boundary(after[1]))
+            return 1;
+        if ((p == libs || p[-1] == ' ' || p[-1] == '\t') &&
+            link_token_boundary(*after))
+            return 1;
+    }
+
+    wr = snprintf(pat, sizeof(pat), "-l\"%s\"", name);
+    if (wr < 0 || (size_t)wr >= sizeof(pat))
+        return 0;
+    n = (size_t)wr;
+    for (p = libs; (p = strstr(p, pat)) != NULL; p++) {
+        const char *after = p + n;
+
+        if ((p == libs || p[-1] == ' ' || p[-1] == '\t') &&
+            link_token_boundary(*after))
+            return 1;
+        if (p > libs && p[-1] == '\'' && *after == '\'' &&
+            link_token_boundary(after[1]))
+            return 1;
+    }
+    return 0;
+}
+
+/* cpu_map LIBNAME stamps that a maths archive uses. z80 and r800 stamp
+ * nothing, so the bare name is that form. Classic r6k stamps _r4k;
+ * newlib rewrites a bare math32 to math32_r6k. _strict has no maths
+ * archive. genmath_zx81 is its own alias token, not a stamp of genmath.
+ */
+static const char *const math_cpu_suffix[] = {
+    "_z80n", "_z180", "_r2ka", "_r4k", "_r6k", "_8080", "_8085",
+    "_gbz80", "_ez80_z80", "_kc160", "_vm1", "_ixiy",
+    NULL
+};
+
+/* Bare -l<base> and -l<base><stamp>, in every spelling link_has_lib_token
+ * accepts. base is the alias library with @{ZCC_LIBCPU} removed. */
+static int link_has_math_name(const char *libs, const char *base)
+{
+    char name[128];
+    int i;
+
+    if (link_has_lib_token(libs, base))
+        return 1;
+    for (i = 0; math_cpu_suffix[i] != NULL; i++) {
+        int n = snprintf(name, sizeof(name), "%s%s", base, math_cpu_suffix[i]);
+
+        if (n < 0 || (size_t)n >= sizeof(name))
+            continue;
+        if (link_has_lib_token(libs, name))
+            return 1;
+    }
+    return 0;
+}
+
+/* True when the link string names a maths library from a registered alias
+ * (alias.inc, or a target override such as zx81 --genmath). -lm and -lmz
+ * never count. The alias text is matched whole, including an unexpanded
+ * @{ZCC_LIBCPU}. The archive that text names is matched too: -l<base>,
+ * -l"<base>", and those forms with a math_cpu_suffix. -lmath16 is that
+ * half library (it does not also pull math32); name math32 as well when
+ * both are wanted. One test feeds the fp-mode default and the -lm rewrite.
+ */
+static int explicit_math_library(const char *libs)
+{
+    int i;
+
+    if (libs == NULL)
+        return 0;
+    for (i = 0; i < aliases_num; i += 2) {
+        const char *p;
+
+        if (!math_alias_name(aliases[i]))
+            continue;
+        p = aliases[i + 1];
+        if (p == NULL)
+            continue;
+        while (*p) {
+            const char *start;
+            const char *libname;
+            const char *macro = "@{ZCC_LIBCPU}";
+            const char *at;
+            size_t n;
+            char opt[128];
+            char base[96];
+
+            while (*p == ' ' || *p == '\t')
+                p++;
+            if (*p == '\0')
+                break;
+            start = p;
+            while (*p && *p != ' ' && *p != '\t')
+                p++;
+            n = (size_t)(p - start);
+            if (n < 3 || start[0] != '-' || start[1] != 'l')
+                continue;
+            /* -lm and -lmz are the default and the ROM library. */
+            if ((n == 3 && start[2] == 'm') ||
+                (n == 4 && memcmp(start, "-lmz", 4) == 0))
+                continue;
+            if (n - 1 >= sizeof(opt))
+                continue;
+            memcpy(opt, start + 1, n - 1);
+            opt[n - 1] = '\0';
+            if (link_has_opt(libs, opt))
+                return 1;
+            /* opt is l<name>. name may end in @{ZCC_LIBCPU}. */
+            libname = opt + 1;
+            at = strstr(libname, macro);
+            if (at != NULL) {
+                size_t blen = (size_t)(at - libname);
+
+                if (blen == 0 || blen >= sizeof(base))
+                    continue;
+                memcpy(base, libname, blen);
+                base[blen] = '\0';
+            } else {
+                if (strlen(libname) >= sizeof(base))
+                    continue;
+                memcpy(base, libname, strlen(libname) + 1);
+            }
+            if (link_has_math_name(libs, base))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static void configure_maths_library(char **libstring)
 {
     char   buf[1024];
@@ -3985,10 +4203,25 @@ static void configure_maths_library(char **libstring)
     if (c_genmathlib) {
         const char *from = quoted_linklib(*libstring, "lm");
         if (from != NULL) {
-            snprintf(buf, sizeof(buf), "-l\"%s\" ", c_genmathlib);
-            if ((*libstring = replace_str(*libstring, from, buf)) == NULL) {
-                fprintf(stderr, "Malloc failed\n");
-                exit(1);
+            /* An explicit maths selection already named the archive. -lm is
+             * the default (GENMATHLIB). Linking it as well supplies the
+             * shared names first (sqrt, sin, l_f32_*), so the selected
+             * library is not the one the program calls. --math32 is that
+             * default: its own -l stays, and dropping -lm leaves one copy.
+             * explicit_math_library() does not call quoted_linklib(), so
+             * `from` stays valid.
+             */
+            if (explicit_math_library(*libstring)) {
+                if ((*libstring = replace_str(*libstring, from, "")) == NULL) {
+                    fprintf(stderr, "Malloc failed\n");
+                    exit(1);
+                }
+            } else {
+                snprintf(buf, sizeof(buf), "-l\"%s\" ", c_genmathlib);
+                if ((*libstring = replace_str(*libstring, from, buf)) == NULL) {
+                    fprintf(stderr, "Malloc failed\n");
+                    exit(1);
+                }
             }
         }
     }

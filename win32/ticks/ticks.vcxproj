@@ -171,6 +171,7 @@
   <ItemGroup>
     <ClCompile Include="..\..\src\ticks\acia.c" />
     <ClCompile Include="..\..\src\ticks\am9511.c" />
+    <ClCompile Include="..\..\src\ticks\mc68882.c" />
     <ClCompile Include="..\..\src\ticks\backend.c" />
     <ClCompile Include="..\..\src\ticks\breakpoints.c" />
     <ClCompile Include="..\..\src\ticks\cpu.c" />

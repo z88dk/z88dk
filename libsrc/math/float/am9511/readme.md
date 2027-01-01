@@ -72,7 +72,7 @@ FDIV note (datasheet FDIV): if the divisor (TOS) is zero, **R is set equal to NO
 
 IEEE specials algebra (`0/0`, `Inf−Inf`, `0*Inf`, `sqrt(−x)`, …) is covered by
 `test/suites/math` (`test_am9511.bin` / `test_am9511_8085.bin` with `-DMATH_SPECIALS`).
-From z88dk v2.5, `-lm` is math32. Do not link bare `-lm` ahead of `--math-am9511` if you need the APU `sqrt`.
+From z88dk v2.5, `-lm` is math32. `--math-am9511` is an explicit selection, so `-lm` does not also link math32.
 
 ---
 

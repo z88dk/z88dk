@@ -323,6 +323,7 @@
    ENDIF
 
    INCLUDE "crt/classic/crt_rules_am9511.inc"
+   INCLUDE "crt/classic/crt_rules_mc68882.inc"
 
     ; Macro to allow setting up a FILE * as pointing via a trampoline
     ;

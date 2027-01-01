@@ -165,6 +165,14 @@ extern uint8_t     put_memory(uint16_t pc, uint8_t b);
 extern int acia_out(int port, int value);
 extern int acia_in(int port);
 
+// mc68882
+extern int  c_fpu_base;
+extern int  c_fpu_trace;
+extern int  mc68882_out(int port, int value);
+extern int  mc68882_in(int port);
+extern void mc68882_reset(void);
+extern void mc68882_summary(void);
+
 // am9511
 extern int apu_out(int port, int value);
 extern int apu_in(int port);

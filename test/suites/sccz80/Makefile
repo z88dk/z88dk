@@ -224,7 +224,7 @@ CFILES := $(filter-out vla_local.c vla_param.c vla_ptr.c vla_star.c vla_static_s
 # castdec.c links -lm. The generic recipe does not, so only the sccz80
 # target below builds it.
 # genfloat.c is the folded-float comparison. It is linked -lm, --math32,
-# and --math16 -lm. vm1 has no math16 product.
+# and --math16 --math32. vm1 has no math16 product.
 CFILES := $(filter-out castdec.c genfloat.c,$(CFILES))
 # farobj.c, farcall.c and farsplit.c use far and near as names, fnptrstar.c is the
 # call through (*pp), and stdcorder.c is above. sccz80 and 80cc run them all.
@@ -1432,7 +1432,8 @@ test_castdec.bin: $(SOURCES) castdec.c
 	$(runtest)
 
 # Folded and runtime float comparisons stay int. -lm and --math32 are
-# math32. --math16 -lm adds the half-float library. vm1 has no math16_vm1.
+# math32. --math16 --math32 adds the half-float library. --math16 is an
+# explicit selection, so -lm would not also link math32. vm1 has no math16_vm1.
 test_genfloat_lm.bin: $(SOURCES) genfloat.c
 	$(call compile,,-lm)
 	$(runtest)
@@ -1442,7 +1443,7 @@ test_genfloat_math32.bin: $(SOURCES) genfloat.c
 	$(runtest)
 
 test_genfloat_math16.bin: $(SOURCES) genfloat.c
-	$(call compile,,--math16 -lm)
+	$(call compile,,--math16 --math32)
 	$(runtest)
 
 test_8080_genfloat_lm.bin: $(SOURCES) genfloat.c
@@ -1454,7 +1455,7 @@ test_8080_genfloat_math32.bin: $(SOURCES) genfloat.c
 	$(runtest_8080)
 
 test_8080_genfloat_math16.bin: $(SOURCES) genfloat.c
-	$(call compile_8080,,--math16 -lm)
+	$(call compile_8080,,--math16 --math32)
 	$(runtest_8080)
 
 test_8085_genfloat_lm.bin: $(SOURCES) genfloat.c
@@ -1466,7 +1467,7 @@ test_8085_genfloat_math32.bin: $(SOURCES) genfloat.c
 	$(runtest_8085)
 
 test_8085_genfloat_math16.bin: $(SOURCES) genfloat.c
-	$(call compile_8085,,--math16 -lm)
+	$(call compile_8085,,--math16 --math32)
 	$(runtest_8085)
 
 test_gbz80_genfloat_lm.bin: $(SOURCES) genfloat.c
@@ -1478,7 +1479,7 @@ test_gbz80_genfloat_math32.bin: $(SOURCES) genfloat.c
 	$(runtest_gbz80)
 
 test_gbz80_genfloat_math16.bin: $(SOURCES) genfloat.c
-	$(call compile_gbz80,,--math16 -lm)
+	$(call compile_gbz80,,--math16 --math32)
 	$(runtest_gbz80)
 
 test_vm1_genfloat_lm.bin: $(SOURCES) genfloat.c
