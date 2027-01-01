@@ -1441,8 +1441,8 @@ test_castdec.bin: $(SOURCES) castdec.c
 	$(runtest)
 
 # Folded and runtime float comparisons stay int. -lm and --math32 are
-# math32. --math16 --math32 adds the half-float library. --math16 is an
-# explicit selection, so -lm would not also link math32. vm1 has no math16_vm1.
+# math32. --math16 --math32 adds the half-float library beside math32.
+# math16 does not suppress -lm. vm1 has no math16_vm1.
 test_genfloat_lm.bin: $(SOURCES) genfloat.c
 	$(call compile,,-lm)
 	$(runtest)
