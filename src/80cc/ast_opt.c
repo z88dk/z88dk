@@ -1022,6 +1022,10 @@ Node *ast_fold_constants(Node *node)
                 || node->type->kind == KIND_CPTR)
             && node->operand->type
             && (kind_is_integer(node->operand->type->kind)
+                /* A far pointer cast to an integer keeps 24 value bits.
+                   D is padding. A near pointer is not masked here. */
+                || (node->operand->type->kind == KIND_CPTR
+                    && kind_is_integer(node->type->kind))
                 /* A float literal cast to an integer type folds to its
                    truncated value (as sccz80 does), instead of a runtime
                    dload + ifix that needs the double library linked. */
@@ -1033,6 +1037,8 @@ Node *ast_fold_constants(Node *node)
             int64_t v = node_int_value(node->operand);
             int64_t narrowed = v;
             Kind dst = node->type->kind;
+            if (node->operand->type->kind == KIND_CPTR)
+                v = narrowed = (int64_t)((uint32_t)v & 0xffffffu);
             /* Reduce the literal to the TARGET type's representable range:
                mask to its width and reinterpret per its signedness. Not
                gated on dst<src — a same-width signedness change is also a
@@ -1272,8 +1278,22 @@ Node *ast_fold_constants(Node *node)
                     l = fold_signed_bits(L);
                     r = fold_signed_bits(R);
                     if (try_fold_binop(fold_op, l, r, &v)) {
-                        Type *t = node->type ? node->type
-                                 : fold_common_integer_type(L->type, R->type);
+                        /* Parse-time fold runs before node->type is
+                           stamped. A far add or subtract is still a far
+                           pointer, so the 24-bit mask applies. Typing it
+                           as a long keeps bit 24, and a later cast to
+                           unsigned long then disagrees with the value a
+                           load would produce. A near pointer stays on the
+                           integer common type. */
+                        Type *t = node->type;
+                        if (!t && (fold_op == OP_ADD || fold_op == OP_SUB)) {
+                            if (L->type && L->type->kind == KIND_CPTR)
+                                t = L->type;
+                            else if (R->type && R->type->kind == KIND_CPTR)
+                                t = R->type;
+                        }
+                        if (!t)
+                            t = fold_common_integer_type(L->type, R->type);
                         /* ptr - ptr is an element count. The IR scales a
                            live subtraction; a folded literal has to do it. */
                         if (fold_op == OP_SUB

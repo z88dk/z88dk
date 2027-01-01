@@ -345,6 +345,27 @@ void test_conv(void)
            "far constant shift");
     Assert((unsigned long)(0x800000UL >> 1) == 0x400000UL,
            "long shift of the same bits");
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        char *__far fp;
+
+        fp = (char *__far)bits;
+        Assert((unsigned long)fp == 0xFFFFFFUL, "volatile far cast clears D");
+        bits = 0xFFFFFFUL;
+        fp = (char *__far)bits + 1;
+        Assert((unsigned long)fp == 0UL, "volatile far add wraps");
+        Assert((unsigned long)((char *__far)0xFFFFFFUL + 1) == 0UL,
+               "constant far add wraps");
+        bits = 0;
+        fp = (char *__far)bits - 1;
+        Assert((unsigned long)fp == 0xFFFFFFUL, "volatile far subtract wraps");
+        fp = (char *__far)0xFFFFFFUL;
+        fp++;
+        Assert((unsigned long)fp == 0UL, "far increment wraps");
+        fp = (char *__far)0xFFFFFFUL;
+        fp += 1;
+        Assert((unsigned long)fp == 0UL, "far compound add wraps");
+    }
 
     /* D. Far pointer equality is 24 bits. A load clears D. */
     Assert((char *__far)0x01020304L == (char *__far)0x01020304L, "far equal");
