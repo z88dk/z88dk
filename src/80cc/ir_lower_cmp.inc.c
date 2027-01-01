@@ -1549,6 +1549,19 @@ static int bb_in_loop(const Func *f, const BB *bb)
    iteration. Measured over 15 likely benches it moves two — histbench
    -2.968 % and predbench -0.692 % — for +4 bytes each. */
 
+/* HL = value, DE = count for an arithmetic shift by a variable. The binop
+   loader widens a byte with zeros; the shift needs its sign in H. */
+static void load_sar_operands(FILE *out, Func *f, const Op *op)
+{
+    load_binop_operands(out, f, op);
+    if (f->vregs[op->src[0]].width != 1) return;
+    emit(out, "ld\ta,l");
+    emit(out, "rlca");
+    emit(out, "sbc\ta,a");
+    emit(out, "ld\th,a");
+    invalidate_a_cache();
+}
+
 /* Common Z80N variable-count 16-bit barrel shift. */
 static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
                                    const char *mnem)
@@ -1559,7 +1572,7 @@ static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
                     && op->src[0] < f->n_vregs) ? g_hc.remat_def[op->src[0]]
                                                 : NULL;
     if (cd && cd->kind == IR_LD_IMM && !opt_disabled("shift-const-bsxa")) {
-        bc_live = (L.rs.bc >= 0);
+        bc_live = (L.rs.bc >= 0) || func_has_bc_byte_home(f);
         int cnt_de = de_has(op->src[1]);
         if (cnt_de) ss_note_cache_read(f, op->src[1]);
         else load_to_hl(out, f, op->src[1]);
@@ -1567,8 +1580,9 @@ static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
         emit(out, cnt_de ? "ld\tb,e" : "ld\tb,l");
         emit(out, "ld\tde,%lld", (long long)cd->imm);
     } else {
-        load_binop_operands(out, f, op);     /* HL=value, DE=count */
-        bc_live = (L.rs.bc >= 0);
+        if (!strcmp(mnem, "bsra")) load_sar_operands(out, f, op);
+        else load_binop_operands(out, f, op);     /* HL=value, DE=count */
+        bc_live = (L.rs.bc >= 0) || func_has_bc_byte_home(f);
         if (bc_live) emit(out, "push\tbc");
         emit(out, "ld\tb,e");
         emit_ex_de_hl(out);                  /* DE=value */
@@ -1583,8 +1597,14 @@ static void emit_z80n_barrel_shift(FILE *out, Func *f, const Op *op,
         cache_de(op->dst);
         return;
     }
+    if (op->dst >= 0 && f->vregs[op->dst].width == 1) {
+        emit(out, "ld\ta,e");
+        invalidate_a_cache();
+        commit_a_byte(out, f, op->dst);
+        return;
+    }
     emit_ex_de_hl(out);                      /* HL=result */
-    commit_hl_word(out, f, op->dst);
+    commit_hl_result(out, f, op->dst);
 }
 
 /* A long shifted on D,E,B,C keeps the value as BC/DE, so its store is the byte
@@ -1961,8 +1981,10 @@ static int gen_shr(FILE *out, Func *f, const Op *op)
             && op->dst == op->src[0]
             && !L.la.cur_dst_dead
             && !vreg_in_pr_bc(f, op->dst)
+            && !dehl_has(op->src[0])           /* the slot must be the live copy */
             && vreg_is_spilled(f, op->dst)) {
             /* HL = &slot[3] (MSB). [lea-frame-addr] takes the ez80 fp form. */
+            ss_note_reload(f, op->dst);
             emit_frame_addr_hl(out, f, slot_off(f, op->dst) + 3);
             emit(out, "srl\t(hl)");          /* byte3: high=0, low→C */
             emit(out, "dec\thl");
@@ -2466,7 +2488,7 @@ static int gen_sar16(FILE *out, Func *f, const Op *op)
     }
     if (has_sra) {                               /* inline sra/rr loop (incl 8085) */
         int n = L.cmp_label_counter++;
-        load_binop_operands(out, f, op);         /* HL=value, DE=count */
+        load_sar_operands(out, f, op);           /* HL=value, DE=count */
         emit(out, "ld\ta,e");
         emit(out, "or\ta");
         emit(out, "jr\tz,L_f%d_sar_end_%d", L.func_emit_idx, n);
@@ -2484,10 +2506,10 @@ static int gen_sar16(FILE *out, Func *f, const Op *op)
         return 0;
     }
     /* 8080/gbz80 variable → l_asr */
-    load_binop_operands(out, f, op);             /* HL=value, DE=count */
+    load_sar_operands(out, f, op);               /* HL=value, DE=count */
     emit_ex_de_hl(out);                      /* DE=value, HL=count */
     emit_c(out, CLOB_HL, "call\tl_asr");
     invalidate_de_cache();
-    commit_hl_word(out, f, op->dst);
+    commit_hl_result(out, f, op->dst);
     return 0;
 }

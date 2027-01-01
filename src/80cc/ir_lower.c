@@ -7215,12 +7215,15 @@ static void hl_about_to_change(int v_new);
 
 /* Conditional side exits whose register beliefs differ from the ones the block
    ends with. Successors take the end-of-block beliefs; the edge from an earlier
-   exit must not. Listed per (pred, target), reset for each render. */
-typedef struct { int pred, tgt; } UnsafeEdge;
+   exit must not. Listed per (pred, target), reset for each render.
+   EDGE_HLM is the same for the global word HL holds ([hl-mem-carry]), and
+   EDGE_HOME for a D/E byte or word home that is loaded after the exit. */
+enum { EDGE_REGS = 1, EDGE_HLM = 2, EDGE_HOME = 4 };
+typedef struct { int pred, tgt, what; } UnsafeEdge;
 static UnsafeEdge *g_unsafe_edge;
 static int g_unsafe_n, g_unsafe_cap;
 
-static void unsafe_edge_add(int pred, int tgt)
+static void unsafe_edge_add(int pred, int tgt, int what)
 {
     if (g_unsafe_n == g_unsafe_cap) {
         int nc = g_unsafe_cap ? g_unsafe_cap * 2 : 16;
@@ -7231,15 +7234,37 @@ static void unsafe_edge_add(int pred, int tgt)
     }
     g_unsafe_edge[g_unsafe_n].pred = pred;
     g_unsafe_edge[g_unsafe_n].tgt = tgt;
+    g_unsafe_edge[g_unsafe_n].what = what;
     g_unsafe_n++;
+}
+
+/* The register beliefs at a conditional side exit of the block being lowered. */
+enum { SIDES_MAX = 16 };
+typedef struct {
+    int tgt, addr, hl, a, bc, de, home, hlm_off;
+    SYMBOL *hlm_sym;
+} SideExit;
+
+/* Is there code in the block after the conditional branch `ops[b]`? */
+static int branch_is_mid_block(const BB *bb, int b)
+{
+    for (int k = b + 1; k < bb->n_ops; k++)
+        if (bb->ops[k].kind != IR_NOP && bb->ops[k].kind != IR_BR) return 1;
+    return 0;
+}
+
+static int edge_marked(int pred, int tgt, int what)
+{
+    for (int i = 0; i < g_unsafe_n; i++)
+        if (g_unsafe_edge[i].pred == pred && g_unsafe_edge[i].tgt == tgt
+            && (g_unsafe_edge[i].what & what))
+            return 1;
+    return 0;
 }
 
 static int edge_unsafe(int pred, int tgt)
 {
-    for (int i = 0; i < g_unsafe_n; i++)
-        if (g_unsafe_edge[i].pred == pred && g_unsafe_edge[i].tgt == tgt)
-            return 1;
-    return 0;
+    return edge_marked(pred, tgt, EDGE_REGS);
 }
 
 /* Cross-BB HL slot-address carry (). */
@@ -9881,6 +9906,16 @@ static int br_value_dead_after(const Func *f, const BB *bb, int j)
 }
 
 static int cmp_bytewise_mem_shape_ok(const Func *f, const Op *o);
+
+/* Does the store through pointer `v` leave A alone? Only when a register holds
+   the pointer: to read it from a slot may go through A. */
+static int ptr_load_keeps_a(const Func *f, int v)
+{
+    return f->vreg_to_phys && f->vreg_to_phys[v] != IR_PR_SPILL
+        && f->vreg_to_phys[v] != IR_PR_NONE
+        && !(f->vregs[v].flags & IR_VREG_CALL_SPLIT);
+}
+
 /* Is the def at bb->ops[j] "dst-dead" — its result is consumed only from the
    HL/DEHL/A register cache and never re-read from a frame slot, so its spill
    store can be skipped? Pure (f, bb, j); the render sets L.la.cur_dst_dead from
@@ -9904,6 +9939,20 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
         && (f->vreg_to_phys[op->dst] == IR_PR_BC
             || f->vreg_to_phys[op->dst] == IR_PR_DE))
         return 0;
+    /* An index register home too, where the next reader steps it in place:
+       `r ^= a; r += b;` adds b to IY itself. */
+    if (f->vreg_to_phys
+        && (f->vreg_to_phys[op->dst] == IR_PR_IX
+            || f->vreg_to_phys[op->dst] == IR_PR_IY)) {
+        for (int k = j + 1; k < bb->n_ops; k++) {
+            int uses[16];
+            int nu = ir_op_uses(&bb->ops[k], uses, (int)(sizeof uses / sizeof uses[0]));
+            int reads = 0;
+            for (int u = 0; u < nu; u++) reads |= uses[u] == op->dst;
+            if (reads && bb->ops[k].dst == op->dst) return 0;
+            if (reads || bb->ops[k].dst == op->dst) break;
+        }
+    }
     /* Byte copy-loop idiom `while ((*d++ = v))` — a width-1 dst stored then
        zero-branched, no other use: rides A across both (see the render). */
     if (!addr_observable && !live_out_dst
@@ -9913,6 +9962,7 @@ static int def_dst_dead(const Func *f, const BB *bb, int j)
         if (st->kind == IR_ST_MEM && st->mem.kind == IR_MEM_VREG
             && st->src[0] == op->dst && st->mem.base != op->dst
             && !st->mem.bank_fn
+            && ptr_load_keeps_a(f, st->mem.base)
             && (br->kind == IR_BR_ZERO || br->kind == IR_BR_COND)
             && br->src[0] == op->dst) {
             int only_two = 1;
@@ -13720,6 +13770,39 @@ out:
     free(dom); free(work); free(reach); free(lp);
 }
 
+/* Must the D/E home be saved before op `j`, because the op leaves the block for
+   a target that reads it? Yes if code still to come could save it too late for
+   that edge, or if an earlier exit to the same target did not have the home in
+   the register, so that the target has to take it from the slot. The op is the
+   branch, or the one whose result the next op branches on: the two may be fused,
+   and the store must not come between them. */
+static int exit_needs_home_slot(const Func *f, const BB *bb, int j, const int *bb_alias,
+                                const SideExit *sides, int n_sides)
+{
+    int b = j;
+    OpKind k = bb->ops[j].kind;
+    if (k != IR_BR_ZERO && k != IR_BR_COND && k != IR_BR) {
+        b = j + 1;
+        if (bb->ops[j].dst < 0 || b >= bb->n_ops || bb->ops[b].src[0] != bb->ops[j].dst
+            || (bb->ops[b].kind != IR_BR_ZERO && bb->ops[b].kind != IR_BR_COND))
+            return 0;
+    }
+    int t = bb->ops[b].label;
+    if (t < 0 || t >= f->n_bbs) return 1;
+    if (bb_alias && bb_alias[t] >= 0) t = bb_alias[t];
+    if (t == L.cur_home_region_lo) return 0;      /* the loop keeps it in the register */
+    const BitSet *in = (const BitSet *)f->bbs[t].live_in;
+    if (in && !ir_bitset_get(in, L.cur_de_byte_home_vreg)) return 0;
+    if (bb->ops[b].kind != IR_BR && branch_is_mid_block(bb, b)) return 1;
+    if (n_sides == SIDES_MAX) return 1;
+    for (int i = 0; i < n_sides; i++) {
+        int st = sides[i].tgt;
+        if (st >= 0 && st < f->n_bbs && bb_alias && bb_alias[st] >= 0) st = bb_alias[st];
+        if (st == t && sides[i].home != L.cur_de_byte_home_vreg) return 1;
+    }
+    return 0;
+}
+
 static int lower_func_render(FILE *out, Func *f, int lazy,
                              const int *bb_hl_out_p1,
                              int *bb_hl_out, int *bb_lowered,
@@ -13993,7 +14076,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                     int pid = bb_preds[bb->id][p];
                     if (!bb_lowered[pid]) { bcarry = -1; break; }
-                    int v = L.bb_byte_out[pid];
+                    int v = edge_marked(pid, bb->id, EDGE_HOME) ? -1 : L.bb_byte_out[pid];
                     if (v < 0) { bcarry = -1; break; }
                     if (bcarry == -2) bcarry = v;
                     else if (bcarry != v) { bcarry = -1; break; }
@@ -14164,7 +14247,8 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             SYMBOL *ms = NULL; int mo = 0, ok = 1;
             for (int p = 0; p < bb_pred_cnt[bb->id] && ok; p++) {
                 int pid = bb_preds[bb->id][p];
-                if (!bb_lowered[pid] || !L.bb_hlm_sym[pid]) ok = 0;
+                if (!bb_lowered[pid] || !L.bb_hlm_sym[pid]
+                    || edge_marked(pid, bb->id, EDGE_HLM)) ok = 0;
                 else if (!ms) { ms = L.bb_hlm_sym[pid]; mo = L.bb_hlm_off[pid]; }
                 else if (ms != L.bb_hlm_sym[pid] || mo != L.bb_hlm_off[pid]) ok = 0;
             }
@@ -14275,7 +14359,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
             for (int p = 0; p < bb_pred_cnt[bb->id]; p++) {
                 int pid = bb_preds[bb->id][p];
                 if (!bb_lowered[pid]) { bcarry = -1; break; }
-                int v = L.bb_byte_out[pid];
+                int v = edge_marked(pid, bb->id, EDGE_HOME) ? -1 : L.bb_byte_out[pid];
                 if (v < 0) { bcarry = -1; break; }
                 if (bcarry == -2) bcarry = v;
                 else if (bcarry != v) { bcarry = -1; break; }
@@ -14351,7 +14435,8 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 if (pid < L.cur_home_region_lo || pid > L.cur_home_region_hi) all_in_region = 0;
                 if (!bb_lowered[pid]) continue;        /* back-edge: trust proof */
                 saw_lowered = 1;
-                if (L.bb_byte_out[pid] != L.cur_func_ehome) { ok = 0; break; }
+                if (L.bb_byte_out[pid] != L.cur_func_ehome
+                    || edge_marked(pid, bb->id, EDGE_HOME)) { ok = 0; break; }
             }
             /* A block of the region that is not its header and whose
                predecessors all lie in the region and are all numbered higher (an inner
@@ -14450,7 +14535,7 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
         if (frameprobe_on()) frameprobe_region_break();   /* BB boundary */
         /* Register beliefs at each conditional side exit, compared with the
            end-of-block state once the block is done. */
-        struct { int tgt, addr, hl, a, bc, de; } sides[16];
+        SideExit sides[SIDES_MAX];
         int n_sides = 0, sides_over = 0, side_over_blk = 0;
         for (int j = 0; j < bb->n_ops; j++) {
             const Op *op = &bb->ops[j];
@@ -15156,6 +15241,11 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                         && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                              && L.cur_de_byte_home_vreg == L.cur_func_ehome))
                         home_flush(out, f);
+                    else if (L.cur_de_byte_home_vreg >= 0 && L.cur_de_byte_home_dirty
+                             && !in_home_region
+                             && home_is_slotbacked(f, L.cur_de_byte_home_vreg)
+                             && exit_needs_home_slot(f, bb, j, bb_alias, sides, n_sides))
+                        home_flush(out, f);
                     continue;
                 }
             }
@@ -15230,6 +15320,9 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                                    && bb->ops[j + 1].src[0] == op->dst))
                            && !((is_region_preheader && (L.cur_home_exit_lazy || pre_skip_flush))
                                 && L.cur_de_byte_home_vreg == L.cur_func_ehome)) {
+                    home_flush(out, f);   /* keep belief */
+                } else if (L.cur_de_byte_home_dirty && !in_home_region
+                           && exit_needs_home_slot(f, bb, j, bb_alias, sides, n_sides)) {
                     home_flush(out, f);   /* keep belief */
                 }
             }
@@ -15312,13 +15405,16 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
                 const Op *bo = (L.la.cur_skip_next_op && j + L.la.cur_skip_next_op < bb->n_ops)
                              ? &bb->ops[j + L.la.cur_skip_next_op] : op;
                 if (bo->kind == IR_BR_ZERO || bo->kind == IR_BR_COND) {
-                    if (n_sides < 16) {
+                    if (n_sides < SIDES_MAX) {
                         sides[n_sides].tgt = bo->label;
                         sides[n_sides].addr = L.cur_hl_addr_off;
                         sides[n_sides].hl = L.rs.hl;
                         sides[n_sides].a = L.rs.a;
                         sides[n_sides].bc = L.rs.bc;
                         sides[n_sides].de = L.rs.de;
+                        sides[n_sides].home = L.cur_de_byte_home_vreg;
+                        sides[n_sides].hlm_sym = L.hlm_on ? L.hlm_sym : NULL;
+                        sides[n_sides].hlm_off = L.hlm_off;
                         n_sides++;
                     } else sides_over = 1;
                 }
@@ -15347,30 +15443,38 @@ static int lower_func_render(FILE *out, Func *f, int lazy,
            the slot-backed home is in E/D here iff the belief still holds it,
            plus whether its slot is stale (dirty) so successors inherit it. */
         L.bb_byte_out[bb->id] =
-            (L.cur_func_ehome >= 0 && L.cur_de_byte_home_vreg == L.cur_func_ehome)
+            (L.cur_func_ehome >= 0 && L.cur_de_byte_home_vreg == L.cur_func_ehome
+             && (!sides_over || in_home_region))
             ? L.cur_de_byte_home_vreg : -1;
         if (L.bb_byte_out_dirty)
             L.bb_byte_out_dirty[bb->id] =
                 (L.bb_byte_out[bb->id] >= 0 && L.cur_de_byte_home_dirty) ? 1 : 0;
         bb_hl_out[bb->id] = L.rs.hl;
-        if (!opt_disabled("side-exit-carry")) {
-            for (int k = 0; k < n_sides; k++) {
-                if (sides[k].addr == L.cur_hl_addr_off && sides[k].hl == L.rs.hl
-                    && sides[k].a == L.rs.a && sides[k].bc == L.rs.bc
-                    && sides[k].de == L.rs.de)
-                    continue;
-                unsafe_edge_add(bb->id, sides[k].tgt);
-                if (bb_alias && sides[k].tgt >= 0 && sides[k].tgt < f->n_bbs
-                    && bb_alias[sides[k].tgt] >= 0)
-                    unsafe_edge_add(bb->id, bb_alias[sides[k].tgt]);
-            }
-            if (sides_over) {          /* too many exits to track: carry nothing */
-                bb_hl_out[bb->id] = -1;
-                side_over_blk = 1;
-            }
+        int sides_checked = !opt_disabled("side-exit-carry");
+        for (int k = 0; k < n_sides; k++) {
+            int what = 0;
+            if (sides_checked
+                && (sides[k].addr != L.cur_hl_addr_off || sides[k].hl != L.rs.hl
+                    || sides[k].a != L.rs.a || sides[k].bc != L.rs.bc
+                    || sides[k].de != L.rs.de))
+                what |= EDGE_REGS;
+            if (L.hlm_on && (sides[k].hlm_sym != L.hlm_sym
+                             || sides[k].hlm_off != L.hlm_off))
+                what |= EDGE_HLM;
+            if (L.bb_byte_out[bb->id] >= 0 && sides[k].home != L.bb_byte_out[bb->id])
+                what |= EDGE_HOME;
+            if (!what) continue;
+            unsafe_edge_add(bb->id, sides[k].tgt, what);
+            if (bb_alias && sides[k].tgt >= 0 && sides[k].tgt < f->n_bbs
+                && bb_alias[sides[k].tgt] >= 0)
+                unsafe_edge_add(bb->id, bb_alias[sides[k].tgt], what);
+        }
+        if (sides_over && sides_checked) {  /* too many exits to track: carry nothing */
+            bb_hl_out[bb->id] = -1;
+            side_over_blk = 1;
         }
         if (L.bb_hlm_sym) {
-            L.bb_hlm_sym[bb->id] = L.hlm_on ? L.hlm_sym : NULL;
+            L.bb_hlm_sym[bb->id] = (L.hlm_on && !sides_over) ? L.hlm_sym : NULL;
             L.bb_hlm_off[bb->id] = L.hlm_off;
         }
         if (bb_bc_out) bb_bc_out[bb->id] = side_over_blk ? -1 : L.rs.bc;

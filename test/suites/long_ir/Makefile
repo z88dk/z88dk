@@ -1330,6 +1330,9 @@ $(call longir,ullreassoc,std fp 8080 8085 gbz80 r4k ez80 z80n z180 r2ka kc160 kc
 $(call longir,castfold,std fp 8080 8085,-lm)
 # membernull.c: a compound literal and a second member have no symbol.
 $(call longir,membernull,std fp 8080 8085)
+# sideexit.c: a block left from its middle. assignop.c: the value of `x op= y`.
+$(call longir,sideexit,std fp z80n 8080 8085 gbz80 vm1 r2ka ez80 kc160 z180 r4k r6k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
+$(call longir,assignop,std fp z80n 8080 8085 gbz80 vm1 r2ka ez80 kc160 z180 r4k r6k r2ka_fp ez80_fp kc160_fp z180_fp r4k_fp)
 # Every unit step is a helper step: no 64-bit add or subtract is left.
 i64step_asm.asm: i64step.c
 	zcc +test -vn -mz80 -compiler=80cc -I$(FRAMEWORK_DIR) -S $< -o $@ $(ASM_LF)

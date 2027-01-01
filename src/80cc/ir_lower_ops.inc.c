@@ -2068,7 +2068,7 @@ static int switch_table_plan(const SwitchInfo *sw, int *mn_out, int *span_out)
 static void switch_jphl_edge(int pred, int tgt)
 {
     if (pred < 0 || tgt < 0) return;
-    unsafe_edge_add(pred, tgt);
+    unsafe_edge_add(pred, tgt, EDGE_REGS | EDGE_HLM);
 }
 
 /* Table entries are reached by `jp (hl)`. A bounds check emitted before the
@@ -4721,6 +4721,7 @@ static int gen_shl(FILE *out, Func *f, const Op *op)
             }
             emit(out, "ld\thl,%d", off);
             emit(out, "add\thl,sp");        /* HL = &slot[0] (LSB) */
+            ss_note_reload(f, op->dst);
             emit(out, "sla\t(hl)");          /* byte0: low bit=0, hi→C */
             emit(out, "inc\thl");
             emit(out, "rl\t(hl)");           /* byte1: C in low, hi→C */
@@ -5757,6 +5758,7 @@ static int gen_ld_mem(FILE *out, Func *f, const Op *op)
             && op->mem.base >= 0
             && !vreg_in_pr_bc(f, op->mem.base)) {
             int p_off = slot_sp_off(f, op->mem.base);
+            ss_note_reload(f, op->mem.base);
             emit(out, "ld\thl,%d", p_off);
             emit(out, "add\thl,sp");          /* HL = &p */
             emit(out, "inc\t(hl)");            /* ++p.byte0 */
@@ -9042,6 +9044,9 @@ static int try_byte_shift_test_fuse(FILE *out, const Func *f, const Op *op)
     if (pr == IR_PR_NONE) return 0;
     if (!cur_bb || cur_bb->succ[0] < 0 || cur_bb->succ[1] < 0) return 0;
     if (L.la.shl_skip_n + 2 > SHL_SKIP_CAP) return 0;
+    /* The shift leaves the home unsaved, too late for an exit in mid block. */
+    if (op < cur_bb->ops || op >= cur_bb->ops + cur_bb->n_ops
+        || branch_is_mid_block(cur_bb, (int)(op - cur_bb->ops) + 1)) return 0;
 
     int skip_id = L.la.cur_branch_test_label;            /* bit7==0 → crc<<1 only */
     int poly_id = (cur_bb->succ[0] == skip_id)
