@@ -39,6 +39,8 @@ You do not need a real FPU to try the library. `z88dk-ticks` has an emulator. Se
 | sdcc | No |
 | The new library | No |
 
+sdcc and the new library are not supported.
+
 `--math-mc68882` selects the correct library file for the `-clib` option:
 
 | Library file | Use |

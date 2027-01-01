@@ -1515,6 +1515,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "Cannot find definition for -clib=%s\n", c_clib);
         exit(1);
     }
+    /* The classic sccz80 library only.  A newlib or sdcc link would strip
+     * @{ZCC_LIBCPU} and look for a library this tree does not build. */
+    if (linker_linklib_first != NULL && strstr(linker_linklib_first, "mc68882") != NULL
+        && ((c_clib != NULL && (strstr(c_clib, "new") != NULL || strstr(c_clib, "sdcc") != NULL))
+            || (c_compiler_type != NULL && strcmp(c_compiler_type, "sdcc") == 0))) {
+        fprintf(stderr, "sdcc and the new library are not supported.\n");
+        exit(1);
+    }
     if (c_prl_secondary) {
         createapp = 0;
         mapon = symbolson = lston = globaldefon = 0;
