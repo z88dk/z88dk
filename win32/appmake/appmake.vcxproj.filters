@@ -32,6 +32,9 @@
     <ClCompile Include="..\..\src\appmake\abc80.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\appmake\abc800.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\appmake\ace-tap.c">
       <Filter>Source Files</Filter>
     </ClCompile>

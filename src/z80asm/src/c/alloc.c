@@ -24,6 +24,17 @@ Repository: https://github.com/z88dk/z88dk
 #define FENCE_SIGN      0xAA
 #define MEMBLOCK_SIGN   0x5A5A5A5A
 
+/* Visual C has max_align_t only in C++ */
+#ifdef _MSC_VER
+typedef union {
+    long long ll;
+    long double ld;
+    void* p;
+} alloc_align_t;
+#else
+typedef max_align_t alloc_align_t;
+#endif
+
 typedef struct MemBlock {
     struct MemBlock* next, *prev;	/* Double-linked list of blocks */
 
@@ -39,12 +50,12 @@ typedef struct MemBlock {
     const char* file;				/* source where allocated */
     int			lineno;				/* line number where allocated */
 
-    /* max_align_t keeps client[] aligned for any ordinary allocation.
+    /* alloc_align_t keeps client[] aligned for any ordinary allocation.
        A fence of 8 bytes alone leaves client[] 4 bytes off an 8-byte
        boundary, and Module1List requires 8. */
     union {
         char bytes[FENCE_SIZE];
-        max_align_t align;
+        alloc_align_t align;
     } fence;
     char client[];                  /* client data + overflow fence live here */
 } MemBlock;

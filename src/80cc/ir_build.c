@@ -3917,6 +3917,16 @@ static int global_lvalue_width(const Node *lv, const SYMBOL *g)
     return w > 0 ? w : 2;
 }
 
+static int sign_extend_byte(Builder *b, int v)
+{
+    int t = new_temp_kind(b, KIND_INT);
+    Op *cv = ir_op_emit(cur_bb(b), IR_CONV_SX);
+
+    cv->dst = t;
+    cv->src[0] = v;
+    return t;
+}
+
 /* Integer compound-assign RMW: load the lvalue (bitfield/local/global/deref),
    combine in place with op k, store back. */
 static int build_compound_int(Builder *b, Node *n, OpKind k)
@@ -3979,15 +3989,28 @@ static int build_compound_int(Builder *b, Node *n, OpKind k)
            `c ^= *d` bug; BUG_LOG A33 class). Compute into a width-2
            temp then TRUNC back to the byte slot. */
         if (b->f->vregs[lhs_v].width == 1) {
+            int literal = n->right && n->right->ast_type == AST_LITERAL;
+            /* These right shifts stay a byte. Shifted as a word, a signed byte
+               would bring zeros down, and a count of 8 would read the byte
+               above it. */
+            if (k == IR_SHR && literal
+                && (shr_arith_bit || node_int_value(n->right) >= 8)) {
+                Op *sh = ir_op_emit(cur_bb(b), k);
+                sh->dst = lhs_v; sh->src[0] = lhs_v;
+                sh->src[1] = -1; sh->imm = node_int_value(n->right) | shr_arith_bit;
+                return lhs_v;
+            }
             int tmp = new_temp_kind(b, KIND_INT);
-            if (n->right && n->right->ast_type == AST_LITERAL) {
+            if (literal) {
                 Op *op = ir_op_emit(cur_bb(b), k);
                 op->dst = tmp; op->src[0] = lhs_v;
-                op->src[1] = -1; op->imm = node_int_value(n->right) | shr_arith_bit;
+                op->src[1] = -1; op->imm = node_int_value(n->right);
             } else {
                 int rhs_v = build_expr(b, n->right);
                 if (rhs_v < 0) return -1;
-                { Op *o = ir_emit_binop(cur_bb(b), k, tmp, lhs_v, rhs_v); o->imm |= shr_arith_bit; }
+                int from = shr_arith_bit ? sign_extend_byte(b, lhs_v) : lhs_v;
+                Op *o = ir_emit_binop(cur_bb(b), k, tmp, from, rhs_v);
+                o->imm |= shr_arith_bit;
             }
             Op *tr = ir_op_emit(cur_bb(b), IR_CONV_TRUNC);
             tr->dst = lhs_v; tr->src[0] = tmp;
