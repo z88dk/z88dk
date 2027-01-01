@@ -70,6 +70,7 @@
 	add	hl,bc
 	jr	nc,ASMPC+3
 	inc	de
+	ld	d,0
 	ret
 
 
