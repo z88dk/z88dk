@@ -71,7 +71,6 @@ jobs:
             mingw-w64-x86_64-make
             mingw-w64-x86_64-perl
             mingw-w64-x86_64-pkg-config
-            mingw-w64-x86_64-ragel
             re2c
             unzip
             vim
