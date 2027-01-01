@@ -5,6 +5,8 @@
 signed char cmin = -128;
 int imin = -32768;
 volatile signed char yc = -128;
+unsigned umax = 65535;
+unsigned char ucmax = 255;
 
 void test_mins(void)
 {
@@ -23,6 +25,8 @@ void test_mins(void)
     assertEqual(i, -32768);
     assertEqual(cmin + 1, -127);
     assertEqual(imin + 1, -32767);
+    assertEqual(umax, 65535);
+    assertEqual(ucmax, 255);
 }
 
 /* unsigned char promotes to int. 255 + 1 is 256, not a wrapped byte. */
