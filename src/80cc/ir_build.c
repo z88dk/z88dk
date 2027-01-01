@@ -7640,6 +7640,13 @@ static int build_assign(Builder *b, Node *n)
            scaling in the AST_LITERAL handler. */
         int rhs_v = build_expr_hinted(b, n->right, dst_v);
         if (rhs_v < 0) return -1;
+        /* Long long assigned to a far local: low 32 bits, then the
+           mask below. A width-8 CONV_TRUNC does not produce DEHL. */
+        if (lk == KIND_CPTR && b->f->vregs[rhs_v].width > 4
+            && is_acc_int_kind((Kind)b->f->vregs[rhs_v].kind)) {
+            rhs_v = emit_acc_int_to_int(b, rhs_v, 4);
+            if (rhs_v < 0) return -1;
+        }
         if (rhs_v != dst_v) {
             /* Converge width before the copy: build_expr_hinted may return a
                vreg NARROWER than the integer local (a plain int variable, or a
@@ -7660,11 +7667,17 @@ static int build_assign(Builder *b, Node *n)
                        ? IR_CONV_ZX : IR_CONV_SX);
                 Op *op = ir_op_emit(cur_bb(b), cv);
                 op->dst = dst_v; op->src[0] = rhs_v;
+                if (lk == KIND_CPTR)
+                    mask_far24_into(b, dst_v);
                 return dst_v;
             }
             if (rhs_v != dst_v)
                 ir_emit_mov(cur_bb(b), dst_v, rhs_v);
         }
+        /* Implicit integer-to-far. build_assign does not call build_cast,
+           so a 4-byte RHS would otherwise keep bit 24 in the local. */
+        if (lk == KIND_CPTR)
+            mask_far24_into(b, dst_v);
         return dst_v;
     }
     /* [IR_STORDER] Build the LHS ADDRESS before the RHS value.
@@ -7836,12 +7849,19 @@ static int build_assign(Builder *b, Node *n)
             return rhs_v;
         }
         if (wk == KIND_CPTR) {
+            if (b->f->vregs[rhs_v].width > 4
+                && is_acc_int_kind((Kind)b->f->vregs[rhs_v].kind)) {
+                rhs_v = emit_acc_int_to_int(b, rhs_v, 4);
+                if (rhs_v < 0) return -1;
+            }
             if (b->f->vregs[rhs_v].width < 4) {      /* bank 0 */
                 int wide = new_temp(b, 4);
                 Op *cv = ir_op_emit(cur_bb(b), IR_CONV_ZX);
                 cv->dst = wide; cv->src[0] = rhs_v;
                 rhs_v = wide;
             }
+            if (b->f->vregs[rhs_v].width == 4)
+                rhs_v = mask_far24(b, rhs_v);
             /* __far pointer VALUE store (`fp = q`): write only the
                low 3 bytes (`ld (sym),hl; ld a,e; ld (sym+2),a`) so
                the 4th DEHL byte never clobbers the adjacent global. */
@@ -10129,6 +10149,12 @@ static int build_stmt(Builder *b, Node *n)
                and the intermediate slot. */
             int init_v = build_expr_hinted(b, n->declvar, v);
             if (init_v < 0) return -1;
+            if ((Kind)n->sym->type == KIND_CPTR
+                && b->f->vregs[init_v].width > 4
+                && is_acc_int_kind((Kind)b->f->vregs[init_v].kind)) {
+                init_v = emit_acc_int_to_int(b, init_v, 4);
+                if (init_v < 0) return -1;
+            }
             if (init_v != v) {
                 /* Converge the width before the copy — the same job the
                    OP_ASSIGN path does. A bare MOV from a NARROWER vreg leaves
@@ -10150,6 +10176,10 @@ static int build_stmt(Builder *b, Node *n)
                     ir_emit_mov(cur_bb(b), v, init_v);
                 }
             }
+            /* Same implicit far conversion as OP_ASSIGN. A hinted
+               initialiser writes the integer straight into the local. */
+            if ((Kind)n->sym->type == KIND_CPTR)
+                mask_far24_into(b, v);
         }
         return 0;
     }

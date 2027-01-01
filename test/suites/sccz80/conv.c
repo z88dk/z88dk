@@ -29,6 +29,7 @@ static int *volatile iq;
 static struct S5 *volatile spa;
 static struct S5 *volatile spb;
 static char *__far volatile vfp;
+static char *__far gfar;
 static unsigned long far_shift_chain =
     (unsigned long)(((char *__far)0xFFFFFFUL << 0) + 1);
 
@@ -392,6 +393,23 @@ void test_conv(void)
                "far cast from long long");
         Assert((unsigned long)ret_far_ll() == 0xFFFFFFUL,
                "far return from long long");
+    }
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        char *__far fp;
+        char *__far ip = bits;
+
+        fp = bits;
+        Assert((unsigned long)fp == 0xFFFFFFUL
+               && fp == (char *__far)0xFFFFFFUL,
+               "implicit far assign");
+        Assert((unsigned long)ip == 0xFFFFFFUL
+               && ip == (char *__far)0xFFFFFFUL,
+               "implicit far initializer");
+        gfar = bits;
+        Assert((unsigned long)gfar == 0xFFFFFFUL
+               && gfar == (char *__far)0xFFFFFFUL,
+               "implicit far global assign");
     }
     {
         volatile unsigned long bits = 0x1FFFFFFUL;
