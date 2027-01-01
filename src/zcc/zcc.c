@@ -206,6 +206,7 @@ static int             compile_c_multi(int filenumber);
 static void            configure_misc_options(void);
 static void            configure_maths_library(char **libstring);
 static const char     *quoted_linklib(const char *libs, const char *name);
+static int             explicit_math_library(const char *libs);
 
 static void            apply_copt_rules(int filenumber, int num, char **rules, char *ext1, char *ext2, char *ext);
 static int             fill_sccz80_copt_rules(char **rules);
@@ -1535,15 +1536,17 @@ int main(int argc, char **argv)
     /* -lm is math32 unless a cfg sets GENMATHLIB.  The library rename happens later in
      * configure_maths_library(); the IEEE width has to be chosen here, before
      * configure_compiler().  An explicit fp-mode (command line or an alias
-     * such as --math-mbf32 / --genmath / --math48) wins.  parse_option()
-     * edits its argument, so the flags are a writable copy.
+     * such as --math-mbf32 / --genmath / --math48) wins.  An explicit maths
+     * alias wins too, including one that does not set fp-mode (--math16,
+     * --math-cpc, --fastmath): -lm must not also force the math32 defines.
+     * parse_option() edits its argument, so the flags are a writable copy.
      * ROM maths stays on -lmz (Z88MATHLIB / ALTMATHLIB), not on -lm. */
     if (linker_linklib_first != NULL
         && quoted_linklib(linker_linklib_first, "lm") != NULL
         && c_genmathlib != NULL
         && strcmp(c_genmathlib, "math32@{ZCC_LIBCPU}") == 0
         && !c_user_fp_mode_explicit
-        && strstr(linker_linklib_first, "mc68882") == NULL
+        && !explicit_math_library(linker_linklib_first)
         && (sccz80arg == NULL || strstr(sccz80arg, "fp-mode") == NULL)) {
         parse_option(muststrdup("-Cc-fp-mode=ieee -pragma-define:CLIB_32BIT_FLOATS=1 -Cc-D__MATH_MATH32 -Ca-D__MATH_MATH32 -D__MATH_MATH32"));
     }
@@ -3973,6 +3976,99 @@ static const char *quoted_linklib(const char *libs, const char *name)
     return NULL;
 }
 
+/* Whole -opt token. Same three spellings as quoted_linklib.
+ * The pattern is not truncated: a cut name can match the wrong library
+ * (math48 contains math4, am9511 is a prefix of am9511h). */
+static int link_has_opt(const char *libs, const char *opt)
+{
+    char form[128];
+    const char *fmt[] = { "-%s ", "'-%s' ", "\"-%s\" " };
+    int i;
+
+    if (libs == NULL || opt == NULL || opt[0] == '\0')
+        return 0;
+    for (i = 0; i < 3; i++) {
+        int n = snprintf(form, sizeof(form), fmt[i], opt);
+
+        if (n < 0 || (size_t)n >= sizeof(form))
+            continue;
+        if (strstr(libs, form) != NULL)
+            return 1;
+    }
+    return 0;
+}
+
+/* alias.inc maths selections, plus the legacy names that do not use
+ * the --math prefix. Target cfgs may override an expansion (zx81
+ * --genmath); every registered expansion is checked. */
+static int math_alias_name(const char *name)
+{
+    static const char *const extra[] = {
+        "--am9511", "--am9511h", "--daimath", "--mbf32", "--mbf64",
+        "--fastmath", "--genmath", NULL
+    };
+    int i;
+
+    if (name == NULL)
+        return 0;
+    if (strncmp(name, "--math", 6) == 0)
+        return 1;
+    for (i = 0; extra[i] != NULL; i++) {
+        if (strcmp(name, extra[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* True when the link string contains the -l token a maths alias writes.
+ * The token is matched whole, so the unexpanded @{ZCC_LIBCPU} form does
+ * not count as the bare archive. -lmath16 stays the half adjunct and
+ * still pairs with -lm; --math16 writes -lmath16@{ZCC_LIBCPU} and does not.
+ */
+static int explicit_math_library(const char *libs)
+{
+    int i;
+
+    if (libs == NULL)
+        return 0;
+    for (i = 0; i < aliases_num; i += 2) {
+        const char *p;
+
+        if (!math_alias_name(aliases[i]))
+            continue;
+        p = aliases[i + 1];
+        if (p == NULL)
+            continue;
+        while (*p) {
+            const char *start;
+            size_t n;
+            char opt[128];
+
+            while (*p == ' ' || *p == '\t')
+                p++;
+            if (*p == '\0')
+                break;
+            start = p;
+            while (*p && *p != ' ' && *p != '\t')
+                p++;
+            n = (size_t)(p - start);
+            if (n < 3 || start[0] != '-' || start[1] != 'l')
+                continue;
+            /* -lm and -lmz are the default and the ROM library. */
+            if ((n == 3 && start[2] == 'm') ||
+                (n == 4 && memcmp(start, "-lmz", 4) == 0))
+                continue;
+            if (n - 1 >= sizeof(opt))
+                continue;
+            memcpy(opt, start + 1, n - 1);
+            opt[n - 1] = '\0';
+            if (link_has_opt(libs, opt))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static void configure_maths_library(char **libstring)
 {
     char   buf[1024];
@@ -3994,11 +4090,15 @@ static void configure_maths_library(char **libstring)
     if (c_genmathlib) {
         const char *from = quoted_linklib(*libstring, "lm");
         if (from != NULL) {
-            /* --math-mc68882 already names the float library.  -lm is
-             * math32, and the first archive would supply the shared names
-             * (sqrt, sin, l_f32_*) so the program would never open the FPU.
-             * am9511 is selected the same way and still has this hole. */
-            if (strstr(*libstring, "mc68882") != NULL) {
+            /* An explicit maths alias already named the archive. -lm is
+             * the default (GENMATHLIB). Linking it as well supplies the
+             * shared names first (sqrt, sin, l_f32_*), so the selected
+             * library is not the one the program calls. --math32 is that
+             * default: its own -l stays, and dropping -lm leaves one copy.
+             * explicit_math_library() does not call quoted_linklib(), so
+             * `from` stays valid.
+             */
+            if (explicit_math_library(*libstring)) {
                 if ((*libstring = replace_str(*libstring, from, "")) == NULL) {
                     fprintf(stderr, "Malloc failed\n");
                     exit(1);
