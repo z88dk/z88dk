@@ -367,6 +367,17 @@ void test_conv(void)
         Assert((unsigned long)fp == 0UL, "far compound add wraps");
     }
 
+    /* Casting a far pointer to an integer keeps 24 value bits. A near
+       pointer cast stays 16 bits. */
+    Assert((unsigned long)(char *__far)0x1FFFFFFUL == 0xFFFFFFUL,
+           "far cast to long clears D");
+    {
+        volatile unsigned long bits = 0x1FFFFFFUL;
+        Assert((unsigned long)(char *__far)bits == 0xFFFFFFUL,
+               "volatile far cast to long clears D");
+    }
+    Assert((unsigned)(char *)0x1FFFF == 0xFFFF, "near cast keeps 16 bits");
+
     /* D. Far pointer equality is 24 bits. A load clears D. */
     Assert((char *__far)0x01020304L == (char *__far)0x01020304L, "far equal");
     Assert((char *__far)0x01020304L != (char *__far)0x01020305L, "far unequal");
