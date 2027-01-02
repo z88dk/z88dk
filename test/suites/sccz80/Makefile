@@ -89,11 +89,15 @@ TARGET_8085 += test_8085_ptrcmp64.bin
 
 # shiftsat.c: a variable 32-bit shift by 32 or more saturates.
 # Left and logical right become 0. Arithmetic right sign-fills.
-# The z80 wildcard runs the same file.
+# The z80 wildcard runs the same file. 8080, 8085, vm1 and gbz80
+# are already listed. r2ka, r4k and r6k are not on that wildcard.
 TARGET_8080 += test_8080_shiftsat.bin
 TARGET_8085 += test_8085_shiftsat.bin
 TARGET_VM1 += test_vm1_shiftsat.bin
 TARGET_GBZ80 += test_gbz80_shiftsat.bin
+TARGET_R2KA += test_r2ka_shiftsat.bin
+TARGET_R4K += test_r4k_shiftsat.bin
+TARGET_R6K += test_r6k_shiftsat.bin
 
 
 CFILES = $(wildcard *.c)
