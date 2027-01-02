@@ -3035,20 +3035,6 @@ static void hl_at_sp(int n)
     hl_at_sp_keep(n);
 }
 
-/* SP+n in BC. DE is dead. l_i64_store reads the address from BC.
-   8085 LDSI writes DE only (cpu-8085 pitfall 12). The copy into BC is
-   `ld bc,de`, the saccharine form (cpu-8085 §10), not two byte moves. */
-static void bc_at_sp(int n)
-{
-    if (IS_8085() && n >= 0 && n <= 255) {
-        outfmt("\tld\tde,sp+%d\n", n);
-        ol("ld\tbc,de");
-        return;
-    }
-    hl_at_sp_keep(n);
-    ol("ld\tbc,hl");
-}
-
 /* Add n to SP. HL survives. DE is scratch on entry: the preceding
    l_i64_load uses DE on 8085 and VM1, and ldir uses DE on Z80. On 8080
    the load preserves DE, but that DE is a second copy of this HL.
@@ -3107,7 +3093,23 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
             }
             callrts("l_i64_load");
             mult_const(offset, step);
-            bc_at_sp(4);
+            /* BC = SP+4, DE dead. The product is in __i64_acc.
+               l_i64_store reads the address from BC.
+               8085: LDSI is DE only (cpu-8085 pitfall 12), then
+               `ld bc,de` (cpu-8085 §10).
+               gbz80: cpu-gbz80 §1 then `ld bc,hl` (cpu-gbz80 §4).
+               Z80, 8080, VM1: `ld hl,nn` / `add hl,sp` / `ld bc,hl`. */
+            if (IS_GBZ80()) {
+                ol("ld\thl,sp+4");
+                ol("ld\tbc,hl");
+            } else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ld\tbc,de");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+                ol("ld\tbc,hl");
+            }
             callrts("l_i64_store");
         } else {
             hl_at_sp(4);
