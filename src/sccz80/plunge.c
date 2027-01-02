@@ -1428,12 +1428,25 @@ static void mask_far_sum_pad(LVALUE *primary, LVALUE *other)
     ol("ld\td,0");
 }
 
+/* Pointer +/- long long is a 64-bit add. The sum is in __i64_acc.
+   A near pointer is then read from HL, a far pointer from DEHL. */
+static void reclaim_llong_pointer(LVALUE *lval, Kind width)
+{
+    int far = (width == KIND_CPTR);
+
+    force(far ? KIND_CPTR : KIND_INT, KIND_LONGLONG, 1, 1, 0, 0);
+    lval->val_type = width;
+}
+
 void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper)(LVALUE *lval))
 {
     char *before, *start, *before1, *start1;
     int oldsp = Zsp;
     int lhs_val_type, rhs_val_type;
     int byte_add = 0;
+    int saved_left_ptr = 0;
+    Kind saved_ptr_width = KIND_NONE;
+    LVALUE saved_ptr = {0};
     struct fold_types fold_types = {0};
 
     decay_array(lval);
@@ -1803,8 +1816,19 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                 lval2->ltype = type_int;
             }
             if (dbltest(lval, lval2)) {
-                scale(lval->ptr_type, ptr_scale_tag(lval),
-                      lval2->ltype != NULL && lval2->ltype->isunsigned);
+                /* The offset is in the primary. scale() shifts HL, which
+                   is the whole offset only when that offset is an int.
+                   A long or long long is multiplied at its own width. */
+                if (lval2->val_type == KIND_LONG || lval2->val_type == KIND_LONGLONG) {
+                    int step = 1;
+
+                    cscale(lval->ltype, &step);
+                    if (step > 1)
+                        mult_const(lval2, step);
+                } else {
+                    scale(lval->ptr_type, ptr_scale_tag(lval),
+                          lval2->ltype != NULL && lval2->ltype->isunsigned);
+                }
             }
             if (widen_if_float(lval, lval2,operator_is_commutative(oper))) {
                 /* floating point operation */
@@ -1814,6 +1838,27 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             } else {
                 int popped = 0;
 
+                /* integer + pointer, offset wider than an int. The offset
+                   is still the stacked left value. A near pointer is in
+                   HL and a far pointer is in DEHL. */
+                if (oper == zadd
+                    && lval->ptr_type == KIND_NONE
+                    && lval2->ptr_type != KIND_NONE
+                    && (lval->val_type == KIND_LONG || lval->val_type == KIND_LONGLONG)) {
+                    int step = 1;
+
+                    cscale(lval2->ltype, &step);
+                    scale_stacked_offset(lval, step, lval2->val_type == KIND_CPTR);
+                }
+                /* widenintegers retags the pointer as long long. The
+                   address type is restored once the sum is back in HL. */
+                if (lval->ptr_type != KIND_NONE && lval2->ptr_type == KIND_NONE
+                    && (lval->val_type == KIND_LONGLONG
+                        || lval2->val_type == KIND_LONGLONG)) {
+                    saved_left_ptr = 1;
+                    saved_ptr = *lval;
+                    saved_ptr_width = lval->val_type;
+                }
                 widenintegers(lval, lval2);
                 /* non-constant integer operation */
                 if (lval->val_type != KIND_LONGLONG && lval->val_type != KIND_LONG && lval->val_type != KIND_CPTR) {
@@ -1821,9 +1866,8 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                     popped = 1;
                 }
                 /* integer + pointer: the left offset is in DE, the right
-                   pointer is in HL. Scale an int-width offset by the
-                   element; wider offsets (popped false) keep the
-                   pre-existing behaviour. */
+                   pointer is in HL. An int-width offset is scaled here.
+                   A long or long long was scaled before it was widened. */
                 if (popped && reflected_scale(lval, lval2, oper))
                     scale_secondary(lval2->ptr_type, ptr_scale_tag(lval2),
                                     lval->ltype != NULL && lval->ltype->isunsigned);
@@ -1957,7 +2001,29 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
     /* Not on a fully folded constant: clearstage already dropped the
        code, and ld d,0 would be a stray instruction. */
     if (!(lval->is_const && lval2->is_const)
+        && (oper == zadd || oper == zsub)
+        && lval->val_type == KIND_LONGLONG
+        && ((lval->ptr_type != KIND_NONE) != (lval2->ptr_type != KIND_NONE))) {
+        Kind width = KIND_PTR;
+
+        if (lval->ptr_type != KIND_NONE)
+            width = saved_left_ptr ? saved_ptr_width : KIND_PTR;
+        else if (lval2->val_type == KIND_CPTR || lval2->val_type == KIND_PTR)
+            width = lval2->val_type;
+        reclaim_llong_pointer(lval, width);
+    }
+    if (!(lval->is_const && lval2->is_const)
         && (oper == zadd || oper == zsub))
         mask_far_sum_pad(lval, lval2);
+    if (saved_left_ptr) {
+        lval->symbol = saved_ptr.symbol;
+        lval->ltype = saved_ptr.ltype;
+        lval->indirect_kind = saved_ptr.indirect_kind;
+        lval->ptr_type = saved_ptr.ptr_type;
+        lval->flags = saved_ptr.flags;
+        lval->wide_lit = saved_ptr.wide_lit;
+        lval->wide_conv = saved_ptr.wide_conv;
+        lval->wide_elem = saved_ptr.wide_elem;
+    }
     result(lval, lval2);
 }

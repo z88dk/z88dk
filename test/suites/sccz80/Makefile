@@ -29,6 +29,13 @@ TARGET_8085 += test_8085_enumfixed.bin
 TARGET_VM1 += test_vm1_enumfixed.bin
 TARGET_GBZ80 += test_gbz80_enumfixed.bin
 endif
+# wideoff.c adds a long or a long long to a near or far pointer.
+# 80cc does not widen a far pointer to long long. The z80 wildcard
+# runs the same file.
+ifeq ($(COMPILER),sccz80)
+TARGET_8080 += test_8080_wideoff.bin
+TARGET_8085 += test_8085_wideoff.bin
+endif
 TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_const2.bin test_r2ka_compare_const3.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
 TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_const2.bin test_r4k_compare_const3.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
 TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test_r6k_compare.bin test_r6k_compare0.bin test_r6k_compare_const.bin test_r6k_compare_const2.bin test_r6k_compare_const3.bin test_r6k_compare_mconst.bin test_r6k_compare_castconst.bin test_r6k_mult.bin test_r6k_division.bin test_r6k_bitwise.bin test_r6k_selfstruct.bin test_r6k_bytefast.bin
@@ -232,7 +239,7 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out farobj.c farcall.c farsplit.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c wideoff.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.

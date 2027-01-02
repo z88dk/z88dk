@@ -2999,6 +2999,119 @@ void mult_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* The wide offset was pushed before the pointer was loaded. Multiply that
+   stacked value by the element size. A near pointer returns in HL. A far
+   pointer is parked as DEHL and returned there: the scale calls clobber
+   every register. */
+void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
+{
+    if (!offset || step <= 1)
+        return;
+    if (far_ptr && (offset->val_type == KIND_LONG || offset->val_type == KIND_LONGLONG)) {
+        push("de");
+        push("hl");
+        if (offset->val_type == KIND_LONGLONG) {
+            ol("ld\thl,4");
+            ol("add\thl,sp");
+            callrts("l_i64_load");
+            mult_const(offset, step);
+            ol("ld\thl,4");
+            ol("add\thl,sp");
+            ol("ld\tb,h");
+            ol("ld\tc,l");
+            callrts("l_i64_store");
+        } else {
+            ol("ld\thl,4");
+            ol("add\thl,sp");
+            ol("ld\tc,(hl)");
+            ol("inc\thl");
+            ol("ld\tb,(hl)");
+            ol("inc\thl");
+            ol("ld\te,(hl)");
+            ol("inc\thl");
+            ol("ld\td,(hl)");
+            ol("ld\tl,c");
+            ol("ld\th,b");
+            mult_const(offset, step);
+            ol("ld\tb,h");
+            ol("ld\tc,l");
+            ol("ld\thl,4");
+            ol("add\thl,sp");
+            ol("ld\t(hl),c");
+            ol("inc\thl");
+            ol("ld\t(hl),b");
+            ol("inc\thl");
+            ol("ld\t(hl),e");
+            ol("inc\thl");
+            ol("ld\t(hl),d");
+        }
+        pop("hl");
+        pop("de");
+        return;
+    }
+    if (offset->val_type == KIND_LONGLONG) {
+        int slide = getlabel();
+
+        /* The pointer is in HL and the long long is on the stack.
+           Scale that value in the accumulator. l_i64_push clobbers
+           HL, so the pointer sits under the product and is copied
+           back into HL after the product is the top of the stack. */
+        push("hl");
+        ol("ld\thl,2");
+        ol("add\thl,sp");
+        callrts("l_i64_load");
+        pop("hl");
+        ol("ex\tde,hl");
+        ol("ld\thl,8");
+        ol("add\thl,sp");
+        ol("ld\tsp,hl");
+        Zsp += 8;
+        ol("ex\tde,hl");
+        push("hl");
+        mult_const(offset, step);
+        llpush();
+        ol("ld\thl,8");
+        ol("add\thl,sp");
+        ol("ld\te,(hl)");
+        ol("inc\thl");
+        ol("ld\td,(hl)");
+        ol("ld\thl,7");
+        ol("add\thl,sp");
+        ol("ld\tb,8");
+        postlabel(slide);
+        ol("ld\ta,(hl)");
+        ol("inc\thl");
+        ol("inc\thl");
+        ol("ld\t(hl),a");
+        ol("dec\thl");
+        ol("dec\thl");
+        ol("dec\thl");
+        ol("dec\tb");
+        opjump("nz,", slide, 0);
+        ol("ld\thl,2");
+        ol("add\thl,sp");
+        ol("ld\tsp,hl");
+        Zsp += 2;
+        ol("ex\tde,hl");
+        return;
+    }
+    if (offset->val_type != KIND_LONG)
+        return;
+    /* Park the pointer under the long while it is scaled. The multiply
+       pops only the long it pushes, so the parked word stays put. */
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+    pop("hl");
+    pop("de");
+    push("bc");
+    mult_const(offset, step);
+    pop("bc");
+    push("de");
+    push("hl");
+    ol("ld\th,b");
+    ol("ld\tl,c");
+}
+
 int mult_dconst(LVALUE *lval, double value, int isrhs)
 {
     int exp;
@@ -6606,11 +6719,12 @@ void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned)
 }
 
 void zconvert_to_llong(Kind from, unsigned char fromunsigned) {
+    /* A far pointer occupies DEHL. Widening HL alone drops the high byte. */
     if (fromunsigned == NO) {
-        if (from == KIND_LONG) callrts("l_i64_slong2i64");
+        if (from == KIND_LONG || from == KIND_CPTR) callrts("l_i64_slong2i64");
         else callrts("l_i64_sint2i64");
     } else {
-        if (from == KIND_LONG) callrts("l_i64_ulong2i64");
+        if (from == KIND_LONG || from == KIND_CPTR) callrts("l_i64_ulong2i64");
         else callrts("l_i64_uint2i64");
     }
 }
