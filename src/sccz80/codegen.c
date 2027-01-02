@@ -2999,29 +2999,6 @@ void mult_const(LVALUE *lval, int64_t value64)
     }
 }
 
-/* Add n to SP. HL survives. DE is scratch on entry: the preceding
-   l_i64_load uses DE on 8085 and VM1, and ldir uses DE on Z80. On 8080
-   the load preserves DE, but that DE is a second copy of this HL.
-   gbz80: `add sp,n` (cpu-gbz80 §2). It keeps HL. `ex de,hl` is not used.
-   8085: park HL with XCHG (cpu-8085 §2, DE dead), then
-   `ld hl,n` / `add hl,sp` / `ld sp,hl` (cpu-8085 §3).
-   Z80 and 8080: the park is native `ex de,hl` / XCHG, and the adjust is
-   `ld hl,nn` / `add hl,sp` / `ld sp,hl` (cpu-z80; cpu-8080 §2).
-   `ld de,sp+n` is not used. It would replace the pointer parked in DE,
-   and it is not a Z80 or 8080 opcode. */
-static void raise_sp_keep_hl(int n)
-{
-    if (IS_GBZ80() && n >= -128 && n <= 127) {
-        outfmt("\tadd\tsp,%d\n", n);
-        return;
-    }
-    ol("ex\tde,hl");
-    outfmt("\tld\thl,%d\n", n);
-    ol("add\thl,sp");
-    ol("ld\tsp,hl");
-    ol("ex\tde,hl");
-}
-
 /* The wide offset was pushed before the pointer was loaded. Multiply that
    stacked value by the element size. A near pointer returns in HL. A far
    pointer is parked as DEHL and returned there: the scale calls clobber
@@ -3146,7 +3123,22 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
         }
         callrts("l_i64_load");
         pop("hl");
-        raise_sp_keep_hl(8);
+        /* SP += 8, HL survives. DE is scratch: the load used it on
+           8085, VM1 and Z80, and this adjust ends with DE = the new SP.
+           gbz80: `add sp,8` (cpu-gbz80 §2). It keeps HL. No ex de,hl.
+           8085 does not use ld de,sp+8. That would replace the pointer
+           parked in DE. Park with XCHG (DE dead), then cpu-8085 §3
+           `ld hl,8` / `add hl,sp` / `ld sp,hl`. Z80 and 8080 use the
+           same park: native ex de,hl / XCHG, then cpu-8080 §2. */
+        if (IS_GBZ80())
+            ol("add\tsp,8");
+        else {
+            ol("ex\tde,hl");
+            ol("ld\thl,8");
+            ol("add\thl,sp");
+            ol("ld\tsp,hl");
+            ol("ex\tde,hl");
+        }
         Zsp += 8;
         push("hl");
         mult_const(offset, step);
