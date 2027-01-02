@@ -35,6 +35,7 @@ endif
 ifeq ($(COMPILER),sccz80)
 TARGET_8080 += test_8080_wideoff.bin
 TARGET_8085 += test_8085_wideoff.bin
+TARGET_GBZ80 += test_gbz80_wideoff.bin
 endif
 TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_const2.bin test_r2ka_compare_const3.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
 TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_const2.bin test_r4k_compare_const3.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
@@ -104,6 +105,8 @@ TARGET_GBZ80 += test_gbz80_shiftsat.bin
 
 
 CFILES = $(wildcard *.c)
+# scalelock.c is the scale_stacked_offset listing. It has no main.
+CFILES := $(filter-out scalelock.c,$(CFILES))
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
 # constant, and the data of a function in the section of its code. floattruth.c is a float as a condition.
 # sccz80 and 80cc run them, linked -lm.
@@ -295,6 +298,7 @@ all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
 all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genfloat_math16.bin
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
+all: test_scalelock
 endif
 ifeq ($(COMPILER),80cc)
 all: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_range_warn
@@ -332,6 +336,58 @@ test_bracesptr_local: bracesptr_local.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o bracesptr_local.o > bracesptr_local.output 2>&1
 	grep -F "Unknown symbol: s" bracesptr_local.output
 	rm -f bracesptr_local.o bracesptr_local.output
+
+# A stacked long long scale calls l_i64_push_under_int. gbz80 drops the
+# old value with add sp,8. 8080 and 8085 keep ex de,hl: that is XCHG.
+# 8085 addresses a dead DE slot with ld de,sp+n. The far long store
+# keeps add hl,sp because DE is the high word.
+.PHONY: test_scalelock
+test_scalelock: scalelock.c
+	@set -e; \
+	d=/tmp/scalelock-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ { exit } p { print }' "$$1"; }; \
+	need() { if ! body "$$1" "$$2" | grep -q "$$3"; then echo "missing $$3 in $$2 ($$1)"; exit 1; fi; }; \
+	forbid() { if body "$$1" "$$2" | grep -q "$$3"; then echo "unexpected $$3 in $$2 ($$1)"; exit 1; fi; }; \
+	for cpu in z80 8080 8085 gbz80 vm1; do \
+	  clib=; \
+	  if [ "$$cpu" != z80 ]; then clib="-clib=$$cpu"; fi; \
+	  for opt in 0 2; do \
+	    if ! zcc +test -vn -compiler=sccz80 $$clib -O$$opt -a scalelock.c -o "$$d/$$cpu-O$$opt.asm" 2>"$$d/err"; then \
+	      cat "$$d/err"; exit 1; \
+	    fi; \
+	  done; \
+	done; \
+	for f in "$$d"/*-O*.asm; do \
+	  need "$$f" near_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  need "$$f" near_s_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll 'ld[[:space:]]\+b,8'; \
+	  forbid "$$f" near_s_ll 'ld[[:space:]]\+b,8'; \
+	  forbid "$$f" near_c 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll_right 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll_k 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" far_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  need "$$f" near_ll_k 'inc[[:space:]]\+hl'; \
+	done; \
+	for f in "$$d"/gbz80-O*.asm; do \
+	  if grep -q 'ex[[:space:]]\+de,hl' "$$f"; then echo "gbz80 still has ex de,hl in $$f"; exit 1; fi; \
+	  need "$$f" near_ll 'add[[:space:]]\+sp,8'; \
+	  need "$$f" near_s_ll 'add[[:space:]]\+sp,8'; \
+	  need "$$f" far_ll 'ld[[:space:]]\+hl,sp+4'; \
+	  need "$$f" far_l 'ld[[:space:]]\+hl,sp+4'; \
+	done; \
+	for f in "$$d"/8080-O*.asm "$$d"/vm1-O*.asm "$$d"/z80-O*.asm; do \
+	  need "$$f" near_ll 'ex[[:space:]]\+de,hl'; \
+	  if grep -q 'ld[[:space:]]\+de,sp+' "$$f"; then echo "LDSI form in $$f"; exit 1; fi; \
+	done; \
+	for f in "$$d"/8085-O*.asm; do \
+	  need "$$f" near_ll 'ex[[:space:]]\+de,hl'; \
+	  need "$$f" far_ll 'ld[[:space:]]\+de,sp+4'; \
+	  need "$$f" far_l 'ld[[:space:]]\+de,sp+4'; \
+	  need "$$f" far_l 'add[[:space:]]\+hl,sp'; \
+	  need "$$f" far_s_l 'add[[:space:]]\+hl,sp'; \
+	done
 
 .PHONY: test_calllimit
 test_calllimit: calllimit.c
