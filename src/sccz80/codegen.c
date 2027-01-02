@@ -3133,8 +3133,21 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
             ol("ld\th,b");
             mult_const(offset, step);
             ol("ld\tbc,hl");
-            /* DE is the high word. The preserve-DE address form keeps it. */
-            hl_at_sp_keep(4);
+            /* HL = SP+4, DE live: it is the product high word, and the
+               stores below read E and D. 8085 preserve-DE (cpu-8085 §2):
+               ex de,hl / ld de,sp+4 / ex de,hl (4 bytes, 18 cycles).
+               gbz80 `ld hl,sp+n` leaves DE (cpu-gbz80 §1).
+               Z80, 8080, VM1: `ld hl,4` / `add hl,sp` leaves DE. */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ex\tde,hl");
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
             ol("ld\t(hl),c");
             ol("inc\thl");
             ol("ld\t(hl),b");
