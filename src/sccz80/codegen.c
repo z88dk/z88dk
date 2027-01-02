@@ -3112,7 +3112,16 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
             }
             callrts("l_i64_store");
         } else {
-            hl_at_sp(4);
+            /* HL = SP+4, DE dead. Same contract as the long long load. */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
             ol("ld\tc,(hl)");
             ol("inc\thl");
             ol("ld\tb,(hl)");
