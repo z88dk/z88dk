@@ -26,6 +26,9 @@ PUBLIC l_long_asl
    ex (sp),hl                  ; hl = primary.MSW
    ex de,hl                    ; dehl = primary
 
+   ; A count of 32 or more is out of range. Masking it first makes 32 a no-op.
+   cp 32
+   jr nc,wide
    and 31
    ret z
 
@@ -36,4 +39,9 @@ PUBLIC l_long_asl
    rl de
    djnz loop
 
+   ret
+
+.wide
+   ld hl,0
+   ld de,0
    ret
