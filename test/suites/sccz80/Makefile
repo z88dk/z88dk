@@ -340,10 +340,13 @@ test_bracesptr_local: bracesptr_local.c
 # A stacked long long scale calls l_i64_push_under_int. gbz80 drops the
 # old value with add sp,8. 8080, 8085 and z80 park HL with ex de,hl
 # (XCHG or the native Z80 op) and raise SP with ld hl,nn / add hl,sp.
-# 8085 addresses a dead DE slot with ld de,sp+n / ex de,hl. A far long
-# store keeps the high word in DE: ex de,hl / ld de,sp+n / ex de,hl.
-# -O2 may spell that preserve form as ld hl,sp+n; z80asm -m8085 expands
-# it back to the same four bytes. Z80, 8080 and vm1 never emit ld de,sp+n.
+# 8085 addresses a dead DE slot with ld de,sp+n / ex de,hl. That site
+# must not use the preserve sandwich (ex de,hl / ld de,sp+n / ex de,hl)
+# and must not be spelled ld hl,sp+n: z80asm -m8085 expands that sugar
+# to the sandwich (EB 38 nn EB). A far long store keeps the high word
+# in DE, so the sandwich is required there. -O2 folds it with
+# sccz80_rules.1 (ex de,hl / ld de,%1 / ex de,hl -> ld hl,%1); the
+# bytes are the same. Z80, 8080 and vm1 never emit ld de,sp+n.
 .PHONY: test_scalelock
 test_scalelock: scalelock.c
 	@set -e; \
@@ -353,6 +356,14 @@ test_scalelock: scalelock.c
 	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ { exit } p { print }' "$$1"; }; \
 	need() { if ! body "$$1" "$$2" | grep -q "$$3"; then echo "missing $$3 in $$2 ($$1)"; exit 1; fi; }; \
 	forbid() { if body "$$1" "$$2" | grep -q "$$3"; then echo "unexpected $$3 in $$2 ($$1)"; exit 1; fi; }; \
+	deadde() { \
+	  if body "$$1" "$$2" | grep -A2 -E 'ex[[:space:]]+de,hl' | grep -q -E 'ld[[:space:]]+de,sp\+'; then \
+	    echo "preserve sandwich in $$2 ($$1)"; exit 1; \
+	  fi; \
+	  if body "$$1" "$$2" | grep -q -E 'ld[[:space:]]+hl,sp\+'; then \
+	    echo "ld hl,sp+ in dead-DE $$2 ($$1)"; exit 1; \
+	  fi; \
+	}; \
 	for cpu in z80 8080 8085 gbz80 vm1; do \
 	  clib=; \
 	  if [ "$$cpu" != z80 ]; then clib="-clib=$$cpu"; fi; \
@@ -398,6 +409,9 @@ test_scalelock: scalelock.c
 	  if ! body "$$f" far_s_l | grep -A3 -E 'ld[[:space:]]+bc,hl' | grep -q -E 'ld[[:space:]]+(hl|de),sp\+'; then \
 	    echo "far long store does not keep DE in $$f"; exit 1; \
 	  fi; \
+	  deadde "$$f" far_ll; \
+	  deadde "$$f" near_ll; \
+	  deadde "$$f" near_s_ll; \
 	done
 
 .PHONY: test_calllimit
