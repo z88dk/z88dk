@@ -1123,7 +1123,13 @@ static int heira_impl(LVALUE *lval)
             /* `*fp` is the function, which decays back to the pointer already
                loaded: a value, with nothing more to read. `*` of a pointer
                to an array is that array: its address, not a load of the
-               first element. Any other `*` gives an lvalue. */
+               first element. Any other `*` gives an lvalue.
+               deref() replaces the pointer type with the pointee. A
+               volatile qualifier on the pointer would otherwise disappear
+               before the fold guard looks. A pointer to a volatile object
+               is marked when that object is read. */
+            if (lval->ltype && lval->ltype->isvolatile)
+                lval->has_side_effect = 1;
             int fn_ptr = ispointer(lval->ltype) && lval->ltype->ptr->kind == KIND_FUNC;
             deref(lval, NO);
             lval->is_const = 0;

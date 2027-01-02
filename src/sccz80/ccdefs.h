@@ -136,6 +136,7 @@ extern void zadd(LVALUE *);
 extern void zsub(LVALUE *);
 extern void mult(LVALUE *);
 extern void mult_const(LVALUE *lval, int64_t value);
+extern void scale_stacked_offset(LVALUE *offset, int step, int far_ptr);
 extern int mult_dconst(LVALUE *lval, double value, int isrhs);
 extern void zdiv(LVALUE *);
 extern void zdiv_const(LVALUE *lval, int64_t value);

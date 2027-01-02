@@ -2999,6 +2999,171 @@ void mult_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* The wide offset was pushed before the pointer was loaded. Multiply that
+   stacked value by the element size. A near pointer returns in HL. A far
+   pointer is parked as DEHL and returned there: the scale calls clobber
+   every register.
+
+   Each address below is open-coded. The offsets are 2, 4 and 8, which fit
+   an unsigned 8085 LDSI byte and a signed gbz80 stack offset. These sites
+   do not read flags. `ld hl,sp+n` is not emitted on 8085: z80asm expands
+   it to ex de,hl / ld de,sp+n / ex de,hl (EB 38 nn EB), the preserve-DE
+   form, even when DE is dead. */
+void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
+{
+    if (!offset || step <= 1)
+        return;
+    if (far_ptr && (offset->val_type == KIND_LONG || offset->val_type == KIND_LONGLONG)) {
+        push("de");
+        push("hl");
+        if (offset->val_type == KIND_LONGLONG) {
+            /* HL = SP+4, DE dead. The far pointer is already on the stack.
+               l_i64_load reads the address from HL and then uses DE.
+               8085: cpu-8085 §2 DE-free row, one XCHG (3 bytes, 14 cycles).
+               gbz80: cpu-gbz80 §1 `ld hl,sp+n` (Z forced 0).
+               Z80, 8080, VM1: cpu-8080 §1 / cpu-z80, `ld hl,nn` / `add hl,sp`.
+               VM1 has no LDSI (cpu-8080 unused-slot table, byte 38 is RS). */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
+            callrts("l_i64_load");
+            mult_const(offset, step);
+            /* BC = SP+4, DE dead. The product is in __i64_acc.
+               l_i64_store reads the address from BC.
+               8085: LDSI is DE only (cpu-8085 pitfall 12), then
+               `ld bc,de` (cpu-8085 §10).
+               gbz80: cpu-gbz80 §1 then `ld bc,hl` (cpu-gbz80 §4).
+               Z80, 8080, VM1: `ld hl,nn` / `add hl,sp` / `ld bc,hl`. */
+            if (IS_GBZ80()) {
+                ol("ld\thl,sp+4");
+                ol("ld\tbc,hl");
+            } else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ld\tbc,de");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+                ol("ld\tbc,hl");
+            }
+            callrts("l_i64_store");
+        } else {
+            /* HL = SP+4, DE dead. Same contract as the long long load. */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
+            ol("ld\tc,(hl)");
+            ol("inc\thl");
+            ol("ld\tb,(hl)");
+            ol("inc\thl");
+            ol("ld\te,(hl)");
+            ol("inc\thl");
+            ol("ld\td,(hl)");
+            ol("ld\tl,c");
+            ol("ld\th,b");
+            mult_const(offset, step);
+            ol("ld\tbc,hl");
+            /* HL = SP+4, DE live: it is the product high word, and the
+               stores below read E and D. 8085 preserve-DE (cpu-8085 §2):
+               ex de,hl / ld de,sp+4 / ex de,hl (4 bytes, 18 cycles).
+               gbz80 `ld hl,sp+n` leaves DE (cpu-gbz80 §1).
+               Z80, 8080, VM1: `ld hl,4` / `add hl,sp` leaves DE. */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ex\tde,hl");
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
+            ol("ld\t(hl),c");
+            ol("inc\thl");
+            ol("ld\t(hl),b");
+            ol("inc\thl");
+            ol("ld\t(hl),e");
+            ol("inc\thl");
+            ol("ld\t(hl),d");
+        }
+        pop("hl");
+        pop("de");
+        return;
+    }
+    if (offset->val_type == KIND_LONGLONG) {
+        /* The pointer is in HL and the long long is on the stack.
+           Scale that value in the accumulator, drop the old eight
+           bytes, and put the product under the pointer.
+           l_i64_push_under_int returns the word in HL. */
+        push("hl");
+        /* HL = SP+2, DE dead. The pointer word is saved. l_i64_load
+           uses DE on 8085 and VM1, and ldir uses DE on Z80. On 8080
+           the load keeps DE, and the raise below spends it.
+           8085: one XCHG (cpu-8085 §2 DE-free). Not the preserve form.
+           gbz80: cpu-gbz80 §1. Z80, 8080, VM1: cpu-8080 §1. */
+        if (IS_GBZ80())
+            ol("ld\thl,sp+2");
+        else if (IS_8085()) {
+            ol("ld\tde,sp+2");
+            ol("ex\tde,hl");
+        } else {
+            ol("ld\thl,2");
+            ol("add\thl,sp");
+        }
+        callrts("l_i64_load");
+        pop("hl");
+        /* SP += 8, HL survives. DE is scratch: the load used it on
+           8085, VM1 and Z80, and this adjust ends with DE = the new SP.
+           gbz80: `add sp,8` (cpu-gbz80 §2). It keeps HL. No ex de,hl.
+           8085 does not use ld de,sp+8. That would replace the pointer
+           parked in DE. Park with XCHG (DE dead), then cpu-8085 §3
+           `ld hl,8` / `add hl,sp` / `ld sp,hl`. Z80 and 8080 use the
+           same park: native ex de,hl / XCHG, then cpu-8080 §2. */
+        if (IS_GBZ80())
+            ol("add\tsp,8");
+        else {
+            ol("ex\tde,hl");
+            ol("ld\thl,8");
+            ol("add\thl,sp");
+            ol("ld\tsp,hl");
+            ol("ex\tde,hl");
+        }
+        Zsp += 8;
+        push("hl");
+        mult_const(offset, step);
+        callrts("l_i64_push_under_int");
+        /* The word is consumed and the eight product bytes remain. */
+        Zsp -= 6;
+        return;
+    }
+    if (offset->val_type != KIND_LONG)
+        return;
+    /* Park the pointer under the long while it is scaled. The multiply
+       pops only the long it pushes, so the parked word stays put. */
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+    pop("hl");
+    pop("de");
+    push("bc");
+    mult_const(offset, step);
+    pop("bc");
+    push("de");
+    push("hl");
+    ol("ld\th,b");
+    ol("ld\tl,c");
+}
+
 int mult_dconst(LVALUE *lval, double value, int isrhs)
 {
     int exp;
@@ -6606,11 +6771,12 @@ void zconvert_to_decimal(Kind from, Kind to, unsigned char isunsigned)
 }
 
 void zconvert_to_llong(Kind from, unsigned char fromunsigned) {
+    /* A far pointer occupies DEHL. Widening HL alone drops the high byte. */
     if (fromunsigned == NO) {
-        if (from == KIND_LONG) callrts("l_i64_slong2i64");
+        if (from == KIND_LONG || from == KIND_CPTR) callrts("l_i64_slong2i64");
         else callrts("l_i64_sint2i64");
     } else {
-        if (from == KIND_LONG) callrts("l_i64_ulong2i64");
+        if (from == KIND_LONG || from == KIND_CPTR) callrts("l_i64_ulong2i64");
         else callrts("l_i64_uint2i64");
     }
 }

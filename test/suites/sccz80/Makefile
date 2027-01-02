@@ -29,6 +29,14 @@ TARGET_8085 += test_8085_enumfixed.bin
 TARGET_VM1 += test_vm1_enumfixed.bin
 TARGET_GBZ80 += test_gbz80_enumfixed.bin
 endif
+# wideoff.c adds a long or a long long to a near or far pointer.
+# 80cc does not widen a far pointer to long long. The z80 wildcard
+# runs the same file.
+ifeq ($(COMPILER),sccz80)
+TARGET_8080 += test_8080_wideoff.bin
+TARGET_8085 += test_8085_wideoff.bin
+TARGET_GBZ80 += test_gbz80_wideoff.bin
+endif
 TARGET_R2KA = test_r2ka_bitfields.bin test_r2ka_rshift.bin test_r2ka_lshift.bin test_r2ka_compare.bin test_r2ka_compare0.bin test_r2ka_compare_const.bin test_r2ka_compare_const2.bin test_r2ka_compare_const3.bin test_r2ka_compare_mconst.bin test_r2ka_compare_castconst.bin test_r2ka_mult.bin test_r2ka_division.bin test_r2ka_bitwise.bin test_r2ka_selfstruct.bin test_r2ka_bytefast.bin
 TARGET_R4K = test_r4k_bitfields.bin test_r4k_rshift.bin test_r4k_lshift.bin test_r4k_compare.bin test_r4k_compare0.bin test_r4k_compare_const.bin test_r4k_compare_const2.bin test_r4k_compare_const3.bin test_r4k_compare_mconst.bin test_r4k_compare_castconst.bin test_r4k_mult.bin test_r4k_division.bin test_r4k_bitwise.bin test_r4k_selfstruct.bin test_r4k_bytefast.bin
 TARGET_R6K = test_r6k_bitfields.bin test_r6k_rshift.bin test_r6k_lshift.bin test_r6k_compare.bin test_r6k_compare0.bin test_r6k_compare_const.bin test_r6k_compare_const2.bin test_r6k_compare_const3.bin test_r6k_compare_mconst.bin test_r6k_compare_castconst.bin test_r6k_mult.bin test_r6k_division.bin test_r6k_bitwise.bin test_r6k_selfstruct.bin test_r6k_bytefast.bin
@@ -101,6 +109,8 @@ TARGET_R6K += test_r6k_shiftsat.bin
 
 
 CFILES = $(wildcard *.c)
+# scalelock.c is the scale_stacked_offset listing. It has no main.
+CFILES := $(filter-out scalelock.c,$(CFILES))
 # condcarry.c is a comparison in an arm of ?:, and arms of different types. segments.c is the section of a
 # constant, and the data of a function in the section of its code. floattruth.c is a float as a condition.
 # sccz80 and 80cc run them, linked -lm.
@@ -236,7 +246,7 @@ ifeq ($(filter $(COMPILER),sccz80 80cc),)
 CFILES := $(filter-out farobj.c farcall.c farsplit.c fnptrstar.c stdcorder.c,$(CFILES))
 endif
 ifneq ($(COMPILER),sccz80)
-CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c,$(CFILES))
+CFILES := $(filter-out typeof_ident.c novla.c enumfixed.c funcshapes.c wideoff.c,$(CFILES))
 endif
 # unaryplus.c is C90 unary +.
 # unaryplus_bad.c diagnoses pointer, array and struct unary +.
@@ -285,13 +295,14 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv test_range_warn
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv test_range_warn test_compare_volatile_asm
 all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_memberbad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
 all: test_8085_genfloat_lm.bin test_8085_genfloat_math32.bin test_8085_genfloat_math16.bin
 all: test_gbz80_genfloat_lm.bin test_gbz80_genfloat_math32.bin test_gbz80_genfloat_math16.bin
 all: test_vm1_genfloat_lm.bin test_vm1_genfloat_math32.bin
+all: test_scalelock
 endif
 ifeq ($(COMPILER),80cc)
 all: test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_range_warn
@@ -329,6 +340,83 @@ test_bracesptr_local: bracesptr_local.c
 	-zcc +test -vn -c -compiler=sccz80 $< -o bracesptr_local.o > bracesptr_local.output 2>&1
 	grep -F "Unknown symbol: s" bracesptr_local.output
 	rm -f bracesptr_local.o bracesptr_local.output
+
+# A stacked long long scale calls l_i64_push_under_int. gbz80 drops the
+# old value with add sp,8. 8080, 8085 and z80 park HL with ex de,hl
+# (XCHG or the native Z80 op) and raise SP with ld hl,nn / add hl,sp.
+# 8085 addresses a dead DE slot with ld de,sp+n / ex de,hl. That site
+# must not use the preserve sandwich (ex de,hl / ld de,sp+n / ex de,hl)
+# and must not be spelled ld hl,sp+n: z80asm -m8085 expands that sugar
+# to the sandwich (EB 38 nn EB). A far long store keeps the high word
+# in DE, so the sandwich is required there. -O2 folds it with
+# sccz80_rules.1 (ex de,hl / ld de,%1 / ex de,hl -> ld hl,%1); the
+# bytes are the same. Z80, 8080 and vm1 never emit ld de,sp+n.
+.PHONY: test_scalelock
+test_scalelock: scalelock.c
+	@set -e; \
+	d=/tmp/scalelock-$$$$; \
+	rm -rf "$$d"; mkdir "$$d"; \
+	trap 'rm -rf "$$d"' EXIT; \
+	body() { awk -v fn="._$$2" '$$0 == fn { p = 1; next } p && /^[.]_/ { exit } p { print }' "$$1"; }; \
+	need() { if ! body "$$1" "$$2" | grep -q "$$3"; then echo "missing $$3 in $$2 ($$1)"; exit 1; fi; }; \
+	forbid() { if body "$$1" "$$2" | grep -q "$$3"; then echo "unexpected $$3 in $$2 ($$1)"; exit 1; fi; }; \
+	deadde() { \
+	  if body "$$1" "$$2" | grep -A2 -E 'ex[[:space:]]+de,hl' | grep -q -E 'ld[[:space:]]+de,sp\+'; then \
+	    echo "preserve sandwich in $$2 ($$1)"; exit 1; \
+	  fi; \
+	  if body "$$1" "$$2" | grep -q -E 'ld[[:space:]]+hl,sp\+'; then \
+	    echo "ld hl,sp+ in dead-DE $$2 ($$1)"; exit 1; \
+	  fi; \
+	}; \
+	for cpu in z80 8080 8085 gbz80 vm1; do \
+	  clib=; \
+	  if [ "$$cpu" != z80 ]; then clib="-clib=$$cpu"; fi; \
+	  for opt in 0 2; do \
+	    if ! zcc +test -vn -compiler=sccz80 $$clib -O$$opt -a scalelock.c -o "$$d/$$cpu-O$$opt.asm" 2>"$$d/err"; then \
+	      cat "$$d/err"; exit 1; \
+	    fi; \
+	  done; \
+	done; \
+	for f in "$$d"/*-O*.asm; do \
+	  need "$$f" near_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  need "$$f" near_s_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll 'ld[[:space:]]\+b,8'; \
+	  forbid "$$f" near_s_ll 'ld[[:space:]]\+b,8'; \
+	  forbid "$$f" near_c 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll_right 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" near_ll_k 'call[[:space:]]\+l_i64_push_under_int'; \
+	  forbid "$$f" far_ll 'call[[:space:]]\+l_i64_push_under_int'; \
+	  need "$$f" near_ll_k 'inc[[:space:]]\+hl'; \
+	done; \
+	for f in "$$d"/gbz80-O*.asm; do \
+	  if grep -q 'ex[[:space:]]\+de,hl' "$$f"; then echo "gbz80 still has ex de,hl in $$f"; exit 1; fi; \
+	  need "$$f" near_ll 'add[[:space:]]\+sp,8'; \
+	  need "$$f" near_s_ll 'add[[:space:]]\+sp,8'; \
+	  need "$$f" far_ll 'ld[[:space:]]\+hl,sp+4'; \
+	  need "$$f" far_l 'ld[[:space:]]\+hl,sp+4'; \
+	done; \
+	for f in "$$d"/8080-O*.asm "$$d"/vm1-O*.asm "$$d"/z80-O*.asm; do \
+	  need "$$f" near_ll 'ex[[:space:]]\+de,hl'; \
+	  need "$$f" near_ll 'ld[[:space:]]\+hl,8'; \
+	  need "$$f" near_ll 'add[[:space:]]\+hl,sp'; \
+	  if grep -q 'ld[[:space:]]\+de,sp+' "$$f"; then echo "LDSI form in $$f"; exit 1; fi; \
+	done; \
+	for f in "$$d"/8085-O*.asm; do \
+	  need "$$f" near_ll 'ex[[:space:]]\+de,hl'; \
+	  need "$$f" near_ll 'ld[[:space:]]\+hl,8'; \
+	  need "$$f" far_ll 'ld[[:space:]]\+de,sp+4'; \
+	  need "$$f" far_ll 'ld[[:space:]]\+bc,de'; \
+	  need "$$f" far_l 'ld[[:space:]]\+de,sp+4'; \
+	  if ! body "$$f" far_l | grep -A3 -E 'ld[[:space:]]+bc,hl' | grep -q -E 'ld[[:space:]]+(hl|de),sp\+'; then \
+	    echo "far long store does not keep DE in $$f"; exit 1; \
+	  fi; \
+	  if ! body "$$f" far_s_l | grep -A3 -E 'ld[[:space:]]+bc,hl' | grep -q -E 'ld[[:space:]]+(hl|de),sp\+'; then \
+	    echo "far long store does not keep DE in $$f"; exit 1; \
+	  fi; \
+	  deadde "$$f" far_ll; \
+	  deadde "$$f" near_ll; \
+	  deadde "$$f" near_s_ll; \
+	done
 
 .PHONY: test_calllimit
 test_calllimit: calllimit.c
@@ -1381,6 +1469,7 @@ test_compare_volatile_asm: compare_volatile.c
 	  body "$$d/$$opt.opt" cv_rd_pv | grep -q '_cv_pv' || { echo "missing pointee pointer load at $$opt"; exit 1; }; \
 	  body "$$d/$$opt.opt" cv_rd_pv | grep -q 'l_gint' || { echo "missing pointee read at $$opt"; exit 1; }; \
 	  has "$$d/$$opt.opt" cv_rd_vp '_cv_vp' || { echo "missing volatile pointer load at $$opt"; exit 1; }; \
+	  has "$$d/$$opt.opt" cv_deref_pcast '_cv_target' || { echo "missing volatile pointer cast load at $$opt"; exit 1; }; \
 	done;
 
 # An unsigned-char shift stays on the 16-bit ladder, including

@@ -786,6 +786,11 @@ void prestep(
             (*step)(lval);
             break;
         }
+        /* Far pointer arithmetic is a 32-bit add. Carry out of the 24
+           value bits lands in D, and D is padding. The store writes the
+           three address bytes; this result is still in the registers. */
+        if (lval->val_type == KIND_CPTR)
+            ol("ld\td,0");
         /* A _Bool is 0 or 1. Bit-fields normalise inside putstk. */
         if (lval->ltype->isbool && lval->ltype->bit_size == 0)
             gen_conv_to_bool_int();
