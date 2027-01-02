@@ -2999,42 +2999,6 @@ void mult_const(LVALUE *lval, int64_t value64)
     }
 }
 
-/* SP+n in HL. DE and BC stay. These sites do not read flags.
-   gbz80: native `ld hl,sp+n` (cpu-gbz80 §1). It forces Z to 0.
-   8085, DE live, unsigned offset: cpu-8085 §2 preserve-DE form
-   (ex de,hl / ld de,sp+n / ex de,hl), 4 bytes, 18 cycles, no flags.
-   Z80, 8080, VM1, and every other CPU: native `ld hl,nn` / `add hl,sp`
-   (cpu-z80; cpu-8080 §1). `ld de,sp+n` is 8085 LDSI. It is not emitted
-   here: on Z80 it is an ex dance, and on 8080 it is a 6-byte synthetic. */
-static void hl_at_sp_keep(int n)
-{
-    if (IS_GBZ80() && n >= -128 && n <= 127) {
-        outfmt("\tld\thl,sp+%d\n", n);
-        return;
-    }
-    if (IS_8085() && n >= 0 && n <= 255) {
-        ol("ex\tde,hl");
-        outfmt("\tld\tde,sp+%d\n", n);
-        ol("ex\tde,hl");
-        return;
-    }
-    outfmt("\tld\thl,%d\n", n);
-    ol("add\thl,sp");
-}
-
-/* SP+n in HL. DE is dead. 8085: cpu-8085 §2 "DE free" row,
-   `ld de,sp+n` / `ex de,hl` (XCHG), 3 bytes, 14 cycles.
-   That pair is 8085-only. Every other CPU uses hl_at_sp_keep. */
-static void hl_at_sp(int n)
-{
-    if (IS_8085() && n >= 0 && n <= 255) {
-        outfmt("\tld\tde,sp+%d\n", n);
-        ol("ex\tde,hl");
-        return;
-    }
-    hl_at_sp_keep(n);
-}
-
 /* Add n to SP. HL survives. DE is scratch on entry: the preceding
    l_i64_load uses DE on 8085 and VM1, and ldir uses DE on Z80. On 8080
    the load preserves DE, but that DE is a second copy of this HL.
@@ -3166,7 +3130,20 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
            bytes, and put the product under the pointer.
            l_i64_push_under_int returns the word in HL. */
         push("hl");
-        hl_at_sp(2);
+        /* HL = SP+2, DE dead. The pointer word is saved. l_i64_load
+           uses DE on 8085 and VM1, and ldir uses DE on Z80. On 8080
+           the load keeps DE, and the raise below spends it.
+           8085: one XCHG (cpu-8085 §2 DE-free). Not the preserve form.
+           gbz80: cpu-gbz80 §1. Z80, 8080, VM1: cpu-8080 §1. */
+        if (IS_GBZ80())
+            ol("ld\thl,sp+2");
+        else if (IS_8085()) {
+            ol("ld\tde,sp+2");
+            ol("ex\tde,hl");
+        } else {
+            ol("ld\thl,2");
+            ol("add\thl,sp");
+        }
         callrts("l_i64_load");
         pop("hl");
         raise_sp_keep_hl(8);
