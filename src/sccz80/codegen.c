@@ -2999,6 +2999,44 @@ void mult_const(LVALUE *lval, int64_t value64)
     }
 }
 
+/* SP+n in HL. DE and BC stay. gbz80 `ld hl,sp+n` forces Z to 0.
+   These sites do not read flags. */
+static void hl_at_sp_keep(int n)
+{
+    if (IS_GBZ80() && n >= -128 && n <= 127) {
+        outfmt("\tld\thl,sp+%d\n", n);
+        return;
+    }
+    outfmt("\tld\thl,%d\n", n);
+    ol("add\thl,sp");
+}
+
+/* SP+n in HL. DE is dead. 8085 LDSI is the short form, and ex de,hl
+   is XCHG there. gbz80 has no ex de,hl, so it uses ld hl,sp+n. */
+static void hl_at_sp(int n)
+{
+    if (IS_8085() && n >= 0 && n <= 255) {
+        outfmt("\tld\tde,sp+%d\n", n);
+        ol("ex\tde,hl");
+        return;
+    }
+    hl_at_sp_keep(n);
+}
+
+/* SP+n in BC. DE is dead. l_i64_store reads the address from BC. */
+static void bc_at_sp(int n)
+{
+    if (IS_8085() && n >= 0 && n <= 255) {
+        outfmt("\tld\tde,sp+%d\n", n);
+        ol("ld\tb,d");
+        ol("ld\tc,e");
+        return;
+    }
+    hl_at_sp_keep(n);
+    ol("ld\tb,h");
+    ol("ld\tc,l");
+}
+
 /* The wide offset was pushed before the pointer was loaded. Multiply that
    stacked value by the element size. A near pointer returns in HL. A far
    pointer is parked as DEHL and returned there: the scale calls clobber
@@ -3011,18 +3049,13 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
         push("de");
         push("hl");
         if (offset->val_type == KIND_LONGLONG) {
-            ol("ld\thl,4");
-            ol("add\thl,sp");
+            hl_at_sp(4);
             callrts("l_i64_load");
             mult_const(offset, step);
-            ol("ld\thl,4");
-            ol("add\thl,sp");
-            ol("ld\tb,h");
-            ol("ld\tc,l");
+            bc_at_sp(4);
             callrts("l_i64_store");
         } else {
-            ol("ld\thl,4");
-            ol("add\thl,sp");
+            hl_at_sp(4);
             ol("ld\tc,(hl)");
             ol("inc\thl");
             ol("ld\tb,(hl)");
@@ -3035,8 +3068,8 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
             mult_const(offset, step);
             ol("ld\tb,h");
             ol("ld\tc,l");
-            ol("ld\thl,4");
-            ol("add\thl,sp");
+            /* DE is the high word of the product. LDSI would replace it. */
+            hl_at_sp_keep(4);
             ol("ld\t(hl),c");
             ol("inc\thl");
             ol("ld\t(hl),b");
@@ -3050,49 +3083,33 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
         return;
     }
     if (offset->val_type == KIND_LONGLONG) {
-        int slide = getlabel();
-
         /* The pointer is in HL and the long long is on the stack.
-           Scale that value in the accumulator. l_i64_push clobbers
-           HL, so the pointer sits under the product and is copied
-           back into HL after the product is the top of the stack. */
+           Scale that value in the accumulator, drop the old eight
+           bytes, and put the product under the pointer.
+           l_i64_push_under_int returns the word in HL. */
         push("hl");
-        ol("ld\thl,2");
-        ol("add\thl,sp");
+        hl_at_sp(2);
         callrts("l_i64_load");
         pop("hl");
-        ol("ex\tde,hl");
-        ol("ld\thl,8");
-        ol("add\thl,sp");
-        ol("ld\tsp,hl");
+        if (IS_GBZ80()) {
+            /* add sp,8 keeps HL. ex de,hl is not a gbz80 opcode. */
+            ol("add\tsp,8");
+        } else {
+            /* DE is dead after the load. ex de,hl is XCHG on 8080
+               and 8085, and it is native on z80. The pointer sits in
+               DE across the SP adjust, which writes HL. */
+            ol("ex\tde,hl");
+            ol("ld\thl,8");
+            ol("add\thl,sp");
+            ol("ld\tsp,hl");
+            ol("ex\tde,hl");
+        }
         Zsp += 8;
-        ol("ex\tde,hl");
         push("hl");
         mult_const(offset, step);
-        llpush();
-        ol("ld\thl,8");
-        ol("add\thl,sp");
-        ol("ld\te,(hl)");
-        ol("inc\thl");
-        ol("ld\td,(hl)");
-        ol("ld\thl,7");
-        ol("add\thl,sp");
-        ol("ld\tb,8");
-        postlabel(slide);
-        ol("ld\ta,(hl)");
-        ol("inc\thl");
-        ol("inc\thl");
-        ol("ld\t(hl),a");
-        ol("dec\thl");
-        ol("dec\thl");
-        ol("dec\thl");
-        ol("dec\tb");
-        opjump("nz,", slide, 0);
-        ol("ld\thl,2");
-        ol("add\thl,sp");
-        ol("ld\tsp,hl");
-        Zsp += 2;
-        ol("ex\tde,hl");
+        callrts("l_i64_push_under_int");
+        /* The word is consumed and the eight product bytes remain. */
+        Zsp -= 6;
         return;
     }
     if (offset->val_type != KIND_LONG)
