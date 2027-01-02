@@ -288,7 +288,7 @@ endif
 # One past the fixed argument table must be diagnosed, not stored.
 # declbad.c must diagnose specifier errors and must not leak a block typedef.
 ifeq ($(COMPILER),sccz80)
-all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv test_range_warn
+all: test_calllimit test_declbad test_constmod test_constmem test_constmem2 test_funcblock test_funcforge test_funcafter test_funcconst test_specbad test_funcinit test_cvrbad test_ptrvolatile test_generic_bad test_typeof_bad test_inline_obj test_inline_linkage test_static_kr_linkage test_impldecl test_declskip test_declspec_sfr test_critical_isr test_critical_asm test_critical_leave test_critical_leave_isr test_critical_into test_labeldup test_namedbad test_hexbad test_hexedge test_desigoverlap test_mulscale_opt.bin test_mulscale_codegen test_z80n_constmul test_bracesptr_local test_parambad test_tagredef test_arrcast test_vladeny test_novla_macro test_badbound test_switchbyte_asm test_castadd_asm test_shiftxor_asm test_castdec.bin test_casefloat test_sizeofinc test_arrayinc test_externinit_bad test_c1ifdef test_ucnchar test_fnptrfast test_stdcorder_r2l test_boolbad test_implconv test_range_warn test_compare_volatile_asm
 all: test_unaryplus_bad test_longdouble_bad test_tentarr_extra test_widelit_bad test_widelit_autoptr test_widelit_ptrarr test_widelit_amptr test_wide_braced_char_ptr_array test_widelit_false test_memberbad
 all: test_genfloat_lm.bin test_genfloat_math32.bin test_genfloat_math16.bin
 all: test_8080_genfloat_lm.bin test_8080_genfloat_math32.bin test_8080_genfloat_math16.bin
@@ -1384,6 +1384,7 @@ test_compare_volatile_asm: compare_volatile.c
 	  body "$$d/$$opt.opt" cv_rd_pv | grep -q '_cv_pv' || { echo "missing pointee pointer load at $$opt"; exit 1; }; \
 	  body "$$d/$$opt.opt" cv_rd_pv | grep -q 'l_gint' || { echo "missing pointee read at $$opt"; exit 1; }; \
 	  has "$$d/$$opt.opt" cv_rd_vp '_cv_vp' || { echo "missing volatile pointer load at $$opt"; exit 1; }; \
+	  has "$$d/$$opt.opt" cv_deref_pcast '_cv_target' || { echo "missing volatile pointer cast load at $$opt"; exit 1; }; \
 	done;
 
 # An unsigned-char shift stays on the 16-bit ladder, including

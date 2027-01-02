@@ -40,3 +40,4 @@ int cv_not_and_nonfinal(void) { return (!(cv_value && 1)) < 70000L; }
 int cv_and_gt_nonfinal(void) { return (cv_value && 1) > 70000L; }
 int cv_final_and(void) { return (1 && cv_value) < 70000L; }
 int cv_final_or(void) { return (0 || cv_value) < 70000L; }
+int cv_deref_pcast(void) { return *(int *volatile)&cv_target < 70000L; }
