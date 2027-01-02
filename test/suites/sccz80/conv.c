@@ -385,6 +385,29 @@ void test_conv(void)
         fp = (char *__far)0xFFFFFFUL;
         fp += 1;
         Assert((unsigned long)fp == 0UL, "far compound add wraps");
+        {
+            volatile int stepv = 1;
+            volatile unsigned long vbits = 0xFFFFFFUL;
+            static char *__far gwrap;
+
+            Assert((stepv + (char *__far)vbits) == (char *__far)0,
+                   "runtime int plus volatile far wraps");
+            Assert(((char *__far)vbits + stepv) == (char *__far)0,
+                   "volatile far plus runtime int wraps");
+            Assert(((char *__far)0xFFFFFFUL + stepv) == (char *__far)0,
+                   "constant far plus runtime int wraps");
+            fp = (char *__far)0xFFFFFFUL;
+            Assert(++fp == (char *__far)0, "unstored far preincrement wraps");
+            fp = (char *__far)0;
+            Assert(--fp == (char *__far)0xFFFFFFUL,
+                   "unstored far predecrement wraps");
+            fp = (char *__far)0xFFFFFFUL;
+            Assert((fp += 1) == (char *__far)0,
+                   "unstored far compound add wraps");
+            gwrap = (char *__far)0xFFFFFFUL;
+            Assert(++gwrap == (char *__far)0,
+                   "unstored global far preincrement wraps");
+        }
     }
 
     /* Casting a far pointer to an integer keeps 24 value bits. A near

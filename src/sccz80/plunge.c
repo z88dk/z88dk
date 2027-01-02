@@ -1416,16 +1416,22 @@ static void scale_folded_pointer_offset(LVALUE *ptr, LVALUE *offset)
 /* A far add or subtract is the 32-bit long operation. Carry out of the
    24 value bits lands in D. D is padding, so a far sum reads with D
    clear. Pointer difference keeps D: those bits are the result.
-   The primary has to be the far pointer. An integer plus a far
-   constant is a different primary, and a constant folded in the host
+   The sum sits in the primary either way round. A reflected add has
+   the far pointer as the other operand. A constant folded in the host
    is not sitting in the registers. */
 static void mask_far_sum_pad(LVALUE *primary, LVALUE *other)
 {
-    if (!primary || primary->val_type != KIND_CPTR || !primary->ptr_type)
+    int primary_far;
+    int other_far;
+
+    if (!primary)
         return;
-    if (other && other->ptr_type)
+    if (primary->ptr_type && other && other->ptr_type)
         return;
-    ol("ld\td,0");
+    primary_far = primary->val_type == KIND_CPTR && primary->ptr_type;
+    other_far = other && other->val_type == KIND_CPTR && other->ptr_type;
+    if (primary_far || other_far)
+        ol("ld\td,0");
 }
 
 /* Pointer +/- long long is a 64-bit add. The sum is in __i64_acc.
@@ -1531,6 +1537,17 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
             && integer_operand(lval2)) {
             int64_t bits;
 
+            /* A far pointer is 24 bits in DEHL. A 16-bit add leaves E
+               untouched, so the constant's high byte never reaches
+               the sum. Widen the offset first, then add. */
+            if (lval->val_type == KIND_CPTR
+                && lval2->val_type != KIND_CPTR
+                && lval2->val_type != KIND_LONG
+                && lval2->val_type != KIND_LONGLONG) {
+                zconvert_to_long(lval2->val_type,
+                                 lval2->ltype != NULL && lval2->ltype->isunsigned);
+                lval2->val_type = KIND_LONG;
+            }
             if (oper == zsub)
                 neg(lval2);
             if (lval->int_const_valid)
@@ -1546,6 +1563,7 @@ void plnge2b(int (*heir)(LVALUE* lval), LVALUE* lval, LVALUE* lval2, void (*oper
                       lval2->ltype && lval2->ltype->isunsigned, 0, 0);
             }
             lval->is_const = 0;
+            mask_far_sum_pad(lval, lval2);
             return;
         }
 

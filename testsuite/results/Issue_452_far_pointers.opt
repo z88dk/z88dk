@@ -47,6 +47,7 @@
 	push	hl
 	call	l_getptr
 	call	l_inclong
+	ld	d,0
 	pop	bc
 	call	l_putptr
 	call	lp_gchar
