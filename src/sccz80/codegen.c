@@ -3075,7 +3075,13 @@ static void raise_sp_keep_hl(int n)
 /* The wide offset was pushed before the pointer was loaded. Multiply that
    stacked value by the element size. A near pointer returns in HL. A far
    pointer is parked as DEHL and returned there: the scale calls clobber
-   every register. */
+   every register.
+
+   Each address below is open-coded. The offsets are 2, 4 and 8, which fit
+   an unsigned 8085 LDSI byte and a signed gbz80 stack offset. These sites
+   do not read flags. `ld hl,sp+n` is not emitted on 8085: z80asm expands
+   it to ex de,hl / ld de,sp+n / ex de,hl (EB 38 nn EB), the preserve-DE
+   form, even when DE is dead. */
 void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
 {
     if (!offset || step <= 1)
@@ -3084,7 +3090,21 @@ void scale_stacked_offset(LVALUE *offset, int step, int far_ptr)
         push("de");
         push("hl");
         if (offset->val_type == KIND_LONGLONG) {
-            hl_at_sp(4);
+            /* HL = SP+4, DE dead. The far pointer is already on the stack.
+               l_i64_load reads the address from HL and then uses DE.
+               8085: cpu-8085 §2 DE-free row, one XCHG (3 bytes, 14 cycles).
+               gbz80: cpu-gbz80 §1 `ld hl,sp+n` (Z forced 0).
+               Z80, 8080, VM1: cpu-8080 §1 / cpu-z80, `ld hl,nn` / `add hl,sp`.
+               VM1 has no LDSI (cpu-8080 unused-slot table, byte 38 is RS). */
+            if (IS_GBZ80())
+                ol("ld\thl,sp+4");
+            else if (IS_8085()) {
+                ol("ld\tde,sp+4");
+                ol("ex\tde,hl");
+            } else {
+                ol("ld\thl,4");
+                ol("add\thl,sp");
+            }
             callrts("l_i64_load");
             mult_const(offset, step);
             bc_at_sp(4);
